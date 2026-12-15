@@ -50,7 +50,7 @@ export { outlineDrawn };
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp } from './layers.mjs';
+import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
 import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
 import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
@@ -3854,7 +3854,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { valueOf } = req('../snapshot/tokens.cjs');
   const store = req('../snapshot/store.cjs');
   const where = project.where;
-  const library = Object.fromEntries(contracts(where).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
+  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
   let c = Object.values(library).find((x) => x.folder === name);
   if (!c) throw Object.assign(new Error(`${name}: no contract for it in ${project.config.project}`), { usage: true });
   // --second: the round trip again, from what the first came back as (round-trip/self/from-code), so what a second
@@ -3906,7 +3906,8 @@ async function selfSource(project, name, { second = false } = {}) {
     const keys = down(anatomy);
     for (const v of variants) if (v.add) Object.assign(keys, down(v.add));
     for (const v of variants) if (v.set) for (const [id, key] of Object.entries(keys)) if (`${id}.background` in v.set) { v.set[`${key}.background`] = v.set[`${id}.background`]; delete v.set[`${id}.background`]; }
-    c = library[c.component] = { ...c, props, anatomy, variants };
+    const held = Object.keys(library).find((k) => library[k] === c);
+    c = library[held] = { ...c, props, anatomy, variants };
   }
   // the toolkit's page names its parts and instances its own way (data-part, ds-<folder>): none of the project's code
   // settings (its framework's components, part and icon classes, code profile) apply to it
@@ -4459,7 +4460,7 @@ async function main() {
   // is its box's outline there, to-code ringSettings; the toolkit's own page, self and second, holds the element)
   if (!self && figmaContract) {
     const where = req('../snapshot/projects.cjs').layout(null, label), naming = ((where.repo && req('../shared/repo-config.cjs').repoConfig(where.repo, 'from-code').styles) || {}).naming;
-    const library = Object.fromEntries([...official].map(([f, x]) => [x.component, { ...x, folder: x.folder || f }]));
+    const library = contractLibrary([...official]);
     // (what its markup holds is what its own parity mapping says, by each part's layer path: to-markup toParity's)
     // (a source that reads the project's own markup hands its mapping, null where it has none; one that reads none, an
     // outside library's Storybook, hands none at all, and ringSettings refuses being asked of markup by hand without one)

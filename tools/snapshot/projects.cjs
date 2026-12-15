@@ -1179,10 +1179,12 @@ function deriveOptionsFor(componentsDir, projectsDir) {
   };
   return (folder) => ({ ...own(folder), mains: mainsOf(folder) });
 }
-/* The components a store holds, by name, for derive's `mains` (an instance's insides held to its own component):
-   each stored spec derived once, when an instance of it is first met. `optionsOf` gives a folder's own options. */
+/* The components a store holds, by folder, for derive's `mains` (an instance's insides held to its own component):
+   each stored spec derived once, when an instance of it is first met. `optionsOf` gives a folder's own options. Two
+   folders of one name (a web and a mobile Button, or two sets of one file, store.cjs foldersOf) are each found by the
+   key an instance records, never by the name. */
 function mainsIn(componentsDir, optionsOf = () => ({}), keep = () => true) {
-  const specs = {}, folderOf = {}, twice = new Set();
+  const specs = {};
   let dirs = [];
   try { dirs = fs.readdirSync(componentsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { /* no store */ }
   // every name the store holds, as the writers resolve an instance against it (write.cjs, check-specs, the snapshot's index)
@@ -1193,14 +1195,11 @@ function mainsIn(componentsDir, optionsOf = () => ({}), keep = () => true) {
     if (!sp || !sp.name) continue;
     known.push(sp.name);
     if (!keep(d)) continue;
-    if (sp.name in specs) twice.add(sp.name);
-    specs[sp.name] = sp; folderOf[sp.name] = d;
+    specs[d] = sp;
   }
-  // (two folders of one name, a web and a mobile Button: neither is the component, its instances keep their insides)
-  for (const n of twice) delete specs[n];
   // (required here, not above: derive.cjs reads this file's house settings as it loads)
   const { mainsFrom } = require('../component-contract/derive.cjs');
-  return mainsFrom(specs, known, (name) => optionsOf(folderOf[name]), [...twice]);
+  return mainsFrom(specs, known, (folder) => optionsOf(folder));
 }
 /* The project whose store a components folder is, and each folder's library file key from the store's index. */
 function storeLibraries(componentsDir, projectsDir) {

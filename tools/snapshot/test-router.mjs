@@ -1341,18 +1341,120 @@ test('screens: a bound name the library no longer has is warned of; a raw colour
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('components: two of a file\'s components under one name keep the first and say the clash, never write one over the other unseen', async () => {
+test('components: two of a file\'s components under one name are both kept, the second under a suffix of its key that stays put on every retake', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');
   const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'twice-')));
-  const v = { name: 'Size=sm', type: 'COMPONENT', w: 10, h: 10 };
-  const r = store.writeLibrary(lib('T', { components: [{ name: 'Tracker', id: '1:1', page: 'A', props: { Size: ['sm'] }, variants: [v] }, { name: 'Tracker', id: '2:2', page: 'A', props: { Size: ['sm'] }, variants: [v] }] }), P);
-  const said = r.lines.find((l) => l.label === 'warning' && /share a folder/.test(l.text));
-  assert.ok(said && said.detail.length === 1 && /2:2/.test(said.detail[0]), 'the second is named, with its id');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(P.components, 'tracker', 'figma.json'), 'utf8')).id, '1:1', 'the first is the one kept');
+  const v = (n) => ({ name: n, type: 'COMPONENT', w: 10, h: 10 });
+  const flush = { name: 'Tracker', id: '1:1', key: '7399cc05c8', page: 'A', props: { Flush: ['True'] }, variants: [v('Flush=True')] };
+  const icon = { name: 'Tracker', id: '2:2', key: 'CB77c0020f', page: 'A', props: { Icon: ['Right'] }, variants: [v('Icon=Right')] };
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(P.components, f, 'figma.json'), 'utf8'));
+  const r = store.writeLibrary(lib('T', { components: [flush, icon] }), P);
+  assert.equal(r.lines.find((l) => l.label === 'warning' && /share/.test(l.text)), undefined, 'no warning: nothing is dropped');
+  const said = r.lines.find((l) => l.label === 'components' && /share a name/.test(l.text));
+  assert.ok(said && said.detail.length === 1 && /2:2/.test(said.detail[0]) && /tracker-cb77c0/.test(said.detail[0]), `the suffixed one is said, with its id and folder: ${JSON.stringify(r.lines)}`);
+  assert.equal(read('tracker').id, '1:1', 'the first walked keeps the folder its name makes');
+  assert.equal(read('tracker-cb77c0').id, '2:2', 'the second is kept, under six characters of its own key');
+  assert.ok(fs.existsSync(path.join(P.components, 'tracker-cb77c0', 'contract.json')), 'and gets its own contract');
+  // a retake that walks them the other way round: each stays where it was, so no folder moves
+  store.writeLibrary(lib('T', { components: [icon, flush] }), P);
+  assert.equal(read('tracker').id, '1:1', 'the folder the store already filed a set under is kept, whatever the walk meets first');
+  assert.equal(read('tracker-cb77c0').id, '2:2', 'the same set, the same suffix');
+  assert.deepEqual(fs.readdirSync(P.components).sort(), ['tracker', 'tracker-cb77c0']);
+  // the namesake leaves the library: the suffixed set keeps its folder, sticky by key, never renamed to the bare one
+  const alone = store.writeLibrary(lib('T', { components: [icon] }), P);
+  assert.deepEqual(fs.readdirSync(P.components).sort(), ['tracker-cb77c0'], 'the set that stayed keeps its folder; the one that left is pruned');
+  // (review 2026-12-15: not said as sharing a name, as no other holds the bare folder)
+  assert.ok(!alone.lines.some((l) => /share a name/.test(l.text)), JSON.stringify(alone.lines));
+  assert.equal(read('tracker-cb77c0').id, '2:2');
+  // it comes back: it takes the bare folder no one holds, and the one that stayed still keeps its own
+  store.writeLibrary(lib('T', { components: [icon, flush] }), P);
+  assert.equal(read('tracker').id, '1:1', 'a returning set takes the bare folder no stored set holds');
+  assert.equal(read('tracker-cb77c0').id, '2:2', 'and the sticky one stays put');
+  // a rename still moves a folder: the key is kept, the name's folder is not
+  store.writeLibrary(lib('T', { components: [flush, { ...icon, name: 'Tracker icon' }] }), P);
+  assert.equal(read('tracker-icon').id, '2:2', 'a renamed set moves to its new name\'s folder');
+  assert.ok(!fs.existsSync(path.join(P.components, 'tracker-cb77c0')), 'and leaves the suffixed one');
+  assert.equal(store.clashSuffixOf('tracker-cb77c0', 'Tracker'), 'cb77c0');
+  assert.equal(store.clashSuffixOf('tracker', 'Tracker'), null);
 });
 
-test('a store no project registers is re-derived as the store wrote it: its instances held to what it holds, a dropped twin no main', async () => {
+test('components: keyless twins suffixed by id stay put when the bare one leaves', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'twice-')));
+  const v = (n) => ({ name: n, type: 'COMPONENT', w: 10, h: 10 });
+  const a = { name: 'B', id: '1:1', page: 'A', props: {}, variants: [v('B')] }, b = { name: 'B', id: '2:2', page: 'A', props: {}, variants: [v('B')] };
+  store.writeLibrary(lib('T', { components: [a, b] }), P);
+  assert.deepEqual(fs.readdirSync(P.components).sort(), ['b', 'b-2-2']);
+  store.writeLibrary(lib('T', { components: [b] }), P);
+  assert.deepEqual(fs.readdirSync(P.components).sort(), ['b-2-2'], 'an id-suffixed folder is sticky too');
+});
+
+test('components: a key suffix never lands on another name\'s folder', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const v = (n) => ({ name: n, type: 'COMPONENT', w: 10, h: 10 });
+  // a set of key ab12cd… named Tag beside one named `Tag ab12cd`: three folders, none written over
+  const Q = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'twice-')));
+  const t1 = { name: 'Tag', id: '1:1', key: 'ff0000', page: 'A', props: {}, variants: [v('Tag')] }, t2 = { name: 'Tag', id: '2:2', key: 'ab12cd99', page: 'A', props: {}, variants: [v('Tag')] }, t3 = { name: 'Tag ab12cd', id: '3:3', key: 'cc', page: 'A', props: {}, variants: [v('Tag ab12cd')] };
+  store.writeLibrary(lib('T', { components: [t1, t2, t3] }), Q);
+  const ids = fs.readdirSync(Q.components).sort().map((f) => [f, JSON.parse(fs.readFileSync(path.join(Q.components, f, 'figma.json'), 'utf8')).id]);
+  assert.equal(ids.length, 3, JSON.stringify(ids));
+  assert.deepEqual(ids.map(([, id]) => id).sort(), ['1:1', '2:2', '3:3']);
+});
+
+test('previews: two sets of one name each get their own preview by key, so one failed export never files the other\'s under it', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'twice-previews-')));
+  const v = (n) => ({ name: n, type: 'COMPONENT', w: 10, h: 10 });
+  const flush = { name: 'Tracker', id: '1:1', key: '7399cc05c8', page: 'A', props: { Flush: ['True'] }, variants: [v('Flush=True')] };
+  const icon = { name: 'Tracker', id: '2:2', key: 'CB77c0020f', page: 'A', props: { Icon: ['Right'] }, variants: [v('Icon=Right')] };
+  const png = (t) => Buffer.from(t).toString('base64');
+  // the first set's export failed: only the second's preview is sent, carrying its key
+  store.writeLibrary({ ...lib('T', { components: [flush, icon] }), previews: [{ name: 'Tracker', key: 'CB77c0020f', id: '2:2', w: 1, h: 1, png: png('icon') }] }, P);
+  assert.deepEqual(fs.readdirSync(P.previews), ['tracker-cb77c0.png'], 'the preview lands under the set its key names, never its namesake');
+  // one carrying only its node id is matched by that
+  store.writeLibrary({ ...lib('T', { components: [flush, icon] }), previews: [{ name: 'Tracker', id: '2:2', w: 1, h: 1, png: png('icon') }, { name: 'Tracker', id: '1:1', w: 1, h: 1, png: png('flush') }] }, P);
+  assert.equal(fs.readFileSync(path.join(P.previews, 'tracker.png'), 'utf8'), 'flush', 'by node id where it carries no key');
+  assert.equal(fs.readFileSync(path.join(P.previews, 'tracker-cb77c0.png'), 'utf8'), 'icon');
+  const { library } = createRequire(import.meta.url)('./payload.cjs');
+  assert.ok(library({ ...lib('T', { components: [flush] }), previews: [{ name: 'Tracker', key: 7, w: 1, h: 1, png: 'x' }] }).some((e) => /previews\[0\]/.test(e)), 'a key that is not a string is refused');
+});
+
+test('components: a component placing one of two of one name is held to the set its key names, never the namesake the name finds', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'twice-placed-')));
+  const set = (id, key, prop, value, w) => ({ name: '_Row item', id, key, page: 'A', props: { [prop]: [value] }, variants: [{ name: `${prop}=${value}`, type: 'COMPONENT', w, h: 10, sizing: 'FIXED/FIXED', fills: ['C/x'] }] });
+  const flush = set('1:1', 'k-flush', 'Flush', 'True', 40), icon = set('2:2', 'k-icon', 'Icon', 'Right', 80);
+  const list = { name: 'List', id: '3:3', key: 'k-list', page: 'A', props: { Size: ['md'] }, variants: [{ name: 'Size=md', type: 'COMPONENT', w: 80, h: 10, children: [{ name: '_Row item', type: 'INSTANCE', instanceOf: '_Row item / Icon=Right', instanceOfKey: 'k-icon', instanceOfId: '2:2', props: { Icon: 'Right' }, w: 80, h: 10, sizing: 'FIXED/FIXED', fills: ['C/x'] }] }] };
+  store.writeLibrary(lib('T', { components: [flush, icon, list] }), P);
+  const c = JSON.parse(fs.readFileSync(path.join(P.components, 'list', 'contract.json'), 'utf8'));
+  const placed = Object.values(c.anatomy).find((e) => e.kind === 'instance');
+  assert.equal(placed.key, 'k-icon', 'the contract records the key it places');
+  const { placedOf, contractLibrary } = await import('../component-contract/layers.mjs');
+  const pairs = fs.readdirSync(P.components).sort().map((f) => [f, JSON.parse(fs.readFileSync(path.join(P.components, f, 'contract.json'), 'utf8'))]);
+  const library = contractLibrary(pairs);
+  assert.equal(Object.values(library).length, 3, 'both of one name held in the library, neither lost');
+  assert.equal(placedOf(library, placed).folder, 'row-item-kicon', 'the placer resolves to the set its key names');
+  assert.equal(placedOf(library, { component: '_Row item', key: 'k-flush' }).folder, 'row-item', 'and its namesake by its own');
+  // the markup imports that set from its own folder, under a name its namesake does not export
+  const { toReact } = await import('../component-contract/to-markup.mjs');
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const code = toReact(library.List, 'list', { naming, library });
+  const own = (f) => toReact(Object.values(library).find((x) => x.folder === f), f, { naming, library });
+  assert.match(code, /import \{ RowItemKicon \} from '\.\.\/row-item-kicon\/row-item-kicon';/, `the placer imports the set its key names: ${code.split('\n').filter((l) => l.startsWith('import')).join(' | ')}`);
+  assert.doesNotMatch(code, /from '\.\.\/row-item\/row-item'/, 'never its namesake');
+  assert.match(own('row-item-kicon'), /export function RowItemKicon\b/, 'which exports that name');
+  assert.match(own('row-item'), /export function RowItem\b/, 'while the set its name files keeps the name it always had');
+  // a re-derive from the store holds the instance to the same set
+  const { checkSpecs } = createRequire(import.meta.url)('./check-specs.cjs');
+  assert.deepEqual(checkSpecs(P.components).bad, [], 'every stored contract is what the store re-derives');
+});
+
+test('a store no project registers is re-derived as the store wrote it: its instances held to what it holds, a twin of one folder kept apart', async () => {
   const { createRequire } = await import('node:module');
   const req = createRequire(import.meta.url);
   const store = req('./store.cjs'), { checkSpecs } = req('./check-specs.cjs');
@@ -1507,6 +1609,25 @@ test('tokens: the canonical shape, and a style a file deletes is gone from the s
   const said = store.writeLibrary(dupes, P).lines;
   assert.ok(said.some((l) => l.label === 'icons' && /named twice/.test(l.text) && /calendar-cog/.test(l.text)), 'a name carried by two icon sets is reported, not silently deduped');
   assert.ok(!store.writeLibrary(lib('ICONS2'), P).lines.some((l) => /named twice/.test(l.text)), 'and a file with no duplicate says nothing');
+  // Two sets of one name sent with their keys (plugin 0.140.0): two files, each under a suffix of its set's key, neither
+  // glyph written over the other and neither taking the bare name; a name held once keeps today's file; owns.iconFiles
+  // maps each key to its file, and a run with export off keeps the map as it keeps the files.
+  const keyed = lib('ICONS3');
+  keyed.iconSets = ['check', 'calendar-cog', 'calendar-cog'];
+  keyed.icons = [{ name: 'check', size: 24, key: 'k0check', svg: '<svg id="check"/>' }, { name: 'calendar-cog', size: 24, key: 'AAA111zz', svg: '<svg id="first"/>' }, { name: 'calendar-cog', size: 24, key: 'BBB222zz', svg: '<svg id="second"/>' }];
+  const P3 = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'icons-keyed-')));
+  const keyedSaid = store.writeLibrary(keyed, P3).lines;
+  const iconDir = fs.readdirSync(P3.icons);
+  assert.ok(iconDir.includes('calendar-cog-aaa111-24.svg') && iconDir.includes('calendar-cog-bbb222-24.svg') && !iconDir.includes('calendar-cog-24.svg'), `both glyphs of one name kept, each under its key's suffix: ${iconDir}`);
+  assert.match(fs.readFileSync(path.join(P3.icons, 'calendar-cog-aaa111-24.svg'), 'utf8'), /first/);
+  assert.match(fs.readFileSync(path.join(P3.icons, 'calendar-cog-bbb222-24.svg'), 'utf8'), /second/);
+  assert.ok(iconDir.includes('check-24.svg'), 'a name held once keeps its file name');
+  assert.ok(keyedSaid.some((l) => l.label === 'icons' && /kept apart by key/.test(l.text) && /calendar-cog/.test(l.text)), 'the pair is said kept apart');
+  const ownsOf3 = () => Object.values(JSON.parse(fs.readFileSync(P3.tokens, 'utf8'))._meta.sources).find((x) => x.owns && x.owns.iconFiles && x.owns.iconFiles.k0check).owns;
+  assert.deepEqual(ownsOf3().iconFiles, { k0check: { 24: 'check-24.svg' }, AAA111zz: { 24: 'calendar-cog-aaa111-24.svg' }, BBB222zz: { 24: 'calendar-cog-bbb222-24.svg' } }, 'each key mapped to its file');
+  store.writeLibrary({ ...keyed, icons: [] }, P3);
+  assert.equal(ownsOf3().iconFiles.BBB222zz[24], 'calendar-cog-bbb222-24.svg', 'export off: the map stays, as the files do');
+  assert.deepEqual(store.iconFilesOf([{ name: 'a b', size: 16, key: 'x1' }, { name: 'a b', size: 16, key: 'x2' }]).files, ['a-b-x1-16.svg', 'a-b-x2-16.svg'], 'the suffix is the key\'s, as foldersOf cuts it');
   // Collections merge by name: a second file's `Base` replaces the first's in the one copy the store keeps.
   const clash = store.writeLibrary(lib('OTHER'), P).lines.find((l) => l.label === 'warning' && /share a name/.test(l.text));
   assert.ok(clash && clash.detail.some((d) => /^Base — also owned by /.test(d)), "a collection another source owns under the same name is reported, not silently replaced");

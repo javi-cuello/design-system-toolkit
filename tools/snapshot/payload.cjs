@@ -119,7 +119,7 @@ function library(p) {
     p.components.forEach((c, i) => errors.push(...component(c, `components[${i}]`)));
   }
   if (need(Array.isArray(p.icons), 'icons', 'must be an array')) {
-    p.icons.forEach((x, i) => need(isObj(x) && isStr(x.name) && isNum(x.size) && isStr(x.svg) && (x.unbound === undefined || isNum(x.unbound)) && (x.fill === undefined || isStr(x.fill)), `icons[${i}]`, 'needs name, size and svg, unbound is a count and fill a variable name when present'));
+    p.icons.forEach((x, i) => need(isObj(x) && isStr(x.name) && isNum(x.size) && isStr(x.svg) && (x.unbound === undefined || isNum(x.unbound)) && (x.fill === undefined || isStr(x.fill)) && (x.key === undefined || isStr(x.key)), `icons[${i}]`, 'needs name, size and svg, unbound is a count, fill a variable name and key a string when present'));
   }
   need(p.unreadable === undefined || (Array.isArray(p.unreadable) && p.unreadable.every((x) => isObj(x) && isStr(x.name) && isStr(x.reason))), 'unreadable', 'must list { name, reason } when present');
   need(p.iconSets === undefined || (Array.isArray(p.iconSets) && p.iconSets.every(isStr)), 'iconSets', 'must list names when present');
@@ -129,8 +129,9 @@ function library(p) {
     if (p[key] === undefined) continue;
     if (need(Array.isArray(p[key]), key, 'must be an array when present')) {
       p[key].forEach((x, i) => need(isObj(x) && isStr(x.name) && isNum(x.w) && isNum(x.h) && isStr(x.png) && (x.dark === undefined || isStr(x.dark))
+        && (x.id === undefined || isStr(x.id)) && (x.key === undefined || isStr(x.key))
         && (x.anatomy === undefined || (isObj(x.anatomy) && isStr(x.anatomy.png) && Array.isArray(x.anatomy.parts)))
-        && (x.variants === undefined || (Array.isArray(x.variants) && x.variants.every((v) => isObj(v) && isStr(v.name) && isStr(v.png) && (v.dark === undefined || isStr(v.dark))))), `${key}[${i}]`, 'needs name, w, h and png; dark only as a png; anatomy only with a png and parts; variants only as named pngs, each dark only as a png'));
+        && (x.variants === undefined || (Array.isArray(x.variants) && x.variants.every((v) => isObj(v) && isStr(v.name) && isStr(v.png) && (v.dark === undefined || isStr(v.dark))))), `${key}[${i}]`, 'needs name, w, h and png; id and key only as strings; dark only as a png; anatomy only with a png and parts; variants only as named pngs, each dark only as a png'));
     }
   }
   return errors;

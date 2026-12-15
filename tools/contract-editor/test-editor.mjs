@@ -8,7 +8,7 @@
 // project of a root of the run's own; with --project, on that library, which fails, loudly, without them.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync, mkdtempSync, rmSync, readdirSync, cpSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdtempSync, rmSync, readdirSync, cpSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,11 +29,17 @@ const ARGV = [...process.argv];
 const unclaimedDir = mkdtempSync(join(tmpdir(), 'contract-editor-unclaimed-'));
 process.on('exit', () => rmSync(unclaimedDir, { recursive: true, force: true }));
 let sampleRoot = null;
+const TWIN_KEY = '5d0c1e' + '0'.repeat(34);
 if (ARGV.includes('--fixtures') && !ARGV.includes('--project')) {
   sampleRoot = mkdtempSync(join(tmpdir(), 'contract-editor-sample-'));
   process.on('exit', () => rmSync(sampleRoot, { recursive: true, force: true }));
   const home = join(sampleRoot, 'sample', 'figma-design-system');
   cpSync(fileURLToPath(new URL('./sample', import.meta.url)), join(home, 'snapshot'), { recursive: true });
+  // a second Tag, as a store files two of one name (store.cjs foldersOf, a suffix of its key): this run's copy only, so the
+  // sample the code tools read keeps one
+  const tag = JSON.parse(readFileSync(join(home, 'snapshot', 'components', 'tag', 'contract.json'), 'utf8'));
+  mkdirSync(join(home, 'snapshot', 'components', `tag-${TWIN_KEY.slice(0, 6)}`));
+  writeFileSync(join(home, 'snapshot', 'components', `tag-${TWIN_KEY.slice(0, 6)}`, 'contract.json'), JSON.stringify({ ...tag, figma: { ...tag.figma, key: TWIN_KEY, id: '1:71' }, props: { ...tag.props, label: { ...tag.props.label, default: 'Twin' } } }));
   const block = (tag, v) => '```json ' + tag + '\n' + JSON.stringify(v, null, 2) + '\n```\n';
   writeFileSync(join(home, 'design-system-context.md'), '# Sample\n\n' + block('snapshot-routing', { files: { library: { key: 'SAMPLEKEY000000', id: 'fsample', roles: ['components', 'tokens'] } } }) + '\n' + block('audit-settings', { libraries: { SAMPLEKEY000000: {} } }));
   ARGV.push('--project', 'sample');
@@ -1311,6 +1317,18 @@ try {
     await js(`document.querySelector('[data-view="props"]').click()`);
     await js(`[...document.querySelectorAll('[data-nav-list] [data-open]')].find(b => b.dataset.open === ${JSON.stringify(name)}).click()`);
     ok('it puts its props on the page and is marked current', Object.keys((await json()).props).length > 0 && await js(`document.querySelector('[data-nav-list] [aria-current]').dataset.open === ${JSON.stringify(name)}`));
+    if (sampleRoot) {
+      // two of one name: each opened by its own key, the one opened alone current, and an address that reopens that one
+      const twin = `[data-nav-list] [data-open="Tag"][data-key="${TWIN_KEY}"]`;
+      ok('two of one name are both listed, each with its key', await js(`document.querySelectorAll('[data-nav-list] [data-open="Tag"][data-key]').length === 2 && !!document.querySelector('${twin}')`));
+      await js(`document.querySelector('${twin}').click()`);
+      ok('the second opens as itself, never its namesake, and alone is current', (await json()).props.label.default === 'Twin' && await js(`document.querySelectorAll('[data-nav-list] [aria-current]').length === 1 && document.querySelector('[data-nav-list] [aria-current]').dataset.key === '${TWIN_KEY}'`));
+      ok('its address names its key', await js(`new URLSearchParams(location.search).get('key') === '${TWIN_KEY}'`));
+      await navigate(tab, await js('location.href'));
+      await waitFor(tab, `document.querySelector('[data-nav-list] [aria-current]')?.dataset.key === '${TWIN_KEY}'`);
+      ok('and a reload opens the same one', (await json()).props.label.default === 'Twin');
+      await js(`[...document.querySelectorAll('[data-nav-list] [data-open]')].find(b => b.dataset.open === ${JSON.stringify(name)}).click()`);
+    }
     // a library component is read-only: leaving it never asks to keep or discard it, even where the page's memory of
     // what was opened is older than the page (a reload after the editor changed)
     await js(`sessionStorage.setItem('contract-editor:draft:opened', '{}')`);

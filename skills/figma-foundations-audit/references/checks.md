@@ -18,7 +18,7 @@ What each file-level check asks, the settings it reads, and the rules that gover
 | Pages within a category run alphabetically | 11 | `pageMarker`, `dividerPage` |
 | The component-page template: sections in order, and a Matrix exactly when the primary component has axes | 15 | `pageSections`, `pageSectionComponent`, `matrixSection` |
 | A component on an in-progress page carries the marker, after a private part's `_`, and no other component does | 13 | `statusMarker`, `internalPrefix` |
-| No two component names differ only in case | 19 | — |
+| No two component names are one, or differ only in case | 19 | — |
 | A grouped name uses the recorded separator, not a bare slash | 20 | `groupSeparator` |
 | A part used inside exactly one parent carries that parent's name; a status marker is set aside first | 9 | `familySeparator`, `internalPrefix`, `familyCategories`, `statusMarker` |
 | A deprecated component carries the deprecation marker, name prefix and category together, a private part's `_` first | 14 | `deprecatedMarker`, `deprecatedCategory` |

@@ -94,6 +94,9 @@ expect("no header pattern recorded: page order is skipped, not guessed", texts(r
 r = checkFacts({ pages: [], components: [comp("Switch", "a"), comp("switch", "b"), comp("Switch 2", "c")] }, T);
 expect("names differing only in case", texts(r), ["naming: two components differ only in case: Switch · switch"]);
 
+r = checkFacts({ pages: [], components: [{ ...comp("_Row item", "a"), id: "1:1" }, { ...comp("_Row item", "a"), id: "2:2" }, comp("_Row item 2", "a")] }, T);
+expect("two components of one name", texts(r), ["naming: two components share one name: _Row item (1:1, 2:2)"]);
+
 r = checkFacts({ pages: [], components: [comp("Column/Default", "t"), comp("Cell / Default", "t"), comp("Menu item / Expanded", "m")] }, T);
 expect("a bare slash beside the recorded separator", texts(r), ["naming: Grouped with a bare \"/\" where this project writes \" / \", so Figma files the component in a folder nobody intended"]);
 

@@ -164,13 +164,15 @@ It carries `audit: true` where the file's project has an audit service, its proj
 
 ## What a payload contains, and where it lands
 
+A component's folder is its name's slug (`folderOf`, after its library's platform where routed with one). Two of a file's components that make one folder (one name twice, or a private `.Name` beside its public one) are both kept (`foldersOf`): the first walked takes the bare folder, and each other takes `-<six characters of its key>` (its id where it has none). A stored folder is sticky by key: a component the store already files under its name's folder or a suffix of it (that folder's `figma.json` records its key or id) keeps that folder on every retake, whichever of its namesakes arrives or leaves, so nothing pointing at a folder breaks; only a rename moves it. The bare folder goes to a new one only where no stored set holds it; the snapshot says each under `components`. Every reader resolves a placed component by the key its contract records, never by the name (derive `mainsFrom`, layers.mjs `placedOf` over `contractLibrary`), and to-markup names the suffixed one's code with the suffix (`clashSuffixOf`).
+
 A library payload may carry `unreadable`: the component sets the plugin could not read because Figma holds them in error (conflicting variant names), each with Figma's reason. The store prints them as a warning, so a missing component never reads as the library's choice. A stored set it lists is kept as the last snapshot left it, matched by its index entry or, where the index lists none, by the Figma name and page its stored spec records.
 
 `payload.cjs` is the schema for both payloads; a payload that does not match
 is refused with a 400 naming the field, before anything is routed.
 `spec.cjs` is the one compact/resolve for component specs, and every repo
 re-exports it. `store.cjs` owns the canonical layout (`tokens.json`,
-`components/<slug>/figma.json`, `icons/`, `graphics/`, `previews/`,
+`components/<slug>/figma.json`, `icons/` (`<slug>-<size>.svg`; two sets of one name sent with their keys, each `<slug>-<key suffix>-<size>.svg`, and `owns.iconFiles` maps each key to its files), `graphics/`, `previews/`,
 `screens/`, `changes.json`), which a repo overrides key by key in its
 `snapshot.config.json` `paths`, and is the one reader of what it writes: a
 component spec through `readSpec(dir, folder)` / `readSpecs(dir)` (resolved,

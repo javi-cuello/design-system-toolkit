@@ -166,11 +166,23 @@ export const swapsIn = (v) => Object.entries((v && v.set) || {}).filter(([k, x])
   .map(([k, x]) => { const id = k.slice(0, -'.component'.length); return { v, id, component: x, key: v.set[`${id}.key`] ?? null }; });
 export const swapIn = (v, id) => { const x = ((v && v.set) || {})[`${id}.component`]; return typeof x === 'string' ? { v, id, component: x, key: v.set[`${id}.key`] ?? null } : null; };
 export const swapsOf = (c) => ((c && c.variants) || []).flatMap(swapsIn);
+/* A library of contracts keyed as its readers look one up, by component name, from `[folder, contract]` pairs in order:
+   where two share a name (two sets of one file, filed apart by key, store.cjs foldersOf; a web and a mobile Button), the
+   later holds the name, as a plain object built by name always gave it, and the earlier is kept under its folder, so
+   neither is lost; placedOf and byComponentName find either by its key. Each contract carries its `folder` (one that
+   has none is copied with it, never changed). */
+export function contractLibrary(pairs) {
+  const out = {};
+  for (const [folder, c] of pairs) { const x = c.folder ? c : { ...c, folder }; if (x.component in out) out[out[x.component].folder] = out[x.component]; out[x.component] = x; }
+  return out;
+}
 export function placedOf(library, e) {
   if (!library || !e || !e.component) return null;
   const keyed = e.key && Object.values(library).find((c) => c && c.figma && c.figma.key === e.key);
   if (keyed) return keyed;
   const named = library[e.component];
+  // (a placer with no key, of a name two contracts hold: neither, as byComponentName and mainsFrom refuse it, never the later)
+  if (!e.key && Object.values(library).filter((c) => c && c.component === e.component).length > 1) return null;
   return named && keyMatches(named.figma && named.figma.key, e.key) ? named : null;
 }
 /* The fields a glyph says nothing but its colour by (an icon's one vector): rules.mjs heldGlyph, to-figma glyph.

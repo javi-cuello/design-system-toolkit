@@ -181,6 +181,16 @@ function checkFacts(facts, T) {
       "so the two collapse into one file and whichever is written second wins",
       // keyed, so an unrun separator or parent-name check (unseen "naming|…") does not hold it open by its rule's head
       "naming|case|" + list[0].name.toLowerCase());
+    // one name on two components: Figma tells them apart by key alone, so a placed one shows a name that is not
+    // its own, and the snapshot files the second under a suffix of its key (tools/snapshot/store.cjs foldersOf)
+    for (const n of names) {
+      const same = list.filter((c) => c.name === n);
+      if (same.length > 1) push(n, same[1].id, same[1].page, "warning", "naming",
+        "two components share one name: " + n + " (" + same.map((c) => c.id).join(", ") + ")",
+        "Rename one so each name says which it is — an instance shows only its component's name, so a designer " +
+        "cannot tell which was placed, and code generated from the library tells the two apart by a suffix of the key",
+        "naming|same-name|" + n.toLowerCase());
+    }
   }
 
   // ---- Grouped names use the recorded separator (figma-standard rule 20) -----------

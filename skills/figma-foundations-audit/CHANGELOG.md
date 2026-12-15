@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.35.0 (2026-12-15): two components of one name are a warning of their own (figma-standard rule 19, 2.39.0), with both ids; case F4a.
 - 1.34.1 (2026-12-14): the collection lookup's catch says why: a pin whose collection is not found reads (unresolved).
 - 1.34.0 (2026-12-05): the scan returns `rules` (what a full run may close, by rule) and `unseen` (the key prefixes of an unrun check under one of them), and the audit session files those, so a fixed status-marker row closes; a case pair carries a key (report 8d9d5981, F32).
 - 1.33.2 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).

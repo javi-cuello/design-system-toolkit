@@ -167,6 +167,8 @@ export function toAnatomy(parts, drafts) {
     }
     if (p.kind === 'instance') {
       put('component');
+      // (the key it was read with names the component it placed then: another chosen, that key is no longer its own)
+      if (raw && changed('component')) delete e.key;
       const glyph = glyphOf(p.inner);
       if (changed('color')) { if (glyph) { const { fillStyle: _, ...g } = p.inner[glyph]; p.inner[glyph] = { ...g, background: p.color || undefined }; } else set(e, 'color', p.color); }
       if (changed('with')) set(e, 'with', p.with && Object.keys(p.with).length ? { ...p.with } : null);
@@ -321,7 +323,7 @@ export function forField(all, groups, field) {
  * with that prop's name. A value with no token stays unset, so
  * the preview shows what the contract says and nothing it does not.
  */
-export function preview(parts, drafts, tokens = {}, { dark = false, nested = () => null, iconOf = () => null, imageOf = () => null, sizeAxis = null, name: drawn = null, depth = 0 } = {}) {
+export function preview(parts, drafts, tokens = {}, { dark = false, nested = () => null, iconOf = () => null, imageOf = () => null, sizeAxis = null, name: drawn = null, key: drawnKey = null, depth = 0 } = {}) {
   // a colour in the page's scheme: its dark mode's value where the page is dark and the token has one
   const value = (list, name) => { const t = (tokens[list] || []).find((x) => x.name === name); return t ? (dark && t.dark) || t.value : undefined; };
   const px = (name) => { const v = value('lengths', name); return v == null ? undefined : `${v}px`; };
@@ -410,9 +412,12 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
       const own = !out.icon && depth < 3 && Object.keys(p.inner || {}).length && !swapped
         ? { parts: fromAnatomy({ root: { ...e, kind: 'container', parent: undefined, order: undefined, layout: e.layout || { direction: 'row' } },
           ...Object.fromEntries(Object.entries(p.inner).map(([k, x]) => [k, { ...x, parent: x.parent || 'root' }])) }, [], {}), drafts: [] } : null;
-      const inner = own || (!out.icon && depth < 3 && name ? nested(name, e.with || {}) : null);
-      if (inner) out.inner = preview(inner.parts, inner.drafts, tokens, { dark, nested, iconOf, imageOf, sizeAxis, name, depth: depth + 1 });
+      // the component it places by the key its contract records (two of one name are two components), never a swap's
+      const placed = swapped ? null : e.key || null;
+      const inner = own || (!out.icon && depth < 3 && name ? nested(name, e.with || {}, placed) : null);
+      if (inner) out.inner = preview(inner.parts, inner.drafts, tokens, { dark, nested, iconOf, imageOf, sizeAxis, name, key: placed, depth: depth + 1 });
       out.component = name;
+      if (placed) out.key = placed;
     }
     if (p.kind === 'graphic') {
       // part of a ring (a spinner's), as Figma's arc: its angles clockwise from 3 o'clock, CSS's from 12; cut by a mask, so
@@ -431,7 +436,7 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     // an image fill: the contract keeps no image, so an instance's, or the outer box's of the component drawn, is the
     // snapshot's preview of that component where it has one (FIT inside the box, FILL and CROP over it); else a placeholder
     if (typeof e.background === 'string' && e.background.startsWith('IMAGE')) {
-      const url = imageOf(p.kind === 'instance' ? out.component : p.uid === 'root' ? drawn : null, dark);
+      const url = imageOf(p.kind === 'instance' ? out.component : p.uid === 'root' ? drawn : null, dark, p.kind === 'instance' ? out.key || null : p.uid === 'root' ? drawnKey : null);
       if (url) out.picture = { url, fit: /FIT|TILE/.test(e.background) ? 'contain' : 'cover' }; else out.image = true;
     }
     if (p.kind === 'slot') { const d = prop(p.slotProp); out.text = d ? d.name : (p.name || 'Slot'); }

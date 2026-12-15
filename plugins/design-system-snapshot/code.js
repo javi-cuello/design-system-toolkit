@@ -1,4 +1,4 @@
-// Design system snapshot — v0.139.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.140.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.139.0';
+const VERSION = '0.140.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2252,7 +2252,9 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
     say('reading icons', i, iconSets.length);
     for (const k of s.type === 'COMPONENT_SET' ? s.children : [s]) {
       const m = /Size=(\d+)/.exec(k.name);
-      const out = { name: s.name, size: m ? +m[1] : Math.round(k.width) };
+      // (its set's key, else its own (0.140.0): what an instance of it records, instanceOfKey, so two sets of one name
+      // are stored and drawn apart, never one glyph written over the other)
+      const out = { name: s.name, size: m ? +m[1] : Math.round(k.width), ...(s.key && { key: s.key }) };
       if (svg) out.svg = await k.exportAsync({ format: 'SVG_STRING' });
       const fill = await glyphFill(k);
       icons.push(Object.assign(out, { unbound: unboundPaints(k) }, fill ? { fill } : {}));
@@ -2852,8 +2854,10 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       const shown = s.type === 'COMPONENT_SET' ? (s.defaultVariant || s.children[0]) : s;
       try {
         const bytes = await timed('export', shown.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
-        /** @type {{ name: string, w: number, h: number, png: string, dark?: string, anatomy?: any, variants?: {name: string, png: string, dark?: string}[] }} */
-        const preview = { name: componentName(s), w: Math.round(shown.width), h: Math.round(shown.height), png: figma.base64Encode(bytes) };
+        // (its set's id and key, as its component carries them: the receiver files it by key, never by the order of
+        // two of one name, which one failed export would shift)
+        /** @type {{ name: string, id: string, key: string, w: number, h: number, png: string, dark?: string, anatomy?: any, variants?: {name: string, png: string, dark?: string}[] }} */
+        const preview = { name: componentName(s), id: s.id, key: s.key, w: Math.round(shown.width), h: Math.round(shown.height), png: figma.base64Encode(bytes) };
         previews.push(preview);
         {
           // Dark, where the file has a dark mode. An instance inside a frame set to dark: modes are inherited, so

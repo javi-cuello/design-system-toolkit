@@ -74,7 +74,7 @@ import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn } from './to-markup.mjs';
-import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing } from './layers.mjs';
+import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingsOfContract } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
@@ -341,9 +341,12 @@ export function ownedRows(rows, reading, library, ownRowsOf) {
   const { propsAt } = req('./derive.cjs');
   const parts = [reading.anatomy || {}, ...(reading.variants || []).map((v) => v.add || {})];
   const placed = new Map();
-  for (const A of parts) for (const [id, e] of Object.entries(A)) if (e && e.kind === 'instance' && library[e.component] && library[e.component].folder) {
-    const p = placed.get(id) || { folder: library[e.component].folder, at: [] };
-    p.at.push(propsAt(library[e.component], e.with || {})); placed.set(id, p);
+  // (each placed component as placedOf finds it, by its key first: two of one name are two folders)
+  for (const A of parts) for (const [id, e] of Object.entries(A)) {
+    const m = e && e.kind === 'instance' && placedOf(library, e);
+    if (!m || !m.folder) continue;
+    const p = placed.get(id) || { folder: m.folder, at: [] };
+    p.at.push(propsAt(m, e.with || {})); placed.set(id, p);
   }
   const key = (at, r) => JSON.stringify([at, r.library, r.drawn]);
   const keys = new Map(), keysOf = (f) => { if (!keys.has(f)) { const own = ownRowsOf(f); keys.set(f, own ? new Map(own.map((r) => [key(r.at, r), r.whens || []])) : null); } return keys.get(f); };
@@ -817,7 +820,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1008,7 +1011,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   // each component by its name, as the pipeline resolves it, for what an instance of it draws at its defaults
   const mains = req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract));
   // and the library the self leg's markup is drawn with (from-code selfSource), for what it draws open (gapOf)
-  const library = Object.fromEntries(contracts(where).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
+  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
   // the combinations a reading left unread and predicted from its layers (from-code's `unread`; one read before it was
   // kept, its self-check's words): held apart, never measured. One that does not say (a self-check that failed, or
   // none) is `unknown`: never the same, and no count
@@ -1019,7 +1022,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   const settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components);
   // (and a placed component's stored spec, for the props it declares that drive no layer, the library's own defect:
   // unboundProps; by the folder the library holds it under)
-  const specs = new Map(), specOfMain = (m) => { const f = m && (library[m.component] || {}).folder; if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };
+  const specs = new Map(), specOfMain = (m) => { const f = m && (m.folder || (placedOf(library, m) || {}).folder); if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };
   // (the snapshot's tokens, for what a bound variable is)
   const tokens = where.paths.tokens ? read(where.paths.tokens) : null;
   const gaps = { library, specOf: specOfMain, settingsOf, tokens };
@@ -1218,8 +1221,9 @@ export function rowKinds(where, folder, rows, unsaid = []) {
     for (const [pid, e] of parts) if (e.content === `{${id}}`) ownText.add(pid);
   }
   const slots = slotsUnrecorded(spec), slotParts = new Set(slots ? [...parts].filter(([, e]) => e.kind === 'slot').map(([id]) => id) : []);
-  const folderOf = new Map(all.map((x) => [x.contract.component, x.folder])), placed = new Map();
-  const placedText = (e) => { const f = e && e.kind === 'instance' && folderOf.get(e.component); if (!f) return false; if (!placed.has(f)) placed.set(f, textUnrecorded(specOf(f)).size > 0); return placed.get(f); };
+  // (a placed component's folder by its key first, as placedOf finds it: two of one name are two folders)
+  const held = contractLibrary(all.filter((x) => x.contract).map((x) => [x.folder, x.contract])), placed = new Map();
+  const placedText = (e) => { const f = e && e.kind === 'instance' && (placedOf(held, e) || {}).folder; if (!f) return false; if (!placed.has(f)) placed.set(f, textUnrecorded(specOf(f)).size > 0); return placed.get(f); };
   // (the gap list's places: the props it names, by contract key and by Figma name, the texts they set, and the parts it names)
   const gapProps = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && u.at.startsWith('props.')).map((u) => u.at.slice(6)).filter((k) => (contract.props || {})[k]));
   const gapFigma = new Set([...gapProps].map((k) => contract.props[k].figma || k)), gapParts = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && !u.at.startsWith('props.')).map((u) => u.at)), gapText = new Set();
@@ -1830,7 +1834,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // the components that place it: a modal drawn first placed its dialog as it was before this run
   const unpublished = (c) => hiddenFromPublishing(c.component);
   const all = contracts(where);
-  const lib = Object.fromEntries(all.filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
+  const lib = contractLibrary(all.filter((x) => x.contract).map(({ folder, contract }) => [folder, contract]));
   // (and a hidden one before each hidden one that places it: each is placed from the drawing before it, a _Pip in a _Dot)
   const depth = new Map(), deep = (f, seen = new Set()) => { if (depth.has(f)) return depth.get(f); if (seen.has(f)) return 0; seen.add(f); const d = Math.max(0, ...[...closureOf(lib, [f])].filter((g) => g !== f).map((g) => 1 + deep(g, seen))); depth.set(f, d); return d; };
   const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract) || (unpublished(a.contract) && unpublished(b.contract) ? deep(a.folder) - deep(b.folder) : 0));
@@ -2067,7 +2071,7 @@ export async function selfKeys(label, where, only = []) {
   const { BASE, pseudoClasses, entryOf } = await import('./to-code.mjs');
   const { drawnAll } = await import('./site.mjs');
   const store = req('../snapshot/store.cjs');
-  const library = Object.fromEntries(contracts(where).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
+  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');

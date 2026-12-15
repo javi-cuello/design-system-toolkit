@@ -185,12 +185,13 @@ let icons = new Set();
 const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 // the icon set's size axis, as the library names it (its settings' sizeAxis); none named, an icon is sized by its width alone
 let sizeAxis = null;
-function nestedContract(name, values = {}) {
-  if (!nestedCache.has(name)) {
-    const c = libraryContracts.find((x) => x.component === name);
-    nestedCache.set(name, c ? { c, drafts: fromContract(c).drafts } : null);
+function nestedContract(name, values = {}, key = null) {
+  const at = `${key || ''}\n${name}`;
+  if (!nestedCache.has(at)) {
+    const c = libraryAt(name, key);
+    nestedCache.set(at, c ? { c, drafts: fromContract(c).drafts } : null);
   }
-  const n = nestedCache.get(name);
+  const n = nestedCache.get(at);
   if (!n) return null;
   // the instance's own values in place of the defaults: its words, its swap, its on/off and option
   const drafts = n.drafts.map((d) => (d.name in values ? { ...d, default: d.type === 'boolean' ? values[d.name] === 'True' || values[d.name] === true : values[d.name] } : d));
@@ -209,8 +210,9 @@ function drawnAt(c, values = {}) {
   return expand(c, at);
 }
 // a component's preview the snapshot drew (serve.mjs previews), in the page's scheme where it drew a dark one too
+// (listed by the component's Figma key, its name where it has none: two of one name each their own)
 let previews = {};
-const imageOf = (name, dark) => { const p = name && previews[name]; return p ? `preview.png?label=${encodeURIComponent(connected)}&file=${encodeURIComponent(p.file)}${dark && p.dark ? '&dark=1' : ''}` : null; };
+const imageOf = (name, dark, key = null) => { const c = name && libraryAt(name, key), p = name && (c ? previews[figmaKey(c) || c.component] : previews[name]); return p ? `preview.png?label=${encodeURIComponent(connected)}&file=${encodeURIComponent(p.file)}${dark && p.dark ? '&dark=1' : ''}` : null; };
 // an icon the project keeps: its name's last segment, at the size asked for or the nearest it has
 function iconOf(name, size) {
   const base = name.split('/').pop();
@@ -251,7 +253,7 @@ function drawPart(n, key = (x) => x.uid) {
 }
 function renderPreview() {
   // the default variant: a part only other variants draw is listed in the tree, not drawn here, in a flow it is not in
-  const tree = preview(state.parts, state.drafts, tokens, { dark: isDark(), nested: nestedContract, iconOf, imageOf, sizeAxis, name: state.component.trim() });
+  const tree = preview(state.parts, state.drafts, tokens, { dark: isDark(), nested: nestedContract, iconOf, imageOf, sizeAxis, name: state.component.trim(), key: openKey() });
   const draw = (n) => drawPart(n);
   // nothing drawn yet: the stage says so, centred, an icon over the words
   const r = state.parts.find((p) => p.uid === 'root') || {};
@@ -1019,7 +1021,8 @@ function componentPicker(label, value, set, drawn = null) {
  * Figma's to draw, not the instance's to set.
  */
 function instanceProps(p) {
-  const c = libraryContracts.find((x) => x.component === p.component);
+  // (by the key it was read with, while it still places that component: two of one name are two components)
+  const c = libraryAt(p.component, p.raw && p.raw.kind === 'instance' && p.raw.component === p.component ? p.raw.key : null);
   if (!c) return [];
   // a swap is offered where the part it swaps is drawn at the instance's values: Icon (20) at one size, Icon (16) at another
   const drawn = drawnAt(c, p.with || {});
@@ -1206,7 +1209,7 @@ function renderStage() {
   const drafts = state.drafts.map((d) => (d.type === 'boolean' && propKey(state.drafts, d) in viewing ? { ...d, default: viewing[propKey(state.drafts, d)] } : d));
   const parts = fromAnatomy(anatomy, drafts, c.props);
   const keyOf = (n) => { const p = parts.find((x) => x.uid === n.uid); return !p || p.uid === 'root' ? 'root' : uidOf.get(p.at) || `at:${p.at}`; };
-  const tree = preview(parts, drafts, tokens, { dark: isDark(), nested: nestedContract, iconOf, imageOf, sizeAxis, name: state.component.trim() });
+  const tree = preview(parts, drafts, tokens, { dark: isDark(), nested: nestedContract, iconOf, imageOf, sizeAxis, name: state.component.trim(), key: openKey() });
   // where the part chosen sits, its containers to choose on the way
   const trail = [];
   for (let at = idOf(selected); at; at = at === 'root' ? null : (anatomy[at] || {}).parent || 'root') {
@@ -2179,6 +2182,8 @@ function showOut(which) {
 function syncUrl({ push = false } = {}) {
   const q = new URLSearchParams();
   if (state.component.trim()) q.set('component', state.component.trim());
+  // (and its key, where the library holds its name twice: the address opens the same one of the two)
+  if (state.component.trim() && openKey() && heldTwice(state.component.trim())) q.set('key', openKey());
   if (view !== 'props') q.set('tab', view);
   if (pane !== 'json') q.set('pane', pane);
   const next = q.size ? `?${q}` : '';
@@ -2863,6 +2868,17 @@ function pageReplaced() { filterAt = null; edited(false); renderPalette(); }
  * the page again.
  */
 let libraryContracts = [];
+/* A library component by its Figma key where the asker has one (a placer's recorded key, an address's, the one on the
+   page), else by its name: two of one name are two components, filed apart by key (store.cjs foldersOf), so the name
+   alone would find whichever was listed first. */
+const figmaKey = (c) => (c && c.figma && c.figma.key) || null;
+const libraryAt = (name, key = null) => (key && libraryContracts.find((x) => figmaKey(x) === key)) || libraryContracts.find((x) => x.component === name) || null;
+// the library component this page is, or began as, as Figma knows it: its key, where it has one
+const openKey = () => figmaKey(state.from);
+// a library component is the one on the page: its name, and its key where both have one
+const onPage = (c) => !currentDraft && c.component === state.component && (!figmaKey(c) || !openKey() || figmaKey(c) === openKey());
+// a name the library holds twice: an address or a list then names the component by its key too
+const heldTwice = (name) => libraryContracts.filter((x) => x.component === name).length > 1;
 let hasCode = false;
 // the components a library built elsewhere has and Figma does not (serve.mjs codeOnlyOf), opened from their code
 let codeOnly = [];
@@ -2916,7 +2932,7 @@ function renderNav() {
     // by name: saving the page as a draft first reorders the list
     // the draft on the page is the current one, as a library component is
     ...group('Drafts', kept.map((d) => item(draftName(d), currentDraft === draftKey(d), () => leave(() => openDraft(draftKey(d)), draftName(d)), { 'data-draft': draftName(d) }, drop(d)))),
-    ...group('Library', libraryContracts.map((c) => item(c.component, !currentDraft && c.component === state.component, () => leave(() => openContract(c), c.component), { 'data-open': c.component }))),
+    ...group('Library', libraryContracts.map((c) => item(c.component, onPage(c), () => leave(() => openContract(c), c.component), { 'data-open': c.component, ...(figmaKey(c) ? { 'data-key': figmaKey(c) } : {}) }))),
     ...group('Only in code', codeOnly.map((name) => item(name, !currentDraft && name === state.component, () => leave(() => openFromCode(name), name), { 'data-open': name }))),
     ...(kept.length || libraryContracts.length ? [] : [el('p', { class: 'ce-hint', text: 'No drafts yet. Start the editor on a project (serve.mjs --project <label>) and its components show here.' })]));
   showNav(navOn);
@@ -3025,7 +3041,7 @@ function openDraft(key) {
 function stale() {
   const box = $('[data-stale]');
   const was = state.from;
-  const now = was && libraryContracts.find((c) => c.component === was.component);
+  const now = was && libraryContracts.find((c) => c.component === was.component && (!figmaKey(c) || !figmaKey(was) || figmaKey(c) === figmaKey(was)));
   box.hidden = !now || same(now, was);
   if (box.hidden) return;
   const props = keyDiff(was.props, now.props);
@@ -3113,7 +3129,7 @@ function leave(next, to = null) {
     { onDelete: () => next(), deleteWord: 'Discard' });
 }
 // one item is current: the draft on the page, or else the library component of its name
-const markCurrent = () => { for (const b of document.querySelectorAll('[data-open]')) if (!currentDraft && b.dataset.open === state.component) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
+const markCurrent = () => { for (const b of document.querySelectorAll('[data-open]')) if (!currentDraft && b.dataset.open === state.component && (!b.dataset.key || !openKey() || b.dataset.key === openKey())) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 let navOn = false;
 function showNav(on) {
   $('[data-nav]').hidden = !on;
@@ -3340,7 +3356,7 @@ async function pullCode() {
   if (!inLibrary()) { leave(() => openFromCode(name, { again: true }), name); return; }
   status(`Reading ${name} from code…`);
   const done = busy(`Reading ${name} from code…`);
-  const r = await ask('pull-code', { component: name }).finally(done);
+  const r = await ask('pull-code', { component: name, key: openKey() }).finally(done);
   // another component opened while it ran: the reply is not put over it
   if (state !== page) { status(`${name} was read from code after another component was opened; open ${name} and pull it again.`); return; }
   if (!r.ok || !r.contract) { told('Not read from code', r.output); return; }
@@ -3406,8 +3422,8 @@ async function main() {
   // Back and Forward: the component and the tab the address names, the page's work asked about first as anywhere
   addEventListener('popstate', () => {
     const q = new URLSearchParams(location.search);
-    const c = libraryContracts.find((x) => x.component === q.get('component'));
-    if (c && c.component !== state.component) leave(() => { travelling = true; openContract(c); }, c.component);
+    const c = q.get('component') && libraryAt(q.get('component'), q.get('key'));
+    if (c && (c.component !== state.component || (figmaKey(c) && openKey() && figmaKey(c) !== openKey()))) leave(() => { travelling = true; openContract(c); }, c.component);
     else if (!c && codeOnly.includes(q.get('component')) && q.get('component') !== state.component) leave(() => { travelling = true; openFromCode(q.get('component')); }, q.get('component'));
     // a draft by its name; a page that is neither (a new one, since renamed) cannot be reopened from its address: the address says the page
     else if (!c && q.get('component') !== state.component.trim()) {
@@ -3443,7 +3459,7 @@ async function main() {
   });
   await connect(chosen);
   // a library component open to be read holds no work, so it reopens as the library has it now
-  const reading = state.from && !state.draft && libraryContracts.find((x) => x.component === state.from.component);
+  const reading = state.from && !state.draft && libraryContracts.find((x) => x.component === state.from.component && (!figmaKey(x) || !openKey() || figmaKey(x) === openKey()));
   if (reading && !same(reading, state.from)) { load(reading, structuredClone(reading)); settle(); }
   // the work on the page, begun from a library component a snapshot has changed since, says so
   stale();
@@ -3451,7 +3467,7 @@ async function main() {
   // a link from another project's docs (every project's editor defaults to one port) opens nothing here, and says so
   const elsewhere = asked.get('project') && chosen && asked.get('project') !== chosen;
   const named = !elsewhere && asked.get('component');
-  const c = named && named !== state.component && libraryContracts.find((x) => x.component === named);
+  const c = named && (named !== state.component || (asked.get('key') && asked.get('key') !== openKey())) && libraryAt(named, asked.get('key'));
   // a first visit opened what is on the page now; a later one knows what was opened before it
   const was = recallPage(KEY + ':opened');
   if (was === null) settle(); else opened = was;

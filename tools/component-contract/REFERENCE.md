@@ -16,7 +16,7 @@ It is a layer above the snapshot, never a replacement, and a source only where i
 
 ### `layers.mjs`
 
-`expand(contract, props)`, `apply` and `variantDefaults`: a combination drawn from the layers, one ES module that `derive.cjs` requires and the contract editor's page imports (served by its `serve.mjs`), so both draw a variant alike; and `interactionStates(settings)` and `statesOf(contract)`, a component's interaction states by one rule, which the editor and the docs site's States table both read
+`expand(contract, props)`, `apply` and `variantDefaults`: a combination drawn from the layers, one ES module that `derive.cjs` requires and the contract editor's page imports (served by its `serve.mjs`), so both draw a variant alike; and `interactionStates(settings)` and `statesOf(contract)`, a component's interaction states by one rule, which the editor and the docs site's States table both read `contractLibrary(pairs)` keys a library's contracts by component name as every reader looks one up; where two share a name (two sets of one file, filed apart by key, `store.cjs` `foldersOf`), the later holds the name and the earlier its folder, and `placedOf` finds either by its key, a placer with no key of a name held twice neither. Such a component's code name takes its folder's key suffix (`to-markup.mjs` `codeName`, `store.cjs` `clashSuffixOf`), and the project's own icon of a name two icon sets share is drawn from its own set's file by the key its instance records (`projectIcons` `keyed`, the store's `owns.iconFiles`).
 
 ### `write.cjs`
 

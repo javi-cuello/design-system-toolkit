@@ -1889,6 +1889,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const { placedOf } = await import('./layers.mjs');
   const lib = { Checkbox: box, Chip: chip };
   ok('placedOf holds the same rule', placedOf(lib, { component: 'Checkbox', key: 'icon' }) === null && placedOf(lib, { component: 'Checkbox', key: 'set' }) === box && placedOf(lib, { component: 'Chip' }) === chip);
+  // (a placer with no key, of a name two contracts hold, finds neither, never the later: review 2026-12-15)
+  const { contractLibrary } = await import('./layers.mjs');
+  const twins = contractLibrary([['tracker', { component: 'Tracker', figma: { key: 'k1' } }], ['tracker-k2', { component: 'Tracker', figma: { key: 'k2' } }]]);
+  ok('…and a keyless placer of a name held twice finds neither', placedOf(twins, { component: 'Tracker' }) === null && placedOf(twins, { component: 'Tracker', key: 'k1' }).folder === 'tracker');
   const icon = { name: 'Row', id: '9:4', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Checkbox', type: 'INSTANCE', instanceOf: 'Checkbox', instanceOfKey: 'icon', w: 16, h: 16 }] }] };
   const e = Object.values(derive(icon).anatomy).find((x) => x.kind === 'instance');
   // covers derive: nested-instance

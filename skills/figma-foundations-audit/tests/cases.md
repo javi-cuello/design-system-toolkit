@@ -92,6 +92,12 @@ Assert: one finding naming the pair; `Switch 2` is not part of it.
 
 Runs: node tests/test-foundations.mjs — "names differing only in case"
 
+## F4a · Two components of one name are a finding
+Fixture: two `_Row item` sets with ids `1:1` and `2:2`, and `_Row item 2` beside them.
+Assert: one warning naming the name and both ids; `_Row item 2` is not part of it.
+
+Runs: node tests/test-foundations.mjs — "two components of one name"
+
 ## F5 · A part carries its parent's name; exemptions hold
 Fixture: a private part used only inside `Empty state`; a private part used by both members of one grouped `Column` set; a slot part already named `Tabs - Item`; a private part used by two unrelated parents; a public `Calendar` on its own page, used only inside `Date picker`; a part of a part already named `_Breadcrumb - Item - Button`.
 Assert: two findings, for the part inside `Empty state` and the part inside the grouped `Column` set, each suggesting the prefixed name. The multi-parent part, the public component and the correctly named parts raise nothing.

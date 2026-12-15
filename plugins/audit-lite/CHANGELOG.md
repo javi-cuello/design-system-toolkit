@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.118] - 2026-12-15
+### Changed
+- The code it shares with the snapshot plugin (0.140.0) is regenerated: each preview carries its component's id and key, each icon its set's key.
+- The foundations check it shares is regenerated (figma-foundations-audit 1.35.0): two components of one name are a warning of their own.
+
 ## [0.25.117] - 2026-12-15
 ### Changed
 - The code it shares with the snapshot plugin (0.139.0) is regenerated: a library snapshot reads another library's components the library places; what the audit raises is unchanged.

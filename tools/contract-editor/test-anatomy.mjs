@@ -158,6 +158,17 @@ ok('the preview draws a gradient, an image fill, and a slot with what it holds',
   const pic = fromAnatomy({ root: { kind: 'container' }, g: { kind: 'instance', parent: 'root', component: 'Graphic/ghost', background: 'IMAGE:FIT' } }, [], {});
   const drawnPic = preview(pic, [], tokens, { imageOf: (n, dark) => (n === 'Graphic/ghost' ? `p/${dark ? 'dark' : 'light'}` : null), dark: true }).children[0];
   assert.deepEqual([drawnPic.picture, drawnPic.image], [{ url: 'p/dark', fit: 'contain' }, undefined], 'an image fill is the snapshot\'s preview of that component where it has one, in the page\'s scheme');
+  // two of one name are two components: the preview and the placed contract are asked for by the key the instance records
+  const twin = fromAnatomy({ root: { kind: 'container' }, g: { kind: 'instance', parent: 'root', component: 'Tracker', key: 'k-icon', background: 'IMAGE:FILL' } }, [], {});
+  const asked = [];
+  const byKey = preview(twin, [], tokens, { imageOf: (n, dark, key) => (key === 'k-icon' ? 'p/icon' : 'p/namesake'), nested: (n, values, key) => { asked.push(key); return null; } }).children[0];
+  assert.deepEqual([byKey.picture && byKey.picture.url, asked], ['p/icon', ['k-icon']], 'a placed one of two of one name is found by its key, never its namesake');
+  const root = preview(fromAnatomy({ root: { kind: 'container', background: 'IMAGE:FILL' } }, [], {}), [], tokens, { name: 'Tracker', key: 'k-icon', imageOf: (n, dark, key) => (key === 'k-icon' ? 'p/icon' : null) });
+  assert.equal(root.picture && root.picture.url, 'p/icon', 'and the component drawn by its own key');
+  // another component chosen for the instance: the key it was read with goes, as it names the component placed before
+  const reread = fromAnatomy({ root: { kind: 'container' }, g: { kind: 'instance', parent: 'root', component: 'Tracker', key: 'k-icon' } }, [], {});
+  reread.find((p) => p.kind === 'instance').component = 'Badge';
+  assert.equal(toAnatomy(reread, []).anatomy.g.key, undefined, 'a component changed drops the key it was read with');
 });
 
 ok('an anatomy read back from its JSON writes the same anatomy and the same links', () => {

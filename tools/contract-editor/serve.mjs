@@ -111,14 +111,15 @@ function docsOf(where, label) {
 function read(paths, plain, of = (c) => c) {
   const dir = paths.components;
   const contracts = [];
-  // each component's folder, by its name: what the code tools key a component by
+  // each folder's component, by its name and Figma key: what the code tools key a component by is its folder, and two
+  // of one name (store.cjs foldersOf) are two folders, told apart by key, never one of them found by the name
   const folders = Object.create(null);
   if (dir && fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) {
     const file = path.join(dir, f, 'contract.json');
     if (!fs.existsSync(file)) continue;
     const c = of(JSON.parse(fs.readFileSync(file, 'utf8')));
     contracts.push(c);
-    folders[c.component] = f;
+    folders[f] = { component: c.component, key: (c.figma && c.figma.key) || null };
   }
   // the tokens a part may take, from the project's token snapshot
   const snap = paths.tokens;
@@ -128,10 +129,11 @@ function read(paths, plain, of = (c) => c) {
   const iconDir = paths.icons;
   const icons = iconDir && fs.existsSync(iconDir) ? fs.readdirSync(iconDir).filter((f) => /^[a-z0-9-]+\.svg$/.test(f)).map((f) => f.slice(0, -4)) : [];
   // each component the snapshot drew a preview of (store.cjs previews, by its folder's name), for an image fill the
-  // contract cannot hold: a graphic drawn as Figma draws it, light and dark
+  // contract cannot hold: a graphic drawn as Figma draws it, light and dark; listed by the component's Figma key, its
+  // name where it has none, so the page finds each of two of one name by the key its placer records
   const previewDir = paths.previews;
   const has = (f) => previewDir && fs.existsSync(path.join(previewDir, f));
-  const previews = Object.fromEntries(Object.entries(folders).filter(([, f]) => has(`${f}.png`)).map(([name, f]) => [name, { file: f, dark: has(`${f}.dark.png`) }]));
+  const previews = Object.fromEntries(Object.entries(folders).filter(([f]) => has(`${f}.png`)).map(([f, x]) => [x.key || x.component, { file: f, dark: has(`${f}.dark.png`) }]));
   return { contracts, icons, tokens, iconDir, folders, previews, previewDir, snapshotFile: snap };
 }
 
@@ -375,10 +377,13 @@ async function sync(body) {
     return { status: 200, ok: r.ok && (!m || m.ok), output: [r.output, m && m.output].filter(Boolean).join('\n') };
   }
   if (action === 'pull-code') {
-    // the code tools key a component by its folder; only one the library has is read, or one only its code has
+    // the code tools key a component by its folder: the one holding the Figma key the page names, else its name; only
+    // one the library has is read, or one only its code has
     const facts = factsOf(label);
-    const only = !facts.folders[component] && (facts.codeOnly || []).includes(component);
-    const folder = facts.folders[component] || (only ? component : null);
+    const held = Object.entries(facts.folders);
+    const at = (body.key && held.find(([, x]) => x.key === body.key)) || held.find(([, x]) => x.component === component);
+    const only = !at && (facts.codeOnly || []).includes(component);
+    const folder = at ? at[0] : only ? component : null;
     if (!folder) return { status: 400, ok: false, output: `${component} is not one of ${label}'s components.` };
     const where = projects.layout(null, label);
     const report = where.parity && path.join(where.parity, 'from-code', `${folder}.json`);

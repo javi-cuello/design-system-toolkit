@@ -249,13 +249,16 @@ export function targetFor(project, key, route) {
 export function instanceTagger(project) {
   const pattern = project.parity && project.parity.instance;
   if (!pattern) return () => null;
-  const folderOf = new Map([...project.specs].map(([folder, s]) => [s.name, folder]));
+  // (a folder by its name, the first of two of one name; an instance's by the key it records first, as the store files
+  // two of one name apart by key: store.cjs foldersOf)
+  const folderOf = new Map(), folderOfKey = new Map();
+  for (const [folder, s] of project.specs) { if (!folderOf.has(s.name)) folderOf.set(s.name, folder); if (s.key) folderOfKey.set(s.key, folder); }
   const known = (n) => project.library.has(n);
   const ofInstance = (n) => nameOf(n.instanceOf, known);
-  const tag = (name) => pattern.replace('{slug}', folderOf.get(name) || slug(name)).toLowerCase();
+  const tag = (name, key = null) => pattern.replace('{slug}', (key && folderOfKey.get(key)) || folderOf.get(name) || slug(name)).toLowerCase();
   const wraps = (n, name) => (n.children || []).some((c) => (c.type === 'INSTANCE' ? c.instanceOf && ofInstance(c) === name : wraps(c, name)));
   return (node) => {
-    if (node.type === 'INSTANCE') return node.instanceOf ? tag(ofInstance(node)) : null;
+    if (node.type === 'INSTANCE') return node.instanceOf ? tag(ofInstance(node), node.instanceOfKey) : null;
     if (node.type === 'TEXT' || !folderOf.has(node.name) || wraps(node, node.name)) return null;
     return tag(node.name);
   };

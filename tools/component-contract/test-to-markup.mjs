@@ -2239,7 +2239,7 @@ else {
     fs.mkdirSync(icons, { recursive: true });
     for (const f of o.files || ['building-2-16.svg', 'building-2-20.svg', 'map-pin-20.svg']) fs.writeFileSync(path.join(icons, f), '<svg/>');
     fs.writeFileSync(path.join(comps, 'icon', 'icon.php'), o.snippet ?? "<?php\n$size = (string)($size ?? '20');\n$name = (string)($name ?? '');\n$file = __DIR__ . '/icons/' . $name . '-' . preg_replace('/\\D/', '', $size) . '.svg';\n?>\n<ds-icon><?= is_file($file) ? file_get_contents($file) : '' ?></ds-icon>\n");
-    const tokens = { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'map-pin'], iconPage: '❖ Icon' } } } } };
+    const tokens = o.tokens || { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'map-pin'], iconPage: '❖ Icon' } } } } };
     return { icons: o.noIcons ? null : icons, components: comps, tokens, naming: KIRBY, framework: 'kirby' };
   };
   const withIcons = (lib, facts) => { const I = projectIcons(facts); if (I) Object.defineProperty(lib, ICONS, { value: I }); return lib; };
@@ -2274,6 +2274,17 @@ else {
   const cdNone = draw(card, 'card', made({ noIcons: true }));
   ok('and with no paths.icons, that prop\'s icon stays a mark of the component\'s name, said',
     /\$iconSwap = \$iconSwap \?\? 'Icon\/map-pin';/.test(cdNone.k) && !/snippet\('ds\/icon'/.test(cdNone.k) && /a library the project does not read/.test(cdNone.k), cdNone.k);
+  // two sets of one name (the store files each under a suffix of its key, owns.iconFiles): the instance's own set's
+  // file, found by the key it records, never the namesake's, nor the gap a name held twice is by name alone
+  const twin = { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'building-2', 'map-pin'], iconPage: '❖ Icon',
+    iconFiles: { kb2: { 16: 'building-2-kb2aaa-16.svg', 20: 'building-2-kb2aaa-20.svg' }, kzz: { 16: 'building-2-kzzbbb-16.svg', 20: 'building-2-kzzbbb-20.svg' } } } } } } };
+  const twinFiles = ['building-2-kb2aaa-16.svg', 'building-2-kb2aaa-20.svg', 'building-2-kzzbbb-16.svg', 'building-2-kzzbbb-20.svg', 'map-pin-20.svg'];
+  const tw = draw(avatar, 'avatar', made({ tokens: twin, files: twinFiles }));
+  ok('two icon sets of one name: the placed one drawn from its own key\'s file, its stem the call\'s name, never its namesake\'s',
+    tw.k.includes("<?php snippet('ds/icon', ['name' => 'building-2-kb2aaa', 'size' => ($size === 'md') ? '20' : '16']) ?>") && !/kzzbbb/.test(tw.k) && !tw.u.some((x) => x.kind === 'own-icon' || x.kind === 'unread-library'), tw.k + JSON.stringify(tw.u));
+  const twNoKey = draw({ ...avatar, anatomy: { ...avatar.anatomy, icon: { ...avatar.anatomy.icon, key: 'kother' } } }, 'avatar', made({ tokens: twin, files: twinFiles }));
+  ok('and an instance whose key the store files no icon under: by its name, held twice, none taken for the project\'s',
+    !/snippet\('ds\/icon'/.test(twNoKey.k), twNoKey.k);
   ok('another framework\'s call is not known: the icon is the project\'s, said so, never drawn as another library\'s nor called',
     ((r) => !/another library's/.test(r) && !/ds\/icon/.test(r) && unsaidOf(avatar, withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' })).some((x) => x.kind === 'own-icon' && /web-components/.test(x.why)))(toElement(avatar, 'avatar', { naming: ELEMENT, library: withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' }) })));
 }

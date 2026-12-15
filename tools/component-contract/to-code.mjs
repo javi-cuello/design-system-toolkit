@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
+import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths } from './css.mjs';
 import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -3025,15 +3025,17 @@ if (isMain) (async () => {
   const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
   // the store by name, in folder order, as to-markup's own run gives it to the markup: every question of a placed
   // instance the sheet asks is the markup's own, of the same library (toCss)
-  const library = {};
+  const held = [];
   for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).sort().filter((x) => !gone.has(x)) : []) {
     // (a folder with no contract is no component; one whose contract does not read is refused by name, never left out, so
     // its instances elsewhere are never drawn as marks of a library not read: no-guess row 82)
     if (!fs.existsSync(path.join(dir, d, 'contract.json'))) continue;
     let x;
     try { x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); } catch (e) { console.error(`to-code: ${d}/contract.json does not read (${e.message}): refused, as the library would be drawn without it`); process.exit(2); }
-    x.folder ||= d; library[x.component] = x;
+    x.folder ||= d; held.push([d, x]);
   }
+  // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
+  const library = contractLibrary(held);
   const mains = heldOf(library, settingsOf);
   // (each component's own parity mapping, as parity reads the project's (tools/parity/project.mjs): what its markup
   // written by hand holds, ringSettings; read only where some component's markup is (markupByHand), none declared none;

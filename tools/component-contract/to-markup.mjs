@@ -35,7 +35,7 @@ import { declarations, borderBox } from './css.mjs';
 import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
-import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
+import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
@@ -65,13 +65,21 @@ const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C$
 // a component that holds no box of its own is phrasing content (a span), so it may sit in a button or a line of text
 // (a swap's default drawn open as its fallback (layers.mjs openForeign) is the mark it was: no box of this component's)
 const phrasing = (c) => ![...Object.entries(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.entries(v.add || {}))].some(([id, e]) => id !== 'root' && !e.fallback && (e.kind === 'container' || e.kind === 'slot'));
-const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(placed.component, placed.platform || null);
+// (the folder the store holds it under, where the library says it; else the one its name makes)
+const placedFolder = (placed) => placed.folder || require('../snapshot/store.cjs').folderOf(placed.component, placed.platform || null);
+// the name code knows a component by: its own, and the key suffix of its folder where another of its library shares
+// it (store.cjs foldersOf), so two of one name never export or import one identifier
+// (whether a placed contract is the component itself: by its folder, as two of one name are two components)
+const isSelf = (m, c) => !!m && placedFolder(m) === placedFolder(c);
+const codeName = (c) => { const s = c.folder && require('../snapshot/store.cjs').clashSuffixOf(c.folder, c.component, c.platform || null); return s ? `${c.component} ${s}` : c.component; };
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
 /* The project's own icons (report 3112f751), kept on the library under ICONS (a symbol: no reader of its components
    meets it): `named`, each icon component by the name an instance records for it (store.cjs iconComponentName: the
-   page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `files`, the
+   page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `names`, the
+   same with those too, `keyed`, each set's files by its key (the store's `owns.iconFiles`: `{ stem, files }` by size,
+   two sets of one name each `<slug>-<suffix of its key>-<size>.svg`, store.cjs iconFilesOf), `files`, the
    SVGs paths.icons holds (the store writes each `<slug of its set>-<size>.svg`), and `call`, how the markup calls the
    project's icon component, where its own markup says so, else `why` it is not known. Only what those state: a Kirby
    snippet in the component folder paths.icons sits in (its `<folder>.php`, called `<prefix>/<folder>` as every
@@ -101,9 +109,17 @@ export function projectIcons({ icons, components = null, tokens = null, naming =
     if (named.has(k) && named.get(k) !== name) twice.add(k);
     named.set(k, name);
   }
+  const names = new Map(named);
   for (const k of twice) named.delete(k);
+  const keyed = new Map();
+  for (const src of Object.values((tokens && tokens._meta && tokens._meta.sources) || {})) {
+    for (const [key, bySize] of Object.entries((src.owns && src.owns.iconFiles) || {})) {
+      const xs = Object.values(bySize || {}), stem = xs.length && String(xs[0]).replace(/-\d+\.svg$/, '');
+      if (stem) keyed.set(key, { stem, files: bySize });
+    }
+  }
   const files = new Set(fs.readdirSync(icons).filter((f) => f.endsWith('.svg')));
-  return { dir: icons, named, files, ...iconCallOf({ icons, components, naming, framework }) };
+  return { dir: icons, named, names, keyed, files, ...iconCallOf({ icons, components, naming, framework }) };
 }
 function iconCallOf({ icons, components, naming, framework }) {
   if (framework !== 'kirby') return { call: null, why: `how ${framework || 'this framework'}'s markup calls the project's icon component no source states` };
@@ -119,23 +135,32 @@ function iconCallOf({ icons, components, naming, framework }) {
   return { call: { snippet: `${snippetBase(naming)}/${folder}`, name: m[1], size: sizes[0] }, why: null };
 }
 /* A part that is the project's own icon (projectIcons): an instance whose component, at the base and at each variant
-   that swaps it, adds it or gives it other props, is one of `named`, each at the Size it is given there (the walk's
-   rule for an icon's file, `/Size=(\d+)/`). `{ at: [{ v, set, size, file }], call }` where paths.icons holds every
+   that swaps it, adds it or gives it other props, is one of `named`, or, by the key it records, one of `keyed` named on
+   the icon page (`names`: two sets of one name told apart by key, never by name), each at the Size it is given there
+   (the walk's rule for an icon's file, `/Size=(\d+)/`); its file the key's where the store records one, else its set's
+   name's. `{ at: [{ v, set, stem, size, file }], call }` where paths.icons holds every
    file and the call is known; `{ why, files }` where it is the project's and cannot be drawn so; null where it is
    not the project's (no ICONS, or a component that is not one of its icons at some variant). */
 export function ownIconOf(c, id, library) {
   const I = library && library[ICONS], e = at(c, id);
-  if (!I || !e || typeof e.component !== 'string' || !I.named.has(e.component)) return null;
+  // (by its key first: a set the store files by key, of a name the icon page holds; else by its name, held once)
+  const kept = (component, key) => (typeof key === 'string' && I.keyed && I.keyed.has(key) && I.names.has(component) ? I.keyed.get(key) : null);
+  const setOf = (component, key) => (kept(component, key) ? I.names.get(component) : I.named.get(component));
+  if (!I || !e || typeof e.component !== 'string' || setOf(e.component, e.key) == null) return null;
   const slug = require('../snapshot/spec.cjs').slug;
   const sizeIn = (w) => (w && typeof w === 'object' && w.Size != null ? String(w.Size) : null);
-  const one = (v, component, size) => { const set = I.named.get(component); return set == null ? null : { v, set, size, file: size == null ? null : `${slug(set)}-${size}.svg` }; };
-  const base = one(null, e.component, sizeIn(e.with)), list = [base];
+  const one = (v, component, key, size) => {
+    const set = setOf(component, key), k = kept(component, key), stem = k ? k.stem : set != null && slug(set);
+    return set == null ? null : { v, set, stem, size, file: size == null ? null : (k && k.files[size]) || `${stem}-${size}.svg` };
+  };
+  const base = one(null, e.component, e.key, sizeIn(e.with)), list = [base];
   for (const v of c.variants || []) {
     const s = v.set || {}, a = (v.add || {})[id];
     if (!a && !Object.keys(s).some((k) => k === `${id}.component` || k === `${id}.with` || k.startsWith(`${id}.with.`))) continue;
     const comp = typeof s[`${id}.component`] === 'string' ? s[`${id}.component`] : a && typeof a.component === 'string' ? a.component : e.component;
     const size = `${id}.with.Size` in s ? (s[`${id}.with.Size`] == null ? null : String(s[`${id}.with.Size`])) : `${id}.with` in s ? sizeIn(s[`${id}.with`]) : a && a.with ? sizeIn(a.with) : base.size;
-    const x = one(v, comp, size);
+    const key = `${id}.component` in s ? s[`${id}.key`] : a && typeof a.component === 'string' ? a.key : e.key;
+    const x = one(v, comp, key, size);
     if (!x) return null;
     list.push(x);
   }
@@ -635,7 +660,7 @@ export function swappedIn(library, c, p) {
     if (!h || h.component === c.component) continue;
     const all = { ...(h.anatomy || {}), ...Object.assign({}, ...(h.variants || []).map((v) => v.add || {})) };
     for (const [hid, he] of Object.entries(all)) {
-      if (!he || he.kind !== 'instance' || (placedOf(library, he) || {}).component !== c.component) continue;
+      if (!he || he.kind !== 'instance' || !isSelf(placedOf(library, he), c)) continue;
       // (each value with the keys stated beside it: the base's, a variant's whole props or one of them over the keys it
       // states, else the base's, or the props of a variant that adds the part with the keys it adds; keysStated)
       const pair = (v, keys) => (typeof v === 'string' ? [[v, keyOfSwap(keys, p.figma), keys]] : []);
@@ -682,7 +707,7 @@ function swapOf(c, p, library, lang, key) {
   if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) {
     const sw = swappedIn(library, c, p);
     if (sw.length) return { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } };
-    const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && set === require('../snapshot/spec.cjs').slug(set);
+    const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && set === own.at[0].stem;
     return { type: 'icon', default: drawn ? set : e.component || '', ...(drawn && { own: id }), ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) };
   }
   // a component of the library's, swapped: content the caller passes, the design's own instance where it passes none
@@ -914,8 +939,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const ownIconCall = (own, name = null) => {
     const vs = own.at.slice(1), byV = new Map(vs.map((x) => [x.v, x])), order = [...vs.filter((x) => !x.v.combination), ...stacked(vs.filter((x) => x.v.combination))].map((x) => x.v);
     const pick = (f, base) => { const code = byVariant(order, (v) => lang.str(f(byV.get(v))), lang.str(base)); return code ? { code } : { lit: base }; };
-    const slug = require('../snapshot/spec.cjs').slug;
-    return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : pick((x) => slug(x.set), slug(own.at[0].set))], [own.call.size, pick((x) => x.size, own.at[0].size)]] };
+    return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : pick((x) => x.stem, own.at[0].stem)], [own.call.size, pick((x) => x.size, own.at[0].size)]] };
   };
   // a text's words: its property's, else its own, else, where a variant puts it back with other words (a label's * that
   // reads Optional when not required), those there, the later variant first
@@ -1037,14 +1061,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   // (`host`: the attributes of the part it takes the place of, its hook, said first so the node's own name stays)
   const nodeLit = (x, host = null) => {
     const attrs = `{ ${[...(host ? [`...${host}`] : []), ...Object.entries(x.attrs || {}).filter(([k]) => !(host && k === 'data-part')).map(([k, v]) => `${str(k)}: ${str(v)}`)].join(', ')} }`;
-    if (x.render) { const name = Object.keys(library).find((k2) => library[k2] === x.render) || x.render.component; if (x.render.component !== c.component) used.add(name); return `${fnOf(x.render)}({ ${Object.entries(x.props || {}).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }, ${attrs})`; }
+    if (x.render) { const name = Object.keys(library).find((k2) => library[k2] === x.render) || x.render.component; if (!isSelf(x.render, c)) used.add(name); return `${fnOf(x.render)}({ ${Object.entries(x.props || {}).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }, ${attrs})`; }
     return `h(${str(x.tag)}, ${attrs}${x.text !== undefined ? `, ${str(x.text)}` : ''}${(x.kids || []).map((k) => `, ${nodeLit(k)}`).join('')})`;
   };
   const partsLit = (x) => `{ ${Object.entries(x).map(([k, v]) => `${str(k)}: { ${[
     ...(v.hidden ? ['hidden: true'] : []),
     ...(v.render && v.render.node ? [`render: (_, host) => ${nodeLit(v.render.node, 'host')}`] : []),
     ...(v.render && v.render.icon ? [`render: (_, host) => h("span", { ...host, "data-icon": ${str(v.render.icon)}, ${Object.entries(v.render.attrs || {}).map(([k, x]) => `${str(k)}: ${str(x)}, `).join('')} })`] : []),
-    ...(v.render && !v.render.icon && !v.render.node ? (() => { const name = Object.keys(library).find((k2) => library[k2] === v.render) || v.render.component; if (v.render.component !== c.component) used.add(name); return [`render: ${fnOf(v.render)}`]; })() : []),
+    ...(v.render && !v.render.icon && !v.render.node ? (() => { const name = Object.keys(library).find((k2) => library[k2] === v.render) || v.render.component; if (!isSelf(v.render, c)) used.add(name); return [`render: ${fnOf(v.render)}`]; })() : []),
     ...(v.props ? [`props: { ${Object.entries(v.props).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }`] : []),
     ...(v.parts ? [`parts: ${partsLit(v.parts)}`] : []),
     ...(v.content !== undefined ? [`content: ${str(v.content)}`] : []),
@@ -1447,7 +1471,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const gap = `${partName(id)} is given props only a pointer state draws: the stylesheet's, or frontend-build's to add`;
       if ((ownUndrawn(e.with) || vs.map(stated).some(({ w, when }) => ownUndrawn(w) && !pointerWords(c, when)) || byMine) && !gaps.includes(gap)) gaps.push(gap);
       for (const x of props.filter((y) => y.pass && y.pass.part === id && y.type !== 'value')) { const i = given.findIndex(([k]) => k === x.pass.to); if (i >= 0) given.splice(i, 1); given.push([x.pass.to, { code: ref(x.name) }]); }
-      used.add(placed.component);
+      used.add(Object.keys(library).find((k2) => library[k2] === placed) || placed.component);
       return { placed: placed, folder: placedFolder(placed), attrs: given, hook: hook(id, copy), own: theirs.map((x) => x.name), ...(withParts && { parts: partsCode(id, e, copy), key: partSeg(c, id) }) };
     }
   };
@@ -1521,7 +1545,7 @@ function jsxOf(item, depth) {
   if (item.placed) {
     // its class and its layer name; data-part is the element's own, and a placed component renders its own root
     const own = item.hook.filter(([k]) => k === 'className' || k === 'data-figma-name' || (k.startsWith('data-') && k !== 'data-part'));
-    return `${pad}<${pascal(item.placed.component)}${own.map(attr).join('')}${item.attrs.map(attr).join('')} />`;
+    return `${pad}<${pascal(codeName(item.placed))}${own.map(attr).join('')}${item.attrs.map(attr).join('')} />`;
   }
   const open = `<${item.tag}${(item.spread || '')}${item.attrs.map(attr).join('')}`;
   if (item.tag === 'input' || !item.children.length) return `${pad}${open}${item.tag === 'input' ? ' />' : `></${item.tag}>`}`;
@@ -1534,7 +1558,7 @@ function jsxOf(item, depth) {
 /* The React component: its own props typed and documented, the root element's other props, its ref and its events
    passed through, the root's hooks, the parts, the generated sheet imported. */
 export function toReact(c, folder, { naming, library = {}, stylesheet = null, settings = HOUSE, settingsOf = null } = {}) {
-  const name = pascal(c.component);
+  const name = pascal(codeName(c));
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: true, settings, settingsOf }));
   // (and a token it could not name, a gap the markup's header says, as the sheet's does)
@@ -1559,7 +1583,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   };
   const lines = [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
-    ...placed.map((p) => `import { ${pascal(p)} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
+    ...placed.map((p) => `import { ${pascal(codeName(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
     ...(stylesheet ? [`import ${str(stylesheet)};`] : []),
     '',
     `const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');`,
@@ -1582,7 +1606,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
 
 /* ── web components ──────────────────────────────────────────────────── */
 
-const fnOf = (c) => `render${pascal(c.component)}`;
+const fnOf = (c) => `render${pascal(codeName(c))}`;
 function hOf(item, depth) {
   const pad = '  '.repeat(depth);
   if (item.comment) return `${pad}/* ${said(item.comment)} */ null`;
@@ -1659,7 +1683,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body))].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
-    ...placed.filter((p) => library[p].component !== c.component).map((p) => `import { ${fnOf(library[p])} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
+    ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${fnOf(library[p])} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
     '',
     `/**`,
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,
@@ -2195,7 +2219,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
 /* The stories: the component at its defaults, and one for each value and each yes-or-no the contract draws, the
    accessibility check failing the run (knowledge/code/react.md, *Stories in CSF3*). */
 export function toStories(c, folder, framework, { library = {}, platform = null, storybook = '@storybook/react', settings = HOUSE } = {}) {
-  const name = pascal(c.component);
+  const name = pascal(codeName(c));
   const props = propsOf(c, library, JS, settings);
   const shown = props.filter((x) => !['node', 'event', 'value'].includes(x.type));
   const args = Object.fromEntries(shown.map((x) => [x.name, x.default]));
@@ -2332,8 +2356,10 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   // goneFolders): nothing is generated from it, what was generated there goes, and what was written by hand is named
   const STORE = require('../snapshot/store.cjs'), gone = new Map(STORE.goneFolders(where.paths).map((g) => [g.folder, g.to]));
   const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
-  const library = {}, folderOf = {};
-  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; library[x.component] = x; folderOf[f] = x; }
+  const folderOf = {};
+  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; folderOf[f] = x; }
+  // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
+  const library = contractLibrary(Object.entries(folderOf));
   // (the project's own icons, as its store and its icon component state them: projectIcons)
   const tokensFile = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
   const ownIcons = projectIcons({ icons: where.paths.icons, components: dir, tokens: tokensFile, naming, framework });

@@ -41,7 +41,10 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
   const exported = icons.length ? { iconSizes: icons.reduce((m, i) => ((m[i.name] = [...(m[i.name] || []), i.size].sort((a, b) => a - b)), m), {}),
     ...(icons.every((i) => typeof i.unbound === 'number') && { unboundIcons: icons.filter((i) => i.unbound > 0).map((i) => `${i.name}@${i.size}`) }),
     // the variable each icon's glyph is painted with (plugin 0.63.0): what an instance is drawn in until given a colour
-    ...(icons.some((i) => i.fill) && { iconColours: Object.fromEntries(icons.filter((i) => i.fill).map((i) => [i.name, i.fill])) }) } : null;
+    ...(icons.some((i) => i.fill) && { iconColours: Object.fromEntries(icons.filter((i) => i.fill).map((i) => [i.name, i.fill])) }),
+    // each icon set's files by its key (plugin 0.140.0) and size, as the store writes them (store.cjs iconFilesOf): what
+    // an instance, which records its set's key, is drawn from, two sets of one name apart (to-markup ownIconOf)
+    ...(icons.some((i) => i.key && i.file) && { iconFiles: icons.filter((i) => i.key && i.file).reduce((m, i) => ((m[i.key] = { ...(m[i.key] || {}), [i.size]: i.file }), m), {}) }) } : null;
   const owns = { collections: Object.entries(incoming.collections || {}).filter(([, c]) => !c.remote).map(([n]) => n), icons: iconSets, ...(iconPage ? { iconPage } : {}), ...Object.fromEntries(OWNED.map((k) => [k, (incoming[k] || []).filter((x) => !x.remote).map((x) => x.name)])),
     // the other libraries' text styles it sends, which it does not own: kept while any source still sends one
     ...((incoming.textStyles || []).some((x) => x.remote) && { remoteTextStyles: incoming.textStyles.filter((x) => x.remote).map((x) => x.name) }),

@@ -182,6 +182,24 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const parted = await save('edit-anatomy', (c) => { c.variants = []; delete c.anatomy.label; return c; });
     ok('a part removed from the anatomy is gone from the official contract, its variant layer with it', parted.r.ok && !parted.now.anatomy.label && parted.now.variants.length === 0);
   }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools });
+  // two of one name (store.cjs foldersOf: the second under a suffix of its key): each is addressed by its folder or key
+  const twins = join(dir, 'projects', 'twins', 'figma-design-system');
+  const tracker = (key, id) => ({ contract: 1, component: 'Tracker', figma: { name: 'Tracker', key, id }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] });
+  for (const [f, key, id] of [['tracker', 'd'.repeat(40), '1:1'], ['tracker-eeeeee', 'e'.repeat(40), '2:2']]) {
+    mkdirSync(join(twins, 'snapshot', 'components', f), { recursive: true });
+    writeFileSync(join(twins, 'snapshot', 'components', f, 'contract.json'), JSON.stringify(tracker(key, id)));
+  }
+  mkdirSync(join(twins, 'snapshot', 'previews'));
+  writeFileSync(join(twins, 'snapshot', 'previews', 'tracker.png'), 'flush');
+  writeFileSync(join(twins, 'snapshot', 'previews', 'tracker-eeeeee.png'), 'icon');
+  writeFileSync(join(twins, 'design-system-context.md'), '# twins\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYT', id: 'IDT', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYT: {} } }) + '\n```\n');
+  await serve(null, async (url) => {
+    const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'twins', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const facts = await (await fetch(url + '/project.json?label=twins')).json();
+    ok('two of one name are both listed, and each preview by its own key', facts.contracts.length === 2 && facts.previews['d'.repeat(40)].file === 'tracker' && facts.previews['e'.repeat(40)].file === 'tracker-eeeeee', JSON.stringify(facts.previews));
+    const read = await sync({ action: 'pull-code', component: 'Tracker', key: 'e'.repeat(40) });
+    ok('Pull from code asks for the folder of the key the page names, never its namesake\'s', read.ok && asked().filter((a) => a.tool === 'from-code').pop().args.join(' ') === '--project twins tracker-eeeeee', JSON.stringify(read));
+  }, ['--project', 'twins'], { TOOLKIT_CONTRACT_TOOLS: tools });
   await serve(null, async (url) => {
     const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('started on no project, it serves none', (await (await fetch(url + '/projects.json')).json()).projects.length === 0);

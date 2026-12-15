@@ -155,7 +155,7 @@ function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGro
   const moved = stored ? Object.keys(stored).filter((k) => !alias.has(k) && orphan(k)) : [];
   const sources = stored && Object.fromEntries(Object.entries(stored).filter(([k]) => (k === id || !alias.has(k)) && !moved.includes(k)));
   const earlier = stored && [id, ...alias].map((k) => stored[k]).find(Boolean);
-  const keep = exported || (earlier && earlier.owns && earlier.owns.iconSizes ? { iconSizes: earlier.owns.iconSizes, ...(earlier.owns.unboundIcons && { unboundIcons: earlier.owns.unboundIcons }), ...(earlier.owns.iconColours && { iconColours: earlier.owns.iconColours }) } : null);
+  const keep = exported || (earlier && earlier.owns && earlier.owns.iconSizes ? { iconSizes: earlier.owns.iconSizes, ...(earlier.owns.unboundIcons && { unboundIcons: earlier.owns.unboundIcons }), ...(earlier.owns.iconColours && { iconColours: earlier.owns.iconColours }), ...(earlier.owns.iconFiles && { iconFiles: earlier.owns.iconFiles }) } : null);
   if (keep) Object.assign(owns, keep);
   // Each icon's group, the frame or section the file keeps it in (plugin
   // 0.55.0), so the docs head each group as the file does. A run without it
@@ -1366,6 +1366,65 @@ const glyph = (svg) => attrsOrdered(svg).replace(/fill="#[0-9a-fA-F]{3,8}"/g, 'f
  */
 // a component's folder in the store: its name, after its library's platform where the library is routed with one
 const folderOf = (name, platform = null) => (platform ? `${slug(platform)}-${slug(name)}` : slug(name));
+/* The folder each of a file's components takes: folderOf, and only where two of the file's share it (one name twice,
+   or a private `.Name` beside its public one), a short suffix of the component's own key (its id where it has none) on
+   every one but one, so both are kept: a component's identity is Figma's key, never its name
+   (developers.figma.com/docs/rest-api/component-types/). A folder is sticky by key: a component the store already files
+   under its name's folder or a suffix of it (that folder's figma.json records its key, or its id, and its name) keeps
+   that folder on every retake, whichever of its namesakes comes or goes, so a clash arising or ending never moves a
+   folder anything points at; only a rename moves it. Of the rest, the first walked takes the bare folder where no
+   component here holds it, and each other a suffix cut from its key, so the same set takes the same folder each time.
+   `storedAt(folder)` is that folder's stored spec, or null; `stored` the store's folder names. Returns a Map from each
+   component to its folder. */
+const suffixOf = (c, len = 6) => (c.key ? String(c.key).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, len) : slug(String(c.id || '')));
+// (each of `cs`, of one name, its suffix: six characters of its key where they tell it from its namesakes, else the whole key)
+const suffixesOf = (cs) => { const short = new Set(cs.map((c) => suffixOf(c))).size === cs.length; return new Map(cs.map((c) => [c, short ? suffixOf(c) : suffixOf(c, Infinity)])); };
+function foldersOf(components, platform = null, storedAt = () => null, stored = []) {
+  const groups = new Map();
+  for (const c of components) { const f = folderOf(c.name, platform); if (!groups.has(f)) groups.set(f, []); groups.get(f).push(c); }
+  // where the store already files each: its name's folder, or one of its suffixes (an id's slug holds dashes: `b-2-2`),
+  // holding its key (else its id) under a name of that folder
+  const at = new Map(), claimed = new Set();
+  for (const [f, cs] of groups) {
+    for (const d of [f, ...stored.filter((d) => d.startsWith(`${f}-`) && /^[a-z0-9-]+$/.test(d.slice(f.length + 1)))]) {
+      const was = storedAt(d);
+      if (!was || folderOf(was.name || '', platform) !== f) continue;
+      const c = cs.find((x) => !at.has(x) && ((!!x.key && x.key === was.key) || (!!x.id && x.id === was.id)));
+      if (c) { at.set(c, d); claimed.add(d); }
+    }
+  }
+  // (no two in one folder: a bare folder another's sticky one holds is not taken, and a suffixed one that is another
+  // name's folder, or taken, is the whole key's; `Tag` of key ab12cd… beside a `Tag ab12cd`)
+  const out = new Map(), used = new Set(claimed);
+  const free = (d) => !used.has(d) && !groups.has(d);
+  for (const [f, cs] of groups) {
+    const rest = cs.filter((c) => !at.has(c));
+    const bare = used.has(f) ? null : rest[0];
+    // (six characters of a key tell a set from its namesakes; where two of them do not, the whole key)
+    const sfx = suffixesOf(cs);
+    for (const c of cs) {
+      let d = at.get(c) || (c === bare ? f : `${f}-${sfx.get(c)}`);
+      if (!at.has(c) && c !== bare && !free(d)) d = `${f}-${suffixOf(c, Infinity)}`;
+      used.add(d); out.set(c, d);
+    }
+  }
+  return out;
+}
+/* Each icon's file in paths.icons, `<slug of its name>-<size>.svg`, one per name; where two or more sets of one name
+   each send a key (plugin 0.140.0), every file of that name `<slug>-<suffix of its key>-<size>.svg` (suffixesOf, as
+   foldersOf suffixes a folder), so neither glyph is written over the other and none takes the bare name by walk order.
+   A name sent without keys keeps one file, the last written. Returns { files, clashed }: each icon's file, in order,
+   and the names kept apart by key. */
+function iconFilesOf(icons) {
+  const keys = new Map();
+  for (const i of icons) { if (!keys.has(i.name)) keys.set(i.name, new Set()); keys.get(i.name).add(i.key || null); }
+  const clashed = [...keys].filter(([, ks]) => ks.size > 1 && !ks.has(null)).map(([n]) => n);
+  const by = new Map(clashed.map((n) => { const cs = [...keys.get(n)].map((key) => ({ key })), sfx = suffixesOf(cs); return [n, new Map(cs.map((c) => [c.key, sfx.get(c)]))]; }));
+  return { clashed, files: icons.map((i) => `${slug(i.name)}${by.has(i.name) ? `-${by.get(i.name).get(i.key)}` : ''}-${i.size}.svg`) };
+}
+/* The suffix foldersOf gave a folder its component's name does not make (`cb77c0`), else null: what a generated name
+   adds so two components of one name never export one identifier. */
+const clashSuffixOf = (folder, name, platform = null) => { const base = folderOf(name, platform); return folder && folder !== base && String(folder).startsWith(`${base}-`) ? folder.slice(base.length + 1) : null; };
 /* One component as the store records it: its spec (compact, default plus deltas) and its contract, derived
    as on every snapshot, or the reason none could be. The snapshot writes these; figma-properties-table's rows
    come from the same record of a live walk (tools/component-contract/contract-rows.mjs --live). */
@@ -1438,7 +1497,6 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // platform (a mobile library beside a web one) keeps its components apart:
   // both draw a Button, and one folder per name would let the second file
   // overwrite the first.
-  const key = (name) => folderOf(name, platform);
   // Another library's components the library places (marked `remote`, snapshot 0.139.0): each kept where no routed
   // file holds it itself, under a name of its own (remoteKept)
   if (p.components.some((c) => c.remote)) {
@@ -1449,28 +1507,27 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     const held = new Set(Object.entries(index.components || {}).filter(([, e]) => !e.remote && e.file && !thisFile.has(e.file)).map(([s]) => (readJson(path.join(P.components, s, 'figma.json'), null) || {}).key).filter(Boolean));
     // (a folder another file's component holds: a remote one of its name never writes over it, delivery after delivery)
     const taken = new Set(Object.entries(index.components || {}).filter(([, e]) => !thisFile.has(e.file || e.via)).map(([s]) => s));
-    const r = remoteKept(p.components, { icons, held, taken, folder: key });
+    const r = remoteKept(p.components, { icons, held, taken, folder: (n) => folderOf(n, platform) });
     p = { ...p, components: r.components };
     if (r.passed.length) say('passed over', `${r.passed.length} of another library's component(s) the library places, held otherwise`, r.passed);
   }
   const specsBefore = {}, specsAfter = {};
   const mine = new Set(), changed = [], noContract = [];
   // every name a component instance could resolve to: this library's and what the store already holds
-  // two of a file's components under one folder (one name, twice published, or a private `.Name` beside its public
-  // one): the first kept, the clash said below; the second takes no part in deriving either, so the contracts written
-  // now are the ones a reader deriving from the store makes again
-  const firsts = new Map();
-  for (const c of p.components) if (!firsts.has(key(c.name))) firsts.set(key(c.name), c);
-  const kept = p.components.filter((c) => firsts.get(key(c.name)) === c);
-  const known = [...kept.map((c) => c.name), ...Object.values(index.components || {}).map((x) => x.name)];
-  // an instance's insides held to its own component (derive.cjs mains): this library's components, as walked now; one
-  // of another library keeps its insides, so a contract here never goes stale when that library is snapshotted
+  // each component's folder: two of a file's under one name both kept, apart by key (foldersOf), and said below
+  const folders = foldersOf(p.components, platform, (f) => readJson(path.join(P.components, f, 'figma.json'), null), fs.existsSync(P.components) ? fs.readdirSync(P.components) : []);
+  const known = [...new Set([...p.components.map((c) => c.name), ...Object.values(index.components || {}).map((x) => x.name)])];
+  // an instance's insides held to its own component (derive.cjs mains): this library's components, as walked now, by
+  // folder, so two of one name are each found by key; one of another library keeps its insides, so a contract here
+  // never goes stale when that library is snapshotted
   const fresh = {};
-  for (const c of kept) fresh[c.name] = platform ? { ...compact(c), platform } : compact(c);
+  for (const c of p.components) fresh[folders.get(c)] = platform ? { ...compact(c), platform } : compact(c);
   // (each component derived as itself, under the library's own options, as write.cjs derives it from the store)
   // the tokens as this delivery leaves them, every routed file's collections merged: a layer's mode is keyed by the
   // axes they make (tools/tokens/modes.cjs), as write.cjs and check-specs key it from the stored file
-  const tokens = mergeTokens(tokensBefore, p.tokens, { iconSets: p.iconSets || [...new Set(p.icons.map((i) => i.name))], iconPage: p.iconPage || null, iconGroups: p.iconGroups || null, iconDescriptions: p.iconDescriptions || null, icons: p.icons, ref: fileRef, ids: [...thisFile], orphan });
+  // (each icon's file: two sets of one name apart by key, iconFilesOf; owns.iconFiles records each key's)
+  const iconFiles = iconFilesOf(p.icons);
+  const tokens = mergeTokens(tokensBefore, p.tokens, { iconSets: p.iconSets || [...new Set(p.icons.map((i) => i.name))], iconPage: p.iconPage || null, iconGroups: p.iconGroups || null, iconDescriptions: p.iconDescriptions || null, icons: p.icons.map((i, n) => ({ ...i, file: iconFiles.files[n] })), ref: fileRef, ids: [...thisFile], orphan });
   const axes = require('../tokens/modes.cjs').axesOfTokens(tokens);
   if (axes.length) deriveWith = { ...deriveWith, modeAxes: axes };
   // (and the names the token build writes per collection, from the DTCG files stored beside the tokens, as
@@ -1479,12 +1536,11 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   if (prefixed.length) deriveWith = { ...deriveWith, prefixedTokens: prefixed };
   const own = deriveWith;
   deriveWith = { ...deriveWith, mains: contract.mainsFrom(fresh, known, () => own) };
-  // two of the file's components under one folder (one name, twice published): the first kept, the clash said, never
-  // the second written over the first unseen
+  // two of the file's components under one name: each kept in its own folder, the one with the key suffix said
   const clash = [];
   for (const c of p.components) {
-    const s = key(c.name);
-    if (mine.has(s)) { clash.push(`${c.name}${c.page ? ` (${c.page})` : ''}, ${c.id}: its folder ${s} holds another of this file's components; rename one in the library`); continue; }
+    const s = folders.get(c);
+    if (s !== folderOf(c.name, platform) && p.components.some((x) => x !== c && folders.get(x) === folderOf(c.name, platform))) clash.push(`${c.name}${c.page ? ` (${c.page})` : ''}, ${c.id}: filed under ${s}, as another of this file's components holds ${folderOf(c.name, platform)}`);
     mine.add(s);
     const { spec, contract: derived, error } = recordOf(c, known, deriveWith, platform);
     const file = path.join(P.components, s, 'figma.json');
@@ -1533,7 +1589,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     ...pruned.kept.map((d) => `the library no longer has "${d}", and there is code beside its spec — left alone. to-code and to-markup remove what they generated for it (goneFolders) and their --check names the rest: a renamed component's code moves to its new folder, a dropped one's is deleted.`),
     ...noContract.map((m) => `no contract derived — ${m}`),
   ]);
-  if (clash.length) say('warning', `${clash.length} component(s) share a folder with another of this file's; the first is kept`, clash);
+  if (clash.length) say('components', `${clash.length} component(s) share a name with another of this file's; each is kept, told apart by its key`, clash);
 
   // Tokens, with what the rest of the loop reads off them: the components and
   // icon sets the library names, and a stamp that moves only with content.
@@ -1552,7 +1608,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     if (shared.length) say('warning', `${shared.length} ${noun}(s) share a name with another source file's; the store shows this file's copy and keeps other sources' copies under shared where it has them`, shared.map(([c, by]) => `${c} — also owned by ${by.join(', ')}`));
   }
   const { _meta: m, ...content } = tokens;
-  const hash = hashOf(JSON.stringify({ t: content, c: p.components, i: p.icons.map((x) => [x.name, x.size, attrsOrdered(x.svg)]), is: p.iconSets, ip: p.iconPage || null, ig: p.iconGroups || null, id: p.iconDescriptions || null }));
+  const hash = hashOf(JSON.stringify({ t: content, c: p.components, i: p.icons.map((x) => [x.name, x.size, attrsOrdered(x.svg), ...(x.key ? [x.key] : [])]), is: p.iconSets, ip: p.iconPage || null, ig: p.iconGroups || null, id: p.iconDescriptions || null }));
   // nothing moved, so neither does the day each file was taken (toolkit-standard §D 23)
   const was = tokensBefore && tokensBefore._meta && tokensBefore._meta.hash === hash && tokensBefore._meta.sources;
   if (was) for (const [k, x] of Object.entries(m.sources || {})) { if (was[k] && was[k].at) x.at = was[k].at; if (was[k] && was[k].seq) x.seq = was[k].seq; if (was[k] && was[k].atOrAfter) x.atOrAfter = was[k].atOrAfter; }
@@ -1613,22 +1669,36 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     mineA[fileRef] = [...wanted.keys()].sort();
     return `${r.written} written, ${r.removed} removed`;
   };
-  // Two sets under one name write one file and count as one icon: the second
-  // replaces the first on disk and nothing else in the run says so. One
-  // project's icon page held a name twice; 199 sets stored as 198 icons.
+  // Two sets under one name wrote one file and counted as one icon: the second
+  // replaced the first on disk and nothing else in the run said so. One
+  // project's icon page held a name twice; 199 sets stored as 198 icons. Sent
+  // with their keys, they are kept apart (iconFilesOf); without, said so.
   const twice = [...new Set((p.iconSets || []).filter((n, i, a) => a.indexOf(n) !== i))];
-  if (twice.length) say('icons', `named twice on the icon page, one file each: ${twice.join(', ')}`);
-  if (p.icons.length) say('icons', assets('icons', P.icons, '.svg', new Map(p.icons.map((i) => [`${slug(i.name)}-${i.size}.svg`, glyph(i.svg)]))));
+  const apart = twice.filter((n) => iconFiles.clashed.includes(n)), one = twice.filter((n) => !apart.includes(n));
+  if (apart.length) say('icons', `named twice on the icon page, kept apart by key, each file under a suffix of its set's key: ${apart.join(', ')}`);
+  if (one.length) say('icons', `named twice on the icon page, one file each: ${one.join(', ')}`);
+  if (p.icons.length) say('icons', assets('icons', P.icons, '.svg', new Map(p.icons.map((i, n) => [iconFiles.files[n], glyph(i.svg)]))));
   else if ((p.iconSets || []).length) say('icons', `export was off; ${p.iconSets.length} sets named, the files on disk stand`);
   // A project whose graphics come from elsewhere sets `paths.graphics` to false.
   if (P.graphics && (p.graphics || []).length) say('graphics', assets('graphics', P.graphics, '.png', previewFiles(p.graphics, slug)));
   if ((p.previews || []).length) {
     let written = 0;
-    // (the first of two components under one folder is the one kept, its preview with it: the walk sends previews in
-    // its components' order)
+    // (each under its component's folder: found by the key, else the node id, the preview carries (plugin 0.140.0 on),
+    // so a set whose export failed never shifts a namesake's preview onto the wrong set; one sent without either, by
+    // order among its name's components, as the walk sends previews in their order; one of a name no component has goes
+    // where that name makes, as always)
+    const seen = new Map(), folderOfPreview = new Map();
+    for (const g of p.previews) {
+      const of = p.components.filter((x) => x.name === g.name);
+      const own = (g.key && p.components.find((x) => x.key === g.key)) || (g.id && p.components.find((x) => x.id === g.id));
+      if (g.key || g.id) { folderOfPreview.set(g, own ? folders.get(own) : of.length ? null : folderOf(g.name, platform)); continue; }
+      const i = seen.get(g.name) || 0, c = of[i];
+      seen.set(g.name, i + 1);
+      folderOfPreview.set(g, c ? folders.get(c) : of.length ? null : folderOf(g.name, platform));
+    }
     // (and only a folder this file writes: a preview of another library's component passed over, or renamed off another
     // file's folder, never writes over that file's)
-    const files = previewFiles(p.previews.filter((g, i) => mine.has(key(g.name)) && p.previews.findIndex((x) => key(x.name) === key(g.name)) === i), key);
+    const files = previewFiles(p.previews.filter((g) => folderOfPreview.get(g) && mine.has(folderOfPreview.get(g))), (name, g) => folderOfPreview.get(g));
     for (const [f, bytes] of files) if (writeIfChanged(path.join(P.previews, f), bytes)) written++;
     // Only this file's previews are pruned: another file's stay. One of its
     // own goes when this run did not send it (a dark render the library lost).
@@ -2014,7 +2084,7 @@ function readScreens(dir) {
     `<name>.anatomy.png` and `.anatomy.json` (size and parts) with an anatomy. */
 function previewFiles(list, name) {
   return new Map(list.flatMap((g) => {
-    const n = name(g.name);
+    const n = name(g.name, g);
     const { png, ...anatomy } = g.anatomy || {};
     return [[`${n}.png`, Buffer.from(g.png, 'base64')],
       ...(g.dark ? [[`${n}.dark.png`, Buffer.from(g.dark, 'base64')]] : []),
@@ -2058,4 +2128,4 @@ function iconComponentName(page, name) {
   return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : `${pageName}/${own}`;
 }
 
-module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, foldersOf, iconFilesOf, clashSuffixOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };

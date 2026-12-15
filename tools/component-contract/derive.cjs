@@ -1899,10 +1899,12 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
   const done = new Map(), low = (x) => String(x).toLowerCase();
   // (a name two specs share, a web and a mobile Button, is no one component: left unresolved, its instances kept whole;
   // `shared`, the names the caller dropped as two folders' already, are said the same way)
-  const count = {};
-  for (const n of Object.keys(specs)) count[low(n)] = (count[low(n)] || 0) + 1;
+  // (`specs` is keyed by name, or by folder where two of a library's share one: a spec's own name is its name, the entry's
+  // key what optionsOf is asked for, and two of one name are each found by key alone)
+  const count = {}, nameOf = (n, sp) => low((sp && sp.name) || n);
+  for (const [n, sp] of Object.entries(specs)) count[nameOf(n, sp)] = (count[nameOf(n, sp)] || 0) + 1;
   const twice = new Set([...Object.keys(count).filter((n) => count[n] > 1), ...shared.map(low)]);
-  const byName = new Map(Object.entries(specs).filter(([n]) => count[low(n)] === 1).map(([n, sp]) => [low(n), [n, sp]]));
+  const byName = new Map(Object.entries(specs).filter(([n, sp]) => count[nameOf(n, sp)] === 1).map(([n, sp]) => [nameOf(n, sp), [n, sp]]));
   const byKey = new Map(Object.entries(specs).filter(([, sp]) => sp && sp.key).map(([n, sp]) => [sp.key, [n, sp]]));
   // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
   return Object.assign((name, key = null) => {
