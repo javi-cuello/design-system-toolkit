@@ -7,11 +7,18 @@
  *   a mechanical follow-up sent to a long-context agent: PreToolUse on SendMessage is denied when the agent's last
  *     request carried LONG_CONTEXT tokens or more (read from its own transcript's usage) and the message asks for
  *     MECHANICAL work. Whether work is mechanical is read from its words, so a message that does not name it passes.
+ *   a mechanical brief sent to an agent on the session's model: PreToolUse on Agent is denied until it names a
+ *     cheaper one (agentModel).
+ * And five pieces of advice, said to the session, never refused: a searching agent on the session's model (Agent), a
+ * long log read whole (Bash), the READ_RUN-th call of one read tool in a turn (Read, Grep, Glob), a long session context
+ * at the next prompt (UserPromptSubmit), and MCP servers the project's last sessions never called (SessionStart).
  *
  * Written 2026-12-14, on the person's ruling to economise tokens toolkit-wide without losing speed or quality.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // the person's ruling of 2026-12-14 (an agent's report at most 15 lines), toolkit-standard §D 28 Tokens
 export const REPORT_LINES = 15;
@@ -31,23 +38,41 @@ export function reportRefusal(text) {
   return n > REPORT_LINES ? `This report fills ${n} lines; an agent's report is at most ${REPORT_LINES} (toolkit-standard §D 28, Tokens). Cut it to the findings, what changed and what is left, one line each, then hand it back again.` : '';
 }
 
-/* The tokens the agent's last request carried, from its own transcript beside the session's; null when there is none. */
-export function agentContext(transcript, sessionId, agent) {
-  if (!transcript || !sessionId || !/^[\w-]+$/.test(String(agent || ''))) return null;
-  const file = path.join(path.dirname(transcript), sessionId, 'subagents', `agent-${agent}.jsonl`);
-  let text;
+// the last 4 MiB of a transcript: what its last request and its current turn need, at any transcript's size
+function tail(file) {
   try {
     const fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size, len = Math.min(size, 4 << 20), buf = Buffer.alloc(len);
     fs.readSync(fd, buf, 0, len, size - len); fs.closeSync(fd);
-    text = buf.toString('utf8');
+    return buf.toString('utf8');
   } catch { return null; }
+}
+
+function agentFile(transcript, sessionId, agent) {
+  if (!transcript || !sessionId || !/^[\w-]+$/.test(String(agent || ''))) return null;
+  return path.join(path.dirname(transcript), sessionId, 'subagents', `agent-${agent}.jsonl`);
+}
+
+/* The tokens the agent's last request carried, from its own transcript beside the session's; null when there is none. */
+export function agentContext(transcript, sessionId, agent) {
+  const file = agentFile(transcript, sessionId, agent);
+  return file ? lastContext(file) : null;
+}
+
+/* The tokens a transcript's last request carried: its input, cache read and cache written; null when there is none. */
+export function lastContext(file) {
+  const text = tail(file);
+  if (text === null) return null;
   const lines = text.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
+    // a compaction since the last request: its usage is the context before it, so none is known yet
+    if (lines[i].includes('"compact_boundary"') || lines[i].includes('"isCompactSummary":true')) return null;
     if (!lines[i].includes('"usage"')) continue;
     let row; try { row = JSON.parse(lines[i]); } catch { continue; }
     const u = row?.message?.usage;
-    if (u) return (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    // a synthetic message (an interrupted turn, an error) reports no input: the request before it is the context
+    const n = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+    if (n) return n;
   }
   return null;
 }
@@ -65,18 +90,171 @@ export function stopRefusal({ last, active }) {
   return active ? '' : reportRefusal(last).replace('then hand it back again', 'then end again with only that');
 }
 
-/* For the start hook: says when no settings file wires the two refusals, so they are not taken as running. */
+/* Agent: a model chosen per agent. An agent runs on the session's model unless its call names one, Explore included
+   (code.claude.com/docs/en/sub-agents), so searching costs what judgement costs. A brief that is plainly mechanical
+   (MECHANICAL, with no build or judgement word) is refused until it names a cheaper model; one whose description
+   searches is told. Judgement (a review, an audit, a design) stays on the default. A fork takes the session's model, a
+   custom agent its definition's, and CLAUDE_CODE_SUBAGENT_MODEL every agent's: none of those is judged; nor is an agent
+   of a session already on a cheaper model. A refusal costs a retry, so it is kept to briefs that are short (at most
+   MECHANICAL_BRIEF characters) and name no other work: a longer brief carries work beside the mechanical step. */
+export const CHEAP = /haiku|sonnet/i;
+// chosen: a brief past 400 characters carries work beside the mechanical step (this session's mechanical asks ran under it)
+export const MECHANICAL_BRIEF = 400;
+const BUILT_IN = new Set(['', 'general-purpose', 'Explore', 'Plan', 'claude']);
+export const JUDGEMENT = /\b(?:review\w*|audit\w*|judge?ment|judge|design\w*|decid\w*|ruling|architect\w*|plan)\b/i;
+const SUBSTANTIVE = /\b(?:fix\w*|build\w*|implement\w*|\w*writ\w*|refactor\w*|debug\w*|investigat\w*|diagnos\w*|why|updat\w*|add\w*|chang\w*|edit\w*|port\w*|migrat\w*|remov\w*|renam\w*|creat\w*|verif\w*|check\w*|analy[sz]\w*|compar\w*|explain\w*|resolv\w*|merg\w*)\b/i;
+export const SEARCHING = /\b(?:search\w*|find|locate|explor\w*|grep|list|look ?up|sweep|scan|fetch\w*|inventor\w*|research\w*)\b/i;
+
+/* The model a transcript's last reply came from; '' when there is none. */
+export function sessionModel(file) {
+  const text = file && tail(file);
+  if (!text) return '';
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"model"')) continue;
+    let row; try { row = JSON.parse(lines[i]); } catch { continue; }
+    const m = row?.type === 'assistant' && row.message?.model;
+    if (m && m !== '<synthetic>') return String(m);
+  }
+  return '';
+}
+
+export function agentModel(input = {}, env = process.env, session = '') {
+  const type = String(input.subagent_type || '');
+  if (type === 'fork' || !BUILT_IN.has(type) || env.CLAUDE_CODE_SUBAGENT_MODEL || CHEAP.test(String(input.model || '')) || CHEAP.test(session)) return {};
+  const desc = String(input.description || ''), brief = `${desc}\n${input.prompt || ''}`;
+  if (JUDGEMENT.test(desc)) return {};
+  if (brief.length <= MECHANICAL_BRIEF && MECHANICAL.test(brief) && !SUBSTANTIVE.test(brief) && !JUDGEMENT.test(brief)) return { deny: `This brief is mechanical work (a rebase, a re-queue, the suites, a land log), which a cheaper model does as well for a fraction of the tokens (toolkit-standard §D 28, Tokens). Call the Agent tool again with model: "haiku" or "sonnet", or do it yourself.` };
+  if (SEARCHING.test(desc)) return { note: `This agent searches or explores, and runs on the session's model unless its call names one (Explore included): name a cheaper model (model: "haiku" or "sonnet") for search and mechanical work; keep the default for review and judgement (toolkit-standard §D 28, Tokens).` };
+  return {};
+}
+
+/* Bash: a command known to print a long log (the check, a land, a test suite) read whole into context. Advice, said
+   once a session: trimmed by tail, the closing lines still name every failure. A run in the background, or one already
+   piped or redirected, is not judged. */
+// in a command's place (the line's start, or after ; & | or a parenthesis), so `cat bin/check` is not the check
+export const LONG_OUTPUT = /(?:^|[;&|(])\s*(?:(?:\.\/)?bin\/(?:check|land)\b|node\s+(?:--test\b|\S*test-[\w.-]+\.(?:mjs|cjs|js)\b)|npm\s+(?:run\s+)?test\b|pytest\b|bash\s+\S*tests\/check\.sh\b)/;
+const TRIMMED = /\|\s*(?:tail|head|grep|wc|sed|awk|jq)\b|(?:^|[\s;])(?:1?>>?|&>>?)\s*[^\s&]/;
+
+export function bashAdvice({ command, background } = {}) {
+  const c = String(command || '');
+  if (background || !LONG_OUTPUT.test(c) || TRIMMED.test(c)) return {};
+  return { note: `This command prints a long log into context (toolkit-standard §D 28, Tokens). Read it trimmed: \`2>&1 | tail -n 40\` keeps the closing lines, which name every failure (bin/check's summary, a suite's pass and fail counts); then read a failure's own detail with grep. When a commit depends on the result, keep its exit code: \`set -o pipefail\`, or redirect to a file and echo $?.` };
+}
+
+/* Read, Grep, Glob: a turn that makes READ_RUN calls of one read tool is told, at the READ_RUN-th, that one script
+   would do them in one call. Anthropic's programmatic tool calling pays from three dependent calls
+   (anthropic.com/engineering/advanced-tool-use), but reading three files is ordinary here: READ_RUN sits past the
+   90th percentile of read calls per turn in this machine's transcripts (2026-12-15: Read p90 6 in sessions, 8 in
+   agents; p95 8 and 11). A session's turn starts at its last prompt; an agent's whole run is its turn. */
+export const READ_RUN = 10;
+export const READ_TOOLS = ['Read', 'Grep', 'Glob'];
+
+export function readRun({ transcript, sessionId, agent, tool, id }) {
+  const file = agent ? agentFile(transcript, sessionId, agent) : transcript;
+  const text = file && tail(file);
+  if (!text) return '';
+  let n = 0, mine = 0;
+  for (const line of text.split('\n')) {
+    if (!line.includes('"type":"user"') && !line.includes('"tool_use"')) continue;
+    let row; try { row = JSON.parse(line); } catch { continue; }
+    const content = row?.message?.content;
+    // a prompt starts the turn; a tool result, a meta row or a sidechain row does not
+    if (!agent && row.type === 'user' && !row.isMeta && !row.isSidechain && (typeof content === 'string' || (Array.isArray(content) && !content.some((c) => c.type === 'tool_result')))) { n = 0; mine = 0; continue; }
+    if (row.type !== 'assistant' || !Array.isArray(content)) continue;
+    for (const c of content) if (c.type === 'tool_use' && c.name === tool) { n++; if (id && c.id === id) mine = n; }
+  }
+  const count = mine || n + 1;
+  return count === READ_RUN ? `This turn has made ${READ_RUN} ${tool} calls. More of the same goes faster and cheaper as one script that reads, filters and prints only what the work needs, in one Bash call (toolkit-standard §D 28, Tokens).` : '';
+}
+
+/* UserPromptSubmit: the session's own last request carried LONG_CONTEXT tokens or more. Every request re-sends it, so
+   unrelated work started on it pays for it on every turn (code.claude.com/docs/en/costs: "Clear between tasks"). */
+export function contextAdvice(transcript) {
+  const n = transcript ? lastContext(transcript) : null;
+  if (n === null || n < LONG_CONTEXT) return '';
+  return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
+}
+
+/* SessionStart: the MCP servers this project's last MCP_SESSIONS sessions were offered and never called, the sessions'
+   own agents included. Each loads its tool names and instructions into every session (code.claude.com/docs/en/costs:
+   "Disable unused servers"). Offered is read from the latest earlier session; called, from tool_use rows. Fewer
+   earlier sessions than MCP_SESSIONS say nothing: too few to call a server idle. */
+export const MCP_SESSIONS = 10;
+
+export function idleMcp(transcript) {
+  if (!transcript) return '';
+  const dir = path.dirname(transcript), self = path.basename(transcript);
+  let sessions;
+  try {
+    sessions = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== self)
+      .map((f) => ({ f: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(0, MCP_SESSIONS).map((s) => s.f);
+  } catch { return ''; }
+  if (sessions.length < MCP_SESSIONS) return '';
+  const server = (name) => { const s = name.slice(5); const i = s.indexOf('__'); return i > 0 ? s.slice(0, i) : ''; };
+  // grep reads hundreds of megabytes faster than parsing them, in chunks of files under the argument limit; a file it
+  // could not read (exit 2) leaves the calls unknown, and an unknown is never called idle
+  const grep = (args, files) => {
+    const out = [];
+    for (let i = 0; i < files.length; i += 500) {
+      const r = spawnSync('grep', [...args, ...files.slice(i, i + 500)], { encoding: 'utf8', maxBuffer: 256 << 20 });
+      if (r.status !== 0 && r.status !== 1) return null;
+      out.push(...(r.stdout || '').split('\n').filter(Boolean));
+    }
+    return out;
+  };
+  // offered: the tool lists the harness recorded (deferred_tools_delta rows), never a name quoted in text. A removed
+  // name is not read: a tool leaves the deferred list when it is loaded whole, its server still configured.
+  const rows = grep(['-shF', '"deferred_tools_delta"'], [sessions[0]]);
+  if (!rows) return '';
+  const offered = new Set();
+  for (const l of rows) {
+    let a; try { a = JSON.parse(l)?.attachment; } catch { continue; }
+    if (a?.type === 'deferred_tools_delta') for (const n of a.addedNames || []) if (String(n).startsWith('mcp__') && server(String(n))) offered.add(server(String(n)));
+  }
+  if (!offered.size) return '';
+  const agents = sessions.flatMap((f) => { const d = path.join(f.slice(0, -6), 'subagents'); try { return fs.readdirSync(d).filter((x) => x.endsWith('.jsonl')).map((x) => path.join(d, x)); } catch { return []; } });
+  const calls = grep(['-sohE', '"type":"tool_use","id":"[^"]*","name":"mcp__[^"]*'], [...sessions, ...agents]);
+  if (!calls) return '';
+  const called = new Set(calls.map((m) => server(m.slice(m.lastIndexOf('"mcp__') + 1))));
+  const idle = [...offered].filter((s) => !called.has(s)).sort();
+  return idle.length ? `MCP servers this project's last ${MCP_SESSIONS} sessions were offered and never called: ${idle.join(', ')}. Each puts its tool names and instructions in every session's context; tell the user once, in a line, that /mcp disables one for this project (toolkit-standard §D 28, Tokens).` : '';
+}
+
+/* The start reads idleMcp's line from `cache` and never waits for it: grep over a project's agent transcripts took
+   2.5 s on 480 MB (the toolkit, 2026-12-15), so `refresh` recomputes it in the background when the line is a day old
+   or missing, for the next start. */
+export const MCP_CACHE_MS = 24 * 3600 * 1000;
+
+export function idleMcpLine(cache, refresh) {
+  let text = '', fresh = false;
+  try { fresh = Date.now() - fs.statSync(cache).mtimeMs < MCP_CACHE_MS; text = fs.readFileSync(cache, 'utf8').trim(); } catch { /* none yet */ }
+  if (!fresh) refresh();
+  return text;
+}
+
+// node economy.mjs idle-mcp <transcript> <cache>: the background refresh; an empty line is written too, so it is fresh
+const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
+if (run && process.argv[2] === 'idle-mcp') {
+  try { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], idleMcp(process.argv[3]) + '\n'); } catch { /* the next start tries again */ }
+}
+
+/* For the start hook: says when no settings file wires the token rules, so they are not taken as running. */
+export const WIRED = ['Agent', 'Read', 'Grep', 'Glob', 'SubagentHandback', 'SendMessage'];
+
 export function economyHookGap(files) {
-  let pre = false, stop = false, any = false;
+  let missing = null, stop = false, any = false;
   for (const f of files) {
     let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
     for (const e of j?.hooks?.PreToolUse || []) {
       if (!(e.hooks || []).some((h) => /hooks\.mjs"?\s+edit\b/.test(h.command || ''))) continue;
       any = true;
-      try { if (!e.matcher || e.matcher === '*' || ['SubagentHandback', 'SendMessage'].every((t) => new RegExp(`^(?:${e.matcher})$`).test(t))) pre = true; } catch { /* a bad matcher matches nothing */ }
+      let lack = WIRED;
+      try { lack = !e.matcher || e.matcher === '*' ? [] : WIRED.filter((t) => !new RegExp(`^(?:${e.matcher})$`).test(t)); } catch { /* a bad matcher matches nothing */ }
+      if (!missing || lack.length < missing.length) missing = lack;
     }
     for (const e of j?.hooks?.SubagentStop || []) if ((e.hooks || []).some((h) => /hooks\.mjs"?\s+subagent-stop\b/.test(h.command || ''))) stop = true;
   }
-  if (!any || (pre && stop)) return '';
-  return `The token rules (toolkit-standard §D 28, Tokens) are not all wired: ${[!pre && 'add SubagentHandback|SendMessage to the edit hook\'s PreToolUse matcher', !stop && 'register hooks.mjs subagent-stop under SubagentStop'].filter(Boolean).join(', and ')}, as tools/claude-hooks/README.md (Install) shows.`;
+  if (!any || (!missing.length && stop)) return '';
+  return `The token rules (toolkit-standard §D 28, Tokens) are not all wired: ${[missing.length && `add ${missing.join('|')} to the edit hook's PreToolUse matcher`, !stop && 'register hooks.mjs subagent-stop under SubagentStop'].filter(Boolean).join(', and ')}, as tools/claude-hooks/README.md (Install) shows.`;
 }

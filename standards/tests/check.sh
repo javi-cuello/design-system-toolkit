@@ -376,6 +376,13 @@ if [ -f CLAUDE.md ]; then
     cl=$(wc -c < CLAUDE.md | tr -d ' ')
     [ "$cl" -le 8000 ] || warn "[CL] CLAUDE.md is $cl bytes, over its 8000 budget: move what a standard owns into it and point there"
 fi
+# The user's own CLAUDE.md is loaded by every session in every project, so it
+# is budgeted too, in words, when this machine has one (toolkit-standard §D 28,
+# Tokens; code.claude.com/docs/en/costs: "Aim to keep CLAUDE.md under 200 lines").
+if [ -f "$HOME/.claude/CLAUDE.md" ]; then
+    ucl=$(wc -w < "$HOME/.claude/CLAUDE.md" | tr -d ' ')
+    [ "$ucl" -le 1500 ] || warn "[CL] ~/.claude/CLAUDE.md is $ucl words, over its 1500 budget: every session in every project loads it; move what one project, skill or standard owns to it"
+fi
 
 # ─── commands a doc tells you to run ───────────────────────────────────────
 # `node <path>` into the toolkit's own folders, and `./bin/<x>`, must exist.

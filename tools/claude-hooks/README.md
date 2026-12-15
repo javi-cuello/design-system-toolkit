@@ -4,7 +4,7 @@ These hooks make Claude Code follow the toolkit's working loop ([toolkit-standar
 
 ## Status
 
-In use since 2026-10-28 in the toolkit and every registered project. A gate that throws says so and never blocks the fix. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
+In use since 2026-10-28 in the toolkit and every registered project. A gate that throws says so and blocks nothing. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
 
 ## Install
 
@@ -14,7 +14,7 @@ Register the five hooks once per machine in `~/.claude/settings.json`, under `ho
 "SessionStart": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs start", "timeout": 30 }] }],
 "Stop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs stop", "timeout": 30 }] }],
 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs prompt", "timeout": 10 }] }],
-"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }],
+"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|Read|Grep|Glob|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }],
 "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs subagent-stop", "timeout": 10 }] }]
 ```
 
@@ -43,7 +43,7 @@ Fourth, a writing turn ends with an `Open:` line, held against what the session 
 
 ## Reports from projects
 
-A project session that finds a gap in a toolkit tool reports it. It never works around the gap in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
+A project session reports a gap it finds in a toolkit tool, never working around it in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
 
 ```sh
 bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"
@@ -59,7 +59,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |
 | Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses while any is due |
 
-The tool is read from the file. A held claim is left alone by the Stop hook for a day. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+The tool is read from the file. The Stop hook leaves a held claim alone for a day. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
 
 A project's start also says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
 
@@ -81,7 +81,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 |---|---|
 | `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
-| `economy.mjs` | the token rules: a report's length, a long agent resumed |
+| `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
 | `knowledge-read.mjs` | the commit gate for unread knowledge pages |
@@ -96,6 +96,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `loose-ends.mjs` | loose ends: a change's, a message's, a session's |
+| `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
 

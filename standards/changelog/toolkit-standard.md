@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.83.0 (2026-12-15): §D 28 Tokens: a model and effort per agent, fan-out only for breadth, long logs trimmed, one script over many reads, a long session cleared, a lean CLAUDE.md, idle MCP servers named; economy.mjs and check.sh [CL].
 - 2.82.0 (2026-12-15): §D 0 a section of the standard opened before an area's first change, a `Rules:` trailer on toolkit commits, rule lists to the push's review; §D 21 `Knowledge:` on toolkit interface commits.
 - 2.81.0 (2026-12-15): §D 28 Tokens: an agent's report is at most 15 lines; a mechanical follow-up never resumes a long-context agent; enforced by economy.mjs at SubagentHandback, SubagentStop and SendMessage.
 - 2.80.0 (2026-12-14): §D 10 nothing loose, hacked or unsaid at every size, a reply owed included; loose-ends.mjs owns its kinds, read at Stop, bin/check and a project's check; cited from §D 13 Close and §D 28 done.

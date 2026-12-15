@@ -13,7 +13,9 @@
  *                                             and the knowledge pages an interface file is built from;
  *                                             the plan gate (gates.mjs) before full-size work, and the
  *                                             root cause before a tree's third review round; on
- *                                             SubagentHandback and SendMessage, the token rules (economy.mjs)
+ *                                             SubagentHandback, SendMessage, Agent, Bash, Read, Grep and
+ *                                             Glob, the token rules (economy.mjs); at start and prompt, their
+ *                                             advice on idle MCP servers and a long session
  *
  * All act only inside the toolkit or a registered project repo. `start` hands
  * the open items (bin/closing --brief, about 3 s, a fetch of each origin every ten minutes included) to the session as context, with
@@ -34,7 +36,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir } from './state-dir.mjs';
@@ -130,6 +132,16 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
   process.exit(0);
 }
 
+/* A read tool (Read, Grep, Glob): only the token advice on a long run of one tool in a turn (economy.mjs readRun);
+   a read is no edit, so it exits here, before the gates, and fast. */
+if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
+  if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
+  let note = '';
+  try { note = (await import('./economy.mjs')).readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id }); } catch { /* advice only */ }
+  if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
+  process.exit(0);
+}
+
 if (mode === 'edit') {
   // The plan gate (gates.mjs) first: a refused call needs no rule list.
   // A gate that throws would exit 1, which Claude Code lets through with a one-line notice the session never
@@ -165,6 +177,23 @@ if (mode === 'edit') {
       else if (bad && bad.length) refused = fix;
     } catch (e) { note = [note, `The Rules: check (${SHOWN}/tools/claude-hooks/rules-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   }
+  // the token rules on an Agent call (a model per agent) and a Bash command (a long log read whole): economy.mjs.
+  // A mechanical brief on the session's model is refused; the rest is advice, a Bash one once a session.
+  // (the Bash advice's once-a-session mark, beside the session's other marks, is written by say, when it is printed)
+  let economy = '', economyMark = '';
+  if (!refused && !gatesOff && ['Agent', 'Task', 'Bash'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
+    try {
+      const e = await import('./economy.mjs');
+      if (payload.tool_name === 'Bash') {
+        const said = path.join(os.tmpdir(), `toolkit-economy-${payload.session_id || 'none'}`);
+        const advice = e.bashAdvice({ command: payload.tool_input?.command, background: payload.tool_input?.run_in_background });
+        if (advice.note && !fs.existsSync(said)) { economy = advice.note; economyMark = said; }
+      } else {
+        const m = e.agentModel(payload.tool_input || {}, process.env, e.sessionModel(payload.transcript_path));
+        if (m.deny) refused = m.deny; else economy = m.note || '';
+      }
+    } catch { economy = ''; /* advice only: a check that fails never blocks */ }
+  }
   if (refused) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }));
     process.exit(0);
@@ -175,7 +204,8 @@ if (mode === 'edit') {
   if (broken && seen.has('gate-broken')) broken = '';
   const say = (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
-    const all = [broken, note, text].filter(Boolean).join('\n\n');
+    const all = [broken, note, economy, text].filter(Boolean).join('\n\n');
+    if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
     process.exit(0);
   };
@@ -277,11 +307,18 @@ const pendingFile = () => path.join(stateDir(), `toolkit-pending-${payload.sessi
 /* prompt (UserPromptSubmit): what the last turn's stop kept, handed to the
    session with the user's next message, then dropped. */
 if (mode === 'prompt') {
+  // a long session context (economy.mjs contextAdvice): said once a session, beside what the stop kept
+  let context = '';
+  if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+    const said = path.join(os.tmpdir(), `toolkit-context-${payload.session_id || 'none'}`);
+    try { if (!fs.existsSync(said)) { context = (await import('./economy.mjs')).contextAdvice(payload.transcript_path); if (context) fs.writeFileSync(said, 'context\n'); } } catch { context = ''; /* advice only */ }
+  }
   const f = pendingFile();
-  if (!fs.existsSync(f)) process.exit(0);
-  const lines = [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))];
+  const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))] : [];
   fs.rmSync(f, { force: true });
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` } }));
+  const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
+  const text = [open, context].filter(Boolean).join('\n\n');
+  if (text) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }));
   process.exit(0);
 }
 
@@ -385,6 +422,14 @@ if (mode === 'start') {
     hookGap = g.reviewHookGap(settings);
     // the token rules' wiring, apart: a failure here never costs the plans list
     try { hookGap = [hookGap, (await import('./economy.mjs')).economyHookGap(settings)].filter(Boolean).join('\n'); } catch { /* said at the next start */ }
+    // MCP servers the project's last sessions never called (economy.mjs idleMcp), with the gaps: one line or none
+    if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && payload.transcript_path) {
+      try {
+        const cache = path.join(stateDir(), `mcp-idle-${path.basename(path.dirname(payload.transcript_path))}`);
+        const refresh = () => spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'economy.mjs'), 'idle-mcp', payload.transcript_path, cache], { detached: true, stdio: 'ignore' }).unref();
+        hookGap = [hookGap, (await import('./economy.mjs')).idleMcpLine(cache, refresh)].filter(Boolean).join('\n');
+      } catch { /* said at the next start */ }
+    }
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   // reports from projects (reports.mjs, §D 8): in the toolkit, the open ones, this session's first; in a project, what waits on it, and the readings a land moved there on purpose

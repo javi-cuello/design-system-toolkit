@@ -728,6 +728,7 @@ tools/claude-hooks/test-rules-read.mjs                           tree
 tools/claude-hooks/test-standards-read.mjs                       -
 tools/claude-hooks/test-state.mjs                                tree
 tools/claude-hooks/test-stop-items.mjs                           -
+tools/claude-hooks/test-token-measure.mjs                        tree
 tools/claude-hooks/test-validate-turn.mjs                        -
 tools/component-contract/test-analyze.mjs                        -
 tools/component-contract/test-battery.mjs                        chrome,lockdir
