@@ -44,7 +44,7 @@ export const UNDRAWN = {
   'undrawn-scale': 'an instance\'s scale-tool factor (snapshot 0.135.0): the drawing places the instance at the recorded size, at factor 1',
   'undrawn-exports': 'a layer\'s export settings (snapshot 0.135.0): what an export of it makes, which the drawing sets none of',
   'undrawn-notes': 'a designer\'s Dev Mode annotations on a layer: behaviour to build, which the drawing writes none of',
-  'unread-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), with its collection and whether it sits at its set\'s defaults (0.136.0), which the walk records only where the main is the file\'s own: in a drawing in another file the main is the library\'s, imported by its key, so the drawn side cannot state it',
+  'unstored-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), with its collection and whether it sits at its set\'s defaults (0.136.0), which the walk records only where the main is the file\'s own: a drawing\'s main is the library\'s, imported by its key, so its glyph is the one the library\'s store records on its instances of that key and variant (glyphsIn), and here the store records none for them, or two that disagree',
 };
 const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes' };
 /* How the comparison holds a layer's field the drawing does not draw: `never compared` (how the store finds a layer, or
@@ -252,6 +252,32 @@ export function relaid(m, w, h, pad = m.pad) {
 export { oldestRelease };
 export { releaseOf };
 
+/* The glyph each main paints, as the library's store records it on its instances (the walk records it only where the
+   main is the file's own, on an icon page, code.js 0.134.0), by the main's key and variant: an instance's key is its
+   set's (code.js instanceOfKey), its variant the axes its name gives after the set's (`Icon/x / Size=16`, as mainsIn
+   reads them), so a variant that paints another colour, or sits off its set's defaults, is its own. → { glyph,
+   glyphCollection?, glyphAtDefault? }; the default flag (0.136.0) true where any instance of that variant records it (a
+   walk before 0.136.0 recorded none, and the walk never writes false). Two that name another glyph or collection for one
+   variant are no answer. `of(node)`, an instance as the walk records it: the answer or null; `size` the variants answered. */
+const glyphKey = (n) => { const of = String(n.instanceOf || ''), at = of.lastIndexOf(' / '); return typeof n.instanceOfKey === 'string' ? `${n.instanceOfKey}|${at < 0 ? '' : variantKey(of.slice(at + 3))}` : null; };
+export function glyphsIn(specs) {
+  const by = new Map(), torn = new Set();
+  const go = (n) => {
+    if (!n || typeof n !== 'object') return;
+    const k = n.type === 'INSTANCE' && n.glyph !== undefined && glyphKey(n);
+    if (k) {
+      const was = by.get(k), g = { glyph: n.glyph, ...(n.glyphCollection && { glyphCollection: n.glyphCollection }) };
+      if (!was) by.set(k, { ...g, ...(n.glyphAtDefault && { glyphAtDefault: true }) });
+      else if (was.glyph !== g.glyph || (was.glyphCollection || null) !== (g.glyphCollection || null)) torn.add(k);
+      else if (n.glyphAtDefault) was.glyphAtDefault = true;
+    }
+    for (const c of n.children || []) go(c);
+  };
+  // (a spec that does not resolve answers nothing: it is said where it is read)
+  for (const spec of Object.values(specs || {})) { let vs = []; try { vs = (spec && resolve(spec).variants) || []; } catch { /* said by its readers */ } for (const v of vs) go(v); }
+  for (const k of torn) by.delete(k);
+  return { of: (n) => { const k = n && glyphKey(n); return (k && by.get(k)) || null; }, size: by.size };
+}
 /* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
    of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed; two of the longest such name, one
    in each of two files, are no answer), and of that the variant its name gives (by its axes, as variants pair), or a
@@ -378,7 +404,8 @@ export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
    anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. mainOf: an instance's main
    (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides).
    libraryRelease: the release that walked the library (releaseOf), so what an older walk never recorded is not read as
-   absent; unsaid, the walk's own (the drawing is always walked by today's). */
+   absent; unsaid, the walk's own (the drawing is always walked by today's). glyphOf: an instance → the glyph the
+   library's store records for its key and variant (glyphsIn's `of`), for a drawn instance whose main, the library's, the walk reads no glyph of. */
 /* Collections the file holds as two that Figma treats as one: those the tokens give a variable key in common (a library's
    collection imported twice under two names, "Icon tile color helper" and "Color/Icon tile": a mode set on one reads back as
    the other, whichever the walk names). name → the one name each is read as, the first of the group by name; collections
@@ -402,12 +429,14 @@ export function aliasModes(spec, aliases) {
     return v;
   });
 }
-export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease, aliases = null } = {}) {
+export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease, aliases = null, glyphOf = null } = {}) {
   library = aliasModes(library, aliases); drawn = aliasModes(drawn, aliases);
   const rows = [];
   const row = (at, l, d, why, undrawn) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }), ...(undrawn && { undrawn }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
   const fields = (x, y, at, loose = false) => {
+    // (an instance whose main is the library's, imported by key, states no glyph: the library's store says it by that key and variant, glyphsIn)
+    if (y.type === 'INSTANCE' && y.glyph === undefined && x.glyph !== undefined && glyphOf) { const g = glyphOf(y); if (g) y = { ...y, ...g }; }
     // (paths that say nothing beyond each side's box, a line along it, are that box however each
     // is written, so neither they nor their digest is a row: the box's own size is, spec.cjs boxOnly)
     const boxes = boxOnly(x.paths, x.w, x.h) && boxOnly(y.paths, y.w, y.h);
@@ -421,9 +450,9 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
       // (a field the drawing does not draw: its difference set aside by name, UNDRAWN)
       if (k in UNDRAWN_FIELD) { if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], undefined, UNDRAWN_FIELD[k]); continue; }
-      // (a glyph the drawn side cannot state, its main another file's: set aside; one it states is compared)
-      // (with it, its collection and whether it sits at its set's defaults, glyphAtDefault, snapshot 0.136.0: report f4027651)
-      if ((k === 'glyph' || k === 'glyphCollection' || k === 'glyphAtDefault') && y.glyph === undefined && x.glyph !== undefined) { row(`${at}.${k}`, x[k], y[k], undefined, 'unread-glyph'); continue; }
+      // (a glyph the drawn side cannot state, its main another file's: the store's for its key (glyphsIn), compared; set
+      // aside by name only where the store records none for that key, its collection and default flag with it)
+      if ((k === 'glyph' || k === 'glyphCollection' || k === 'glyphAtDefault') && y.glyph === undefined && x.glyph !== undefined) { row(`${at}.${k}`, x[k], y[k], undefined, 'unstored-glyph'); continue; }
       if (k === 'swaps') { const a = swapsByKey(x[k]), b = swapsByKey(y[k]); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};

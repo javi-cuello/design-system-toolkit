@@ -45,7 +45,7 @@ import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, 
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts, ringOf, ringOver, runsUncarried } from './to-code.mjs';
-import { geometry, TOLERANCE, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, glyphsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
@@ -5122,15 +5122,16 @@ const SIZED = ['fontSize', 'fontFamily', 'fontStyle'];
    (geometry.mjs), against the fields the library's snapshot records anywhere (`known`), an instance's unrecorded layers
    its main's in the store where the other side recorded them (`mainOf`, geometry's mainsIn), in the contract compare too
    (geometry's openedAs: an instance the library recorded the layers of and the drawing left bare, opened from its main
-   at the instance's text props before it is derived, 2026-12-01). */
-export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease, tokens = null }) {
+   at the instance's text props before it is derived, 2026-12-01), and a drawn instance's glyph, which the walk reads only
+   of the file's own mains, the store's for its key (`glyphOf`, geometry's glyphsIn). */
+export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease, tokens = null, glyphOf = null }) {
   // (a library walked before 0.127.0 stored what places and sizes a layer at two decimals: the drawing's layers held at
   // those two before they are derived, as the geometry pass holds them, or a layer Figma keeps 0.001 wide, which the
   // library stored 0, was no longer its main's own and read as a layer of the instance: a slider's rail, 2026-12-10)
   const walked = atWalked(walkedAs(comp, known), libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.127.0')));
   const read = mainOf && snap ? openedAs(snap, walked, mainOf) : walked;
   const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(read), names, deriveOptions);
-  return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease, aliases: collectionAliases(tokens) }) : null };
+  return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease, aliases: collectionAliases(tokens), glyphOf }) : null };
 }
 const atWalked = (comp, two) => (!two ? comp : JSON.parse(JSON.stringify(comp), (k, v) => {
   if (v && typeof v === 'object' && typeof v.type === 'string') {
@@ -5162,10 +5163,11 @@ export function walkedAs(comp, known) {
 export function storeContext(where, { mains, walkVersion }) {
   const tokens = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
   let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no names, no files */ }
-  let specs = null, keyed = null, mainOf = null;
+  let specs = null, keyed = null, mainOf = null, glyphs = null;
   const specsOf = () => (specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])));
   return { where, tokens, index, names: Object.values(index).map((x) => x.name), mains, walkVersion, specsOf,
     keyed: () => (keyed ||= keyedNames(where.paths.components)), mainOf: () => (mainOf ||= mainsIn(specsOf(), { release: oldestRelease(tokens) })),
+    glyphOf: () => (glyphs ||= glyphsIn(specsOf())).of,
     deriveOptions: req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) };
 }
 /* Where the library recorded an instance's layers, in its stored figma.json: each tree's name → the places (each layer's
@@ -5209,7 +5211,7 @@ export function heldInStore(ctx, folder, held, comp) {
   const file = (ctx.index[folder] || {}).file;
   // (per file: the release that recorded this component's own file, over every spec that file recorded)
   const known = snap && knownOf(ctx.tokens, { ...ctx.specsOf(), [folder]: compact(snap) }, ctx.walkVersion, { file, fileOf: (k) => (ctx.index[k] || {}).file });
-  return heldToLibrary(held, named, snap, { names: ctx.names, deriveOptions: ctx.deriveOptions(folder), mains: ctx.mains, known, mainOf: ctx.mainOf(), libraryRelease: releaseOf(ctx.tokens, file), tokens: ctx.tokens });
+  return heldToLibrary(held, named, snap, { names: ctx.names, deriveOptions: ctx.deriveOptions(folder), mains: ctx.mains, known, mainOf: ctx.mainOf(), libraryRelease: releaseOf(ctx.tokens, file), tokens: ctx.tokens, glyphOf: ctx.glyphOf && ctx.glyphOf() });
 }
 /* The walked drawing as <component>.roundtrip.json keeps it (`walked`): gzipped JSON, base64. A walk of a large set is
    megabytes; gzip takes it to a few per cent. */

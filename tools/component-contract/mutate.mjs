@@ -31,7 +31,7 @@ import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
 import { expand } from './layers.mjs';
 import { contracts } from './official.mjs';
-import { knownOf, mainsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
+import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -532,6 +532,9 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
   let specs = null, mainOf = null;
   // (an instance's unrecorded layers its main's, as --verify reads them: geometry's mainsIn over the same store)
   const mainsOf = () => (mainOf ||= mainsIn(specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])), { release: oldestRelease(tokens) }));
+  // (and a drawn instance's glyph the store's for its key, as --verify reads it: geometry's glyphsIn over the same store)
+  let glyphs = null;
+  const glyphsOf = () => (glyphs ||= glyphsIn(specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])))).of;
   const knownFor = (folder, stored) => {
     if (!tokens._meta) return null;
     specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]));
@@ -558,7 +561,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
       let compare, side, apply;
       if (leg === 'figma') {
         side = resolve(copy(input.stored));
-        const ctx = { names, deriveOptions: deriveOptionsFor(folder), mains, known: knownFor(folder, input.stored), mainOf: mainsOf(), libraryRelease: releaseOf(tokens, (index[folder] || {}).file) };
+        const ctx = { names, deriveOptions: deriveOptionsFor(folder), mains, known: knownFor(folder, input.stored), mainOf: mainsOf(), glyphOf: glyphsOf(), libraryRelease: releaseOf(tokens, (index[folder] || {}).file) };
         compare = (drawn) => compareFigma(input.held, input.stored, drawn, ctx);
         apply = (kind, rr) => { const m = mutateSpec(side, kind, { rng: rr, catalogue: cat }); return m && { side: m.spec, at: m.at, places: figmaPlaces(input.stored, m.places) }; };
       } else {

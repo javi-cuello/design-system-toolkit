@@ -2318,7 +2318,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   // (a Figma-leg geometry row on a field the drawing does not draw, or its drawn side cannot state, geometry.mjs UNDRAWN:
   // set aside by its name, never the same and never a flip; a redraw went from 30 the same to 11 on such fields, 2026-12-12)
   { const { mechanismEntries, roundLines: lines, figmaGap } = await import('./eval.mjs');
-    const undrawn = ['undrawn-set-look', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'unread-glyph'];
+    const undrawn = ['undrawn-set-look', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'unstored-glyph'];
     // (each name met where geometry gives it: a row's `undrawn` before the stored file's own gap, any other row the stored one's)
     const gap = figmaGap((at) => (at === 'stored' ? 'stored-text-measure' : null));
     const met = undrawn.map((g) => gap('x.y', { at: 'x.y', undrawn: g }));

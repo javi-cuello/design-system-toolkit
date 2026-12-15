@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases, relaid, UNDRAWN, swapsByKey } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, glyphsIn, openedAs, collectionAliases, relaid, UNDRAWN, swapsByKey } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -538,9 +538,31 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…another key or variant is a row, its ids left out of it', other.length === 1 && /\.swaps$/.test(other[0].at) && !JSON.stringify(other[0]).includes('9:9') && !other[0].undrawn, other);
   ok('…a swap recorded by its id alone says nothing another file can match', JSON.stringify(swapsByKey({ a: { id: '1:1' }, b: { id: '2:2', key: 'K' } })) === '{"b":{"key":"K"}}');
   // a glyph is the main's colour, recorded only where the main is the file's own: a drawing's main is the library's
-  const g = at(icon({ glyph: 'Icon/strong', glyphCollection: 'Color', glyphAtDefault: true }), icon({}));
+  // (so the drawn side's glyph is the one the library's store records on its instances of the drawn main's key, glyphsIn)
+  const lib = icon({ glyph: 'Icon/strong', glyphCollection: 'Color', glyphAtDefault: true });
+  const store = (glyph, key = 'k1', extra = {}, size = 16) => ({ host: { name: 'Host', variants: [{ name: 'Host', type: 'COMPONENT', children: [{ name: 'i', type: 'INSTANCE', instanceOf: `Icon/plus / Size=${size}`, instanceOfKey: key, glyph, glyphCollection: 'Color', ...extra }] }] } });
+  const byKey = (specs) => glyphsIn(specs).of;
+  const gs = at(lib, icon({}), { glyphOf: byKey(store('Icon/strong', 'k1', { glyphAtDefault: true })) });
+  ok('glyph: one the drawn side cannot state is the store\'s for its key, compared: the same, no row', gs.length === 0, gs);
+  const gd = at(lib, icon({}), { glyphOf: byKey(store('Icon/weak', 'k1', { glyphAtDefault: true })) });
+  ok('…another glyph for its key is a difference, never set aside', gd.length === 1 && /\.glyph$/.test(gd[0].at) && !gd[0].undrawn && gd[0].drawn === 'Icon/weak', gd);
+  const gf = at(lib, icon({}), { glyphOf: byKey(store('Icon/strong')) });
+  ok('…and a key no instance of which sits at its defaults is a difference in the default flag', gf.length === 1 && /\.glyphAtDefault$/.test(gf[0].at) && !gf[0].undrawn, gf);
+  const k1 = { type: 'INSTANCE', instanceOf: 'Icon/plus / Size=16', instanceOfKey: 'k1' };
+  ok('…a variant recorded at its defaults by one walk and not by an older one reads at its defaults', JSON.stringify(byKey({ ...store('Icon/strong'), b: store('Icon/strong', 'k1', { glyphAtDefault: true }).host })(k1)) === '{"glyph":"Icon/strong","glyphCollection":"Color","glyphAtDefault":true}');
+  // (an instance's key is its set's: the variant its name gives is its own main, a Size=20 off the set's defaults where a
+  // Size=16 sits at them, as a store recorded one icon in both, 2026-12-15)
+  const sized = byKey({ ...store('Icon/strong', 'k1', { glyphAtDefault: true }), b: store('Icon/strong', 'k1', {}, 20).host });
+  ok('…by its key and its variant, never its key alone', sized(k1).glyphAtDefault === true && sized({ ...k1, instanceOf: 'Icon/plus / Size=20' }).glyphAtDefault === undefined && sized({ ...k1, instanceOf: 'Icon/plus / Size=24' }) === null);
+  const gv = at(lib, icon({ instanceOf: 'Icon/plus / Size=20' }), { glyphOf: sized }).filter((r) => /glyph/.test(r.at));
+  ok('…so a drawn variant off its defaults is a difference against one at them', gv.length === 1 && /\.glyphAtDefault$/.test(gv[0].at) && !gv[0].undrawn, gv);
+  const torn = byKey({ ...store('Icon/strong'), b: store('Icon/weak').host });
+  ok('…two glyphs for one variant are no answer', torn(k1) === null && byKey(store('Icon/strong'))({ ...k1, instanceOfKey: 'k2' }) === null);
+  const g = at(lib, icon({}), { glyphOf: byKey(store('Icon/strong', 'k2')) });
   // (and whether it sits at its set's defaults, snapshot 0.136.0, report f4027651: a row on every drawn nested icon)
-  ok('glyph: one the drawn side cannot state is set aside by name, never a difference, its collection and default flag with it', g.length === 3 && g.every((r) => r.undrawn === 'unread-glyph'), g);
+  ok('glyph: a key the store records no glyph for is set aside by name, never a difference, its collection and default flag with it', g.length === 3 && g.every((r) => r.undrawn === 'unstored-glyph'), g);
+  const g0 = at(lib, icon({}));
+  ok('…as with no store to ask', g0.length === 3 && g0.every((r) => r.undrawn === 'unstored-glyph'), g0);
   const g2 = at(icon({ glyph: 'Icon/strong' }), icon({ glyph: 'Icon/weak' }));
   ok('…one both sides state is compared', g2.length === 1 && !g2[0].undrawn, g2);
   // what the drawing does not draw: set aside by name where it differs, nothing where it does not
@@ -560,7 +582,7 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…its fills, dash and corners alike', s2.map((r) => r.at).join() === 'Button.set.dashed,Button.set.fills,Button.set.radius' && s2.every((r) => r.undrawn === 'undrawn-set-look'), s2);
   ok('…a library walked before 0.135.0 recorded none of them: nothing to hold the drawing to', at(set({}), set(look), { libraryRelease: '0.134.0' }).length === 0);
   ok('…and the set\'s size beside them is still a row of its own', at(set(look), { ...set(look), set: { ...set(look).set, w: 280 } }, { libraryRelease: '0.135.0' }).some((r) => r.at === 'Button.set' && !r.undrawn));
-  ok('every name a row is set aside by is said', ['unread-glyph', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'undrawn-set-look'].every((k) => typeof UNDRAWN[k] === 'string' && UNDRAWN[k].length > 40));
+  ok('every name a row is set aside by is said', ['unstored-glyph', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'undrawn-set-look'].every((k) => typeof UNDRAWN[k] === 'string' && UNDRAWN[k].length > 40));
 }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

@@ -3382,6 +3382,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 44)));
   const again = quiet(() => heldInStore(storeContext(where, { mains, walkVersion: '9.9.9' }), 'tag', tag, comp));
   ok('heldInStore: a figma.json re-snapshotted since is held to as it is now', !again.geo.length && again.rt.rows.length === r.rt.rows.length);
+  { // a drawn icon's glyph, which the walk reads only of the file's own mains, is the store's for its key (glyphsIn)
+    const ic = (key, g) => ({ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, x: 0, y: 0, instanceOf: 'Icons/check', instanceOfKey: key, ...(g && { glyph: g, glyphCollection: 'Colour' }) });
+    fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 40, [text, ic('K-ic', 'Colour/Primary')])));
+    const glyphRows = (key) => quiet(() => heldInStore(storeContext(where, { mains, walkVersion: '9.9.9' }), 'tag', tag, spec('Tag', 40, [text, ic(key)]))).geo.filter((x) => /glyph/.test(x.at));
+    const read = glyphRows('K-ic'), unstored = glyphRows('K-none');
+    ok('heldInStore: a drawn icon\'s glyph is the store\'s for its key, compared: no row', read.length === 0, read);
+    ok('…a key the store records none for is set aside by name, saying so', unstored.length === 2 && unstored.every((x) => x.undrawn === 'unstored-glyph'), unstored);
+  }
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 40)));
   // what the drawing would be
   const S = drawSettings({ libKey: 'L', lib: {} });
