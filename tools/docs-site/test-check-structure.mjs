@@ -51,3 +51,22 @@ try {
   } finally { srv.close(); }
   console.log('ok the site server keeps to its folder (a sibling named like it is outside) and to its own Host');
 } finally { fs.rmSync(site, { recursive: true, force: true }); }
+
+// A project read from a land's frozen root (trial.cjs freeze) is said as frozen, never by the root's commit: that commit is
+// made anew each freeze, so two freezes of the same copies would print two lines, and project-red.mjs's record of one
+// could never be the same red as the other (the third review of PS3).
+{
+  const S = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'structure-frozen-'))), root = path.join(S, 'root'), home = path.join(root, 'acme');
+  try {
+    fs.mkdirSync(path.join(home, 'figma-design-system'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'figma-design-system', 'design-system-context.md'), `# acme\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: home, files: { components: 'figma-design-system/components', site: 'site' } })}\n\`\`\`\n`);
+    fs.writeFileSync(path.join(home, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(HERE, '..', '..'), project: 'acme' }));
+    const g = (...a) => execFileSync('git', ['-C', root, ...a], { stdio: 'ignore' });
+    g('init', '-q'); g('add', '-A'); g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'frozen');
+    const first = () => { try { return execFileSync(process.execPath, [path.join(HERE, 'check-structure.mjs'), '--project', 'acme'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_JUDGED: '' }, timeout: 120000 }); } catch (e) { return String(e.stdout || ''); } };
+    assert.match(first().split('\n')[0], /^acme at [0-9a-f]+, its site built/, 'a root that is not a freeze: said by its commit');
+    fs.writeFileSync(path.join(root, '.git', 'toolkit-frozen.json'), '{}');
+    assert.match(first().split('\n')[0], /^acme as frozen for this run, its site built/, 'a frozen root: said as frozen, never by its commit');
+    console.log('ok a project in a land\'s frozen root is said as frozen, never by the freeze\'s own commit');
+  } finally { fs.rmSync(S, { recursive: true, force: true }); }
+}

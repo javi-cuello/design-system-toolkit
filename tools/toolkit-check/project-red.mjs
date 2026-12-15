@@ -19,8 +19,9 @@
  *   node tools/toolkit-check/project-red.mjs <repo> <step function> [<argument>…]   < this tree's failure detail
  *   node tools/toolkit-check/project-red.mjs --record <repo> <step function> <green|skip|red> [<argument>…]   < its detail
  *
- * Over a land's frozen reference copies, main's run is not needed where the base's tree left a record of the step over
- * the same copy (record, recorded: project-separation PS3): the red is compared to it, said with the record's time.
+ * Over a land's frozen reference copies, main's run is not needed where the base's tree left a record of the same red
+ * over the same copies (record, recorded: project-separation PS3): said with the record's time. Any other record (green,
+ * skipped, a different red) is run again on main, so a record only spares a re-run, never blocks.
  *
  * The step's whole output, not its shortened detail, is compared where both sides keep it (TOOLKIT_CHECK_WHOLE here,
  * TOOLKIT_CHECK_FULL on main's run): a regression above a last-lines window is still seen. The failure lines must be
@@ -194,14 +195,15 @@ export async function judge(repo, fn, args, detail, full = '') {
   // this tree is main's toolkit (main's own check, a branch with nothing of its own): its red is the project's, never re-run
   if (tryGit(repo, 'rev-parse', 'HEAD^{tree}') === tryGit(repo, 'rev-parse', `${base}^{tree}`) && !tryGit(repo, 'status', '--porcelain'))
     return { warn: true, say: `${args[0]}'s own red, ${projectCommit(repo, args)}: this tree is ${at} itself, so not a change's (a warning, not a block; the project fixes it)` };
-  // the base's record of this step over this copy (a land's run left it): judged against it, never a re-run
+  // the base's record of this step over this copy (a land's run left it): the same red there is the project's own, said
+  // with no re-run. A record can only spare a re-run, never block: green, skipped or a different red in it is run again
+  // on main, as before (the third review of PS3: a record kept 14 days does not hold the machine's Chrome, node or
+  // installs, so a green one could refuse every land after an update turned the step red for all)
   const rec = recorded(repo, base, fn, args);
-  if (rec) {
-    const from = `${at} (its record of ${rec.at.slice(0, 16).replace('T', ' ')}, no re-run)`;
-    if (rec.outcome === 'green') return { warn: false, say: `green on ${from}: this change's red` };
-    if (rec.outcome !== 'red') return { warn: false, say: `not judged: ${from} skipped ${fn}, so there is nothing to compare: this change's red until shown otherwise` };
+  if (rec && rec.outcome === 'red') {
     const whole = full !== '' && rec.whole !== '';
-    return compare(repo, args, whole ? full : detail, whole ? rec.whole : rec.detail, [repo, process.env.TOOLKIT_PROJECTS_ROOT, path.dirname(process.env.TOOLKIT_PROJECTS_ROOT), ...rec.dirs], from, whole ? '' : ' (compared on the shortened detail)');
+    const v = compare(repo, args, whole ? full : detail, whole ? rec.whole : rec.detail, [repo, process.env.TOOLKIT_PROJECTS_ROOT, path.dirname(process.env.TOOLKIT_PROJECTS_ROOT), ...rec.dirs], `${at} (its record of ${rec.at.slice(0, 16).replace('T', ' ')}, no re-run)`, whole ? '' : ' (compared on the shortened detail)');
+    if (v.warn) return v;
   }
   // what is left of the step's own 30 minutes (check-parallel.mjs kills the step, and this, past it), a minute kept to clean up
   const started = +process.env.TOOLKIT_STEP_STARTED || 0, budget = (started ? CEILING - (Date.now() - started * 1000) : CEILING) - MARGIN;

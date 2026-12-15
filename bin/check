@@ -577,6 +577,7 @@ s_project_list() {
 # re-snapshot after it is not seen until the tree changes (the rare case: a change to the drawing code whose shape move
 # only the new snapshot shows).
 s_offline_figma() {
+    NO_RECORD=1  # (its result names the merge base, not its tree alone: never recorded, project-red.mjs)
     judged_in "${1:-}"
     step "the Figma leg's drawing, offline, against the base's"
     held node tools/component-contract/offline-figma.mjs --check-registered
@@ -600,6 +601,7 @@ s_offline_figma() {
 # project's library by its alias, which the project's next session start then says (reports.mjs). A project that cannot be copied (outside version control, a file the copy lacks)
 # or an accepted component the base gives no count is a skip, said by name, and any skip makes the step a skip.
 s_reading_gate() {
+    NO_RECORD=1  # (its result names the merge base, not its tree alone: never recorded, project-red.mjs)
     judged_in "${1:-}"
     step "the self, second and browser legs' readings, against the base's"
     held node tools/component-contract/reading-gate.mjs --check-registered
@@ -616,6 +618,7 @@ s_reading_gate() {
 # cannot be read at all (its mapping's exception says no why, a refusal found with no browser opened: eval.mjs --refusals)
 # stays unseen until then. A warning per project, never a failure: what to fix and the commands that accept it again.
 s_stale_accepted() {
+    NO_RECORD=1  # (its result names the merge base, not its tree alone: never recorded, project-red.mjs)
     judged_in "${1:-}"
     step "accepted browser readings that cannot be read now"
     OUT=$(node tools/component-contract/reading-gate.mjs --stale-registered 2>&1)

@@ -271,18 +271,20 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   const root2 = frozenRoot({ 'fail.txt': 'the project\'s own failure\n' });
   const h2 = frozenStep(fx.repo, root2, { TOOLKIT_PROJECT_RED_RECORDS: records });
   assert.match(h2.out, /no re-run/, `a second freeze of the copy, in another folder, finds the record\n${h2.out}`);
-  // a new failure line on the branch: not the same red as the record, a block
+  // a new failure line on the branch: not the same red as the record, so main is run again, and it blocks
   const wx = fixture('rec-worse', { head: { 'extra.txt': 'a new failure from this change\n' } }), rw = path.join(tmp, 'records-worse');
   baseRun(wx.repo, root, rw);
   const w = frozenStep(wx.repo, root, { TOOLKIT_PROJECT_RED_RECORDS: rw });
   assert.equal(w.code, 1, `a line the record lacks: a block\n${w.out}`);
   assert.match(w.out, /not the same red: 1 failure line not there.*\n\+ a new failure from this change/s, 'the new line named');
-  // the base green over the copy: this change's red, from the record
+  assert.doesNotMatch(w.out, /no re-run/, 'judged by main\'s run, not the record');
+  // the base green over the copy: a record only spares a re-run, so main is run again, and it blocks
   const gx = fixture('rec-green', { head: { 'extra.txt': 'a check this change broke\n' } }), clean = frozenRoot({}), rg = path.join(tmp, 'records-green');
   assert.equal(baseRun(gx.repo, clean, rg).code, 0, 'the base is green over the clean copy');
   const g = frozenStep(gx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rg });
   assert.equal(g.code, 1, `green in the record: a block\n${g.out}`);
-  assert.match(g.out, /green on main's toolkit at [0-9a-f]{8} \(its record of .*no re-run\): this change's red/, 'said why');
+  assert.match(g.out, /green on main's toolkit at [0-9a-f]{8}: this change's red/, 'said why');
+  assert.doesNotMatch(g.out, /no re-run/, 'a green record is never trusted to block: main is run again (the third review: a record does not hold the machine\'s Chrome or installs)');
   // another copy's content (a commit of its own): no record, so main is run as before, and that run records itself
   const other = frozenRoot({ 'fail.txt': 'the project\'s own failure\n', 'more.txt': 'x\n' }), ro = path.join(tmp, 'records-miss');
   const m = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
@@ -339,4 +341,4 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
 }
 
-console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record with no re-run: the same, a new line, green, another folder, a miss that records itself; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');
+console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record of the same red with no re-run, another folder; a new line and a green record run main again; a miss that records itself; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');

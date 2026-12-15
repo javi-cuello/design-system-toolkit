@@ -161,7 +161,10 @@ function buildHere(label) {
   const layout = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label);
   if (!layout || layout.error) { console.log(`${label}: cannot be read: ${layout ? layout.error : 'no layout'}`); process.exit(1); }
   // (read from a judged copy, tools/shared/judged-run.mjs, which is in no git repo: the commit it was taken at, said above it)
-  console.log(`${label} ${process.env.TOOLKIT_JUDGED ? 'as judged above' : projectAt(layout.repo || path.dirname(layout.site))}, its site built from this tree`);
+  // (a land's frozen root, trial.cjs freeze: its one commit is made anew each freeze, so it is said as frozen, never by sha,
+  // which would differ between two freezes of the same copies, project-red.mjs's records)
+  const frozen = process.env.TOOLKIT_PROJECTS_ROOT && fs.existsSync(path.join(process.env.TOOLKIT_PROJECTS_ROOT, '.git', 'toolkit-frozen.json'));
+  console.log(`${label} ${process.env.TOOLKIT_JUDGED ? 'as judged above' : frozen ? 'as frozen for this run' : projectAt(layout.repo || path.dirname(layout.site))}, its site built from this tree`);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'structure-'));
   // a whole built site: removed on every way out a signal leaves (a SIGKILL past the step's ceiling aside)
   process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));
