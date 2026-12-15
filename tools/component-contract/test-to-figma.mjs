@@ -2695,6 +2695,28 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const lib2 = { ...lib, 'bar/lead': { ...lib['bar/lead'], with: { Icon: 'star', Size: 'l' } }, 'bar/lead/icon': { ...lib['bar/lead/icon'], component: 'Icons/star' } };
   const out2 = ownInPlaced(lib2, { root: lib.root, bar: lib.bar, 'bar/lead': lib2['bar/lead'] }, mains2);
   ok('…but only the prop that swaps it: another prop restated leaves a different part missing', !('bar/lead/icon' in out2), JSON.stringify(out2)); }
+{ // (2026-12-15, report 946f171c, a side panel section's pagination) a reading from code places an icon button given Icon
+  // (16) arrow-right, an icon the library holds no contract for; the design walks the swapped-in icon under its own name
+  // (content/arrowRight) and its lone glyph in the colour the button gives it. The part filled by place is followed down:
+  // its glyph is the button's content/icon/icon, so the colour is said on both sides, never a row (the arrow's own
+  // drawing a hair off the button's plus, as walked, so the design lists the button's insides and the reading fills them;
+  // the icon left closed, as eval's self leg compares it, its glyph's box its component's)
+  const ib = { contract: 1, component: 'Icon button', figma: { key: 'ib' }, props: { icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['content/icon'] }, hierarchy: { type: 'enum', values: ['primary', 'secondary'], default: 'primary', figmaValues: ['Primary', 'Secondary'], figma: 'Hierarchy' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, content: { kind: 'container', parent: 'root', layout: { direction: 'row' }, order: 0 }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/plus', key: 'plus', with: { Size: '16' }, width: 16, height: 16, order: 0, swappedBy: 'icon16' }, 'content/icon/icon': { kind: 'graphic', parent: 'content/icon', width: 10.666667, height: 10.666667, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/inverse', order: 0, absolute: { x: 2.666667, y: 2.666667 } } },
+    variants: [{ when: { hierarchy: 'secondary' }, set: { 'content/icon/icon.background': 'C/strong' } }] };
+  const mains = (n, k) => (n === 'Icon button' || k === 'ib' ? ib : null);
+  const host = { kind: 'instance', parent: 'root', component: 'Icon button', key: 'ib', order: 0 };
+  const design = { contract: 1, component: 'Section', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+    next: { ...host, with: { 'Icon (16)': 'arrow-right', Hierarchy: 'Secondary' }, withKeys: { 'Icon (16)': 'ar' } },
+    'next/content': { kind: 'container', parent: 'next', layout: { direction: 'row' }, order: 0 },
+    'next/content/arrowRight': { kind: 'instance', parent: 'next/content', component: 'Icon/arrow-right', key: 'ar', with: { Size: '16' }, width: 16, height: 16, order: 0, name: 'arrow-right' },
+    'next/content/arrowRight/icon': { kind: 'graphic', parent: 'next/content/arrowRight', width: 10.666667, height: 10.666541, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/strong', order: 0, absolute: { x: 2.666667, y: 2.666729 } } } };
+  const read = (w) => ({ contract: 1, component: 'Section', code: { from: 'code' }, props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, next: { ...host, with: w } } });
+  const rows = roundTrip(design, read({ 'Icon (16)': 'arrow-right', Hierarchy: 'Secondary' }), { mains, layoutUnit: true, opened: new Set() }).rows;
+  ok('a glyph inside an icon a placed component\'s prop swaps in, found by place in a reading from code, is filled at its colour there: no row', !rows.length, JSON.stringify(rows));
+  // (the colour is still compared: the button at another hierarchy colours it otherwise, a row at the icon)
+  const other = roundTrip(design, read({ 'Icon (16)': 'arrow-right', Hierarchy: 'Primary' }), { mains, layoutUnit: true, opened: new Set() }).rows;
+  ok('…placed at props that colour it otherwise, the colour is a row', other.some((r) => /^next\/content\/arrowRight(\/icon)?\.background$/.test(r.at)), JSON.stringify(other)); }
 { // (2026-11-28, a checkbox group's rows: a layer inside a placed instance at its component's own modes is the same
   // whether a side says them or leaves them unsaid, as the walk does; another mode stays a row)
   const { roundTrip: rt, ownModes } = await import('./to-figma.mjs');

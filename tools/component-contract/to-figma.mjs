@@ -380,6 +380,9 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();
+  // (each part filled by place, by host: the library's path there to its component's key, so a part under it is looked
+  // for under that key, the parts of a swapped-in icon its host colours, content/arrowRight/icon as content/icon/icon)
+  const byPlaceAt = new Map();
   // an instance whose insides the library keeps whole (it hides a layer, in any variant: `whole`, wholeHosts over the
   // whole contract) is one the reading keeps whole too (from-code's wholeIn): a part missing there is one code did
   // not draw, never filled
@@ -399,7 +402,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       const e = out[h], m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
       if (!m) continue;
       if (!seen.has(h)) seen.set(h, placedAs(out, h, m, mains).M);
-      const M = seen.get(h), rel = id.slice(h.length + 1), y = library[id];
+      const M = seen.get(h), y = library[id], moved = byPlaceAt.get(h) || new Map();
+      // (under a part filled by place, its path in the component: its key there, the rest of the path after it)
+      const rel0 = id.slice(h.length + 1), from = [...moved.keys()].filter((p) => rel0.startsWith(`${p}/`)).sort((p, q) => q.length - p.length)[0];
+      const rel = from ? `${moved.get(from)}${rel0.slice(from.length)}` : rel0;
       const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
       // (only where the drawn side holds no layer of its own at that place: one it holds is that part, said its own way)
       const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
@@ -423,7 +429,8 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // keeps none there); one placed absolutely in an auto layout, or a glyph scaled both ways, keeps them
       const up = M[x.parent || 'root'] || {}, um = up.kind === 'instance' && mains(up.component, up.key);
       const flow = ((um ? atProps(um, up.with).root : up) || {}).layout;
-      const f = { ...x, parent: !x.parent || x.parent === 'root' ? h : `${h}/${x.parent}` };
+      // (under the library's own path where its parts were found by place: its parent there)
+      const f = { ...x, parent: from ? y.parent : !x.parent || x.parent === 'root' ? h : `${h}/${x.parent}` };
       if (!(flow && flow.direction)) delete f.absolute;
       // (a glyph's scale both ways kept only below another instance inside this one, left to that one's turn: a part whose
       // nearest instance is this one has its constraints, the component's own, left out as derive's inherit leaves them;
@@ -435,6 +442,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (f.paths && !y.paths) delete f.paths;
       if (f.vertexRadii && !y.vertexRadii) delete f.vertexRadii;
       out[id] = f;
+      if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
       break;
     }
   }
