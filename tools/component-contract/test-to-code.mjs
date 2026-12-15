@@ -2759,4 +2759,30 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const flex = toCss({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, x: { kind: 'container', parent: 'root', width: 'fill', height: 10 } }, variants: [] }, 'row', naming);
   ok('…a contract with no grid writes no grid declaration', !/grid|justify-self/.test(flex.replace(/\/\*[\s\S]*?\*\//g, '')) && declaredAt(flex, '.row > .row__x').flex === '1 1 0', flex);
 }
+// an inside ring a child covers (report 80790276): a logo filling its avatar painted over an inset box-shadow, so the ring
+// is the outline pulled in by its width, which paints over a child in the flow; a box no child covers keeps its inset ring
+{ const naming = { naming: { kind: 'element', prefix: 'ds-' } };
+  const avatar = (image) => under({ contract: 1, component: 'Avatar', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm' } },
+    anatomy: { root: { kind: 'container', width: 48, height: 48, radius: 'Corner radius/full', background: 'Background/soft', border: { color: 'Stroke/soft', width: 'Stroke/1' }, overflow: 'hidden' },
+      ...(image && { image: { kind: 'graphic', parent: 'root', shape: 'rectangle', order: 1, ...image } }) },
+    variants: [{ when: { size: 'md' }, set: { 'root.width': 64, 'root.height': 64, ...(image && image.width === 48 && { 'image.width': 64, 'image.height': 64 }) } }] });
+  const root = (css) => sheetRules(css).find((r) => r.sel === 'ds-avatar' && !r.at && !r.when.length) || { d: {}, raw: {} };
+  const filled = toCss(avatar({ width: 48, height: 48, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }), 'avatar', naming);
+  ok('a child at its box\'s whole size covers the box\'s inside ring: drawn as the outline pulled in by its width, no inset shadow',
+    root(filled).d.outline === 'var(--stroke-1) solid var(--stroke-soft)' && root(filled).d['outline-offset'] === 'calc(-1 * var(--stroke-1))' && !('box-shadow' in root(filled).d), filled);
+  const pinned = toCss(avatar({ width: 40, height: 40, absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } }), 'avatar', naming);
+  ok('…and so does one pinned to both edges on both axes', root(pinned).d.outline === 'var(--stroke-1) solid var(--stroke-soft)' && !('box-shadow' in root(pinned).d), pinned);
+  for (const [why, image] of [['no child', null], ['a child short of an edge', { width: 40, height: 40, absolute: { x: 4, y: 4 } }], ['a child with no point recorded', { width: 48, height: 48 }]]) {
+    const css = toCss(avatar(image), 'avatar', naming);
+    ok(`…a box with ${why} keeps its inset ring and the clear outline beside it`, root(css).d['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--stroke-soft)' && root(css).d.outline === 'var(--stroke-1) solid transparent', css);
+  }
+  // and a size a variant chooses is read through the root's own hook, the design's value its fallback, so a page sizes it
+  // per breakpoint (code-standard rule 38): at the defaults and in the variant's rule
+  const md = sheetRules(filled).find((r) => r.sel === 'ds-avatar:where([data-size="md"])' && !r.at) || { raw: {} };
+  ok('a root size a variant chooses reads the root\'s hook, its own value the fallback, in every rule writing it',
+    root(filled).raw['inline-size'] === 'var(--ds-avatar__root__inline-size, 3rem)' && root(filled).raw['block-size'] === 'var(--ds-avatar__root__block-size, 3rem)'
+    && md.raw['inline-size'] === 'var(--ds-avatar__root__inline-size, 4rem)' && md.raw['block-size'] === 'var(--ds-avatar__root__block-size, 4rem)', filled);
+  const hug = toCss(under({ ...avatar(null), anatomy: { root: { kind: 'container', width: 'hug', height: 48 } }, variants: [{ when: { size: 'md' }, set: { 'root.width': 'fill' } }] }), 'avatar', naming);
+  ok('…and a root no variant gives another fixed length reads no hook', !/__root__/.test(hug), hug);
+}
 console.log(`${n} passed`);

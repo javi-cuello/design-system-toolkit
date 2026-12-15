@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths } from './css.mjs';
+import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
 import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -1108,7 +1108,7 @@ export function ringCovered(c, t = HOUSE) {
     for (const m of combinations(c).flatMap((m) => (focus({ ...D, ...m }) ? [m] : foci.filter(([k]) => !(k in m)).map(([k, v]) => ({ ...m, [k]: v }))))) {
       const when = { ...D, ...m };
       if (!focus(when) || invalid(when)) continue;
-      const A = expand(c, when);
+      const A = coverIn(c, expand(c, when));
       for (const [id, e] of Object.entries(A)) {
         if (out.has(id) || !e || e.position !== 'absolute' || !ringShape(c, when, id, e, A, t)) continue;
         const ring = (k) => A[k].position === 'absolute' && !!ringShape(c, when, k, A[k], A, t);
@@ -1353,6 +1353,52 @@ const OVER = ['top', 'end', 'bottom', 'start'];
 // outline beside it; either stands in the browser's focus outline. css.mjs's own reading (outlineOf), never a copy
 const strokeOutline = (P) => outlineOf(P) === 'stroke';
 const ownOutline = (P) => !!outlineOf(P);
+/* The parts whose inside ring (a stroke inside, off the layout, all round at one width: css.mjs strokeChannel's 'inset')
+   a child of theirs covers at some combination the contract draws: a child recorded at the box's whole extent on both
+   axes, placed at its corner at the box's own size, or pinned to both edges (stretch, at 0 each side). Figma paints a
+   frame's stroke over its children (tools/parity/adapt.mjs, INSIDE); an inset box-shadow paints under them (CSS
+   Backgrounds 3 §7.1.3, with the box's background), so a logo filling an avatar hid its ring (report 80790276). There
+   css.mjs draws the stroke as the outline pulled in by its width, code-standard rule 63's other form for an inside
+   stroke (knowledge/code/figma-handoff.md, Strokes), which Chrome paints after the box's children in the flow (measured
+   2026-12-15). A child the sheet positions (absolute, a layer of its own) Chrome paints over the box's outline as well
+   (as ringCovered says of rings): that case is left as it is said here, not solved. Decided from what the contract
+   records alone: a child with no point or size recorded, or one in an auto layout's flow, is never taken to fill. Every
+   box no child covers keeps its inset ring. Memoised per contract. Tested by test-to-code.mjs. */
+const STROKES_COVERED = new WeakMap();
+export function strokesCovered(c) {
+  if (STROKES_COVERED.has(c)) return STROKES_COVERED.get(c);
+  const out = new Set();
+  // (only a contract where some layer records an inside stroke off the layout: the rest have nothing to judge)
+  const inside = (b) => b && typeof b === 'object' && (b.align || 'inside') === 'inside' && !b.inLayout;
+  const vs = c.variants || [];
+  const any = Object.values(c.anatomy || {}).some((e) => e && inside(e.border)) || vs.some((v) => Object.values(v.add || {}).some((e) => e && inside(e.border)) || Object.entries(v.set || {}).some(([k, x]) => k.endsWith('.border') && inside(x)));
+  if (any) {
+    const D = variantDefaults(c);
+    const fills = (x, P, at, size, end) => {
+      const a = x.absolute || {}, k = (x.constraints || {})[at === 'x' ? 'horizontal' : 'vertical'];
+      return a[at] === 0 && ((typeof x[size] === 'number' && x[size] === P[size]) || (k === 'stretch' && a[end] === 0));
+    };
+    for (const when of [D, ...vs.map((v) => ({ ...D, ...(v.when || {}) }))]) {
+      const A = expand(c, when);
+      for (const [id, P] of Object.entries(A)) {
+        if (out.has(id) || !P || strokeChannel(P) !== 'inset') continue;
+        if (Object.values(A).some((x) => x && x.parent === id && x.absolute && fills(x, P, 'x', 'width', 'end') && fills(x, P, 'y', 'height', 'bottom'))) out.add(id);
+      }
+    }
+  }
+  STROKES_COVERED.set(c, out);
+  return out;
+}
+/* A part's stroke as css.mjs is to draw it: marked `covered` where a child covers its inside ring (strokesCovered). */
+const coverStroke = (c, id, b) => (b && typeof b === 'object' && strokesCovered(c).has(id) ? { ...b, covered: true } : b);
+/* An anatomy with each covered part's stroke so marked (the same object where none is). */
+function coverIn(c, A) {
+  const ids = [...strokesCovered(c)].filter((id) => A[id] && A[id].border);
+  if (!ids.length) return A;
+  const out = { ...A };
+  for (const id of ids) out[id] = { ...A[id], border: coverStroke(c, id, A[id].border) };
+  return out;
+}
 function overBorder(P) {
   const b = P.border;
   // (css.mjs's own reading: no paint draws nothing, an unsaid width is 1, a side its weight where no width says it)
@@ -1381,7 +1427,7 @@ function ownable(c, id) {
   const Q = [(c.anatomy[id] || {}).radius, ...adds.filter(([j]) => j === id).map(([, e]) => e.radius), ...sets(id)];
   // (or where its own stroke can be drawn as its outline, whose ring then takes a box of its own)
   const strokes = [(c.anatomy[id] || {}).border, ...adds.filter(([j]) => j === id).map(([, e]) => e.border), ...vs.map((v) => (v.set || {})[`${id}.border`])].filter(Boolean);
-  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b })));
+  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: coverStroke(c, id, b) })));
 }
 // (a stroke or style an instance clears, `none` (rules.mjs CLEARED), paints nothing; nor does a clip it stops, UNCLIPPED)
 const paints = (v) => !!v && v !== CLEARED && v !== UNCLIPPED;
@@ -1688,7 +1734,8 @@ const GLYPH_OPACITY_STAYS = "a glyph's opacity stays on the glyph: a project's s
 export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   mains ||= NO_MAINS;
   // (`known`: the anatomies already drawn there and at the defaults, as drawnOnce keeps them; only read here)
-  const a = known.a || expand(c, when);
+  // (each part's stroke marked where a child covers it, as css.mjs draws it: strokesCovered)
+  const a = coverIn(c, known.a || expand(c, when));
   // (each part's children, in the anatomy's order: sizeOf asks it of every parent up every part's chain)
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
@@ -2779,7 +2826,17 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const mains = library ? heldOf(library, settingsOf) : given;
   // the hooks this component reads: those the components placing it set (edgeHooks, of the whole library; `hooks`
   // where the caller has them), as edgeDemandsOf rows
-  const rows = read || (library && Object.keys(library).length ? edgeHooks(library, settingsOf).get(folder) : null) || [];
+  let rows = read || (library && Object.keys(library).length ? edgeHooks(library, settingsOf).get(folder) : null) || [];
+  // and the root's size where a variant chooses it: fixed (a number or a token, never hug or fill) at the defaults and in
+  // every variant that sets it, one of them to another length. A size the caller chooses, read through the root's own
+  // hook with the design's value as its fallback, so a page can choose it per breakpoint, which an attribute cannot (one
+  // value) and a page rule cannot (an earlier layer loses to this one): a knob, code-standard rule 38
+  // (knowledge/code/css-architecture.md, Custom properties, "A knob") (report 80790276)
+  for (const [f, q] of [['width', 'inline-size'], ['height', 'block-size']]) {
+    const fixed = (v) => typeof v === 'number' || (typeof v === 'string' && v !== 'hug' && v !== 'fill');
+    const base = ((c.anatomy || {}).root || {})[f], sets = (c.variants || []).filter((v) => v.set && `root.${f}` in v.set).map((v) => v.set[`root.${f}`]);
+    if (fixed(base) && sets.length && sets.every(fixed) && sets.some((v) => v !== base) && !rows.some((r) => r[0] === 'part' && r[2] === 'root' && r[3] === q)) rows = [...rows, ['part', folder, 'root', q]];
+  }
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
   if (Object.keys(library).length) c = openForeign(c, library);

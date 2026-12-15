@@ -4922,4 +4922,28 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   const token = gridFromSheet(read, { columns: 'var(--track) minmax(0, 1fr)', rows: null });
   ok('…a list it cannot read, or one unwritten, keeps no count of the browser\'s, said', token.grid && !('columns' in token.layout.grid) && !('rows' in token.layout.grid) && /grid-template-columns/.test(token.notes[0] || '') && /grid-template-rows is not written/.test(token.notes[1] || ''), JSON.stringify(token));
 }
+// 2026-12-15 (report 80790276): an inside ring a child covers, which to-code draws as the outline pulled in by its width,
+// reads back as the same inside stroke; and a root size a variant chooses, read through the root's hook, as its size
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'covered-ring-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 2 }, overflow: 'hidden' },
+      image: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] });
+    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', children: [{ name: 'Image', type: 'RECTANGLE', w: 48, h: 48 }] }, variants: [] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null, b = j && j.anatomy.root.border;
+      ok('an inside ring a full-size child covers, drawn as the outline pulled in, reads back as the same inside stroke',
+        r.status === 0 && !!b && b.width === 2 && !b.align && !b.inLayout && /ff00ff|255,\s*0,\s*255/i.test(JSON.stringify(b.color)) && !j.anatomy.root.shadow, JSON.stringify([j && j.anatomy.root, r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 console.log(`${n}/${n} passed`);
