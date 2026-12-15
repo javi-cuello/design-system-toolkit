@@ -2146,7 +2146,7 @@ export function placedWith(id, e, s = null) {
   const w = { ...((mk in s && s[mk]) || {}), ...((wk in s && s[wk]) || {}) };
   return Object.keys(w).length ? w : undefined;
 }
-export function dropOwnGlyph(id, e, variants, mains, swapped = null) {
+export function dropOwnGlyph(id, e, variants, mains, design = null) {
   if (!e || e.kind !== 'instance' || !e.component) return;
   const { ownGlyphOf } = req('./derive.cjs');
   // what the component placed draws its glyph in, under the props it is given (`with`, replaced whole by a variant as
@@ -2154,22 +2154,39 @@ export function dropOwnGlyph(id, e, variants, mains, swapped = null) {
   // contracts placing it record (derive's ownGlyphOf)
   // (a mark that states no props draws the icon at its set's own defaults, a fact of the code: held to the colour there,
   // mains.glyphDefault, never to the props the design places it with; a design placing it elsewhere is then a row)
-  // (but one a design's instance prop swaps (`swapped`, the design's layer there) states none by to-markup's rule, its
-  // props the caller's, and to-code colours it at the design's own placement (ownGlyphOf at that layer's `with`): the
-  // design's own glyph there, component and key, is held to that colour, as written; a caller's other glyph is not)
-  const own = (component, key, w) => {
-    const at = !w && swapped && swapped.with && component === swapped.component && key === swapped.key ? swapped.with : w;
+  // (but one a design's instance prop swaps (`design`, the design's contract, where a prop swaps its layer `id`) states
+  // none by to-markup's rule, its props the caller's, and to-code colours it at the design's own placement in each
+  // combination (ownGlyphOf at that layer's `with` there): the design's own glyph there, component and key, is held to
+  // that colour, as written; a caller's other glyph is not. The design's `with` at a reading's variant is the one its
+  // variant of the same props says (set or add), else the base's where no design variant says one; where the design's
+  // variants say one but none of those props (a layer only variants add, read in the base), none: no colour is guessed,
+  // the row stays)
+  const sameWhen = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
+  const designAt = (when) => {
+    const vs = design.variants || [], base = (design.anatomy || {})[id], dv = when ? vs.find((v) => sameWhen(v.when, when)) : null;
+    const layer = (dv && (dv.add || {})[id]) || base || vs.map((v) => (v.add || {})[id]).find(Boolean);
+    if (!layer) return null;
+    const s = (dv && dv.set) || {}, states = (v) => `${id}.with` in (v.set || {}) || !!(v.add || {})[id];
+    const out = { component: `${id}.component` in s ? s[`${id}.component`] : layer.component, key: `${id}.key` in s ? s[`${id}.key`] : layer.key };
+    if (dv && states(dv)) out.with = `${id}.with` in s ? s[`${id}.with`] : dv.add[id].with;
+    else if (base && (!when || !vs.some(states))) out.with = base.with;
+    return out;
+  };
+  const own = (component, key, w, when) => {
+    let at = w;
+    const d = !w && design ? designAt(when) : null;
+    if (d && component === d.component && key === d.key) { if (!('with' in d)) return undefined; at = d.with; }
     const g = at ? ownGlyphOf(mains, component, key, at) : mains && mains(component, key) ? ownGlyphOf(mains, component, key, undefined) : mains && typeof mains.glyphDefault === 'function' ? mains.glyphDefault(component, key) : null;
     return g ? g.token : undefined;
   };
   // (its props as its mark says them too, read before markWithRead moves them: placedWith)
-  if (e.background != null && e.background === own(e.component, e.key, placedWith(id, e))) delete e.background;
+  if (e.background != null && e.background === own(e.component, e.key, placedWith(id, e), null)) delete e.background;
   for (const v of variants || []) {
     const s = v.set || {}, b = s[`${id}.background`];
     if (b == null) continue;
     // against the component this variant places there (a swap), with the props it gives it
     const at = (f) => (`${id}.${f}` in s ? s[`${id}.${f}`] : e[f]);
-    if (b !== own(at('component'), at('key'), placedWith(id, e, s))) continue;
+    if (b !== own(at('component'), at('key'), placedWith(id, e, s), v.when || {})) continue;
     // back to the component's own: none where the base says none, else said as null, so it does not keep the base's
     if (e.background == null) delete s[`${id}.background`]; else s[`${id}.background`] = null;
   }
@@ -6140,9 +6157,10 @@ async function main() {
         if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }
         // a colour the component placed draws its glyph in itself is no override (after the swaps above, so each variant is
         // held to the component it places)
-        // (a layer a design's instance prop swaps: its mark states no props, held to the design's placement there)
+        // (a layer a design's instance prop swaps: its mark states no props, held to the design's placement there, in
+        // each combination)
         const swapDriven = fe && Object.values(figmaContract.props || {}).some((p) => p && p.type === 'instance' && (p.swaps || []).includes(id));
-        dropOwnGlyph(id, e, fromCode.variants, mainsOfAll, swapDriven ? fe : null);
+        dropOwnGlyph(id, e, fromCode.variants, mainsOfAll, swapDriven ? figmaContract : null);
       };
       A.take('icon-as-instance', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) asIcon(id, e);

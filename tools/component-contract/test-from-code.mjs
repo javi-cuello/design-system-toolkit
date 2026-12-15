@@ -2080,7 +2080,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // to-code colours it at the design's own placement there (ownGlyphOf at its `with`): the design's own glyph read
     // back in that colour is no override, in the base and a variant, so the second leg draws no glyph back under it;
     // another glyph (a caller's), another colour, or no swap driving it, held as before
-    const placed = sel.anatomy.chevron;
+    const placed = sel;
     const swapRead = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' }, sv = [{ when: { x: true }, set: { 'chevron.background': 'Icon/strong' } }];
     dropOwnGlyph('chevron', swapRead, sv, defs, placed);
     const callers = { kind: 'instance', component: 'Icon/x', key: 'kx', background: 'Icon/strong' };
@@ -2089,6 +2089,37 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     dropOwnGlyph('chevron', otherColour, [], defs, placed);
     ok('a mark a prop swaps, at the design\'s own glyph, is held to the colour of the design\'s placement: no override there; a caller\'s glyph or another colour a row',
       swapRead.background === undefined && !('chevron.background' in sv[0].set) && callers.background === 'Icon/strong' && otherColour.background === 'Text/body');
+    // (each variant at the design's `with` in its own combination, as to-code colours it there: a design variant of the
+    // same props that sets its own `with` (a smaller Size) holds that variant to its colour, never the base's; a
+    // combination no single design variant matches, while design variants say other props, holds none: the row stays)
+    const ownWith = { ...sel, variants: [{ when: { size: 'small' }, set: { 'chevron.with': { Size: '16' } } }] };
+    const ow = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' };
+    const owv = [{ when: { size: 'small' }, set: { 'chevron.background': 'Icon/soft' } }, { when: { size: 'small' }, set: { 'chevron.background': 'Icon/strong' } }, { when: { tone: 'x' }, set: { 'chevron.background': 'Icon/strong' } }];
+    dropOwnGlyph('chevron', ow, owv, defs, ownWith);
+    ok('a prop-swapped mark is held, at each variant, to the design\'s `with` there: a variant\'s own Size its colour, the base\'s colour there a row; no single design variant matching, a row',
+      ow.background === undefined && !('chevron.background' in owv[0].set) && owv[1].set['chevron.background'] === 'Icon/strong' && owv[2].set['chevron.background'] === 'Icon/strong');
+    // (a layer only the design's variants add: each reading variant at the add of the same props, never the first one's;
+    // the base, and a combination no design variant adds it at, held to none; a variant back to its own colour says
+    // null where the base keeps one)
+    const added = (Size) => ({ kind: 'instance', parent: 'root', component: 'Icon/chevron-down', key: 'kc', with: { Size } });
+    const addOnly = { ...sel, anatomy: { root: { kind: 'container' } }, variants: [{ when: { open: true }, add: { chevron: added('16') } }, { when: { big: true }, add: { chevron: added('20') } }] };
+    const ao = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/soft' };
+    const aov = [{ when: { big: true }, set: { 'chevron.background': 'Icon/strong' } }, { when: { open: true }, set: { 'chevron.background': 'Icon/soft' } }, { when: { other: true }, set: { 'chevron.background': 'Icon/soft' } }];
+    dropOwnGlyph('chevron', ao, aov, defs, addOnly);
+    ok('a prop-swapped layer only variants add is held, at each variant, to the add of its props; the base and an unmatched combination a row',
+      ao.background === 'Icon/soft' && aov[0].set['chevron.background'] === null && aov[1].set['chevron.background'] === null && aov[2].set['chevron.background'] === 'Icon/soft');
+    // (a mark nested two instances deep (a section's header > pagination > icon button > its arrow), which a prop of
+    // the design swaps: held the same, by its whole path, at each variant's own `with`)
+    const deep = 'header/pagination/iconButton_2/content/arrowRight';
+    const nested = { component: 'Section', props: { arrow: { type: 'instance', swaps: [deep] } }, anatomy: { root: { kind: 'container' }, header: { kind: 'container', parent: 'root' },
+      'header/pagination': { kind: 'instance', parent: 'header', component: 'Pagination' }, 'header/pagination/iconButton_2': { kind: 'instance', parent: 'header/pagination', component: 'Icon button' },
+      'header/pagination/iconButton_2/content': { kind: 'container', parent: 'header/pagination/iconButton_2' }, [deep]: { kind: 'instance', parent: 'header/pagination/iconButton_2/content', component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' } } },
+    variants: [{ when: { dense: true }, set: { [`${deep}.with`]: { Size: '16' } } }] };
+    const nb = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' };
+    const nbv = [{ when: { dense: true }, set: { [`${deep}.background`]: 'Icon/soft' } }, { when: { dense: true }, set: { [`${deep}.background`]: 'Icon/strong' } }];
+    dropOwnGlyph(deep, nb, nbv, defs, nested);
+    ok('…and a prop-swapped mark nested two instances deep, by its whole path: no override at each variant\'s own `with`, the base\'s colour in a smaller variant a row',
+      nb.background === undefined && !(`${deep}.background` in nbv[0].set) && nbv[1].set[`${deep}.background`] === 'Icon/strong');
     const around = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', markWith: { Size: '20' }, background: 'Text/body' };
     dropAround('chevron', around, [], mains);
     ok('…and the colour around it is held to it there, never dropped for want of props', around.background === 'Text/body');
