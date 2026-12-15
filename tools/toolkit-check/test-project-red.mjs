@@ -230,4 +230,77 @@ assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit its
   assert.ok(!kept('[vite] built in 348ms') && !kept('[build] mode: "static"') && !kept('[build] Building static entrypoints...'), 'pure progress is dropped');
 }
 
-console.log('test-project-red: 17 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');
+// PS3, project separation: over a land's frozen root, the base tree's own run of the step left a record of it over the
+// copy (call_step's record_step), so a red is judged against the record, never a re-run; a base with no record is run,
+// and that run records itself, so the next judge reads it. The stand-in frozen root is a repo with the freeze's meta
+// file and one copy, acme, whose context document names the root as a freeze points it there.
+let fz = 0;
+function frozenRoot(files) {
+  const r = path.join(tmp, `frozen-${fz++}`), home = path.join(r, 'acme');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), `home: ${home}\n`);
+  for (const [f, v] of Object.entries(files)) fs.writeFileSync(path.join(home, f), v);
+  git(r, 'init', '-q'); git(r, 'add', '-A'); git(r, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'frozen');
+  fs.writeFileSync(path.join(r, '.git', 'toolkit-frozen.json'), '{}');
+  return r;
+}
+const frozenStep = (repo, root, env = {}, cwd = repo) => {
+  const st = path.join(tmp, `st-${n++}`);
+  const r = spawnSync('sh', [path.join(cwd, 'bin', 'check'), '--step', 's_structure', 'acme', path.join(root, 'acme'), root], { cwd, encoding: 'utf8',
+    env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '', TOOLKIT_PROJECTS_ROOT: root, ...env } });
+  return { code: r.status, out: r.stdout + r.stderr };
+};
+/* The base tree's own run (a land's integration run, which becomes main): recorded where RECORDS points. */
+function baseRun(repo, root, records) {
+  const wt = path.join(tmp, `base-wt-${n++}`);
+  git(repo, 'worktree', 'add', '-q', '--detach', wt, 'origin/main');
+  try { return frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records, TOOLKIT_CHECK_ON_BASE: '1' }, wt); } finally { git(repo, 'worktree', 'remove', '--force', wt); }
+}
+const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { return 0; } };
+{
+  // the same red, recorded by the base: judged against the record, said so, and no worktree of main made
+  const fx = fixture('rec-same', {}), root = frozenRoot({ 'fail.txt': 'the project\'s own failure\n' }), records = path.join(tmp, 'records-same');
+  const br = baseRun(fx.repo, root, records);
+  assert.equal(br.code, 1, `the base's run is red over the copy\n${br.out}`);
+  assert.equal(recordsIn(records), 1, `the base's run recorded its result\n${br.out}`);
+  const h = frozenStep(fx.repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records });
+  assert.equal(h.code, 0, `the same red as the base's record: a warning, with no re-run\n${h.out}`);
+  assert.match(h.out, /the same on main's toolkit at [0-9a-f]{8} \(its record of [\d-]+ [\d:]+, no re-run\)/, 'said judged by the record');
+  assert.equal(worktreesLeft(fx.repo), 1, 'no worktree of main was made');
+  // a later freeze of the same copy, in another folder: the same content, so the same record
+  const root2 = frozenRoot({ 'fail.txt': 'the project\'s own failure\n' });
+  const h2 = frozenStep(fx.repo, root2, { TOOLKIT_PROJECT_RED_RECORDS: records });
+  assert.match(h2.out, /no re-run/, `a second freeze of the copy, in another folder, finds the record\n${h2.out}`);
+  // a new failure line on the branch: not the same red as the record, a block
+  const wx = fixture('rec-worse', { head: { 'extra.txt': 'a new failure from this change\n' } }), rw = path.join(tmp, 'records-worse');
+  baseRun(wx.repo, root, rw);
+  const w = frozenStep(wx.repo, root, { TOOLKIT_PROJECT_RED_RECORDS: rw });
+  assert.equal(w.code, 1, `a line the record lacks: a block\n${w.out}`);
+  assert.match(w.out, /not the same red: 1 failure line not there.*\n\+ a new failure from this change/s, 'the new line named');
+  // the base green over the copy: this change's red, from the record
+  const gx = fixture('rec-green', { head: { 'extra.txt': 'a check this change broke\n' } }), clean = frozenRoot({}), rg = path.join(tmp, 'records-green');
+  assert.equal(baseRun(gx.repo, clean, rg).code, 0, 'the base is green over the clean copy');
+  const g = frozenStep(gx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rg });
+  assert.equal(g.code, 1, `green in the record: a block\n${g.out}`);
+  assert.match(g.out, /green on main's toolkit at [0-9a-f]{8} \(its record of .*no re-run\): this change's red/, 'said why');
+  // another copy's content (a commit of its own): no record, so main is run as before, and that run records itself
+  const other = frozenRoot({ 'fail.txt': 'the project\'s own failure\n', 'more.txt': 'x\n' }), ro = path.join(tmp, 'records-miss');
+  const m = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
+  assert.equal(m.code, 0, `no record: main re-run, the same red\n${m.out}`);
+  assert.doesNotMatch(m.out, /no re-run/, 'judged by a re-run');
+  assert.equal(recordsIn(ro), 2, 'main\'s re-run recorded its result (and the branch its own)');
+  const m2 = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
+  assert.match(m2.out, /no re-run/, `the next judge reads what the re-run recorded\n${m2.out}`);
+  // a tree with uncommitted changes is never a base: not recorded
+  const dx = fixture('rec-dirty', {}), rd = path.join(tmp, 'records-dirty');
+  fs.writeFileSync(path.join(dx.repo, 'loose.txt'), 'uncommitted\n');
+  frozenStep(dx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rd });
+  assert.equal(recordsIn(rd), 0, 'an uncommitted tree records nothing');
+  // a live (unfrozen) root: never recorded nor looked up
+  const lx = fixture('rec-live', {}), rl = path.join(tmp, 'records-live'), live = path.join(tmp, 'live-root');
+  fs.mkdirSync(path.join(live, 'acme'), { recursive: true });
+  frozenStep(lx.repo, live, { TOOLKIT_PROJECT_RED_RECORDS: rl });
+  assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
+}
+
+console.log('test-project-red: 24 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');

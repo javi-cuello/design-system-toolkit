@@ -34,8 +34,10 @@ WARNED=""
 project_bad() {
   if [ -n "${TOOLKIT_CHECK_ON_BASE:-}" ] || [ -z "${STEP_FN:-}" ]; then
     [ -n "${TOOLKIT_CHECK_FULL:-}" ] && printf '%s' "${2:-}" > "$TOOLKIT_CHECK_FULL"
+    PB_REC=1; PB_DETAIL=${1:-}; PB_FULL=${2:-}
     bad "${1:-}"; return 0
   fi
+  PB_REC=1; PB_DETAIL=${1:-}; PB_FULL=${2:-}
   PB_WHOLE=$(mktemp); printf '%s' "${2:-}" > "$PB_WHOLE"
   # (the step's arguments one each, an empty one kept in its place: tab_run, never a split on IFS, which collapses it)
   J=$(export TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="$T_STEP"; printf '%s\n' "${1:-}" | tab_run pb_judge "$STEP_ARGS" 2>&1)
@@ -55,7 +57,20 @@ judged_in() { [ -n "${1:-}" ] || return 0; export TOOLKIT_PROJECTS_ROOT="$1" TOO
 # project-red.mjs over the step's own arguments ($@, as tab_run splits STEP_ARGS; none where the step took none).
 pb_judge() { [ "$STEP_N" = 0 ] && set --; node "$REPO/tools/toolkit-check/project-red.mjs" "$REPO" "$STEP_FN" "$@"; }
 # One step, its function and arguments kept for project_bad: $1 the function, the rest its arguments, tab-separated.
-call_step() { STEP_FN=$1; shift; STEP_N=$#; STEP_ARGS=; CS_SEP=; for a in "$@"; do STEP_ARGS="$STEP_ARGS$CS_SEP$a"; CS_SEP=$(printf '\t'); done; "$STEP_FN" "$@"; STEP_FN=; }
+call_step() { STEP_FN=$1; shift; STEP_N=$#; STEP_ARGS=; CS_SEP=; for a in "$@"; do STEP_ARGS="$STEP_ARGS$CS_SEP$a"; CS_SEP=$(printf '\t'); done
+  PB_REC=; CS_F=$FAILED; CS_S=$SKIPPED; CS_W=$WARNED; "$STEP_FN" "$@"; record_step "$@"; STEP_FN=; }
+# A per-project step's result over a land's frozen root (its last argument the root judged_in exported) recorded for later
+# lands, which judge a red against their base's record, never a re-run (project-red.mjs --record, project-separation PS3).
+# A red is recorded only where project_bad saw it (its detail and whole output); a plain bad is not judged, so not kept.
+record_step() {
+  [ $# -gt 0 ] && [ -n "${TOOLKIT_PROJECTS_ROOT:-}" ] && [ -f "$TOOLKIT_PROJECTS_ROOT/.git/toolkit-frozen.json" ] || return 0
+  eval "RS_LAST=\${$#}"; [ "$RS_LAST" = "$TOOLKIT_PROJECTS_ROOT" ] || return 0
+  if [ "$FAILED" != "$CS_F" ] || [ "$WARNED" != "$CS_W" ]; then [ -n "$PB_REC" ] || return 0; RS_O=red
+  elif [ "$SKIPPED" != "$CS_S" ]; then RS_O=skip; else RS_O=green; fi
+  RS_W=$(mktemp); printf '%s' "${PB_FULL:-}" > "$RS_W"
+  printf '%s' "${PB_DETAIL:-}" | TOOLKIT_CHECK_WHOLE="$RS_W" node "$REPO/tools/toolkit-check/project-red.mjs" --record "$REPO" "$STEP_FN" "$RS_O" "$@"
+  rm -f "$RS_W"; PB_REC=; PB_DETAIL=; PB_FULL=
+}
 # $2, a tab-separated line, run as $1 with each field one argument, an empty one kept in its place. `IFS=<tab> read`
 # collapses an empty field (a tab is IFS white space), so the serial run gave the next argument an empty one's place.
 tab_run() {

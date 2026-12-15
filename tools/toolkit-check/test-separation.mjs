@@ -44,7 +44,7 @@ const ENV = {
   TOOLKIT_PROJECTS_ROOT: ROOT, TOOLKIT_ROUND_TRIP_ROOTS: ROOTS,
   TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(tmp, 'cache', 'offline-figma'), TOOLKIT_READING_GATE_CACHE: path.join(tmp, 'cache', 'reading-gate'),
   TOOLKIT_ALIAS_KEY_FILE: path.join(tmp, 'cache', 'alias-key'), TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'cache', 'check-specs'),
-  TOOLKIT_UNCLAIMED: path.join(tmp, 'cache', 'unclaimed'), TOOLKIT_CHECK_RERUN_FILE: '',
+  TOOLKIT_UNCLAIMED: path.join(tmp, 'cache', 'unclaimed'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_PROJECT_RED_RECORDS: path.join(tmp, 'cache', 'project-red'),
 };
 // (CI out: a land runs on a machine, where a skip is a skip; in CI every skip is a failure)
 delete ENV.TOOLKIT_CHECK_ON_BASE; delete ENV.TOOLKIT_WORKTREE; delete ENV.CI;
