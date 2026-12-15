@@ -33,10 +33,17 @@ try {
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: '', TOOLKIT_PINS: pins, TK_LIVE: path.join(tk, 'tools/project-check/check.mjs') };
   const run = (args, input) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj, ...args], { encoding: 'utf8', env, input });
   const pin = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), ...a], { encoding: 'utf8', env });
+  // (a land's green tag on origin, as land.mjs pushes it: names that sort by time)
+  let gn = 0; const green = (sha) => git(tk, 'push', '-q', 'origin', `${sha}:refs/tags/green/20261201T0000${String(gn++).padStart(2, '0')}Z`);
 
   const live = run([]);
   ok('unpinned, the project runs on the live toolkit: main\'s change turns it red', live.status === 1 && /ran at B/.test(live.stdout), live);
 
+  const none = pin(proj, 'main');
+  ok('with no green tag on origin, `main` is refused, saying the next land tags one', none.status === 2 && /no land has tagged/.test(none.stderr) && !JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin, none);
+  green(A);
+  const untagged = pin(proj, git(tk, 'rev-parse', 'origin/main'));
+  ok('a landed commit no green tag marks (a batch\'s earlier commit) is refused, naming the newest that is', untagged.status === 2 && /not a tip a land checked whole/.test(untagged.stderr) && untagged.stderr.includes(A.slice(0, 10)), untagged);
   const set = pin(proj, A.slice(0, 10));
   const cfg = JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8'));
   ok('pin.mjs writes the full commit as toolkitPin, the file\'s indent kept', set.status === 0 && cfg.toolkitPin === A && cfg.name === 'stand-in' && fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8').includes('\n  "toolkitPin"'), set);
@@ -87,8 +94,14 @@ try {
   git(tk, 'commit', '-q', '--allow-empty', '-m', 'local, never landed');
   const notLanded = pin(proj, git(tk, 'rev-parse', 'HEAD'));
   ok('a commit not on origin/main is refused as a pin', notLanded.status === 2 && /not on the toolkit's origin\/main/.test(notLanded.stderr), notLanded);
+  green(git(tk, 'rev-parse', 'origin/main'));
+  // (a hand-pushed name greenTag never makes is no green tag, however it sorts; an annotated one counts by its commit)
+  git(tk, 'push', '-q', 'origin', `${A}:refs/tags/green/manual`);
+  git(tk, 'tag', '-a', '-m', 'redo', 'green/20261130T000000Z', A); git(tk, 'push', '-q', 'origin', 'refs/tags/green/20261130T000000Z');
+  const annotated = pin(proj, A);
+  ok('an annotated green tag vouches for its commit', annotated.status === 0, annotated);
   const toMain = pin(proj, 'main');
-  ok('`main` pins origin/main\'s commit, said with the one it replaces', toMain.status === 0 && JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin === git(tk, 'rev-parse', 'origin/main') && /was /.test(toMain.stdout), toMain);
+  ok('`main` pins the newest green tag\'s commit, said with the one it replaces', toMain.status === 0 && JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin === git(tk, 'rev-parse', 'origin/main') && /was /.test(toMain.stdout), toMain);
 
   const rooted = run(['--root']);
   ok('the pinned run is given the live checkout\'s projects root, never the pins folder', rooted.stdout.includes(`root ${path.dirname(tk)}`), rooted);
@@ -103,6 +116,7 @@ try {
   const D = git(tk, 'rev-parse', 'HEAD');
   put('pkg/pnpm-lock.yaml', 'BAD\n'); git(tk, 'commit', '-qam', 'F: a lockfile that will not install'); git(tk, 'push', '-q', 'origin', 'main');
   const F = git(tk, 'rev-parse', 'HEAD');
+  green(D); green(F);
   put('pkg/pnpm-lock.yaml', 'L1\n'); git(tk, 'commit', '-qam', 'G'); git(tk, 'push', '-q', 'origin', 'main');
   fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), 'main\n');
   pin(proj, D);

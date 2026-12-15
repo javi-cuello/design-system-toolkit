@@ -33,6 +33,7 @@ import { hold, release, lockLost } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, temp, fresh } from './worktree.mjs';
 import { createRequire } from 'node:module';
+import { greenTag } from '../project-check/pin.mjs';
 import crypto from 'node:crypto';
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -449,6 +450,10 @@ async function step(main, me, state) {
     setGroups(main, rest);
     return null;
   }
+  // the tip this land checked whole, tagged on origin (`green/<UTC time>`), the only commits a project may pin (pin.mjs,
+  // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
+  const tag = greenTag(), tagged = tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
+  if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);
   // the projects' contracts this landing's derive rewrites, now that it is main, before any waiter is told it landed:
   // the lines go in each landed branch's outcome, so its own bin/land says them too (a crash is said, never a failed landing)
   let said = [];

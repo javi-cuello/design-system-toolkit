@@ -3,7 +3,8 @@
  * tools/project-check/pin.mjs — a project pins the toolkit commit its gates run at
  * (project separation PS4: a project moves up when it chooses).
  *
- *   node tools/project-check/pin.mjs <repo> <commit|main>   set the pin: a commit on origin/main, written to the
+ *   node tools/project-check/pin.mjs <repo> <commit|main>   set the pin: a commit a land checked whole (its `green/`
+ *                                                         tag on origin; `main`: the newest), written to the
  *                                                         project's snapshot.config.json as `toolkitPin`
  *
  * The toolkit's entries a project's own files call (init.mjs's shims: project-check/check.mjs, pre-push.mjs,
@@ -11,8 +12,10 @@
  * commit this toolkit is at, the entry runs again from a copy of the toolkit at that commit (`~/.toolkit/pins/<sha>`,
  * a shared clone of this repo, never one of its worktrees), its arguments, input and exit code passed through, so
  * main's changes reach a project's gates only when the project moves its pin. No pin: the live toolkit, as before.
- * Left for later pieces of PS4: the bump's re-derive in the project's own commit, tags per green land, upgrade
- * notices, and bin/land's re-derive removed once every project pins. Tested by test-pin.mjs.
+ * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, greenTag below): a batch's earlier commits
+ * reach main unchecked alone, so only a tagged tip is pinned. Left for later pieces of PS4: the bump's re-derive in
+ * the project's own commit, upgrade notices, and bin/land's re-derive removed once every project pins. Tested by
+ * test-pin.mjs (the CLI) and test-land.mjs (the tag).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,6 +36,23 @@ const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { ret
 
 /* The commit a project pins, as it writes it, or null. */
 export const pinOf = pinIn;
+
+/* The tag bin/land pushes on the tip it checked whole: `green/` and the UTC time to the second, so names sort by time. */
+export const GREEN = 'green/';
+export const greenTag = (at = new Date()) => GREEN + at.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+/* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
+   nothing); null where origin cannot be asked. */
+function greens(toolkit = TOOLKIT) {
+  const out = tryGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${GREEN}*`);
+  if (out === null) return null;
+  // (only names greenTag makes, so a hand-pushed `green/x` never sorts first; an annotated tag's commit is its `^{}` line)
+  const at = new Map();
+  for (const l of out.split('\n').filter(Boolean)) {
+    const [sha, ref] = l.split('\t'), name = ref.slice('refs/tags/'.length), tag = name.replace(/\^\{\}$/, '');
+    if (/^green\/\d{8}T\d{6}Z$/.test(tag) && (name !== tag || !at.has(tag))) at.set(tag, sha);
+  }
+  return [...at].map(([tag, sha]) => ({ tag, sha })).sort((a, b) => b.tag.localeCompare(a.tag));
+}
 
 /* A pin as a full commit of this repo: fetched once where it is not here yet; null where origin has none either. */
 export function resolvePin(pin, toolkit = TOOLKIT) {
@@ -114,16 +134,21 @@ export async function handOff(repo, entry) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-/* `pin.mjs <repo> <commit|main>`: a commit on origin/main only, so a project pins what a land vouched for. */
+/* `pin.mjs <repo> <commit|main>`: a tip a land checked whole only (its green tag on origin), so a project pins what a
+   land vouched for; `main` is the newest. */
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const [repoArg, want] = process.argv.slice(2);
   if (!repoArg || !want) { console.error('usage: pin.mjs <repo> <commit|main>'); process.exit(2); }
   const repo = path.resolve(repoArg), r = readRepoConfig(repo);
   if (r.error) { console.error(r.error); process.exit(2); }
   tryGit(TOOLKIT, 'fetch', '-q', 'origin');
-  const sha = resolvePin(want === 'main' ? 'origin/main' : want);
+  const green = greens();
+  if (!green) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
+  if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }
+  const sha = resolvePin(want === 'main' ? green[0].sha : want);
   if (!sha) { console.error(`no commit ${want} in the toolkit or its origin`); process.exit(2); }
   if (tryGit(TOOLKIT, 'merge-base', '--is-ancestor', sha, 'origin/main') === null) { console.error(`${sha.slice(0, 10)} is not on the toolkit's origin/main: pin a landed commit`); process.exit(2); }
+  if (!green.some((t) => t.sha === sha)) { console.error(`${sha.slice(0, 10)} is not a tip a land checked whole (no ${GREEN} tag on origin)${green.length ? `: pin one that is, the newest ${green[0].sha.slice(0, 10)} (${green[0].tag}), or main` : ''}`); process.exit(2); }
   const text = fs.readFileSync(r.file, 'utf8'), indent = (text.match(/\n([ \t]+)"/) || [, '  '])[1];
   fs.writeFileSync(r.file, JSON.stringify({ ...r.config, toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
   console.log(`${path.basename(repo)}: toolkit pinned at ${sha.slice(0, 10)}${r.config.toolkitPin ? ` (was ${String(r.config.toolkitPin).slice(0, 10)})` : ''}; commit snapshot.config.json in the project`);

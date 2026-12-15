@@ -38,7 +38,7 @@ It redirects the one design system it found; in a repo with several, the others 
 | `commit-msg.mjs` | the commit hook: the push gate's trailer checks, run on the message as it is made |
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
-| `pin.mjs` | pins the toolkit commit a project's gates run at (`toolkitPin`) |
+| `pin.mjs` | pins the toolkit commit a project's gates run at (`toolkitPin`), a tip bin/land tagged `green/` |
 | `test-*.mjs` | the tests, each over a throwaway repo |
 
 [REFERENCE.md](REFERENCE.md#files) says what each file does in full, and lists the gates.

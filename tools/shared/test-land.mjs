@@ -116,6 +116,9 @@ assert.ok(fs.existsSync(locked), 'the folder that could not go is left for the s
 fs.chmodSync(path.join(locked, 'sub'), 0o755); fs.rmSync(locked, { recursive: true, force: true });
 assert.equal(git(A, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), "A's branch now is main");
 assert.equal(git(main, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), 'the main checkout was fast-forwarded');
+// the tip it checked whole is tagged green on origin, the only commits a project may pin (pin.mjs, PS4)
+{ const tags = git(remote, 'tag', '--points-at', 'main').split('\n');
+  assert.ok(tags.some((t) => /^green\/\d{8}T\d{6}Z$/.test(t)), `main's tip carries a green/<UTC time> tag: ${tags}`); }
 // its history line carries when it was queued and how long the deciding step held the lock (S0b's measure)
 { const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-a').pop();
   assert.equal(h.outcome, 'landed');
