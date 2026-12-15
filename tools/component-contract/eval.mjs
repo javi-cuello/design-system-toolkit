@@ -1392,7 +1392,7 @@ export function roundFlips(now, base, { excused = new Map(), drawn = null, undra
     // (a reading with no row held out of the same by what it was not compared on, mechanismEntries' own words: lacks
     // geometry, fields not compared, combinations cut, none compared)
     const held = mechanismEntries(x).filter((r) => r.at === '(reading)' && !r.assist).map((r) => r.mechanism);
-    flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : held.length ? held.join(', ') : 'not the same, its reason not said'})`);
+    flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length || x.stale || held.length ? `${rows.length} rows` : 'not the same'} (${x.stale ? `stale: ${x.stale}` : top ? top[0] : held.length ? held.join(', ') : 'not the same, its reason not said'})`);
   }
   return { flipped, notDrawn, said, owed: [...lost, ...notDrawn].sort(byCodePoint) };
 }
