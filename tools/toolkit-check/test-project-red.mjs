@@ -250,12 +250,20 @@ const frozenStep = (repo, root, env = {}, cwd = repo) => {
     env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '', TOOLKIT_PROJECTS_ROOT: root, ...env } });
   return { code: r.status, out: r.stdout + r.stderr };
 };
-/* The base tree's own run (a land's integration run, which becomes main): its red judged against itself, so warned,
-   seen twice, and recorded where RECORDS points. */
+/* A land's integration run, which becomes main: a commit on origin/main, its red judged by a real run of origin/main
+   (seen twice), so warned and recorded where RECORDS points; then pushed (origin/main moved to it) and merged into the
+   branch, whose merge base it becomes. */
 function baseRun(repo, root, records) {
   const wt = path.join(tmp, `base-wt-${n++}`);
   git(repo, 'worktree', 'add', '-q', '--detach', wt, 'origin/main');
-  try { return frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records }, wt); } finally { git(repo, 'worktree', 'remove', '--force', wt); }
+  try {
+    fs.writeFileSync(path.join(wt, 'landed.txt'), `a land ${n}\n`);
+    git(wt, 'add', '-A'); git(wt, 'commit', '-qm', 'a land');
+    const r = frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records }, wt);
+    git(repo, 'update-ref', 'refs/remotes/origin/main', git(wt, 'rev-parse', 'HEAD'));
+    git(repo, 'merge', '-q', '--no-edit', 'origin/main');
+    return r;
+  } finally { git(repo, 'worktree', 'remove', '--force', wt); }
 }
 const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { return 0; } };
 {
@@ -268,6 +276,12 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(h.code, 0, `the same red as the base's record: a warning, with no re-run\n${h.out}`);
   assert.match(h.out, /the same on main's toolkit at [0-9a-f]{8} \(its record of [\d-]+ [\d:]+, no re-run\)/, 'said judged by the record');
   assert.equal(worktreesLeft(fx.repo), 1, 'no worktree of main was made');
+  // main's toolkit itself, red: warned with nothing run beside it, seen once, so never recorded (the fifth review)
+  { const mi = fixture('rec-main-itself', { head: {} }), rmi = path.join(tmp, 'records-main-itself');
+    git(mi.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const r = frozenStep(mi.repo, root, { TOOLKIT_PROJECT_RED_RECORDS: rmi });
+    assert.match(r.out, /this tree is main's toolkit at [0-9a-f]{8} itself/, `warned as main itself\n${r.out}`);
+    assert.equal(recordsIn(rmi), 0, 'a red seen once on main itself is not recorded'); }
   // a later freeze of the same copy, in another folder: the same content, so the same record
   const root2 = frozenRoot({ 'fail.txt': 'the project\'s own failure\n' });
   const h2 = frozenStep(fx.repo, root2, { TOOLKIT_PROJECT_RED_RECORDS: records });
@@ -343,4 +357,4 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
 }
 
-console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record of the same red with no re-run, another folder; a new line and a green record run main again; a miss whose main red, seen once, is not kept; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');
+console.log('test-project-red: 30 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record of the same red with no re-run, another folder; a new line and a green record run main again; a miss whose main red, seen once, is not kept; the key over _repos and the roots file; an uncommitted tree, main\'s own red seen once, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');

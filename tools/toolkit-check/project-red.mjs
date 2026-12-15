@@ -100,6 +100,9 @@ export function record(repo, fn, args, outcome, detail = '', whole = '') {
   const head = tryGit(repo, 'rev-parse', 'HEAD');
   if (process.env.TOOLKIT_RECORD_HEAD && head !== process.env.TOOLKIT_RECORD_HEAD) return 'the tree moved during the step';
   const tree = tryGit(repo, 'rev-parse', 'HEAD^{tree}'), f = tree && recordFile(tree, fn, args);
+  // (a red on main's toolkit itself was warned by judge's early return, with nothing run beside it: seen once, never kept,
+  // the fifth review of PS3)
+  if (outcome === 'red' && tree === tryGit(repo, 'rev-parse', `${mergeBase(repo)}^{tree}`)) return 'a red seen once: this tree is main\'s toolkit itself';
   if (!f) return 'the frozen root has no commit';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}`;
@@ -249,7 +252,7 @@ export async function cli(argv) {
     // (an uncommitted tree said once a freeze: a land's tree is never one, so a later land would re-run unseen)
     const once = why === 'uncommitted changes' && process.env.TOOLKIT_PROJECTS_ROOT && path.join(process.env.TOOLKIT_PROJECTS_ROOT, '.git', 'toolkit-unrecorded');
     if (once) { try { fs.writeFileSync(once, '', { flag: 'wx' }); console.error(`  no result recorded for later lands over this freeze: ${repo} has uncommitted changes`); } catch { /* said already */ } }
-    else if (why && why !== 'not over a frozen root') console.error(`  ${fn}: its result not recorded for later lands (${why})`);
+    else if (why && why !== 'not over a frozen root' && !why.startsWith('a red seen once')) console.error(`  ${fn}: its result not recorded for later lands (${why})`);
     return 0;
   }
   const [repo, fn, ...args] = argv;
