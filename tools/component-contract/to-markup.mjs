@@ -69,6 +69,78 @@ const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(place
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+/* The project's own icons (report 3112f751), kept on the library under ICONS (a symbol: no reader of its components
+   meets it): `named`, each icon component by the name an instance records for it (store.cjs iconComponentName: the
+   page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `files`, the
+   SVGs paths.icons holds (the store writes each `<slug of its set>-<size>.svg`), and `call`, how the markup calls the
+   project's icon component, where its own markup says so, else `why` it is not known. Only what those state: a Kirby
+   snippet in the component folder paths.icons sits in (its `<folder>.php`, called `<prefix>/<folder>` as every
+   component's snippet is) that builds the file it reads as `'<icons>/' . $<name> . '-' . …$<size>… . '.svg'`, both
+   variables its caller's (`$x ?? …`); any other framework's call, or a snippet that says none, is unknown. No
+   paths.icons, or no such folder: null, and no icon is taken for the project's. Tested by test-to-markup.mjs. */
+export const ICONS = Symbol('the project\'s own icons');
+export function projectIcons({ icons, components = null, tokens = null, naming = {}, framework = null } = {}) {
+  if (!icons || !fs.existsSync(icons) || !fs.statSync(icons).isDirectory()) return null;
+  const STORE = require('../snapshot/store.cjs'), named = new Map(), twice = new Set();
+  for (const { name, page } of STORE.iconComponents(tokens).icons) {
+    const k = STORE.iconComponentName(page, name);
+    if (named.has(k) && named.get(k) !== name) twice.add(k);
+    named.set(k, name);
+  }
+  for (const k of twice) named.delete(k);
+  const files = new Set(fs.readdirSync(icons).filter((f) => f.endsWith('.svg')));
+  return { dir: icons, named, files, ...iconCallOf({ icons, components, naming, framework }) };
+}
+function iconCallOf({ icons, components, naming, framework }) {
+  if (framework !== 'kirby') return { call: null, why: `how ${framework || 'this framework'}'s markup calls the project's icon component no source states` };
+  const rel = components ? path.relative(components, icons) : '..', folder = rel.split(path.sep)[0];
+  if (!components || !rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).length < 2) return { call: null, why: 'paths.icons is in no component\'s folder, so no icon component is known to read it' };
+  const file = path.join(components, folder, `${folder}.php`);
+  if (!fs.existsSync(file)) return { call: null, why: `${folder}, the folder paths.icons is in, holds no snippet ${folder}.php` };
+  const src = fs.readFileSync(file, 'utf8'), dir = path.relative(path.join(components, folder), icons).split(path.sep).join('/');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), given = (v) => new RegExp(`\\$${v}\\s*\\?\\?`).test(src);
+  const m = new RegExp(`['"]/?${esc(dir)}/['"]\\s*\\.\\s*\\$(\\w+)\\s*\\.\\s*['"]-['"]\\s*\\.\\s*([^;]*?)\\s*\\.\\s*['"]\\.svg['"]`).exec(src);
+  const sizes = m ? [...new Set([...m[2].matchAll(/\$(\w+)/g)].map((x) => x[1]))] : [];
+  if (!m || sizes.length !== 1 || !given(m[1]) || !given(sizes[0])) return { call: null, why: `${folder}.php names no file of paths.icons as <name>-<size>.svg by two variables its caller gives, so how it is called is not known` };
+  return { call: { snippet: `${snippetBase(naming)}/${folder}`, name: m[1], size: sizes[0] }, why: null };
+}
+/* A part that is the project's own icon (projectIcons): an instance whose component, at the base and at each variant
+   that swaps it, adds it or gives it other props, is one of `named`, each at the Size it is given there (the walk's
+   rule for an icon's file, `/Size=(\d+)/`). `{ at: [{ v, set, size, file }], call }` where paths.icons holds every
+   file and the call is known; `{ why, files }` where it is the project's and cannot be drawn so; null where it is
+   not the project's (no ICONS, or a component that is not one of its icons at some variant). */
+export function ownIconOf(c, id, library) {
+  const I = library && library[ICONS], e = at(c, id);
+  if (!I || !e || typeof e.component !== 'string' || !I.named.has(e.component)) return null;
+  const slug = require('../snapshot/spec.cjs').slug;
+  const sizeIn = (w) => (w && typeof w === 'object' && w.Size != null ? String(w.Size) : null);
+  const one = (v, component, size) => { const set = I.named.get(component); return set == null ? null : { v, set, size, file: size == null ? null : `${slug(set)}-${size}.svg` }; };
+  const base = one(null, e.component, sizeIn(e.with)), list = [base];
+  for (const v of c.variants || []) {
+    const s = v.set || {}, a = (v.add || {})[id];
+    if (!a && !Object.keys(s).some((k) => k === `${id}.component` || k === `${id}.with` || k.startsWith(`${id}.with.`))) continue;
+    const comp = typeof s[`${id}.component`] === 'string' ? s[`${id}.component`] : a && typeof a.component === 'string' ? a.component : e.component;
+    const size = `${id}.with.Size` in s ? (s[`${id}.with.Size`] == null ? null : String(s[`${id}.with.Size`])) : `${id}.with` in s ? sizeIn(s[`${id}.with`]) : a && a.with ? sizeIn(a.with) : base.size;
+    const x = one(v, comp, size);
+    if (!x) return null;
+    list.push(x);
+  }
+  const files = [...new Set(list.map((x) => x.file).filter(Boolean))];
+  const unsized = list.find((x) => x.size == null), missing = files.filter((f) => !I.files.has(f));
+  const why = unsized ? `no Size it is given${unsized.v ? ' at a variant' : ''} says which of its files draws it` : missing.length ? `no ${missing.join(', ')} in paths.icons` : I.call ? null : I.why;
+  return why ? { why, files } : { at: list, call: I.call };
+}
+/* A shape the design draws nothing in (report 3112f751): a graphic the design records as a shape (its `shape`, a
+   rectangle or an ellipse) and a box of some size, with no fill, stroke, effect, path or layer under it, at the base
+   and every variant, only its box and place recorded. What it holds (an image a caller gives, or
+   nothing) no source says: unsaidOf's, never drawn as an empty box. */
+const SHAPE_ONLY = new Set(['kind', 'parent', 'name', 'order', 'width', 'height', 'constraints', 'absolute', 'shape', 'position', 'radius']);
+export function emptyShape(c, id) {
+  const vs = c.variants || [], es = [(c.anatomy || {})[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
+  if (!es.length || es.some((e) => e.kind !== 'graphic' || typeof e.shape !== 'string' || !(e.width > 0 && e.height > 0) || Object.keys(e).some((k) => !SHAPE_ONLY.has(k)))) return false;
+  if (vs.some((v) => Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`) && !SHAPE_ONLY.has(k.slice(id.length + 1).split('.')[0])))) return false;
+  return ![c.anatomy || {}, ...vs.map((v) => v.add || {})].some((A) => Object.values(A).some((x) => x && x.parent === id));
+}
 /* What the generated code could not read from the contract or its library's settings, and so does not write (the
    person's rule, 2026-12-11: no value the source does not state): each { at, kind, why }, said in the file's gap list
    (build) and counted by eval.mjs (its `unsaid`), which keeps the component out of the strict count. One owner: the
@@ -86,7 +158,11 @@ const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) =
      where Figma's Auto states no number either (https://developers.figma.com/docs/plugins/api/LineHeight/): the two need
      not draw one height (row 35);
    - unbound-slot: a slot prop no layer is bound to (`{key}`) nor named for: never one whose name only ends like it
-     (row 81). Tested by test-to-markup.mjs. */
+     (row 81);
+   - own-icon: the project's own icon (ownIconOf) that cannot be drawn through its icon component: a file paths.icons
+     does not hold, no Size, or a call its markup does not say; drawn as the design records it (report 3112f751);
+   - empty-shape: a shape the design draws nothing in (emptyShape): what it holds no source says; not drawn (report
+     3112f751). Tested by test-to-markup.mjs. */
 /* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
    variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
 const wordsOfProp = (c, p) => {
@@ -106,15 +182,24 @@ export function unsaidOf(c, library = {}) {
   for (const [id, e] of Object.entries(all)) {
     if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
     const m = held ? placedOf(library, e) : null;
-    if (held && !m && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, why: `${partName(id)}: ${e.component}, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, why: `${partName(id)}: ${e.component}, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
     if (m && iconOnlyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
   }
   // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
   if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
     if (!k.endsWith('.component')) continue;
     const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
-    if (sw && sw.component && !placedOf(library, sw) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
+    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
   }
+  // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
+  // the design records it, as another library's is)
+  for (const [id, e] of Object.entries(all)) {
+    if (!e || !(e.kind === 'instance' || e.foreign) || insideHeld(id)) continue;
+    const own = ownIconOf(c, id, library);
+    if (own && own.why) out.push({ at: id, kind: 'own-icon', why: `${partName(id)}: ${e.component}, the project's own icon${own.files.length ? ` (${own.files.join(', ')})` : ''}, drawn as the design records it, as ${own.why}: frontend-build's to draw it through the project's icon component` });
+  }
+  // (a shape the design draws nothing in: what it holds no source says, emptyShape; not drawn)
+  for (const id of Object.keys(all)) if (emptyShape(c, id) && !insideHeld(id)) out.push({ at: id, kind: 'empty-shape', why: `${partName(id)}: a shape the design draws nothing in (no fill, stroke or effect), so what it holds (an image, or nothing) no source says: not drawn, frontend-build's to fill` });
   // (a swap of this one's whose holders give it a value recorded by name alone: whether it takes a component of the
   // library's as content, or an icon, no key says: drawn as an icon, said; swappedIn)
   if (held) for (const x of propsOf(c, library)) if ((x.unkeyed || []).length) out.push({ at: `props.${x.key}`, kind: 'unkeyed', why: `${x.p.figma || x.key}: given ${x.unkeyed.join(', ')}; drawn as an icon` });
@@ -578,7 +663,14 @@ function swapOf(c, p, library, lang, key) {
   // story says so, and a reading takes it back as the design's swap, not as a slot)
   // (a holder's value with no key beside it says nothing either way: the swap is drawn as the icon it is otherwise, and
   // `unkeyed` names each such value, unsaidOf's to say)
-  if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) { const sw = swappedIn(library, c, p); return sw.length ? { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } } : { type: 'icon', default: e.component || '', ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) }; }
+  // (the project's own icon, drawn through its icon component (ownIconOf): its default the set's name, which names its
+  // file as the values holders give it do, where the two are one; else the component's name, as another library's)
+  if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) {
+    const sw = swappedIn(library, c, p);
+    if (sw.length) return { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } };
+    const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && set === require('../snapshot/spec.cjs').slug(set);
+    return { type: 'icon', default: drawn ? set : e.component || '', ...(drawn && { own: id }), ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) };
+  }
   // a component of the library's, swapped: content the caller passes, the design's own instance where it passes none
   // (`placed`: each part it swaps drawn so, and the first's component, which a reading of the code takes as its default)
   if (e && e.kind === 'instance' && placedOf(library, e)) {
@@ -802,6 +894,15 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     for (const v of sets) { const t = testOf(v.when), w = valueOf(v); if (!t || w === code) continue; code = t === 'true' ? w : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${w} : ${any ? `(${code})` : code}`; any = true; }
     return any ? code : null;
   };
+  // the project's own icon drawn through its icon component (ownIconOf): the call, its glyph's name `name` where a prop
+  // gives it (the caller's), else each variant's set's, and its size each variant's, the later variant first, as
+  // foreignAttrs says the props
+  const ownIconCall = (own, name = null) => {
+    const vs = own.at.slice(1), byV = new Map(vs.map((x) => [x.v, x])), order = [...vs.filter((x) => !x.v.combination), ...stacked(vs.filter((x) => x.v.combination))].map((x) => x.v);
+    const pick = (f, base) => { const code = byVariant(order, (v) => lang.str(f(byV.get(v))), lang.str(base)); return code ? { code } : { lit: base }; };
+    const slug = require('../snapshot/spec.cjs').slug;
+    return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : pick((x) => slug(x.set), slug(own.at[0].set))], [own.call.size, pick((x) => x.size, own.at[0].size)]] };
+  };
   // a text's words: its property's, else its own, else, where a variant puts it back with other words (a label's * that
   // reads Optional when not required), those there, the later variant first
   // one text two string props set (a placeholder, and the value a variant shows instead): the one no variant swaps in,
@@ -991,6 +1092,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     const { id, e } = part;
     // (`fill`: what this component puts in a placed component's slot, drawn as that slot's content)
     if (part.ring || ((part.inside || part.slotted) && !fill)) return null;
+    // (a shape the design draws nothing in: unsaidOf's, never an empty box)
+    if (e.kind === 'graphic' && emptyShape(c, id)) return null;
     if (entry && (id === entry.value || id === entry.placeholder)) return id === entry.value || !at(c, entry.value) ? input() : null;
     // (`fill` 'swap': a component this one passes into a placed component's swap, drawn as that content at every
     // combination, the placed component's own sheet showing its swap where it draws it: a select's menu at focus)
@@ -1011,9 +1114,12 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // (a component the library does not hold that a variant swaps for one it holds: drawn as each alternative, the mark
     // where none swaps it, the held one where its variant holds: instanceOut)
     const toHeld = !icon && e.kind === 'instance' && !placedOf(library, e) && (c.variants || []).some((v) => { const sw = swapIn(v, id); return !!sw && placedOf(library, { ...e, component: sw.component, key: sw.key }); });
+    // (the project's own icon, drawn through its icon component where its markup says how: ownIconOf; where it cannot
+    // be, unsaidOf says why)
+    const own = ownIconOf(c, id, library), ownDrawn = !!lang.php && !!own && !!own.at && icons.length <= 1 && (icon ? icon.own === id : true);
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
-      if (icon) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
+      if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
       // the glyph a variant changes (an alert's error icon): the one its condition draws, else the part's own
       let glyph = icon ? { code: ref(icon.name) } : { lit: e.component };
       // (a variant that hands this layer to another of its swaps: that one's name where it holds)
@@ -1050,6 +1156,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
       const given = withCode ? { code: withCode } : base ? { lit: base } : null;
       out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
+      if (ownDrawn && !wrapped) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
+      if (icon && own && own.at && !ownDrawn) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, whose set's name is not its file's: drawn as a mark of the name passed; frontend-build's to draw it through the project's icon component`; if (!gaps.includes(g)) gaps.push(g); }
       // another library's instance a swap drives, its default's layers recorded (layers.mjs openForeign's `fallback`):
       // drawn open, a frame of this component's own saying the component, key and props, where the caller passes nothing
       // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
@@ -1060,7 +1168,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         const open = back.includes('true') ? 'true' : [...back.map(wrapT), `${r} == null`, `${r} === ${lang.str(icon.default ?? e.component)}`].join(' || ');
         const frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
         const and = (t) => (when ? `(${when}) && (${t})` : t);
-        if (!gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`);
+        if (!own && !gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`);
         return open === 'true' ? (when ? { when, node: frame } : frame) : [{ when: and(open), node: frame }, { when: and(`!(${open})`), node: out }];
       }
     } else if (slot && slot.swapped && !lang.php) {
@@ -1140,7 +1248,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (each state's but the rest's hidden, which the sheet shows at its state: without the sheet, the rest's words alone)
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)
-      if (e.foreign) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
+      if (ownDrawn && e.foreign) { out = { tag, attrs: hook(id), children: [ownIconCall(own)] }; return when ? { when, node: out } : out; }
+      if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
       out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
@@ -1675,6 +1784,8 @@ function phpOf(item, depth, base) {
   if (item.lit !== undefined) return `${pad}<?= esc(${phpStr(item.lit)}) ?>`;
   if (item.paragraphs) return `${pad}<?php foreach (${paragraphsPhp(item.paragraphs)} as $__paragraph): ?><span data-paragraph><?= esc($__paragraph) ?></span><?php endforeach ?>`;
   const pairs = (list) => list.map(([k, v]) => `${phpStr(k)} => ${v.lit !== undefined ? phpLit(v.lit) : v.code}`).join(', ');
+  // (the project's own icon component, called as its markup says: projectIcons)
+  if (item.snippet) return `${pad}<?php snippet(${phpStr(item.snippet)}, [${pairs(item.args)}]) ?>`;
   if (item.placed) {
     // its own props by name; anything else (an aria-label, a field's value) reaches its control through its attrs
     const own = item.attrs.filter(([k]) => item.own.includes(k)), rest = item.attrs.filter(([k]) => !item.own.includes(k));
@@ -1960,7 +2071,11 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // (only where the layer is drawn nowhere but there: elsewhere it is the placed component's, skipped as before)
     const free = x.inside && !nested && detachedHost(c, x.id);
     const own = free && partSelector(c, n, x.id, x, library);
-    const at = nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
+    // (a layer of the project's own icon drawn through its icon component, ownIconOf: that component's, which draws as
+    // one box; and a shape the design draws nothing in, emptyShape: not drawn)
+    let iconUp = null;
+    if (framework === 'kirby') for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if ((ownIconOf(c, up, library) || {}).at) iconUp = up;
+    const at = iconUp ? { skip: `drawn by the project's icon component, in ${partName(iconUp)}` } : x.e.kind === 'graphic' && emptyShape(c, x.id) ? { skip: 'a shape the design draws nothing in: not drawn, frontend-build\'s to fill' } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
       // (a sample in a placed component's slot, where this one puts nothing there: that component's to draw)
       : x.slotted && (parts.get(x.slotted) || {}).inside ? { skip: 'a sample of what a caller puts in the slot' }
       : x.pointerOnly && !x.ring ? { skip: 'drawn only at a pointer state: frontend-build adds it' }
@@ -2203,6 +2318,10 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
   const library = {}, folderOf = {};
   for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; library[x.component] = x; folderOf[f] = x; }
+  // (the project's own icons, as its store and its icon component state them: projectIcons)
+  const tokensFile = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
+  const ownIcons = projectIcons({ icons: where.paths.icons, components: dir, tokens: tokensFile, naming, framework });
+  if (ownIcons) Object.defineProperty(library, ICONS, { value: ownIcons });
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)

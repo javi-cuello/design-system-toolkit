@@ -2206,4 +2206,50 @@ else {
     && toReact(withGlyphs, 'select', { naming: CLASS, library: { Select: withGlyphs } }) === toReact(sel, 'select', { naming: CLASS, library: { Select: sel } }));
 }
 
+// report 3112f751: an icon of the project's own icon page is drawn through the project's icon component, called as its
+// own markup says, by the file paths.icons holds for its set and Size; each fact taken away is a gap, never a guess
+{
+  const { projectIcons, ICONS, ownIconOf } = await import('./to-markup.mjs');
+  const made = (o = {}) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'own-icons-')), comps = path.join(root, 'components'), icons = path.join(comps, 'icon', 'icons');
+    fs.mkdirSync(icons, { recursive: true });
+    for (const f of o.files || ['building-2-16.svg', 'building-2-20.svg', 'map-pin-20.svg']) fs.writeFileSync(path.join(icons, f), '<svg/>');
+    fs.writeFileSync(path.join(comps, 'icon', 'icon.php'), o.snippet ?? "<?php\n$size = (string)($size ?? '20');\n$name = (string)($name ?? '');\n$file = __DIR__ . '/icons/' . $name . '-' . preg_replace('/\\D/', '', $size) . '.svg';\n?>\n<ds-icon><?= is_file($file) ? file_get_contents($file) : '' ?></ds-icon>\n");
+    const tokens = { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'map-pin'], iconPage: '❖ Icon' } } } } };
+    return { icons: o.noIcons ? null : icons, components: comps, tokens, naming: KIRBY, framework: 'kirby' };
+  };
+  const withIcons = (lib, facts) => { const I = projectIcons(facts); if (I) Object.defineProperty(lib, ICONS, { value: I }); return lib; };
+  const avatar = { contract: 1, component: 'Avatar', props: { size: { type: 'enum', values: ['sm', 'md'], figmaValues: ['sm', 'md'], default: 'sm', figma: 'Size' } },
+    anatomy: { root: { kind: 'container', width: 48, height: 48 }, icon: { kind: 'instance', parent: 'root', component: 'Icon/building-2', key: 'kb2', with: { Size: '16' }, width: 16, height: 16, order: 0 },
+      'icon/icon': { kind: 'graphic', parent: 'icon', width: 14, height: 13, background: 'Icon/Neutral/soft', order: 0 },
+      image: { kind: 'graphic', parent: 'root', width: 48, height: 48, shape: 'rectangle', constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 0, y: 0 }, order: 1 } },
+    variants: [{ when: { size: 'md' }, set: { 'icon.with': { Size: '20' } } }] };
+  const card = { contract: 1, component: 'Card', props: { iconSwap: { type: 'instance', figma: 'Icon swap', swaps: ['icon'] } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/map-pin', key: 'kmp', with: { Size: '20' }, order: 0 } }, variants: [] };
+  const draw = (c, folder, facts) => { const lib = withIcons({ [c.component]: c }, facts); return { k: toSnippet(c, folder, { naming: KIRBY, library: lib }), u: unsaidOf(c, lib), m: toParity(c, folder, { naming: KIRBY, library: lib, framework: 'kirby' }), lib }; };
+  const all = draw(avatar, 'avatar', made());
+  ok('the project\'s own icon is drawn through its icon component, called as its snippet says, at each variant\'s Size; its glyph boxes and the another-library note gone, its insides the icon component\'s in the mapping',
+    all.k.includes("<?php snippet('ds/icon', ['name' => 'building-2', 'size' => ($size === 'md') ? '20' : '16']) ?>") && !/another library's/.test(all.k) && !/data-part="icon-icon"/.test(all.k)
+    && /drawn by the project's icon component/.test(JSON.stringify(all.m.layers['Icon > Icon'])) && !all.u.some((x) => x.kind === 'own-icon' || x.kind === 'unread-library'), all.k);
+  ok('a shape the design draws nothing in is a gap of unsaidOf\'s at its part, never drawn as an empty box, and its mapping skips it',
+    all.u.some((x) => x.at === 'image' && x.kind === 'empty-shape') && !/data-part="image"/.test(all.k) && /a shape the design draws nothing in/.test(all.k) && /draws nothing in/.test(JSON.stringify(all.m.layers.Image)), all.k);
+  const none = draw(avatar, 'avatar', made({ noIcons: true }));
+  ok('no paths.icons: no icon is taken for the project\'s, no call written, the icon drawn from its layers and said another library\'s',
+    projectIcons(made({ noIcons: true })) === null && !/snippet\('ds\/icon'/.test(none.k) && /another library's/.test(none.k) && /data-part="icon-icon"/.test(none.k), none.k);
+  const gone = draw(avatar, 'avatar', made({ files: ['building-2-16.svg', 'map-pin-20.svg'] }));
+  ok('an icon file paths.icons does not hold: no call written, the gap names the file, as unsaidOf\'s',
+    !/snippet\('ds\/icon'/.test(gone.k) && gone.u.some((x) => x.at === 'icon' && x.kind === 'own-icon' && /no building-2-20\.svg in paths\.icons/.test(x.why)) && /no building-2-20\.svg in paths\.icons/.test(gone.k) && !/another library's/.test(gone.k), gone.k);
+  const mute = draw(avatar, 'avatar', made({ snippet: "<?php\n?>\n<ds-icon></ds-icon>\n" }));
+  ok('an icon component whose markup says no call: none written, said as unsaidOf\'s gap, never a call guessed by its name',
+    !/snippet\('ds\/icon'/.test(mute.k) && mute.u.some((x) => x.kind === 'own-icon' && /how it is called is not known/.test(x.why)) && ownIconOf(avatar, 'icon', mute.lib).why, mute.k);
+  const cd = draw(card, 'card', made());
+  ok('an icon a prop swaps, its default the project\'s own: the set\'s name its default, the caller\'s glyph drawn through the icon component, no unread-library gap',
+    /\$iconSwap = \$iconSwap \?\? 'map-pin';/.test(cd.k) && cd.k.includes("<?php snippet('ds/icon', ['name' => $iconSwap, 'size' => '20']) ?>") && !cd.u.some((x) => x.kind === 'unread-library') && !/a library the project does not read/.test(cd.k), cd.k);
+  const cdNone = draw(card, 'card', made({ noIcons: true }));
+  ok('and with no paths.icons, that prop\'s icon stays a mark of the component\'s name, said',
+    /\$iconSwap = \$iconSwap \?\? 'Icon\/map-pin';/.test(cdNone.k) && !/snippet\('ds\/icon'/.test(cdNone.k) && /a library the project does not read/.test(cdNone.k), cdNone.k);
+  ok('another framework\'s call is not known: the icon is the project\'s, said so, never drawn as another library\'s nor called',
+    ((r) => !/another library's/.test(r) && !/ds\/icon/.test(r) && unsaidOf(avatar, withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' })).some((x) => x.kind === 'own-icon' && /web-components/.test(x.why)))(toElement(avatar, 'avatar', { naming: ELEMENT, library: withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' }) })));
+}
+
 console.log(`${n} passed`);

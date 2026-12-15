@@ -1995,5 +1995,12 @@ function iconComponents(tokens) {
   }
   return { icons: out, unplaced };
 }
+/* The name an instance of an icon records for its component (the walk's `instanceOf`, the snapshot plugin's
+   componentName): its set's name under its page's, the page's leading marks taken off, unless the set's name already
+   starts with the page's (a private underscore set aside on both sides). */
+function iconComponentName(page, name) {
+  const pageName = String(page || '').replace(/^\W+\s*/, '').trim(), own = String(name).trim();
+  return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : `${pageName}/${own}`;
+}
 
-module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
