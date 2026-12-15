@@ -2231,8 +2231,10 @@ else {
   ok('the project\'s own icon is drawn through its icon component, called as its snippet says, at each variant\'s Size; its glyph boxes and the another-library note gone, its insides the icon component\'s in the mapping',
     all.k.includes("<?php snippet('ds/icon', ['name' => 'building-2', 'size' => ($size === 'md') ? '20' : '16']) ?>") && !/another library's/.test(all.k) && !/data-part="icon-icon"/.test(all.k)
     && /drawn by the project's icon component/.test(JSON.stringify(all.m.layers['Icon > Icon'])) && !all.u.some((x) => x.kind === 'own-icon' || x.kind === 'unread-library'), all.k);
-  ok('a shape the design draws nothing in is a gap of unsaidOf\'s at its part, never drawn as an empty box, and its mapping skips it',
-    all.u.some((x) => x.at === 'image' && x.kind === 'empty-shape') && !/data-part="image"/.test(all.k) && /a shape the design draws nothing in/.test(all.k) && /draws nothing in/.test(JSON.stringify(all.m.layers.Image)), all.k);
+  // (its box kept: from-code reads its size, place and radius back, and a part left out is a row on every leg, 3112f751)
+  ok('a shape the design draws nothing in is drawn as its box, its mapping reads it, and what it holds is a line of the gap list, not unsaidOf\'s',
+    /data-part="image"/.test(all.k) && /a shape the design draws nothing in[^\n]*drawn as its box/.test(all.k) && !all.u.some((x) => x.at === 'image')
+    && typeof all.m.layers.Image === 'string' && /image/.test(all.m.layers.Image), JSON.stringify(all.m.layers.Image) + all.k);
   const none = draw(avatar, 'avatar', made({ noIcons: true }));
   ok('no paths.icons: no icon is taken for the project\'s, no call written, the icon drawn from its layers and said another library\'s',
     projectIcons(made({ noIcons: true })) === null && !/snippet\('ds\/icon'/.test(none.k) && /another library's/.test(none.k) && /data-part="icon-icon"/.test(none.k), none.k);

@@ -132,8 +132,10 @@ export function ownIconOf(c, id, library) {
 }
 /* A shape the design draws nothing in (report 3112f751): a graphic the design records as a shape (its `shape`, a
    rectangle or an ellipse) and a box of some size, with no fill, stroke, effect, path or layer under it, at the base
-   and every variant, only its box and place recorded. What it holds (an image a caller gives, or
-   nothing) no source says: unsaidOf's, never drawn as an empty box. */
+   and every variant, only its box and place recorded. Drawn as the design states it, its box (from-code reads its size,
+   place and radius back), and what it holds (an image a caller gives, or nothing), which no source says, a line in
+   the file's gap list: never left out, which loses what the design does state, and not unsaidOf's, as nothing the
+   contract states goes unwritten. */
 const SHAPE_ONLY = new Set(['kind', 'parent', 'name', 'order', 'width', 'height', 'constraints', 'absolute', 'shape', 'position', 'radius']);
 export function emptyShape(c, id) {
   const vs = c.variants || [], es = [(c.anatomy || {})[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
@@ -161,8 +163,7 @@ export function emptyShape(c, id) {
      (row 81);
    - own-icon: the project's own icon (ownIconOf) that cannot be drawn through its icon component: a file paths.icons
      does not hold, no Size, or a call its markup does not say; drawn as the design records it (report 3112f751);
-   - empty-shape: a shape the design draws nothing in (emptyShape): what it holds no source says; not drawn (report
-     3112f751). Tested by test-to-markup.mjs. */
+   Tested by test-to-markup.mjs. */
 /* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
    variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
 const wordsOfProp = (c, p) => {
@@ -198,8 +199,6 @@ export function unsaidOf(c, library = {}) {
     const own = ownIconOf(c, id, library);
     if (own && own.why) out.push({ at: id, kind: 'own-icon', why: `${partName(id)}: ${e.component}, the project's own icon${own.files.length ? ` (${own.files.join(', ')})` : ''}, drawn as the design records it, as ${own.why}: frontend-build's to draw it through the project's icon component` });
   }
-  // (a shape the design draws nothing in: what it holds no source says, emptyShape; not drawn)
-  for (const id of Object.keys(all)) if (emptyShape(c, id) && !insideHeld(id)) out.push({ at: id, kind: 'empty-shape', why: `${partName(id)}: a shape the design draws nothing in (no fill, stroke or effect), so what it holds (an image, or nothing) no source says: not drawn, frontend-build's to fill` });
   // (a swap of this one's whose holders give it a value recorded by name alone: whether it takes a component of the
   // library's as content, or an icon, no key says: drawn as an icon, said; swappedIn)
   if (held) for (const x of propsOf(c, library)) if ((x.unkeyed || []).length) out.push({ at: `props.${x.key}`, kind: 'unkeyed', why: `${x.p.figma || x.key}: given ${x.unkeyed.join(', ')}; drawn as an icon` });
@@ -1092,8 +1091,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     const { id, e } = part;
     // (`fill`: what this component puts in a placed component's slot, drawn as that slot's content)
     if (part.ring || ((part.inside || part.slotted) && !fill)) return null;
-    // (a shape the design draws nothing in: unsaidOf's, never an empty box)
-    if (e.kind === 'graphic' && emptyShape(c, id)) return null;
+    // (a shape the design draws nothing in: drawn as its box, what it holds said in the gap list, emptyShape)
+    if (e.kind === 'graphic' && emptyShape(c, id)) { const g = `${partName(id)}: a shape the design draws nothing in (no fill, stroke or effect): drawn as its box; what it holds (an image a caller gives, or nothing) no source says, frontend-build's to fill`; if (!gaps.includes(g)) gaps.push(g); }
     if (entry && (id === entry.value || id === entry.placeholder)) return id === entry.value || !at(c, entry.value) ? input() : null;
     // (`fill` 'swap': a component this one passes into a placed component's swap, drawn as that content at every
     // combination, the placed component's own sheet showing its swap where it draws it: a select's menu at focus)
@@ -2072,10 +2071,10 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const free = x.inside && !nested && detachedHost(c, x.id);
     const own = free && partSelector(c, n, x.id, x, library);
     // (a layer of the project's own icon drawn through its icon component, ownIconOf: that component's, which draws as
-    // one box; and a shape the design draws nothing in, emptyShape: not drawn)
+    // one box)
     let iconUp = null;
     if (framework === 'kirby') for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if ((ownIconOf(c, up, library) || {}).at) iconUp = up;
-    const at = iconUp ? { skip: `drawn by the project's icon component, in ${partName(iconUp)}` } : x.e.kind === 'graphic' && emptyShape(c, x.id) ? { skip: 'a shape the design draws nothing in: not drawn, frontend-build\'s to fill' } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
+    const at = iconUp ? { skip: `drawn by the project's icon component, in ${partName(iconUp)}` } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
       // (a sample in a placed component's slot, where this one puts nothing there: that component's to draw)
       : x.slotted && (parts.get(x.slotted) || {}).inside ? { skip: 'a sample of what a caller puts in the slot' }
       : x.pointerOnly && !x.ring ? { skip: 'drawn only at a pointer state: frontend-build adds it' }
