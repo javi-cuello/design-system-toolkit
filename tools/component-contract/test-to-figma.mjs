@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode } from './to-figma.mjs';
+import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -28,6 +28,9 @@ const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => { const { fak
   const r = await runOffline(pluginCode(contract, keys), fakeFigma(fakeOpts)); if (r.error) throw new Error(r.error);
   return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
 // (its root lays its parts out in a row, as a contract states it: a box with no layout whose parts carry no point is said, no-guess audit row 30)
+// (a walked contract's variables come by its walk's table, by key, snapshot 0.135.0 on: keys a test gives by name, given
+// so too, each name's one variable of that key)
+const byTable = (vars, more = {}) => ({ vars, idsRecorded: true, varTable: Object.fromEntries(Object.entries(vars).map(([n, k]) => [n, [{ id: `V:${k}`, key: k, collectionId: 'C:0', collection: null }]])), ...more });
 const bare = (anatomy, extra = {}) => ({ contract: 1, component: 'X', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, ...anatomy }, ...extra });
 
 const contract = { contract: 1, component: 'chip',
@@ -357,7 +360,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
       const { r, set } = await drawn(arr).catch((e) => ({ r: { error: String(e) }, set: null }));
       const m = r.missing || [];
       styled.push([how, !r.error && !!set && !('dashPattern' in (r.shape[Object.keys(r.shape).find((k) => !k.includes('/'))] || {})) && !('cornerRadius' in (r.shape[Object.keys(r.shape).find((k) => !k.includes('/'))] || {}))
-        && m.includes("the set's own fills, dash and corner radius (not recorded: the walk's set.fills, set.dashPattern, set.cornerRadius)") && (arr ? set.strokes.length === 1 : m.some((x) => /^the set's arrangement \(no stored place/.test(x)) && set.layoutMode !== 'GRID')]);
+        && m.includes("the set's own fills, dash and corner radius (not recorded: the walk's set.fills, set.dashed, set.radius; retake at 0.135.0)") && (arr ? set.strokes.length === 1 : m.some((x) => /^the set's arrangement \(no stored place/.test(x)) && set.layoutMode !== 'GRID')]);
     }
     ok('…and the set drawn at the library\'s places, with no auto layout, or with none stored: its fills, dash and corners left as Figma makes them and said, its stroke the stored one; none stored, not laid out, said; no error where Figma refuses a stroke\'s room', styled.every(([, good]) => good), JSON.stringify(styled)); }
   }
@@ -2500,7 +2503,9 @@ delete globalThis.figma;
       // component 0's own walk stops at the icon container (its style and icon found by then) where one is named, so a
       // set after it, which the run's walk reaches for another component's sake, is not handed to it
       ok(`a set past a component's own stopping point is not handed over (container ${container ? 'named' : 'none'})`, once.sets.Late === 'kLate' && (container ? !('Late' in keptFor(once, wants[0]).sets) : keptFor(once, wants[0]).sets.Late === 'kLate'));
-      ok('the one lookup finds each name at its first layer, as each component\'s own did', once.styles.Body === 'kBody1' && once.icons['Icon/x'] === 'kx1' && once.fillStyles['Brand/red'] === 'kRed1' && once.sets.Button === 'kButton1' && once.vars['Colour/a'] === 'kva');
+      ok('the one lookup finds each name at its first layer, as each component\'s own did', once.styles.Body === 'kBody1' && once.icons['Icon/x'] === 'kx1' && once.sets.Button === 'kButton1' && once.vars['Colour/a'] === 'kva');
+      // (2026-12-12, no-guess audit row 58: a colour style two lent styles of one name answer to is keyed by neither, said)
+      ok('…but a colour style name two lent styles answer to is keyed by neither, and said ambiguous', !('Brand/red' in once.fillStyles) && (once.ambiguous || []).includes('fillStyles Brand/red'), JSON.stringify(once));
       ok('a component wanting what the run did not look up is not given the run\'s keys', !covers(lookupWants(wants.slice(0, 2)), wants[3]) && covers(lookupWants(wants), wants[1]));
     }
   } finally { globalThis.figma = saved; }
@@ -2556,8 +2561,8 @@ delete globalThis.figma;
   const answer = (body, status = 200) => async (url, init) => { asked.push({ url, init }); return { ok: status === 200, status, json: async () => body, headers: { get: () => null } }; };
   const want = { styles: ['Body'], fillStyles: ['Brand/red', 'Brand/blue'], icons: ['Icon/x'], container: 'Icon container', vars: [], components: ['Button', 'Late'], swaps: ['sun'] };
   const found = await lookupOverRest({ fileKey: 'LIB', token: 'tok', want, source: lookupSource(want), tokens, fetch: answer(file()) });
-  ok('REST lookup: each name at its first layer in the file\'s order, a lent one too, a local colour style by name, a set on a page of drawings never taken',
-    found.styles.Body === 'kBody1' && found.fillStyles['Brand/red'] === 'kRed1' && found.fillStyles['Brand/blue'] === 'kBlue' && found.icons['Icon/x'] === 'kx1' && found.iconContainer === 'kCont'
+  ok('REST lookup: each name at its first layer in the file\'s order, a local colour style by name, two lent colour styles of one name keyed by neither, a set on a page of drawings never taken',
+    found.styles.Body === 'kBody1' && !('Brand/red' in found.fillStyles) && (found.ambiguous || []).includes('fillStyles Brand/red') && found.fillStyles['Brand/blue'] === 'kBlue' && found.icons['Icon/x'] === 'kx1' && found.iconContainer === 'kCont'
     && found.sets.Button === 'kButton1' && !('Late' in found.sets) && found.swaps['Icons/sun'] === 'kSun' && !found.unread, found);
   ok('REST lookup: where each was found, so keptFor hands a component what its own walk would reach', typeof found.at.container === 'number' && typeof found.at.styles.Body === 'number' && !('Late' in keptFor(found, { ...want, components: ['Button', 'Late'] }).sets));
   ok('REST lookup: one GET of the library file, with the token, shared plugin data asked, nothing written',
@@ -3569,9 +3574,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }
   // (2026-12-01, review: of two styles of one name, the first's font was lent to the one storeKeys imports, the last)
   { const two = { textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Glyphic Serif', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'B', key: 'kb2', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] };
-    const chosen = storeKeys({ styles: ['A'], vars: [], fillStyles: [], icons: [], components: [], swaps: [] }, two, '/nonexistent', null, () => []).styles;
+    const keyedTwo = storeKeys({ styles: ['A'], vars: [], fillStyles: [], icons: [], components: [], swaps: [] }, two, '/nonexistent', null, () => []), chosen = keyedTwo.styles;
+    // (2026-12-12, no-guess audit row 58: two styles of one name key neither, never the last listed, and the name is not
+    // looked up in the library file by name either)
+    ok('two text styles of one name in the tokens key neither, and are not looked up by name: which one is not stated',
+      !('A' in chosen) && !keyedTwo.missing.styles.includes('A'), JSON.stringify(keyedTwo));
     ok('a style\'s font is the one of the entry the drawing imports, by its name; two of one name that disagree and none chosen, none; that agree, theirs; one with no family, none',
-      chosen.A === 'ka2' && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C'], chosen), { A: { family: 'Glyphic Serif', style: 'Bold' }, B: { family: 'X', style: 'Bold' } })
+      isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C'], { A: 'ka2' }), { A: { family: 'Glyphic Serif', style: 'Bold' }, B: { family: 'X', style: 'Bold' } })
       && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C']), { B: { family: 'X', style: 'Bold' } }), JSON.stringify([chosen, styleFontsOf(two, ['A', 'B', 'C'], chosen)])); }
   // (2026-12-01: Figma links no property to a layer inside a slot: a text there kept its prop's name for words, "Header
   // text" for "Header", and a layer a boolean off by default shows stayed shown, as every boolean is drawn on)
@@ -4759,7 +4768,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const g = { type: 'FRAME', name: 'Grid', w: 800, h: 400, layout: 'GRID', pad: [0, 0, 0, 0], bindings: { gridRowGap: 'Spacing/24' }, grid: { columns: 2, rows: 1, columnGap: 16, rowGap: 24 }, children: [{ type: 'FRAME', name: 'Card', w: 300, h: 300, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER' } }] };
   const c = D.derive({ name: 'G', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 800, h: 400, children: [g] } });
   ok('derive: a grid gap bound to a token is carried by its name', c.anatomy.grid.layout.grid.rowGap === 'Spacing/24' && c.anatomy.grid.layout.grid.columnGap === 16, JSON.stringify(c.anatomy.grid.layout));
-  const r = await drawnOffline(c, { vars: { 'Spacing/24': 'k-24' } });
+  const r = await drawnOffline(c, byTable({ 'Spacing/24': 'k-24' }));
   const gridAt = Object.entries(r.shape).find(([k]) => /\/Grid$/.test(k))[1], card = Object.entries(r.shape).find(([k]) => /\/Grid\/Card$/.test(k))[1];
   ok('drawing: the gap is bound to its token, the other written as its px, and the card aligned in its cell', gridAt.bound && gridAt.bound.gridRowGap === 'var k-24' && gridAt.gridColumnGap === 16 && card.gridChildHorizontalAlign === 'CENTER', JSON.stringify({ gridAt, card }));
 }
@@ -4768,17 +4777,21 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 {
   const D = createRequire(import.meta.url)('./derive.cjs');
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
-  const tree = { type: 'FRAME', name: 'S', w: 800, h: 600, children: [{ type: 'INSTANCE', name: 'Board', instanceOf: 'Board', instanceOfKey: 'k-board', props: {}, w: 800, h: 600, children: [
-    { type: 'FRAME', name: 'Grid', w: 800, h: 600, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 3, rows: 2, columnGap: 8, rowGap: 8 }, children: [{ type: 'FRAME', name: 'Card', w: 200, h: 200, cell: { row: 1, column: 2, rowSpan: 1, columnSpan: 1 } }] }] }] };
-  const c = D.derive({ name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tree }, [], {});
-  const kn = { 'k-board': { name: 'Board', layers: [{ name: 'Grid', type: 'FRAME', layoutMode: 'GRID', layers: [{ name: 'Card', type: 'FRAME' }] }] } };
+  // (its layers by the ids a walk from 0.135.0 records, drawn in the library's own file: the main's layers the same ids)
+  const tree = { type: 'FRAME', name: 'S', id: '1:1', w: 800, h: 600, children: [{ type: 'INSTANCE', name: 'Board', id: '1:2', instanceOf: 'Board', instanceOfKey: 'k-board', props: {}, w: 800, h: 600, children: [
+    { type: 'FRAME', name: 'Grid', id: 'I1:2;9:1', w: 800, h: 600, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 3, rows: 2, columnGap: 8, rowGap: 8 }, children: [{ type: 'FRAME', name: 'Card', id: 'I1:2;9:2', w: 200, h: 200, cell: { row: 1, column: 2, rowSpan: 1, columnSpan: 1 } }] }] }] };
+  const stored = { name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tree }, records = new Map();
+  const c = D.derive(stored, [], {});
+  D.derive(stored, [], { records });
+  const kn = { 'k-board': { name: 'Board', layers: [{ name: 'Grid', id: '9:1', type: 'FRAME', layoutMode: 'GRID', layers: [{ name: 'Card', id: '9:2', type: 'FRAME' }] }] } };
   const f = fakeFigma({ known: kn });
-  const r = await runOffline(pluginCode(c, { variants: { Board: { Board: 'k-board' } } }), f);
+  const r = await runOffline(pluginCode(c, { variants: { Board: { Board: 'k-board' } }, ownFile: true, idsRecorded: true, records: recordsByName(records) }), f);
   const inner = (Object.entries(r.shape || {}).find(([k]) => /\/Board\/Grid$/.test(k)) || [, null])[1];
   // (no-guess: a cell whose span the walk did not record is left as drawn and said, never set to 1)
   const tSpan = JSON.parse(JSON.stringify(tree)); delete tSpan.children[0].children[0].children[0].cell.rowSpan;
-  const cSpan = D.derive({ name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tSpan }, [], {});
-  const rSpan = await runOffline(pluginCode(cSpan, { variants: { Board: { Board: 'k-board' } } }), fakeFigma({ known: kn }));
+  const sSpan = { name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tSpan }, recSpan = new Map();
+  const cSpan = D.derive(sSpan, [], {}); D.derive(sSpan, [], { records: recSpan });
+  const rSpan = await runOffline(pluginCode(cSpan, { variants: { Board: { Board: 'k-board' } }, ownFile: true, idsRecorded: true, records: recordsByName(recSpan) }), fakeFigma({ known: kn }));
   ok('…a span the walk did not record is said as a gap, never set to 1', JSON.stringify(rSpan).includes('row span in its grid (not recorded'), JSON.stringify(rSpan).slice(0, 400));
   ok('a grid inside a placed instance stays a grid, its tracks written', !r.error && inner && inner.gridColumnCount === 3 && inner.gridRowCount === 2, JSON.stringify({ error: r.error, inner }));
   const flat = D.derive({ name: 'F', id: '1:2', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'F', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], children: [{ type: 'FRAME', name: 'Card', w: 100, h: 100, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1 } }] } }, [], {});
@@ -4816,5 +4829,116 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('…the ranges set are counted', r.applied === 4, JSON.stringify(r));
   ok('…a range outside the words is said, never clipped', (await rangeStyles(fake, [[words, [[20, 99, 'k-link', null]]]])).missing.some((m) => /20-99/.test(m)));
   ok('…and its plugin source names nothing outside itself', (await new Function('figma', `return (async () => { ${rangeStylesSource([[words, [[9, 14, 'k-link', null]]]])} })();`)(fake)).applied === 2);
+}
+
+// (2026-12-12, S2 NG-d, no-guess audit rows 4, 54, 55, 57, 58, 60 and the walk's 0.135.0 records: a walked contract is
+// drawn by the ids and keys its walk recorded, never a name, a place or a first match; an older store refuses, said)
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const run = async (c, keys, fake = {}) => { const r = await runOffline(pluginCode(c, keys), fakeFigma(fake)); if (r.error) throw new Error(r.error); return { ...r, root: r.shape[Object.keys(r.shape).find((k) => !k.includes('/'))], at: (name) => (Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`)) || [])[1] }; };
+  const card = (anatomy, extra = {}) => ({ contract: 1, component: 'Card', figma: { name: 'Card', id: '1:1' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' }, ...(anatomy.root || {}) }, ...Object.fromEntries(Object.entries(anatomy).filter(([k]) => k !== 'root')) }, ...extra });
+  const theme = { id: 'C:t', key: 'k-theme', name: 'Theme', modes: [{ modeId: 'M:1', name: 'Light' }, { modeId: 'M:2', name: 'Dark' }], variables: ['k-bg'] };
+  const moded = card({ root: { modes: { theme: 'dark' } } });
+  const recs = (root, more = {}) => ({ '': { root: { id: '1:1', ...root }, ...more } });
+  // row 4: the recorded collection and mode, by id
+  const own = await run(moded, { ownFile: true, idsRecorded: true, records: recs({ modeIds: { 'C:t': 'M:2' } }) }, { collections: [theme] });
+  ok('a walked layer\'s mode is set on the collection and mode its walk recorded by id, in the library\'s own file', own.root.modes && own.root.modes.Theme === 'M:2', JSON.stringify([own.root, own.missing]));
+  const gone = await run(moded, { ownFile: true, idsRecorded: true, records: recs({ modeIds: { 'C:t': 'M:9' } }) }, { collections: [theme] });
+  ok('…a recorded mode id the collection does not hold is refused, said, never one of its name', !gone.root.modes && gone.missing.some((m) => /Theme holds no mode of the recorded id M:9/.test(m)), JSON.stringify(gone.missing));
+  const old = await run(moded, { ownFile: true, records: recs({}) }, { collections: [theme] });
+  ok('…a store walked before ids sets no mode, and says retake at 0.135.0', !old.root.modes && old.missing.some((m) => /modes \(not recorded by collection and mode id: retake at 0\.135\.0\)/.test(m)), JSON.stringify(old.missing));
+  const away = await run(moded, { idsRecorded: true, records: recs({ modeIds: { 'C:t': 'M:2' } }), collections: { 'C:t': { key: 'k-theme', via: 'k-bg' } } }, { collections: [theme] });
+  const wrongKey = await run(moded, { idsRecorded: true, records: recs({ modeIds: { 'C:t': 'M:2' } }), collections: { 'C:t': { key: 'k-other', via: 'k-bg' } } }, { collections: [theme] });
+  ok('…in another file, the collection a variable of it reaches by key, held to the collection\'s own key; another key refused', away.root.modes && away.root.modes.Theme === 'M:2' && !wrongKey.root.modes && wrongKey.missing.some((m) => /reached the collection of key k-theme, not k-other/.test(m)), JSON.stringify([away.missing, wrongKey.missing]));
+  // row 55: a variable by the walk's table
+  const bg = card({ root: { background: 'Color/bg' } });
+  const one = await run(bg, { vars: { 'Color/bg': 'k-name' }, idsRecorded: true, varTable: { 'Color/bg': [{ id: 'V:k-bg', key: 'k-bg', collectionId: 'C:t', collection: 'Theme' }] } });
+  ok('a walked part binds the variable its walk\'s table names by key, never the one the tokens give its name', JSON.stringify(one.root.fills).includes('k-bg') && !JSON.stringify(one.root.fills).includes('k-name'), JSON.stringify(one.root.fills));
+  const two = await run(bg, { vars: { 'Color/bg': 'k-name' }, idsRecorded: true, varTable: { 'Color/bg': [{ id: 'V:a', key: 'k-a', collectionId: 'C:1', collection: 'A' }, { id: 'V:b', key: 'k-b', collectionId: 'C:2', collection: 'B' }] } });
+  const named = await run(card({ root: { background: 'Color/bg', collections: { 'Color/bg': 'B' } } }), { vars: { 'Color/bg': 'k-name' }, idsRecorded: true, varTable: { 'Color/bg': [{ id: 'V:a', key: 'k-a', collectionId: 'C:1', collection: 'A' }, { id: 'V:b', key: 'k-b', collectionId: 'C:2', collection: 'B' }] } });
+  ok('…two of the name, none bound, said; the part naming one\'s collection, that one', !JSON.stringify(two.root.fills || []).includes('var ') && two.missing.some((m) => /Color\/bg \(2 variables of that name in its walk's table: which one is not stated\)/.test(m)) && JSON.stringify(named.root.fills).includes('k-b'), JSON.stringify([two.missing, named.root.fills]));
+  const before = await run(bg, { vars: { 'Color/bg': 'k-name' } });
+  ok('…a store walked before ids binds none, and says retake at 0.135.0', !JSON.stringify(before.root.fills || []).includes('var ') && before.missing.some((m) => /Color\/bg \(not recorded by id and key: retake at 0\.135\.0\)/.test(m)), JSON.stringify(before.missing));
+  // row 60: a layer inside a placed instance by its recorded id, never its name and number
+  const kn = { 'k-row': { name: 'Row', layers: [{ name: 'Label', id: '9:1', type: 'TEXT' }, { name: 'Label', id: '9:2', type: 'TEXT' }] } };
+  const placed = card({ row: { kind: 'instance', parent: 'root', order: 0, component: 'Row', key: 'k-row', with: {} }, 'row/label_2': { kind: 'container', parent: 'row', name: 'Label', opacity: 0.5 } });
+  // (the part label_2, which the name and number would take as the second, recorded as the first: the record decides)
+  const rr = { '': { root: { id: '1:1' }, row: { id: '1:5' }, 'row/label_2': { id: 'I1:5;9:1' } } };
+  const inOwn = await run(placed, { variants: { Row: { Row: 'k-row' } }, ownFile: true, idsRecorded: true, records: rr }, { known: kn });
+  const labels = Object.entries(inOwn.shape).filter(([k]) => /\/Row\/Label(#\d+)?$/.test(k)).map(([, x]) => x);
+  ok('a layer inside a placed instance is the one of its recorded id, never the one its name and number give', labels.length === 2 && labels[0].opacity === 0.5 && labels[1].opacity === undefined, JSON.stringify(labels));
+  // (nested: a layer inside an instance the placed one's main holds, `I<placed>;<nested>;<layer>`)
+  const nest = { 'k-cell': { name: 'Cell', layers: [{ name: 'Dot', id: '8:1', type: 'FRAME' }, { name: 'Dot', id: '8:2', type: 'FRAME' }] }, 'k-grid': { name: 'Grid', layers: [{ name: 'Cell', id: '9:3', of: 'k-cell' }] } };
+  const deep = card({ grid: { kind: 'instance', parent: 'root', order: 0, component: 'Grid', key: 'k-grid', with: {} }, 'grid/cell': { kind: 'instance', parent: 'grid', name: 'Cell', component: 'Cell', key: 'k-cell' }, 'grid/cell/dot': { kind: 'container', parent: 'grid/cell', name: 'Dot', opacity: 0.25 } });
+  const nested = await run(deep, { variants: { Grid: { Grid: 'k-grid' } }, ownFile: true, idsRecorded: true, records: { '': { root: { id: '1:1' }, grid: { id: '1:6' }, 'grid/cell': { id: 'I1:6;9:3' }, 'grid/cell/dot': { id: 'I1:6;9:3;8:2' } } } }, { known: nest });
+  const dots = Object.entries(nested.shape).filter(([k]) => /\/Cell\/Dot(#\d+)?$/.test(k)).map(([, x]) => x);
+  const nestedAway = await run(deep, { variants: { Grid: { Grid: 'k-grid' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, grid: { id: '1:6' }, 'grid/cell': { id: 'I1:6;9:3' }, 'grid/cell/dot': { id: 'I1:6;9:3;8:2' } } } }, { known: nest });
+  const dotsAway = Object.entries(nestedAway.shape).filter(([k]) => /\/Cell\/Dot(#\d+)?$/.test(k)).map(([, x]) => x);
+  ok('…and inside a nested instance, by the full address its walk recorded, in the library\'s own file and in another', dots.length === 2 && dots[0].opacity === undefined && dots[1].opacity === 0.25 && dotsAway.length === 2 && dotsAway[1].opacity === 0.25 && dotsAway[0].opacity === undefined, JSON.stringify([dots, dotsAway, nested.missing]));
+  const elsewhere = await run(placed, { variants: { Row: { Row: 'k-row' } }, idsRecorded: true, records: rr }, { known: kn });
+  // (2026-12-14: a placed instance names its layers by the library's own ids in an importing file too,
+  // figma-fact:library-ids-carry-across-files; one its walk recorded no id for is not found, said, never taken by its name)
+  const elsewhereAt = Object.entries(elsewhere.shape).filter(([k]) => /\/Row\/Label(#\d+)?$/.test(k)).map(([, x]) => x);
+  const noId = await run(placed, { variants: { Row: { Row: 'k-row' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, row: { id: '1:5' } } } }, { known: kn });
+  ok('…drawn in another file, the same layer by its recorded id; one recorded with no id not found, said, never taken by its name', elsewhereAt.length === 2 && elsewhereAt[0].opacity === 0.5 && elsewhereAt[1].opacity === undefined
+    && Object.entries(noId.shape).filter(([k]) => /\/Row\/Label(#\d+)?$/.test(k)).every(([, x]) => x.opacity === undefined) && noId.missing.some((m) => /Label inside Row \(no layer id recorded for it or its instance\)/.test(m)), JSON.stringify([elsewhereAt, noId.missing]));
+  // row 57: a placed variant is the one its props state every value of
+  const sizes = { 'k-ic': { name: 'Ic', variants: { 'Size=16': 'k-16', 'Size=20': 'k-20' }, defaultVariant: 'Size=16' } };
+  const ic = (w) => card({ ic: { kind: 'instance', parent: 'root', order: 0, component: 'Ic', key: 'k-ic', with: w } });
+  const at20 = await run(ic({ Size: '20' }), { variants: { Ic: { 'Size=20': 'k-ic', 'Size=16': 'k-ic' } }, idsRecorded: true }, { known: sizes });
+  const unsaid = await run(ic({}), { variants: { Ic: { 'Size=20': 'k-ic', 'Size=16': 'k-ic' } }, idsRecorded: true }, { known: sizes });
+  // (and one whose props state values no variant holds together is none, where the most matching would take one)
+  const tones = { 'k-tn': { name: 'Tn', variants: { 'Size=16, Tone=A': 'k-t16', 'Size=20, Tone=B': 'k-t20' }, defaultVariant: 'Size=16, Tone=A' } };
+  const mixed = await run(card({ tn: { kind: 'instance', parent: 'root', order: 0, component: 'Tn', key: 'k-tn', with: { Size: '20', Tone: 'A' } } }), { variants: { Tn: { 'Size=16, Tone=A': 'k-tn', 'Size=20, Tone=B': 'k-tn' } }, idsRecorded: true }, { known: tones });
+  ok('a walked placed instance is the variant its props state, and with none stated none, said, never the first or the default', at20.missing.every((m) => !/^Ic /.test(m)) && (at20.at('Ic') || {}).main === 'Size=20' && unsaid.missing.some((m) => /^Ic \(no variant of the values its props state/.test(m))
+    && mixed.missing.some((m) => /^Tn \(no variant of the values its props state/.test(m)), JSON.stringify([at20.at('Ic'), at20.missing, unsaid.missing, mixed.missing]));
+  // row 57: a swap is the component its walk recorded, never the one of its value's name
+  { const lib = { 'k-row2': { name: 'Row2', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } }, 'k-star': { name: 'Star' }, 'k-other': { name: 'Other' } };
+    const sw = card({ r: { kind: 'instance', parent: 'root', order: 0, component: 'Row2', key: 'k-row2', with: { Icon: 'x' } } });
+    const got = await run(sw, { variants: { Row2: { Row2: 'k-row2' }, x: { x: 'k-other' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, r: { id: '1:7', swaps: { Icon: { id: '7:7', key: 'k-star' } } } } } }, { known: lib });
+    const none = await run(sw, { variants: { Row2: { Row2: 'k-row2' }, x: { x: 'k-other' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, r: { id: '1:7' } } } }, { known: lib });
+    ok('a walked swap is set to the component its walk recorded by key, never one of its value\'s name; none recorded, none set, said', JSON.stringify(got.at('R').props).includes('Star') && !JSON.stringify(got.at('R').props).includes('Other')
+      && !JSON.stringify(none.at('R').props || {}).includes('Other') && none.missing.some((m) => /Row2 Icon=x \(no component recorded for its swap\)/.test(m)), JSON.stringify([got.at('R'), none.at('R'), none.missing])); }
+  // the variant's records by its name; a variant drawn with a restyling boolean on takes its variant's
+  { const sized = { contract: 1, component: 'Pill', figma: { name: 'Pill', id: '3:1' }, props: { size: { type: 'enum', values: ['s', 'l'], default: 's', figma: 'Size', figmaValues: ['S', 'L'] } }, anatomy: { root: { kind: 'container', width: 10, height: 10, modes: { theme: 'dark' }, layout: { direction: 'row', align: 'start', crossAlign: 'start' } } }, variants: [] };
+    const both = await run(sized, { ownFile: true, idsRecorded: true, records: { 'Size=S': { root: { id: '3:2', modeIds: { 'C:t': 'M:1' } } }, 'Size=L': { root: { id: '3:3', modeIds: { 'C:t': 'M:2' } } } } }, { collections: [theme] });
+    const roots = Object.entries(both.shape).filter(([k]) => /^Pill\/Size=/.test(k) && k.split('/').length === 2).map(([k, x]) => [k, (x.modes || {}).Theme]);
+    ok('each variant takes its own variant\'s records, by its name', JSON.stringify(roots.sort()) === JSON.stringify([['Pill/Size=L', 'M:2'], ['Pill/Size=S', 'M:1']]), JSON.stringify([roots, both.missing])); }
+  // the set's own look as a walk from 0.135.0 records it
+  { const vn = ['A=1', 'A=2'];
+    const two = { contract: 1, component: 'Pair', figma: { name: 'Pair', id: '2:1' }, props: { a: { type: 'enum', values: ['1', '2'], default: '1', figma: 'A', figmaValues: ['1', '2'] } }, anatomy: { root: { kind: 'container', width: 10, height: 10, layout: { direction: 'row', align: 'start', crossAlign: 'start' } } }, variants: [] };
+    const stored = { set: { w: 40, h: 20, strokes: ['#9747ff'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', fills: ['#ff0000'], dashed: [4, 2], radius: 8 }, variants: vn.map((name, i) => ({ name, w: 10, h: 10, place: { x: 20 * i, y: 0 } })) };
+    const arr = arrangementOf(stored, vn);
+    const fresh = fakeFigma(), r = await runOffline(pluginCode(two, { idsRecorded: true }, { arrangement: arr }), fresh), set = fresh.nodes.find((x) => x.type === 'COMPONENT_SET');
+    const olds = fakeFigma(), r0 = await runOffline(pluginCode(two, {}, { arrangement: arr }), olds), set0 = olds.nodes.find((x) => x.type === 'COMPONENT_SET');
+    ok('a set\'s own fills, dash and corners are drawn as its walk from 0.135.0 records them; an older walk\'s, said, left as Figma makes them',
+      !r.error && set.fills.length === 1 && JSON.stringify(set.dashPattern) === '[4,2]' && set.topLeftRadius === 8 && !(r.missing || []).some((m) => /fills, dash and corner radius/.test(m))
+      && (r0.missing || []).some((m) => /fills, dash and corner radius \(not recorded: .*retake at 0\.135\.0\)/.test(m)) && !(set0.fills || []).length, JSON.stringify([r.error, set && set.fills, r.missing, r0.missing])); }
+  // row 20: a swap property's default is the component its walk recorded
+  { const made = [], set = { addComponentProperty: (name, type, d) => { made.push([name, type, d]); return `${name}#1`; } }, missing = new Set(), refs = {}, defaults = new Map();
+    const P = { order: ['icon'], text: [], booleans: [], swaps: [{ key: 'icon', figma: 'Icon' }] };
+    makeProps(P, set, [], new Map(), refs, defaults, missing, new Map([['icon', { id: '7:7', key: 'k-7' }]]), true);
+    const m2 = new Set(); makeProps(P, { addComponentProperty: () => { throw new Error('made'); } }, [], new Map(), {}, new Map(), m2, new Map(), false);
+    ok('a swap property is made with the default its walk recorded; an older walk\'s, said with retake at 0.135.0, none made', JSON.stringify(made) === '[["Icon","INSTANCE_SWAP","7:7"]]' && defaults.get('icon') === '7:7' && [...m2].some((m) => /not recorded by key: retake at 0\.135\.0/.test(m)), JSON.stringify([made, [...m2]])); }
+  // a recorded scale, drawn with Figma's Scale tool call
+  { const scaled = await run(card({ b: { kind: 'instance', parent: 'root', order: 0, component: 'B', key: 'k-b2', with: {} } }), { variants: { B: { B: 'k-b2' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, b: { id: '1:9', scaleFactor: 2 } } } }, { known: { 'k-b2': { name: 'B' } } });
+    ok('an instance its walk records at a scale is rescaled to it', JSON.stringify(scaled.at('B')).includes('rescale(2)'), JSON.stringify(scaled.at('B'))); }
+  // the Node side: what a stored spec says by id, and derive's records
+  { const tokens = { collections: { Theme: { id: 'C:t', key: 'k-theme', keys: { 'Color/bg': 'k-bg', 'Color/fg': 'k-fg' }, hidden: [] } } };
+    const spec = { name: 'Card', id: '1:1', props: {}, variants: [], default: { type: 'FRAME', name: 'Card', id: '1:1', modeIds: { 'C:t': 'M:2' }, children: [] }, variables: { 'Color/bg': { id: 'V:1', key: 'k-bg', collectionId: 'C:t' } }, swapDefaults: { Icon: { name: 'x', id: '7:7', key: 'k-7' } } };
+    const got = byIds(spec, tokens, { vars: ['Color/bg'] });
+    const older = byIds({ ...spec, default: { type: 'FRAME', name: 'Card', children: [] } }, tokens, { vars: ['Color/bg'] });
+    ok('byIds: a spec walked with ids gives its table (each entry\'s collection named), swap defaults and each mode\'s collection by key; one walked before, none',
+      got.idsRecorded === true && got.varTable['Color/bg'][0].collection === 'Theme' && got.collections['C:t'].key === 'k-theme' && got.collections['C:t'].via === 'k-bg' && got.swapDefaults.Icon.key === 'k-7' && isDeepStrictEqual(older, { idsRecorded: false }), JSON.stringify([got, older]));
+    const records = new Map();
+    D.derive({ name: 'Card', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'Card', id: '1:1', children: [{ type: 'INSTANCE', name: 'B', id: '1:9', instanceOf: 'B', scaleFactor: 2, swaps: { Icon: { id: '7:7', key: 'k-7' } }, props: {}, w: 10, h: 10 }] } }, [], { records });
+    const byName = recordsByName(records);
+    ok('derive\'s records: each part\'s id, swaps and scale as its walk recorded them, by the variant\'s name', byName[''] && byName[''].b && byName[''].b.id === '1:9' && byName[''].b.scaleFactor === 2 && byName[''].b.swaps.Icon.key === 'k-7' && byName[''].root.id === '1:1', JSON.stringify(byName)); }
+  // roundTrip on the second leg: a pointer state's prop matched by its Figma name exactly, never lowercased
+  { const st = (figma) => ({ contract: 1, component: 'S', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', content: 'A' } }, variants: [] });
+    const reading = { ...st('State'), variants: [{ when: { state: 'focus' }, set: { 't.content': 'B' } }] };
+    const at = (from) => roundTrip(reading, st('State'), { layoutUnit: true, pointerFrom: from }).rows[0];
+    ok('a reading\'s pointer state is the design\'s prop of its Figma name exactly; one spelt in another case is not it', at(st('State')).pointer === true && at(st('state')).pointer === undefined, JSON.stringify([at(st('State')), at(st('state'))])); }
 }
 console.log(`${n}/${n} passed`);

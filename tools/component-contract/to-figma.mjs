@@ -685,7 +685,6 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     }
     else add(at, a, b);
   };
-  const low = (x) => String(x).toLowerCase();
   const axes = Object.entries(library.props).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
   let combos = [{}];
   for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
@@ -705,8 +704,11 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const hidden = (h, k) => (listed.get(h) || []).some((ks) => !ks.has(k));
   // (the pointer states are `pointerFrom`'s, the design's, matched by Figma name and word: a reading held as the library on
   // the second leg names a state it forces, disabled among them, a pointer state of its own)
-  const P = pointerFrom || library, pq = (k) => { const q = library.props[k] || {}; return P === library ? q : Object.values(P.props || {}).find((d) => low(d.figma || '') === low(q.figma || k)) || {}; };
-  const pointerAt = (w) => Object.entries(w || {}).some(([k, v]) => pq(k).role === 'interaction' && (pq(k).pointer || []).some((x) => low(x) === low(v)));
+  // (by its Figma name exactly, and a pointer state by its value or its Figma word exactly, as eval's gapOf matches them:
+  // never lowercased, no-guess audit row 87's leftover here)
+  const P = pointerFrom || library, pq = (k) => { const q = library.props[k] || {}; return P === library ? q : Object.values(P.props || {}).find((d) => (d.figma || '') === (q.figma || k)) || {}; };
+  const wordOf = (q, x) => { const i = (q.values || []).indexOf(x); return i >= 0 && Array.isArray(q.figmaValues) ? q.figmaValues[i] : undefined; };
+  const pointerAt = (w) => Object.entries(w || {}).some(([k, v]) => { const q = pq(k); return q.role === 'interaction' && (q.pointer || []).some((x) => x === v || (wordOf(q, x) !== undefined && wordOf(q, x) === v)); });
   // (as expand() reads a variant's `when`: over the props' defaults, so one naming a prop no axis varies still applies)
   const defaults = variantDefaults(library);
   const applies = (w, c) => Object.entries(w || {}).every(([k, v]) => String({ ...defaults, ...c }[k]) === String(v));
@@ -1141,11 +1143,18 @@ export function propKeyFor(defs, name, v) {
    by key (`default`), made from the drawn instance of that main (`mainOf`: each instance's main, { id, key }); the walk
    records no swap property's default yet (props.<name>.defaultValue, a component key), so a swap from a stored spec is
    said. Inlined into the plugin. Tested by test-to-figma.mjs. */
-export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
+export function makeProps(P, set, comps, mainOf, refs, defaults, missing, recorded = null, idsRecorded = false) {
   for (const key of P.order || []) {
     const t = P.text.find((x) => x.key === key), b = P.booleans.find((x) => x.key === key), sw = (P.swaps || []).find((x) => x.key === key);
     if (t) { if (typeof t.default === 'string' || typeof t.default === 'number') refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', String(t.default)); else missing.add(`${t.figma} (a text property with no default stated: not made)`); }
     else if (b) { if (typeof b.default === 'boolean') refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default); else missing.add(`${b.figma} (a boolean property with no default stated: not made)`); }
+    // (a walked contract's swap default is the component its walk recorded, `recorded` (sw.key → { id }, reached by id or
+    // key before this runs, the walk's swapDefaults, snapshot 0.135.0 on); none reached, not made, said)
+    else if (sw && recorded) {
+      const r = recorded.get(sw.key);
+      if (r) { defaults.set(sw.key, r.id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', r.id); }
+      else missing.add(`${sw.figma} (an instance swap property whose default ${idsRecorded ? 'its walk does not record, or whose component was not reached' : 'is not recorded by key: retake at 0.135.0'}: not made)`);
+    }
     else if (sw) {
       if (typeof sw.default !== 'string') { missing.add(`${sw.figma} (an instance swap property whose default is not recorded: not made; the walk's props.<name>.defaultValue, a component key)`); continue; }
       const placed = comps.flatMap((c) => Object.entries(c.anatomy).filter(([id]) => !(c.inner && c.inner.has(id))).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
@@ -1192,6 +1201,12 @@ export function pairProps(target, fresh) {
    Drawn on `page`, the run's own, whichever page Figma shows meanwhile. */
 const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = globalThis.__drawingStarted) => {
   const missing = new Set();
+  // (a walked contract draws by the ids and keys its walk recorded, never a name or a place: no-guess audit rows 4, 55, 57,
+  // 58, 60; a screen's are toolkit-general's)
+  const byIds = !!P.walked && !P.screen;
+  // (each name the tokens or the library file give two styles or sets of, keyed by neither: said, no-guess audit row 58)
+  for (const u of K.unkeyed || []) missing.add(`${u} (the walk records it by name alone, and no name is looked up in the library file: not drawn until the walk keys it)`);
+  for (const a of K.ambiguous || []) missing.add(`${a} (two of that name with different keys: which one is not stated, none taken)`);
   // what this run made, kept here and not in the page's record alone: a run the runner gave up on records nothing
   // there, and its parts were left on the page for the next drawing to refuse
   // and its recorder passed in, not read from a global a newer run would have replaced
@@ -1473,10 +1488,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   // (a token is a name the keys or values the store gave hold, never a string because it holds "/": no-guess audit row 62)
-  const isToken = (t) => (!!K.vars && t in K.vars) || (!!K.values && t in K.values) || Object.keys(K.held || {}).some((h) => h.endsWith(`\0${t}`));
+  const isToken = (t) => (byIds && !!K.varTable && t in K.varTable) || (!!K.vars && t in K.vars) || (!!K.values && t in K.values) || Object.keys(K.held || {}).some((h) => h.endsWith(`\0${t}`));
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
   // (and the paints the library's set strokes with, as the walk names them)
   for (const t of (P.setSize || {}).strokes || []) if (typeof t === 'string' && isToken(t)) names.add(t);
+  // (and the set's own fills and the variables its corners, padding and gap bind, as a walk from 0.135.0 records them)
+  for (const t of [...((P.setSize || {}).fills || []), ...Object.values((P.setSize || {}).bindings || {}).flat()]) if (typeof t === 'string' && isToken(t)) names.add(t);
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
@@ -1497,6 +1514,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // many calls, each batch bound on its own, never the whole: a big component in a slow Figma is no stall)
     const answered = (what, f) => answer(what, f, 'local').catch((e) => { if (gone() || (e && e.busy)) throw e; throw new Error(`${what} failed: ${e && e.message || e}`); });
     const listing = async (what, f, whole = true) => { if (gone()) throw new Error('this drawing was given up on; it stopped'); step(what, true); keep(await (whole ? answered(what, f) : f())); };
+    // the library's own component in its own file: a walked contract's by the node id its walk recorded (the contract's
+    // figma.id), held to its key, never one of its name (no-guess audit row 54); any other contract's by its name
+    const ownRoots = async () => {
+      if (!P.figmaId) return figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n));
+      const n = await answered(`its own component ${P.figmaId}`, () => figma.getNodeByIdAsync(P.figmaId));
+      if (n && (n.type === 'COMPONENT_SET' || n.type === 'COMPONENT') && !drawnPageOf(n) && (!P.figmaKey || n.key === P.figmaKey)) return [n];
+      missing.add(`its own component ${P.figmaId} (${n ? 'not the walked set: another node, or another key' : 'not in this file'}: what it binds is not taken from it)`);
+      return [];
+    };
     await listing("this file's components", () => figma.root.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] }));
     await listing("this file's text styles", () => figma.getLocalTextStylesAsync());
     await listing("this file's effect styles", () => figma.getLocalEffectStylesAsync());
@@ -1523,7 +1549,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const seen = boundAll;
       const takeBound = (x) => { if (x && ownVarIds.has(x.id) && wantNames.has(x.name)) { seen.set(x.name, new Map([...(seen.get(x.name) || []), [x.id, x]])); } };
       // (a set named under its page, Page/Set, is found by its own name)
-      const roots = !done() ? figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)) : [];
+      const roots = !done() ? await ownRoots() : [];
       // (colIds: the collections its layers reach, by a variable bound or a mode set, any layer: a variable key they leave
       // wanted is looked for among their variables below)
       const styleIds = new Set(), varIds = new Set(), ownVarIds = new Set(), insts = [], placed = [], textFont = new Map(), colIds = new Set();
@@ -1579,7 +1605,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const ids = new Set();
       // (only for a drawing that sets a mode: the walk is a second pass over the component)
       const wantsModes = (P.variants || []).some((v) => Object.values(v.anatomy || {}).some((e) => e && e.modes));
-      const roots = wantsModes ? figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)) : [];
+      const roots = wantsModes ? await ownRoots() : [];
       let walked = 0;
       for (const r of roots) for (const n of [r, ...r.findAll(() => true)]) {
         if (++walked > LAYERS) throw new Error(`${P.name}: its own component has over ${LAYERS} layers, the own-file scan's bound; the drawing stopped rather than set modes from part of it`);
@@ -1619,12 +1645,36 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     copyNote.set(n, `${n} (${xs.length} copies in this file under its key, ${hits.length ? `${hits.length} of that name` : `none of that name (${xs.map((x) => x.name).join(', ')})`}: bound to the lowest id, ${pick.id})`);
     return pick;
   };
+  // a walked contract's variable is the one its walk's table names (K.varTable, the spec's `variables`: id, key and
+  // collection), by its id in the library's own file, else imported by its key; of a collection the part names, that
+  // collection's; two of the name with nothing to tell them apart, none of it, or none recorded at all, said and unbound
+  // (no-guess audit row 55: by name over the snapshot key, the lowest id of several copies, the first of a collection's name)
+  const tableCache = new Map();
+  const tableVar = (n, col = null) => {
+    const at = `${col}\0${n}`;
+    if (!tableCache.has(at)) tableCache.set(at, (async () => {
+      if (!K.idsRecorded) { missing.add(`${n} (not recorded by id and key: retake at 0.135.0)`); return null; }
+      const all = (K.varTable || {})[n] || [], xs = col ? all.filter((x) => x.collection === col) : all;
+      if (xs.length !== 1) { missing.add(`${n}${col ? ` from ${col}` : ''} (${!all.length ? 'not in its walk\'s table of variables' : `${xs.length} variables of that name in its walk's table${col ? ' of that collection' : ''}: which one is not stated`})`); return null; }
+      const x = xs[0];
+      if (K.ownFile) { const v = await read(`the variable ${x.id}`, () => figma.variables.getVariableByIdAsync(x.id)); if (v && (!x.key || v.key === x.key)) return v; }
+      if (!x.key) { missing.add(`${n} (no key recorded and not in this file by its id: another file cannot import it)`); return null; }
+      // (three in a row with no answer: the library is not answering this file, and the rest are said, as by name below)
+      if (tableSilent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); return null; }
+      const v = await tried(n, () => own(x.key, () => importVar(x.key)));
+      tableSilent = v ? 0 : missing.has(`${n} (no answer)`) ? tableSilent + 1 : 0;
+      return v;
+    })());
+    return tableCache.get(at);
+  };
+  let tableSilent = 0;
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
-  await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
+  // (a walked contract's each found as a part binds it, V: the part may name the collection, which decides between two)
+  if (!byIds) await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound
   let silent = 0;
-  for (const n of names) {
+  for (const n of byIds ? [] : names) {
     if (!(lib[n] || bound.has(n)) || vars[n]) continue;
     if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); continue; }
     vars[n] = await tried(n, () => imp(n));
@@ -1636,7 +1686,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const textVars = {};
   for (const n of Object.keys(K.textVars || {}).filter((x) => K.textVars[x].field)) {
     if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); textVars[n] = null; continue; }
-    textVars[n] = await textVar(n);
+    textVars[n] = byIds ? await tableVar(n, K.textVars[n].collection || null) : await textVar(n);
     silent = textVars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
   }
   // a name the part being drawn binds from a collection it names (`held`, set per part; K.held: `collection\0name` → key,
@@ -1647,14 +1697,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (or, of the copies the file holds under that key, the one in that collection: two collections of the library's tokens
   // hold one key, and the file a copy in each; of several in it, the lowest id, as named)
   const copyIn = async (c, key) => { const hit = []; for (const x of sameKey.get(key) || []) { const col = await collectionOf(x.name, x); if (col && col.name === c) hit.push(x); } return hit.sort(idOrder)[0] || null; };
-  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
-  const V = async (n) => { if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
+  const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
-  const modeSets = [...new Set(els.flatMap((e) => Object.keys(e.modes || {})))].flatMap((a) => (K.modes || {})[a] || []);
+  const modeSets = byIds ? [] : [...new Set(els.flatMap((e) => Object.keys(e.modes || {})))].flatMap((a) => (K.modes || {})[a] || []);
   // (a bound variable of that name reaches it only where it is of that collection: a name is unique within one alone;
   // the one the snapshot's key names first, then the one bound alone, then any, so two copies of a library each with a
   // collection of that name set the modes on the copy the variables come from)
@@ -1671,10 +1721,38 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const laterModes = [];
   // (a mode the layer already has, from its main where it sits in an instance, is not set again: one set equal still
   // marks it overridden, and the walk then records its instance's layers on the drawn side alone, 2026-12-01)
+  // a collection by the id the walk recorded: in the library's own file that collection itself; in another, the one a
+  // variable of it reaches (K.collections' `via`, by its key), held to the collection's own key; none said why
+  const colsById = new Map();
+  const collectionById = (cid) => {
+    if (!colsById.has(cid)) colsById.set(cid, (async () => {
+      const k = (K.collections || {})[cid] || {};
+      if (K.ownFile) { const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid)); return col && (!k.key || col.key === k.key) ? { col } : { why: col ? `the collection ${cid} is not the one of key ${k.key}` : `the collection ${cid} was not found` }; }
+      // (in another file by its key, never its id, which the importing file gives as <key>/<id>; its mode ids are the
+      // library's own, figma-fact:library-ids-carry-across-files)
+      if (!k.key || !k.via) return { why: `the collection ${cid} (no key the tokens hold for it, or no variable of it to reach it by: another file cannot set it)` };
+      const v = await tried(`a variable of the collection ${cid}`, () => own(k.via, () => importVar(k.via)));
+      const col = v && await read(`the collection of ${v.name}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId));
+      return col && col.key === k.key ? { col } : { why: col ? `the variable ${k.via} reached the collection of key ${col.key}, not ${k.key}` : `the collection of key ${k.key} was not reached` };
+    })());
+    return colsById.get(cid);
+  };
   const hasMode = (n, c, mode) => { try { return !!n.explicitVariableModes && n.explicitVariableModes[c.id] === mode.modeId; } catch { return false; } };
   const setModes = (n, e, id) => {
     // (a layer that holds no modes has none to clear: only a mode to set is said there)
     if (!('setExplicitVariableModeForCollection' in n)) { if (Object.values(e.modes || {}).some((v) => v !== P.cleared)) missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
+    // a walked contract's layer takes the modes its walk recorded by collection and mode id (modeIds, snapshot 0.135.0 on),
+    // never a collection or mode matched by name (no-guess audit row 4); an older walk's, or a layer with none recorded,
+    // said, none set
+    if (byIds) {
+      const setting = Object.values(e.modes || {}).some((v) => v !== P.cleared), clearing = Object.values(e.modes || {}).some((v) => v === P.cleared);
+      if (!K.idsRecorded) { if (setting || clearing) missing.add(`${e.name || id}'s modes (not recorded by collection and mode id: retake at 0.135.0)`); return; }
+      if (e.rec === null) { missing.add(`${e.name || id}'s modes (two layers of the variant answer to it with different records: which one's is not stated)`); return; }
+      const ids = (e.rec && e.rec.modeIds) || {};
+      if (setting && !Object.keys(ids).length) { missing.add(`${e.name || id}'s modes (no collection and mode id recorded on its layer)`); return; }
+      laterModes.push({ id, ids, clear: clearing, said: `${e.name || id} (its modes)` });
+      return;
+    }
     for (const [a, val] of Object.entries(e.modes || {})) {
       // (a mode the instance cleared, `none` (P.cleared): the layer's own explicit mode of that collection cleared, so it
       // inherits the one above it, found by name among those the layer sets, setLaterModes)
@@ -1731,11 +1809,38 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // collection, and one mode of it, answering, never the first of two. Of two of that name its layers bind, the one
   // holding the mode, else the one the tokens' key reaches; a mode the collection does not hold, said with the ones it does)
   const setLaterModes = async (at, gone) => {
-    for (const { id, a, val, m, hint, said, clear, byName, others } of laterModes.splice(0)) {
+    for (const { id, a, val, m, hint, said, clear, byName, others, ids } of laterModes.splice(0)) {
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
       const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${String(why)})`);
+      // (by id: each recorded collection reached by its id (the library's own file) or its key, and its recorded mode by
+      // its id; a mode the collection does not hold by that id refused, never one of its name. Where the contract says
+      // a mode cleared, the layer keeps the explicit modes its walk recorded and no other, in the library's own file,
+      // where the ids are the walk's)
+      if (ids) {
+        for (const [cid, mid] of Object.entries(ids)) {
+          const c = await collectionById(cid);
+          if (!c.col) { fail(c.why); continue; }
+          if (!(c.col.modes || []).some((x) => x.modeId === mid)) { fail(`${c.col.name} holds no mode of the recorded id ${mid}`); continue; }
+          try { if (!hasMode(n, c.col, { modeId: mid })) n.setExplicitVariableModeForCollection(c.col, mid); } catch (x) { fail(x?.message ?? x); }
+        }
+        // (a collection the layer holds a mode of is the recorded one by its id in the library's own file, and by its key in
+        // another, where an imported collection's id is the importing file's, <key>/<id>, and its mode ids the library's
+        // own: figma-fact:library-ids-carry-across-files; one of neither the record states, cleared; one with no key to tell, said)
+        if (clear) {
+          const keptKeys = new Set(Object.keys(ids).map((cid) => ((K.collections || {})[cid] || {}).key).filter(Boolean));
+          for (const cid of Object.keys(n.explicitVariableModes || {})) {
+            if (cid in ids) continue;
+            const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid));
+            if (!col) { fail(`the collection ${cid} was not found`); continue; }
+            if (!K.ownFile && !col.key) { fail(`${col.name} has no key to hold it to the recorded collections: not cleared`); continue; }
+            if (!K.ownFile && keptKeys.has(col.key)) continue;
+            try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(String(x?.message ?? x)); }
+          }
+        }
+        continue;
+      }
       const named = (x) => (m ? x.name === m.collection : loose(x.name) === loose(a));
       if (clear) {
         for (const cid of Object.keys(n.explicitVariableModes || {})) {
@@ -2031,6 +2136,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (defs[key].type === 'INSTANCE_SWAP') {
         // (the props before it set first, and the one in place read after them: a variant set may have swapped it)
         flush();
+        // a walked contract's swap is the component its walk recorded (the instance's `swaps`: id, key, set key and variant,
+        // snapshot 0.135.0 on), by its id in the library's own file, else imported by its key; never by the last name, the
+        // first variant or the key derive found by name below it (no-guess audit row 57). None recorded, said
+        if (byIds) {
+          const sw = e.rec && e.rec.swaps && e.rec.swaps[k];
+          if (!K.idsRecorded) { missing.add(`${e.component} ${k}=${v} (its swap not recorded by key: retake at 0.135.0)`); continue; }
+          if (!sw || (!sw.key && !K.ownFile)) { missing.add(`${e.component} ${k}=${v} (${sw ? 'its component has no key: another file cannot import it' : 'no component recorded for its swap'})`); continue; }
+          const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync((now()[key] || defs[key]).value), 'local');
+          if (cur && (K.ownFile ? cur.id === sw.id : !!sw.key && cur.key === sw.key)) continue;
+          const byId = K.ownFile ? await read(`the component ${sw.id}`, () => figma.getNodeByIdAsync(sw.id)) : null;
+          const to = byId && byId.type === 'COMPONENT' && (!sw.key || byId.key === sw.key) ? byId : sw.key ? await importMain(`${k}=${v}`, sw.key, v) : null;
+          if (to && to.type === 'COMPONENT') { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${e.component} ${k}=${v} (its recorded component ${sw.key || sw.id} was not reached)`);
+          continue;
+        }
         const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync((now()[key] || defs[key]).value), 'local');
         const curName = cur && (cur.parent && cur.parent.type === 'COMPONENT_SET' ? cur.parent.name : cur.name);
         const is = (name) => name === String(v) || String(name).endsWith('/' + v);
@@ -2093,6 +2212,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const mine = Object.fromEntries(Object.entries(vs).filter(([, k]) => k === e.key));
     return Object.keys(mine).length ? mine : { [e.component]: e.key };
   };
+  // the variants (by name) whose every axis value the part's props state, as its walk recorded them on the instance
+  const exactVariants = (names, e) => names.filter((nm) => { const vv = Object.entries(variantValues(nm)); return vv.every(([k, v]) => e.with && k in e.with && String(e.with[k]) === v); });
   const swapTo = async (n, e) => {
     const main = await answer(`the main component of ${n.name}`, () => n.getMainComponentAsync(), 'local');
     const owner = main && (main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : main);
@@ -2101,7 +2222,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const vs = K.variants && K.variants[e.component] && variantsOf(e);
     if (!vs) { missing.add(`${e.component} (not found in the library)`); return; }
     const fit = (name) => Object.entries(variantValues(name)).filter(([k, v]) => String((e.with || {})[k]) === v).length;
-    const name = Object.keys(vs).reduce((a, b) => (fit(b) > fit(a) ? b : a));
+    // (a walked contract's: the one variant whose every value its props state, never the most matching or the first of a
+    // tie, no-guess audit row 57)
+    const exact = byIds ? exactVariants(Object.keys(vs), e) : null;
+    if (exact && exact.length !== 1) { missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state: not swapped)`); return; }
+    const name = exact ? exact[0] : Object.keys(vs).reduce((a, b) => (fit(b) > fit(a) ? b : a));
     // the key is the component set's when the main is a variant, the component's when it stands alone
     const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
     const comp = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
@@ -2427,11 +2552,34 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const shown = all.filter((c) => c.visible);
       return shown.length ? shown : all;
     };
+    // a walked contract's layer inside a placed instance is the one its walk recorded by id (snapshot 0.135.0 on: Figma's
+    // `I<instance>;<layer>`, the layers after the instance's own id its main's, so `I<drawn instance>;<the same>` here),
+    // in the library's own file and in any file importing from it alike: a placed instance names its layers by the library
+    // file's own layer ids, a nested instance's too (figma-fact:library-ids-carry-across-files); never by its name and
+    // number (no-guess audit row 60). Where its walk recorded no id, none, said why (whyUnfound)
+    const hostOf = (id) => { let h = variant.anatomy[id].parent; while (h && inner.has(h)) h = variant.anatomy[h].parent; return h; };
+    const byRecord = (id) => {
+      if (!K.idsRecorded) return null;
+      const e = variant.anatomy[id], h = hostOf(id), he = h && variant.anatomy[h], H = h && nodes[h];
+      const mine = e.rec && e.rec.id, theirs = he && he.rec && he.rec.id;
+      if (typeof mine !== 'string' || typeof theirs !== 'string' || !H || H.type !== 'INSTANCE') return null;
+      const pre = `I${theirs.replace(/^I/, '')};`;
+      if (!mine.startsWith(pre)) return null;
+      const want = `I${String(H.id).replace(/^I/, '')};${mine.slice(pre.length)}`;
+      return H.findOne((x) => x.id === want);
+    };
+    const whyUnfound = (id) => {
+      const e = variant.anatomy[id], h = hostOf(id), he = h && variant.anatomy[h];
+      if (!K.idsRecorded) return 'its layer id not recorded: retake at 0.135.0';
+      if (e.rec === null || (he && he.rec === null)) return 'two layers of the variant answer to it or its instance with different records: which one is not stated';
+      if (!(e.rec && typeof e.rec.id === 'string') || !(he && he.rec && typeof he.rec.id === 'string')) return 'no layer id recorded for it or its instance';
+      return `no layer of the recorded id ${e.rec.id} in the drawn instance`;
+    };
     const live = (id) => {
       if (lost.has(id)) return null;
       if (!inner.has(id) || alive(nodes[id])) return nodes[id];
       const e = variant.anatomy[id], up = live(e.parent);
-      const found = up && sameNamed(up, e.name)[nthOf(id)];
+      const found = up && (byIds ? byRecord(id) : sameNamed(up, e.name)[nthOf(id)]);
       if (found) nodes[id] = found;
       return found || null;
     };
@@ -2471,9 +2619,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[miss].name || miss} (that layer was not found)`); continue;
         }
         const kids = 'children' in up ? up.children : [];
-        // (by its name and its number among the layers of that name that show: the walk records no instance sublayer's id
-        // yet, as rows 54-58's lookups by name wait on it)
-        let at = sameNamed(up, e.name)[nthOf(id)];
+        // (a walked contract's by its recorded id, byRecord; any other's by its name and its number among the layers of that
+        // name that show)
+        let at = byIds ? byRecord(id) : sameNamed(up, e.name)[nthOf(id)];
         if (up.type === 'SLOT') inSlots.add(e.parent);
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
@@ -2490,7 +2638,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // fills a slot; the samples it does not list go once every part is drawn (slotsHeld)
         const placeIn = !at && up.type === 'SLOT';
         // (a graphic not there is said, its colour never put on every vector of the instance instead, no-guess audit row 59)
-        if (!at && !placeIn) { missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
+        if (!at && !placeIn) { missing.add(byIds ? `${e.name} inside ${up.name} (${whyUnfound(id)})` : `${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
         levels.get(e.parent).add(id);
         // (placed in a slot the contract does not list whole, neither filled nor in a host kept whole: said. Where the
         // contract says which hosts are kept whole and the slot's instance is placed directly, the design's layer there
@@ -2613,18 +2761,34 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (no variant of the icon container at its size: a stand-in, said, never the container's default at another size)
         n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`icon ${e.asset} (the icon container has no ${P.sizeAxis}=${e.width})`);
       } else if (e.kind === 'graphic' && container && e.asset) {
-        n = unplaced((P.sizeAxis ? container.children.find((c) => c.name === `${P.sizeAxis}=${e.width}`) : container.defaultVariant).createInstance());
-        if (e.asset && K.icons && K.icons[e.asset]) {
+        // (a walked contract's icon at a size the settings name only: with no size axis said, the container's default
+        // variant is no statement, refused below)
+        const ofIcon = P.sizeAxis ? container.children.find((c) => c.name === `${P.sizeAxis}=${e.width}`) : byIds ? null : container.defaultVariant;
+        if (!ofIcon) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`icon ${e.asset} (no size axis in the settings to choose the icon container's variant by: tokens.sizeAxis)`); }
+        else n = unplaced(ofIcon.createInstance());
+        if (n.type !== 'INSTANCE') { /* a stand-in, said above */ }
+        else if (e.asset && K.icons && K.icons[e.asset]) {
           const swapKey = Object.keys(n.componentProperties).find((k) => n.componentProperties[k].type === 'INSTANCE_SWAP');
           if (swapKey && icons[e.asset]) { try { n.setProperties({ [swapKey]: icons[e.asset].id }); } catch (err) { missing.add(`icon ${e.asset} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } }
         } else if (e.asset) missing.add(`icon ${e.asset}`);
-        if (e.background) recolour(n, await solid(e.background));
+        if (e.background && n.type === 'INSTANCE') recolour(n, await solid(e.background));
+      } else if (e.kind === 'instance' && e.component && byIds && !e.key) {
+        // a walked contract's component with no published key (a local one): its main by the id its walk recorded
+        // (instanceOfId, the set's where the main is a variant), in the library's own file; never one found by its name
+        // or a page of its name (no-guess audit row 54); elsewhere, or none recorded, a stand-in, said
+        const mid = e.rec && typeof e.rec.instanceOfId === 'string' ? e.rec.instanceOfId : null;
+        const m = K.ownFile && mid ? await read(`the main ${mid}`, () => figma.getNodeByIdAsync(mid)) : null;
+        const picked = m && m.type === 'COMPONENT_SET' ? exactVariants(m.children.map((c) => c.name), e) : null;
+        const main = m && m.type === 'COMPONENT' ? m : picked && picked.length === 1 ? m.children.find((c) => c.name === picked[0]) : null;
+        if (main) { n = unplaced(await born(main, e, nodes.root)); await withProps(n, e); }
+        else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${!K.idsRecorded ? 'not recorded by id: retake at 0.135.0' : !mid ? 'no main id recorded and no key' : !K.ownFile ? 'a local component, reached by its id in the library\'s own file alone' : !m ? `its main ${mid} not in this file` : picked ? `${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state` : `its main ${mid} is no component`})`); }
       } else if (e.kind === 'instance' && e.component) {
         // another component of the library: its instance, at the size nearest the code's (the settings' size axis,
         // valued in pixels), a photo where the code shows an image (a Content axis whose options name one); not in the library, a plain frame
         // the library's, else one drawn in this file (a component the library hides from publishing, `_`, imports
         // nowhere; drawn from its own code on its own page here, it is placed rather than a frame standing in)
-        const local = !setOf(e) && (hiddenFromPublishing(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
+        // (a walked contract's never by a page or component of its name: by its key, or above by its main's id)
+        const local = !byIds && !setOf(e) && (hiddenFromPublishing(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
         const set = setOf(e) || (local && local.type === 'COMPONENT_SET' ? local : null);
         if (local && local.type === 'COMPONENT') { n = unplaced(await born(local, e, nodes.root)); await withProps(n, e); }
         else if (set) {
@@ -2639,23 +2803,33 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             if (img.option) return (val === img.option) === !!e.image;
             return val === d.defaultValue || val === set.defaultVariant.variantProperties[k];
           });
-          n = unplaced((set.children.find(pick) || set.defaultVariant).createInstance());
-          await withProps(n, e);
+          // (a walked contract's: the one variant its props state every value of, else none, said; never the default)
+          const picked = byIds ? exactVariants(set.children.map((c) => c.name), e) : null;
+          const chosen = picked ? (picked.length === 1 ? set.children.find((c) => c.name === picked[0]) : null) : set.children.find(pick) || set.defaultVariant;
+          if (chosen) { n = unplaced(chosen.createInstance()); await withProps(n, e); }
+          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state)`); }
           if (typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's nearest is ${Math.round(n.width)})`);
         } else if (Object.keys(variantsOf(e)).length) {
           // a variant the snapshot met: the one whose pixel size (on the settings' size axis) is nearest the part's, else the first
           const vs = variantsOf(e);
           const sizeOf = (name) => { const m = P.sizeAxis && new RegExp(`(?:^|, )${P.sizeAxis.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=(\\d+)(?:,|$)`).exec(name); return m ? +m[1] : null; };
           const sized = Object.keys(vs).filter((x) => sizeOf(x) !== null);
-          const name = px(e.width) && sized.length ? sized.reduce((a, b) => (Math.abs(sizeOf(b) - e.width) < Math.abs(sizeOf(a) - e.width) ? b : a)) : Object.keys(vs)[0];
+          // (a walked contract's: the one its props state every value of, never the nearest size or the first, no-guess audit row 57)
+          // (its set imported by the key its walk recorded, e.key, the set's where the main is a variant: every variant of it
+          // is there to choose from by name, not only those the store's instances met)
+          const whole = byIds && e.key ? await importMain(`${e.component}`, e.key, e.component) : null;
+          const unreached = byIds && !!e.key && !whole;
+          const exact = byIds && !unreached ? exactVariants(whole.type === 'COMPONENT_SET' ? whole.children.map((c) => c.name) : [whole.name], e) : null;
+          const name = unreached ? null : exact ? (exact.length === 1 ? exact[0] : null) : px(e.width) && sized.length ? sized.reduce((a, b) => (Math.abs(sizeOf(b) - e.width) < Math.abs(sizeOf(a) - e.width) ? b : a)) : Object.keys(vs)[0];
           // the key is the component set's when the main is a variant, the component's when it stands alone
           const before = new Set(missing);
-          const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
-          const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
+          const got = name === null ? null : whole || await importMain(`${e.component} ${name}`, vs[name], e.component);
+          const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || (byIds ? null : got.defaultVariant) : got;
           if (main) n = unplaced(await born(main, e, nodes.root));
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
           if (main) await withProps(n, e);
-          else if (await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
+          else if (name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
+          else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
           else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (its key would not import)`); }
         } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
@@ -2831,7 +3005,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const flows = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
       // an instance the library scaled with Figma's Scale tool (every length and font at one ratio of its main's): its texts
       // read at one ratio of its main's (a resize never changes a font) say a scale the walk does not record
-      if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
+      // (a walk from 0.135.0 records it, InstanceNode.scaleFactor where it is not 1: drawn with the Scale tool's own call,
+      // rescale ("the equivalent of using the Scale Tool", plugin-api.d.ts LayoutMixin.rescale), from the scale the drawn
+      // instance has; one it leaves out is 1, the walk's omission)
+      const sf = byIds && K.idsRecorded && e.rec && typeof e.rec.scaleFactor === 'number' ? e.rec.scaleFactor : null;
+      if (sf !== null && n.type === 'INSTANCE' && 'rescale' in n) { const was = typeof n.scaleFactor === 'number' && n.scaleFactor > 0 ? n.scaleFactor : 1; if (Math.abs(was - sf) > 1e-9) { try { n.rescale(sf / was); } catch (x) { missing.add(`${e.name || id}'s scale ${sf} (${String((x && x.message) || x).split('\n')[0]})`); } } }
+      else if (byIds && K.idsRecorded && e.rec && typeof e.rec === 'object') { /* recorded, with no scale: 1, the walk's omission */ }
+      else if (byIds && K.idsRecorded && n.type === 'INSTANCE') missing.add(`${e.name || id}'s scale (no record of its layer for this variant: its scale is not stated)`);
+      else if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
         const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && /^literal \d/.test(variant.anatomy[x].typography || ''))
           .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? +/^literal (\d+(?:\.\d+)?)/.exec(variant.anatomy[x].typography)[1] / t[0].fontSize : null; })
           .filter((s) => s != null);
@@ -2839,7 +3020,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (said, never rescaled by a ratio read off its texts: the walk records no instance's scale (InstanceNode.scaleFactor,
         // plugin-api.d.ts: "if the instance is resized via the scale tool ... the scale factor is stored in this property"),
         // no-guess audit row 61)
-        if (r) missing.add(`${e.name || id}'s scale (its texts read at ${+r.toFixed(3)} of its main's, a scale not recorded: the walk's scaleFactor; resized instead)`);
+        if (r) missing.add(`${e.name || id}'s scale (its texts read at ${+r.toFixed(3)} of its main's, a scale not recorded: the walk's scaleFactor${byIds ? '; retake at 0.135.0' : ''}; resized instead)`);
       }
       for (const [k, axis] of sizingAxes(e, P.turned.includes(id))) {
         const sz = e[k];
@@ -3151,7 +3332,24 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (auto && 'inLayout' in st) set.strokesIncludedInLayout = !!st.inLayout;
     if (S.strokeUnread) missing.add(`${SET_LOOK} stroke: ${S.strokeUnread}`);
     if (auto) for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (typeof S[k] === 'number') set[k] = S[k];
-    missing.add(`${SET_LOOK} fills, dash and corner radius (not recorded: the walk's set.fills, set.dashPattern, set.cornerRadius)`);
+    // (its fills, dash and corners as a walk from 0.135.0 records them, each left out where it is none, Figma's own: no
+    // fill, no dash, square, as the walk writes a frame's; a corner, padding or gap bound to a variable, bound so. An older
+    // walk's set records none: said, left as Figma makes the set)
+    if (K.idsRecorded) {
+      // (what these say is the set's, which an update in place keeps: each line said with SET_LOOK, setOnly)
+      const was = new Set(missing);
+      set.fills = Array.isArray(S.fills) ? await paints(S.fills) : [];
+      set.dashPattern = Array.isArray(S.dashed) ? S.dashed : [];
+      // (each corner its variable where one binds it, else its recorded number, else 0, the walk's omission)
+      const b = S.bindings || {}, at = (x, i) => (Array.isArray(x) ? x[i] : x);
+      for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) await num(set, f, at(b.radius, i) ?? at(S.radius, i) ?? 0);
+      if (auto && Array.isArray(b.pad)) for (const [i, f] of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].entries()) if (typeof b.pad[i] === 'string') await num(set, f, b.pad[i]);
+      if (auto && typeof b.gap === 'string') await num(set, 'itemSpacing', b.gap);
+      if (auto && typeof b.crossGap === 'string' && set.layoutWrap === 'WRAP') await num(set, 'counterAxisSpacing', b.crossGap);
+      // (a binding of the set's own the drawing does not write, said: its size, opacity or a grid's gaps)
+      for (const k of ['w', 'h', 'opacity', 'gridRowGap', 'gridColumnGap', 'visible']) if (b[k] != null) missing.add(`${SET_LOOK} ${k} bound to ${[].concat(b[k]).filter(Boolean).join(', ')} (not drawn)`);
+      for (const m of [...missing]) if (!was.has(m) && typeof m === 'string' && !m.startsWith(SET_LOOK)) { missing.delete(m); missing.add(`${SET_LOOK}: ${m}`); }
+    } else missing.add(`${SET_LOOK} fills, dash and corner radius (not recorded: the walk's set.fills, set.dashed, set.radius; retake at 0.135.0)`);
   }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
@@ -3161,7 +3359,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const mainOf = new Map(), defaults = new Map();
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id].type === 'INSTANCE') { const m = await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local'); if (m) mainOf.set(c.nodes[id], { id: m.id, key: m.key }); }
   step('its properties', true);
-  makeProps(P, set, comps, mainOf, refs, defaults, missing);
+  // (a walked contract's swap defaults, each the component its walk recorded: by its id in the library's own file, else
+  // imported by its key; makeProps' `recorded`)
+  let recorded = null;
+  if (byIds) {
+    recorded = new Map();
+    for (const sw of K.idsRecorded ? P.swaps || [] : []) {
+      const d = (K.swapDefaults || {})[sw.figma];
+      if (!d || (!d.key && !K.ownFile)) continue;
+      const byId = K.ownFile && d.id ? await read(`the component ${d.id}`, () => figma.getNodeByIdAsync(d.id)) : null;
+      const m = byId && byId.type === 'COMPONENT' && (!d.key || byId.key === d.key) ? byId : d.key ? await importMain(`${sw.figma}'s default`, d.key, d.name || sw.figma) : null;
+      if (m && m.type === 'COMPONENT') recorded.set(sw.key, { id: m.id, key: m.key });
+    }
+  }
+  makeProps(P, set, comps, mainOf, refs, defaults, missing, recorded, !!K.idsRecorded);
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
@@ -3466,8 +3677,22 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   // name as the plan gives it: its part marked `group` there alone)
   // (and each frame the library holds on the legacy auto layout in a variant, derive's legacy given as keys.legacy, by the
   // variant's name likewise: its part marked `legacy` there alone, drawn from keys.legacySeeds, which go to the drawing)
-  const { swapKeys = null, groups = null, legacy = null, ...K } = keys || {};
+  // (and what the library's walk recorded of each part's layer in a variant, derive's records given as keys.records by
+  // the variant's name likewise: its node id, explicit modes by id, swaps by key and scale, on the part as `rec`; a part
+  // two layers answer to with different records, null. A variant drawn with a boolean on that restyles, an axis of the
+  // plan the library's variant has as a boolean, takes the one record whose pairs its own hold and whose other pairs are
+  // those booleans' alone, as the library has it: that variant's component, its layers the same by id)
+  const { swapKeys = null, groups = null, legacy = null, records = null, ...K } = keys || {};
+  const recordsFor = (v) => {
+    if (!records) return null;
+    if (records[norm(v.name)]) return records[norm(v.name)];
+    const here = pairsOf(v.name), bools = new Set(Object.values(contract.props || {}).filter((q) => q && q.type === 'boolean' && q.figma).map((q) => q.figma));
+    const hits = Object.keys(records).filter((k) => { const w = pairsOf(k); return Object.entries(w).every(([a, x]) => here[a] === x) && Object.keys(here).every((a) => a in w || bools.has(a)); });
+    return hits.length === 1 ? records[hits[0]] : null;
+  };
   const keyed = (id, e, v) => {
+    const rs = recordsFor(v);
+    if (rs && id in rs) e = { ...e, rec: rs[id] };
     if (groups && (groups[norm(v.name)] || []).includes(id) && e.kind === 'container') e = { ...e, group: true };
     if (legacy && (legacy[norm(v.name)] || []).includes(id) && e.kind === 'container' && !e.group) e = { ...e, legacy: true };
     const s = swapKeys && swapKeys[id];
@@ -3514,7 +3739,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
       .filter((k) => !kept.includes(k) && v.anatomy[k] && v.anatomy[k].kind === 'instance' && !v.anatomy[k].open) : [];
     return { whole: kept, ...(cutHere.length && { cut: cutHere }) };
   };
-  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
+  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(!screen && contract.figma && typeof contract.figma.id === 'string' && { figmaId: contract.figma.id, ...(contract.figma.key && { figmaKey: contract.figma.key }) }), ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${DEADLINES}\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
@@ -3713,6 +3938,8 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   for (const t of (set && set.strokes) || []) if (isVar(t)) vars.add(t);
+  // (and the set's own fills and the variables its own fields bind, as a walk from 0.135.0 records them)
+  for (const t of [...((set && set.fills) || []), ...Object.values((set && set.bindings) || {}).flat()]) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
   return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, ...(e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
@@ -3738,7 +3965,7 @@ export function modeSets(tokenFile, { ownFile = false } = {}) {
    (keptFor). */
 export const LOOKUP = async (want) => {
   try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
-  const styles = {}, icons = {}, vars = {}, sets = {}, swaps = {}, fillStyles = {};
+  const styles = {}, icons = {}, vars = {}, sets = {}, swaps = {}, fillStyles = {}, ambiguous = [];
   let container = null;
   // a variable's key from what the library's own layers are bound to (listing a library's variables hung)
   const ids = new Set();
@@ -3753,24 +3980,34 @@ export const LOOKUP = async (want) => {
   }
   // a colour style's key: the file's own by name, then one lent by another library where a layer here paints with it
   if (want.fillStyles && want.fillStyles.length) {
-    for (const ps of await figma.getLocalPaintStylesAsync()) if (want.fillStyles.includes(ps.name) && !fillStyles[ps.name]) fillStyles[ps.name] = ps.key;
+    // (two of one name keyed by neither: which one is not stated, no-guess audit row 58)
+    const localPaints = (await figma.getLocalPaintStylesAsync()).filter((ps) => want.fillStyles.includes(ps.name));
+    for (const ps of localPaints) if (localPaints.filter((x) => x.name === ps.name).length === 1) fillStyles[ps.name] = ps.key; else fillStyles[ps.name] = fillStyles[ps.name] === undefined ? null : fillStyles[ps.name];
+    for (const k of Object.keys(fillStyles)) if (fillStyles[k] === null) { delete fillStyles[k]; ambiguous.push(`fillStyles ${k}`); }
     // (every layer of the file, any kind, read as the drawing reads a layer's styles: styleIdsOf)
-    const seen = new Set();
-    walk: for (const n of want.fillStyles.some((x) => !fillStyles[x]) ? figma.root.findAll(() => true) : []) {
+    // (every lent style of a wanted name over the whole file, so two of one name key neither: no first met, no-guess audit
+    // row 58; each style read once)
+    const seen = new Set(), lentKeys = new Map(), open = want.fillStyles.filter((x) => !fillStyles[x] && !ambiguous.includes(`fillStyles ${x}`));
+    for (const n of open.length ? figma.root.findAll(() => true) : []) {
       for (const id of styleIdsOf(n)) {
         if (seen.has(id)) continue;
         seen.add(id);
         const st = await figma.getStyleByIdAsync(id);
-        if (st && st.type === 'PAINT' && want.fillStyles.includes(st.name) && !fillStyles[st.name]) fillStyles[st.name] = st.key;
-        if (want.fillStyles.every((x) => fillStyles[x])) break walk;
+        if (st && st.type === 'PAINT' && open.includes(st.name)) lentKeys.set(st.name, new Set([...(lentKeys.get(st.name) || []), st.key]));
       }
     }
+    for (const [nm, ks] of lentKeys) { if (ks.size === 1) fillStyles[nm] = [...ks][0]; else ambiguous.push(`fillStyles ${nm}`); }
   }
   // (a set on a page of drawings is a drawing, never the library's: drawn again, its key is gone, and an import of it
   // never answers; never taken as a swap's set, the Icon container or a component's set)
   const drawn = drawnPageOf;
   // a swap's value no instance in the snapshot carries the key of (a toggle's sun, set by its prop alone): its set
-  if (want.swaps && want.swaps.length) for (const n of figma.root.findAllWithCriteria({ types: ['COMPONENT_SET'] })) if (want.swaps.some((t) => n.name === t || n.name.endsWith('/' + t)) && !swaps[n.name] && !drawn(n)) swaps[n.name] = n.key;
+  // (one name two sets answer to keys neither, said: no-guess audit row 58)
+  if (want.swaps && want.swaps.length) {
+    const hits = figma.root.findAllWithCriteria({ types: ['COMPONENT_SET'] }).filter((n) => want.swaps.some((t) => n.name === t || n.name.endsWith('/' + t)) && !drawn(n));
+    // (by the value wanted: `A/Close` and `B/Close` both answer to Close, so neither is keyed for it)
+    for (const t of want.swaps) { const its = hits.filter((n) => n.name === t || n.name.endsWith('/' + t)); if (new Set(its.map((n) => n.key)).size > 1) { if (!ambiguous.includes(`swaps ${t}`)) ambiguous.push(`swaps ${t}`); } else if (its.length) swaps[its[0].name] = its[0].key; }
+  }
   // (where in this walk each was found, so a run's one walk hands a component only what its own walk, which stops
   // sooner, would have reached: keptFor)
   const at = { styles: {}, icons: {}, sets: {} };
@@ -3783,7 +4020,7 @@ export const LOOKUP = async (want) => {
     if (n.type === 'INSTANCE' && want.icons.length) { const mc = await n.getMainComponentAsync(); if (mc && want.icons.includes(mc.name) && !icons[mc.name]) { icons[mc.name] = mc.key; at.icons[mc.name] = i; } }
     if (container && Object.keys(styles).length === want.styles.length && Object.keys(icons).length === want.icons.length) break;
   }
-  return { styles, icons, iconContainer: container, vars, sets, swaps, fillStyles, at };
+  return { styles, icons, iconContainer: container, vars, sets, swaps, fillStyles, at, ...(ambiguous.length && { ambiguous }) };
 };
 
 const LISTS = ['styles', 'fillStyles', 'icons', 'vars', 'components', 'swaps'];
@@ -3816,14 +4053,56 @@ export const keptFor = (found, want) => {
   const at = found.at || {}, reached = [at.container, ...(want.styles || []).map((n) => (at.styles || {})[n]), ...(want.icons || []).map((n) => (at.icons || {})[n])];
   const stop = found.iconContainer && want.container && reached.every((x) => typeof x === 'number') ? Math.max(...reached) : Infinity;
   return { styles: pick(found.styles, want.styles), icons: pick(found.icons, want.icons), iconContainer: found.iconContainer, vars: pick(found.vars, want.vars), sets: Object.fromEntries(Object.entries(pick(found.sets, want.components)).filter(([n]) => ((at.sets || {})[n] ?? -1) <= stop)),
-    swaps: Object.fromEntries(Object.entries(found.swaps || {}).filter(([n]) => (want.swaps || []).some((t) => n === t || n.endsWith('/' + t)))), fillStyles: pick(found.fillStyles, want.fillStyles) };
+    swaps: Object.fromEntries(Object.entries(found.swaps || {}).filter(([n]) => (want.swaps || []).some((t) => n === t || n.endsWith('/' + t)))), fillStyles: pick(found.fillStyles, want.fillStyles),
+    // (and the names of its own the library file answers twice to, as its own lookup says them)
+    ...((amb) => (amb.length ? { ambiguous: amb } : {}))((found.ambiguous || []).filter((a) => { const [k, ...rest] = a.split(' '), nm = rest.join(' '); return (want[k] || []).includes(nm); })) };
 };
+
+/* What a component's stored spec says by id and key, for a drawing that looks nothing up by name (no-guess audit rows 4,
+   55, 57, 58): `idsRecorded`, whether its walk recorded node ids at all (snapshot 0.135.0 on gives every layer one, each
+   variant's root among them; an older walk none, and a drawing then refuses what it would take by id, saying retake at
+   0.135.0); `varTable`, each variable the drawing wants by its name in the spec's table (the walk's `variables`: id, key
+   and collection id, a list where two variables share the name), each entry's collection named where the tokens hold
+   that id once; `swapDefaults`, each instance swap property's default as the walk records it (id, key, set key,
+   variant); `collections`, each collection a layer's recorded modes name by id: its key, and a key of one of its
+   variables to reach it from another file (the component's own binding first, else one the tokens hold of it, sorted;
+   the collection reached is held to the key before a mode is set, so which variable reaches it decides nothing). */
+export function byIds(stored, tokenFile, want = {}, textVars = {}) {
+  // (a spec that cannot be resolved refuses the drawing, said with why: never read from its base tree alone)
+  let spec; try { spec = req('../snapshot/spec.cjs').resolve(structuredClone(stored)); } catch (e) { throw new Error(`${(stored && stored.name) || 'a component'}: not drawn, its stored spec could not be resolved (${String((e && e.message) || e).split('\n')[0]})`); }
+  const vs = spec.variants || [], roots = vs.length ? vs : spec.default ? [spec.default] : [];
+  if (!roots.length || !roots.every((v) => typeof v.id === 'string')) return { idsRecorded: false };
+  const cols = Object.entries((tokenFile && tokenFile.collections) || {});
+  const colOf = (cid) => { const hit = cols.filter(([, c]) => c.id === cid || (c.copies || []).includes(cid)); return hit.length === 1 ? hit[0] : null; };
+  const table = (stored && stored.variables) || {};
+  const names = new Set([...(want.vars || []), ...(want.held || []).map((h) => String(h).split('\0')[1]), ...Object.keys(textVars || {})]);
+  const varTable = {};
+  for (const n of names) if (table[n]) varTable[n] = [].concat(table[n]).map((x) => { const c = colOf(x.collectionId); return { ...x, collection: c ? c[0] : null }; });
+  const cids = new Set();
+  const look = (n) => { if (!n || typeof n !== 'object') return; if (n.modeIds && typeof n.modeIds === 'object') for (const cid of Object.keys(n.modeIds)) cids.add(cid); for (const c of n.children || []) look(c); };
+  for (const r of roots) look(r);
+  const collections = {};
+  for (const cid of cids) {
+    const c = colOf(cid), own = c && c[1].id === cid ? c[1] : null;
+    // (never one hidden from publishing, which no other file imports: the tokens' hidden names of the collection)
+    const hiddenKeys = new Set(cols.flatMap(([, col]) => (col.hidden || []).map((nm) => (col.keys || {})[nm]).filter(Boolean)));
+    const bound = Object.values(table).flatMap((x) => [].concat(x)).filter((x) => x.collectionId === cid && x.key && !hiddenKeys.has(x.key)).map((x) => x.key).sort();
+    const held = own ? Object.entries(own.keys || {}).filter(([n]) => !(own.hidden || []).includes(n)).map(([, k]) => k).sort() : [];
+    collections[cid] = { key: own && own.key ? own.key : null, via: bound[0] || held[0] || null };
+  }
+  return { idsRecorded: true, varTable, ...(stored.swapDefaults && { swapDefaults: stored.swapDefaults }), collections };
+}
 
 /* What the stored snapshot keys for a drawing's wants (its text styles from plugin 0.51.0 on, its variables from 0.52.0
    on, each placed component's variants as an instance's `instanceOfKey` met them), and what is left to look up in the
    library file (`missing`, LOOKUP's want): one reading for a drawing and for its run's lookup. */
 export function storeKeys(want, tokenFile, components, container = null, specsOf = undefined, { screen = false } = {}) {
-  const styles = Object.fromEntries((tokenFile.textStyles || []).filter((x) => x.key && want.styles.includes(x.name)).map((x) => [x.name, x.key]));
+  // (a name the tokens give two styles of distinct keys keys neither: which one is not stated, never the last listed,
+  // no-guess audit row 58; it is looked up no further, and said by the drawing as not found)
+  const once = (xs) => { const by = new Map(); for (const x of xs) by.set(x.name, [...new Set([...(by.get(x.name) || []), x.key])]); return Object.fromEntries([...by].filter(([, ks]) => ks.length === 1).map(([n, [k]]) => [n, k])); };
+  const twice = (xs) => { const by = new Map(); for (const x of xs) by.set(x.name, new Set([...(by.get(x.name) || []), x.key])); return [...by].filter(([, ks]) => ks.size > 1).map(([n]) => n); };
+  const styleList = (tokenFile.textStyles || []).filter((x) => x.key && want.styles.includes(x.name));
+  const styles = once(styleList);
   const vars = {};
   for (const col of Object.values(tokenFile.collections || {})) for (const [n, k] of Object.entries(col.keys || {})) if (want.vars.includes(n) && !vars[n]) vars[n] = k;
   // (a name a part binds from a named collection, where that collection's variable is another than the one by name)
@@ -3831,7 +4110,7 @@ export function storeKeys(want, tokenFile, components, container = null, specsOf
   const shared = (n, k) => Object.values(tokenFile.collections || {}).filter((col) => ((col || {}).keys || {})[n] === k).length > 1;
   const held = Object.fromEntries((want.held || []).map((h) => { const [c, n] = h.split('\0'), k = (((tokenFile.collections || {})[c] || {}).keys || {})[n]; return k && (k !== vars[n] || shared(n, k)) ? [h, k] : null; }).filter(Boolean));
   const variants = variantKeys(components, want.components, want.swaps, specsOf, { own: screen });
-  return { styles, vars, held, variants, missing: { styles: want.styles.filter((n) => !styles[n]), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
+  return { styles, vars, held, variants, ambiguous: twice(styleList).map((n) => `styles ${n}`), missing: { styles: want.styles.filter((n) => !styles[n] && !twice(styleList).includes(n)), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
     swaps: (want.swaps || []).filter((t) => !Object.keys(variants).some((n) => n === t || n.endsWith('/' + t))) } };
 }
 
@@ -4814,6 +5093,8 @@ export function lendable(c, keys, hidden = new Set()) {
    drawn set names each, by an import where the file does not hold it. */
 export const preferredKeys = (c) => [...new Set(Object.values((c && c.props) || {}).flatMap((p) => (p && Array.isArray(p.preferred) ? p.preferred : [])).filter((k) => typeof k === 'string' && /^[0-9a-f]{40}$/.test(k)))];
 /* derive's groups (the variant's `when` as JSON → its ids) by the variant's name as the plan gives it, as `whole` is. */
+/* derive's records (a `when` as JSON → part id → record) by the variant's name as the plan gives it: keys.records. */
+export const recordsByName = (records) => Object.fromEntries([...records].map(([when, m]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), Object.fromEntries(m)]));
 export const groupsByName = (groups) => Object.fromEntries([...groups].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), [...ids].sort()]));
 /* A stored screen (store.cjs readScreen: { name, id, page, tree }) as a contract the drawing draws (the screens leg,
    eval.mjs --screens): its tree is the snapshot's walk, the same as a lone component's `default`, so derive reads it as
@@ -4877,6 +5158,13 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf, { screen: !!c.screen });
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
+  // (a contract read from a walk asks the library file for no text style or icon by its name: the walk records a layer's
+  // text style and an icon's component by name alone, and the lookup takes the first layer of that name in the file's
+  // order, a guess where two answer (no-guess audit row 58). Refused and said instead, `unkeyed`, until the walk keys them)
+  if (c.figma && c.figma.id && (c.code || {}).from !== 'code' && !c.screen) {
+    keys.unkeyed = [...inStore.missing.styles.map((n) => `text style ${n}`), ...inStore.missing.icons.map((n) => `icon ${n}`)];
+    inStore.missing.styles = []; inStore.missing.icons = [];
+  }
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
   // the drawing paints each image layer with the picture the library's layer of the same name holds
   // (by the contract's own key, never a component found by its name, no-guess audit row 18)
@@ -4891,7 +5179,10 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // each token's own value, drawn where its variable cannot be bound
   const { valueOf } = req('../snapshot/tokens.cjs');
   // an effect style's key from the snapshot, which has always recorded it
-  keys.effects = Object.fromEntries((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)).map((fx) => [fx.name, fx.key]));
+  // (one name two effect styles of distinct keys share keys neither, said by the drawing as not found: no-guess audit row 58)
+  const effectsWanted = Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name);
+  keys.ambiguous = [...(inStore.ambiguous || []), ...Object.entries(effectsWanted).filter(([, xs]) => new Set(xs.map((x) => x.key)).size > 1).map(([n]) => `effects ${n}`)];
+  keys.effects = Object.fromEntries(Object.entries(Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name)).filter(([, xs]) => new Set(xs.map((x) => x.key)).size === 1).map(([n, xs]) => [n, xs[0].key]));
   keys.values = Object.fromEntries(want.vars.map((n) => [n, valueOf(tokenFile, n, settings.mode)]).filter(([, v]) => v != null));
   // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
   keys.ownFile = !!libKey && into === libKey;
@@ -4906,6 +5197,19 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
   // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys;
   // and the instances nested in them derive cut to their overrides, `cut`, by the same names)
+  // what the walk recorded of each part's layer (its node id, explicit modes by id, swaps by key, scale, its main's id:
+  // derive's records, by the variant's name, keys.records) and the stored spec's own tables the drawing takes by id or
+  // key (byIds), for any contract read from a walk: a part's id is its layer's address in the walk, so a contract edited
+  // since names the same layer by it. A derive that throws refuses the drawing, as below
+  if (c.figma && c.figma.id && (c.code || {}).from !== 'code' && !c.screen) {
+    const stored = read('figma.json');
+    if (stored) {
+      const records = new Map();
+      try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), records }); } catch (e) { throw new Error(`${c.component}: not drawn, deriving its stored spec threw (${String((e && e.message) || e).split('\n')[0]})`); }
+      if (records.size) keys.records = recordsByName(records);
+      Object.assign(keys, byIds(stored, tokenFile, want, keys.textVars));
+    } else keys.idsRecorded = false;
+  }
   const { whole, cut } = (() => {
     const stored = read('figma.json'), own = read('contract.json');
     // only for the library's own contract: another (a report from code) names its parts its own way
@@ -4953,6 +5257,8 @@ export const withLibrarySettings = (c, folder, settingsOf) => (folder ? req('../
 export function mergeFound(keys, found) {
   Object.assign(keys.styles, found.styles); Object.assign(keys.fillStyles, found.fillStyles || {}); keys.icons = found.icons; keys.iconContainer = found.iconContainer;
   Object.assign(keys.vars, found.vars); keys.sets = found.sets;
+  // (and the names the library file answers twice to, said by the drawing)
+  if ((found.ambiguous || []).length) keys.ambiguous = [...new Set([...(keys.ambiguous || []), ...found.ambiguous])];
   for (const [n, k] of Object.entries(found.swaps || {})) keys.variants[n] ||= { [n]: k };
   return keys;
 }

@@ -246,15 +246,22 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const f = fakeFigma({ types: { 'k-col': 'BOOLEAN' } });
   const imp = f.figma.variables.importVariableByKeyAsync;
   f.figma.variables.importVariableByKeyAsync = async (key) => ({ ...(await imp(key)), resolveForConsumer: () => ({ value: 600, resolvedType: 'FLOAT' }) });
-  const r = await runOffline(pluginCode({ ...comp(head), screen: undefined }, { vars: { 'Column/span-6': 'k-col' } }, {}), f);
+  // (a walked contract binds by its walk's table, snapshot 0.135.0 on)
+  const r = await runOffline(pluginCode({ ...comp(head), screen: undefined }, { vars: { 'Column/span-6': 'k-col' }, idsRecorded: true, varTable: { 'Column/span-6': [{ id: 'V:k-col', key: 'k-col', collectionId: 'C:0', collection: null }] } }, {}), f);
   const h = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Heading'));
   ok('a component: a refused binding is said, the drawing goes on, and no value is drawn in its place', !r.error && h && h[1].maxWidth === undefined && r.missing.some((m) => /Column\/span-6 on Heading's maxWidth \(in setBoundVariable/.test(m) && !/drawn unbound/.test(m)), JSON.stringify({ h: h && h[1], missing: r.missing, error: r.error }));
   const tb = { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: [text('Button', 'Go')] }] };
-  const kn = { 'k-bar': { name: 'Bar', layers: [{ name: 'Button', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', type: 'TEXT', characters: 'sample' }] } };
+  // (a walked component's layer inside an instance is the one of its recorded id, 2026-12-12, no-guess audit row 60: here
+  // the first of its name, hidden in its main, as the walk recorded it; in the library's own file)
+  const kn = { 'k-bar': { name: 'Bar', layers: [{ name: 'Button', id: '9:1', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', id: '9:2', type: 'TEXT', characters: 'sample' }] } };
   const g = fakeFigma({ known: kn });
-  const r2 = await runOffline(pluginCode({ ...comp(tb), screen: undefined }, { variants: { Bar: { Bar: 'k-bar' } } }, {}), g);
+  const cb = { ...comp(tb), screen: undefined }, bk = Object.keys(cb.anatomy).find((k) => cb.anatomy[k].kind === 'instance'), tk = Object.keys(cb.anatomy).find((k) => cb.anatomy[k].kind === 'text' && cb.anatomy[k].parent === bk);
+  // (placed by its key, as a component's walk records it: a screen's contract drops its keys)
+  cb.anatomy[bk] = { ...cb.anatomy[bk], key: 'k-bar' };
+  // (recorded as the second of its name, where the count among all would take the first, hidden: the record decides)
+  const r2 = await runOffline(pluginCode(cb, { variants: { Bar: { Bar: 'k-bar' } }, ownFile: true, idsRecorded: true, records: { '': { root: { id: '1:1' }, [bk]: { id: '1:5' }, [tk]: { id: 'I1:5;9:2' } } } }, {}), g);
   const got = Object.entries(r2.shape || {}).filter(([k, v]) => /\/Bar\/Button/.test(k) && v.type === 'TEXT').map(([, v]) => v.characters);
-  ok('a component: a layer of one name is counted among all of that name, hidden ones too, as derive counts them there', got[0] === 'Go', JSON.stringify({ got, error: r2.error }));
+  ok('a component: a layer inside an instance is the one of its recorded id, never the one its name and number give', got[1] === 'Go' && got[0] !== 'Go', JSON.stringify({ got, error: r2.error, bk, tk, missing: r2.missing }));
 }
 // a slot's samples the design did not put there are taken out at the drawing's end (a clean instance), not left hidden
 {

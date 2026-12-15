@@ -59,6 +59,19 @@
       "on": "2026-12-12"
     },
     {
+      "id": "library-ids-carry-across-files",
+      "fact": "In a file that imports from a library, a placed instance of a library component names each of its layers by the library file's own layer ids: `I<instance>;<library layer id>`, and `I<instance>;<nested instance>;<its layer>` deeper, every id after the instance's own as the library's file gives it (7 of 7, a nested instance's layers among them). The imported main itself does not: its id and its layers' are this file's own (remote-main-ids-differ), a nested instance's layers inside it only keeping the library ids after that instance's new id. A library collection imported carries its modes' ids unchanged (the library's 2:2 and 4:4), while the collection's own id and its variables' ids do not: they become `VariableCollectionId:<key>/<id>` and `VariableID:<key>/<id>`, and a layer set to one of its modes holds that collection id with the library's mode id. So a recorded layer id is found in another file under a placed instance, never in its imported main, and a recorded mode id holds anywhere; a recorded collection id holds in the library's own file alone.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), run with --file in the round trip's scratch copy of a project's library, importing one input variant by key from the project's published library (read-only), against that library's own ids read through Figma's REST API (2026-12-14). The scratch file is a copy of the library, so its own nodes and collection share the library's ids; the instance is of the remote main (other ids), and the collection read is the remote one, so neither result is the copy's.",
+      "on": "2026-12-14",
+      "probe": "tools/component-contract/probes/library-ids-carry-across-files.mjs",
+      "probed": {
+        "result": "holds: imported main 772:8 (library 9:633), remote true; its 7 layers at the library's ids: 0 ({\"Label\":\"772:19\",\"Label/Label\":\"I772:19;9:599\",\"Label/*\":\"I772:19;9:604\",\"Field\":\"772:20\",\"Field/Label container\":\"772:21\",\"Field/Label container/Label\":\"772:22\",\"Field/Suffix\":\"772:23\"}); the placed instance 772:69, its sublayers `I<instance>;<library id>`: 7 of 7 ({\"Label\":\"I772:69;9:618\",\"Label/Label\":\"I772:69;9:618;9:599\",\"Label/*\":\"I772:69;9:618;9:604\",\"Field\":\"I772:69;9:622\",\"Field/Label container\":\"I772:69;32:1703\",\"Field/Label container/Label\":\"I772:69;32:1704\",\"Field/Suffix\":\"I772:69;32:1665\"}); this file's node at the library's main id: COMPONENT Validation=None, Disabled=False, State=Rest; collection VariableCollectionId:383a13b8e4d5c3fe05c5a3e1b23d01c6b2f227d7/4:608 (library VariableCollectionId:2:75), remote true, modes 2:2 Light, 4:4 Dark (library 2:2, 4:4): the same; a frame set to the second mode holds {\"VariableCollectionId:383a13b8e4d5c3fe05c5a3e1b23d01c6b2f227d7/4:608\":\"4:4\"}; a variable VariableID:9fa028786a0100f13649398992dac1eaed723c2e/533:2; this file's own collections of that name [\"VariableCollectionId:2:75 2:2,4:4\"]",
+        "figma": "126.13.5",
+        "on": "2026-12-14"
+      }
+    },
+    {
       "id": "api-equal-set-not-listed",
       "fact": "A fill set through the plugin API to the value it already has, or rebound to the same variable, is not listed in the instance's `overrides` (the list stays empty).",
       "status": "checked",

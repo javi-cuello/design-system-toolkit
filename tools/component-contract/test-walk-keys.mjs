@@ -40,8 +40,6 @@ const NOT_DRAWN = {
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, never drawn',
   // recorded since snapshot 0.135.0 for a translator, which reads a value or says it is missing
   exports: 'a layer\'s export settings: what an export of it makes, nothing the drawing draws',
-  modeIds: 'the ids of the modes a layer sets, beside `modes`, which the drawing reads for the same modes by name',
-  scaleFactor: 'an instance\'s scale-tool factor: the drawing places it at the recorded w and h, its layers not scaled apart',
 };
 
 /* Keys of NOT_DRAWN the drawing gives back all the same, so the comparison holds them, each with how. Every other key it
@@ -57,13 +55,10 @@ const CARRIED = {
 const NOT_DERIVED = {
   cut: 'a layer whose children the walk did not read: read by the screens leg compare from the stored tree, a mark of the read, never of the design',
   fillRotation: 'an image fill\'s own turn: the drawing copies the picture whole from the library\'s layer, so no contract states it',
-  instanceOfId: 'an instance\'s component id: the store resolves it to the key (store.cjs keyOf) before derive reads the spec, so the contract holds the key',
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, listed by the store and the docs, never a part of a contract',
   outline: 'a digest of a vector\'s paths, kept to tell a changed shape from a same one; the contract holds the paths themselves',
   place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
   exports: 'a layer\'s export settings (0.135.0): what an export of it makes, no part of how a component looks or behaves',
-  modeIds: 'the ids of the modes a layer sets (0.135.0), beside `modes`, which derive carries into the contract by name',
-  scaleFactor: 'an instance\'s scale-tool factor (0.135.0): the contract holds the instance\'s box, w and h, which the factor already sized',
   variables: 'a screen\'s table of the variables its layers name, by id and key (0.135.0): the contract names a binding by its token name',
 };
 
@@ -178,7 +173,8 @@ ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is st
 ok('a not-drawn key geometry compares is a gap, unless it sets it aside or the drawing carries it', (() => {
   const none = () => null;
   const held = walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, none);
-  return ['exports', 'modeIds', 'notes', 'scaleFactor'].every((k) => held.some((l) => l.startsWith(`${k}: `) && /geometry\.mjs compares it/.test(l)))
+  // (modeIds and scaleFactor left the list once the drawing drew them by id, S2 NG-d: derive's records hand them to it)
+  return ['exports', 'notes'].every((k) => held.some((l) => l.startsWith(`${k}: `) && /geometry\.mjs compares it/.test(l)))
     && !held.some((l) => l.startsWith('fillRotation: '))
     && walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, heldAside, {}).some((l) => /^fillRotation: .*geometry\.mjs compares it/.test(l))
     && walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, heldAside, { ...CARRIED, zzCarried: 'x' }).some((l) => /^zzCarried: .*take it off CARRIED/.test(l));

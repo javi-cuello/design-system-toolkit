@@ -1983,6 +1983,31 @@ function groupsOf(trees, out) {
   }
   return out;
 }
+/* What the walk recorded of each part's layer, by id, per variant (derive's `records`, filled for a drawing, never the
+   contract: code has no node id): the layer's node id (`id`, snapshot 0.135.0 on: inside an instance Figma's
+   `I<instance>;<layer>`, in a flipped tree the component's own layer's), its explicit modes by collection and mode id
+   (`modeIds`), an instance's swaps by component id and key (`swaps`), its scale (`scaleFactor`) and its main's id
+   (`instanceOfId`, the set's where the main is a variant), each only where the
+   walk wrote it. Into `out` (a Map), the variant's `when` as JSON → (part id → record), as groupsOf files them: a tree
+   flipped from a variant (a boolean's) is that variant's, its layers the component's own by id. A part two layers of one
+   variant answer to with different records is null there (which one is not stated: the drawing refuses it). */
+function recordsOf(trees, out) {
+  const FIELDS = ['id', 'modeIds', 'swaps', 'scaleFactor', 'instanceOfId'];
+  for (const t of trees) {
+    let base = t; for (let n = 0; base.from != null && base.from >= 0 && trees[base.from] && n < 50; n++) base = trees[base.from];
+    const key = JSON.stringify(base.when || {});
+    if (!out.has(key)) out.set(key, new Map());
+    const at = out.get(key);
+    for (const { node, segs } of t.list) {
+      if (!node) continue;
+      const rec = Object.fromEntries(FIELDS.filter((f) => node[f] !== undefined).map((f) => [f, node[f]]));
+      const id = idOf(segs);
+      if (!at.has(id)) at.set(id, rec);
+      else if (at.get(id) && JSON.stringify(at.get(id)) !== JSON.stringify(rec)) at.set(id, null);
+    }
+  }
+  return out;
+}
 /* The frames whose stored state only Figma's legacy auto layout holds (derive's `legacy`, filled for a drawing, never the
    contract: code has no layout version, and the plugin API reads and sets none): a frame laid out, not wrapping, fixed on an
    axis or hugging it with no layer shown, stored smaller than its padding there, which a frame of the new version cannot be
@@ -2060,12 +2085,13 @@ function deriveWith(...args) {
   SAID = { gaps: new Map(), assisted: {} };
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
-function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, modeAxes = [] } = {}, turned = null) {
+function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
   if (groups) groupsOf(trees, groups);
   if (legacy) legacyOf(trees, legacy);
+  if (records) recordsOf(trees, records);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
   const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, cut);

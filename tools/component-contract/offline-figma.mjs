@@ -313,7 +313,9 @@ export const sayFrozen = (label, counts) => { const all = Object.entries(counts)
 /* The type of variable Figma takes on a field (the plugin API's setBoundVariable): visible a BOOLEAN, characters a STRING, a paint's
    or effect's colour a COLOR, every other node field a FLOAT. A variable of another type is refused, as Figma refuses it. */
 export const typeOfField = (f) => (f === 'visible' ? 'BOOLEAN' : f === 'characters' ? 'STRING' : f === 'color' ? 'COLOR' : 'FLOAT');
-export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [] } = {}) {
+// (`collections`: [{ id, key, name, modes: [{ modeId, name }], variables: [key] }], collections a test states, each answering
+// getVariableCollectionByIdAsync by its id and holding the variables of those keys; any other id is the made-up one)
+export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [], collections = [] } = {}) {
   // (`locals`: variables the file holds itself, each { id, key, name, resolvedType, … }, as getLocalVariablesAsync gives them)
   // (a variable whose key `types` does not name is taken on any field: its type is not known here)
   const typed = (f, v) => { const t = types[v && v.key]; if (t && t !== typeOfField(f)) throw new Error(`in setBoundVariable: Variable of type ${t} cannot be bound to ${f}, which takes ${typeOfField(f)}`); };
@@ -359,14 +361,17 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     }
   };
   // a layer as an instance holds it: a copy of its main's, each property it was given and its layers in turn (an instance
-  // inside it keeps its own main)
-  const cloneOf = (src) => {
+  // inside it keeps its own main). Inside an instance (`inst`, its id) each copy takes Figma's address, `I<instance>;<the
+  // main's layer>` (the main's own address where that layer is inside an instance of its own), and is found by it, as
+  // Figma's getNodeByIdAsync finds one (the snapshot walk records these, plugins/design-system-snapshot/code.js layerId)
+  const cloneOf = (src, inst = null) => {
     const props = Object.fromEntries([...SET_OF[src.type].props].filter((k) => !SKIP.has(k) && !SET_OF[src.type].readonly.has(k) && src[k] !== undefined).map((k) => [k, src[k]]));
-    const c = mk(src.type, { ...props, ...(src.mainComponent && { mainComponent: src.mainComponent }) });
+    const c = mk(src.type, { ...props, ...(src.mainComponent && { mainComponent: src.mainComponent }), ...(inst && { id: `I${String(inst).replace(/^I/, '')};${String(src.id).replace(/^I/, '')}` }) });
+    if (inst) remember(c);
     if (src.type === 'INSTANCE') c.__set('componentProperties', src.componentProperties);
     // (its auto layout version too: a copy keeps its original's, figma-fact:fixed-size-clamped-to-padding)
     if (src.__legacy) c.__set('__legacy', true);
-    for (const k of src.children || []) c.appendChild(cloneOf(k));
+    for (const k of src.children || []) c.appendChild(cloneOf(k, inst));
     return c;
   };
   // (a node as another type: the properties that type has, its layers moved over, its version kept)
@@ -545,7 +550,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance(__id) { const i = parented(mk('INSTANCE', { ...(typeof __id === 'string' && { id: __id }), name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c, i.id)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
       // (the instances made of it, as Figma lists a component's instances in the file)
       async getInstancesAsync() { return (vals.__instances || []).filter((i) => !i.removed); },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
@@ -608,7 +613,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   const imported = new Map();
   const comp = (name, key, props = {}, own = null) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props, ...(own && { __own: own }) }));
   // (`of`: a key of `known`, the layer an instance of that component)
-  const made = ({ layers = [], of, ...init }) => { const n = of ? importAny(of, false).createInstance() : remember(mk(init.type, init)); if (init.name) n.name = init.name; for (const l of layers) n.appendChild(made(l)); return n; };
+  // (an instance a `known` main holds takes the id its entry gives, as its copies inside an instance of that main address it)
+  const made = ({ layers = [], of, ...init }) => { const n = of ? importAny(of, false).createInstance(init.id) : remember(mk(init.type, init)); if (init.name) n.name = init.name; for (const l of layers) n.appendChild(made(l)); return n; };
   const importAny = (key, wantSet) => {
     if (imported.has(key)) return imported.get(key);
     const k = known[key] || null;
@@ -625,7 +631,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     if (wantSet && out.type !== 'COMPONENT_SET') return null;
     return out;
   };
-  const variable = (key) => { const v = { id: `V:${key}`, key, name: names[key] || key, resolvedType: types[key] || 'COLOR', valuesByMode: {}, variableCollectionId: 'C:0', remote: true }; varNames.set(v.id, v.name); return v; };
+  const variable = (key) => { const v = { id: `V:${key}`, key, name: names[key] || key, resolvedType: types[key] || 'COLOR', valuesByMode: {}, variableCollectionId: (collections.find((c) => (c.variables || []).includes(key)) || { id: 'C:0' }).id, remote: true }; varNames.set(v.id, v.name); return v; };
   const style = (key) => ({ id: `S:${key}`, key, name: names[key] || key, type: 'TEXT', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12 });
   const root = { children: [], type: 'DOCUMENT', getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; }, getSharedPluginData: (ns, k) => pd[`${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { pd[`${ns}:${k}`] = v; }, findAllWithCriteria: () => [], findAll: () => [], findOne: () => null };
   const page = mk('PAGE', { name: 'Drawing' });
@@ -661,7 +667,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     combineAsVariants: (cs, parent) => { const s = remember(mk('COMPONENT_SET')); for (const c of cs) { c.__set('variantProperties', Object.fromEntries(String(c.name).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); s.appendChild(c); } if (parent) parent.appendChild(s); return s; },
     variables: {
       importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => locals.find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
-      getLocalVariablesAsync: async () => locals, getVariableCollectionByIdAsync: async (id) => ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
+      getLocalVariablesAsync: async () => locals, getVariableCollectionByIdAsync: async (id) => collections.find((c) => c.id === id) || ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
       setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       setBoundVariableForEffect: (e, f, v) => (typed('color', v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),
@@ -766,11 +772,15 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   for (const folder of panel) {
     if (!folders.includes(folder)) { out[folder] = { error: 'no stored figma.json' }; continue; }
     let c;
-    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map();
-    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, cut: cutBy, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
+    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), records = new Map();
+    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, cut: cutBy, swapKeys, groups, records }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
     const p = T.plan(c, { axisOrder: settings.axisOrder }), arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name)), want = T.needs(p, isVar, mains, arrangement && arrangement.set);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
+    // (a contract read from a walk asks the library file for no text style or icon by name, as drawingOf: none made up for it)
+    const walkedC = !!T.byIds && !!(c.figma && c.figma.id) && (c.code || {}).from !== 'code';
+    const unkeyed = walkedC ? [...m.styles.map((n) => `text style ${n}`), ...m.icons.map((n) => `icon ${n}`)] : [];
+    if (walkedC) { m.styles = []; m.icons = []; }
     const made = (kind, n) => `${kind}:${n}`;
     const keys = { styles: { ...inStore.styles, ...Object.fromEntries(m.styles.map((n) => [n, made('style', n)])) }, icons: Object.fromEntries(m.icons.map((n) => [n, made('icon', n)])),
       iconContainer: m.container ? made('set', m.container) : null, fillStyles: Object.fromEntries((m.fillStyles || []).map((n) => [n, made('fill', n)])),
@@ -784,10 +794,16 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     if (groups.size) keys.groups = T.groupsByName(groups);
+    if (unkeyed.length) keys.unkeyed = unkeyed;
+    // (what the walk recorded by id and key, as drawingOf hands a drawing: derive's records and the spec's tables, byIds)
+    if (T.byIds && c.figma && c.figma.id && (c.code || {}).from !== 'code') {
+      if (records.size) keys.records = T.recordsByName(records);
+      Object.assign(keys, T.byIds(specOf(folder), tokenFile, want, keys.textVars));
+    }
     if (JSON.stringify(c).includes('"IMAGE:')) { const { names, placedOnly } = T.keyedNames(dir); keys.image = Object.keys(names).find((k) => !placedOnly.has(k) && names[k] === c.component) || null; }
     // what each key names, so a shape says a style or a variable by its name
     const names = {};
-    for (const [n, k] of [...Object.entries(keys.styles), ...Object.entries(keys.vars), ...Object.entries(keys.effects), ...Object.entries(keys.fillStyles)]) names[k] = n;
+    for (const [n, k] of [...Object.entries(keys.styles), ...Object.entries(keys.vars), ...Object.entries(keys.effects), ...Object.entries(keys.fillStyles), ...Object.entries(keys.varTable || {}).flatMap(([n2, xs]) => xs.filter((x) => x.key).map((x) => [n2, x.key]))]) names[k] = n;
     const wk = { ...known };
     for (const [n, k] of [...Object.entries(keys.icons), ...Object.entries(keys.sets)]) wk[k] ||= { name: n };
     if (keys.iconContainer) wk[keys.iconContainer] ||= { name: m.container, variants: {} };
