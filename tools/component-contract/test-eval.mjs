@@ -1796,6 +1796,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   order.length = 0; console.log = () => {};
   try { draw(where, 'x', 'F', ['a-card'], { run: fake, keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
   ok('…and one added is drawn again under --keep-unchanged, its own drawing on a page a drawing here may not find', order.includes('c-dot') && order.includes('d-pip'), order);
+  // (report a8508840: a scoped run names the parts it adds, in the log)
+  { const lines = []; order.length = 0; console.log = (l) => lines.push(String(l));
+    try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+    ok('…and the parts it adds are said in the log, by folder', lines.some((l) => /^added to the run, drawn first: (c-dot, d-pip|d-pip, c-dot), the private part/.test(l)), lines); }
+  // (report a8508840: a private part whose drawing went unanswered is drawn again after the rest, and the component that
+  // places it after it, never before it from an unstamped drawing; unanswered again, the component is not drawn at all)
+  { const silentDot = (n) => { let left = n; return (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'c-dot' && left-- > 0 ? (order.push('c-dot'), { ok: false, out: 'refused: an import went unanswered\nunanswered: ["Spacing/24 (no answer)"]\n' }) : fake(args)); };
+    const lines = []; order.length = 0; console.log = (l) => lines.push(String(l));
+    try { draw(where, 'x', 'F', ['a-card'], { run: silentDot(1), settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+    ok('draw: a component placing a private part whose drawing went unanswered is drawn after that part\'s retry, never before it', order.join() === 'd-pip,c-dot,c-dot,a-card' && lines.some((l) => /^a-card: drawn after the rest, after c-dot/.test(l)), { order, lines });
+    order.length = 0; lines.length = 0; console.log = (l) => lines.push(String(l));
+    const was = process.exitCode;
+    try { draw(where, 'x', 'F', ['a-card'], { run: silentDot(2), settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+    ok('…and, the part unanswered again, the component is not drawn (a stand-in where the part stood), said', order.join() === 'd-pip,c-dot,c-dot' && lines.some((l) => /^a-card: not drawn: c-dot, which it places, went unanswered again/.test(l)), { order, lines });
+    process.exitCode = was; }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 

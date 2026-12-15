@@ -3097,7 +3097,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     importComponentByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.reject(new Error('a component, not a set'))),
     variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
   // (Figma's waits run at once, and each one's length and what the drawing said it was doing as it began are kept)
-  globalThis.setTimeout = (f, ms) => { if ([8000, 30000, 60000].includes(ms)) { waits.push([ms, pd['to-figma-step']]); return quiet(f, 0); } return quiet(f, ms); };
+  globalThis.setTimeout = (f, ms) => { if ([2000, 8000, 30000, 60000].includes(ms)) { waits.push([ms, pd['to-figma-step']]); return quiet(f, 0); } return quiet(f, ms); };
   const held = () => new Promise((r) => { const t = quiet(() => r('held'), 3000); t.unref(); });
   const draw = (label, more = {}, swap = {}, keys = {}) => Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container' },
     cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: { Size: 'M', Show: true, Label: label, ...swap } }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' }, 'cell/icon2': { kind: 'instance', parent: 'cell', name: 'Icon 2', component: 'Icon' }, ...more } },
@@ -3124,7 +3124,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     waits.length = 0; slowWords = true;
     const res = await draw('Hi', { title: { kind: 'text', parent: 'root', name: 'Title', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', order: 1 }, gone: { kind: 'instance', parent: 'root', name: 'Gone', component: 'Gone', key: 'k-gone', order: 2 } });
     ok('…a library\'s import Figma never answers: 8 s and one retry, said as no answer, the one silence that refuses the drawing',
-      res.missing.includes('Gone Gone (no answer)') && waited(/› Gone Gone$/) === '8000,8000' && JSON.stringify(unansweredOf(res.missing)) === '["Gone Gone (no answer)"]', { missing: res.missing, waits });
+      res.missing.includes('Gone Gone (no answer)') && waited(/› Gone Gone$/).replace(',2000', '') === '8000,8000' && JSON.stringify(unansweredOf(res.missing)) === '["Gone Gone (no answer)"]', { missing: res.missing, waits });
+    // (report 5977a55f: the retry asked after a pause of 2 s, never at once, and the drawing goes on past it: the parts
+    // after the import still drawn, the silence named, never the drawing stopped there)
+    ok('…its retry asked after a pause of 2 s (Figma throttles a burst of imports), and the drawing goes on past it, the import named',
+      waited(/› Gone Gone$/) === '8000,2000,8000' && waits.findIndex(([, x]) => /› Gone Gone$/.test(x || '')) < waits.findIndex(([, x]) => /› cell\/icon › /.test(x || '')) && res.missing.includes('Gone (its key would not import)'), { waits, missing: res.missing });
     slowWords = false;
     ok('…a placed instance whose words\' font never loads keeps its place, its props never set (they rebuild those words), said once',
       res.missing.includes("Cell's props (a font of its words did not load: not set)") && !res.missing.some((m) => /drawn as a box/.test(m)), res.missing);
@@ -3139,14 +3143,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const gones = Object.fromEntries([1, 2, 3, 4].map((i) => [`gone${i}`, { kind: 'instance', parent: 'root', name: `Gone${i}`, component: `Gone${i}`, key: `k-gone${i}`, order: i }]));
     const four = await draw('Hi', gones, {}, { variants: { Cell: { Cell: 'k-cell' }, ...Object.fromEntries([1, 2, 3, 4].map((i) => [`Gone${i}`, { [`Gone${i}`]: `k-gone${i}` }])) } });
     ok('…three library imports unanswered in a row: the next is not asked, said as no answer, so the drawing is still refused',
-      four !== 'held' && waited(/› Gone[123] Gone[123]$/) === '8000,8000,8000,8000,8000,8000' && waited(/› Gone4 Gone4$/) === ''
+      four !== 'held' && waited(/› Gone[123] Gone[123]$/) === '8000,2000,8000,8000,2000,8000,8000,2000,8000' && waited(/› Gone4 Gone4$/) === ''
       && four.missing.includes('Gone4 Gone4 (no answer: the library answered none of the last three)') && unansweredOf(four.missing).length === 4, { missing: four && four.missing, waits });
     // (only imports asked one after another count: a burst asked side by side, slow together, is not the library's
     // silence three times, so the import after it is still asked; after review)
     waits.length = 0;
     const burst = await draw('Hi', { gone1: gones.gone1 }, {}, { variants: { Cell: { Cell: 'k-cell' }, Gone1: { Gone1: 'k-gone1' } }, sets: { A: 'k-goneA', B: 'k-goneB', C: 'k-goneC', D: 'k-goneD' } });
     ok('…a side-by-side burst of four unanswered imports does not trip the breaker: the next import is asked',
-      burst !== 'held' && waited(/› Gone1 Gone1$/) === '8000,8000' && !burst.missing.some((m) => /none of the last three/.test(m)), { missing: burst && burst.missing, waits });
+      burst !== 'held' && waited(/› Gone1 Gone1$/) === '8000,2000,8000' && !burst.missing.some((m) => /none of the last three/.test(m)), { missing: burst && burst.missing, waits });
     ok('…eval reads what went unanswered from the runner\'s one line of JSON, a layer name\'s commas and colons whole, never from the prose',
       JSON.stringify(unansweredFrom('refused: an import went unanswered: Row, a: b (no answer)\nunanswered: ["Row, a: b (no answer)"]\n')) === '["Row, a: b (no answer)"]'
       && JSON.stringify(unansweredFrom('refused: an import went unanswered: Space/150 (no answer)\n')) === '[]');

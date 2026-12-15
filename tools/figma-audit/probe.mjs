@@ -285,7 +285,12 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // (a fresh import past its bound is the bridge's: the draw's own imports of keys the file lacks would hang the same, and
   // the cloud, which imports them in under a second, draws instead: cause 'plugin', chooseRoute)
   const f = r.fresh;
-  if (f && f.unanswered) { say('library', false, `mode 3: an import of a library key not yet in this file never answered (${f.unanswered.join(', ')}) in 11 s, while the keys it already holds answer: close and reopen the Desktop Bridge plugin in ${name}`); return out; }
+  // (passed, said as a warning (`warn`), never a refusal: the keys the file holds answer, so every drawing whose imports
+  // it holds draws, and one whose import never answers is retried after the rest and named by the draw (eval.mjs draw).
+  // Refusing here stopped a whole scoped redraw over one key, its cloud backup unable to reach the scratch file, and the
+  // person keeps the plugin open between runs (report 5977a55f, 2026-12-15). No Figma source says why an import never
+  // answers nor what clears it short of reopening the plugin or the file, so the run cannot fix it, only go on round it)
+  if (f && f.unanswered) { out.push({ check: 'library', ok: true, warn: true, said: `an import of a library key not yet in this file never answered (${f.unanswered.join(', ')}) in 11 s, while the keys it already holds answer: drawn on the bridge; a drawing whose import never answers is drawn again after the rest and named. If many are, close and reopen the Desktop Bridge plugin in ${name}` }); return out; }
   if (f && f.unreachable) return down('library', f.unreachable, f.keys);
   if (err(f)) { say('library', false, `a library key not yet in this file did not import (${f.error}): unpublished, or this file cannot reach its library`, false, 'library'); return out; }
   const freshSaid = f && typeof f.ms === 'number' ? `; a style and a component not yet in this file imported in ${f.ms} ms${f.cached ? ` (${f.cached.join(', ')} imported by an earlier probe: the answer may be the file's own copy)` : ''}` : typeof f === 'string' ? `; fresh imports not checked: ${f}` : '';
@@ -373,6 +378,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const file = opt('--file') || ((libraryOf(label).lib || {}).draw || {}).scratch;
   if (!file) { console.error(`${label}: no --file and no draw.scratch in its library settings`); process.exit(2); }
   const out = await probe(label, file, world(where, libraryOf(label).libKey === file));
-  for (const o of out) console.log(`${o.skipped ? 'skip' : o.ok ? 'ok  ' : 'FAIL'} ${o.check.padEnd(10)} ${o.said}`);
+  for (const o of out) console.log(`${o.skipped ? 'skip' : o.warn ? 'warn' : o.ok ? 'ok  ' : 'FAIL'} ${o.check.padEnd(10)} ${o.said}`);
   process.exit(out.every((o) => o.ok) ? 0 : 1);
 }

@@ -1842,7 +1842,11 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // the browser read's own code, left as it is)
   const passable = Object.fromEntries(Object.entries(lib).filter(([, c]) => only.includes(c.folder) || isHidden(c.folder)));
   const placedHidden = new Set(only.length && retry ? [...closureOf(passable, only)].filter((f) => !only.includes(f) && isHidden(f)) : []);
-  if (placedHidden.size) only = [...only, ...placedHidden];
+  if (placedHidden.size) { only = [...only, ...placedHidden]; console.log(`added to the run, drawn first: ${[...placedHidden].join(', ')}, the private part(s) the components asked for place (no other file can import one, so each is placed from its drawing here, stamped with its key)`); }
+  // the private parts a component places (through private ones alone, as placedHidden's): one whose own drawing went
+  // unanswered this pass is drawn again after the rest, so a component placing it is drawn after it too, never before it
+  // from a drawing of it that may hold no stamp (a stand-in frame where the part stood: report a8508840's first redraw)
+  const partsOf = (f) => [...closureOf(Object.fromEntries(Object.entries(lib).filter(([, c]) => c.folder === f || isHidden(c.folder))), [f])].filter((g) => g !== f && isHidden(g));
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
   const from = figmaInputs(where, only, settings, undefined, { into });
   const taken = readTaken(where.projectDir).figma || {}, drawnAt = readTimes(where.projectDir).figma || {};
@@ -1883,6 +1887,16 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // before it draws, a page refused) removes no recorded drawing; it stays, with taken.json still describing it
       // (report d4c0f1e1: a "drawRoute is not defined" crash, three in a row, deleted three components' readings)
       const last = fs.existsSync(reading(folder)) ? fs.readFileSync(reading(folder)) : null;
+      // (a private part it places went unanswered this pass: drawn after it, on the retry pass; on that pass, the part
+      // unanswered again, not drawn, its last reading kept: placed now, the part would be a stand-in)
+      { const waiting = partsOf(folder).filter((g) => unanswered.includes(g));
+        if (waiting.length) {
+          fs.unlinkSync(file);
+          if (last) noteTaken(where.projectDir, 'figma', folder, contract, true);
+          if (retry) { unanswered.push(folder); undrawnAs(folder, `its part ${waiting.join(', ')} went unanswered`); console.log(`${folder}: drawn after the rest, after ${waiting.join(', ')}, which it places and whose drawing went unanswered${last ? '; its last reading kept until then' : ''}`); continue; }
+          undrawnAs(folder, `not drawn: its part ${waiting.join(', ')} went unanswered again`); process.exitCode = 1;
+          console.log(`${folder}: not drawn: ${waiting.join(', ')}, which it places, went unanswered again, and placed now it would be a stand-in; ${last ? 'its last reading kept' : 'no reading yet'}`); continue;
+        } }
       inFlight = { folder, last };
       const step = (args) => run([file, ...args, '--project', label, '--into', into, '--library', file, '--folder', folder]);
       // a drawing still holding the file (one that failed lets go within a minute; the service's `held:`), or a connection that dropped, is waited
@@ -2990,6 +3004,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         process.exit(1);
       }
       if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
+      else for (const h of health.filter((x) => x.warn)) console.log(`the bridge's ${h.check} check, passed with a warning: ${h.said}`);
     }
     // (a measuring slot as --draw takes one: every bridge drawing does, a cloud one, which waits on Figma's cloud, not)
     if (slot && cloud) { L.release(); slot = false; }
@@ -3170,7 +3185,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       route = taken.route;
       if (taken.release) (await import('../shared/lock.mjs')).release();
       if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
-      if (route === 'bridge') for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
+      if (route === 'bridge') for (const h of health.filter((x) => x.skipped || x.warn)) console.log(h.warn ? `the bridge's ${h.check} check, passed with a warning: ${h.said}` : `the bridge's ${h.check} check had nothing to check: ${h.said}`);
     }
     if (route === 'cloud') {
       // Figma's cloud, asked for or the bridge's backup: one session for the run's drawings (the broker), its sign-in asked once before any

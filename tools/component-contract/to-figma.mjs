@@ -1366,6 +1366,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (its timer cleared once it answers: a drawing makes thousands of these calls)
   // (a slot's preferred instance is imported only to learn its type, and its silence is a row that refuses nothing:
   // `preference`, worded apart from an import's `no answer` so AFTER does not refuse the drawing over it)
+  const IMPORT_BACKOFF = 2000;
   const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out' } };
   let busy = null;
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
@@ -1384,7 +1385,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (kind === 'import') importsOut++;
     try {
       for (let i = 0; i < w.tries; i++) {
+        // (an import's retry asked after a pause, never at once: Figma throttles a plugin's library imports asked in a
+        // burst, answering 429, https://forum.figma.com/report-a-problem-6/rate-limiting-429-too-many-requests-error-39412;
+        // whether the pause lets a hung import answer is unproven, report 5977a55f)
         step(what, true);
+        if (i && kind === 'import') await __after(IMPORT_BACKOFF);
         // (no beat on a timer while it waits: the claim's lapse (cloud-draw.mjs) outlasts a call, and a timer inside a cloud call broke
         // it, 2026-12-07)
         let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), __after(w.ms).then(() => null)]); clearTimeout(t);

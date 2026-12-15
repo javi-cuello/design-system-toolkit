@@ -274,7 +274,11 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   // connection error asked in the other open files as before, a style imported there as a style
   const verdict = async (fresh, extra = {}) => (await probe('lib', 'F', { ...world({ inFile: { instances: 'ok', font: 1, library: 5, fresh } }), ...extra })).at(-1);
   const hung = await verdict({ unanswered: ['style s1'] });
-  assert.ok(!hung.ok && hung.cause === 'plugin' && /mode 3: an import of a library key not yet in this file never answered \(style s1\)/.test(hung.said), `unanswered fresh import: the plugin (${hung.said})`);
+  // (report 5977a55f: one fresh key never answering, the keys the file holds answering, passes with a warning: the run
+  // draws on the bridge what it can and names the rest, never refused whole)
+  assert.ok(hung.ok && hung.warn && !hung.cause && /an import of a library key not yet in this file never answered \(style s1\) in 11 s.*drawn on the bridge/.test(hung.said), `unanswered fresh import: passed, warned (${hung.said})`);
+  { const { chooseRoute } = await import('../shared/figma-route.mjs');
+    assert.deepEqual(chooseRoute({}, [{ check: 'service', ok: true }, hung]), { route: 'bridge' }, 'a warning keeps the bridge: drawn there, never refused nor sent to the cloud'); }
   assert.equal((await verdict({ error: 'Style not found' })).cause, 'library', 'a fresh key refused: the library');
   assert.ok((await verdict({ unreachable: OFF, keys: [['s1', 'style']] })).unreachable, 'the connection error: unreachable, asked elsewhere');
   const passed = await verdict({ ms: 40 });
