@@ -270,7 +270,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const at = (o) => () => { const t = clean(); Object.assign(t.sets[0], o); return t; };
     let legs2 = null;
     const ok2 = meets('S2', ['s'], s2(19), s2(19), null, { staleNow: (p, legs) => { legs2 = legs; return clean(); } });
-    ok('--meets S2: exactly 95% strict on both legs, panel and held-out, nothing stale, unread or unrepeated, passes, each leg shown; the self and second legs asked', ok2.ok && ok2.rows[0][1] === '95% / 95%' && JSON.stringify(legs2) === '["self","second"]', JSON.stringify([ok2, legs2]));
+    ok('--meets S2: exactly 95% strict on both legs, panel and held-out, nothing stale, unread or unrepeated, passes, each leg shown; the self and second legs asked', ok2.ok && ok2.rows[0][1] === '95% / 95% (strict 95% / 95%)' && JSON.stringify(legs2) === '["self","second"]', JSON.stringify([ok2, legs2]));
     const low = meets('S2', ['s'], s2(19), s2(949, 1000), null, { staleNow: clean });
     ok('--meets S2: 94.9% strict on the held-out set fails', !low.ok && /held-out low/.test(low.rows[0][5]), JSON.stringify(low));
     const loose = meets('S2', ['s'], s2(15, 20, { same: 20 }), s2(19), null, { staleNow: clean });
@@ -283,7 +283,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('--meets S2: a self reading not read twice the same fails, named', !rp.ok && /not read twice the same \(eval\.mjs --self --twice\): avatar, card/.test(rp.rows[0][5]), JSON.stringify(rp));
     ok('--meets S1: unrepeated is S2\'s alone (S1 does not repeat)', meets('S1', ['w'], fig, fig, null, { staleNow: at({ unrepeated: ['card'] }) }).ok);
     const uneq = meets('S2', ['s'], s2(20, 20, {}, { strictly: 18 }), s2(20), null, { staleNow: clean });
-    ok('--meets S2: each leg held to the target alone: self 20/20 and second 18/20 fails (pooled it would be 95%)', !uneq.ok && /panel low/.test(uneq.rows[0][5]) && uneq.rows[0][1] === '100% / 90%', JSON.stringify(uneq));
+    ok('--meets S2: each leg held to the target alone: self 20/20 and second 18/20 fails (pooled it would be 95%)', !uneq.ok && /panel low/.test(uneq.rows[0][5]) && uneq.rows[0][1].startsWith('100% / 90%'), JSON.stringify(uneq));
     // each line bound to the readings judged today (its `read`, each reading's own key, against staleToday's `readings`)
     const today2 = (readings, held = {}) => () => { const t = clean(); t.sets[0].readings = readings; t.sets[1].readings = held; return t; };
     const bound = meets('S2', ['s'], s2(20, 20, { read: { a: 'k1' } }, { read: { a: 'j1' } }), s2(20), null, { staleNow: today2({ 'self a': 'k1', 'second a': 'j1' }) });
@@ -295,7 +295,17 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const bare = meets('S2', ['s'], s2(20, 20, { read: undefined }), s2(20), null, { staleNow: clean });
     ok('--meets S2: a line that names no readings is bound to nothing and fails', !bare.ok && /self: its line names no readings/.test(bare.rows[0][5]), JSON.stringify(bare));
     const no2 = meets('S2', ['s'], [{ label: 's', home: 'hs', root: '/rs', last: { self: s2(20)[0].last.self } }], s2(20), null, { staleNow: clean });
-    ok('--meets S2: no second-leg line is not measured, never a pass', !no2.ok && /no panel/.test(no2.rows[0][5]), JSON.stringify(no2)); }
+    ok('--meets S2: no second-leg line is not measured, never a pass', !no2.ok && /no panel/.test(no2.rows[0][5]), JSON.stringify(no2));
+    // (S2's tier, the person's ruling of 2026-12-15: the same apart from named gaps at 95% exact, the strict share and the
+    // gaps by kind beside it; a line from before the tier was recorded reads its strict count)
+    const tier = (n, of = 20, gaps = { 'no-default': 2 }) => s2(10, of, { apartFromGaps: n, gapsByKind: gaps }, { apartFromGaps: n, gapsByKind: { element: 1 } });
+    const t95 = meets('S2', ['s'], tier(19), tier(19), null, { staleNow: clean }), t949 = meets('S2', ['s'], tier(19), tier(949, 1000), null, { staleNow: clean });
+    ok('--meets S2: the tier at exactly 95% passes with strict at 50%, and 94.9% on the held-out set fails',
+      t95.ok && !t949.ok && /held-out low/.test(t949.rows[0][5]), JSON.stringify([t95, t949]));
+    ok('--meets S2: each project\'s tier share shown with its strict share beside it, leg by leg, and its gaps by kind under the table',
+      t95.rows[0][1] === '95% / 95% (strict 50% / 50%)' && JSON.stringify(t95.notes) === JSON.stringify(['s, named gaps set aside: panel no-default 2, element 1; held-out no-default 2, element 1']), JSON.stringify(t95));
+    ok('--meets S2: a line with no tier count is held to its strict one (10 of 20 fails)', !meets('S2', ['s'], s2(10), s2(19), null, { staleNow: clean }).ok);
+    ok('--meets S1: lists no gaps', !meets('S1', ['w'], fig, fig, null, { staleNow: clean }).notes.length); }
   // a line that still owes its base a component (flipped, or not drawn) never passes silently
   { const owing = (owed) => [{ label: 'o', home: 'ho', root: '/ro', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1, ...(owed && { owed }) } } }];
     const o = meets('S1', ['o'], owing(['card', 'badge']), owing(null));

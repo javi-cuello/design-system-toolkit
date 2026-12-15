@@ -130,6 +130,13 @@ export function withReadings(home, m, before = null) {
   }
   return m;
 }
+/* Each self and second reading with rows, not stale, given its rows' kinds (`kinds`, rowKinds given its gap list, the
+   reading's `unsaid`): what isSameApartFromGaps reads. Read from the store `where` routes to; a reading with no row needs
+   none. Returns m. */
+export function withKinds(where, m) {
+  for (const leg of ['self', 'second']) for (const [f, x] of Object.entries((m.legs || {})[leg] || {})) if (x.rows && x.rows.length && !x.stale) x.kinds = rowKinds(where, f, x.rows, x.unsaid || []);
+  return m;
+}
 /* Every self and second reading's own key now, by folder: { self: { folder: key }, second: { … } }. withReadings'
    `before`, taken just before a measure. */
 export function readingKeysNow(home) {
@@ -848,10 +855,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
-export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
+export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY], NAMED_GAPS],
+  code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, isSameApartFromGaps, rowKinds, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -1209,6 +1216,20 @@ export const isSameApartFromForeign = (x) => compared(x) && (x.left || []).every
 // drew it, and no component the same by it)
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS), ...Object.keys(UNDRAWN)]);
 export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap)) && !x.skippedCombinations;
+/* A fourth tier, S2's exit, beside strictly and never instead (the person's ruling, 2026-12-15, the round trip's plan,
+   Rulings, "S2's tier", as S1's library tier of 2026-12-08): the same apart from named gaps, what the generated code
+   leaves unwritten (`unsaid`, to-markup unsaidIn) of a kind NAMED_GAPS allows, and the rows at its places, each tagged
+   generator-unsaid by rowKinds given that list (the reading's `kinds`, withKinds). Measured as isSame is but for those
+   rows; never with a row of another kind or none tagged, a row left to code (another library's insides included), a
+   field guessed from the design, a reading not tagged, or a combination the mapping skips. `allowed` the list (tests). */
+/* The kinds set aside, each only once PROVEN that no source of the contract can state it (the person, 2026-12-15: "we
+   need to be 100% sure these are gaps that cannot be solved, otherwise we are cheating"): kind → the name of the test in
+   test-eval.mjs that shows it, each landed by its own proof step (primary-source research into what Figma's plugin and
+   REST APIs and the snapshot's walk can record, a probe or test showing no source states it, an independent review);
+   test-eval holds each name to a case. Empty: no kind is proven, so every gap counts against the exit. */
+export const NAMED_GAPS = {};
+export const isSameApartFromGaps = (x, allowed = NAMED_GAPS) => !!x.rows && compared({ ...x, rows: [] }) && x.rows.every((_, i) => (x.kinds || [])[i] === 'generator-unsaid')
+  && !(x.left && x.left.length) && !x.skippedCombinations && !!x.assisted && !Object.keys(x.assisted).length && (x.unsaid || []).every((u) => Object.hasOwn(allowed, u.kind));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x) + (x.unsaid || []).length;
@@ -2480,7 +2501,8 @@ async function readTwice(where, label, only, opts) {
 
 /* The rounds ledger: each --projects run appends, per library, one line per leg it measured to the projects root's
    <home>/round-trip/rounds.jsonl, beside accepted.json and committed with it, the trend of the Aim across rounds. A line: { commit (the toolkit's), date, library, leg, same, strictly (null where no
-   reading is tagged), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
+   reading is tagged), apartFromGaps and gapsByKind (S2's tier, isSameApartFromGaps, and its gaps by kind; null and none
+   where strictly is), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
    mechanisms (the top five by roundMechanisms: key, strict, same, components), sameSet and setAsideSet (the components
    counted in same and setAside, by folder) }. Pure: lines from a measure. */
 export const roundsFile = (projectDir) => path.join(projectDir, 'round-trip', 'rounds.jsonl');
@@ -2499,7 +2521,11 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     for (const x of fresh) for (const r of x.left || []) if (LIBRARY.has(r.gap)) aside[r.gap] = (aside[r.gap] || 0) + 1;
     // (and which components those are, by folder, so a later round names the one that flipped: roundFlips)
     const named = (test) => Object.entries(cs).filter(([, x]) => x.rows && test(x)).map(([c]) => c).sort(byCodePoint);
-    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
+    // (and, beside strictly, the components the same apart from named gaps, S2's tier, with those gaps counted by kind
+    // over the components it counts: null where strictly is)
+    const gaps = {};
+    for (const x of m.filter((y) => isSameApartFromGaps(y))) for (const u of x.unsaid || []) gaps[u.kind] = (gaps[u.kind] || 0) + 1;
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }),
       // (a self or second line names each reading it counted by its own key: --meets holds the readings judged today to them)
       ...((leg === 'self' || leg === 'second') && { read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
@@ -2512,7 +2538,7 @@ export const reportRoundLines = (label, m, at, sets = null) => (!sets ? roundLin
   : setLines(sets, (names, set) => roundLines(label, { legs: Object.fromEntries(Object.entries(m.legs).filter(([leg]) => !set || leg !== 'figma').map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => names.includes(c)))])) }, at).map((l) => (set ? { ...l, set } : l))));
 /* The round a report appends (--diff --round): reportRoundLines over the sets the library's files put the scope in
    (ledgerSets, librarySets) where the run took --held-out (`held`), else one line per leg as before. */
-export const reportRound = (where, label, m, at, scope, held, before = null) => reportRoundLines(label, withReadings(where.projectDir, m, before), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
+export const reportRound = (where, label, m, at, scope, held, before = null) => reportRoundLines(label, withKinds(where, withReadings(where.projectDir, m, before)), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
 /* Whether --held-out is refused: it goes beside --panel, and only on a draw, a self or second read, or a round
    (--diff --round); a plain report, a diff with no round, --browser or --refresh would fold the held-out set into the
    panel's headline. Pure. */

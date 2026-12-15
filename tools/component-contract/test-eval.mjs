@@ -165,6 +165,12 @@ ok('a component measured since the accept is held until accepted; one that came 
   const g = rowKinds(where, 'field', gen, unsaid);
   ok('…a row the generated file\'s gap list reaches (a props row of its unsaid props alone, a part it names and its insides, a text its unsaid prop sets, its own entry) is generator-unsaid', g.slice(0, 5).every((x) => x === 'generator-unsaid'), g);
   ok('…while a props row moved by another prop too, and a part it does not name, are not; and with no gap list given, none but the list\'s own entry is', g[5] === null && g[6] === null && rowKinds(where, 'field', gen).every((x, i) => (x === 'generator-unsaid') === (i === 4)), g);
+  // (S2's tier, 2026-12-15: withKinds writes each self and second reading's row kinds, given its gap list, as rowKinds
+  // tags them; a reading with no row, a stale one and the Figma leg's are given none)
+  { const { withKinds } = await import('./eval.mjs');
+    const m = withKinds(where, { legs: { self: { field: { rows: gen.slice(0, 4), unsaid } }, second: { field: { rows: [], unsaid }, gone: { rows: gen, stale: 'x' } }, figma: { field: { rows: gen } } } });
+    ok('withKinds: a self or second reading\'s rows are given their kinds by its gap list; one with no row, a stale one and a Figma reading none',
+      JSON.stringify(m.legs.self.field.kinds) === JSON.stringify(g.slice(0, 4)) && !m.legs.second.field.kinds && !m.legs.second.gone.kinds && !m.legs.figma.field.kinds, m.legs); }
   // (S2 NG-a: a reading keeps a value the code wrote raw, so a row of a token against a plain number or colour is
   // raw-against-token, and an entry assisted by design-zero-token is zero-token-assisted, each from the row alone, with
   // or without a stored spec; a token against a token, a var() or an assisted entry of another rule is neither)
@@ -2201,6 +2207,30 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && causesOf({ self: { a: x } })['self strict'].a['unsaid: element'] === 1 && causesOf({ self: { a: x } })['self strict'].a['unsaid: unread-library'] === 1
     && unsaidNote([['a', x], ['b', { ...x, unsaid: [{ at: 'p', kind: 'element' }] }], ['c', { rows: [] }]]) === '; 2 with something no source states, left unwritten (element 2, unread-library 1)' && unsaidNote([['c', { rows: [] }]]) === '',
     JSON.stringify([counts({ self: { a: x } }), causesOf({ self: { a: x } })])); }
+// S2's tier (the person's ruling, 2026-12-15, the round trip's plan, Rulings "S2's tier"): the same apart from named
+// gaps counts a component whose only differing rows are generator-unsaid, its gap list of NAMED_GAPS' kinds, and no guess;
+// strict is unchanged beside it, and any other row, a row left to code or a guess keeps it out of both
+{ const { isSameApartFromGaps, NAMED_GAPS, roundLines } = await import('./eval.mjs');
+  // (a kind proven unstatable, as a test would allow it: none is today)
+  const proven = { 'unread-library': 'x', 'no-default': 'x', element: 'x' };
+  const gap = { rows: [{ at: 'icon.width', library: 24, drawn: null }], kinds: ['generator-unsaid'], assisted: {}, combinations: 2, unsaid: [{ at: 'icon', kind: 'unread-library' }] };
+  const listOnly = { rows: [], assisted: {}, combinations: 2, unsaid: [{ at: 'props.label', kind: 'no-default' }, { at: 'root', kind: 'element' }] };
+  ok('S2 tier: a component whose only rows are generator-unsaid, or whose gap list alone holds it back, all of proven kinds, is the same apart from named gaps, never strictly',
+    isSameApartFromGaps(gap, proven) && !isStrict(gap) && isSameApartFromGaps(listOnly, proven) && !isStrict(listOnly) && isSame(listOnly), { gap, listOnly });
+  ok('S2 tier: no kind is proven unstatable yet, so every gap counts: the same components are out of the tier today, and a gap of a kind not proven keeps one out',
+    !Object.keys(NAMED_GAPS).length && !isSameApartFromGaps(gap) && !isSameApartFromGaps(listOnly) && !isSameApartFromGaps(listOnly, { element: 'x' }), NAMED_GAPS);
+  const src = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  ok('S2 tier: each kind set aside names the test in this file that proves no source states it', Object.values(NAMED_GAPS).every((t) => typeof t === 'string' && src.includes(`ok('${t}'`)), NAMED_GAPS);
+  const other = { ...gap, rows: [...gap.rows, { at: 'box.width', library: 'fill', drawn: 'hug' }], kinds: ['generator-unsaid', null] };
+  const otherKind = { ...gap, kinds: ['text-default-unrecorded'] }, unkinded = { ...gap, kinds: undefined };
+  const foreign = { ...listOnly, left: [{ at: 'badge/x.color', gap: 'inside-foreign' }] }, guess = { ...listOnly, assisted: { 'text-align': ['label.textAlign'] } };
+  const refused = { ...listOnly, unsaid: [{ at: 'root', kind: 'refused' }] }, untagged = { rows: [], untagged: true, combinations: 2 }, stale = { ...listOnly, stale: 'inputs moved' };
+  ok('S2 tier: a row of another kind or of none, one given no kinds, a row left to code (another library\'s insides), a guess, a markup refused, an untagged or stale reading: neither the tier nor strict',
+    [other, otherKind, unkinded, foreign, guess, refused, untagged, stale].every((x) => !isSameApartFromGaps(x, proven) && !isStrict(x)), { other, foreign, guess });
+  const legs = { self: { a: gap, b: listOnly, c: { rows: [], assisted: {}, combinations: 1 }, d: other, e: { ...gap, stale: 'x' } }, figma: { a: { rows: [], untagged: true, combinations: 1 } } };
+  const [self, fig] = roundLines('lib', { legs }, { commit: 'c0', date: 'd' });
+  ok('roundLines: the tier\'s count beside strictly, never replacing it, with its gaps by kind over the components it counts (none proven: strict\'s); none on an untagged leg',
+    self.strictly === 1 && self.apartFromGaps === 1 && JSON.stringify(self.gapsByKind) === '{}' && fig.apartFromGaps === null && !('gapsByKind' in fig), [self, fig]); }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not
 // compared, so a component holding one is the same only as assisted; a reading taken before the tags is not known strictly
 { ok('strict: the same with no field taken from the design; one with a taken field, or untagged, is the same only assisted',

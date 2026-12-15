@@ -53,9 +53,12 @@ export const MEASURES = {
   // beside it: the person's ruling of 2026-12-08, the plan's Rulings; a ledger line from before set-asides were
   // recorded has none, so its set-aside share is its strict one)
   S1: { legs: ['figma'], count: 'setAside', strict: 'same', label: 'Figma leg same', target: 95 },
-  // (S2's exit counts strictly, and holds each self reading to have read the same twice: eval.mjs --self --twice, the
-  // plan's measure "eval --self --twice": a measure that does not repeat is no measure)
-  S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict', target: 95, repeats: true },
+  // (S2's exit counts the same apart from named gaps (eval.mjs isSameApartFromGaps: rows generator-unsaid only, of a
+  // fixed kind list, no guess), the strict share and the gaps by kind shown beside it: the person's ruling of 2026-12-15,
+  // the plan's Rulings, "S2's tier", as S1's; a ledger line from before the tier was recorded has none, so its tier share
+  // is its strict one. And it holds each self reading to have read the same twice: eval.mjs --self --twice, the plan's
+  // measure "eval --self --twice": a measure that does not repeat is no measure)
+  S2: { legs: ['self', 'second'], count: 'apartFromGaps', strict: 'strictly', gaps: 'gapsByKind', label: 'self+second tier', target: 95, repeats: true },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
 const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
@@ -115,7 +118,9 @@ export function ledgers({ set, registered } = {}) {
   return out;
 }
 // a leg is read where its last line measured something with its inputs checked; a stale reading counts as not the same
-const valueOf = (x, count) => (count === 'setAside' && !Number.isFinite(x[count]) ? x.same : x[count]);
+// (a tier's count a line from before it was recorded lacks reads as the stricter count it stands beside)
+const BELOW = { setAside: 'same', apartFromGaps: 'strictly' };
+const valueOf = (x, count) => (count in BELOW && !Number.isFinite(x[count]) ? x[BELOW[count]] : x[count]);
 const read = (x, count = 'same') => !!x && x.measured > 0 && Number.isFinite(valueOf(x, count)) && !(Array.isArray(x.unchecked) && x.unchecked.length);
 
 /* One stage's measure from the ledgers: { pct, label, at } or null (not measured). */
@@ -182,13 +187,18 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale', unchecked && `today's inputs not checked (${unchecked})`, owed.length && `owes ${owed.join(', ')}`,
       unread.length && `not read today: ${unread.join(', ')}`, unrepeated.length && `not read twice the same (eval.mjs --self --twice): ${unrepeated.join(', ')}`,
       unbound.length && `read since its round line (eval.mjs --panel --held-out --diff --round): ${unbound.join(', ')}`].filter(Boolean).join(', ');
-    // (the strict share beside the gated one, where the stage keeps both)
+    // (the strict share beside the gated one, leg by leg, where the stage keeps both: where it differs, and always where
+    // the stage also lists its gaps)
     const strictOf = (xs, got) => { if (!m.strict || !got || !xs.every((x) => read(x, m.strict))) return '';
-      const pct = Math.floor((1000 * xs.reduce((s, x) => s + x[m.strict], 0)) / xs.reduce((s, x) => s + x.of, 0)) / 10;
-      return pct === got.pct ? '' : ` (strict ${pct}%)`; };
-    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass };
+      const shown = xs.map((x) => `${Math.floor((1000 * x[m.strict]) / x.of) / 10}%`).join(' / ');
+      return shown === got.shown && !m.gaps ? '' : ` (strict ${shown})`; };
+    // (and the gaps the gated count sets aside, by kind, over the stage's legs: a line under the table per project)
+    const gapsOf = (xs) => { const by = {}; for (const x of xs) for (const [k, n] of Object.entries((x && x[m.gaps]) || {})) by[k] = (by[k] || 0) + n;
+      const l = Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)); return l.length ? l.map(([k, n]) => `${k} ${n}`).join(', ') : 'none'; };
+    const note = m.gaps && (a || b) ? `${label}, named gaps set aside: panel ${a ? gapsOf(pa) : 'not measured'}; held-out ${b ? gapsOf(pb) : 'not measured'}` : null;
+    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, note };
   });
-  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row) };
+  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean) };
 }
 /* Today's stale, unread and unrepeated readings of a project's ledger sets on `legs`, asked of eval.mjs --stale-today
    under the project's own root (its last stdout line, JSON), or { error }. meets' `staleNow` from the CLI. */
@@ -283,7 +293,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
     if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${Object.keys(MEASURES).filter((k) => MEASURES[k].target).join('|')}> --projects <label,label…>`); process.exit(2); }
     const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'), { staleNow: (p, legs) => staleNow(p, legs) });
-    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
+    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${r.ok ? 'met' : 'not met'}`);
     process.exit(r.ok ? 0 : 1);
   }
   if (a.includes('--machines')) {
