@@ -138,6 +138,9 @@ function list(text, dirs = []) {
     .filter((l) => !/^\s*docs build: another build holds the engine; waiting\s*$/.test(l) && !(/^\s*\d\d:\d\d:\d\d \[(build|vite)\] (Collecting build info|Building static entrypoints|mode:|[\w.:\/\s-]*\bbuilt in \d)/.test(l) && !/error|fail|✗|warn|unexpected|cannot|invalid|not found/i.test(l))).map((l) => {
       for (const d of subs) l = l.replace(pathAt(d), '<toolkit>');
       for (const d of tmp) l = l.replace(pathAt(d), '<tmp>');
+      // the page-structure step's header names where the project was read (its commit, a judged copy, a frozen root), never
+      // a finding: two runs over one copy say it two ways (a land of PS3, 2026-12-15: main said the sha, the branch "as frozen")
+      l = l.replace(/^(\S+) (at [0-9a-f]{7,}( with uncommitted changes)?|as judged above|as frozen for this run), its site built from this tree$/, '$1 <read at>, its site built from this tree');
       // a temp folder's random name, a clock time, a duration in a build log's own forms ("(4s)", "in 74ms"): never a
       // value a step finds ("150ms, expected 200ms" stays)
       return l.replace(/<tmp>\/[^\s/]+/g, '<tmp>/…').replace(/\b\d{1,2}:\d{2}:\d{2}(\.\d+)?\b/g, '<time>')

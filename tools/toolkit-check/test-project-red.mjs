@@ -227,6 +227,8 @@ assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit its
   const kept = (t) => [...lines(`05:10:42 ${t}\n`).keys()].length === 1;
   assert.ok(kept('[build] 12 page(s) built') && !lines('05:10:42 [build] 12 page(s) built').has([...lines('05:10:42 [build] 11 page(s) built').keys()][0]), 'a page count is kept, so 12 and 11 differ');
   assert.ok(kept('[vite] [postcss] Unexpected }'), 'a problem line from vite is kept');
+  // (a land of PS3: page structure's header named the copy two ways) where the project was read is never a finding
+  assert.deepEqual([...lines('acme at 1a2b3c4d5e6, its site built from this tree\n').keys()], [...lines('acme as frozen for this run, its site built from this tree\n').keys()], 'the header, however it names the read, is one line');
   assert.ok(!kept('[vite] built in 348ms') && !kept('[build] mode: "static"') && !kept('[build] Building static entrypoints...'), 'pure progress is dropped');
 }
 
