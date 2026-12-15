@@ -1945,4 +1945,48 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const fxs = await vm.runInContext("effectLayer", c)({ type: "DROP_SHADOW", visible: true, blendMode: "NORMAL", showShadowBehindNode: false, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v1" } } });
   ok("…and an effect style's, with its shadow's blend mode and showing behind recorded either way", !!fxs.bound && JSON.stringify(fxs.bound.color) === JSON.stringify({ collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" }) && fxs.blendMode === "NORMAL" && fxs.showShadowBehindNode === false, JSON.stringify(fxs));
 }
+// 0.139.0: another library's components the library places are walked after its own pages, marked remote, with their key,
+// those met inside them too, each key once; a call given no `remote` walks none and leaves what it met; a reading of a
+// drawing notes none (the atlassian and carbon copies: 21 and 8 placed keys no library the project reads held, 2026-12-15)
+{
+  const inst = (name, main, kids = []) => ({ ...box(name, "INSTANCE", kids), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [], componentProperties: {} });
+  const dot = { type: "COMPONENT", name: "Dot", id: "9:20", key: "kd", remote: true, parent: null, width: 4, height: 4, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: [], componentPropertyDefinitions: {} };
+  const ringSet = { type: "COMPONENT_SET", name: "Focus ring", id: "9:10", key: "kr", remote: true, parent: null, width: 40, height: 20, boundVariables: {}, componentPropertyDefinitions: { State: { type: "VARIANT", defaultValue: "On", variantOptions: ["On"] } }, description: "A ring." };
+  const ringOn = { ...box("State=On", "COMPONENT", [inst("Dot", dot)]), id: "9:11", key: "kr-on", remote: true, parent: ringSet, componentPropertyDefinitions: {} };
+  ringSet.children = [ringOn]; ringSet.defaultVariant = ringOn;
+  // (the same key lent at a later version: another id, read once)
+  const ringAgain = { ...ringSet, id: "9:30", children: [] };
+  const card = { ...box("Card", "COMPONENT", [inst("Ring", ringOn), inst("Ring 2", { type: "COMPONENT", name: "State=On", id: "9:31", key: "kr-on", remote: true, parent: ringAgain })]), id: "1:1", componentPropertyDefinitions: {} };
+  const page = { type: "PAGE", id: "p1", name: "Card", children: [card] }; card.parent = page;
+  page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+  const nodes = { "1:1": card, "9:10": ringSet, "9:20": dot, "9:30": ringAgain };
+  const ff = { ...figma, root: { children: [page] }, getNodeByIdAsync: async (id) => nodes[id] || null };
+  const run = vm.runInContext(src + "\n;({ collectComponents, readAs: (at) => { wholeAt = at; }, met: () => [...remoteMet], walked: () => remoteWalked })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const ring = whole.find((c) => c.name === "Focus ring"), d = whole.find((c) => c.name === "Dot");
+  ok("a snapshot's run walks another library's component it places after its own pages, on the page Another library, marked remote, with its key, variants, props and description", whole.map((c) => c.name).join() === "Card,Focus ring,Dot" && ring.remote === true && ring.page === "Another library" && ring.key === "kr" && ring.variants.length === 1 && JSON.stringify(ring.props) === '{"State":["On"]}' && ring.description === "A ring." && !("remote" in whole[0]), JSON.stringify(whole.map((c) => [c.name, c.page, c.key, c.remote])));
+  ok("…one met inside it too, and a key lent twice read once, the first met", d.remote === true && d.key === "kd" && whole.filter((c) => c.key === "kr").length === 1 && JSON.stringify(run.walked()) === '["kr","kd"]', JSON.stringify(run.walked()));
+  const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["1:1"]), pages: { test: () => true } });
+  ok("a call given no `remote` (a part, a reader) walks none of them and leaves what it met", part.map((c) => c.name).join() === "Card" && JSON.stringify(run.met()) === '[["kr","9:10"]]' && !run.walked().length, JSON.stringify(run.met()));
+  const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["kr", "9:10"], ["kd", "9:20"]], remoteDone: ["kr"] });
+  ok("…and the last call, given what the parts met and what was walked already, walks the rest", last.map((c) => c.name).join() === "Dot" && JSON.stringify(run.walked()) === '["kd"]', JSON.stringify(last.map((c) => c.name)));
+  run.readAs(new Map());
+  const drawn = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  ok("…a reading of a drawing, where every library component is remote, notes none", drawn.map((c) => c.name).join() === "Card", JSON.stringify(drawn.map((c) => c.name)));
+  // (a lent main whose read leaves a lookup unanswered is left unread and said, its lookups taken back: never the reason
+  // the library's own snapshot is refused; 2 of 216 lent mains of one copy, 2026-12-15)
+  const hung = { type: "COMPONENT", name: "Slow", id: "9:40", key: "ks", remote: true, parent: null, width: 4, height: 4, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, componentPropertyDefinitions: {},
+    children: [{ ...inst("Inner", null), getMainComponentAsync: () => new Promise(() => {}) }] };
+  const slow = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents, said: () => [unanswered, unread.length, unreadable] })", vm.createContext({ figma: { ...ff, getNodeByIdAsync: async (id) => (id === "9:40" ? hung : nodes[id] || null) }, console, setTimeout, clearTimeout }));
+  const shots = [];
+  const left = await slow.collectComponents({ withIcons: false, previews: shots, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", "9:40"], ["kd", "9:20"]] });
+  const [lost, lostList, why] = slow.said();
+  ok("…one whose read leaves a lookup unanswered is left unread and said, its lookups taken back, the rest read", left.map((c) => c.name).join() === "Dot" && lost === 0 && lostList === 0 && why.some((x) => x.name === "Slow" && x.page === "Another library" && /left unread: 1 lookup/.test(x.reason)), JSON.stringify([left.map((c) => c.name), lost, why]));
+  // (its preview taken back with it: none of a component the snapshot does not hold)
+  const shot = { exportAsync: async () => new Uint8Array([1]) };
+  const pics = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents })", vm.createContext({ figma: { ...ff, base64Encode: () => "AQ==", getNodeByIdAsync: async (id) => (id === "9:40" ? { ...hung, ...shot } : id === "9:20" ? { ...dot, ...shot } : nodes[id] || null) }, console, setTimeout, clearTimeout }));
+  const shown = [];
+  const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", "9:40"], ["kd", "9:20"]] });
+  ok("…and its preview with it, the rest's kept", kept.map((c) => c.name).join() === "Dot" && shown.map((g) => g.name).join() === "Dot", JSON.stringify([kept.map((c) => c.name), shown.map((g) => g.name)]));
+}
 console.log(n + "/" + n + " passed");

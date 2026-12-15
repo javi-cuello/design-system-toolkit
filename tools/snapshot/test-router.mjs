@@ -799,6 +799,162 @@ test('the edit after a release is read from saves before the run began, never th
   } finally { globalThis.fetch = saved; }
 });
 
+// a library whose lists are empty is never published, said so; a list Figma refuses is a refusal, said once as
+// "unavailable" and never as "never published": the store's line said "never published, or the token cannot read it" of
+// both (2026-12-15: three libraries' versions, components, component_sets and styles all answered 200 with 0 entries)
+test('never published is the empty lists alone; a refused list is said as a refusal, the stored stamp kept', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { released } = req('./version.cjs');
+  const { deliver, pinned, repin } = req('./deliver.cjs');
+  const json = (body) => ({ json: async () => body });
+  const empty = async (url) => { const what = new URL(url).pathname.split('/')[4]; return what === 'components' ? json({ meta: { components: [] } }) : what === 'styles' ? json({ meta: { styles: [] } }) : json({ versions: [{ id: 'v1', created_at: '2026-12-01' }], pagination: {} }); };
+  const refusing = async (url) => (new URL(url).pathname.split('/')[4] === 'components' ? json({ status: 403, error: true, message: 'Invalid scope(s): library_content:read' }) : empty(url));
+  const { projectsDir, made } = world([{ name: 'unpublished', files: { library: [{ key: 'KEYU', id: 'IDU', name: 'Lib' }] } }]);
+  const project = projects(projectsDir).list.find((p) => p.name === 'unpublished');
+  const P = req('./store.cjs').paths(made[0].repo, contract.locate(made[0].repo).paths);
+  const saved = { fetch: globalThis.fetch, token: process.env.FIGMA_TOKEN };
+  process.env.FIGMA_TOKEN = 'test';
+  try {
+    globalThis.fetch = empty;
+    assert.equal(await released('KEYU', 'published', 't'), null, 'both lists empty: never published');
+    const said = [];
+    const p = lib('IDU'); p.tokens._meta.fileKey = 'KEYU';
+    assert.equal((await deliver(project, 'library', p, { say: (l, t) => said.push(`${l}: ${t}`), under: () => {} })).result, 'written');
+    assert.deepEqual(said.filter((l) => l.startsWith('pinned')), ['pinned: never published (the file lists no published component or style)']);
+    assert.deepEqual((await pinned(project)).stale, ['library: never published (the file lists no published component or style)'], '--pinned says it in the same words');
+    globalThis.fetch = refusing;
+    await assert.rejects(released('KEYU', 'published', 't'), /Figma refused the file's published components \(403: Invalid scope\(s\): library_content:read\)/);
+    said.length = 0;
+    assert.equal((await deliver(project, 'library', p, { say: (l, t) => said.push(`${l}: ${t}`), under: () => {} })).result, 'written');
+    const pins = said.filter((l) => l.startsWith('pinned'));
+    assert.ok(pins.length === 1 && /^pinned: unavailable: Figma refused the file's published components \(403/.test(pins[0]), `a refusal said once, never as never published: ${pins.join(' | ')}`);
+    assert.match((await pinned(project)).stale.join(), /library: Figma refused the file's published components \(403/, '--pinned says the refusal, not never published');
+    // a repin refused keeps the stamp the store holds
+    const t = JSON.parse(fs.readFileSync(P.tokens, 'utf8')); const stamp = { id: 'x', at: '2026-11-01', label: 'published' }; t._meta.version = stamp; t._meta.sources.KEYU.version = stamp; fs.writeFileSync(P.tokens, JSON.stringify(t));
+    assert.equal(await repin(project), 'written');
+    const after = JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta;
+    assert.deepEqual([after.version, after.sources.KEYU.version], [stamp, stamp], 'a refused repin nulls no stamp');
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;
+  }
+});
+
+// 2026-12-15: a placed component no library the project reads holds is asked of Figma's REST API by its key once the
+// contracts are written, and the answer kept per key for to-markup to say (two community libraries' copies: an
+// organisation's set 403 "no permission to view", a copy's own unpublished set 404 for both kinds)
+test('each placed component no library holds is asked by its key, and Figma\'s cause recorded: 403, 404 or its file', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { deliver } = req('./deliver.cjs');
+  const { componentOrigin } = req('./version.cjs');
+  const json = (status, body) => ({ status, json: async () => body });
+  const answers = { 'component_sets/KSET': [403, { status: 403, error: true, message: "You don't have permission to view this component set." }],
+    'components/KLOCAL': [404, { status: 404, error: true, message: 'Component not found.' }],
+    'component_sets/KFOUND': [200, { meta: { key: 'KFOUND', file_key: 'FILEB', name: 'Logo', containing_frame: {} } }] };
+  const asked = [];
+  const fake = async (url) => {
+    const u = new URL(url), [, , what, key] = u.pathname.split('/');
+    if (what === 'component_sets' || what === 'components') { asked.push(`${what}/${key}`); const a = answers[`${what}/${key}`] || [404, { status: 404, message: 'not found' }]; return json(...a); }
+    const part = u.pathname.split('/')[4];
+    return part === 'components' ? json(200, { meta: { components: [{ updated_at: '2026-12-01' }] } }) : part === 'styles' ? json(200, { meta: { styles: [] } }) : json(200, { versions: [{ id: 'v1', created_at: '2026-12-01' }], pagination: {} });
+  };
+  const inst = (name, key) => ({ name, type: 'INSTANCE', instanceOf: name, instanceOfKey: key });
+  const bar = { name: 'Bar', id: '1:1', page: 'Bars', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 80, h: 40, children: [inst('Focus ring', 'KSET'), inst('Resizer', 'KLOCAL'), inst('Logo', 'KFOUND')] }] };
+  const { projectsDir, made } = world([{ name: 'placed', files: { library: [{ key: 'KEYP', id: 'IDP', name: 'Lib' }] } }]);
+  const project = projects(projectsDir).list.find((p) => p.name === 'placed');
+  const P = req('./store.cjs').paths(made[0].repo, contract.locate(made[0].repo).paths);
+  const saved = { fetch: globalThis.fetch, token: process.env.FIGMA_TOKEN };
+  globalThis.fetch = fake; process.env.FIGMA_TOKEN = 'test';
+  try {
+    assert.deepEqual(await componentOrigin('KSET', 't'), { status: 403 }, 'a set no one here may view');
+    assert.deepEqual(await componentOrigin('KLOCAL', 't'), { status: 404 }, 'neither kind has it');
+    assert.deepEqual(await componentOrigin('KFOUND', 't'), { status: 200, file: 'FILEB', name: 'Logo' }, 'found: its file');
+    globalThis.fetch = async () => json(403, { status: 403, err: 'Invalid token' });
+    assert.match((await componentOrigin('K', 't')).refused, /refused the token \(403: Invalid token\)/, 'a refusal of the token is the token\'s, never the library\'s');
+    globalThis.fetch = fake; asked.length = 0;
+    const p = lib('IDP', { components: [bar] }); p.tokens._meta.fileKey = 'KEYP';
+    const said = [];
+    assert.equal((await deliver(project, 'library', p, { say: (l, t) => said.push(`${l}: ${t}`), under: () => {} })).result, 'written');
+    assert.deepEqual(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.unreadKeys, { KFOUND: { status: 200, file: 'FILEB' }, KLOCAL: { status: 404 }, KSET: { status: 403 } });
+    assert.ok(said.includes('unread: 3 placed component key(s) no library the project reads holds, each with Figma\'s cause recorded'), said.join(' | '));
+    assert.deepEqual(asked, ['component_sets/KFOUND', 'component_sets/KLOCAL', 'components/KLOCAL', 'component_sets/KSET'], 'each key once, a set asked first');
+    // (a key the record answers is never asked again: the ask took 19 s a delivery, 2026-12-15)
+    asked.length = 0; said.length = 0;
+    assert.equal((await deliver(project, 'library', p, { say: (l, t) => said.push(`${l}: ${t}`), under: () => {} })).result, 'written');
+    assert.deepEqual(asked, [], 'a delivery asks no key the record answers');
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.unreadKeys).length, 3, 'its answers kept');
+    // a delivery the token is refused on leaves the last record, said (a key the record has no answer for asked)
+    bar.variants[0].children.push(inst('Badge', 'KNEW'));
+    globalThis.fetch = async (url) => (/component/.test(new URL(url).pathname.split('/')[2]) ? json(403, { status: 403, err: 'Invalid token' }) : fake(url));
+    said.length = 0;
+    assert.equal((await deliver(project, 'library', p, { say: (l, t) => said.push(`${l}: ${t}`), under: () => {} })).result, 'written');
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.unreadKeys).length, 3, 'the last record kept');
+    assert.ok(said.some((l) => /^unread: the cause .* is unrecorded: Figma's REST API refused the token/.test(l)), said.join(' | '));
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;
+  }
+});
+
+// 0.139.0: another library's components a library places arrive walked, marked remote with their key: each stored beside
+// the library's own under a name of its own, its index entry saying remote, its key and the file that read it (no file
+// key: none is known), and a placer resolves to it by key, so its key is no longer asked as unread (the atlassian and
+// carbon copies' 21 and 8 keys, 2026-12-15)
+test('another library\'s components are stored marked remote, named apart where a folder is taken, and placers resolve to them by key', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { deliver } = req('./deliver.cjs');
+  const { remoteKept } = req('./store.cjs');
+  const local = { name: 'Resizer', id: '1:2', page: 'Utilities', props: {}, variants: [] }, ring = { name: 'Focus ring', id: '9:1', key: 'KRING', remote: true, page: 'Another library', props: {}, variants: [] };
+  const twin = { name: 'Resizer', id: '9:2', key: 'KRESIZE1', remote: true, page: 'Another library', props: {}, variants: [] }, icon = { name: 'Close', id: '9:3', key: 'KCLOSE', remote: true, page: 'Another library', props: {}, variants: [] };
+  const held = { name: 'Logo', id: '9:4', key: 'KLOGO', remote: true, page: 'Another library', props: {}, variants: [] };
+  const r = remoteKept([local, ring, twin, icon, held], { icons: new Set(['Close']), held: new Set(['KLOGO']) });
+  assert.deepEqual(r.components.map((c) => [c.name, c.figmaName || null]), [['Resizer', null], ['Focus ring', null], ['Resizer (remote KRESIZ)', 'Resizer']], 'a folder another holds: named apart by its key, its Figma name kept; the rest as they are');
+  assert.deepEqual(r.passed, ["Close — the project's own icon by its name", "Logo — another routed file's own component, by its key"]);
+  // (a folder another file's stored component holds: renamed off it too, never written over it delivery after delivery)
+  assert.deepEqual(remoteKept([ring], { taken: new Set(['focus-ring']), folder: (n) => n.toLowerCase().replace(/ /g, '-') }).components.map((c) => [c.name, c.figmaName]), [['Focus ring (remote KRING)', 'Focus ring']], 'another file\'s folder: named apart');
+  // through a delivery: stored, indexed, and resolved by key
+  const json = (status, body) => ({ status, json: async () => body });
+  const asked = [];
+  const fake = async (url) => {
+    const u = new URL(url), [, , what, key] = u.pathname.split('/');
+    if (what === 'component_sets' || what === 'components') { asked.push(key); return json(403, { status: 403, message: "You don't have permission to view this component set." }); }
+    const part = u.pathname.split('/')[4];
+    return part === 'components' ? json(200, { meta: { components: [{ updated_at: '2026-12-01' }] } }) : part === 'styles' ? json(200, { meta: { styles: [] } }) : json(200, { versions: [{ id: 'v1', created_at: '2026-12-01' }], pagination: {} });
+  };
+  const leaf = (name) => ({ name, type: 'COMPONENT', w: 10, h: 10, children: [] });
+  const bar = { name: 'Bar', id: '1:1', page: 'Bars', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 80, h: 40, children: [{ name: 'Focus ring', type: 'INSTANCE', instanceOf: 'Focus ring', instanceOfKey: 'KRING' }, { name: 'Handle', type: 'INSTANCE', instanceOf: 'Resizer', instanceOfKey: 'KRESIZE1' }, { name: 'Spinner', type: 'INSTANCE', instanceOf: 'Spinner', instanceOfKey: 'KGONE' }] }] };
+  const { projectsDir, made } = world([{ name: 'lent', files: { library: [{ key: 'KEYL', id: 'IDL', name: 'Lib' }] } }]);
+  const project = projects(projectsDir).list.find((p) => p.name === 'lent');
+  const P = req('./store.cjs').paths(made[0].repo, contract.locate(made[0].repo).paths);
+  const saved = { fetch: globalThis.fetch, token: process.env.FIGMA_TOKEN };
+  globalThis.fetch = fake; process.env.FIGMA_TOKEN = 'test';
+  try {
+    const png = Buffer.from('x').toString('base64');
+    // (a preview of a component this file does not write, another library's passed over: never written)
+    const p = { ...lib('IDL', { components: [bar, { ...local, variants: [leaf('Resizer')] }, { ...ring, variants: [leaf('Focus ring')] }, { ...twin, variants: [leaf('Resizer')] }] }), previews: [{ name: 'Focus ring', w: 1, h: 1, png }, { name: 'Logo', w: 1, h: 1, png }] }; p.tokens._meta.fileKey = 'KEYL';
+    assert.equal((await deliver(project, 'library', p, { say: () => {}, under: () => {} })).result, 'written');
+    const index = JSON.parse(fs.readFileSync(P.index, 'utf8')).components;
+    const entry = Object.values(index).find((e) => e.name === 'Focus ring');
+    assert.deepEqual(entry, { name: 'Focus ring', page: 'Another library', remote: true, key: 'KRING', via: 'KEYL' }, 'marked remote, its key and the file that read it, no file');
+    assert.ok(Object.values(index).some((e) => e.name === 'Resizer (remote KRESIZ)' && e.remote) && Object.values(index).some((e) => e.name === 'Resizer' && e.file === 'KEYL'), JSON.stringify(index));
+    const spec = JSON.parse(fs.readFileSync(path.join(P.components, Object.keys(index).find((s) => index[s].name === 'Focus ring'), 'figma.json'), 'utf8'));
+    assert.ok(spec.remote === true && spec.key === 'KRING', 'its spec says remote, with its key');
+    assert.deepEqual(asked, ['KGONE'], 'only the key no stored component holds is asked: the two lent ones resolve by key');
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.unreadKeys), ['KGONE']);
+    assert.deepEqual(fs.readdirSync(P.previews).sort(), ['focus-ring.png'], 'only a preview of a folder this file writes');
+    // a delivery that no longer places it removes it, as a component of the library's own
+    const q = lib('IDL', { components: [{ ...bar, variants: [{ ...bar.variants[0], children: [] }] }] }); q.tokens._meta.fileKey = 'KEYL';
+    assert.equal((await deliver(project, 'library', q, { say: () => {}, under: () => {} })).result, 'written');
+    assert.ok(!Object.values(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).some((e) => e.remote), 'gone with its placer');
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;
+  }
+});
+
 test('a named version behind a full page of autosaves is found, and a Figma that never answers times out', async () => {
   const { createRequire } = await import('node:module');
   const { released } = createRequire(import.meta.url)('./version.cjs');

@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.117] - 2026-12-15
+### Changed
+- The code it shares with the snapshot plugin (0.139.0) is regenerated: a library snapshot reads another library's components the library places; what the audit raises is unchanged.
+
 ## [0.25.116] - 2026-12-15
 ### Changed
 - The code it shares with the snapshot plugin (0.138.0) is regenerated: a text with list spacing records whether it holds a list.

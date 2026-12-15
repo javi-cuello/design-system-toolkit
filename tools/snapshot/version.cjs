@@ -68,7 +68,12 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
     }
   }
   const [c, s] = await Promise.all([get(`/v1/files/${fileKey}/components`, token, timeout), get(`/v1/files/${fileKey}/styles`, token, timeout)]);
-  if (!c.meta || !s.meta) throw new Error(c.message || s.message || 'no published content');
+  // (a list Figma would not give is a refusal, said as one with Figma's own words: never read as "never published",
+  // which is only a file whose lists are both empty)
+  for (const [what, x] of [['components', c], ['styles', s]]) if (!x.meta) throw new Error(`Figma refused the file's published ${what}${x.status ? ` (${x.status}: ${String(x.message || x.err || 'no message').slice(0, 160)})` : `: ${String(x.message || x.err || 'an answer with no list').slice(0, 160)}`} — a token short of library_content:read, or one whose account cannot open the file (bin/set-key figma)`);
+  // (null: the file lists no published component or style, so it was never published. A publish of variables alone
+  // stamps neither list and goes unseen here: Figma's published-variables list, GET /v1/files/:key/variables/published,
+  // needs the file_variables:read scope, which the project's token does not carry; developers.figma.com/docs/rest-api/variables-endpoints/)
   const at = [...c.meta.components, ...s.meta.styles].map((x) => x.updated_at).sort().pop();
   return at ? { id: at, label: 'published', at, editedSince: editedSince(at) } : null;
 }
@@ -117,7 +122,41 @@ async function newest(fileKey, token, { timeout = TIMEOUT } = {}) {
   return v.versions[0] ? { id: v.versions[0].id, at: v.versions[0].created_at } : null;
 }
 
-module.exports = { released, tokenFor, lastEdit, newest };
+/**
+ * Where Figma's REST API places a component key (a set's or a component's): its set asked first, then the component
+ * where no set has the key (GET /v1/component_sets/:key, /v1/components/:key; each answer's meta.file_key names the
+ * library file that publishes it, developers.figma.com/docs/rest-api/component-endpoints/). Answers
+ *   { status: 200, file, name }  found: the file it is published from, its name (a variant by its set's);
+ *   { status: 403 }              "no permission to view": published in a library this token's account cannot open;
+ *   { status: 404 }              neither kind has it: no published component has the key (local to the file it sits
+ *                                in, unpublished, or deleted);
+ *   { refused }                  the token itself refused (a bad one, or one short of a scope), in Figma's words;
+ *   null                         no answer to read (a network failure, a timeout, any other status).
+ * A 429 that outlasts the shared rule's tries is thrown, never passed over at full speed. The one ask of a key:
+ * mcp.mjs settleUnseen names an import the app left unanswered by it, deliver.cjs says why a placed component is
+ * in no library the project reads by it. Probed 2026-12-15: a placed set in an organisation's library answered
+ * 403 "You don't have permission to view this component set", a copy's own unpublished set 404 for both kinds.
+ */
+async function componentOrigin(key, token, { send = globalThis.fetch, sleep } = {}) {
+  const ask = async (kind) => {
+    const r = await limited(() => send(`${API}/v1/${kind}/${key}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(TIMEOUT) }), { what: `${kind} ${key}`, ...(sleep && { sleep }) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  const tried = (p) => p.catch((e) => { if (e && e.status === 429) throw e; return null; });
+  let r = await tried(ask('component_sets'));
+  if (r && r.status === 404) r = await tried(ask('components'));
+  if (!r) return null;
+  const said = String((r.body && (r.body.message || r.body.err)) || '');
+  if (r.status === 404) return { status: 404 };
+  // (a 403 is the library's only as Figma says it of a key this account may not view: one for a token short of a
+  // scope, or a bad token, says otherwise, and is the token's)
+  if (r.status === 403 && /permission to view/i.test(said)) return { status: 403 };
+  if (r.status === 401 || r.status === 403) return { refused: `Figma's REST API refused the token (${r.status}: ${(said || 'no message').slice(0, 160)})` };
+  if (r.status === 200 && r.body && r.body.meta) { const m = r.body.meta, f = m.containing_frame || {}; return { status: 200, file: m.file_key || null, name: (f.containingComponentSet && f.containingComponentSet.name) || m.name || null }; }
+  return null;
+}
+
+module.exports = { released, tokenFor, lastEdit, newest, componentOrigin };
 
 /* `node version.cjs <fileKey> published|named` — for a check that wants the
    live answer (FIGMA_TOKEN in the environment). */

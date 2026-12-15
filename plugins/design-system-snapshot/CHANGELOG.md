@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.139.0] - 2026-12-15
+### Added
+- Another library's components a library places are read too: each instance's remote main is noted as the walk meets it (one per key), and after the file's own pages each is walked as one of the library's own sets, those met inside them included, filed on the page `Another library` and marked `remote` with its key. Figma lends the file a copy of each main it places, and its source library may not open for this account (REST 403), so this is the only read of it; contracts then hold it, and a placer resolves to it by key rather than stay an unread-library gap. A run in parts walks them in one last call, made again while it answers `more`, and collect refuses a run where a met one went unwalked. Retake needed for it to show.
+
 ## [0.138.0] - 2026-12-14
 ### Added
 - A text with list spacing records whether it holds a list for it to space (`listType`: NONE, ORDERED, UNORDERED, or MIXED where its segments differ), from `getStyledTextSegments(['listOptions'])`. Figma's list spacing is the spacing between list items, so on a text that holds none it spaces nothing; derive leaves the spacing out of the contract where the text holds none, so the round trip's code legs no longer read it as a spacing they dropped. A text with no characters, or a segment that names no type, records none. Retake needed for it to show.

@@ -41,6 +41,7 @@ import { NS as DRAW_NS, LAPSE } from '../component-contract/cloud-draw.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
+const { componentOrigin } = require('./version.cjs');
 // (the drawing's own namespace: a snapshot and a drawing in one file wait for each other on its marker, CLAIM)
 const DQ = JSON.stringify(DRAW_NS);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -327,6 +328,8 @@ await loadPages(true);
 // (what the components bind, where this run's calls before walked it whole: BOUND; another run's, or one not finished, is
 // never taken, and it is removed once read)
 { const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0] && __b.at === undefined) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
+// (another library's components the parts meet, and those the last calls walked: none yet, whatever a run before left)
+__put('remote', []); __put('remoteDone', []);
 globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
 globalThis.__step = 'keeping what it read';
@@ -348,13 +351,17 @@ await loadPages(true);
 ${TAKE}
 const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
-const __names = new Set(__PAGES.map((i) => figma.root.children[i].name));
-const __sets = ${PLANNED}.filter((pg) => __PAGES.includes(pg.index)).flatMap((pg) => pg.sets.filter((s) => !__SCOPE || __SCOPE.includes(s.id)).map((s) => s.id));
-const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets), slice: __SLICE, until: __t0 + ${BUDGET} });
+// (no pages: the call that walks another library's components the parts before it met, less those walked already)
+const __remote = __PAGES === null;
+const __names = new Set(__remote ? [] : __PAGES.map((i) => figma.root.children[i].name));
+const __sets = __remote ? [] : ${PLANNED}.filter((pg) => __PAGES.includes(pg.index)).flatMap((pg) => pg.sets.filter((s) => !__SCOPE || __SCOPE.includes(s.id)).map((s) => s.id));
+const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets), slice: __SLICE, until: __t0 + ${BUDGET}, ...(__remote && { remote: __get('remote', []), remoteDone: __get('remoteDone', []) }) });
 // (stopped for its time: the sets it walked, the one it stopped in among them where it walked any of it)
 const __stopped = cutShort;
 const __walked = __stopped ? __sets.slice(0, __sets.indexOf(__stopped.id) + (__components.some((c) => c.id === __stopped.id) ? 1 : 0)) : __sets;
-${written('{ components: __components, sets: __walked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }) }', ', components: __components.length, stopped: __stopped', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
+// (what it met of another library's components handed on, the first id of a key kept; and what it walked of them)
+{ const __met = new Map(__get('remote', [])); for (const [k, id] of remoteMet) if (!__met.has(k)) __met.set(k, id); __put('remote', [...__met]); if (__remote) __put('remoteDone', [...__get('remoteDone', []), ...remoteWalked]); }
+${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }), ...(remoteLeft && { more: true }) }', ', components: __components.length, stopped: __stopped, more: remoteLeft', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -425,7 +432,7 @@ for (const v of __get('read', [])) varCache[v.id] = v;
 const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
-${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
+${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
 // (given the tokens the first call read, so collectLibrary's own read of them, collectTokens, never runs)
 export const componentsCalls = (settings = {}) => shipped(shaped(COMPONENTS, settings, { given: ['collectTokens'], icons: true }), COMPONENTS, 'components call');
 
@@ -526,8 +533,13 @@ export function calls(plan, settings = {}) {
     { call: 'tokens', code: tokensCode(settings) },
     ...storeCode(parts[0], settings).map((code, i, all) => (i < all.length - 1 ? { call: `${say(parts[0], 0)}, storing the walk: its code, part ${i + 1} of ${all.length}, kept for the last`, code, keeps: true } : { call: `${say(parts[0], 0)}, storing the walk`, code, part: parts[0] })),
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
+    // (last, another library's components the parts met, and those met inside them: made again while it answers
+    // `more`, each time from where the one before stopped for its time)
+    { call: REMOTE_CALL, code: partCode({ pages: null, scope: null }), remote: true },
   ];
 }
+/* The call that walks another library's components a run in parts met (code.js remoteMet): a part of no pages. */
+export const REMOTE_CALL = "another library's components the parts met (made again while it answers more: true)";
 
 /* The holders of one run in parts, joined into the payload one whole run gives (with no icon files, graphics or
    previews: the parts name icons, as a run with icons off does). Refused unless the parts walked every set the
@@ -550,6 +562,12 @@ export function join(found) {
   const unplanned = walked.filter((id) => !at.has(id));
   if (unplanned.length) throw new Error(`${list(unplanned)} walked but not in the file the tokens call read: run the plan and its calls again`);
   if (walked.some((id, i) => at.get(id) !== i)) throw new Error('the parts do not follow the plan\'s order: make the calls `parts <plan.json>` gives');
+  // (another library's components: every key a part met walked by the last calls, once; a holder before 0.139.0 says neither)
+  const metKeys = [...new Set(parts.flatMap((p) => p.remoteMet || []))], got = parts.flatMap((p) => p.remoteWalked || []);
+  const unwalked = metKeys.filter((k) => !got.includes(k));
+  if (unwalked.length) throw new Error(`no call walked ${unwalked.length} of another library's component${unwalked.length > 1 ? 's' : ''} the parts met (${list(unwalked)}): make the last call (${REMOTE_CALL}) until it answers no more, then collect every holder`);
+  const again = [...new Set(got.filter((k, i) => got.indexOf(k) !== i))];
+  if (again.length) throw new Error(`another library's ${list(again)} walked more than once: collect each call's holder once`);
   const { tokens } = head;
   // as the whole walk keeps them: each node's in its order while fewer than 200 are kept, then the first 40 kinds
   const kept = [];
@@ -606,7 +624,7 @@ export function joinSlices(parts) {
       // (the sets after it, where the part went on past it: a part that took up where another stopped for its time)
       last.components.push(...p.components.slice(1).map((x) => ({ ...x })));
       last.sets = [...last.sets, ...p.sets.filter((id) => !last.sets.includes(id))];
-      for (const k of ['unrecorded', 'unreadable', 'unread']) last[k] = (last[k] || []).concat(p[k] || []);
+      for (const k of ['unrecorded', 'unreadable', 'unread', 'remoteMet', 'remoteWalked']) last[k] = (last[k] || []).concat(p[k] || []);
       last.unanswered = (last.unanswered || 0) + (p.unanswered || 0);
       continue;
     }
@@ -640,24 +658,14 @@ export async function settleUnseen(payload, { token, send = globalThis.fetch, sl
   const lookups = payload.lookups || meta.unansweredLookups || [];
   const keys = [...new Set(lookups.filter((x) => x.kind === 'component').map((x) => x.id))];
   const answer = new Map();
-  const ask = async (kind, key) => {
-    const r = await limited(() => send(`https://api.figma.com/v1/${kind}/${key}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${kind} ${key}`, ...(sleep && { sleep }) });
-    return { status: r.status, body: await r.json().catch(() => null) };
-  };
-  // (a 429 that outlasts the shared rule's tries is raised, never passed over at full speed; any other failure leaves
-  // the key unanswered)
-  const tried = (p) => p.catch((e) => { if (e && e.status === 429) throw e; return null; });
+  // (one ask of a key, version.cjs componentOrigin: a key no one here may view (403) or that names nothing (404) settles
+  // with no name; a refusal of the token itself, a bad one or one short of a scope, is said with Figma's own words, so
+  // the store's refusal names the key to make again rather than blame Figma's app; any other answer leaves it unanswered)
   for (const key of keys) {
-    let r = await tried(ask('component_sets', key));
-    if (r && r.status === 404) r = await tried(ask('components', key));
-    if (!r) continue;
-    // (a 403 settles only as Figma says it of a key this account may not view: one for a token short of a scope, or a
-    // bad token, says otherwise and stays unanswered, never a name hidden as none)
-    if (r.status === 404 || (r.status === 403 && /permission to view/i.test(String(r.body && r.body.message)))) answer.set(key, null);
-    // (a refusal of the token itself, a bad one or one short of a scope, is said with Figma's own words, so the store's
-    // refusal names the key to make again rather than blame Figma's app)
-    else if (r.status === 401 || r.status === 403) meta.restRefused ||= `Figma's REST API refused the token (${r.status}: ${String((r.body && r.body.message) || 'no message').slice(0, 160)})`;
-    else if (r.status === 200 && r.body && r.body.meta) { const m = r.body.meta, f = m.containing_frame || {}; answer.set(key, (f.containingComponentSet && f.containingComponentSet.name) || m.name || null); }
+    const o = await componentOrigin(key, token, { send, sleep });
+    if (!o) continue;
+    if (o.refused) meta.restRefused ||= o.refused;
+    else answer.set(key, o.status === 200 ? o.name : null);
   }
   if (!answer.size) return { settled: 0, named: 0 };
   let named = 0;
@@ -750,7 +758,8 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
         // (where it stopped for its time, kept on its holder: a part recovered so is taken up where it stopped too)
         const st = await exec(`const h = await figma.getNodeByIdAsync(${JSON.stringify(id)}); return h ? h.getSharedPluginData('${NS}', 'stopped') : '';`, `${c.call}: where it stopped`, poll).catch(() => '');
         let stopped = null; try { stopped = typeof st === 'string' && st ? JSON.parse(st) : null; } catch { /* a stamp nobody can read is none */ }
-        r = { holder: id, ...(stopped && { stopped }) };
+        // (another library's components' call recovered so is made again: whether it had more to walk is not kept)
+        r = { holder: id, ...(stopped && { stopped }), ...(c.remote && { more: true }) };
       }
       // (a call that hands its read to the next leaves no holder: BOUND, made again from where it stopped for its time
       // until it finishes, each time from further on; and a store call's part that keeps its code for the last)
@@ -759,6 +768,7 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
       if (c.handover || c.keeps) continue;
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
+      if (c.remote && r.more) queue.splice(i + 1, 0, { ...c, call: `${REMOTE_CALL}, continued (${++more})` });
       if (r.stopped && c.part) {
         const next = continued(plan, c.part, r.stopped);
         queue.splice(i + 1, 0, { call: continuedName(c.call, r.stopped, ++more), code: partCode(next), part: next });

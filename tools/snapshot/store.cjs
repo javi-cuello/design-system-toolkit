@@ -1439,6 +1439,20 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // both draw a Button, and one folder per name would let the second file
   // overwrite the first.
   const key = (name) => folderOf(name, platform);
+  // Another library's components the library places (marked `remote`, snapshot 0.139.0): each kept where no routed
+  // file holds it itself, under a name of its own (remoteKept)
+  if (p.components.some((c) => c.remote)) {
+    const sources = { ...reported };
+    for (const i of thisFile) delete sources[i];
+    sources[fileRef] = { owns: { icons: p.iconSets || [], iconPage: p.iconPage || null } };
+    const icons = new Set(iconComponents({ _meta: { sources } }).icons.map((x) => iconComponentName(x.page, x.name)));
+    const held = new Set(Object.entries(index.components || {}).filter(([, e]) => !e.remote && e.file && !thisFile.has(e.file)).map(([s]) => (readJson(path.join(P.components, s, 'figma.json'), null) || {}).key).filter(Boolean));
+    // (a folder another file's component holds: a remote one of its name never writes over it, delivery after delivery)
+    const taken = new Set(Object.entries(index.components || {}).filter(([, e]) => !thisFile.has(e.file || e.via)).map(([s]) => s));
+    const r = remoteKept(p.components, { icons, held, taken, folder: key });
+    p = { ...p, components: r.components };
+    if (r.passed.length) say('passed over', `${r.passed.length} of another library's component(s) the library places, held otherwise`, r.passed);
+  }
   const specsBefore = {}, specsAfter = {};
   const mine = new Set(), changed = [], noContract = [];
   // every name a component instance could resolve to: this library's and what the store already holds
@@ -1486,12 +1500,13 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // one that cannot be derived leaves no old contract behind to be read as current
     const cf = path.join(P.components, s, 'contract.json');
     try { if (!derived) throw new Error(error); writeIfChanged(cf, text(derived)); } catch (e) { fs.rmSync(cf, { force: true }); noContract.push(`${s}: ${e.message}`); }
-    index.components[s] = { name: c.name, page: c.page, file: fileRef, ...(platform && { platform }) };
+    // (another library's: marked so, by its key, the file that read it as `via`, never as its `file`, which none knows)
+    index.components[s] = c.remote ? { name: c.name, page: c.page, remote: true, key: c.key, via: fileRef, ...(platform && { platform }) } : { name: c.name, page: c.page, file: fileRef, ...(platform && { platform }) };
   }
   // A spec this file no longer has: removed when nothing is built on it,
   // kept and named when code sits beside it (pruneSpecs). Another file's
   // specs are never this file's to judge.
-  const others = Object.entries(index.components).filter(([s, e]) => !thisFile.has(e.file) && !mine.has(s) && !orphan(e.file)).map(([s]) => s);
+  const others = Object.entries(index.components).filter(([s, e]) => !thisFile.has(e.file || e.via) && !mine.has(s) && !orphan(e.file || e.via)).map(([s]) => s);
   // A set Figma could not read this time (payload.unreadable) is still the library's: its stored spec, contract and
   // index entry are kept as the last snapshot left them, never pruned and never graded component-removed. Matched by
   // the index entry's name, and its page where both record one, whatever folder the store files it under; a stored
@@ -1560,12 +1575,15 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     components: [...new Set(Object.values(index.components).map((e) => e.name))].sort(),
     icons: [...new Set(Object.values(m.sources || {}).flatMap((x) => (x.owns && x.owns.icons) || []))].sort(),
     sources: m.sources,
+    // why Figma says each placed component no library the project reads holds is not in one (recordUnreadKeys): the last
+    // delivery's, kept until the next one with a token asks again, so a write without a token rewrites nothing for it
+    ...(tokensBefore && tokensBefore._meta && tokensBefore._meta.unreadKeys && { unreadKeys: tokensBefore._meta.unreadKeys }),
   };
   // Keys in the file's own order: _meta first, then the design.
   const ordered = { _meta: tokens._meta, ...content };
   say('tokens', writeIfChanged(P.tokens, text(ordered)) ? 'written' : 'identical to the last snapshot — nothing written');
   if (version !== undefined) {
-    if (!version) say('pinned', 'no publish recorded (never published, or the token cannot read it)');
+    if (!version) say('pinned', 'never published (the file lists no published component or style)');
     else say('pinned', `the library publish of ${version.at}`, version.editedSince && version.editedSince > version.at
       ? [`edited at ${version.editedSince}, after its last publish — this may hold unpublished work. If that edit was publishable, publish and snapshot again.`] : []);
   }
@@ -1608,7 +1626,9 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     let written = 0;
     // (the first of two components under one folder is the one kept, its preview with it: the walk sends previews in
     // its components' order)
-    const files = previewFiles(p.previews.filter((g, i) => p.previews.findIndex((x) => key(x.name) === key(g.name)) === i), key);
+    // (and only a folder this file writes: a preview of another library's component passed over, or renamed off another
+    // file's folder, never writes over that file's)
+    const files = previewFiles(p.previews.filter((g, i) => mine.has(key(g.name)) && p.previews.findIndex((x) => key(x.name) === key(g.name)) === i), key);
     for (const [f, bytes] of files) if (writeIfChanged(path.join(P.previews, f), bytes)) written++;
     // Only this file's previews are pruned: another file's stay. One of its
     // own goes when this run did not send it (a dark render the library lost).
@@ -1744,6 +1764,41 @@ function keepLog(dir, kind, text, now) {
  *
  * Returns `{ lines }`, or `{ lines, refused }` when writing would be wrong.
  */
+/* Another library's components a library places, as the plugin sends them (`remote: true`, on its REMOTE_PAGE, with
+   their key, snapshot 0.139.0), made ready to store beside its own: one whose name the project's icons hold is passed
+   over (to-markup draws it through the project's icon component, ownIconOf), as is one whose key a component another
+   routed file stores has (`held`: that library is read itself); one whose folder (`folder`) another component of the
+   payload's takes, or another file's stored component holds (`taken`, its folders), is named `<name> (remote <key's
+   first 6>)`, its Figma name kept as figmaName, so no two share a folder and each is still found by its key. Returns
+   { components, passed }, the payload's order kept. Tested by test-router.mjs. */
+function remoteKept(components, { icons = new Set(), held = new Set(), taken = new Set(), folder = (n) => n } = {}) {
+  const passed = [];
+  const kept = components.filter((c) => {
+    if (!c.remote) return true;
+    const own = c.figmaName || c.name;
+    if (icons.has(own)) { passed.push(`${own} — the project's own icon by its name`); return false; }
+    if (c.key && held.has(c.key)) { passed.push(`${own} — another routed file's own component, by its key`); return false; }
+    return true;
+  });
+  const count = {};
+  for (const c of kept) count[folder(c.name)] = (count[folder(c.name)] || 0) + 1;
+  return { components: kept.map((c) => (c.remote && (count[folder(c.name)] > 1 || taken.has(folder(c.name))) ? { ...c, name: `${c.name} (remote ${String(c.key || '').slice(0, 6)})`, figmaName: c.figmaName || c.name } : c)), passed };
+}
+
+/* Why Figma's REST API says each placed component no library the project reads holds is not in one: key → { status:
+   200, file } | { status: 403 } | { status: 404 } (version.cjs componentOrigin), asked by deliver.cjs once the
+   library's contracts are written (its unreadOrigins), as `_meta.unreadKeys` of the store's tokens, which to-markup
+   reads (originsOf) to say the cause in each unread-library gap. The whole record replaced, its keys sorted; none, and
+   it goes. Returns whether the file changed. Tested by test-router.mjs. */
+function recordUnreadKeys(P, origins) {
+  const tokens = readJson(P.tokens, null);
+  if (!tokens || !tokens._meta) return false;
+  const keys = Object.keys(origins || {}).sort();
+  if (keys.length) tokens._meta.unreadKeys = Object.fromEntries(keys.map((k) => [k, origins[k]]));
+  else delete tokens._meta.unreadKeys;
+  return writeIfChanged(P.tokens, text(tokens));
+}
+
 function writeScreens(p, P, { now = new Date(), version, states = [], ids: routed = [], audit = true } = {}) {
   const problems = payload.screens(p);
   if (problems.length) throw new Error(`malformed screens payload:\n    ${problems.slice(0, 8).join('\n    ')}`);
@@ -2003,4 +2058,4 @@ function iconComponentName(page, name) {
   return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : `${pageName}/${own}`;
 }
 
-module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };

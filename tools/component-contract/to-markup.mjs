@@ -79,6 +79,20 @@ const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) =
    variables its caller's (`$x ?? …`); any other framework's call, or a snippet that says none, is unknown. No
    paths.icons, or no such folder: null, and no icon is taken for the project's. Tested by test-to-markup.mjs. */
 export const ICONS = Symbol('the project\'s own icons');
+/* Why Figma says a placed component is in no library the project reads (snapshot-standard: the store's tokens
+   `_meta.unreadKeys`, written at each library delivery with a token, deliver.cjs unreadOrigins, by version.cjs
+   componentOrigin): kept on the library under ORIGINS, key → { status: 200, file } | { status: 403 } | { status: 404 },
+   read by `originsOf(tokens)`; none recorded, null, and the gap says no cause. Tested by test-to-markup.mjs. */
+export const ORIGINS = Symbol('why Figma says a placed component is in no library the project reads');
+export const originsOf = (tokens) => { const u = tokens && tokens._meta && tokens._meta.unreadKeys; return u && typeof u === 'object' ? new Map(Object.entries(u)) : null; };
+const originSaid = (library, key) => {
+  const o = key && library && library[ORIGINS] && library[ORIGINS].get(key);
+  if (!o) return '';
+  if (o.status === 200) return ` (Figma's REST API places its key in library file ${o.file}, which the project does not route)`;
+  if (o.status === 403) return " (Figma's REST API refuses its key, 403: it is published in a library this Figma account cannot open)";
+  if (o.status === 404) return " (Figma's REST API finds no published component with its key, 404: local to the file it sits in, unpublished or deleted)";
+  return '';
+};
 export function projectIcons({ icons, components = null, tokens = null, naming = {}, framework = null } = {}) {
   if (!icons || !fs.existsSync(icons) || !fs.statSync(icons).isDirectory()) return null;
   const STORE = require('../snapshot/store.cjs'), named = new Map(), twice = new Set();
@@ -150,7 +164,8 @@ export function emptyShape(c, id) {
    component is taken to be another library's). Kinds:
    - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
    - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
-     taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9);
+     taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9); its `key`
+     kept, and the cause Figma's REST API gave for it said where the store records one (ORIGINS);
    - no-default: a string or number prop with no default and no words the design draws for it: none written (it was ''
      or 0; rows 44, 91);
    - accessible-name: a control with no words of its own (iconOnlyOf), placed here or itself: its aria-label is what it
@@ -183,14 +198,14 @@ export function unsaidOf(c, library = {}) {
   for (const [id, e] of Object.entries(all)) {
     if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
     const m = held ? placedOf(library, e) : null;
-    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, why: `${partName(id)}: ${e.component}, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
     if (m && iconOnlyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
   }
   // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
   if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
     if (!k.endsWith('.component')) continue;
     const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
-    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
+    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, key: sw.key, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds${originSaid(library, sw.key)}: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
   }
   // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
   // the design records it, as another library's is)
@@ -2323,6 +2338,9 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const tokensFile = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
   const ownIcons = projectIcons({ icons: where.paths.icons, components: dir, tokens: tokensFile, naming, framework });
   if (ownIcons) Object.defineProperty(library, ICONS, { value: ownIcons });
+  // (and why Figma says each placed component no library the project reads holds is not in one: originsOf)
+  const origins = originsOf(tokensFile);
+  if (origins) Object.defineProperty(library, ORIGINS, { value: origins });
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)

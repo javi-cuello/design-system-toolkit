@@ -89,9 +89,10 @@ call `parts <plan.json> --part '<that call's part, as listed>' --stopped
 and is taken up the same way. `bridge` does this itself. A part of several sets that still runs out
 of memory is split by hand: its call ends `(pages, [set ids])`; make it twice,
 each with half of the ids in their order (where it says `null`, every set on
-those pages: take their ids from the plan). Collect every holder the calls
+those pages: take their ids from the plan). The last call walks another library's components the parts met
+placed (plugin 0.139.0): make it again while it answers `more: true`. Collect every holder the calls
 return, the tokens one included (the first call has none), in one `collect`. It refuses unless the parts walked every set the tokens call found, each once, in its
-order. The parts send no icon files, graphics or previews.
+order, and the last calls every component of another library the parts met, each once. The parts send no icon files, graphics or previews.
 Make them one at a time: parts run at once ran Figma out of memory.
 `test-mcp.mjs` holds every call to the cap, the read-back to its chunks, and
 the parts, run on a stand-in file, to what one whole walk gives.
@@ -243,7 +244,7 @@ without the design having moved underneath.
 The path is printed **only** when a snapshot fails, with the command to re-run
 it (`deliver.cjs <project> <kind> <payload>`). `deliver.cjs <project> --pin`
 re-reads the release stamps without collecting again, and `--pinned` asks
-whether what is stored is at the release, as a check's gate. Each routed file is pinned to its own release (beside its entry in
+whether what is stored is at the release, as a check's gate. A library is never published when Figma lists no published component or style for it, said as such by the delivery and `--pinned` alike; a list Figma refuses (a token short of `library_content:read`, or an account that cannot open the file) is said as that refusal, once ("pinned: unavailable"), and `--pin` keeps the stamp it holds. A publish of variables alone stamps neither list and goes unseen: Figma's published-variables list needs the `file_variables:read` scope, which the token does not carry. Once a library's contracts are written, each placed component key no library the project reads holds (to-markup's `unread-library`) is asked of the REST API (`version.cjs` `componentOrigin`, its set first, then the component) and Figma's answer kept per key in the tokens' `_meta.unreadKeys`: `{ status: 200, file }` (published from that file), `{ status: 403 }` ("no permission to view": a library this account cannot open) or `{ status: 404 }` (no published component: local to its file, unpublished or deleted); to-markup says it in the gap. A refused token leaves the last record. A key the record answers is not asked again while it stays unread; and since the walk reads another library's components the library places, stored marked `remote` (plugin 0.139.0), a placer resolves to them by key and only the keys it could not read are asked. Each is indexed `{ name, page, remote: true, key, via }`, `via` the file that read it and no `file` (none is known); one whose name the project's icons hold, or whose key another routed file stores, is passed over, and one whose folder another component of the payload or another file's stored one holds is named `<name> (remote <key's first 6>)`; a preview is written only for a folder the delivering file writes (`remoteKept`). Each routed file is pinned to its own release (beside its entry in
 `_meta.sources`) and checked against it, and `--pinned`, while a file is at its release, notes a version Figma saved after the file's last delivery on this machine (each delivery is timed in `~/.toolkit/snapshot-runs.json`, outside every repo; `TOOLKIT_SNAPSHOT_RUNS` names another file): edits in it may not be in the snapshot. "May": Figma saves a version some time after the edits it holds, and a kept payload replayed later is timed at the replay. A Figma read gives up after 30 s, and a named version is looked for over up to twenty pages of versions. On a good run it is noise, and noise is what buries the one line
 that matters.
 

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
+import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET, REMOTE_CALL, joinSlices} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -99,7 +99,7 @@ ok(`parts are sized at the limit given (1500 here), a set over the limit walked 
 // left out here, the assertions below are of the parts that follow)
 const kept = (w) => /its code, part \d+ of \d+, kept for the last/.test(w);
 const made = calls(plan).filter((c) => !kept(c.call));
-ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, then one call a part', made.length === 16 && made[0].handover === true && /boundOn\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call), made.map((c) => c.call));
+ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundOn\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
   const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
@@ -125,6 +125,26 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
     const next = JSON.parse(out)[0]; fs.rmSync(dir, { recursive: true, force: true });
     ok('parts --part --stopped: the call taking up where the part stopped, its part listed for the next', /continued \(1\) at walk 8 of 40 of set b/.test(next.call) && JSON.stringify(next.part.slice) === '{"b":[7,40]}' && /\["b","c"\], \{"b":\[7,40\]\}\)/.test(next.code), out.slice(0, 400));
   }
+}
+{ // 0.139.0: another library's components the parts met are walked by the last call (REMOTE_CALL), made again while it
+  // answers more; collect refuses a run where one a part met went unwalked, or one walked twice
+  const head = { tokens: { _meta: {} }, sets: ['4:1'], unanswered: 0, iconSets: [] };
+  const part = (met, extra = {}) => ({ sets: ['4:1'], remoteMet: met, remoteWalked: [], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '4:1', name: 'Chip', variants: [{ name: 'A' }] }], ...extra });
+  const last = (walked, more) => ({ sets: [], remoteMet: walked, remoteWalked: walked, unrecorded: [], unreadable: [], unanswered: 0, components: walked.map((k) => ({ id: 'r' + k, name: 'Lent ' + k, key: k, remote: true, page: 'Another library', variants: [{ name: 'x' }] })), ...(more && { more: true }) });
+  const j = join([last(['kb']), head, part(['ka', 'kb']), last(['ka'], true)]);
+  ok('join: the parts\' sets first, then another library\'s components the last calls walked', j.components.map((c) => c.name).join() === 'Chip,Lent kb,Lent ka' && j.components.slice(1).every((c) => c.remote === true), JSON.stringify(j.components.map((c) => c.name)));
+  let left = null; try { join([head, part(['ka', 'kb']), last(['ka'], true)]); } catch (e) { left = e.message; }
+  ok('…one a part met that no call walked is refused, saying the call to make again', /no call walked 1 of another library's component the parts met \(kb\)/.test(left || '') && left.includes(REMOTE_CALL), left);
+  let twice = null; try { join([head, part(['ka']), last(['ka'], true), last(['ka'])]); } catch (e) { twice = e.message; }
+  ok('…and one walked twice', /another library's ka walked more than once/.test(twice || ''), twice);
+  const sliced = joinSlices([{ sets: ['2:1'], remoteMet: ['ka'], remoteWalked: [], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '2:1', variants: [{ name: 'a' }], slice: [0, 1, 2] }] }, { sets: ['2:1'], remoteMet: ['kb'], remoteWalked: [], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '2:1', variants: [{ name: 'b' }], slice: [1, 2, 2] }] }]);
+  ok('…a set walked in slices keeps what each slice met', JSON.stringify(sliced[0].remoteMet) === '["ka","kb"]', JSON.stringify(sliced[0].remoteMet));
+  const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }];
+  const said = []; let rounds = 2;
+  const got = await bridged(async (code, what) => { said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return { handed: 0 }; if (what.startsWith(REMOTE_CALL)) return { holder: 'R' + rounds, ...(rounds-- > 1 && { more: true }) }; return /kept for the last/.test(what) ? { kept: '1 of 2' } : { holder: 'H' }; }, {}, { run: 'RR' });
+  ok('bridged: the call walking another library\'s components is made again while it answers more, each holder kept', said.filter((w) => w.startsWith(REMOTE_CALL)).join(' | ') === `${REMOTE_CALL} | ${REMOTE_CALL}, continued (1)` && got.slice(-2).join() === 'R2,R1', said.join(' | '));
+  const pc = partCode({ pages: null, scope: null }), stored = calls(plan).filter((c) => /storing the walk/.test(c.call)).map((c) => c.code).join('\n'), tk = tokensCode();
+  ok('…a part of no pages walks what the parts handed over, less what was walked; every part hands on what it met; the tokens call clears a run before\'s', /\(null, null, null\)/.test(pc) && /__remote ?= ?__PAGES ?=== ?null/.test(stored) && /remote: ?__get\('remote', ?\[\]\), ?remoteDone: ?__get\('remoteDone', ?\[\]\)/.test(stored) && /__put\('remote', ?\[\.\.\.__met\]\)/.test(stored) && /__put\('remote', ?\[\]\); ?__put\('remoteDone', ?\[\]\);/.test(tk), stored.slice(0, 200));
 }
 { // a set's slices joined in order into one set, its walks concatenated; a gap or a missing first slice refused
   const head = { tokens: { _meta: {} }, sets: ['2:1', '4:1'], unanswered: 0, iconSets: [] };
@@ -417,7 +437,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   }
   const holders = await bridged(exec(0));
   ok('bridged: the plan, then the walk handed over, the tokens call and each part in order, their holders returned (none for the walk) and the page left for the read',
-    JSON.stringify(holders) === JSON.stringify(['H3', 'H4', 'H5']) && ran[0] === 'the plan' && ran[1] === 'what the components bind' && ran[2] === 'tokens' && ran.length === 5 && !ran.includes('cleanup'));
+    JSON.stringify(holders) === JSON.stringify(['H3', 'H4', 'H5', 'H6']) && ran[0] === 'the plan' && ran[1] === 'what the components bind' && ran[2] === 'tokens' && ran[5] === REMOTE_CALL && ran.length === 6 && !ran.includes('cleanup'));
   ran.length = 0;
   const failed = await bridged(exec(3)).then(() => null, (e) => e);
   ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
@@ -426,7 +446,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
   ran.length = 0;
   const outlasted = await bridged(async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); if (what === 'what the components bind') throw new Error('plugin_timeout'); return what === 'the plan' ? plan : code === CLEANUP ? {} : { holder: `H${ran.length}` }; });
-  ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
+  ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5', 'H6']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
@@ -446,7 +466,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   let clock = 0; const naps = [], sleep = async (ms) => { naps.push(ms); clock += ms; }, now = () => clock;
   const waited = slow(3), got = await bridged(waited.exec, {}, { run: 'R', within: 60000, every: 15000, poll: 20000, sleep, now });
   ok('…a part that outlasts the bridge is waited for, its holder found by its run and name, each read short',
-    got[0] === 'LATE' && got.length === 3 && naps.length === 2 && !waited.seen.some(([w]) => w === 'cleanup') && waited.seen.filter(([w]) => /waiting/.test(w)).every(([, t]) => t === 20000), JSON.stringify({ got, naps, seen: waited.seen }));
+    got[0] === 'LATE' && got.length === 4 && naps.length === 2 && !waited.seen.some(([w]) => w === 'cleanup') && waited.seen.filter(([w]) => /waiting/.test(w)).every(([, t]) => t === 20000), JSON.stringify({ got, naps, seen: waited.seen }));
   const own = slow(1, 'Execution timed out after 600000ms'), mine = await bridged(own.exec, {}, { run: 'R', sleep, now });
   ok('…the plugin\'s own time-out too', mine[0] === 'LATE');
   clock = 0; naps.length = 0;

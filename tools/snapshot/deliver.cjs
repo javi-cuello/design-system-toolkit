@@ -66,12 +66,15 @@ const configOf = (project, contract) => {
 };
 const pathsOf = (project, store, config) => (project.repo ? store.paths(project.repo, config.paths) : store.paths(project.store));
 
-/** The release of file `key` to pin to: an object, null when none was found, undefined without a token. */
+/** The release of file `key` to pin to: an object, null when Figma lists none (a library never published, a design
+    file with no named version), undefined without a token or when Figma would not say: a refusal is said here, once,
+    as "unavailable", and the store says nothing more of it (it said "never published, or the token cannot read it"
+    of both, 2026-12-15). */
 async function pin(project, kind, config, { version }, say, key, before = null) {
   const token = version.tokenFor(project.repo, config);
   if (!token) return undefined;
   if (!key) return null;
-  try { return await version.released(key, kind === 'library' ? 'published' : 'named', token, { ...(before && { before }) }); } catch (e) { say('pinned', `unavailable: ${e.message}`); return null; }
+  try { return await version.released(key, kind === 'library' ? 'published' : 'named', token, { ...(before && { before }) }); } catch (e) { say('pinned', `unavailable: ${e.message}`); return undefined; }
 }
 
 /** The newest version of file `key` ({ id, at }), or undefined: without a token or a key, or when Figma will not say. */
@@ -79,6 +82,35 @@ async function newestOf(project, config, { version }, say, key) {
   const token = version.tokenFor(project.repo, config);
   if (!token || !key) return undefined;
   try { return (await version.newest(key, token)) || undefined; } catch (e) { say('pinned', `newest version unavailable: ${e.message}`); return undefined; }
+}
+
+/* Why each placed component no library the project reads holds is in none, as Figma's REST API says it of its key
+   (version.cjs componentOrigin): the keys to-markup's unsaidOf calls unread-library over the store's contracts as now
+   written (the one rule of what is unread: a library by component name, as eval builds it; the project's own icons,
+   which to-markup tells apart by its paths.icons, are asked too, and their answers never read), each asked once.
+   key → { status: 200, file } | { status: 403 } | { status: 404 }; a key with no answer to read is left out, a refusal
+   of the token said and nothing recorded. Two community libraries' copies held 21 and 8 such keys: found in under 2 s,
+   asked in 19 s and 8 s (2026-12-15), so a delivery took that much longer. Now asked only of a key the store's record
+   (`_meta.unreadKeys`, the last delivery's) has no answer for: an answer is kept while its key stays unread, and a key
+   that leaves the list and comes back is asked again. And since the walk reads another library's components a library
+   places (snapshot 0.139.0), only the keys it could not read are left to ask. */
+async function unreadOrigins(P, token, version, say) {
+  const { unsaidOf } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'component-contract', 'to-markup.mjs')).href);
+  const dirs = fs.existsSync(P.components) ? fs.readdirSync(P.components).filter((f) => fs.existsSync(path.join(P.components, f, 'contract.json'))) : [];
+  const all = dirs.map((f) => { try { return { ...JSON.parse(fs.readFileSync(path.join(P.components, f, 'contract.json'), 'utf8')), folder: f }; } catch { return null; } }).filter(Boolean);
+  const library = Object.fromEntries(all.map((c) => [c.component, c]));
+  const keys = new Set();
+  for (const c of all) { try { for (const u of unsaidOf(c, library)) if (u.kind === 'unread-library' && u.key) keys.add(u.key); } catch { /* a contract to-markup refuses is said where it is built */ } }
+  let known = {};
+  try { known = JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.unreadKeys || {}; } catch { /* no record: every key asked */ }
+  const out = {};
+  for (const key of [...keys].sort()) {
+    if (known[key] && known[key].status) { out[key] = known[key]; continue; }
+    const o = await version.componentOrigin(key, token);
+    if (o && o.refused) { say('unread', `the cause of each placed component no library the project reads holds is unrecorded: ${o.refused}`); return null; }
+    if (o) out[key] = o.status === 200 ? { status: 200, file: o.file } : { status: o.status };
+  }
+  return out;
 }
 
 /**
@@ -134,6 +166,15 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
     : store.writeScreens(payload, P, { version, states: (config.screens || {}).states || [], ids: [entry.key, entry.id].filter(Boolean), audit });
   for (const l of r.lines) { say(l.label, l.text); for (const d of l.detail || []) under(d); }
   if (r.refused) { say('refused', r.refused); return { result: 'refused', why: r.refused }; }
+  // (and why Figma says each placed component no library the project reads holds is in none: recorded before the
+  // project's steps run, so the markup they generate says it; a failure leaves the last record and never the snapshot)
+  if (kind === 'library') {
+    const token = mods.version.tokenFor(project.repo, config);
+    if (token) {
+      try { const o = await unreadOrigins(P, token, mods.version, say); if (o) { store.recordUnreadKeys(P, o); const n = Object.keys(o).length; if (n) say('unread', `${n} placed component key(s) no library the project reads holds, each with Figma's cause recorded`); } }
+      catch (e) { say('unread', `the cause of each placed component no library the project reads holds is unrecorded: ${e.message}`); }
+    }
+  }
   ran(entry.key || meta.fileKey || null);
   // The project's own steps, in its own repo: a summary on screen, the rest in the log.
   const steps = [...(((config.after || {})[kind]) || []), ...toolkitSteps(kind, project, config)];
@@ -224,11 +265,13 @@ async function repin(project) {
   const libs = contract.entries(project.files.library).filter((e) => e.key);
   let top = null;
   for (const [i, e] of libs.entries()) {
-    const v = (await pin(project, 'library', config, mods, contract.say, e.key)) || null;
+    const v = await pin(project, 'library', config, mods, contract.say, e.key);
+    // (a refusal, said by pin as "unavailable": the stored stamp kept, never nulled for a release Figma would not show)
+    if (v === undefined) { if (i === 0) top = tokens._meta.version ?? null; continue; }
     const s = tokens._meta.sources && (tokens._meta.sources[e.key] || tokens._meta.sources[e.id]);
     if (s) s.version = v;
     if (i === 0) top = v;
-    contract.say(nameOf('library', e, libs), v ? `pinned to the publish of ${v.at}` : 'no publish found');
+    contract.say(nameOf('library', e, libs), v ? `pinned to the publish of ${v.at}` : 'never published (the file lists no published component or style)');
   }
   if (!libs.length) contract.say('library', 'no publish found');
   tokens._meta.version = top;
@@ -236,7 +279,8 @@ async function repin(project) {
   const index = JSON.parse(fs.readFileSync(P.index, 'utf8'));
   const screens = contract.entries(project.files.screens).filter((e) => e.key);
   for (const e of screens) {
-    const named = (await pin(project, 'screens', config, mods, contract.say, e.key)) || null;
+    const named = await pin(project, 'screens', config, mods, contract.say, e.key);
+    if (named === undefined) continue;
     const meta = screensOf(index, e);
     if (meta) meta.version = named;
     contract.say(nameOf('screens', e, screens), named ? `pinned to "${named.label}" of ${named.at}` : 'no named version found');
@@ -283,7 +327,7 @@ async function pinned(project) {
       let live;
       try { live = await version.released(e.key, mode, token); } catch (err) { stale.push(`${label}: ${err.message}`); continue; }
       const have = meta.version && meta.version.id;
-      if (!live) stale.push(mode === 'named' ? `${label}: no named version in Figma yet — File › Save to version history, with a name` : `${label}: never published`);
+      if (!live) stale.push(mode === 'named' ? `${label}: no named version in Figma yet — File › Save to version history, with a name` : `${label}: never published (the file lists no published component or style)`);
       else if (live.id !== have) stale.push(`${label}: Figma is at ${live.label === 'published' ? `published ${live.at}` : `version "${live.label}" (${live.at})`}; the snapshot is ${have || 'unpinned'} — snapshot again`);
       /* At its release and edited after the last delivery of it: that edit is
          in no snapshot. Edits made after a snapshot were once taken for in it,

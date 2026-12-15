@@ -1,4 +1,4 @@
-// Design system snapshot — v0.138.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.139.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.138.0';
+const VERSION = '0.139.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1939,6 +1939,8 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // so an instance of Graphic/Switch is not read as the Switch control
     const owner = mc && mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
     o.instanceOf = mc ? componentName(owner) + (owner !== mc ? ' / ' + mc.name : '') : null;
+    // (another library's main, noted for collectComponents to walk: remoteMet; a flag that throws is said below)
+    try { if (mc && mc.remote && !wholeAt && owner.key && !remoteMet.has(owner.key)) remoteMet.set(owner.key, owner.id); } catch (e) { /* said where `foreign` is read */ }
     /*
      * The component's IDENTITY, beside its name.
      *
@@ -2318,7 +2320,7 @@ async function collectLibrary(withIcons, given = null) {
     }
     return out;
   };
-  const components = await collectComponents({ withIcons, previews, darkModes });
+  const components = await collectComponents({ withIcons, previews, darkModes, remote: [] });
 
   const iconPage = figma.root.children.find(isIconPage);
   const iconSets = iconPage ? componentSets(iconPage) : [];
@@ -2578,6 +2580,16 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
 // (measured 2026-12-08 through the bridge: a library file's components hold 30 861 layers inside 7 202 instances of
 // other libraries' components, the largest 272; another's, 74. The budget covers the first whole, and bounds the rest)
 const FOREIGN_BUDGET = 50000; let foreignLeft = FOREIGN_BUDGET;
+/* Another library's components a walk met placed (an instance whose main is remote), key → the main's id (its set's,
+   where it is a variant), in the order met, one per key (a file can hold two copies of one key, a library imported at
+   two versions: the first met is read). collectComponents walks them after the file's own pages (0.139.0), each as one
+   of the library's own sets on REMOTE_PAGE, marked `remote`: their library cannot be opened by every account (REST
+   403), so the copy the file holds is the only one a snapshot can read, and no file key is known for them. A main met
+   inside one is walked too. A reading of a drawing (WHOLE_AT) meets every library component as remote: none noted. */
+/** @type {Map<string, string>} */ let remoteMet = new Map();
+/** @type {string[]} */ let remoteWalked = [];
+/** Whether a call's walk of `remoteMet` stopped for its time with some left. */ let remoteLeft = false;
+const REMOTE_PAGE = 'Another library';
 /** @type {Map<string, string>|null} */ let localKeys = null;
 async function preferredName(/** @type {any} */ x) {
   const key = typeof x === 'string' ? x : x && x.key;
@@ -2602,7 +2614,7 @@ async function preferredName(/** @type {any} */ x) {
   return name;
 }
 
-async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null, until = 0 }) {
+async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null, until = 0, remote = null, remoteDone = null }) {
   // `until`, a time by the clock: past it, the call stops before its next walk (never before its first, so each call
   // walks one at least) and says where (`cutShort`: the set, the walk it stopped at, the set's whole count); the sets
   // after it are left for the next call. A part's time is its layers', not its walks' count: 483 walks of one library's
@@ -2611,6 +2623,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
   localKeys = null; prefNames.clear(); unreadable = []; foreignLeft = FOREIGN_BUDGET; glyphOfMain.clear();
+  // (another library's components: `remote`, [key, id] pairs the calls before this one met (none, [], in a whole run),
+  // walked with those this call meets, less `remoteDone`, the keys walked already; null, a call that walks none of them)
+  remoteMet = new Map(remote || []); remoteWalked = []; remoteLeft = false;
   // a preferred value's name its caller already has (PREF_NAMES, key → name, null for a key that names nothing: the
   // round trip asks Figma's cloud, which answers a deleted component's key "not found" at once) is taken as given and
   // never imported here: Figma's desktop app left such an import unanswered twice and the walk of three components
@@ -2638,318 +2653,347 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   const pageOf = (n) => { let x = n; while (x && x.type !== 'PAGE') x = x.parent; return x; };
   const scoped = scope ? (await Promise.all([...scope].map((id) => nodeById(id)))).filter((n) => n && (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET'))) : null;
   const sets = wanted.map((page) => (scoped ? scoped.filter((n) => { const pg = pageOf(n); return !!pg && pg.id === page.id; }) : componentSets(page)));
-  const count = sets.reduce((n, l) => n + l.length, 0);
+  let count = sets.reduce((n, l) => n + l.length, 0);
   let read = 0;
+  /* One set walked: its variants, each boolean flipped on each, its props, slots, links and preview, pushed to
+     `components` (filed under `pageName`); `until`, the time past which it stops before its next walk (0: never). */
+  const walkSet = async (/** @type {any} */ s, /** @type {string} */ pageName, /** @type {number} */ until, remoteOne = false) => {
+    if (cutShort) return;
+    // (its name too: a large one holds the count a while, and the window says which)
+    say(`reading components: ${s.name}`, read++, count);
+    lookingAt = `${pageName} / ${s.name}`;
+    // (the set's own table of the variables its walks record by name: none carried over from the tokens' read or the set before)
+    varsSeen = new Map();
+    /** @type {Record<string, unknown>} */ const props = {};
+    let defs;
+    try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: pageName, reason: message(e) }); return; }
+    // (past its time before a set begins: stopped at its first walk here, before its slots and links are read for nothing;
+    // its count as its walks count it, each variant and each boolean's flip of each)
+    if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; return; }
+    for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
+    // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.135.0): `props` says its
+    // type alone, and a drawing set the default it guessed; one Figma does not find is said by its raw id alone
+    /** @type {Record<string, unknown>} */ const swapDefaults = {};
+    // each text property's default (0.137.0, spec.cjs DEFAULTS_RELEASE): the property's own value, never the words a layer holds in some variant,
+    // which no document says are it; one bound to a variable (an alias, no string) is not recorded
+    /** @type {Record<string, string>} */ const textDefaults = {};
+    for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[bare(k)] = d.defaultValue; }
+    for (const k of Object.keys(defs)) {
+      const d = defs[k];
+      if (d.type !== 'INSTANCE_SWAP' || typeof d.defaultValue !== 'string') continue;
+      const sw = await swapOf(d.defaultValue);
+      swapDefaults[bare(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
+    }
+    /*
+     * A SLOT's settings, which live on the PROPERTY and not on the node.
+     *
+     * A slot is a component property of the set — `props` records it as
+     * `"Items slot": "SLOT"` — and everything that says what may go in it
+     * and how much of it is on that definition: the description, the
+     * preferred instances, and the minimum and maximum number of layers.
+     * The first attempt read them off the SLOT node, where only the two
+     * limits happen to be mirrored, so `component-validator`'s W12 could
+     * ask about the range and never about the contents.
+     *
+     * Kept beside `props` rather than inside it, because `props[name]` is a
+     * type or a list of variant options to every reader there is, and
+     * turning one entry into an object would break all of them.
+     *
+     * Every field is read only where the runtime has it, so an API without
+     * one records nothing rather than a confident empty list — the
+     * difference between "no preferred instances were set" and "this
+     * snapshot cannot see them" is the whole value of the record.
+     */
+    /** @type {Record<string, unknown>} */ const slots = {};
+    for (const k of Object.keys(defs)) {
+      const d = /** @type {any} */ (defs[k]);
+      if (d.type !== 'SLOT') continue;
+      /** @type {Record<string, unknown>} */ const out = {};
+      if ('description' in d) out.description = d.description || '';
+      /*
+       * The limits live inside `slotSettings`, not on the definition.
+       *
+       * The first two attempts guessed: `minimumLayers`/`maximumLayers` on
+       * the NODE (where they are mirrored, so it half-worked), then the
+       * same names on the definition (where they do not exist). What
+       * settled it was recording `fields` — the keys the runtime actually
+       * exposed — and reading them back from a real snapshot: `type`,
+       * `description`, `preferredValues`, `slotSettings`.
+       *
+       * So the object is stored WHOLE rather than picked apart by another
+       * guess, and the named fields are lifted out of it where they are
+       * there. One more snapshot then shows its shape without a third
+       * round of naming things from memory.
+       */
+      const st = d.slotSettings;
+      if (st && typeof st === 'object') {
+        /** @type {Record<string, unknown>} */ const copy = {};
+        for (const k of Object.keys(st)) { const v = st[k]; if (v === null || typeof v !== 'object') copy[k] = v; }
+        out.settings = copy;
+        // No lifting. `settings` carries the runtime's own keys —
+        // `minChildren`, `maxChildren`, `displayEmptyByDefault`,
+        // `allowPreferredValuesOnly`, `stretchChildOnInsert` — and a reader
+        // takes them from there. An earlier version lifted them under
+        // `minimumLayers`/`maximumLayers`, names the runtime does not use,
+        // so every lifted field was `undefined` in every snapshot ever
+        // taken. Storing the object whole is what made the real names
+        // visible; picking at it again by guess is what this replaced.
+      }
+      const pref = d.preferredValues || d.preferredInstances;
+      if (Array.isArray(pref)) {
+        const given = pref.filter((x) => (x && (x.name || x.key)) || String(x));
+        out.preferred = given.map((x) => (x && (x.name || x.key)) || String(x));
+        // in the same order as `preferred`, a name or null (preferredName says how)
+        out.preferredNames = [];
+        for (const x of given) out.preferredNames.push(await preferredName(x));
+        // …and the type Figma gives each (COMPONENT or COMPONENT_SET; null for a bare key), so a drawing writes the
+        // value as given without an import to learn it, one that may never answer (0.105.0)
+        out.preferredTypes = given.map((x) => (x && typeof x === 'object' && typeof x.type === 'string' ? x.type : null));
+      }
+      // Everything the runtime DID expose, so a reader can tell a field
+      // that is absent from a field this plugin never asked for.
+      out.fields = Object.keys(d);
+      slots[bare(k)] = out;
+    }
+    /*
+     * Which layers each property drives: a text property its words, a
+     * boolean what it shows, an instance swap the instance it replaces.
+     *
+     * The walked trees say what a variant looks like but not why: a
+     * component contract (tools/component-contract) read `Label text: TEXT` and a
+     * text layer reading "Label", with nothing joining them. Figma keeps
+     * the join on the layer, in `componentPropertyReferences`; it is read
+     * here over every layer of every variant, hidden ones included (a
+     * boolean that is off hides exactly the layer it drives), and kept
+     * beside `props` for the same reason `slots` is. A layer is its path
+     * of names below the variant, the address the trees use.
+     */
+    const members = s.type === 'COMPONENT_SET' ? s.children : [s];
+    const links = propLinks(members, new Set(Object.keys(s.componentPropertyDefinitions || {})));
+    // …and the slot layers each slot property is (0.137.0): Figma joins them by the layer's
+    // `componentPropertyReferences.slotContentId` (developers.figma.com, working with component properties; plugin
+    // typings 1.142.0 do not list the key), kept in the slot's own record as `layers` (and `variants` where only some
+    // variants hold it), never named after the layer
+    // (every slot's list written, empty where no layer references it, so a reader tells an unbound slot from an older
+    // walk that read none)
+    for (const prop of Object.keys(slots)) slots[prop].layers = [];
+    for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId']))) {
+      if (!slots[prop]) continue;
+      slots[prop].layers = l.layers;
+      if (l.variants) slots[prop].variants = l.variants;
+      if (l.layerVariants) slots[prop].layerVariants = l.layerVariants;
+    }
+    const variants = [];
+    // A slice of the set's walks, `slice[id]` = [from, to), in the order they run (each variant, then each boolean's flip
+    // of each variant): a set too large for one call is walked in several, its slices joined in order (mcp.mjs join;
+    // the cloud ends a call at about 200 s, 2 170 walks of one set ran past it, 2026-12-07). Every other field is the
+    // whole set's in each slice.
+    const cut = slice && slice[s.id];
+    let walkAt = -1;
+    let stopAt = -1;
+    const takes = () => {
+      walkAt++;
+      if (cut && (walkAt < cut[0] || walkAt >= cut[1])) return false;
+      if (stopAt >= 0) return false;
+      if (until && walkedHere && Date.now() > until) { stopAt = walkAt; return false; }
+      walkedHere++;
+      return true;
+    };
+    // Each variant's place in its set, beside its tree (never its x and
+    // y, which readers add up as a layer's place in its parent): the set's
+    // arrangement is the library's, and a drawing that invents a grid of
+    // boxes overlaps what paints outside them (a tooltip's bubbles).
+    for (const v of members) {
+      if (!takes()) continue;
+      treeName = v.name; trail.length = 0;
+      const t = await walk(v, 0);
+      if (s.type === 'COMPONENT_SET') t.place = { x: round(v.x), y: round(v.y) };
+      variants.push(t);
+    }
+    // A boolean property is a variant the grid does not show: it hides or
+    // shows layers inside every variant. Each one is flipped from its
+    // default on each variant — one at a time, never the power set — and
+    // walked as its own tree named `<variant>, <Prop>=<value>`, so a story
+    // can measure it like any other. The instance is walked live, as the
+    // frame it would detach to (flippedWalk), and removed: never detached,
+    // because detaching an instance whose nested instances hold filled
+    // slots left Figma's publish dialog counting its component modified
+    // (two components of one library, 0.111.0).
+    const booleans = Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN');
+    for (const k of booleans) {
+      const flipped = !defs[k].defaultValue;
+      for (const v of members) {
+        if (!takes()) continue;
+        const inst = /** @type {ComponentNode} */ (v).createInstance();
+        // where it could not move to the temporary page it sits on a real one, so it goes whatever is thrown
+        try {
+          place(scratch(), inst);
+          // the tree must measure the component as drawn, and re-hug what
+          // the boolean leaves where the component hugs (sizedLike)
+          sizedLike(inst, v);
+          inst.setProperties({ [k]: flipped });
+          treeName = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
+          const tree = await flippedWalk(inst, v);
+          tree.name = treeName;
+          variants.push(tree);
+        } finally { if (!inst.removed) inst.remove(); }
+      }
+    }
+    // The designer's guidance, as written: purpose, Usage, Don't. Always
+    // sent, empty included, so a description deleted in Figma is a change a
+    // diff can see. Markdown, because the structured form uses headings.
+    const description = unescaped(s.descriptionMarkdown || s.description || '');
+    // The default variant as drawn, for documentation before any code
+    // exists: the only preview a design-only project can have. Sent beside
+    // the components, like graphics, not inside them: a receiver copies a
+    // component's keys into a committed spec, and a base64 image there is a
+    // megabyte of diff on every snapshot.
+    if (withIcons) {
+      const shown = s.type === 'COMPONENT_SET' ? (s.defaultVariant || s.children[0]) : s;
+      try {
+        const bytes = await timed('export', shown.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
+        /** @type {{ name: string, w: number, h: number, png: string, dark?: string, anatomy?: any, variants?: {name: string, png: string, dark?: string}[] }} */
+        const preview = { name: componentName(s), w: Math.round(shown.width), h: Math.round(shown.height), png: figma.base64Encode(bytes) };
+        previews.push(preview);
+        {
+          // Dark, where the file has a dark mode. An instance inside a frame set to dark: modes are inherited, so
+          // the component itself is never touched. Sized as drawn, as the
+          // boolean walk above does (sizedLike). The frame must not clip: a new frame is 100 by
+          // 100 and clips, which cut every render at 100px and every
+          // shadow at its top and left edge.
+          const darkOf = async (/** @type {ComponentNode} */ node) => {
+            const frame = figma.createFrame();
+            scratch().appendChild(frame);
+            frame.clipsContent = false;
+            /** @type {InstanceNode | null} */ let made = null;
+            try {
+              const inst = made = node.createInstance();
+              // the mode goes on the frame that holds it, or on the instance itself where it cannot be held
+              const held = place(frame, inst);
+              sizedLike(inst, node);
+              // Every collection the render binds, nested instances included:
+              // the walk stops at an instance, so an icon's colour, bound
+              // inside the icon, came from a collection it never met and
+              // stayed light-mode dark on a dark button.
+              for (const n of [inst, ...inst.findAll(() => true)]) {
+                for (const b of Object.values(/** @type {any} */ (n).boundVariables || {})) for (const a of [].concat(b)) if (a && a.id) await variable(a.id);
+              }
+              const dark = await darkModes();
+              if (!dark.length) return null;
+              for (const { c, m } of dark) (held ? frame : inst).setExplicitVariableModeForCollection(c, m.modeId);
+              return figma.base64Encode(await inst.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
+            } catch (e) { return null; /* the light preview still ships */ } finally { frame.remove(); if (made && !made.removed) made.remove(); }
+          };
+          const d = await darkOf(/** @type {ComponentNode} */ (shown));
+          if (d) preview.dark = d;
+          // An asset library's variants, each an asset of its own, in both
+          // modes: a logo bound to the theme vanished on the docs' dark
+          // ground when only its light render was sent.
+          if (assetLibrary && members.length > 1) {
+            preview.variants = [];
+            for (const v of members) {
+              try {
+                const vd = d ? await darkOf(/** @type {ComponentNode} */ (v)) : null;
+                preview.variants.push({ name: v.name, png: figma.base64Encode(await v.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } })), ...(vd && { dark: vd }) });
+              } catch (e) { /* the rest still ship */ }
+            }
+          }
+        }
+        try { const a = await anatomyOf(s, shown); if (a) preview.anatomy = a; } catch (e) { /* the preview still ships */ }
+      } catch (e) { /* a component that will not export still sends its spec */ }
+    }
+    // a page that is not the component's own is a namespace: the Graphic
+    // page's Switch is not the control.
+    //
+    // `figmaName` is what the file itself calls it, sent only where the
+    // namespace changed the name. Without it the two cases are one string:
+    // a component the plugin prefixed (`cursor` on the Graphic page) and one
+    // actually named `Graphic/cursor` in Figma both arrive as
+    // `Graphic/cursor`, and a name check reading the store cannot tell them
+    // apart. It reported six bare-slash findings against a library that has
+    // none, which a live run of the same file disproved.
+    const display = componentName(s);
+    const own = s.name.trim();
+    // The component's own published key, so an instance recorded against it
+    // can be resolved to THIS spec without matching a display name. The id
+    // is already here and is the within-file fallback for a local-only
+    // component, which has no key.
+    // `slots` only where the set has one, so its absence on a component
+    // without slots is not mistaken for a snapshot that cannot see them.
+    // (a slice says its walks and the set's whole count, so the join can tell a slice that never ran, or a set changed
+    // between the plan and its parts, from a set walked whole)
+    // (stopped for its time: this set's walks so far a slice, none left out of the count; the next call takes the rest)
+    const from = cut ? cut[0] : 0;
+    if (stopAt >= 0) cutShort = { id: s.id, at: stopAt, of: walkAt + 1 };
+    if (stopAt === from) return;
+    const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
+    laterModeVersions();
+    const base = { name: display, id: s.id, page: pageName, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
+    if (Object.keys(swapDefaults).length) base.swapDefaults = swapDefaults;
+    if (Object.keys(textDefaults).length) base.textDefaults = textDefaults;
+    // the set's size, with its variants' places above
+    // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
+    // drawing of the set laid out by hand cannot give it
+    // …and its own stroke, minimum and maximum, as a frame's (0.108.0): a set whose stroke takes room in its layout
+    // keeps its variants that far in from its padding, which a drawing taking none put 1 px off (38 components of one
+    // library); in auto layout whether it takes room is said either way, so an older walk's set is told from a set
+    // with no stroke
+    if (s.type === 'COMPONENT_SET') {
+      const al = autoLayout(s);
+      base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) };
+      await strokeOf(s, base.set);
+      if (al.layout && !('strokesInLayout' in base.set) && 'strokesIncludedInLayout' in s) base.set.strokesInLayout = s.strokesIncludedInLayout;
+      // …and its fills, dash and corners, as a frame's (0.135.0): a drawing painted every set its own violet dashes on
+      // no fill at radius 5, the library's never read
+      if (Array.isArray(s.fills) && s.fills.length) { const f = await paintNames(s.fills); if (f.length) base.set.fills = f; }
+      if (Array.isArray(s.dashPattern) && s.dashPattern.length) base.set.dashed = s.dashPattern.map(round);
+      if ('cornerRadius' in s && clean(s.cornerRadius) !== 0) base.set.radius = clean(s.cornerRadius) === 'mixed' && 'topLeftRadius' in s ? [s.topLeftRadius, s.topRightRadius, s.bottomRightRadius, s.bottomLeftRadius] : clean(s.cornerRadius);
+      // (every binding of its own, as a frame's: its stroke's alone until 0.135.0, its padding, gap and corners unsaid)
+      const bound = await numberBindings(s);
+      if (bound) base.set.bindings = bound;
+      sizeLimits(s, base.set);
+    }
+    // the variables its walks and its own fields record by name, by id, key and collection's id (0.135.0; a slice's own,
+    // joined by tools/snapshot/mcp.mjs joinSlices). The previews' lookups record nothing
+    const variables = takeVars();
+    if (variables) base.variables = variables;
+    if (Object.keys(slots).length) base.slots = slots;
+    if (Object.keys(links).length) base.links = links;
+    // which variant Figma treats as the default, so a contract's defaults are Figma's
+    if (s.type === 'COMPONENT_SET' && s.defaultVariant) base.defaultVariant = s.defaultVariant.name;
+    if (s.key) base.key = s.key;
+    if (remoteOne) base.remote = true;
+    components.push(own === display ? base : Object.assign({ name: display, figmaName: own }, base));
+  };
   // each list is its page's: the page a component is filed under (0.65.0 dropped it, and every library snapshot
   // stopped on `page is not defined`)
   for (const [i, list] of sets.entries()) {
     const page = wanted[i];
-    for (const s of list) {
-      if (cutShort) continue;
-      // (its name too: a large one holds the count a while, and the window says which)
-      say(`reading components: ${s.name}`, read++, count);
-      lookingAt = `${page.name} / ${s.name}`;
-      // (the set's own table of the variables its walks record by name: none carried over from the tokens' read or the set before)
-      varsSeen = new Map();
-      /** @type {Record<string, unknown>} */ const props = {};
-      let defs;
-      try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: page.name, reason: message(e) }); continue; }
-      // (past its time before a set begins: stopped at its first walk here, before its slots and links are read for nothing;
-      // its count as its walks count it, each variant and each boolean's flip of each)
-      if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; continue; }
-      for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
-      // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.135.0): `props` says its
-      // type alone, and a drawing set the default it guessed; one Figma does not find is said by its raw id alone
-      /** @type {Record<string, unknown>} */ const swapDefaults = {};
-      // each text property's default (0.137.0, spec.cjs DEFAULTS_RELEASE): the property's own value, never the words a layer holds in some variant,
-      // which no document says are it; one bound to a variable (an alias, no string) is not recorded
-      /** @type {Record<string, string>} */ const textDefaults = {};
-      for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[bare(k)] = d.defaultValue; }
-      for (const k of Object.keys(defs)) {
-        const d = defs[k];
-        if (d.type !== 'INSTANCE_SWAP' || typeof d.defaultValue !== 'string') continue;
-        const sw = await swapOf(d.defaultValue);
-        swapDefaults[bare(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
+    for (const s of list) await walkSet(s, page.name, until);
+  }
+  /* Then another library's components the walk met placed (remoteMet), and those met inside them, each walked whole as
+     the library's own sets are (its time asked between them, never inside one), on REMOTE_PAGE: a snapshot's run
+     (collectLibrary), or a run in parts' last calls, given what its parts met. Any other call (a part, a reader's
+     scoped walk) walks none, and a part leaves what it met in remoteMet for its caller. */
+  if (remote) {
+    const done = new Set(remoteDone || []);
+    // (a Map's iteration takes the entries added while it runs: a main met inside one walked here is walked too)
+    for (const [key, id] of remoteMet) {
+      if (done.has(key) || cutShort) continue;
+      if (until && walkedHere && Date.now() > until) { remoteLeft = true; break; }
+      done.add(key); remoteWalked.push(key);
+      const s = await nodeById(id).catch(() => null);
+      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: REMOTE_PAGE, reason: `another library's component ${id}, met placed, is not in the file to read` }); continue; }
+      count++; walkedHere++;
+      // (one whose read left a lookup unanswered is left unread and said, its lookups and preview taken back: a lent main Figma is
+      // slow to give, never the reason the library's own snapshot is refused (2 of 216 lent mains of one copy, 2026-12-15).
+      // Its timeouts stay counted: past three, the rest are not asked, each said the same way)
+      const was = { unanswered, unread: unread.length, n: components.length, previews: previews.length };
+      await walkSet(s, REMOTE_PAGE, 0, true);
+      if (unanswered > was.unanswered) {
+        unreadable.push({ name: componentName(s), page: REMOTE_PAGE, reason: `another library's component left unread: ${unanswered - was.unanswered} lookup(s) inside it went unanswered` });
+        components.length = was.n; previews.length = was.previews; unanswered = was.unanswered; unread.length = was.unread;
       }
-      /*
-       * A SLOT's settings, which live on the PROPERTY and not on the node.
-       *
-       * A slot is a component property of the set — `props` records it as
-       * `"Items slot": "SLOT"` — and everything that says what may go in it
-       * and how much of it is on that definition: the description, the
-       * preferred instances, and the minimum and maximum number of layers.
-       * The first attempt read them off the SLOT node, where only the two
-       * limits happen to be mirrored, so `component-validator`'s W12 could
-       * ask about the range and never about the contents.
-       *
-       * Kept beside `props` rather than inside it, because `props[name]` is a
-       * type or a list of variant options to every reader there is, and
-       * turning one entry into an object would break all of them.
-       *
-       * Every field is read only where the runtime has it, so an API without
-       * one records nothing rather than a confident empty list — the
-       * difference between "no preferred instances were set" and "this
-       * snapshot cannot see them" is the whole value of the record.
-       */
-      /** @type {Record<string, unknown>} */ const slots = {};
-      for (const k of Object.keys(defs)) {
-        const d = /** @type {any} */ (defs[k]);
-        if (d.type !== 'SLOT') continue;
-        /** @type {Record<string, unknown>} */ const out = {};
-        if ('description' in d) out.description = d.description || '';
-        /*
-         * The limits live inside `slotSettings`, not on the definition.
-         *
-         * The first two attempts guessed: `minimumLayers`/`maximumLayers` on
-         * the NODE (where they are mirrored, so it half-worked), then the
-         * same names on the definition (where they do not exist). What
-         * settled it was recording `fields` — the keys the runtime actually
-         * exposed — and reading them back from a real snapshot: `type`,
-         * `description`, `preferredValues`, `slotSettings`.
-         *
-         * So the object is stored WHOLE rather than picked apart by another
-         * guess, and the named fields are lifted out of it where they are
-         * there. One more snapshot then shows its shape without a third
-         * round of naming things from memory.
-         */
-        const st = d.slotSettings;
-        if (st && typeof st === 'object') {
-          /** @type {Record<string, unknown>} */ const copy = {};
-          for (const k of Object.keys(st)) { const v = st[k]; if (v === null || typeof v !== 'object') copy[k] = v; }
-          out.settings = copy;
-          // No lifting. `settings` carries the runtime's own keys —
-          // `minChildren`, `maxChildren`, `displayEmptyByDefault`,
-          // `allowPreferredValuesOnly`, `stretchChildOnInsert` — and a reader
-          // takes them from there. An earlier version lifted them under
-          // `minimumLayers`/`maximumLayers`, names the runtime does not use,
-          // so every lifted field was `undefined` in every snapshot ever
-          // taken. Storing the object whole is what made the real names
-          // visible; picking at it again by guess is what this replaced.
-        }
-        const pref = d.preferredValues || d.preferredInstances;
-        if (Array.isArray(pref)) {
-          const given = pref.filter((x) => (x && (x.name || x.key)) || String(x));
-          out.preferred = given.map((x) => (x && (x.name || x.key)) || String(x));
-          // in the same order as `preferred`, a name or null (preferredName says how)
-          out.preferredNames = [];
-          for (const x of given) out.preferredNames.push(await preferredName(x));
-          // …and the type Figma gives each (COMPONENT or COMPONENT_SET; null for a bare key), so a drawing writes the
-          // value as given without an import to learn it, one that may never answer (0.105.0)
-          out.preferredTypes = given.map((x) => (x && typeof x === 'object' && typeof x.type === 'string' ? x.type : null));
-        }
-        // Everything the runtime DID expose, so a reader can tell a field
-        // that is absent from a field this plugin never asked for.
-        out.fields = Object.keys(d);
-        slots[bare(k)] = out;
-      }
-      /*
-       * Which layers each property drives: a text property its words, a
-       * boolean what it shows, an instance swap the instance it replaces.
-       *
-       * The walked trees say what a variant looks like but not why: a
-       * component contract (tools/component-contract) read `Label text: TEXT` and a
-       * text layer reading "Label", with nothing joining them. Figma keeps
-       * the join on the layer, in `componentPropertyReferences`; it is read
-       * here over every layer of every variant, hidden ones included (a
-       * boolean that is off hides exactly the layer it drives), and kept
-       * beside `props` for the same reason `slots` is. A layer is its path
-       * of names below the variant, the address the trees use.
-       */
-      const members = s.type === 'COMPONENT_SET' ? s.children : [s];
-      const links = propLinks(members, new Set(Object.keys(s.componentPropertyDefinitions || {})));
-      // …and the slot layers each slot property is (0.137.0): Figma joins them by the layer's
-      // `componentPropertyReferences.slotContentId` (developers.figma.com, working with component properties; plugin
-      // typings 1.142.0 do not list the key), kept in the slot's own record as `layers` (and `variants` where only some
-      // variants hold it), never named after the layer
-      // (every slot's list written, empty where no layer references it, so a reader tells an unbound slot from an older
-      // walk that read none)
-      for (const prop of Object.keys(slots)) slots[prop].layers = [];
-      for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId']))) {
-        if (!slots[prop]) continue;
-        slots[prop].layers = l.layers;
-        if (l.variants) slots[prop].variants = l.variants;
-        if (l.layerVariants) slots[prop].layerVariants = l.layerVariants;
-      }
-      const variants = [];
-      // A slice of the set's walks, `slice[id]` = [from, to), in the order they run (each variant, then each boolean's flip
-      // of each variant): a set too large for one call is walked in several, its slices joined in order (mcp.mjs join;
-      // the cloud ends a call at about 200 s, 2 170 walks of one set ran past it, 2026-12-07). Every other field is the
-      // whole set's in each slice.
-      const cut = slice && slice[s.id];
-      let walkAt = -1;
-      let stopAt = -1;
-      const takes = () => {
-        walkAt++;
-        if (cut && (walkAt < cut[0] || walkAt >= cut[1])) return false;
-        if (stopAt >= 0) return false;
-        if (until && walkedHere && Date.now() > until) { stopAt = walkAt; return false; }
-        walkedHere++;
-        return true;
-      };
-      // Each variant's place in its set, beside its tree (never its x and
-      // y, which readers add up as a layer's place in its parent): the set's
-      // arrangement is the library's, and a drawing that invents a grid of
-      // boxes overlaps what paints outside them (a tooltip's bubbles).
-      for (const v of members) {
-        if (!takes()) continue;
-        treeName = v.name; trail.length = 0;
-        const t = await walk(v, 0);
-        if (s.type === 'COMPONENT_SET') t.place = { x: round(v.x), y: round(v.y) };
-        variants.push(t);
-      }
-      // A boolean property is a variant the grid does not show: it hides or
-      // shows layers inside every variant. Each one is flipped from its
-      // default on each variant — one at a time, never the power set — and
-      // walked as its own tree named `<variant>, <Prop>=<value>`, so a story
-      // can measure it like any other. The instance is walked live, as the
-      // frame it would detach to (flippedWalk), and removed: never detached,
-      // because detaching an instance whose nested instances hold filled
-      // slots left Figma's publish dialog counting its component modified
-      // (two components of one library, 0.111.0).
-      const booleans = Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN');
-      for (const k of booleans) {
-        const flipped = !defs[k].defaultValue;
-        for (const v of members) {
-          if (!takes()) continue;
-          const inst = /** @type {ComponentNode} */ (v).createInstance();
-          // where it could not move to the temporary page it sits on a real one, so it goes whatever is thrown
-          try {
-            place(scratch(), inst);
-            // the tree must measure the component as drawn, and re-hug what
-            // the boolean leaves where the component hugs (sizedLike)
-            sizedLike(inst, v);
-            inst.setProperties({ [k]: flipped });
-            treeName = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
-            const tree = await flippedWalk(inst, v);
-            tree.name = treeName;
-            variants.push(tree);
-          } finally { if (!inst.removed) inst.remove(); }
-        }
-      }
-      // The designer's guidance, as written: purpose, Usage, Don't. Always
-      // sent, empty included, so a description deleted in Figma is a change a
-      // diff can see. Markdown, because the structured form uses headings.
-      const description = unescaped(s.descriptionMarkdown || s.description || '');
-      // The default variant as drawn, for documentation before any code
-      // exists: the only preview a design-only project can have. Sent beside
-      // the components, like graphics, not inside them: a receiver copies a
-      // component's keys into a committed spec, and a base64 image there is a
-      // megabyte of diff on every snapshot.
-      if (withIcons) {
-        const shown = s.type === 'COMPONENT_SET' ? (s.defaultVariant || s.children[0]) : s;
-        try {
-          const bytes = await timed('export', shown.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
-          /** @type {{ name: string, w: number, h: number, png: string, dark?: string, anatomy?: any, variants?: {name: string, png: string, dark?: string}[] }} */
-          const preview = { name: componentName(s), w: Math.round(shown.width), h: Math.round(shown.height), png: figma.base64Encode(bytes) };
-          previews.push(preview);
-          {
-            // Dark, where the file has a dark mode. An instance inside a frame set to dark: modes are inherited, so
-            // the component itself is never touched. Sized as drawn, as the
-            // boolean walk above does (sizedLike). The frame must not clip: a new frame is 100 by
-            // 100 and clips, which cut every render at 100px and every
-            // shadow at its top and left edge.
-            const darkOf = async (/** @type {ComponentNode} */ node) => {
-              const frame = figma.createFrame();
-              scratch().appendChild(frame);
-              frame.clipsContent = false;
-              /** @type {InstanceNode | null} */ let made = null;
-              try {
-                const inst = made = node.createInstance();
-                // the mode goes on the frame that holds it, or on the instance itself where it cannot be held
-                const held = place(frame, inst);
-                sizedLike(inst, node);
-                // Every collection the render binds, nested instances included:
-                // the walk stops at an instance, so an icon's colour, bound
-                // inside the icon, came from a collection it never met and
-                // stayed light-mode dark on a dark button.
-                for (const n of [inst, ...inst.findAll(() => true)]) {
-                  for (const b of Object.values(/** @type {any} */ (n).boundVariables || {})) for (const a of [].concat(b)) if (a && a.id) await variable(a.id);
-                }
-                const dark = await darkModes();
-                if (!dark.length) return null;
-                for (const { c, m } of dark) (held ? frame : inst).setExplicitVariableModeForCollection(c, m.modeId);
-                return figma.base64Encode(await inst.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
-              } catch (e) { return null; /* the light preview still ships */ } finally { frame.remove(); if (made && !made.removed) made.remove(); }
-            };
-            const d = await darkOf(/** @type {ComponentNode} */ (shown));
-            if (d) preview.dark = d;
-            // An asset library's variants, each an asset of its own, in both
-            // modes: a logo bound to the theme vanished on the docs' dark
-            // ground when only its light render was sent.
-            if (assetLibrary && members.length > 1) {
-              preview.variants = [];
-              for (const v of members) {
-                try {
-                  const vd = d ? await darkOf(/** @type {ComponentNode} */ (v)) : null;
-                  preview.variants.push({ name: v.name, png: figma.base64Encode(await v.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } })), ...(vd && { dark: vd }) });
-                } catch (e) { /* the rest still ship */ }
-              }
-            }
-          }
-          try { const a = await anatomyOf(s, shown); if (a) preview.anatomy = a; } catch (e) { /* the preview still ships */ }
-        } catch (e) { /* a component that will not export still sends its spec */ }
-      }
-      // a page that is not the component's own is a namespace: the Graphic
-      // page's Switch is not the control.
-      //
-      // `figmaName` is what the file itself calls it, sent only where the
-      // namespace changed the name. Without it the two cases are one string:
-      // a component the plugin prefixed (`cursor` on the Graphic page) and one
-      // actually named `Graphic/cursor` in Figma both arrive as
-      // `Graphic/cursor`, and a name check reading the store cannot tell them
-      // apart. It reported six bare-slash findings against a library that has
-      // none, which a live run of the same file disproved.
-      const display = componentName(s);
-      const own = s.name.trim();
-      // The component's own published key, so an instance recorded against it
-      // can be resolved to THIS spec without matching a display name. The id
-      // is already here and is the within-file fallback for a local-only
-      // component, which has no key.
-      // `slots` only where the set has one, so its absence on a component
-      // without slots is not mistaken for a snapshot that cannot see them.
-      // (a slice says its walks and the set's whole count, so the join can tell a slice that never ran, or a set changed
-      // between the plan and its parts, from a set walked whole)
-      // (stopped for its time: this set's walks so far a slice, none left out of the count; the next call takes the rest)
-      const from = cut ? cut[0] : 0;
-      if (stopAt >= 0) cutShort = { id: s.id, at: stopAt, of: walkAt + 1 };
-      if (stopAt === from) continue;
-      const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
-      laterModeVersions();
-      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
-      if (Object.keys(swapDefaults).length) base.swapDefaults = swapDefaults;
-      if (Object.keys(textDefaults).length) base.textDefaults = textDefaults;
-      // the set's size, with its variants' places above
-      // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
-      // drawing of the set laid out by hand cannot give it
-      // …and its own stroke, minimum and maximum, as a frame's (0.108.0): a set whose stroke takes room in its layout
-      // keeps its variants that far in from its padding, which a drawing taking none put 1 px off (38 components of one
-      // library); in auto layout whether it takes room is said either way, so an older walk's set is told from a set
-      // with no stroke
-      if (s.type === 'COMPONENT_SET') {
-        const al = autoLayout(s);
-        base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) };
-        await strokeOf(s, base.set);
-        if (al.layout && !('strokesInLayout' in base.set) && 'strokesIncludedInLayout' in s) base.set.strokesInLayout = s.strokesIncludedInLayout;
-        // …and its fills, dash and corners, as a frame's (0.135.0): a drawing painted every set its own violet dashes on
-        // no fill at radius 5, the library's never read
-        if (Array.isArray(s.fills) && s.fills.length) { const f = await paintNames(s.fills); if (f.length) base.set.fills = f; }
-        if (Array.isArray(s.dashPattern) && s.dashPattern.length) base.set.dashed = s.dashPattern.map(round);
-        if ('cornerRadius' in s && clean(s.cornerRadius) !== 0) base.set.radius = clean(s.cornerRadius) === 'mixed' && 'topLeftRadius' in s ? [s.topLeftRadius, s.topRightRadius, s.bottomRightRadius, s.bottomLeftRadius] : clean(s.cornerRadius);
-        // (every binding of its own, as a frame's: its stroke's alone until 0.135.0, its padding, gap and corners unsaid)
-        const bound = await numberBindings(s);
-        if (bound) base.set.bindings = bound;
-        sizeLimits(s, base.set);
-      }
-      // the variables its walks and its own fields record by name, by id, key and collection's id (0.135.0; a slice's own,
-      // joined by tools/snapshot/mcp.mjs joinSlices). The previews' lookups record nothing
-      const variables = takeVars();
-      if (variables) base.variables = variables;
-      if (Object.keys(slots).length) base.slots = slots;
-      if (Object.keys(links).length) base.links = links;
-      // which variant Figma treats as the default, so a contract's defaults are Figma's
-      if (s.type === 'COMPONENT_SET' && s.defaultVariant) base.defaultVariant = s.defaultVariant.name;
-      if (s.key) base.key = s.key;
-      components.push(own === display ? base : Object.assign({ name: display, figmaName: own }, base));
     }
   }
   lookingAt = null;

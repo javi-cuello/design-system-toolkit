@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf, swappedIn, keysStated } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
@@ -857,6 +857,24 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
     said === 'line-height label, line-height title, no-default props.gap, no-default props.label, unread-library held, unread-library mark' && unsaidOf(c, lib).every((u) => out.includes(u.why))
     && /"data-icon": "Star"/.test(out) && !/aria-hidden/.test(out) && /\blabel,/.test(react) && !/label = ""/.test(react) && /\bgap,/.test(react) && !/gap = 0/.test(react), JSON.stringify([said, out.split('\n').slice(0, 12)]));
   ok('…and with no library given, no placed component is taken for another library\'s', !unsaidOf(c).some((u) => u.kind === 'unread-library')); }
+// (2026-12-15: an unread-library gap says the cause Figma's REST API gave for its key, where the store records one:
+// a library file the project does not route, a library this account cannot open (403), or no published component (404);
+// probed on two community libraries' copies: an organisation's Focus ring set 403, a copy's own unpublished set 404)
+{ const c = PROJECTS.recordSettings({ component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' },
+      ring: { kind: 'instance', parent: 'root', component: 'Focus ring', key: 'K403' }, grip: { kind: 'instance', parent: 'root', component: 'Resizer', key: 'K404' },
+      logo: { kind: 'instance', parent: 'root', component: 'Logo', key: 'K200' }, star: { kind: 'instance', parent: 'root', component: 'Star', key: 'KNONE' } },
+    variants: [] }, HOUSE);
+  const tokens = { _meta: { unreadKeys: { K403: { status: 403 }, K404: { status: 404 }, K200: { status: 200, file: 'FILEB' } } } };
+  const lib = { Bar: c };
+  Object.defineProperty(lib, ORIGINS, { value: originsOf(tokens) });
+  const why = Object.fromEntries(unsaidOf(c, lib).filter((u) => u.kind === 'unread-library').map((u) => [u.at, u.why]));
+  ok('an unread-library gap says Figma\'s cause for its key: 403 a library this account cannot open, 404 no published component, 200 the file it names; none recorded, none said',
+    /Focus ring, a component no library the project reads holds \(Figma's REST API refuses its key, 403: it is published in a library this Figma account cannot open\): drawn/.test(why.ring)
+    && /Resizer, a component no library the project reads holds \(Figma's REST API finds no published component with its key, 404/.test(why.grip)
+    && /Logo, a component no library the project reads holds \(Figma's REST API places its key in library file FILEB, which the project does not route\)/.test(why.logo)
+    && /Star, a component no library the project reads holds: drawn/.test(why.star)
+    && unsaidOf(c, lib).filter((u) => u.kind === 'unread-library').map((u) => u.key).join() === 'K403,K404,K200,KNONE'
+    && originsOf({ _meta: {} }) === null && originsOf(null) === null, JSON.stringify(why)); }
 // (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)
