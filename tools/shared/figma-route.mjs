@@ -4,16 +4,23 @@
 // (round-trip, 2026-12-14), which re-exports it.
 //   figmaRoute(need, health, env) → { route, said?, refuse? }
 
-/* The route a drawing goes by: the Desktop Bridge by default (the person's ruling, 2026-12-07: "bridge for drawings and
-   cloud for imports only"); Figma's cloud where TOOLKIT_DRAW_ROUTE=cloud asks for it. A reading drawn on another route
-   than today's is stale (eval.mjs figmaInputs). */
+/* The ruling (the person, 2026-12-11, superseding 2026-12-07's "bridge for drawings and cloud for imports only" and that
+   morning's "cloud is backup"): no fixed rule; the route is chosen per job, by this file's owner, for the best of speed,
+   reliability and capability. What that choice is today, and why:
+   - a drawing goes by the Desktop Bridge first: faster per component and the route the stored readings were drawn on (a
+     reading drawn on another route than today's is stale, eval.mjs figmaInputs, so switching routes costs a redraw);
+   - the cloud takes over where the bridge is unfit for a cause of its own (chooseRoute, cause 'plugin', an import left
+     unanswered included), since it shares none of it;
+   - a run that must keep one route for its readings names it (TOOLKIT_DRAW_ROUTE=bridge or cloud), and is then never
+     moved. */
+/* The route a drawing goes by: the Desktop Bridge by default; Figma's cloud where TOOLKIT_DRAW_ROUTE=cloud asks for it. */
 export const drawRoute = (env = process.env) => {
   const r = env.TOOLKIT_DRAW_ROUTE || 'bridge';
   if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is bridge (the default) or cloud, not ${r}`);
   return r;
 };
 /* The route a run draws by once the bridge was probed (figma-audit/probe.mjs, its checks `health`): the one owner of the
-   choice, for components and screens alike. The cloud is the backup when the bridge is unavailable (the person, 2026-12-11):
+   choice, for components and screens alike (the ruling above):
    a bridge unfit for a cause of its own (probe's cause 'plugin': no service, not connected, a plugin tab whose font load
    or imports hang, mode 1 to 5) falls back to the cloud, which shares none of it; a cause the cloud meets too (the library
    refusing an import, Figma's servers out of reach) or none said still refuses, as does a bridge asked for by name
