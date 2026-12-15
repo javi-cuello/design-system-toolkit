@@ -153,12 +153,13 @@ export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
   const stale = [], open = [];
   for (const g of gaps) {
     const b = refused(baseRefusals, g), h = refused(headRefusals, g);
-    // (a component a side did not read (NOT_READ: its read failed, or it was not asked) is never unmoved: its failure is no reading)
-    if (!known(baseRefusals, g) || !known(headRefusals, g) || (b && b.kind === NOT_READ) || (h && h.kind === NOT_READ)) { open.push(g); continue; }
-    // (neither side counts it: refused the same way, kind and message, or refused by neither: unmoved, so stale. A count
-    // now, or a refusal at one side only or in other words, moved: a gap. PS3b, round-trip's ruling, 2026-12-15)
+    if (!known(baseRefusals, g) || !known(headRefusals, g)) { open.push(g); continue; }
+    // (neither side counts it, and each says why in the same words: refused the same way, or not read for the same stated
+    // reason (NOT_READ, "no reading" where none is given): unmoved, so stale. A count now, a reason at one side only or in
+    // other words, or no reason said at all (a derived count neither side gives): a gap. PS3b, round-trip's ruling; absence is
+    // never evidence, the review's root cause)
     const none = (headCounts[g.key] || {})[g.component] === undefined;
-    (none && ((b && h && b.kind === h.kind && b.message === h.message) || (!b && !h)) ? stale : open).push(g);
+    (none && b && h && b.kind === h.kind && b.message === h.message ? stale : open).push(g);
   }
   return { stale, open };
 }
@@ -173,9 +174,9 @@ export const maskHeld = (line, held = []) => held.reduce((l, c) => l.replace(new
 /* The one line a project's stale gaps are said in, by leg, kind and components (the held-out ones counted). */
 export function staleLine(name, stale, baseRefusals, held = []) {
   const legs = [...new Set(stale.map((g) => legOf(g.key)))].sort(), by = {}, h = new Set(held);
-  for (const g of stale) (by[(((baseRefusals || {})[legOf(g.key)] || {})[g.component] || { kind: 'no count either side' }).kind] ||= new Set()).add(g.component);
+  for (const g of stale) (by[(((baseRefusals || {})[legOf(g.key)] || {})[g.component] || { kind: NOT_READ }).kind] ||= new Set()).add(g.component);
   const names = (cs) => { const n = [...cs].filter((c) => h.has(c)).length; return [...[...cs].filter((c) => !h.has(c)).sort(), ...(n ? [`${n} held-out`] : [])].join(', '); };
-  const refuses = Object.keys(by).some((k) => k !== 'no count either side');
+  const refuses = Object.keys(by).some((k) => k !== NOT_READ);
   return `stale: ${name}: accepted ${legs.join('/')} readings the base cannot read (${Object.entries(by).sort().map(([k, cs]) => `${k}: ${names(cs)}`).join('; ')}): ${refuses ? 're-accept them or fix what refuses' : 'find why neither side reads them'}`;
 }
 
@@ -213,7 +214,12 @@ for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boo
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
 // (each component a leg did not read, and why (eval's stale or skipped): a gap it explains is never unmoved, PS3b's review)
 const notRead = {};
-for (const leg of legs.split(',')) for (const [c, x] of Object.entries(m.legs[leg] || {})) if (names.includes(c) && x && (x.stale || x.skipped)) (notRead[leg] ||= {})[c] = String(x.stale || x.skipped);
+for (const leg of legs.split(',')) for (const name of names) {
+  if ((c[leg] || {})[name] !== undefined) continue;
+  const x = (m.legs[leg] || {})[name];
+  // (no count, whatever the shape: an entry with a reason, one with none, or the name left out; the reason, else "no reading")
+  (notRead[leg] ||= {})[name] = String((x && (x.stale || x.skipped)) || 'no reading');
+}
 fs.writeFileSync(out, JSON.stringify({ counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
@@ -310,7 +316,8 @@ const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf
 /* Whole sides only are kept: one missing an accepted component it did not refuse would pass its fall on every land after.
    A refusal is read at once and is the same every time, so it is kept beside the counts, and a side whose only gaps are
    refusals is whole: a stale project is not read cold at each land. */
-const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g) => ((side.refusals || {})[g.key] || {})[g.component]);
+// (a side kept only when each gap is a refusal: one not read (NOT_READ) may be passing, so it is read again, never kept)
+const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g) => { const r = ((side.refusals || {})[g.key] || {})[g.component]; return r && r.kind !== NOT_READ; });
 const keepSide = (file, side, accepted) => { if (wholeSide(side, accepted)) writeWhole(file, JSON.stringify({ counts: side.counts, refusals: side.refusals || {}, held: side.held || {} })); };
 /* The stale lines of a project, and the gaps left to judge: what both sides refuse the same way is unmoved (staleOf).
    Each side is { counts, refusals }. */
