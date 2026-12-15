@@ -718,6 +718,12 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         if (k === 'colorRanges' && layoutUnit && b[k] == null && uncarried(at)) { runsUnread.add(at); continue; }
         // (the collection a mode names, derive's modeIn: what the drawing sets it on, never a field the two readings are held to)
         if (k === 'modeIn') continue;
+        // (a swap's key, derive's withKeys, where the swap's value itself differs (`with`, a row or a gap of its own, such
+        // as an unexposed override the code cannot pass): the same difference, said once there, never again by its key)
+        if (k === 'withKeys' && a[k] && b[k] && typeof a[k] === 'object' && typeof b[k] === 'object') {
+          const moved = Object.keys({ ...a[k], ...b[k] }).filter((p) => a[k][p] !== b[k][p]);
+          if (moved.length && moved.every((p) => JSON.stringify((a.with || {})[p] ?? null) !== JSON.stringify((b.with || {})[p] ?? null))) continue;
+        }
         // (a slot's `filled`, derive's word from what the slot holds: those layers are compared themselves, so a fill
         // is never counted twice)
         if (k === 'filled' && (a.kind || b.kind) === 'slot') continue;
