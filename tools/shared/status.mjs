@@ -20,7 +20,8 @@
  *                                            exit code with the exit sweep's counts by kind (stages.mjs logExit; §D 28),
  *                                            refused without them; the plan gate holds a stage done only on a logged 0;
  *                                            an exit that passes while a tracked JSON line in the toolkit still names
- *                                            "stage <id>" is logged 1, the lines named (waiversNaming)
+ *                                            "stage <id>" is logged 1, the lines named (waiversNaming); refused, nothing
+ *                                            run, while the stage's own lines settle a gap with no source cited (§D 10)
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, every registered root's (as --meets reads them), and TOOLKIT_PROJECTS_ROOT's too where it
@@ -34,7 +35,8 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf, stageText } from '../claude-hooks/stages.mjs';
+import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { homes, homeIn, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -297,6 +299,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!cmd) { console.error(`status: ${stage}'s Exit cell names no command in backticks: write the command there first`); process.exit(2); }
     const sweep = opt('--sweep');
     if (!sweep || sweep.startsWith('--')) { console.error(`status: --sweep "<counts by kind>" is required: the exit sweep's counts, e.g. --sweep "6 hacks, 11 loose ends" (or "none found"), go on the exit's log line (§D 28)`); process.exit(2); }
+    // a stage does not close over a gap its own lines set aside, name or put to the person with no source cited
+    // (toolkit-standard §D 10; the person, 2026-12-15: "implement this on the plan"): its row and its sections
+    const unsourced = unresearched(stageText(text, stage));
+    if (unsourced.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${unsourced.length} line(s) settle a gap with no source cited; research each (the API's docs, the published code, the spec) and cite its URL on the line, or reword it as still open (§D 10)\n${unsourced.slice(0, 20).map((h) => `  line ${h.line} ("${h.phrase}"): ${h.text.slice(0, 120)}`).join('\n')}`); process.exit(2); }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
     // plan's own session, by the id in its file name
     const d = await dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session]);

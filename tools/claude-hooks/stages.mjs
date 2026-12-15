@@ -41,17 +41,42 @@ export const cellOf = (row, name) => { const k = Object.keys(row?.cells || {}).f
 /* A staged plan's head: its non-blank lines up to the first top-level "# " heading after the title (the first one),
    outside fences; a blank line costs nothing to read, so it is not counted (round-trip's trial, 2026-12-05). */
 export const HEAD_LINES = 80;
-export function headLines(text) {
+/* Where the head lies: the title's line index (-1 when the plan has none) and the index of the heading that ends it
+   (the line count when none does). */
+export function headRange(text) {
   const lines = String(text || '').split('\n');
-  let fence = false, title = false, n = 0;
+  let fence = false, title = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (title && lines[i].trim()) n++;
     if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
     if (fence || !/^# \S/.test(lines[i])) continue;
-    if (title) return n - 1;
-    title = true;
+    if (title >= 0) return { title, end: i };
+    title = i;
   }
-  return n;
+  return { title, end: lines.length };
+}
+export function headLines(text) {
+  const { title, end } = headRange(text);
+  return title < 0 ? 0 : String(text || '').split('\n').slice(title + 1, end).filter((l) => l.trim()).length;
+}
+/* The plan's text with every line outside `keep(i)` blanked, so a reader's line numbers stay the file's. */
+const only = (text, keep) => String(text || '').split('\n').map((l, i) => (keep(i) ? l : '')).join('\n');
+/* The head's text, the file's line numbers kept: what a gate reads of the plan, its history below left out. */
+export const headText = (text) => { const { end } = headRange(text); return only(text, (i) => i < end); };
+/* A stage's own lines, the file's line numbers kept: its row in the stage table and every section whose heading starts
+   with it ("## Current stage: S2", "## S1 (closed …)") and every table row it heads, a section to the next heading of its level or above, outside fences. */
+export function stageText(text, id) {
+  const lines = String(text || '').split('\n');
+  const named = new RegExp(`^(?:Current stage:\\s*)?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i');
+  const keep = new Set();
+  let fence = false, level = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
+    const h = !fence && lines[i].match(/^(#+)\s+(.*)$/);
+    if (h) level = named.test(h[2]) ? h[1].length : level && h[1].length > level ? level : 0;
+    if (level) keep.add(i);
+    else if (/^\s*\|/.test(lines[i]) && lines[i].split('|')[1]?.trim().split(/\s/)[0] === id) keep.add(i);
+  }
+  return only(text, (i) => keep.has(i));
 }
 /* A stage's exit command: the first `backticked` text in its row's Exit cell, or null. */
 export const exitCommand = (row) => ((cellOf(row, 'Exit') || '').match(/`([^`]+)`/) || [])[1] || null;

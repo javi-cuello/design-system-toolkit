@@ -23,7 +23,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages } from './stages.mjs';
+import { phaseGaps, currentStages, headText } from './stages.mjs';
+import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { written, asksBackground, backgroundId, backgroundEnds } from './stop-items.mjs';
@@ -1022,7 +1023,10 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   // a plan of stages says what success is for the whole, measurable and shown by a command (§D 28)
   ...(currentStages(text).length && !/^\W*success\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Aim')) ? ['a "success:" line under Aim: what success is for the whole plan, in plain words, and the command that shows it (§D 28)'] : []),
   // a staged plan (one "Current stage:" line): the piece serves that stage, and a stage passed has a logged exit 0
-  ...phaseGaps(text, section(text, 'Goal'), file)];
+  ...phaseGaps(text, section(text, 'Goal'), file),
+  // a gap the plan sets aside, names or puts to the person cites its research on the line (§D 10; the person,
+  // 2026-12-15: "implement this on the plan"): the head only, as every reader reads it, its history left out
+  ...unresearched(headText(text)).map((h) => `a source cited (a URL) on line ${h.line}, which settles a gap ("${h.phrase}") with none: research it first, the API's docs, the published code or the spec, or reword it as still open (§D 10): ${h.text.slice(0, 100)}`)];
 
 /* A method agreed with the person, kept by the gate rather than by memory (2026-11-19, "make the method mechanical"):
    an Aim that lists one (a line starting "Method", then bullets) has each bullet's lead term ("Top-down:") ticked by

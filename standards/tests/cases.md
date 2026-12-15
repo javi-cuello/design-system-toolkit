@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-15, for toolkit-standard 2.85.0** — §D 10: a gap is settled only after external research. Its checkable half is cased in `node --test tools/claude-hooks/test-loose-ends.mjs` (52 pass; with `unresearched` returning nothing, its two tests fail), over the five lines that settled gaps that day; §D 28's exit sweep hack kind is read. Run with the hooks' other suites and `tools/shared/test-status.mjs`: 149 pass. Then the plan gate and `bin/status --exit` (`test-gates.mjs`, `test-status.mjs`, each failing with its call removed) and the describing lines (`test-loose-ends.mjs` "a line that only describes the rule settles nothing", failing with `describes` emptied): test-loose-ends 53, test-gates 68, test-status 80 pass.
+
 **Walked: 2026-12-13, for toolkit-standard 2.79.0** — §D 14: a probe's result goes to `figma-facts.json` and is cited, never restated in a comment. A judgement rule, reviewed at the closing pass, so no new case (§C clause E); the citation half is checked by `node tools/component-contract/test-figma-facts.mjs` (every `figma-fact:<id>` resolves): clean.
 
 **Walked: 2026-12-07, for figma-standard 2.37.1** — rule 39's Reviewed line edited, no check changed: `node tools/toolkit-check/check-standards.mjs` clean.

@@ -3,7 +3,8 @@
  * tools/claude-hooks/loose-ends.mjs — the one owner of what a loose end, a hack or an unsaid gap looks like in an added
  * line or a message (toolkit-standard §D 10): a marker (TODO, a skipped test, a bare ignore, `|| true` in a check, a
  * silent catch, commented-out code, --no-verify) in a line a change adds, and a deferral phrase ("not yet", "for now")
- * in a message outside its `Open:` section. Its vocabulary is loose-ends.json. An exception is a same-line
+ * in a message outside its `Open:` section, and a gap a message settles with no source cited (unresearched). Its
+ * vocabulary is loose-ends.json. An exception is a same-line
  * `keep(<kind>): <reason> — <owner>`, the owner an open report (`report <id>`), a stage not yet passed (`stage <id>`)
  * or `person <date>`; one whose owner does not resolve is a hit of its own.
  *
@@ -319,9 +320,78 @@ export function openItems(text) {
   return { present, clear, items };
 }
 
+/* The lines of a message that settle a gap with no source cited on the same line, §D 10: a gap is settled only after
+   external research, and a reading of the toolkit's own code is none. Settling (research.settles: set aside, unclosable,
+   stays a gap, deferred) counts unless negated ("Nothing was set aside.", "Unclosable: none."); a call put to the
+   person (research.toPerson) or a file left as found (research.settlesOnGap) counts only on a line naming a gap. A
+   source (research.source, the cited helper) is a URL or domain path on no placeholder host, a test or probe in a repo,
+   or a figma-fact id. A line that only describes the rule (research.describes: cites §D 10, names this check, states
+   its condition) settles nothing. Read in a message (stopCheck, reportCheck), a plan's head (the plan gate, gates.mjs)
+   and a stage's lines at its exit (status.mjs --exit). Settling is read outside quotes and code, so a ruling quoted is
+   not one made, and outside the `Open:` and `Needed from you:` sections, which their own checks govern; the source
+   anywhere on the raw line, a URL in backticks included.
+   → [{ line, text, phrase }] */
+const R = VOCAB.research;
+const SETTLES = re(`(${R.settles.join('|')})`, 'gi'), ON_GAP = re(`(${[...R.settlesOnGap, ...R.toPerson].join('|')})`, 'i');
+const GAP_WORDS = re(R.gapWords, 'i'), NEGATED = re(R.negated, 'i'), NONE_AFTER = re(R.noneAfter, 'i');
+const DESCRIBES = re(`(?:${R.describes.join('|')})`, 'i');
+const URL = re(R.source.url, 'gi'), DOMAIN = re(R.source.domain, 'gi'), PLACEHOLDER = re(R.source.placeholderHosts, 'i');
+const TEST_PATH = re(R.source.test), FACT = re(R.source.fact, 'i');
+/* Whether a raw line cites a source: a test or probe path, a figma-fact, or a URL or domain path on a real host. */
+export function cited(line) {
+  const l = String(line || '');
+  if (TEST_PATH.test(l) || FACT.test(l)) return true;
+  const real = (host) => !PLACEHOLDER.test(host.replace(/^[^@]*@/, ''));
+  let rest = l, ok = false;
+  rest = rest.replace(URL, (m, host) => { if (real(host)) ok = true; return ' '; });
+  for (const m of rest.matchAll(DOMAIN)) if (real(m[1])) ok = true;
+  return ok;
+}
+/* Where each line stands to a `Needed from you:` section: true for its head and the lines under it, to the next blank
+   line (one right after a bare head is kept), heading or other closing label. */
+const NEEDED = /^\s*[*_]*Needed from you[*_]*\s*:/i;
+function neededLines(text) {
+  let inside = false, bare = false;
+  return String(text).split('\n').map((l) => {
+    if (NEEDED.test(l)) { inside = true; bare = !l.replace(NEEDED, '').replace(/[*_\s]/g, ''); return true; }
+    if (!l.trim()) { if (!bare) inside = false; bare = false; return false; }
+    if (/^\s*#/.test(l) || CLOSER.test(l)) { inside = false; return false; }
+    bare = false;
+    return inside;
+  });
+}
+export function unresearched(text) {
+  const raw = String(text || '').split('\n');
+  const open = walkOpen(text || ''), needed = neededLines(text || '');
+  const hits = [];
+  String(strip(text || '')).split('\n').forEach((l0, i) => {
+    // (an Open: head line's text before its `Open:` is the line's own; the section itself, and Needed from you:, are not read)
+    const l = needed[i] ? '' : open[i].state === 'head' ? open[i].before || '' : open[i].state === 'out' ? l0 : '';
+    if (!l.trim()) return;
+    // (a settle negated, "nothing was set aside", "Unclosable: none", settles nothing)
+    let m = [...l.matchAll(SETTLES)].find((x) => !NEGATED.test(l.slice(0, x.index)) && !NONE_AFTER.test(l.slice(x.index + x[0].length)));
+    // (a call put to the person, or a thing left as found, settles a gap only on a line that names one)
+    if (!m && GAP_WORDS.test(l)) m = l.match(ON_GAP);
+    // (a line that describes the rule, read on the raw line so a check named in backticks counts, settles nothing)
+    if (m && !cited(raw[i]) && !DESCRIBES.test(raw[i] || '')) hits.push({ line: i + 1, text: (raw[i] || '').trim(), phrase: m[1].toLowerCase() });
+  });
+  return hits;
+}
+const researchSay = (h) => `a gap settled with no source cited ("${h.phrase}"), line ${h.line}: ${h.text.slice(0, 120)}`;
+const RESEARCH_FIX = 'Before a gap is set aside, named, deferred or put to the person, research it: the API\'s docs, the library\'s or framework\'s published code, the spec, each cited by its URL on the line, and a test on real input where one can run (its repo path, or the figma-fact it recorded, cites it); a reading of the toolkit\'s own code alone is not research (toolkit-standard §D 10). The person\'s call comes only after that, and says what the research found.';
+
+/* An agent's report (its hand-back, or the text it ends on), §D 10's research check alone: the lines not yet said to
+   this agent (`seen`, kept by the hook), so each is said once and a report rewritten with its sources passes.
+   → { reason, keys } or null */
+export function reportCheck(text, seen = new Set()) {
+  const fresh = unresearched(text).map((h) => ({ key: `research|${h.text}`, say: researchSay(h) })).filter((f) => !seen.has(f.key));
+  if (!fresh.length) return null;
+  return { keys: fresh.map((f) => f.key), reason: `This report settles gaps without research:\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n${RESEARCH_FIX} Then hand it back again.` };
+}
+
 /* The Stop hook's message checks (LE3), over a turn's last message: a deferral said outside `Open:` (scanMessage), an
-   `Open:` item naming no blocker, and, Decision 1, no `Open:` line at all. Only a turn that wrote: one that answered a
-   question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
+   `Open:` item naming no blocker, a gap settled with no source cited (unresearched), and, Decision 1, no `Open:` line
+   at all. Only a turn that wrote: one that answered a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
    and line, an item by its text, a missing `Open:` once per turn (the person's message). → { reason, keys } or null */
 export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx(), state = null } = {}) {
   const found = [];
@@ -333,6 +403,7 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
         : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
     }
     for (const it of open.items) if (!blocked(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
+    for (const h of unresearched(message)) found.push({ key: `research|${h.text}`, say: researchSay(h) });
     if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
     else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
   }
@@ -343,7 +414,9 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
     keys: fresh.map((f) => f.key),
     reason: `Loose ends in this turn (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
       + 'Close each now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); '
-      + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. Then end again. Each is said once.',
+      + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. '
+      + (fresh.some((f) => f.key.startsWith('research|')) ? `${RESEARCH_FIX} ` : '')
+      + 'Then end again. Each is said once.',
   };
 }
 

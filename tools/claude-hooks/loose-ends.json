@@ -109,6 +109,40 @@
     ],
     "closers": "^\\s*[*_]*(?:Measure|Toolkit|Knowledge|Docs|Needed from you|Course|Outcome|After|Review|Next|Done|Landed)[*_]*\\s*:"
   },
+  "research": {
+    "_": "A gap settled in a message (an agent's hand-back, a turn's last message) or a plan (its head, at the plan gate; a stage's lines, at its exit) carries external research (toolkit-standard §D 10): a line that settles one (`settles`, not negated: `negated` before it or `: none` after it; or, on a line naming a gap, `gapWords`, a call put to the person, `toPerson`, or one of `settlesOnGap`; read outside quotes, code and the `Open:` and `Needed from you:` sections, which their own checks govern; any case) names a source on the same line (`source`): a URL or a domain with a path whose host is no placeholder (`placeholderHosts`), a test or probe in a repo (`test`: a path whose file is a test- or probe- one or sits in a tests/ or probes/ folder), or a probed Figma fact (`fact`, §D 14). Any other path in the repo is none: a reading of the toolkit's own code is no source. A line that only describes the rule (`describes`: it cites §D 10, names the check, or states the rule's condition: a set-aside only once proved or researched, what a set-aside needs) settles nothing. Each line is said once (its key).",
+    "kind": "unresearched-gap",
+    "toPerson": [
+      "\\byour (?:decision|ruling|call)\\b",
+      "\\b(?:needs?|needing|needed|awaits?|awaiting|for|is|stays?|left to) (?:a |the person's |a person's |the maintainer's )(?:decision|ruling|call)\\b",
+      "for (?:you|the person) to (?:rule|decide)"
+    ],
+    "gapWords": "\\bgaps?\\b|\\blimits?\\b|\\bno (?:code|source|api|way|docs?)\\b|\\b(?:unsupported|unread|unkeyed|unstated|unknown)\\b|\\b(?:clash|clashes|collisions?|conflicts?|mismatch|mismatches)\\b",
+    "settles": [
+      "set[- ]aside",
+      "unclosable|(?:cannot|can't|can not) be closed",
+      "(?:stays?|remains?|kept|left) (?:as )?(?:an? )?(?:[\\w-]+ ){0,2}gaps?\\b",
+      "\\bas an? (?:named )?gap\\b",
+      "\\bgaps?\\b[^.;\\n]{0,60}\\b(?:deferred|parked)\\b|\\b(?:defer|deferred|park|parked)\\b[^.;\\n]{0,40}\\bgaps?\\b"
+    ],
+    "settlesOnGap": [
+      "\\b(?:leave|leaves|leaving|left|keep|keeps|kept)\\b[^.;:\\n]{0,60}\\bas found\\b"
+    ],
+    "negated": "\\b(?:no|nothing)\\b(?:\\s+\\w+){0,2}\\s*$",
+    "noneAfter": "^[*_]*\\s*:\\s*[*_]*\\s*(?:none|nothing)\\b",
+    "describes": [
+      "§\\s*D\\s*10\\b",
+      "\\bunresearched\\b|loose-ends\\.(?:mjs|json)",
+      "\\b(?:only (?:once|after|when|if|for)|once)\\b[^.;\\n]{0,40}\\b(?:proof|prove[sd]?|proven|research(?:ed)?)\\b|\\b(?:needs?|requires?) proof\\b|\\bset[- ]asides? (?:needs?|requires?)\\b"
+    ],
+    "source": {
+      "url": "https?://([^/\\s)`'\"<>]+)\\S*",
+      "domain": "\\b((?:[a-z0-9-]+\\.)+(?:com|org|io|dev|net|app|design|gov|edu|co|ai|so|sh|me|info))/[\\w./#?=&%-]+",
+      "placeholderHosts": "^(?:localhost|127\\.0\\.0\\.1|(?:[\\w-]+\\.)*example\\.(?:com|org))(?::\\d+)?$",
+      "test": "(?:^|[^\\w/.-])(?:[\\w.-]+/)+(?:(?:tests?|probes)/(?:[\\w.-]+/)*[\\w.-]+|(?:test|probe)-[\\w.-]+)\\.(?:mjs|cjs|js|ts|sh|py)\\b",
+      "fact": "\\bfigma-fact[:]\\s?[a-z0-9][\\w-]*"
+    }
+  },
   "state": {
     "_": "The Stop hook's state checks (LE3's second piece): where a temp file lives (`tmp`, besides $TMPDIR), the scratchpad a session may write in freely, the folder a temp file worth keeping moves to, and how an Open: item names a land.",
     "tmp": ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"],

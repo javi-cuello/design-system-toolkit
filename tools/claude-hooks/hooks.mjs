@@ -38,6 +38,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stateDir } from './state-dir.mjs';
 
@@ -116,7 +117,20 @@ function refusedRecord(needs, who) {
 }
 
 /* The token rules (economy.mjs, toolkit-standard §D 28): a report over the cap, and a mechanical follow-up sent to
-   a long-context agent, are refused where the gates act; neither call is an edit, so nothing below judges it. */
+   a long-context agent, are refused where the gates act; neither call is an edit, so nothing below judges it. A report
+   that settles a gap with no source cited is refused too (loose-ends.mjs reportCheck, §D 10), each line once per agent,
+   kept in a file of the temp folder, as the Stop hook keeps its loose ends. */
+async function researchOnce(text) {
+  const { reportCheck } = await import('./loose-ends.mjs');
+  // (an agent without an id is told apart by its transcript, so two never share one seen-set)
+  const who = payload.agent_id ? String(payload.agent_id).replace(/[^\w-]/g, '') : createHash('sha1').update(String(payload.agent_transcript_path || payload.transcript_path || 'none')).digest('hex').slice(0, 12);
+  const file = path.join(os.tmpdir(), `toolkit-research-${payload.session_id || 'none'}-${who}`);
+  const seen = new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+  const found = reportCheck(text, seen);
+  if (!found) return '';
+  fs.appendFileSync(file, found.keys.join('\n') + '\n');
+  return found.reason;
+}
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
   let reason = '';
@@ -124,8 +138,8 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
     const e = await import('./economy.mjs');
     const i = payload.tool_input || {};
     if (off) reason = '';
-    else if (mode === 'subagent-stop') reason = e.stopRefusal({ last: payload.last_assistant_message, active: !!payload.stop_hook_active });
-    else if (payload.tool_name === 'SubagentHandback') reason = e.reportRefusal(i.message);
+    else if (mode === 'subagent-stop') reason = e.stopRefusal({ last: payload.last_assistant_message, active: !!payload.stop_hook_active }) || (payload.stop_hook_active ? '' : (await researchOnce(payload.last_assistant_message)).replace('hand it back again', 'end again'));
+    else if (payload.tool_name === 'SubagentHandback') reason = e.reportRefusal(i.message) || await researchOnce(i.message);
     else reason = e.resumeRefusal({ transcript: payload.transcript_path, sessionId: payload.session_id, to: i.to, message: i.message });
   } catch { reason = ''; /* a check that fails never blocks a hand-back */ }
   if (reason) console.log(JSON.stringify(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));

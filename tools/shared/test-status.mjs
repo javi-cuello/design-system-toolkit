@@ -183,6 +183,16 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('a grep that cannot run is thrown, never read as none', (() => { try { waiversNaming('S0', path.join(g, 'nope')); return false; } catch { return true; } })());
   fs.rmSync(g, { recursive: true, force: true }); }
 
+// a stage does not close over a gap its own lines settle with no source cited (§D 10; the person, 2026-12-15)
+{ const gapped = path.join(tmp, 'plan-gap.md'), base = fs.readFileSync(plan, 'utf8');
+  const before = fs.readFileSync(exits, 'utf8');
+  fs.writeFileSync(gapped, base.replace('- Not a front.', '- The unread-library kind is set aside until those libraries are snapshotted.\n- Not a front.') + '## S1 (closed)\n- the clash is left as found.\n');
+  const refused = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', gapped, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
+  ok('an exit whose stage sets a gap aside with no source is refused, nothing run or logged, the line named', refused.status === 2 && /line 14 \("set aside"\)/.test(refused.stderr) && !/left as found/.test(refused.stderr) && fs.readFileSync(exits, 'utf8') === before, refused.stderr);
+  fs.writeFileSync(gapped, base.replace('- Not a front.', '- The unread-library kind is set aside: Figma\'s API reads no remote main (https://developers.figma.com/docs/plugins/api/InstanceNode/).\n- A kind is set aside only once a probe proves the source cannot state it (§D 10).\n- Not a front.'));
+  const cited = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', gapped, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
+  ok('cited, or only describing the rule, the exit runs', cited.status === 0, cited.stderr); }
+
 // --meets S1: the stage's exit from the ledgers alone (95% on the panel and the held-out set, nothing stale)
 { const mroot = path.join(tmp, 'meets'), menv = { ...env, TOOLKIT_PROJECTS_ROOT: mroot };
   const mk = (label, lines) => {

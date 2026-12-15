@@ -219,6 +219,11 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a head of at most 80 lines/, 'a staged plan\'s head stays short (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', '# Log\n' + 'line\n'.repeat(80)));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'history below a top-level heading is not the head');
+  // a gap the plan's head settles cites its research (§D 10; the person, 2026-12-15: "implement this on the plan")
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0\nThe unread-library kind is set aside until those libraries are snapshotted.'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a source cited \(a URL\) on line \d+, which settles a gap \("set aside"\)/, 'a plan that sets a gap aside with no source is refused (§D 10)');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0\nThe unread-library kind is set aside: no API reads a remote main (https://developers.figma.com/docs/plugins/api/InstanceNode/).', '# Log\nThe clash is left as found.\n'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'cited, it proceeds; the Log below the head is history, not read');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('appetite: 1h, one review round', '1h'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /an "appetite:" line under Budget/, 'a piece states its appetite before it starts (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1'));

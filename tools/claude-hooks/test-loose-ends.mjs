@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TOOLKIT = path.resolve(HERE, '../..');
 
 // owners resolved by stubs: one open report, one stage not yet passed
 // and one person's ruling written down, as a CLAUDE.md or a decisions.md holds it
@@ -239,6 +241,101 @@ test('a deferral outside Open: blocks; inside Open:, in quotes or in code it doe
   assert.equal(said('Done.\nOpen:\n- the docs, for now: waits on report abcdef12'), null);
   assert.equal(said('The rule refuses "not yet" and `for now`.\nOpen: nothing'), null);
   assert.equal(said('Fixed:\n```\n// not yet wired\n```\nOpen: nothing'), null);
+});
+
+// the five gaps settled on 2026-12-15 on a reading of the toolkit's own code, each in the words the session used
+const SETTLED_UNRESEARCHED = [
+  'material3 and atlassian have no code to read, need the person\'s ruling.',
+  'React icons stay own-icon gaps.',
+  'A missing SVG or Size stays a gap.',
+  'Leave the Carbon duplicate-name clash as found.',
+  'The unread-library kind is set aside until those libraries are snapshotted.',
+];
+
+test('a gap settled with no source cited blocks, once; one citing a primary source passes', () => {
+  for (const m of SETTLED_UNRESEARCHED) assert.deepEqual(keys(`${m}\nOpen: nothing`), ['research'], m);
+  assert.equal(said('Done.\nOpen:\n- the stash: waits on your decision'), null, 'a call put to the person on no gap is none');
+  assert.match(said(`${SETTLED_UNRESEARCHED[1]}\nOpen: nothing`).reason, /cited by its URL/);
+  assert.equal(said('React icons stay own-icon gaps: JSX takes no raw SVG string (https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html).\nOpen: nothing'), null);
+  assert.equal(said('Material3 needs the person\'s ruling after reading github.com/material-components/material-web/tree/main/button.\nOpen: nothing'), null);
+  assert.equal(said('Read tools/to-figma.mjs: the clash is left as found.\nOpen: nothing') !== null, true, 'a path in the repo is no source');
+  assert.equal(said('The person said "leave it as found".\nOpen: nothing'), null, 'a ruling quoted is not one made');
+  assert.equal(said('S2 counts apart from named gaps.\nOpen: nothing'), null, 'naming the count is no settling');
+  assert.equal(said(`${SETTLED_UNRESEARCHED[2]}\nOpen: nothing`, { seen: new Set([`research|${SETTLED_UNRESEARCHED[2]}`]) }), null, 'said once');
+});
+
+// the replay of 39 hand-backs (2026-12-15) flagged 23 lines, 3 of them only describing the rule: these, in their words
+const DESCRIBING_THE_RULE = [
+  '- Mechanism: `unresearched` in loose-ends.mjs. It flags a line that settles a gap with no URL on that line. Settling means set aside, unclosable, stays a gap, left as found.',
+  'The plan\'s exits line (2026-12-15) only allows a kind to be set aside once a check proves the source cannot state it.',
+  '- Plan exits line: a set-aside needs proof the source cannot state it; a rename can, so the clash is no named gap.',
+  'A gap is set aside only after external research, its source cited (toolkit-standard §D 10).',
+];
+test('a line that only describes the rule settles nothing; one that settles a gap beside it still blocks', () => {
+  for (const m of DESCRIBING_THE_RULE) assert.deepEqual(unresearched(m), [], m);
+  assert.equal(unresearched(DESCRIBING_THE_RULE.join('\n')).length, 0);
+  for (const m of SETTLED_UNRESEARCHED) assert.equal(unresearched(m).length, 1, `${m}: still flagged`);
+  assert.equal(unresearched('The icon gap stays a gap until a probe proves otherwise.').length, 1, 'a settle followed by "until" is no condition of the rule');
+});
+
+test('an agent\'s report that settles a gap with no source is refused once through the hook; with a source it passes', () => {
+  assert.equal(reportCheck('Fixed the importer.'), null);
+  const first = reportCheck(SETTLED_UNRESEARCHED.join('\n'));
+  assert.equal(first.keys.length, 5);
+  assert.match(first.reason, /hand it back again/);
+  assert.equal(reportCheck(SETTLED_UNRESEARCHED.join('\n'), new Set(first.keys)), null);
+  const hook = (env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id: `rs-${process.pid}`, agent_id: 'a1', cwd: TOOLKIT, tool_name: 'SubagentHandback', tool_input: { message: SETTLED_UNRESEARCHED[0] } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_SYNC: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '', ...env } });
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-research-rs-${process.pid}-a1`), { force: true });
+  const out = JSON.parse(hook().stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /no source cited/);
+  assert.equal(hook().stdout, '', 'the same line is said once');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-research-rs-${process.pid}-a1`), { force: true });
+});
+
+// the independent review of the check (2026-12-15): each a line it said wrongly, or one it let through
+test('a test or probe in a repo, or a figma-fact, cites a source; any other repo path does not', () => {
+  assert.deepEqual(unresearched('The Figma-refused rows are set aside. Research: the probes, tools/component-contract/test-figma-facts.mjs, run per release.'), []);
+  assert.deepEqual(unresearched('The slider exposure is set aside (figma-fact:expose-needs-property-reference).'), []);
+  assert.deepEqual(unresearched('Set aside after tools/component-contract/probes/clone-keeps-own-visibility.mjs on a fresh file.'), []);
+  assert.equal(unresearched('Set aside after reading tools/component-contract/coverage.mjs.').length, 1, 'a reading of the code is no source');
+  const plan = path.join(os.homedir(), '.claude/toolkit-state/toolkit-plan-6d9020c1-b284-47d1-91aa-565fb9f921d9.md');
+  if (fs.existsSync(plan)) assert.deepEqual(unresearched(fs.readFileSync(plan, 'utf8').split('\n')[45]), [], 'the round-trip plan\'s S1 tier ruling cites its probe');
+});
+
+test('a placeholder host is no source', () => {
+  for (const u of ['https://localhost/x', 'http://127.0.0.1:3000/docs', 'https://example.com/spec', 'https://docs.example.org/a', 'example.com/spec']) assert.equal(unresearched(`The icon gap is set aside: ${u}`).length, 1, u);
+  assert.deepEqual(unresearched('The icon gap is set aside: https://react.dev/reference/react-dom/components/common'), []);
+});
+
+test('the Open: and Needed from you: sections are their own checks\' to read, and a bare cannot or missing names no gap', () => {
+  assert.equal(said('Done.\nOpen: the duplicate-name gap — your decision'), null);
+  assert.equal(said('Done.\nOpen:\n- the icon gap: your decision'), null);
+  assert.equal(said('Done.\nOpen: nothing.\n\nNeeded from you:\n1. The bridge cannot reach the file: your call on reopening it'), null);
+  assert.deepEqual(unresearched('The script cannot reach the file, your call.'), []);
+  assert.deepEqual(unresearched('One key is missing; your decision.'), []);
+  assert.equal(unresearched('Material3 has no code to read; your decision.').length, 1, 'a gap word still names one');
+  assert.equal(unresearched('The icon gap stays a gap. Open: nothing').length, 1, 'the text before a mid-line Open: is read');
+});
+
+test('a negated settle, or a thing kept as found that names no gap, settles nothing', () => {
+  for (const m of ['Unclosable: none.', 'Nothing was set aside.', 'No gap was set aside.', 'Set aside: nothing.', 'I kept the file as found.']) assert.deepEqual(unresearched(m), [], m);
+  assert.equal(unresearched('Leave the Carbon duplicate-name clash as found.').length, 1);
+  assert.equal(unresearched('There is no API, so the icon gap stays a gap.').length, 1, 'a no in another clause negates nothing');
+  assert.equal(unresearched('A count with none at the base stays a gap judged as before.').length, 1, 'a none that is not the subject negates nothing');
+  assert.equal(unresearched('The library was left as found despite the name collision.').length, 1, 'a collision names a gap');
+});
+
+test('two agents with no id never share the research seen-set: each is keyed by its transcript', () => {
+  const sid = `rt-${process.pid}`;
+  const hook = (transcript_path) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id: sid, cwd: TOOLKIT, transcript_path, tool_name: 'SubagentHandback', tool_input: { message: SETTLED_UNRESEARCHED[0] } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_SYNC: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '' } });
+  const clean = () => { for (const f of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`toolkit-research-${sid}-`))) fs.rmSync(path.join(os.tmpdir(), f), { force: true }); };
+  clean();
+  try {
+    assert.equal(JSON.parse(hook('/nonexistent/a.jsonl').stdout).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(JSON.parse(hook('/nonexistent/b.jsonl').stdout || '{}').hookSpecificOutput?.permissionDecision, 'deny', 'the second agent is told too');
+    assert.equal(hook('/nonexistent/a.jsonl').stdout, '', 'the first, once');
+  } finally { clean(); }
 });
 
 test('a deferral waived on its line with an owner that resolves passes; a bare waiver blocks', () => {
