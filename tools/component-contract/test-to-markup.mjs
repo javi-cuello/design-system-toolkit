@@ -258,6 +258,12 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
   const bare = { ...rail, anatomy: { root: rail.anatomy.root, item: rail.anatomy.item } }, bareLib = { Item: item, Rail: bare }, bareEl = toElement(bare, 'rail', { naming: ELEMENT, library: bareLib });
   ok('a swap per size given two values, the instance drawing neither and no layer saying which drives it, passes none: refused ambiguous',
     !/icon\w*: "stars/.test(bareEl) && unsaidIn(bare, { library: bareLib }).some((u) => u.kind === 'ambiguous' && u.at === 'item' && /given stars and stars_filled/.test(u.why)), bareEl);
+  // (both given the one component, by its key: one value, whichever drives the layer, passed and nothing refused; a
+  // button's Icon (16) and Icon (20) both set to one glyph, its icon hidden; the same name under two keys is still two)
+  const oneOf = (keys) => { const r = { ...bare, anatomy: { root: bare.anatomy.root, item: { ...bare.anatomy.item, with: { Icon: 'stars', 'Icon (selected)': 'stars' }, withKeys: keys } } }; return [toElement(r, 'rail', { naming: ELEMENT, library: { Item: item, Rail: r } }), unsaidIn(r, { library: { Item: item, Rail: r } })]; };
+  const [oneEl, oneSaid] = oneOf({ Icon: 'k-stars', 'Icon (selected)': 'k-stars' }), [twoEl, twoSaid] = oneOf({ Icon: 'k-stars', 'Icon (selected)': 'k-other' });
+  ok('a swap per size given one component by its key under each, the instance drawing neither, passes it: nothing ambiguous; one name under two keys stays refused',
+    /icon\w*: "stars"/.test(oneEl) && !oneSaid.some((u) => u.kind === 'ambiguous') && !/icon\w*: "stars/.test(twoEl) && twoSaid.some((u) => u.kind === 'ambiguous' && u.at === 'item'), JSON.stringify([oneEl, oneSaid, twoEl, twoSaid]));
   // (a walk before snapshot 0.135.0 records no keys: neither is matched by its name, none passed, said and counted)
   const old = { ...rail, anatomy: { ...rail.anatomy, item: { ...rail.anatomy.item, withKeys: undefined } } }, oldEl = toElement(old, 'rail', { naming: ELEMENT, library: { Item: item, Rail: old } });
   const oldSaid = unsaidIn(old, { library: { Item: item, Rail: old } });
