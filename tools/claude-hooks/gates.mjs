@@ -757,7 +757,8 @@ function record(st, line, repos, sub) {
   if (note.includes('<task-notification>')) {
     const text = note;
     // a resumed review's notice names the resume's call, never its launch's: its agent id, the task id, closes it too
-    for (const m of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) st.reviewing = st.reviewing.filter((r) => !r.agent || r.agent !== m[1]);
+    const tasks = backgroundEnds(text).map((e) => e.task).filter(Boolean);
+    st.reviewing = st.reviewing.filter((r) => !r.agent || !tasks.includes(r.agent));
     for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
       st.reviewing = st.reviewing.filter((r) => r.id !== m[1]);
       if (m[1] in st.checks && /<status>completed<\/status>|exit code (?:\d|[1-9]\d|1[01]\d|12[0-7])\b/.test(text)) checked(st, m[1], rec); // over 127 a signal ended it: no run
