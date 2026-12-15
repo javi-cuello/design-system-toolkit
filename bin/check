@@ -599,7 +599,8 @@ s_offline_figma() {
 # time (two side by side measured slower). Red where an accepted count falls by eval.mjs's own rule (worseRows: rows,
 # left, predicted, strict, the base's counts as the accepted ones), and no commit since the base names it in "Reading: <library>/<component>[, …]: <why>", a private
 # project's library by its alias, which the project's next session start then says (reports.mjs). A project that cannot be copied (outside version control, a file the copy lacks)
-# or an accepted component the base gives no count is a skip, said by name, and any skip makes the step a skip.
+# or an accepted component the base gives no count that this change counts is a skip, said by name, and any skip makes the step a skip;
+# one neither side counts is stale, said, never a skip (project separation PS3b).
 s_reading_gate() {
     NO_RECORD=1  # (its result names the merge base, not its tree alone: never recorded, project-red.mjs)
     judged_in "${1:-}"
