@@ -41,11 +41,11 @@ if (outcome === 'warn') fs.writeFileSync(process.env.TOOLKIT_CHECK_STATE + '.war
 if (outcome === 'crash') process.exit(3);
 `);
 
-function run(lines, args = []) {
+function run(lines, args = [], env = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, 'run-'));
   const state = path.join(dir, 'state'); fs.mkdirSync(state);
   const steps = path.join(dir, 'steps'); fs.mkdirSync(steps);
-  const r = spawnSync('node', [SCHED, ...args, '--state', state, '--', process.execPath, RUNNER], { input: lines.map((l) => l.join('\t')).join('\n') + '\n', encoding: 'utf8', env: { ...process.env, STEP_DIR: steps } });
+  const r = spawnSync('node', [SCHED, ...args, '--state', state, '--', process.execPath, RUNNER], { input: lines.map((l) => l.join('\t')).join('\n') + '\n', encoding: 'utf8', env: { ...process.env, STEP_DIR: steps, ...env } });
   assert.equal(r.status, 0, `the scheduler ran: ${r.stderr}`);
   const log = fs.readFileSync(path.join(steps, 'log'), 'utf8').trim().split('\n');
   const with_ = {}; const waited = {}; const at = (e, n) => log.indexOf(`${e} ${n}`);
@@ -171,7 +171,17 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   const next = JSON.parse(fs.readFileSync(dur, 'utf8'));
   assert.ok(['a\tstart:b', 'b\tstart:a', 'c\t-', 'd\t-'].every((n) => Number.isFinite(next[`${n}\tok`]) && next[`${n}\tok`] !== was[`${n}\tok`]), 'each green step\'s time written back');
   assert.equal(next['e\t-\tfail'], 400.5, 'a red step keeps its last time');
+  // (a land's judged copies are a new folder each run: keyed as <run>, so the step keeps one time; a key naming one is dropped)
+  const { keyOf } = await import(pathToFileURL(SCHED).href);
+  const JD = path.join(tmp, 'judged'); process.env.TOOLKIT_JUDGED_DIR = JD;
+  const dur2 = path.join(fs.mkdtempSync(path.join(tmp, 'dur-')), 'durations.json');
+  assert.equal(keyOf({ fields: ['g', path.join(JD, 'frozen-1-ab', 'copies', 'p')] }), keyOf({ fields: ['g', path.join(JD, '0123abcd', 'p')] }), 'two runs\' judged folders, one key');
+  delete process.env.TOOLKIT_JUDGED_DIR;
+  fs.writeFileSync(dur2, JSON.stringify({ [`g\t${path.join(JD, 'frozen-9-zz', 'copies')}`]: 5.5, 'h\t-\tok': 7.5 }));
+  run([['-', 'g', path.join(JD, 'frozen-2-cd', 'copies'), 'ok']], ['--durations', dur2], { TOOLKIT_JUDGED_DIR: JD });
+  const kept = JSON.parse(fs.readFileSync(dur2, 'utf8'));
+  assert.deepEqual(Object.keys(kept).sort(), ['g\t<run>\tok', 'h\t-\tok'], `a run's folder keyed as <run>, the old run-bound key dropped: ${JSON.stringify(kept)}`);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok check scheduler: 37 assertions');
+console.log('ok check scheduler: 39 assertions');

@@ -34,6 +34,7 @@
  * Exit 2 on a usage error, else 0: the verdict is in <dir>/failed (bin/check's gather, in check-lib.sh, reads it).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +59,14 @@ export function parseArgs(argv) {
 const tagsOf = (s) => (s === '-' ? [] : !s || s === 'alone' ? ['alone'] : s.split(',').filter(Boolean));
 
 export const DEFAULT_CEILING_MS = 30 * 60 * 1000; // a step's ceiling: chosen 2026-12-05 after a step hung 5h20m at 0% CPU; the slowest steps take minutes
-export const keyOf = (s) => s.fields.join('\t');
+/* A step's key in the durations file: its fields, a land's judged copies (trial.cjs: a new folder under its judged
+   folder each run, `<hash>` or `frozen-<pid>-…/copies`) written as <run>, so a step keeps one time across runs; a key
+   still naming one (written before) is dropped. 2026-12-15: s_reading_gate held 46 keys, one per land, and the scheduler
+   never knew its length. */
+const judgedDir = () => process.env.TOOLKIT_JUDGED_DIR || path.join((() => { try { return fs.realpathSync(os.tmpdir()); } catch { return os.tmpdir(); } })(), 'toolkit-judged');
+const runOf = () => { const d = judgedDir().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(`${d}/(?:frozen-[^/\t]+/copies|[^/\t]+)`, 'g'); };
+export const keyOf = (s) => s.fields.map((f) => f.replace(runOf(), '<run>')).join('\t');
+export const runBound = (key) => key.includes(`${judgedDir()}/`);
 /* The index in `pending` of the step to start among those `ok` accepts: the longest by `last` (key → ms; unknown counts
    as longest), the list's order breaking ties; -1 where none. With no durations, the first, as the list orders them. */
 export function pick(pending, ok, last) {
@@ -155,7 +163,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // length), and the file is read again before the write, so a run in another worktree that ended meanwhile keeps its times
   if (o.durations) {
     let now = {}; try { now = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { /* none yet */ }
-    const next = now && typeof now === 'object' && !Array.isArray(now) ? now : {};
+    const next = Object.fromEntries(Object.entries(now && typeof now === 'object' && !Array.isArray(now) ? now : {}).filter(([k]) => !runBound(k)));
     done.forEach((d, i) => { if (Number.isFinite(d.ms) && !d.failed && !d.skipped) next[keyOf(steps[i])] = d.ms; });
     try { const tmp = `${o.durations}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next)); fs.renameSync(tmp, o.durations); } catch { /* the order is a courtesy */ }
   }
