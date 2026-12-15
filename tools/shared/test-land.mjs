@@ -86,7 +86,9 @@ const quiet = async (f) => { const log = console.log; const out = []; console.lo
   if (was !== undefined) process.env.TOOLKIT_FREEZE_RAN_OVER = was; }
 // (finding 2) a suite's own nested bin/check never reads the land's over-budget word
 { const chk = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'check'), 'utf8');
-  assert.equal((chk.match(/unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER;/g) || []).length, 3, "s_suite unsets TOOLKIT_FREEZE_RAN_OVER beside TOOLKIT_JUDGED_ROOT in each runner"); }
+  // (one runner for every kind of suite, python, sh or node, which unsets them and gives the suite an empty projects root)
+  assert.match(chk, /OUT=\$\(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER; R=\$\(mktemp -d\); export TOOLKIT_PROJECTS_ROOT="\$R"; \$run /, "s_suite unsets TOOLKIT_FREEZE_RAN_OVER beside TOOLKIT_JUDGED_ROOT, under an empty projects root, for every suite");
+  assert.equal((chk.match(/unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER;/g) || []).length, 1, 'one runner, never a second that forgets them'); }
 
 // (a freeze is made fresh for each land, owned by the land: its pid given to the freeze, and every root it owns removed
 // once its step is done, whatever the outcome)
