@@ -12,6 +12,8 @@
  * And five pieces of advice, said to the session, never refused: a searching agent on the session's model (Agent), a
  * long log read whole (Bash), the READ_RUN-th call of one read tool in a turn (Read, Grep, Glob), a long session context
  * at the next prompt (UserPromptSubmit), and MCP servers the project's last sessions never called (SessionStart).
+ * And one stop: a session past LONG_CONTEXT is stopped once per crossing to hand off for a /clear (Stop, clearPrep),
+ * and the start from that /clear reads the hand-off back (SessionStart, clearResume).
  *
  * Written 2026-12-14, on the person's ruling to economise tokens toolkit-wide without losing speed or quality.
  */
@@ -176,6 +178,63 @@ export function contextAdvice(transcript) {
   const n = transcript ? lastContext(transcript) : null;
   if (n === null || n < LONG_CONTEXT) return '';
   return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
+}
+
+/* Stop: a session whose last request carried LONG_CONTEXT tokens or more is stopped once, at the end of a turn with
+   nothing else to fix, and made to prepare for a /clear: the person's ruling of 2026-12-15, "Claude should stop when
+   context is too big and prepare for a clear and resume without being prompted". Neither a hook nor the model can run
+   /clear (code.claude.com/docs/en/commands: built-in commands are the user's; skills: "/compact aren't" available
+   through the Skill tool), so the session hands off and asks for it in one line. Once per crossing: `mark` holds the
+   crossing and is dropped once a request carries less again (after a /compact, say). The hand-off record, written
+   beside the plans, is what a start from /clear reads back (clearResume). */
+export const CLEAR_ENDING = 'Open:\n- the land of <branch> — waits on <its blocker>\n- <any other item> — waits on <its blocker>\nNeeded from you:\n1. /clear\n2. /checkin';
+export function clearPrep({ transcript, sessionId, mark, handoff, plan }) {
+  const n = transcript ? lastContext(transcript) : null;
+  if (n === null) return '';
+  if (n < LONG_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
+  if (fs.existsSync(mark)) return '';
+  fs.writeFileSync(mark, `${n}\n`);
+  const k = `${Math.round(n / 1000)}k`;
+  try { fs.writeFileSync(handoff, JSON.stringify({ session: sessionId, project: path.dirname(transcript), plan, tokens: n, at: Date.now() }) + '\n'); } catch { /* the plans list still names the plan at the next start */ }
+  return `This session's last request carried ${k} tokens of context, past ${LONG_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
+1. Finish what is in flight if it closes in a step or two; otherwise park it at a clean point.
+2. Commit your own paths (git -C <repo> commit -- <paths>), unfinished work too, the message saying what is left.
+3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; this session's memory file gets the same as dated state (toolkit-standard §D 25: no rule).
+4. In the same hand-off, name each background agent or task still running: what it is doing and where its result lands (a branch, a file, its transcript under this session's folder).
+5. End your reply with this, each Open item naming what blocks it, a worktree's commits not yet landed named as their land, "Open: nothing" when nothing is:
+${CLEAR_ENDING}`;
+}
+
+/* SessionStart from /clear: the hand-off a session in this project folder recorded at clearPrep, read back once, so
+   the first prompt after /clear, whatever it says, resumes. A hook cannot start the turn itself: SessionStart's
+   initialUserMessage applies only to -p, the SDK, VS Code and cloud sessions (code.claude.com/docs/en/hooks). The
+   newest record of the folder, written within HANDOFF_MS, is taken and removed; older ones are swept. A record whose own
+   session prompts again is dropped (dropHandoff): that session carried on, and its plan is live. */
+export const HANDOFF_MS = 24 * 3600 * 1000;
+export function dropHandoff({ dir, sessionId, prompt }) {
+  if (!sessionId || /^\s*\/clear\b/.test(prompt || '')) return false;
+  const p = path.join(dir, `toolkit-handoff-${sessionId}.json`);
+  if (!fs.existsSync(p)) return false;
+  fs.rmSync(p, { force: true });
+  return true;
+}
+export function clearResume({ transcript, sessionId, dir, plan, toolkit }) {
+  if (!transcript) return '';
+  const project = path.dirname(transcript);
+  let found = null;
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => /^toolkit-handoff-.+\.json$/.test(f)); } catch { return ''; }
+  for (const f of names) {
+    const p = path.join(dir, f);
+    let h; try { h = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; }
+    if (Date.now() - h.at > HANDOFF_MS) { fs.rmSync(p, { force: true }); continue; }
+    if (h.project !== project || h.session === sessionId) continue;
+    if (!found || h.at > found.h.at) found = { p, h };
+  }
+  if (!found) return '';
+  fs.rmSync(found.p, { force: true });
+  const { h } = found;
+  const take = h.plan && fs.existsSync(h.plan) ? `read the head of its plan (${h.plan}), name that plan to the user and ask before taking it up as this session's (${plan}), never moving it unasked, since the session may still be live; then ` : '';
+  return `This session follows a /clear that session ${String(h.session).slice(0, 8)} prepared for at ${Math.round(h.tokens / 1000)}k tokens of context (toolkit-standard §D 28, Tokens): its hand-off is the head of its plan and its memory file. With the user's first message, whatever it says, ${take}follow /checkin (${toolkit}/skills/checkin/SKILL.md) and carry on with the step it recommends, unless the message asks for something else. Agents it named as running report to that session, not this one: read their results where the hand-off says they land.`;
 }
 
 /* SessionStart: the MCP servers this project's last MCP_SESSIONS sessions were offered and never called, the sessions'
