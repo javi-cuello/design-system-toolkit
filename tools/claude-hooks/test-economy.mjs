@@ -88,25 +88,29 @@ test('an Agent call for searching or mechanical work names a cheaper model; revi
   assert.match(ask({ description: 'Rebase the branch', prompt: 'Rebase onto main, re-queue the land and read the land log.' }).deny, /model: "haiku" or "sonnet"/);
   assert.deepEqual(ask({ description: 'Rebase the branch', prompt: 'Rebase onto main and re-queue the land.', model: 'haiku' }), {});
   assert.deepEqual(ask({ description: 'Rebase the branch', prompt: 'Rebase onto main.', model: 'sonnet' }), {});
-  assert.equal(ask({ description: 'Fix the lock race', prompt: 'Fix the race in the lock, then run the tests.' }).deny, undefined, 'build work that also runs the tests is not mechanical');
-  assert.match(ask({ description: 'Find the hook callers', prompt: 'Where is economy.mjs imported?' }).note, /cheaper model/);
+  assert.equal(ask({ description: 'Fix the lock race', prompt: 'Fix the race in the lock, then run the tests.', model: 'opus' }).deny, undefined, 'build work that also runs the tests is not mechanical');
+  assert.match(ask({ description: 'Find the hook callers', prompt: 'Where is economy.mjs imported?', model: 'opus' }).note, /cheaper model/);
   assert.match(ask({ description: 'Search the gates', prompt: 'x', model: 'opus' }).note, /cheaper model/, 'opus named for a search is advised too');
-  assert.match(ask({ subagent_type: 'Explore', description: 'Locate the summary', prompt: 'x' }).note, /cheaper model/, "Explore runs on the parent's model");
-  assert.deepEqual(ask({ subagent_type: 'Explore', description: 'Independent review of the diff', prompt: 'Find bugs and run the tests.' }), {}, 'review stays on the default');
-  assert.deepEqual(ask({ description: 'Write the parser', prompt: 'Build it.' }), {}, 'other work: nothing said');
+  assert.match(ask({ subagent_type: 'Explore', description: 'Locate the summary', prompt: 'x', model: 'opus' }).note, /cheaper model/, "Explore runs on the parent's model");
+  assert.deepEqual(ask({ subagent_type: 'Explore', description: 'Independent review of the diff', prompt: 'Find bugs and run the tests.', model: 'opus' }), {}, 'review stays on the default');
+  assert.deepEqual(ask({ description: 'Write the parser', prompt: 'Build it.', model: 'opus' }), {}, 'other work: nothing said');
   assert.deepEqual(ask({ subagent_type: 'fork', description: 'Rebase', prompt: 'Rebase onto main.' }), {}, 'a fork ignores the model');
   assert.deepEqual(ask({ subagent_type: 'my-agent', description: 'Search', prompt: 'x' }), {}, 'a custom agent names its own model');
   assert.deepEqual(ask({ description: 'Search', prompt: 'x' }, { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku' }), {}, 'the environment sets every agent');
+  // 2026-12-15: a call that names no model is refused, whatever its work: research briefs passed unadvised all day
+  assert.match(ask({ description: 'Research duplicate component-name clash', prompt: 'Research, read-only. '.repeat(40) }).deny, /Name this agent's model/);
+  assert.match(ask({ subagent_type: 'Explore', description: 'Independent review of the diff', prompt: 'Find bugs.' }).deny, /Name this agent's model/, 'review names its model too');
+  assert.deepEqual(ask({ description: 'Build the walk', prompt: 'Build it.', model: 'opus' }), {}, 'a named model passes');
   // review round 1: build work beside a mechanical step, a cheaper session, a full model id, a long brief
-  for (const prompt of ['Update readRun to count Grep, then run the tests.', 'Add a Glob case and run the suites.', 'Rewrite the parser; run the tests.', 'Run the tests on main and analyse which fail.', 'Verify the fix: run the tests.']) assert.deepEqual(ask({ description: 'Tokens', prompt }), {}, prompt);
+  for (const prompt of ['Update readRun to count Grep, then run the tests.', 'Add a Glob case and run the suites.', 'Rewrite the parser; run the tests.', 'Run the tests on main and analyse which fail.', 'Verify the fix: run the tests.']) assert.deepEqual(ask({ description: 'Tokens', prompt, model: 'opus' }), {}, prompt);
   assert.deepEqual(ask({ description: 'Rebase', prompt: 'Rebase onto main.' }, {}, 'claude-sonnet-5-5'), {}, 'a session already on a cheaper model');
   assert.deepEqual(ask({ description: 'Rebase', prompt: 'Rebase onto main.', model: 'claude-haiku-5-5' }), {}, 'a full model id');
   assert.match(ask({ description: 'Rebase', prompt: 'Rebase onto main.' }, {}, 'claude-opus-5-5').deny, /haiku/);
-  assert.deepEqual(ask({ description: 'Land', prompt: 'Rebase onto main. ' + 'Context. '.repeat(60) }), {}, 'a long brief carries other work');
+  assert.deepEqual(ask({ description: 'Land', prompt: 'Rebase onto main. ' + 'Context. '.repeat(60), model: 'opus' }), {}, 'a long brief carries other work');
   const out = JSON.parse(run('edit', { session_id: 'm1', cwd: TOOLKIT, tool_name: 'Agent', tool_input: { description: 'Re-queue', prompt: 'Rebase onto main and re-queue the land.' } }).stdout).hookSpecificOutput;
   assert.equal(out.permissionDecision, 'deny');
   assert.match(out.permissionDecisionReason, /model: "haiku" or "sonnet"/, 'refused by the model check, not another gate');
-  const warned = JSON.parse(run('edit', { session_id: 'm2', cwd: TOOLKIT, tool_name: 'Agent', tool_input: { description: 'Find the callers', prompt: 'Which files import gates.mjs?' } }).stdout).hookSpecificOutput;
+  const warned = JSON.parse(run('edit', { session_id: 'm2', cwd: TOOLKIT, tool_name: 'Agent', tool_input: { description: 'Find the callers', prompt: 'Which files import gates.mjs?', model: 'opus' } }).stdout).hookSpecificOutput;
   assert.match(warned.additionalContext, /cheaper model/);
 });
 

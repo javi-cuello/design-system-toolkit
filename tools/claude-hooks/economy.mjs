@@ -123,6 +123,8 @@ export function agentModel(input = {}, env = process.env, session = '') {
   const type = String(input.subagent_type || '');
   if (type === 'fork' || !BUILT_IN.has(type) || env.CLAUDE_CODE_SUBAGENT_MODEL || CHEAP.test(String(input.model || '')) || CHEAP.test(session)) return {};
   const desc = String(input.description || ''), brief = `${desc}\n${input.prompt || ''}`;
+  // every call names its model: the default was left by omission, unread advice did not change it (2026-12-15)
+  if (!String(input.model || '').trim()) return { deny: `Name this agent's model (toolkit-standard §D 28, Tokens): model: "haiku" or "sonnet" for research, search and mechanical work; model: "opus" for building, review and judgement. An omitted model runs on the session's, the most expensive.` };
   if (JUDGEMENT.test(desc)) return {};
   if (brief.length <= MECHANICAL_BRIEF && MECHANICAL.test(brief) && !SUBSTANTIVE.test(brief) && !JUDGEMENT.test(brief)) return { deny: `This brief is mechanical work (a rebase, a re-queue, the suites, a land log), which a cheaper model does as well for a fraction of the tokens (toolkit-standard §D 28, Tokens). Call the Agent tool again with model: "haiku" or "sonnet", or do it yourself.` };
   if (SEARCHING.test(desc)) return { note: `This agent searches or explores, and runs on the session's model unless its call names one (Explore included): name a cheaper model (model: "haiku" or "sonnet") for search and mechanical work; keep the default for review and judgement (toolkit-standard §D 28, Tokens).` };
