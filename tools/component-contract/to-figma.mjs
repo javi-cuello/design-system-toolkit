@@ -1321,7 +1321,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const fixedW = from.layoutMode === 'NONE' || from.layoutSizingHorizontal === 'FIXED';
     const fixedH = from.layoutMode === 'NONE' || from.layoutSizingVertical === 'FIXED';
     if ((fixedW && to.width !== from.width) || (fixedH && to.height !== from.height)) to.resize(fixedW ? from.width : to.width, fixedH ? from.height : to.height);
-    for (const k of ['primaryAxisSizingMode', 'counterAxisSizingMode', 'layoutSizingHorizontal', 'layoutSizingVertical']) write(k);
+    for (const k of ['primaryAxisSizingMode', 'counterAxisSizingMode']) write(k);
+    // (each axis's sizing through the one setter, sizeAs, as every other sizing in the drawing: written only where Figma
+    // takes it, else said; write(k) passed it past the setter, a refusal said only in Figma's words)
+    for (const axis of ['layoutSizingHorizontal', 'layoutSizingVertical']) { let v; try { v = from[axis]; } catch (e) { continue; } if (typeof v === 'string') sizeAs(to, axis, v, `the frame ${to.name}`); }
     for (const [k, v] of vars) if (v) try { to.setBoundVariable(k, v); } catch (e) { /* said by the readback */ }
     for (const col of unset) if (col) try { to.clearExplicitVariableModeForCollection(col); } catch (e) { /* said by the readback */ }
     for (const [col, mid] of modes) if (col) try { to.setExplicitVariableModeForCollection(col, mid); } catch (e) { /* said by the readback */ }
@@ -3754,7 +3757,10 @@ export function setStroke(set, placed) {
 /* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code.
    A set the library lays out itself (the walk records its auto layout beside its size, snapshot 0.102.0) is laid out so,
    its variants in the set's own order (arrangementOf's `order`), at its size and sizing, and a variant whose root fills fills
-   it: by hand, a FILL variant could only be drawn FIXED (two components, 2026-11-30). */
+   it: by hand, a FILL variant could only be drawn FIXED (two components, 2026-11-30).
+   Its sizing writes go past RUNTIME's setter, sizeAs, out of scope here, and are exempt by name in test-to-figma (report
+   e8c8e429's review): Figma takes each here, the set an auto layout from the line above them (layoutMode HORIZONTAL or
+   VERTICAL, a FIXED or a HUG on its own), each variant its child (a FILL under it). */
 export const placeVariants = (set, comps, size) => {
   // (the layouts DRAWN_LAYOUTS names; any other, a grid, placed by hand at its size)
   if (size.layout !== 'HORIZONTAL' && size.layout !== 'VERTICAL') {
@@ -4566,7 +4572,10 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     // (apart at the hundredth a reading keeps, as the drawing's own resizes are)
     const apart = (a, b) => Math.abs(a - b) > 0.01 || a.toFixed(2) !== b.toFixed(2);
     if ((apart(w, to.width) || apart(h, to.height)) && 'resize' in to && to.type !== 'COMPONENT_SET') { try { to.resize(w, h); n++; } catch { /* sized by its contents */ } }
-    for (const f of ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'textAutoResize']) if (f in from && f in to && to.parent && from[f] !== to[f]) { try { to[f] = from[f]; n++; } catch { /* a parent with no auto layout */ } }
+    // (the drawing's own value, which Figma took on the drawn node, written on the library's node in its place; one Figma
+    // refuses there, a parent with no auto layout, is said, never swallowed: report e8c8e429's review. The drawing's
+    // setter, sizeAs, is RUNTIME's, out of this patch's scope)
+    for (const f of ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'textAutoResize']) if (f in from && f in to && to.parent && from[f] !== to[f]) { try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); } }
     if (to.parent && to.parent.type !== 'COMPONENT_SET' && (!('layoutMode' in to.parent) || to.parent.layoutMode === 'NONE' || to.layoutPositioning === 'ABSOLUTE') && (to.x !== from.x || to.y !== from.y)) { to.x = from.x; to.y = from.y; n++; }
     // what each field is bound to, the bound one's variable, an unbound one let go (a paint carries its own)
     const bound = (x) => Object.fromEntries(Object.entries(x.boundVariables || {}).filter(([f, v]) => !['fills', 'strokes', 'effects', 'componentProperties'].includes(f) && v && v.id));

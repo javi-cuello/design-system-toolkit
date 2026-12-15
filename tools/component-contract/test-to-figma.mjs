@@ -4606,8 +4606,26 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const inner = r.shape && Object.entries(r.shape).find(([k]) => k.endsWith('/inner'));
   ok('a layer Figma takes no sizing on (no auto layout of its own or round it), given a width, is drawn at that width, its sizing said, never thrown',
     !r.error && inner && inner[1].width === 50 && (r.missing || []).includes("inner's width set fixed (it is neither an auto layout, nor in one, nor a text: Figma refuses any sizing there; drawn at its size)"), JSON.stringify([r.error, r.missing]));
-  const runtime = toFigmaSource().slice(toFigmaSource().indexOf('const RUNTIME'), toFigmaSource().indexOf('export function variantKeys'));
-  ok('…every layoutSizing write in the drawing goes through the one setter, sizeAs', (runtime.match(/\.layoutSizing(Horizontal|Vertical) = |\[(axis|other)\] = /g) || []).length === 1 && runtime.includes('if (!why) { n[axis] = want; return true; }'));
+  // (review of dd49230c: the whole file, not RUNTIME alone, so placeVariants, the screens' write and the patch's copy are
+  // seen; a write over a list naming a sizing key (write(k), to[f] = …) counts as one, and is exempt only by name, its
+  // reason beside it)
+  const lines = toFigmaSource().split('\n');
+  const writes = lines.filter((l) => /\.layoutSizing(Horizontal|Vertical)\s*=(?!=)|\[(axis|other)\]\s*=(?!=)/.test(l) || (/'layoutSizing(Horizontal|Vertical)'/.test(l) && /\bwrite\(\w+\)|\w\[\w+\]\s*=(?!=)/.test(l)));
+  const EXEMPT = {
+    // the setter itself: its one raw write, past its check of where Figma takes it
+    sizeAs: /^\s*if \(!why\) \{ n\[axis\] = want; return true; \}$/,
+    // the set an auto layout from the line above them, a FIXED or a HUG on its own, each variant its child, a FILL under
+    // it: Figma takes each; outside RUNTIME, where sizeAs is not in scope
+    'placeVariants, the set fixed': /^\s*set\.layoutSizingHorizontal = 'FIXED'; set\.layoutSizingVertical = 'FIXED';$/,
+    'placeVariants, the set its own sizing': /^\s*set\.layoutSizingHorizontal = h === 'HUG' \? 'HUG' : 'FIXED'; set\.layoutSizingVertical = v === 'HUG' \? 'HUG' : 'FIXED';$/,
+    'placeVariants, a variant filling': /^\s*for \(const c of comps\) \{ if \(c\.anatomy\.root\.width === 'fill'\) c\.node\.layoutSizingHorizontal = 'FILL';/,
+    // the drawing's own value, which Figma took on the drawn node, written on the library's node in its place; a refusal
+    // said (missing), never swallowed; sizeAs is RUNTIME's, out of the patch's scope
+    "PATCH_AFTER's copy()": /for \(const f of \['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical'.*catch \(e\) \{ missing\.push\(/,
+  };
+  const unnamed = writes.filter((l) => !Object.values(EXEMPT).some((r) => r.test(l)));
+  ok('…every layoutSizing write in to-figma, the whole file, goes through the one setter, sizeAs, or is exempt by name, its reason beside it',
+    !unnamed.length && writes.length === Object.keys(EXEMPT).length, JSON.stringify({ unnamed: unnamed.map((l) => l.trim().slice(0, 140)), writes: writes.length }));
 }
 { // an instance's border stated none, against a walk that records none: the same; a border the walk lacks is still a row
   const inst = (border) => ({ contract: 1, component: 'Ring', props: {}, variants: [], anatomy: { root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Ring', key: 'k', order: 0, ...(border !== undefined && { border }) } } });
