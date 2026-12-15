@@ -4511,6 +4511,12 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…a minimum the code keeps whatever the part holds is still a row', ats(box(kept, true), box({ minWidth: 91 }, true)) === 'slot.minWidth'); }
 { // (2026-12-07) the route: the Desktop Bridge by default, the cloud where asked, anything else refused
   let bad = null; try { drawRoute({ TOOLKIT_DRAW_ROUTE: 'desktop' }); } catch (e) { bad = e.message; }
+  // (report d6123dce, 2026-12-15: to-figma re-exported drawRoute with `export … from`, which binds no local name, and called
+  // it in main: every drawing failed "drawRoute is not defined". A name re-exported so is never called in the file itself)
+  { const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+    const reexported = [...src.matchAll(/^export \{([^}]*)\} from /gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+    const calledUnbound = reexported.filter((n) => new RegExp(`(^|[^.\\w])${n}\\(`, 'm').test(src.replace(/^export \{[^}]*\} from [^\n]*$/gm, '')) && !new RegExp(`^import \\{[^}]*\\b${n}\\b[^}]*\\} from `, 'm').test(src));
+    ok('to-figma calls no name it only re-exports (export … from binds none locally)', calledUnbound.length === 0, calledUnbound); }
   ok('the drawing route is the bridge by default, the cloud where asked, and nothing else', drawRoute({}) === 'bridge' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'cloud' }) === 'cloud' && /^refused: TOOLKIT_DRAW_ROUTE is bridge \(the default\) or cloud, not desktop/.test(bad || ''));
   // (2026-12-11) the route a run draws by, once the bridge was probed: a bridge not fit for this run, for a cause the cloud does not share, leaves the job to the cloud, which can do it
   const unfit = { check: 'library', ok: false, cause: 'plugin', said: 'mode 3: Error: Execution timed out after 65000ms: a font load or a library import hangs; reopen the plugin in this file' };

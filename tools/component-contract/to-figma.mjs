@@ -4712,7 +4712,9 @@ export const cloudFontsAbsent = (missing = []) => [...new Set(missing.map((m) =>
 export const UNMEASURED = 'unmeasured: ';
 /* The route a drawing goes by and the choice once the bridge was probed: tools/shared/figma-route.mjs owns both (report
    4067e459: one owner for the route to Figma), re-exported here so every caller keeps its import. */
-export { drawRoute, chooseRoute } from '../shared/figma-route.mjs';
+import { drawRoute, chooseRoute } from '../shared/figma-route.mjs';
+// (imported for main's own call, the route of a run, and re-exported for the tests and the tools that read it here)
+export { drawRoute, chooseRoute };
 /* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
    answer is inline (cloud-draw INLINE) in a file where nothing is kept. The walk is the same each time, so the pages
    join into the one answer. */
