@@ -338,6 +338,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (PS3b's review: a component each side tried to read and failed on is not unmoved: its failure is no reading, so a gap)
   const failed = gate({ MISS: 'cell', FAILED_READ: 'cell', FAILED_READ_WORDS_HEAD: ' (another cause)', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-failed') });
   ok('…while one each side failed to read for another cause is a gap, a skip, never stale', failed.status === 77 && !/^stale: /m.test(failed.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(failed.stdout), said(failed));
+  // (the third review: a read each side failed in the same words, the machine's (a timeout), is never unmoved)
+  const sameFail = gate({ MISS: 'cell', FAILED_READ: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-same-fail') });
+  ok('…and one each side failed to read in the same words is a gap too, never stale', sameFail.status === 77 && !/^stale: /m.test(sameFail.stdout), said(sameFail));
   // (round-trip's note: a refusals record that names other components but not this one is "no count either side" too)
   ok('…a refusals record that does not name the component says nothing of it: open, absence never evidence', staleOf([{ key: 'self', component: 'q' }], { self: { other: { kind: 'unsaid-why', message: 'other: say why' } } }, { self: {} }, {}).open.length === 1);
   // (PS3b's review: a side whose refusals are unknown (an eval from before --outcomes, an unreadable record) leaves the gap open)

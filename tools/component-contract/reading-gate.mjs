@@ -145,7 +145,7 @@ export const notJudged = (base, now, accepted) => gapsOf([...unmeasured(base, ac
    refused at both sides by the same kind and the same message (the refused mapping's own words) or refused by neither,
    are stale: the acceptance cannot be read at the base nor now. The refusals are given, never looked up: { [leg]: { [component]:
    { kind, message } } }. { stale, open } (open: judged as any gap, a skip). */
-export const NOT_READ = 'not read';
+export const NOT_READ = 'not read', NO_READING = 'no reading';
 export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
   const refused = (r, g) => ((r || {})[legOf(g.key)] || {})[g.component];
   // (a side whose refusals on the leg are unknown (null: none recorded or none readable) leaves every gap there open)
@@ -154,12 +154,14 @@ export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
   for (const g of gaps) {
     const b = refused(baseRefusals, g), h = refused(headRefusals, g);
     if (!known(baseRefusals, g) || !known(headRefusals, g)) { open.push(g); continue; }
-    // (neither side counts it, and each says why in the same words: refused the same way, or not read for the same stated
-    // reason (NOT_READ, "no reading" where none is given): unmoved, so stale. A count now, a reason at one side only or in
-    // other words, or no reason said at all (a derived count neither side gives): a gap. PS3b, round-trip's ruling; absence is
-    // never evidence, the review's root cause)
+    // (neither side counts it: refused the same way, kind and message, or absent at both with nothing said ("no reading"):
+    // unmoved, so stale. A count now, a reason at one side only or in other words, a failed read, or a derived count with no
+    // entry: a gap. PS3b, round-trip's ruling)
     const none = (headCounts[g.key] || {})[g.component] === undefined;
-    (none && b && h && b.kind === h.kind && b.message === h.message ? stale : open).push(g);
+    // (a not-read reason is the machine's where eval gave one (its read failed, not run): never unmoved; only "no reading",
+    // the component absent at both sides with nothing said, is, as round-trip ruled, the third review)
+    const said = b && h && b.kind === h.kind && b.message === h.message && (b.kind !== NOT_READ || b.message === NO_READING);
+    (none && said ? stale : open).push(g);
   }
   return { stale, open };
 }
@@ -218,7 +220,7 @@ for (const leg of legs.split(',')) for (const name of names) {
   if ((c[leg] || {})[name] !== undefined) continue;
   const x = (m.legs[leg] || {})[name];
   // (no count, whatever the shape: an entry with a reason, one with none, or the name left out; the reason, else "no reading")
-  (notRead[leg] ||= {})[name] = String((x && (x.stale || x.skipped)) || 'no reading');
+  (notRead[leg] ||= {})[name] = String((x && (x.stale || x.skipped)) || '${NO_READING}');
 }
 fs.writeFileSync(out, JSON.stringify({ counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
 `;
@@ -266,6 +268,8 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 };
     // (none recorded, or none readable: unknown, so no gap of this leg is unmoved)
     try { refusals[leg] = records ? JSON.parse(fs.readFileSync(outcomes, 'utf8')) : null; } catch { refusals[leg] = null; }
+    // (eval stopped after three failures in a row: what it left unread says nothing, so this leg's refusals are unknown)
+    if (/three failures in a row: stopped/.test(r.stdout || '')) refusals[leg] = null;
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
