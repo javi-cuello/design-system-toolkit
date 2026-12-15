@@ -2293,6 +2293,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // on the page of its name, where this tool draws it; of two stamped there (one superseded but in use), the one that
   // page's record holds as current. None, or two the record does not tell apart: null, the stand-in said
   const stamped = new Map();
+  // (an instance placed from such a drawing names its layers by the drawing's own ids, never the library's, which its walk
+  // recorded: the drawing keeps the library's id of each part it drew beside its own ('library-ids', a variant's: the
+  // library's id → this drawing's, each without its leading I), and a layer inside the instance is found through it.
+  // drawnIds: the placed instance's id → that map, or null where the drawing keeps none (drawn before it did))
+  const drawnIds = new Map();
+  const idsOf = (m) => { try { const j = JSON.parse(m.getSharedPluginData(DATA_NS, 'library-ids') || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (err) { return null; } };
+  // (the recorded address below the instance, `a;b;c`, by its longest start the map holds: a layer inside a nested
+  // instance of the drawing keeps that instance's own ids after it, a library component's carrying across files)
+  const throughDrawn = (map, rest) => { const segs = rest.split(';'); for (let k = segs.length; k > 0; k--) { const to = map[segs.slice(0, k).join(';')]; if (typeof to === 'string') return [to, ...segs.slice(k)].join(';'); } return null; };
   const stampedOf = async (e) => {
     if (stamped.has(e.key)) return stamped.get(e.key);
     let hit = null;
@@ -2671,7 +2680,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (typeof mine !== 'string' || typeof theirs !== 'string' || !H || H.type !== 'INSTANCE') return null;
       const pre = `I${theirs.replace(/^I/, '')};`;
       if (!mine.startsWith(pre)) return null;
-      const want = `I${String(H.id).replace(/^I/, '')};${mine.slice(pre.length)}`;
+      const rest = mine.slice(pre.length), there = drawnIds.has(H.id) ? drawnIds.get(H.id) && throughDrawn(drawnIds.get(H.id), rest) : rest;
+      if (!there) return null;
+      const want = `I${String(H.id).replace(/^I/, '')};${there}`;
       return H.findOne((x) => x.id === want);
     };
     const whyUnfound = (id) => {
@@ -2679,6 +2690,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!K.idsRecorded) return 'its layer id not recorded: retake at 0.135.0';
       if (e.rec === null || (he && he.rec === null)) return 'two layers of the variant answer to it or its instance with different records: which one is not stated';
       if (!(e.rec && typeof e.rec.id === 'string') || !(he && he.rec && typeof he.rec.id === 'string')) return 'no layer id recorded for it or its instance';
+      const H = nodes[h];
+      if (H && drawnIds.has(H.id) && !drawnIds.get(H.id)) return `its instance is placed from the drawing of ${he.component} in this file, which keeps no library layer ids: draw ${he.component} again`;
+      if (H && drawnIds.has(H.id)) return `the drawing of ${he.component} in this file holds no layer of the recorded id ${e.rec.id}`;
       return `no layer of the recorded id ${e.rec.id} in the drawn instance`;
     };
     const live = (id) => {
@@ -2941,7 +2955,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           else if (byIds && e.key && unreached && await stampedOf(e)) {
             const l = await stampedOf(e), ex = l.type === 'COMPONENT_SET' ? exactVariants(l.children.map((c) => c.name), e) : null;
             const m = l.type === 'COMPONENT' ? l : ex.length === 1 ? l.children.find((c) => c.name === ex[0]) : null;
-            if (m) { for (const x of [...missing]) if (!before.has(x)) missing.delete(x); n = unplaced(await born(m, e, nodes.root)); await withProps(n, e); }
+            if (m) { for (const x of [...missing]) if (!before.has(x)) missing.delete(x); n = unplaced(await born(m, e, nodes.root)); drawnIds.set(n.id, idsOf(m)); await withProps(n, e); }
             else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${ex.length ? `${ex.length} variants` : 'no variant'} of the values its props state, in the drawing stamped with its key)`); }
           }
           else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
@@ -3328,6 +3342,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!id || q[i][0].removed !== true) continue;
       const again = live(id);
       if (again) q[i] = [again, ...q[i].slice(1)]; else { gone(id); q.splice(i--, 1); }
+    }
+    // (the library's id of each part drawn, as its walk recorded it, beside this drawing's: an instance placed from this
+    // drawing finds a layer inside it by the library's id through this map, drawnIds)
+    if (K.idsRecorded && !P.screen) {
+      const map = {};
+      for (const id of ids) { const r = (variant.anatomy[id].rec || {}).id; if (typeof r === 'string' && nodes[id] && !lost.has(id) && !boxed.has(id)) map[r.replace(/^I/, '')] = String(nodes[id].id).replace(/^I/, ''); }
+      if (Object.keys(map).length) nodes.root.setSharedPluginData(DATA_NS, 'library-ids', JSON.stringify(map));
     }
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
   }
@@ -5688,7 +5709,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const want = lendable(c, keys, new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || [])));
     // (a screen waits up to three minutes for the app's copy to hold what the cloud imported: drawn without them, its
     // text styles answered nothing and the props of the instances set in them were skipped, 2026-12-11)
-    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout) => exec(code, into, timeout), cloud: await cloudFor(into), ...(screenAt && { tries: 36 }) });
+    // (an id lent before the library's last version, as its snapshot records it, is lent again: lend's `since`)
+    const since = Date.parse((((tokenFile._meta || {}).version) || {}).at || '') || 0;
+    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout) => exec(code, into, timeout), cloud: await cloudFor(into), since, ...(screenAt && { tries: 36 }) });
     // (a key the cloud imported that the desktop app's copy still does not hold is refused here: its import in the
     // drawing is the one that may never answer)
     // (a screen draws on: the few keys the app's copy has not caught up on are imported in the drawing itself, each

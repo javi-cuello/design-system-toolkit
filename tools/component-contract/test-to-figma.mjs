@@ -5074,4 +5074,42 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const f = fakeFigma(), r = await runOffline(pluginCode(priv, { idsRecorded: true }), f), made = f.byId.get(r.set) || f.nodes.find((x) => x.type === 'COMPONENT' || x.type === 'COMPONENT_SET');
   ok('a drawing is stamped with the library key its contract records', !r.error && made && made.getSharedPluginData(DATA_NS, 'library-key') === 'k-label', JSON.stringify([r.error, made && made.name]));
 }
+// (2026-12-15: a sidebar's switcher and a multiselect's chip, each hidden from publishing, placed from their drawings in
+// the scratch file: the avatar inside the switcher kept its own icon, never swapped to the one its walk recorded, and the
+// chip's words stayed its sample. A layer inside the placed drawing was looked for by the library's ids, its walk's, and
+// the drawing's layers carry the drawing's own: the drawing now keeps the library's id of each part beside its own)
+{
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const lib = { 'k-av': { name: 'Avatar', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } }, 'k-star': { name: 'Star' } };
+  // (the library's switcher: its own layers 5:2 (an avatar) and 5:3 (a text), as its walk recorded them)
+  const sw = { contract: 1, component: '_Switch', figma: { name: '_Switch', id: '5:1', key: 'k-sw' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } },
+    avatar: { kind: 'instance', parent: 'root', order: 0, component: 'Avatar', key: 'k-av', with: {} }, value: { kind: 'text', parent: 'root', order: 1, name: 'Value', content: 'Value' } } };
+  const swKeys = { variants: { Avatar: { Avatar: 'k-av' } }, idsRecorded: true, records: { '': { root: { id: '5:1' }, avatar: { id: '5:2' }, value: { id: '5:3' } } } };
+  // (a card placing it, its avatar swapped and its words set, each recorded under the placed instance 1:2 by the library's ids)
+  const card = { contract: 1, component: 'Card', figma: { name: 'Card', id: '1:1' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 200, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } },
+    s: { kind: 'instance', parent: 'root', order: 0, component: '_Switch', key: 'k-sw', with: {} },
+    's/avatar': { kind: 'instance', parent: 's', order: 0, name: 'Avatar', component: 'Avatar', key: 'k-av', with: { Icon: 'star' }, withKeys: { Icon: 'k-star' } },
+    's/value': { kind: 'text', parent: 's', order: 1, name: 'Value', content: '2 selected' } } };
+  const cardKeys = { variants: { _Switch: { _Switch: 'k-sw' }, Avatar: { Avatar: 'k-av' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, s: { id: '1:2' }, 's/avatar': { id: 'I1:2;5:2', swaps: { Icon: { id: '7:7', key: 'k-star' } } }, 's/value': { id: 'I1:2;5:3' } } } };
+  // (the scratch file: the switcher drawn there first, on the page of its name, then the card)
+  const both = async (keepIds) => {
+    const f = fakeFigma({ known: lib }), d = await runOffline(pluginCode(sw, swKeys), f);
+    if (d.error) throw new Error(d.error);
+    const set = f.nodes.find((x) => x.type === 'COMPONENT' && x.name === '_Switch');
+    if (!keepIds) set.setSharedPluginData(DATA_NS, 'library-ids', '');
+    const pg = f.figma.createPage(); pg.name = '_Switch'; pg.appendChild(set);
+    const r = await runOffline(pluginCode(card, cardKeys), f);
+    if (r.error) throw new Error(r.error);
+    const at = (re) => Object.entries(r.shape).filter(([k]) => re.test(k)).map(([, x]) => x);
+    return { r, avatar: at(/^Card\/S\/Avatar$/)[0], value: at(/^Card\/S\/Value$/)[0] };
+  };
+  const got = await both(true);
+  ok('a nested instance inside a placed drawing is swapped to the component its walk recorded, by its key',
+    got.avatar && JSON.stringify(got.avatar.props || {}).includes('Star') && !got.r.missing.some((m) => /^Avatar inside/.test(m)), JSON.stringify([got.avatar, got.r.missing]));
+  ok('…and a text inside it takes the words the design gives it', got.value && got.value.characters === '2 selected', JSON.stringify([got.value, got.r.missing]));
+  const old = await both(false);
+  ok('…a drawing that keeps no library ids: neither set, each said with its remedy, never found by name',
+    !JSON.stringify((old.avatar || {}).props || {}).includes('Star') && (old.value || {}).characters !== '2 selected'
+    && old.r.missing.some((m) => /^Avatar inside S \(its instance is placed from the drawing of _Switch in this file, which keeps no library layer ids: draw _Switch again\)/.test(m)), JSON.stringify([old.avatar, old.value, old.r.missing]));
+}
 console.log(`${n}/${n} passed`);

@@ -77,11 +77,19 @@ export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey
    only where the file still holds it (aliveCode, through `exec`, the bridge); the rest imported by `cloud` and taken once
    the desktop app's copy holds them, asked `tries` times `wait` ms apart. Answers { lent, asked, missing, said }: `lent`
    key → { id, style?, variable? } for the drawing; `missing` the keys the cloud imported that the copy still did not hold,
-   which the caller says rather than import them where the import may never answer; `said` what else to say. */
-export async function lend(want, { at, exec, cloud, now = Date.now(), tries = 6, wait = 5000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+   which the caller says rather than import them where the import may never answer; `said` what else to say.
+   `since` (ms), the library's last version (its snapshot's _meta.version.at): an id lent before it is lent again, never
+   taken. The file keeps the copy it imported until it accepts the library's update, and a key's import answers that
+   copy's id no more once the library publishes (a fresh import gives the published one under a new id: Figma forum,
+   "Is there any way to check if a instance is up to date"); a page header placed the Button the cloud had lent before the
+   publish, its 36 against the library's 32, 2026-12-15. `lentAt` is when each id was lent; `at` when it was last found
+   alive. */
+export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(), tries = 6, wait = 5000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const have = {}, said = [];
-  for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) have[k] = x;
-  const pairsOf = (ks, from) => ks.map((k) => { const { at: _, ...x } = from[k]; return [k, x]; });
+  let older = 0;
+  for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) { if ((x.lentAt || 0) < since && want.some((w) => w.key === k)) older++; else have[k] = x; }
+  if (older) said.push(`${older} id(s) lent before the library's version of ${new Date(since).toISOString()} lent again: the file's older copy is never drawn`);
+  const pairsOf = (ks, from) => ks.map((k) => { const { at: _, lentAt: __, ...x } = from[k]; return [k, x]; });
   const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); return Array.isArray(a) ? new Set(a) : null; } catch { return null; } };
   const earlier = want.map((x) => x.key).filter((k) => have[k]);
   if (earlier.length) {
@@ -100,7 +108,7 @@ export async function lend(want, { at, exec, cloud, now = Date.now(), tries = 6,
       const alive = await aliveOf(missing, fresh);
       if (alive) missing = missing.filter((k) => !alive.has(k));
     }
-    for (const k of Object.keys(fresh)) if (!missing.includes(k)) have[k] = { ...fresh[k], at: now };
+    for (const k of Object.keys(fresh)) if (!missing.includes(k)) have[k] = { ...fresh[k], at: now, lentAt: now };
   }
   writeJson(at, have);
   const lent = Object.fromEntries(want.filter((x) => have[x.key]).map((x) => [x.key, pairsOf([x.key], have)[0][1]]));

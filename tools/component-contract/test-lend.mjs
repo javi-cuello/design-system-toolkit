@@ -77,6 +77,19 @@ const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
   ok(JSON.stringify(r.lent) === '{"A":{"id":"1:1"}}' && JSON.stringify(r.missing) === '["B"]', 'a fresh id is given once the copy holds it; one it never holds is missing, not given', r);
   ok(polls === 3 && !('B' in read(at)) && read(at).A, 'asked again `tries` times in all, and a missing one never kept', { polls, kept: read(at) }); }
 
+// (2026-12-15) an id lent before the library's last version (`since`) is lent again and said, never taken: the file keeps
+// the copy it imported until it accepts the update, and a page header placed the Button lent before the publish, its 36
+// against the library's 32. One lent since is taken; one from a cache that kept no lentAt counts as before it
+{ const at = lentFile('F5'), PUB = NOW - DAY;
+  put('F5', { A: { id: '1:1', at: NOW - 1000, lentAt: PUB - 1000 }, B: { id: '1:2', at: NOW - 1000, lentAt: PUB + 1000 }, C: { id: '1:3', at: NOW - 1000 } });
+  const f = file({ '1:1': { key: 'A' }, '1:2': { key: 'B' }, '1:3': { key: 'C' }, '9:1': { key: 'A' }, '9:3': { key: 'C' } });
+  const c = cloudOf({ A: { id: '9:1' }, C: { id: '9:3' } });
+  const r = await lend([{ key: 'A' }, { key: 'B' }, { key: 'C' }], { at, exec: f.exec, cloud: c.cloud, since: PUB, now: NOW, sleep: async () => {} });
+  ok(JSON.stringify(c.asked) === '[[{"key":"A"},{"key":"C"}]]' && r.lent.A.id === '9:1' && r.lent.B.id === '1:2' && r.lent.C.id === '9:3', 'an id lent before the library\'s version is lent again, never taken; one lent since is taken', { asked: c.asked, lent: r.lent });
+  ok(r.said.some((x) => /^2 id\(s\) lent before the library's version of .* lent again/.test(x)) && read(at).A.lentAt === NOW && read(at).B.lentAt === PUB + 1000 && !('lentAt' in r.lent.A), '…said, the new id kept with when it was lent, never given to the drawing', { said: r.said, kept: read(at) });
+  const none = await lend([{ key: 'B' }], { at, exec: f.exec, cloud: cloudOf({}).cloud, now: NOW, sleep: async () => {} });
+  ok(none.lent.B.id === '1:2' && !none.said.length, '…no version given: every live id taken, as before', none); }
+
 // the cloud refusing: nothing lent, said, and the drawing imports them itself
 { const at = lentFile('F5'), f = file({});
   const r = await lend([{ key: 'A' }], { at, exec: f.exec, cloud: async () => { throw new Error('refused: no token\nmore'); }, now: NOW, sleep: async () => {} });
