@@ -544,7 +544,41 @@ const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|he
 /* An effect's layers with its blurs after its shadows, the shadows in their order, then a layer blur, then a background
    blur: the one order code can hold them in (css.mjs writes a blur as its own property). Tested by test-from-code.mjs. */
 export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.type) || '')), ...ls.filter((l) => l && l.type === 'LAYER_BLUR'), ...ls.filter((l) => l && l.type === 'BACKGROUND_BLUR')];
-export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined } = {}) {
+/* A token's value at a part, for the compare to hold a raw value to (roundTrip's `tokens`, the snapshot's tokens.json):
+   the value the token holds in the mode in force there (the nearest of the part and its parents in `A`, the design
+   expanded at the combination, that sets its collection's axis, `modes` as derive keys them, tokens/modes.cjs; none
+   set, the collection's default mode, Figma's defaultModeId as the snapshot records it). Undefined where that is not
+   stated: a name no collection holds, a mode no collection names, no default mode recorded, or several collections
+   holding the name at different values there. Tested by test-to-figma.mjs. */
+const axesSeen = new WeakMap();
+export function tokenValueAt(tokens, name, A, id) {
+  const MODES = req('../tokens/modes.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
+  // (the axes once per tokens file)
+  if (tokens && !axesSeen.has(tokens)) axesSeen.set(tokens, MODES.axesOfTokens(tokens));
+  const axes = (tokens && axesSeen.get(tokens)) || [];
+  const vals = new Set();
+  for (const [k, c] of cols) {
+    const cname = k, held = Object.values(c.values || {}).some((m) => m && name in m);
+    if (!held) continue;
+    const axis = axes.find((a) => (a.names || []).includes(cname)) || axes.find((a) => a.members.includes(MODES.slug(cname)));
+    let mode;
+    for (let at = id, n = 0; at != null && A && A[at] && n < 64 && mode === undefined; at = A[at].parent, n++) {
+      const set = axis && A[at].modes && typeof A[at].modes === 'object' ? A[at].modes[axis.key] : undefined;
+      // (an axis several collections share: the one the layer sets it on, its `modeIn` (derive.cjs); another's mode is not this one's)
+      const on = A[at].modeIn && typeof A[at].modeIn === 'object' ? A[at].modeIn[axis && axis.key] : undefined;
+      if (typeof set === 'string' && set !== CLEARED && (on === undefined || on === cname)) { const ms = (c.modes || []).filter((m) => MODES.slug(m) === set); mode = ms.length === 1 ? ms[0] : null; }
+    }
+    // (none set: the collection's default mode, Figma's defaultModeId as the snapshot records it, which the token build writes
+    // on :root; a collection of one mode has that one as its default, Figma's every collection having one)
+    if (mode === undefined) mode = (c.modes || []).includes(c.defaultMode) ? c.defaultMode : (c.modes || []).length === 1 ? c.modes[0] : null;
+    const v = mode == null ? undefined : ((c.values || {})[mode] || {})[name];
+    if (v === undefined) return undefined;
+    vals.add(JSON.stringify(v));
+  }
+  return vals.size === 1 ? JSON.parse([...vals][0]) : undefined;
+}
+
+export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined, tokens = null } = {}) {
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
@@ -567,6 +601,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // (and, asked `whens`, the combinations each row was found in, the design's, so eval's gapOf holds a row to what code is
   // entitled to there, never at some other combination)
   let byPointer = () => false, restAt = () => [null, false], probe = null, comboNow = null;
+  // (the design at the combination being compared, for the mode a token is held at: tokenValueAt; and the places a raw value
+  // was held to the design's token by value, counted)
+  let anatNow = null; const byValue = new Set();
   const add = (at, a, b) => { if (probe) { probe.n++; return; } adds++; if (whens && comboNow) { const k0 = JSON.stringify([at, a, b]), r0 = rows.get(k0); if (r0) { if (r0.whens.at(-1) !== comboNow) r0.whens.push(comboNow); } else rows.set(k0, { at, library: a ?? null, drawn: b ?? null, in: 0, pointer: true, rests: new Set(), drawnAtRest: true, whens: [comboNow] }); } const k = JSON.stringify([at, a, b]); const r = rows.get(k) || { at, library: a ?? null, drawn: b ?? null, in: 0, pointer: true, rests: new Set(), drawnAtRest: true }; r.in++; r.pointer = r.pointer && byPointer(at); if (r.pointer) { const [key, same] = restAt(at, b); r.rests.add(key); r.drawnAtRest &&= same; } rows.set(k, r); };
   // (whether diff() holds two values the same at a place: it runs adding nothing)
   const sameAt = (a, b, at) => { const was = probe; probe = { n: 0 }; try { diff(a, b, at); return probe.n === 0; } finally { probe = was; } };
@@ -624,6 +661,18 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
+    // a token one side names and a raw value the other reads (code that wrote the value, no var naming the token: from-code
+    // keeps it raw, never names a token by value): held to the token's value in the mode in force there (tokenValueAt),
+    // a colour channel for channel, a number as any is; the same, counted in `byValue`. A token whose value there is not
+    // stated, or two token names, stay a row
+    if (tokens && anatNow) {
+      const named = (v) => typeof v === 'string' && !raw(v) && !looksLikeValue(v);
+      const [t, v] = named(a) && (raw(b) || typeof b === 'number') ? [a, b] : named(b) && (raw(a) || typeof a === 'number') ? [b, a] : [];
+      const held = t !== undefined && tokenValueAt(tokens, t, anatNow, at.split('.')[0]);
+      // (a colour's alpha as both store it, a byte: Figma's 0.1216 is the 31/255 a browser serialises 0.12)
+      const byte = (c) => c && [c[0], c[1], c[2], Math.round(c[3] * 255)].join();
+      if (held !== undefined && (typeof v === 'number' ? typeof held === 'number' && (held === v || (layoutUnit && PX_FIELD.test(at) && sameAsRead(held, v))) : !!raw(held) && byte(raw(held)) === byte(raw(v)))) { if (!probe) byValue.add(at); return; }
+    }
     const bool = (v) => (typeof v === 'boolean' ? v : typeof v === 'string' && /^(true|false)$/i.test(v) ? v.toLowerCase() === 'true' : undefined);
     if (/\.with\.[^.]+$/.test(at) && bool(a) !== undefined && bool(a) === bool(b)) return;
     if (/(^|\.)component$/.test(at) && typeof a === 'string' && typeof b === 'string' && !b.includes('/') && a.split('/').pop() === b) return;
@@ -770,6 +819,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // the named equivalences, each the same on both sides
     const same = (x) => spread(atDefault(iconSize(glyph(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x))))))))), mains, opened)), mains));
     const A = expanded[i];
+    anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
     // afresh: a rest's too, restAt above)
     const sidesOf = (A, listedWhole, when) => {
@@ -843,7 +893,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
   }
   if (library.component !== drawn.component) add('name', library.component, drawn.component);
-  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
+  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), ...(byValue.size && { byValue: [...byValue].sort() }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
 }
 /* A value as a pointer row's `rest` holds it, to compare: keys sorted, an empty map or none null. Used by eval's gapOf. */
 export const restKey = (v) => JSON.stringify(v == null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) ? null : v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : w));

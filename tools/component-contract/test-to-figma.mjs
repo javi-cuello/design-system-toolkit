@@ -425,6 +425,38 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const box = (w) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', width: w, height: 7.23 } }, variants: [] });
     const m = (a, b, o = { layoutUnit: true }) => roundTrip(box(a), box(b), o).rows.length;
     ok('a size within a browser\'s layout unit of the design\'s is the same size where a browser read it; one further is not, nor between Figma\'s own', m(8.65, 8.64) === 0 && m(8.65, 8.62) === 1 && m(8.65, 8.64, {}) === 1 && m('hug', 8.64) === 1);
+    // 2026-12-11 (no guesses): a reading from code names a token only where the code's var names it; a value it wrote raw
+    // stays raw, and the compare holds it to the design's token by that token's value in the mode in force there (the
+    // nearest part that sets its axis, else the collection's recorded default mode): the same, counted in byValue; a
+    // value that differs, a token whose mode is unstated, or another token's name stays a row
+    { const { tokenValueAt } = await import('./to-figma.mjs');
+      const tokens = { collections: { Theme: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'bg/surface': '#ffffff', 'bg/mute': 'rgb(141 141 141 / 0.12)' }, Dark: { 'bg/surface': '#161616', 'bg/mute': 'rgb(0 0 0 / 0.5)' } } },
+        Space: { modes: ['Mode 1'], defaultMode: 'Mode 1', values: { 'Mode 1': { 'space/8': 8 } } },
+        Old: { modes: ['A', 'B'], values: { A: { 'old/x': '#000000' }, B: { 'old/x': '#111111' } } } } };
+      const c = (bg, gap, modes, extra = {}) => ({ contract: 1, component: 'P', props: {}, variants: [], anatomy: { root: { kind: 'container', ...(modes && { modes }), layout: { direction: 'row', gap } }, box: { kind: 'container', parent: 'root', background: bg, ...extra } } });
+      const rt = (a, b, o = {}) => roundTrip(a, b, { layoutUnit: true, tokens, ...o });
+      ok('a raw value the code wrote is the design\'s token where it is that token\'s value in the mode in force; counted, never a row',
+        rt(c('bg/surface', 'space/8'), c('rgba(255, 255, 255, 1)', 8)).rows.length === 0 && JSON.stringify(rt(c('bg/surface', 'space/8'), c('rgba(255, 255, 255, 1)', 8)).byValue) === '["box.background","root.layout.gap"]'
+        && rt(c('bg/mute', 'space/8'), c('rgba(141, 141, 141, 0.12)', 8)).rows.length === 0
+        && rt(c('bg/surface', 'space/8', { theme: 'dark' }), c('rgba(22, 22, 22, 1)', 8, { theme: 'dark' })).rows.length === 0, JSON.stringify(rt(c('bg/surface', 'space/8'), c('rgba(255, 255, 255, 1)', 8))));
+      ok('…and a row where the value is another, the mode set on the part is another, a mode no collection names, or no default mode is recorded; without the tokens, a row',
+        rt(c('bg/surface', 'space/8'), c('rgba(22, 22, 22, 1)', 8)).rows.length === 1 && rt(c('bg/surface', 'space/8', { theme: 'dark' }), c('rgba(255, 255, 255, 1)', 8, { theme: 'dark' })).rows.length === 1
+        && rt(c('bg/surface', 'space/8', { theme: 'dim' }), c('rgba(255, 255, 255, 1)', 8, { theme: 'dim' })).rows.length === 1 && rt(c('old/x', 'space/8'), c('rgba(0, 0, 0, 1)', 8)).rows.length === 1
+        && roundTrip(c('bg/surface', 'space/8'), c('rgba(255, 255, 255, 1)', 8), { layoutUnit: true }).rows.length === 2 && rt(c('bg/surface', 'space/8'), c('bg/mute', 8)).rows.length === 1);
+      ok('…a number to a browser\'s two decimals only where a browser read it, and either side may be the reading',
+        rt(c('bg/surface', 'space/8'), c('#ffffff', 8.004)).rows.length === 0 && roundTrip(c('bg/surface', 'space/8'), c('#ffffff', 8.004), { tokens }).rows.length === 1
+        && rt(c('rgba(255, 255, 255, 1)', 8), c('bg/surface', 'space/8')).rows.length === 0);
+      ok('the mode in force is the nearest part\'s that sets the axis; a name two collections hold at different values there is unstated',
+        tokenValueAt(tokens, 'bg/surface', { root: { modes: { theme: 'dark' } }, box: { parent: 'root' } }, 'box') === '#161616' && tokenValueAt(tokens, 'bg/surface', { root: {}, box: { parent: 'root' } }, 'box') === '#ffffff'
+        && tokenValueAt({ collections: { ...tokens.collections, Two: { modes: ['M'], defaultMode: 'M', values: { M: { 'space/8': 9 } } } } }, 'space/8', { root: {} }, 'root') === undefined
+        && tokenValueAt(tokens, 'nope', { root: {} }, 'root') === undefined);
+      // (review: a one-mode collection's mode is its default though none is recorded; an axis two collections share is set
+      // on the one `modeIn` names; an alpha held at the byte both store)
+      const shared = { collections: { A: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { a: '#000000' }, Dark: { a: '#111111' } } }, B: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { b: '#222222' }, Dark: { b: '#333333' } } } } };
+      ok('…a one-mode collection with no default recorded is its one mode; an axis set on another collection (modeIn) is not this one\'s; an alpha at its byte',
+        tokenValueAt({ collections: { S: { modes: ['Only'], values: { Only: { s: 4 } } } } }, 's', { root: {} }, 'root') === 4
+        && tokenValueAt(shared, 'b', { root: { modes: { theme: 'dark' }, modeIn: { theme: 'A' } } }, 'root') === '#222222' && tokenValueAt(shared, 'a', { root: { modes: { theme: 'dark' }, modeIn: { theme: 'A' } } }, 'root') === '#111111'
+        && rt(c('bg/x', 'space/8'), c('rgba(1, 2, 3, 0.12)', 8), { tokens: { collections: { ...tokens.collections, Theme: { ...tokens.collections.Theme, values: { ...tokens.collections.Theme.values, Light: { ...tokens.collections.Theme.values.Light, 'bg/x': '#0102031f' } } } } } }).rows.length === 0); }
     // (review of 2026-11-30: a gap below 0 on a box with one child in the flow draws nothing, a token's by its value; the
     // second leg's library is a reading parsed from JSON, which carries no settings: the names given, or the pointer
     // states' contract's, say it)

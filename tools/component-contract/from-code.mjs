@@ -57,7 +57,9 @@ import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, 
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
-const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inline-end', 'inset-block-start', 'inset-block-end', 'left', 'right', 'top', 'bottom', 'translate', 'transform', 'width', 'height', 'inline-size', 'block-size'];
+const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inline-end', 'inset-block-start', 'inset-block-end', 'left', 'right', 'top', 'bottom', 'translate', 'transform', 'width', 'height', 'inline-size', 'block-size',
+  // (the margins, for statedCentre: auto on both sides of an axis between two insets centres the box)
+  'margin', 'margin-inline', 'margin-block', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'margin-inline-start', 'margin-inline-end', 'margin-block-start', 'margin-block-end'];
 // what a size and a layout are read from: the element's own declarations and its parent's
 const SIZING_CSS = ['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-self', 'justify-self', 'justify-items', 'flex', 'flex-grow', 'flex-basis', 'inline-size', 'width', 'block-size', 'height'];
 import { variantValues } from '../shared/names.js';
@@ -1286,18 +1288,6 @@ export function cornersOf(cs, w, h, corner) {
   if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? { ...corner(cs[0], w, h), ...ellipse } : {};
   return { radius: cs.map((c) => { const k = corner(c, w, h); return k.full ? k : k.radius; }), ...ellipse };
 }
-/* A library's fullest radius: the largest number the radius field offers, of the tokens scoped to corners where any is
-   (a token open to every field, a library's Body S font weight at 400, is offered too, and is no corner). Tested by
-   test-from-code.mjs. */
-/* A corner rounder than its box (cornerOf's full) as a token: the one the code's own var names there, as written (a small
-   radius on a box less than twice it is that radius, never the fullest); else, where the code names a radius token at all,
-   the library's fullest (`fullest`, null where it names none). `named`: the token read from the code's var, or its raw value. */
-export const fullCorner = (named, fullest) => (typeof named === 'string' ? named : fullest);
-export function fullestOf(offered) {
-  const ns = (offered || []).filter((t) => typeof t.value === 'number'), scoped = ns.filter((t) => (t.scopes || []).includes('CORNER_RADIUS'));
-  const r = (scoped.length ? scoped : ns).sort((a, b) => b.value - a.value)[0];
-  return r ? r.name : null;
-}
 
 const FIELDS = { background: ['background'], text: ['color'], icon: ['fill'], stroke: ['stroke'], space: ['gap', 'padding'], radius: ['radius'], width: ['strokeWidth'], fontSize: ['fontSize'] };
 
@@ -1307,9 +1297,13 @@ export function tokenTable(snapshot, mode) {
   const rows = [];
   // (its collection by the name the snapshot keys it under, where the collection records none of its own)
   for (const [key, c] of Object.entries((snapshot && snapshot.collections) || {})) {
-    const md = (c.modes || []).find((x) => x.toLowerCase() === String(mode || '').toLowerCase()) || (c.modes || [])[0];
+    // (the mode asked, in any case; a collection without it, its default mode as the snapshot records it (Figma's
+    // defaultModeId; a collection of one mode, that one), never its first: none recorded, its tokens are listed with no
+    // value at this mode, only their values in every mode, which is what a var the code wrote is held to)
+    const ms = c.modes || [], md = ms.find((x) => x.toLowerCase() === String(mode || '').toLowerCase()) || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
+    const names = md ? Object.keys((c.values || {})[md] || {}) : [...new Set(Object.values(c.values || {}).flatMap((m) => Object.keys(m || {})))];
     // (and its value in every mode, last: a token the code wrote holds what it draws in whichever mode the element is in)
-    for (const [k, v] of Object.entries((c.values || {})[md] || {})) rows.push([k, v, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => m[k])]);
+    for (const k of names) rows.push([k, md ? c.values[md][k] : undefined, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => (m || {})[k]).filter((x) => x !== undefined)]);
   }
   return rows;
 }
@@ -1322,28 +1316,18 @@ export function offerFor(contracts) {
   return (field, list) => (list.some((t) => t.scopes) || (groups[field] || []).length ? forField(list, groups[field], field) : null);
 }
 
-/* Which token holds a value: the one the code wrote it with (`vars`, the
-   custom properties its value came through, authoredVars) where it holds
-   that value, whatever the field offers; else among the tokens the field
-   offers (`offered`, offerFor; a field nothing is known of names none; no
-   `offered`, every token) the one that holds it; several, none named and the value kept, `tie` listing them all and `more`
-   saying so, so the code's own words are worth reading. */
-export function designTokenFor(kind, value, table, under = null, judge = null, offered = null, vars = null) {
+/* Which token holds a value: the one the code wrote it with (`vars`, the custom properties its value came through,
+   authoredVars) where one of them is that token's own property, exactly as the token build writes it (writtenAs: its
+   name, with its collection where the build writes it per collection, `names` { kept, slugs }), and it holds that
+   value in one of its modes; else, for a caller with no var to read (the parity engine's drift report), among the tokens
+   the field offers (`offered`, offerFor; a field nothing is known of names none; no `offered`, every token) the one
+   that holds it; several, none named and the value kept, `tie` listing them all and `more` saying so. A reading from
+   code never takes that by-value pick (from-code's tok names a token only through a var; the compare judges a raw
+   value against the design's token by value, to-figma roundTrip). */
+export function designTokenFor(kind, value, table, under = null, judge = null, offered = null, vars = null, names = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
   const list = table.map(([name, v, scopes]) => ({ name, value: v, ...(scopes && { scopes }) }));
-  // the tokens the kind's fields offer. Where nothing is known of them (no scopes recorded, and the library
-  // sets them nowhere) no token is named: a guess among every token of the same number is a wrong name
-  // said with confidence (toolkit-standard §D 15). Without `offered` at all, every token is a candidate.
-  // the token the code wrote, where it holds this value, whatever the field offers: what the code says beats a
-  // guess by scope (a dot the code paints with an icon token is a box in the markup and an ellipse in Figma)
-  if (vars && vars.length) for (const v of vars) {
-    // (in any of its modes: a contextual field token is one colour on the background and another on a layer)
-    // (a number to the reading's two decimals: Figma stores 4.8 as 4.800000190734863, read back 4.8)
-    const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : sameAsRead(x, +value)));
-    // the toolkit's own css name for the token first; else the longest name the property ends in
-    const said = table.find((t) => v === cssName(t[3] || '', t[0]) && holds(t)) || table.filter((t) => writtenAs(v, t[0], t[3]) && holds(t)).sort((a, b) => b[0].length - a[0].length)[0];
-    if (said) return { token: said[0] };
-  }
+  if (vars && vars.length) { const said = namedBy(kind, value, table, vars, names || {}); if (said) return { token: said }; }
   const known = offered ? (FIELDS[kind] || []).map((f) => offered(f, list)).filter(Boolean) : null;
   if (known && !known.length) return { value };
   const allowed = new Set((known ? known.flat() : list).map((t) => t.name));
@@ -1352,10 +1336,6 @@ export function designTokenFor(kind, value, table, under = null, judge = null, o
   // none exact: a translucent token that draws this colour over what is behind it
   if (!hits.length && colour && under && judge) hits = own.filter(([, v]) => typeof v === 'string' && judge({ color: v }, value, under) === 'looks-same');
   if (!hits.length) return { value };
-  if (hits.length > 1 && vars && vars.length) {
-    // the outermost name first: the token the code wrote, before the primitive it aliases
-    for (const v of vars) { const said = hits.find((h) => writtenAs(v, h[0], h[3])); if (said) return { token: said[0] }; }
-  }
   // several hold it and the code's words name none: a tie, reported with every token in it and the value kept, never
   // broken by how often the library uses each (the most used is not the one this code meant)
   if (hits.length > 1) return { value, tie: hits.map(([n]) => n).sort(compareNames), more: true };
@@ -1395,51 +1375,25 @@ export function strokeProps(border, field, side = null) {
   return [...own, shadow];
 }
 
-/* The colour token the design binds at a reading's spot (`at`, `<id>.<field>` as from-code's tok is asked for it), in
-   `D`, the design expanded at the combination read: a fill's or a text's own, a stroke's or an outline's the border's
-   colour, a glyph's (`icon`) the part's own fill, else that of the one graphic the design places in it (an icon
-   instance's vector). Null where the design binds no token there. Tested by test-from-code.mjs. */
-export function designedAt(D, at) {
-  const i = String(at).lastIndexOf('.'), id = at.slice(0, i), f = at.slice(i + 1), e = (D || {})[id] || {};
-  const str = (x) => (typeof x === 'string' ? x : null);
-  if (f === 'background' || f === 'color') return str(e[f]);
-  if (f === 'border' || f === 'outline') return str(e.border && e.border.color);
-  if (f === 'icon') {
-    if (str(e.background)) return e.background;
-    const g = Object.values(D || {}).filter((x) => x && x.parent === id && x.kind === 'graphic');
-    return g.length === 1 ? str(g[0].background) : null;
-  }
+
+/* Whether a custom property is a token's own: the one the token build writes for it (tools/tokens/names.mjs
+   tokenProperty: its name, with its collection in front where the build writes it per collection, `kept`, the
+   settings' prefixedTokens, under the build's collection slugs, `slugs`), exactly. A property that merely ends in the
+   token's words (`--ds-color-background-primary` for Color/Background/Primary) is another name the code chose, never
+   this token's: read as the value it holds, which the compare holds to the design's token by value. */
+export function writtenAs(custom, token, collection = '', { kept = null, slugs = null } = {}) {
+  const r = tokenProperty(token, collection || null, kept && kept.size ? kept : null, slugs);
+  return !!r.css && custom === r.css;
+}
+/* The token a value's vars name (`vars`, outermost first, authoredVars), where one is that token's own property
+   (writtenAs) and the token holds the value in one of its modes (a contextual field token is one colour on the
+   background and another on a layer; a number to the reading's two decimals: Figma stores 4.8 as 4.800000190734863);
+   else null. Several rows of one var: one name, the build writing it once. Tested by test-from-code.mjs. */
+export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}) {
+  const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
+  const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : sameAsRead(x, +value)));
+  for (const v of vars || []) { const t = table.find((r) => writtenAs(v, r[0], r[3], { kept, slugs }) && holds(r)); if (t) return t[0]; }
   return null;
-}
-/* The contract path a tok spot's field lands at, for its tag: a stroke's and an outline's colour the border's, a glyph's
-   colour its part's fill. */
-const designedPath = (at) => at.replace(/\.(border|outline)$/, '.border.color').replace(/\.icon$/, '.background');
-/* The design's token (`designed`) where it holds `value` exactly, in any of its modes, as designTokenFor holds a value
-   (no other token's scope or count weighs); else null. Several tokens of one value differ in nothing code can show,
-   so the one the design names there is the reading's, as styleFor takes the design's style. Tested by test-from-code.mjs. */
-export function designedToken(kind, value, table, designed, under = null) {
-  if (!designed) return null;
-  const mine = table.filter((t) => t[0] === designed);
-  return mine.length && designTokenFor(kind, value, mine, under).token === designed ? designed : null;
-}
-
-/* The design's token at a spot taken over the guess by value (`designed`, designedToken's): { token, tagged: the guess
-   alone would have said otherwise, tie: the tokens the guess tied among, kept so the reading still lists the tie it
-   settled }, or null where the design's does not hold the value. Tested by test-from-code.mjs. */
-export function designedRead(kind, value, table, designed, { under = null, judge = null, offered = null } = {}) {
-  if (!designed) return null;
-  const plain = designTokenFor(kind, value, table, under, judge, offered);
-  return { token: designed, tagged: plain.token !== designed, tie: plain.tie || null };
-}
-
-/* Whether a custom property is a token's: the name the toolkit's own code
-   gives it (tools/tokens/names.mjs cssName), or one that ends in the token's
-   words, whole (`--ds-color-background-primary` for Color/Background/Primary; never `--xprimary` for Primary). */
-const nameWords = (s) => slug(s, { camel: true }).split('-').filter(Boolean);
-export function writtenAs(custom, token, collection = '') {
-  if (custom === cssName(collection || '', token)) return true;
-  const t = nameWords(token), c = nameWords(custom);
-  return t.join('').length > 2 && t.length <= c.length && t.every((w, i) => w === c[c.length - t.length + i]);
 }
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
@@ -1538,6 +1492,7 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
    first; else a data attribute holding the value (data-hierarchy for variant). A flag is on where its attribute is there
    and not "false" (markup that writes every flag as a string: selected="false"), off where it is absent or "false".
    Never class, style or the walk's own marks. */
+const HTML_BOOLEAN = new Set(['disabled', 'checked', 'selected', 'readonly', 'required', 'hidden', 'open', 'multiple', 'autofocus', 'inert', 'novalidate', 'formnovalidate', 'default', 'reversed', 'ismap', 'allowfullscreen', 'async', 'defer', 'nomodule', 'playsinline', 'loop', 'muted', 'controls', 'autoplay']);
 export function carries(attrs, k, v) {
   // (an arg as markup spells an attribute: isChecked as is-checked, the house's own words for a placed web component)
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
@@ -1546,7 +1501,10 @@ export function carries(attrs, k, v) {
   const renamed = /^([a-z]+)Option\d*$/.exec(String(k));
   const own = attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
   if (v === true) return own != null && own !== 'false';
-  if (v === false) return own == null || own === 'false';
+  // (an attribute written "false" is off; one absent is off only where it is HTML's own boolean attribute, which its
+  // absence states false (HTML, boolean attributes: https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes);
+  // a data- or aria- flag, or any other, absent says nothing)
+  if (v === false) return own === 'false' || (own == null && HTML_BOOLEAN.has(kk));
   if (own != null) return own === String(v);
   return Object.entries(attrs).some(([n, x]) => n.startsWith('data-') && !/^data-(contract-id|figma-)/.test(n) && x === String(v));
 }
@@ -1565,13 +1523,18 @@ export function attrsByArg(axes, props) {
    for none. The host's own attributes first; only where they say none, an inner control's disabled (a loading button
    whose <button> is disabled because it is busy stays loading), then the pointer state the reader forced on the element
    itself (`pseudo`, the class without its colon: a placed component its holder's state forwards one to, forwardedAt),
-   the value the mapping takes at that pseudo-class. Tested by test-from-code.mjs. */
+   the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
+   off. None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
+   contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
 export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null) {
   const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
   const hit = fits((k, v) => carries(attrs, k, v)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v)) : undefined) || forced;
-  const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length);
-  return (hit || rest || [])[0];
+  // (the value that asks for no args, only where the attributes state every other value off: each asks a flag the element
+  // says false, written "false" or an HTML boolean attribute absent (carries); a flag merely unwritten says nothing)
+  const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
+  const statedOff = rest && others.length && others.every(([, a]) => Object.entries(a).some(([k, v]) => v === true && carries(attrs, k, false)));
+  return (hit || (statedOff ? rest : []))[0];
 }
 
 /* A design prop the engine's rule joined to no arg, where the toolkit's own markup renamed it off an HTML attribute's name
@@ -2385,13 +2348,10 @@ export function axisNames(props, axes) {
   return props;
 }
 
-/* Whether a length the reader keeps at two decimals (`read`, px()) is the design's longer one (`design`) rounded there:
-   within half a hundredth of it, either way at a tie, as decimal rounding takes 12.225 to 12.23 where binary toFixed
-   gives 12.22 (12.225 is 12.22499… as a double), and a share read back (shareOf) lands on either side. Then the reading
-   holds the design's number, read, never assisted. Tested by test-from-code.mjs. */
-export function roundedFrom(read, design) {
-  return typeof read === 'number' && typeof design === 'number' && read !== design && +read.toFixed(2) === read && Math.abs(read - design) <= 0.005 + 1e-9;
-}
+/* A path's winding rule from the fill-rule its sheet writes (`rule`, upper case, '' where none is written): that one; none
+   written, SVG's initial nonzero (SVG 2 fill-rule, Initial: nonzero, https://www.w3.org/TR/SVG2/painting.html#FillRuleProperty),
+   but on the toolkit's own page (`self`) Figma's NONE, which css.mjs writes as no fill-rule. Tested by test-from-code.mjs. */
+export const windingOf = (rule, self) => (['NONZERO', 'EVENODD'].includes(rule) ? rule : self ? 'NONE' : 'NONZERO');
 
 /* The length a part placed out of the flow is written at, where its sheet sizes it as a share of its parent (to-code
    writes a scale constraint so: `block-size: 35.625%` of a 1rem icon is 5.7): that share of the parent's length as the
@@ -4066,7 +4026,7 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    box's, then its fallback; a calc() of px and rem summed), null where none. Nested rules are read with `&` resolved;
    media and supports conditions where they hold; @import's sheets where readable; layers by sheet order. `said`: what
    it could not weigh, as lines (a rule in a container query, not evaluated here; an unreadable @import; two rules
-   giving one field different values, the last in sheet order taken, specificity and layer order not weighed; a value
+   giving one field different values, none taken, the cascade not weighed; a value
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
@@ -4110,7 +4070,8 @@ export function emptyRuleOf(n, forms, min, within = null) {
   // (custom properties the empty-only rules set: a var() they name resolves there first, as the box empty would)
   const custom = {};
   for (const h of hits) for (const p of h.style) if (p.startsWith('--')) custom[p] = h.style.getPropertyValue(p).trim();
-  const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  // (the root's font size as the page computes it, for a rem; none readable, no rem is read: never 16 taken for it)
+  const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || null;
   const resolve = (v, depth = 0) => {
     if (v == null || depth > 8) return null;
     let out = '', at = 0;
@@ -4127,16 +4088,19 @@ export function emptyRuleOf(n, forms, min, within = null) {
   const toPx = (v) => {
     // (a number as rules.mjs NUMBER reads one, its exponent too: this runs in the page, which imports nothing)
     const t = (v || '').trim(), m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|rem)$/.exec(t);
+    if (m && m[2] === 'rem' && !rootPx) return null;
     if (m) return `${+(+m[1] * (m[2] === 'rem' ? rootPx : 1)).toFixed(2)}px`;
-    if (!/^calc\(/.test(t)) return null;
+    if (!/^calc\(/.test(t) || (/rem\b/.test(t) && !rootPx)) return null;
     try { return `${+CSSNumericValue.parse(t.replace(/(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)rem\b/g, (_, x) => `${+x * rootPx}px`)).to('px').value.toFixed(2)}px`; } catch { return null; }
   };
   const sides = {};
   for (const [side, props] of Object.entries(min)) {
     const given = hits.flatMap((h) => props.map((p) => h.style.getPropertyValue(p).trim()).filter(Boolean).map((raw) => ({ raw, layer: h.layer })));
     if (!given.length) continue;
+    // (several rules giving it different values: the cascade, specificity and layer order, is not weighed here, so none
+    // is taken, never the last in sheet order: said, and the field left unread)
+    if (new Set(given.map((g) => g.raw)).size > 1) { said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}): which wins is not weighed (specificity, layer order), so none is read`); continue; }
     const last = given[given.length - 1];
-    if (new Set(given.map((g) => g.raw)).size > 1) said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}): the last in sheet order taken, specificity and layer order not weighed`);
     const resolved = toPx(resolve(last.raw));
     if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
     sides[side] = { raw: last.raw, resolved };
@@ -4162,19 +4126,41 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
    a label that hugs once it floats). Tested by test-from-code.mjs. */
 export const autoSized = (v) => !String(v ?? '').trim() || /^(auto|fit-content|max-content|min-content|unset|initial|revert|revert-layer)$/.test(String(v).trim());
 
-/* Whether the declarations (`pos`: translate, transform as declared) move a box along `axis` (horizontal or vertical):
-   a translate's part on that axis (its second, 0 where unsaid) other than 0, or a transform other than a translate
-   that leaves that axis alone. Tested by test-from-code.mjs. */
-export function movedOn(pos, axis) {
-  const zero = (v) => v == null || /^\s*-?0(\.0+)?([a-z%]+)?\s*$/i.test(String(v));
-  const tr = String(pos.translate || '').trim();
-  if (tr && !/^none$/.test(tr)) { const [x, y] = tr.split(/\s+(?![^(]*\))/); if (!zero(axis === 'horizontal' ? x : y)) return true; }
-  const tf = String(pos.transform || '').trim();
-  if (!tf || /^none$/.test(tf)) return false;
-  const one = /^translate(X|Y)?\(([^)]*)\)$/i.exec(tf);
-  if (!one) return true;
-  const [x, y] = one[1] ? (one[1].toUpperCase() === 'X' ? [one[2], null] : [null, one[2]]) : one[2].split(/\s*,\s*/);
-  return !zero(axis === 'horizontal' ? x : y);
+/* Whether the declarations (`pos`, as declared) centre an absolutely placed box on `axis` (horizontal or vertical), as
+   CSS states it: its near inset at 50% (or calc(50% ± d)) with a translate of -50% on that axis (the `translate`
+   property, or a transform that is one translate), whose centre stays at the parent's middle at any size; or both insets
+   set with both margins on that axis auto, which CSS centres between them (CSS 2.1 §10.3.7, https://www.w3.org/TR/CSS21/visudet.html#abs-non-replaced-width:
+   "solve the equation under the extra constraint that the two margins get equal values, unless this would make them
+   negative", and §10.6.4 for top and bottom; a box wider than the room is not centred, and the caller holds it to the
+   middle it measured). Never a box that merely sits at the middle (a translate of another length, any other transform),
+   nor one at its static position (no inset), which its parent's alignment places and this does not read; and none where
+   the physical and logical spellings of an inset or margin both say it, differently: which wins is the cascade's, not
+   weighed here. Tested by test-from-code.mjs. */
+export function statedCentre(pos, axis) {
+  const h = axis === 'horizontal', sv = (v) => String(v ?? '').trim();
+  const set = (v) => !!sv(v) && !/^(auto|unset|initial|inherit|revert|revert-layer)$/.test(sv(v));
+  const words = (v) => sv(v).split(/\s+(?![^(]*\))/).filter(Boolean);
+  const iv = words(pos.inset);
+  // (the inset shorthand's top, right, bottom, left, as CSS expands one to four values)
+  const side = (i) => (iv.length ? iv[[[0, 0, 0, 0], [0, 1, 0, 1], [0, 1, 2, 1], [0, 1, 2, 3]][iv.length - 1][i]] : null);
+  // (the one value an edge is said by: two that differ, the cascade's to settle, are no statement here)
+  const pickBy = (ok) => (...vs) => { const said = [...new Set(vs.filter(ok).map(sv))]; return said.length === 1 ? said[0] : said.length ? undefined : null; };
+  const pick = pickBy(set), margin = pickBy((v) => !!sv(v));
+  const near = h ? pick(pos['inset-inline-start'], pos.left, side(3)) : pick(pos['inset-block-start'], pos.top, side(0));
+  const far = h ? pick(pos['inset-inline-end'], pos.right, side(1)) : pick(pos['inset-block-end'], pos.bottom, side(2));
+  // (the translate on the axis: the property's x or y, its y 0 where unsaid; else a transform that is one translate)
+  let shift = null;
+  const tr = sv(pos.translate);
+  if (tr && tr !== 'none') { const [x, y = '0'] = words(tr); shift = h ? x : y; }
+  else { const one = /^translate(X|Y)?\(([^)]*)\)$/i.exec(sv(pos.transform)); if (one) { const [x, y = '0'] = one[1] ? (one[1].toUpperCase() === 'X' ? [one[2], '0'] : ['0', one[2]]) : one[2].split(/\s*,\s*/); shift = h ? x : y; } }
+  if (near === undefined || far === undefined) return false;
+  if (near && /^(50%|calc\(\s*50%\s*[-+]\s*[^)]+\))$/.test(sv(near)) && /^-50%$/.test(sv(shift))) return true;
+  // (the margins on the axis: each longhand, physical or logical, else the axis's shorthand, else margin's own)
+  const mw = words(pos.margin), mside = (i) => (mw.length ? mw[[[0, 0, 0, 0], [0, 1, 0, 1], [0, 1, 2, 1], [0, 1, 2, 3]][mw.length - 1][i]] : null);
+  const ax = words(h ? pos['margin-inline'] : pos['margin-block']);
+  const m1 = h ? margin(pos['margin-inline-start'], pos['margin-left'], ax[0], mside(3)) : margin(pos['margin-block-start'], pos['margin-top'], ax[0], mside(0));
+  const m2 = h ? margin(pos['margin-inline-end'], pos['margin-right'], ax[1] || ax[0], mside(1)) : margin(pos['margin-block-end'], pos['margin-bottom'], ax[1] || ax[0], mside(2));
+  return !!(near && far && m1 === 'auto' && m2 === 'auto');
 }
 
 /* Whether a part placed out of the flow says so (`position: absolute`), as derive says it: only where its parent lays out
@@ -4373,10 +4359,6 @@ async function main() {
   // the token table, in the mode the code is compared in, and what the library's own contracts use
   const table = tokenTable(L.tokens, L.mode);
   const contracts = [...official.values()];
-  const offered = offerFor(contracts);
-  // the library's fullest radius: the largest the radius field offers
-  const tokenList = table.map(([n, v, sc]) => ({ name: n, value: v, ...(sc && { scopes: sc }) }));
-  const fullest = () => fullestOf(offered('radius', tokenList));
   // the ancestor as the design draws it: in the base anatomy, or added at some props (text input's feedback message)
   const kindIn = (c, id) => (c.anatomy[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
   for (const x of m.elements.skipped || []) if (!figmaContract || kindIn(figmaContract, x.up) !== 'instance') { console.error(`${name}'s mapping: the layer ${x.path} is no layer of the design`); process.exit(2); }
@@ -4634,7 +4616,9 @@ async function main() {
         const taken = (x) => !!seen[x] || named.some((y) => y[1] === x);
         const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
         const [wordsOf, wordNodes, runsOf] = new Function(`return ${wordsSrc}`)(), wordsAsDrawn = (n, s) => wordsOf(n, s, wordNodes), runsAsDrawn = (n, s) => runsOf(n, s, (x) => getComputedStyle(x).color, wordsOf, wordNodes), textType = new Function(`return ${textTypeSrc}`)(), typeOf = (n, s) => textType(n, s, WEIGHT);
-        const slot = (n) => { if (partRe) for (const c of n.classList) { const x = c.match(new RegExp(partRe)); if (x && !(modRe && new RegExp(modRe).test(x[1]))) return x[1]; } return n.tagName.toLowerCase() === 'svg' ? 'icon' : n.tagName.toLowerCase(); };
+        // (a part's id: its part class, else its own tag as written, never a name the design might use: an <svg> is `svg`,
+        // never `icon`, which would pair it with a design layer of that name by a guess)
+        const slot = (n) => { if (partRe) for (const c of n.classList) { const x = c.match(new RegExp(partRe)); if (x && !(modRe && new RegExp(modRe).test(x[1]))) return x[1]; } return n.tagName.toLowerCase(); };
         // where code placed a box over its parent, and, where it sits at its parent's centre on an axis (inset 50% and a
         // translate back, a spinner over a button), that it is centred there, as Figma's constraint says it
         const placed = (n) => {
@@ -4644,7 +4628,7 @@ async function main() {
           // (a box as wide as its parent fills it on that axis, which says nothing of centring)
           const mid = (a, b, c, d) => Math.abs((a + b / 2) - (c + d / 2)) < 0.75 && Math.abs(b - d) >= 0.75;
           const h = mid(r.left, r.width, pr.left, pr.width), v = mid(r.top, r.height, pr.top, pr.height);
-          return { absolute: { x: px(r.left - pr.left), y: px(r.top - pr.top) }, ...((h || v) && { constraints: { horizontal: h ? 'center' : 'min', vertical: v ? 'center' : 'min' } }) };
+          return { absolute: { x: px(r.left - pr.left), y: px(r.top - pr.top) }, ...((h || v) && { centredAt: { horizontal: h, vertical: v } }) };
         };
         // a CSS order counts where the browser lays it out: the part's own parent box, a flex or grid one
         // a mirror, said as `scale: -1 1` or a transform's matrix (scaleX(-1)): x horizontal, y vertical
@@ -4742,9 +4726,10 @@ async function main() {
           // named by the component it places where the mapping names it not (a layer the mapping states keeps its id: a
           // boolean's part, showMenuContextMenu, is no contextMenu)
           if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; { const base = id; id = repeatId(id, seen[id], taken); if (id !== base) seen[id] = (seen[id] || 0) + 1; } }
+          // (its size as computed, a length only: `auto`, an inline box's or one not laid out, is no size, never 0)
           if (other) {
             n.setAttribute('data-contract-id', id); up(id);
-            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), ...(nameMapped && { nameMapped }), component: others[other], width: px(s.width), height: px(s.height), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
+            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), ...(nameMapped && { nameMapped }), component: others[other], ...(/px$/.test(s.width) && { width: px(s.width) }), ...(/px$/.test(s.height) && { height: px(s.height) }), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
               // placed by code at a point over its parent (a loading button's spinner over the content), as a box is
               ...(s.position === 'absolute' && !tn.turned && placed(n)),
               // what its own markup says of its props (data-size="xs", disabled), and its icons' names, for the props it is drawn at
@@ -4804,8 +4789,8 @@ async function main() {
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
           // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
-          if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { e.width = px(s.width); e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
-          else if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
+          if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
+          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -4829,7 +4814,7 @@ async function main() {
           if (kind === 'container' || kind === 'text' || kind === 'slot') {
             boxStyling(e);
             // a box no flex lays out, or one with nothing to hug, has a size of its own (a switch's thumb, an avatar's image)
-            if (kind === 'container' && (!n.children.length || !/flex/.test(s.display))) { e.width = px(s.width); e.height = px(s.height); }
+            if (kind === 'container' && (!n.children.length || !/flex/.test(s.display))) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); }
             // placed by code at a point inside its parent (a thumb over its track): where, so a drawing can place it so
             if (parent != null && s.position === 'absolute' && !tn.turned) Object.assign(e, placed(n));
           }
@@ -5026,7 +5011,13 @@ async function main() {
       // a box the code sizes itself (height: 24px, a minimum), which a hug would lose: the cascade's own value,
       // as the contract's minHeight/minWidth (Figma's min sizes on an auto layout)
       // written physically or logically (block-size is height in a horizontal writing mode), in px or rem
-      if (C.remPx == null) C.remPx = await call(L.tab, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      // (the root's font size the page computes, for a rem: none readable, said, and no rem length is read (lengthPx refuses
+      // it), never 16 taken in its place)
+      if (C.remPx == null) {
+        C.remPx = await call(L.tab, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || null);
+        const why = 'the root font size could not be read: no length written in rem is read';
+        if (C.remPx == null && !notes.includes(why)) notes.push(why);
+      }
       // where a text is cut: the declarations of the element that holds its words; white-space as it computes, as a
       // parent's nowrap reaches the words (an inherited property)
       const readCut = async (e, loose) => {
@@ -5150,7 +5141,7 @@ async function main() {
       const layoutOf = (u) => (u.kind === 'instance' ? (((mainOf(u.component, u.key) || {}).anatomy || {}).root || {}).layout : u.layout);
       for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
       // (the parent's length a share of it resolves against, as its sheet writes it, px or rem, at every decimal written:
-      // its reading's two decimals would move a share of it past the half hundredth roundedFrom allows; else as read)
+      // its reading's two decimals would move a share of it past the half hundredth sameAsRead allows; else as read)
       const writtenRoom = async (u, axis) => {
         if (!(u.id in shown)) return u[axis];
         // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
@@ -5160,6 +5151,9 @@ async function main() {
       // (whether a part's parent is positioned, so the containing block a share of it resolves against: shareOf)
       const positionedUp = async (u) => u.id in shown && /^(relative|absolute|fixed|sticky)$/.test(String(await authoredWidth(L.tab, boxSelector(u.id, shown[u.id][0]), 'position', { raw: true, cache: styles }) || '').trim());
       for (const e of raw) {
+        // (where the walk measured the box at its parent's middle: a centre only statedCentre's declarations make one, never a
+        // constraint of its own; gone from every part, read or not)
+        const centredAt = e.centredAt; delete e.centredAt;
         if (!['container', 'text', 'slot', 'instance', 'graphic'].includes(e.kind)) continue;
         // placed out of the flow: its constraints and far offsets as written, through the table; its point as Figma
         // records x and y, where it sits
@@ -5178,19 +5172,11 @@ async function main() {
             // design writes no place for it (derive.cjs, inInstance) and an instance cannot move it, so none is read)
             const unplaced = unplacedIn(raw, e, layoutOf, mainOf);
             if (!unplaced && outOfFlowIn(up, layoutOf, (u) => mainOf(u.component, u.key))) e.position = 'absolute';
-            // where the declarations say an edge (or both) but the box sits centred and sized on its own (a transform
-            // the table does not read, auto margins between two insets), the centre the walk measured is the truth
-            const measured = (e.constraints || {});
-            // (only where the declarations leave room for it: both edges set, or a transform; a box held by its near edge
-            // alone that happens to sit centred, a graphic larger than its frame, stays pinned there)
-            // (along that axis only: a box centred across and pinned along, translate -50% 0, is moved across alone)
-            // (the far edge as declared: placeFromCss leaves it out where a size of its own over-constrains the box)
-            // (a value, not auto or a CSS-wide keyword; the inset shorthand's own right and bottom, as placeFromCss reads it)
-            const set = (v) => v != null && !/^\s*(auto|unset|initial|inherit|revert|revert-layer)\s*$/.test(String(v));
-            const iv = String(pos.inset || '').trim() ? String(pos.inset).trim().split(/\s+(?![^(]*\))/) : [];
-            const shR = iv.length ? iv[iv.length === 1 ? 0 : 1] : null, shB = iv.length ? iv[iv.length < 3 ? 0 : 2] : null;
-            const far = { horizontal: set(pos['inset-inline-end']) || set(pos.right) || set(shR), vertical: set(pos['inset-block-end']) || set(pos.bottom) || set(shB) };
-            for (const k of ['horizontal', 'vertical']) if (measured[k] === 'center' && place.constraints[k] === 'min' && (movedOn(pos, k) || far[k] || place.offsets[k === 'horizontal' ? 'x' : 'y'] == null)) place.constraints[k] = 'center';
+            // where the declarations centre the box in a way the table does not read (a transform that is one translate, auto
+            // margins between two insets: statedCentre) and the walk measured it at the middle, centred; never a box that
+            // merely sits at the middle (a translate of another length, any other transform), which stays as declared
+            const measured = centredAt || {};
+            for (const k of ['horizontal', 'vertical']) if (measured[k] && place.constraints[k] === 'min' && statedCentre(pos, k)) place.constraints[k] = 'center';
             // said as the snapshot says it: pinned top left is Figma's default, left out
             if (place.constraints.horizontal === 'min' && place.constraints.vertical === 'min') delete e.constraints; else e.constraints = place.constraints;
             const o = place.offsets, at = { x: insets[e.id].x, y: insets[e.id].y, ...(e.absolute || {}) };
@@ -5293,11 +5279,12 @@ async function main() {
       const anatomy = {}, drawn = {}, ring = [];
       // (the collection each token was read from where the build writes its name per collection: heldBy, by where it was read)
       const heldAt = [];
-      let under = null;
       const asRgba = (v) => { const c = parseColour(v); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})` : v; };
-      // where several tokens hold a value, the one the code wrote it with: the custom properties of the css it came from
-      // (`guess` false: only a token the code's own var names, never one found by value: a box 320 wide is no token)
-      const tok = async (kind, v, at, css = [], from = null, guess = true) => {
+      // the token the code wrote a value with: one the custom properties of the css it came from name exactly (namedBy),
+      // else the value as read. Never a token found by value, nor the design's own at the spot: a value the code wrote
+      // raw is the code's raw value, and the compare holds it to the design's token by value (to-figma roundTrip)
+      const tokenNames = { kept: prefixed, slugs: (settings && settings.collectionSlugs) || null };
+      const tok = async (kind, v, at, css = [], from = null) => {
         let r = null;
         // (the part's field it is read for, `<id>.<field>`: the css loop below names its own `at`, a selector)
         const field = at;
@@ -5313,34 +5300,9 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; const h = heldRead(field, got.token, vars, table, prefixed, (settings && settings.collectionSlugs) || null); if (h) heldAt.push(h); break; } } }
-        // (the toolkit's own rendering names every token it draws with, var() for var(): a value it wrote raw is the design's
-        // raw value, never a token guessed by value, which a project's compiled code may need)
-        // (unless nothing was offered to name a var by: a focus ring's corner, which to-code writes as a calc() of one)
-        if (!r && (!guess || (self && css.length))) return ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
-        // a bare 0 is no token by value (Spacing/0 and a raw 0 look alike): zeroTokens gives it the design's where it binds one
-        if (!r && (kind === 'space' || kind === 'radius') && parseFloat(v) === 0) return 0;
-        // the token the design binds at this spot, where it holds this very value and the code's words named none: that
-        // one, never another of the same value found by guess (a selected row's stroke at disabled read as a text token;
-        // a glyph's colour two tokens hold, left raw), tagged where the guess alone would have said otherwise
-        if (!r && figmaContract) {
-          const d = designedToken(kind, v, table, designedAt(drawnHere(), field), under);
-          const got = designedRead(kind, v, table, d, { under, judge, offered });
-          if (got) { if (got.tagged) A.add('design-token-tie', `anatomy.${designedPath(field)}`); if (got.tie) ties.push({ at, token: got.token, tie: got.tie }); r = { token: got.token }; }
-        }
-        if (!r) r = designTokenFor(kind, v, table, under, judge, offered);
-        if (r.tie) ties.push({ at, token: r.token, tie: r.tie });
-        return r.token ?? (['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(r.value) : r.value);
+        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
+        return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
       };
-      // a fully round corner, a box's or its ring's (`after`: the ring is its ::after): the library's fullest radius
-      // (fullestOf) where the code names a radius token there, else null, the caller's raw value or reading. One rule for both.
-      const fullRadius = async (id, after = false) => {
-        for (const p of ['border-top-left-radius', 'border-radius']) if ((await authoredVars(L.tab, styledAt(id), after ? `${p}::after` : p, styles)).length) return fullest();
-        return null;
-      };
-      // a corner rounder than its box (full) that the code writes with a token of its own (a small radius on a box less
-      // than twice it) is that token, as written; only a corner no token of its own names is the library's fullest
-      const roundOf = async (v, id, css) => fullCorner(await tok('radius', v, `${id}.radius`, css, null, false), await fullRadius(id));
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       for (const e of raw) {
@@ -5348,7 +5310,6 @@ async function main() {
         // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
         if (borrowed && nameBorrowed(borrowed.inside, borrowed.at, borrowed.markup, { [borrowed.at]: x.name ?? null })) A.add('design-name-inside-placed', `anatomy.${id}.name`);
         if (nameMapped) declared.add('mapped-layer-names');
-        under = u;
         // where a governed mapping gives the design's layer, a part the code draws the same way is built as the
         // design builds it: content that is only words where the design draws a text, a round empty box where
         // it draws an ellipse
@@ -5375,9 +5336,10 @@ async function main() {
             if (got != null && was != null && was !== got) (x.enabledAs ||= {})[ax] = was;
           }
           // a mapping that names whole combinations: the one whose args the markup carries, the most of them, by its name
+          // (one that asks for no args is the component's default, never read off markup that passes none)
           const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
           if (combos) {
-            const fit = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a) && Object.entries(a.args || a).every(([k, v]) => has(k, v)));
+            const fit = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a) && Object.keys(a.args || a).length && Object.entries(a.args || a).every(([k, v]) => has(k, v)));
             const best = fit.sort((a, b) => Object.keys(b[1].args || b[1]).length - Object.keys(a[1].args || a[1]).length)[0];
             if (best) for (const part of best[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
           }
@@ -5441,7 +5403,7 @@ async function main() {
         // its token where the code names one; one no Figma paint reads is said
         if (x.border && typeof x.border === 'object' && x.border.image) {
           const im = x.border.image; delete x.border.image;
-          const g = await borderGradient(im, async (c) => tok('background', c, `${id}.border`, ['border-image', 'border-image-source'], null, false));
+          const g = await borderGradient(im, async (c) => tok('background', c, `${id}.border`, ['border-image', 'border-image-source']));
           if (g) x.border.color = g; else notes.push(`${id}: border (a border-image no Figma paint reads)`);
         }
         // (a mark's fill read here is its box's, markFill: kept below as its own where nothing replaces it, boxFillKept)
@@ -5450,17 +5412,10 @@ async function main() {
         if (x.paint) {
           const { fills, unread: lost } = fillsFromCss(x.background, x.paint.image, { w: x.paint.w, h: x.paint.h }, (c) => !c, { size: x.paint.size, repeat: x.paint.repeat });
           const named = [];
-          // (a colour layer over the base, a gradient of one colour, takes a token by value only where a gradient layer
-          // names one: written raw, it stays raw)
-          // (the shorthand or the longhand; the base is fills' first only where a colour was read under the layers)
-          const layers = [];
-          for (const prop of ['background', 'background-image']) layers.push(...splitTop(String(await authoredValue(L.tab, styledAt(id), prop, styles) || '')));
-          const overNamed = layers.some((l) => /gradient\(/.test(l) && /var\(/.test(l)), base = !!x.background;
-          for (const [i, f] of fills.entries()) named.push(typeof f === 'string' && /^IMAGE:/.test(f) ? f : typeof f === 'string' ? await tok('background', f, `${id}.background`, ['background-color', 'background', 'background:base', 'background-image'], null, (i === 0 && base) || overNamed)
+          // (each layer's colour a token only where a var the code wrote names it, tok: written raw, it stays raw)
+          for (const [i, f] of fills.entries()) named.push(typeof f === 'string' && /^IMAGE:/.test(f) ? f : typeof f === 'string' ? await tok('background', f, `${id}.background`, ['background-color', 'background', 'background:base', 'background-image'])
             : await (async () => {
-              // (a token by value only where the gradient names one: written raw, its stops are raw)
-              let named = false; for (const p of ['background-image', 'background']) if (/var\(/.test(String(await authoredValue(L.tab, styledAt(id), p, styles) || ''))) named = true;
-              return { ...f, stops: await Promise.all(f.stops.map(async (st) => ({ ...st, color: await tok('background', st.color, `${id}.background`, ['background-image', 'background'], null, named) }))) };
+              return { ...f, stops: await Promise.all(f.stops.map(async (st) => ({ ...st, color: await tok('background', st.color, `${id}.background`, ['background-image', 'background']) }))) };
             })());
           // (once, however many renders read it)
           for (const why of lost) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
@@ -5470,8 +5425,10 @@ async function main() {
           if (named.length) x.background = named.length === 1 ? named[0] : named;
           boxFill = x.background;
         } else if (x.background) {
-          // (a fill the design names currentColor, which the page paints in the very colour the box inherits, measured: that,
-          // as the design names it (to-code writes the keyword); never the token its colour happens to match here)
+          // (a fill the page paints in the very colour the box inherits, measured, where the design names it currentColor:
+          // that keyword (to-code writes it); else the token its var chain names (tok). Code states both, the keyword and
+          // the token it resolves to; the design's form chooses which of the two stated facts the reading says, never a
+          // value the code does not state)
           const named = figmaContract ? (drawnHere()[id] || {}).background : null;
           const colour = inheritsColour(named) ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
           x.background = keywordFill(x.background, colour, named) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
@@ -5508,26 +5465,25 @@ async function main() {
           if (runs.length > 1) x.colorRanges = runs; else delete x.colorRanges;
         }
         delete x.placeheld;
-        // a corner rounder than the element's longest side asks for a full round: the library's fullest radius
         // a size the code wrote as a token (a column span, the screen's width): that token
-        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? flowAt(id) : null, false);
+        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? flowAt(id) : null);
         // and a minimum or maximum written as a token (a container's max width, the screen's height)
-        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null, false); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
-        // (a fully round corner is the library's fullest radius token only where the code names a token there: a raw
-        // 100px the design draws raw stays its number, never a token found for it)
+        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
+        // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
+        // fullest radius, nor a token found by its number)
         if (Array.isArray(x.radius)) {
           // a radius per corner (cornersOf), each corner its own token as to-code writes each (css.mjs), a square one 0
           const CORNER = ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'];
-          x.radius = await Promise.all(x.radius.map(async (c, i) => (typeof c === 'object' ? (await roundOf(c.radius, id, [CORNER[i], 'border-radius'])) || c.radius : c === 0 ? 0 : await tok('radius', c, `${id}.radius`, [CORNER[i], 'border-radius']))));
-        } else if (x.radius) x.radius = x.full ? (await roundOf(x.radius, id, ['border-top-left-radius', 'border-radius'])) || x.radius : await tok('radius', x.radius, `${id}.radius`, ['border-top-left-radius', 'border-radius']);
+          x.radius = await Promise.all(x.radius.map(async (c, i) => (typeof c === 'object' ? await tok('radius', c.radius, `${id}.radius`, [CORNER[i], 'border-radius']) : c === 0 ? 0 : await tok('radius', c, `${id}.radius`, [CORNER[i], 'border-radius']))));
+        } else if (x.radius) x.radius = await tok('radius', x.radius, `${id}.radius`, ['border-top-left-radius', 'border-radius']);
         // a square box the code writes with a token (var(--corner-radius-0)): that token, read from its words, where the walk
         // reads corners (a box, never a text or an svg) and all four name it (a corner left unset or written a raw 0 stays
         // unsaid, as cornersOf has it)
-        else if (x.radius === undefined && e.kind !== 'text' && (e.kind !== 'graphic' || mark.has(id))) { const t = await squareCorner((c) => tok('radius', 0, `${id}.radius`, [c], null, false)); if (t) x.radius = t; }
+        else if (x.radius === undefined && e.kind !== 'text' && (e.kind !== 'graphic' || mark.has(id))) { const t = await squareCorner((c) => tok('radius', 0, `${id}.radius`, [c])); if (t) x.radius = t; }
         delete x.full;
         // an opacity the code writes with a token (var(--state-disabled-opacity)): that token, read from its words, as the
         // percentage its token holds (0.5 is 50); written raw, the number stays
-        if (typeof x.opacity === 'number') x.opacity = await opacityRead(x.opacity, async (pct, at) => tok('opacity', pct, `${id}.opacity`, ['opacity'], at, false), [styledAt(id), flowAt(id)]);
+        if (typeof x.opacity === 'number') x.opacity = await opacityRead(x.opacity, async (pct, at) => tok('opacity', pct, `${id}.opacity`, ['opacity'], at), [styledAt(id), flowAt(id)]);
         if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind);
           // (its corners rounded vertex by vertex, drawn as arcs in its paths: each vertex and radius back, and the radius
           // Figma reads off such a vector, mixed; rules.mjs unroundPaths)
@@ -5549,12 +5505,12 @@ async function main() {
           lineEdge(x, width, raw0);
         }
         // a vector drawn as an SVG of its paths (vectorSvg, above): each path's d, its fill rule the one the sheet writes
-        // (nonzero or evenodd; none written is Figma's NONE, css.mjs), its corners rounded vertex by vertex back off the
+        // (windingOf: as written; none written, SVG's initial nonzero, or on the toolkit's own page Figma's NONE), its corners rounded vertex by vertex back off the
         // arcs (rules.mjs unroundPaths), its fill and stroke the path's, their tokens from the sheet's words; the stroke
         // centred, as an SVG strokes and as Figma strokes the vectors drawn so (rules.mjs vectorAsSvg)
         if (x.vectorSvg) {
           const v = x.vectorSvg, num = (w) => +(+parseFloat(w) || 0).toFixed(2), rule = String(await authoredValue(L.tab, styledAt(id), 'fill-rule', styles) || '').trim().toUpperCase();
-          const ps = v.paths.filter(Boolean).map((d) => ({ windingRule: ['NONZERO', 'EVENODD'].includes(rule) ? rule : 'NONE', data: d }));
+          const ps = v.paths.filter(Boolean).map((d) => ({ windingRule: windingOf(rule, self), data: d }));
           const u = ps.length ? unroundPaths(ps) : null;
           if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (ps.length) x.paths = ps;
           if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
@@ -5587,7 +5543,11 @@ async function main() {
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },
             // (its tokens where the ring was written: the box's own outline, or its ::after's)
             border: { color: await tok('stroke', o.color, `${id}.outline`, (o.after ? ['outline-color::after', 'outline::after'] : ['outline-color', 'outline'])), width: await tok('width', o.width, `${id}.outline-width`, (o.auto ? [] : o.after ? ['outline-width::after', 'outline::after'] : ['outline-width', 'outline'])) },
-            ...(o.radius > 0 && { radius: (o.full ? await fullRadius(id, o.after) : null) ?? await tok('radius', o.radius + clear, `${id}.ring-radius`, []) }) }, { after: !!o.after }]);
+            // (its corner: a full one, rounder than its box, stays full however far out it is drawn, so it is the token the
+            // code writes that corner with, where its var names one holding it; else the box's radius grown by the ring's
+            // offset as read, a token only where a var holds that number)
+            ...(o.radius > 0 && { radius: await (o.full ? tok('radius', o.radius, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'])
+              : tok('radius', o.radius + clear, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : [])) }) }, { after: !!o.after }]);
           delete x.outline;
         }
         // a shadow is the library's effect style that draws it (layers matched by what they draw); none, its css
@@ -5613,7 +5573,7 @@ async function main() {
             const hit = named || effects.find((fx) => keyOf(fx) === shadowKey(cssShadows(x.shadow)));
             // (no style draws it: its layers as css.mjs writes an effect with no style, each a shadow's type, offset, blur,
             // spread and colour, the colour the token the code names in its box-shadow, else its value)
-            x.shadow = hit ? hit.name : await shadowLayers(cssShadows(x.shadow), (c) => tok('background', c, `${id}.shadow`, ['box-shadow'], null, false));
+            x.shadow = hit ? hit.name : await shadowLayers(cssShadows(x.shadow), (c) => tok('background', c, `${id}.shadow`, ['box-shadow']));
             // a ring all round inside the effect style the code names (an elevation that draws its own stroke) is the
             // style's, not a border, where the code writes no ring of its own beside it: no inset layer of its own, and no
             // other custom property that could hold one
@@ -5681,7 +5641,7 @@ async function main() {
         const q = `[data-contract-id="${hid}"]`, written = await authoredWidth(L.tab, q, 'color', { raw: true, cache: styles });
         if (!written || !/var\(/.test(written)) continue;
         const shown = await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, q);
-        const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid, false);
+        const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid);
         if (typeof t === 'string' && !/^rgba?\(/.test(t)) { const { parent: _, ...g } = gs[0][1]; anatomy[`${hid}/${g.name ? camel(g.name) : gs[0][0]}`] = { ...g, parent: hid, background: t }; }
       }
       inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);
@@ -5907,7 +5867,7 @@ async function main() {
           if (!f[fid] || !c[cid]) { compare.push({ when, figma: fid, code: cid, verdict: f[fid] ? 'code draws none' : 'figma draws none' }); continue; }
           for (const k of ['background', 'color', 'typography', 'radius', 'border']) {
             // a shape Figma draws as an ellipse is a fully round box in code: its roundness is the shape's
-            if (k === 'radius' && f[fid].kind === 'graphic' && c[cid].radius === fullest()) continue;
+            if (k === 'radius' && f[fid].kind === 'graphic' && f[fid].shape === 'ellipse') continue;
             if (!(k in f[fid]) && !(k in c[cid])) continue;
             const fv = k === 'border' && f[fid].border ? { color: f[fid].border.color, width: [].concat(f[fid].border.width)[0] } : f[fid][k] ?? null;
             // a border is compared by its colour and width, as Figma's is read: where it sits (inLayout) is drawing, not paint

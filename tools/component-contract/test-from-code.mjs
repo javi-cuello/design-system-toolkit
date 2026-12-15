@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -150,22 +150,6 @@ ok('a value takes the token its field offers that holds it: a background among t
   designTokenFor('background', 'rgb(238, 238, 238)', table, null, null, offered).token === 'Color/Background/Neutral/secondary'
   && designTokenFor('space', 8, table, null, null, offered).token === 'Spacing/8' && designTokenFor('radius', 8, table, null, null, offered).token === 'Corner radius/8'
   && designTokenFor('text', '#5e0007', table, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, null, null, offered).value === 7);
-// 2026-12-03: where the code's words name no token and several hold the value read (or one the field offers, of another
-// group), the one the design binds at that spot is the reading's: a selected row's stroke, the same at disabled, never a
-// text token of its value; an avatar's glyph, two tokens of one purple, never left raw
-{ const { designedAt, designedToken } = await import('./from-code.mjs');
-  const D = { root: { kind: 'container', border: { color: 'Color/Stroke/Neutral/selected', width: 3 } }, icon: { kind: 'instance', parent: 'root' }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'Color/Icon/Supportive/Purple/medium' }, label: { kind: 'text', color: 'Color/Text/Feedback/Danger/primary' } };
-  const t = [['Color/Text/Neutral/strong', '#222'], ['Color/Stroke/Neutral/selected', '#222'], ['Color/Icon/Supportive/Purple/medium', '#b887d5'], ['Palette/Purple/9', '#b887d5']];
-  // covers from-code: var-color
-  ok('the design\'s token at a spot is read where it holds the value: a stroke\'s colour, a glyph\'s inside an icon, a text\'s; none where it holds another',
-    designedAt(D, 'root.border') === 'Color/Stroke/Neutral/selected' && designedAt(D, 'icon.icon') === 'Color/Icon/Supportive/Purple/medium' && designedAt(D, 'label.color') === 'Color/Text/Feedback/Danger/primary'
-    && designedToken('stroke', 'rgb(34, 34, 34)', t, designedAt(D, 'root.border')) === 'Color/Stroke/Neutral/selected'
-    && designedToken('icon', 'rgb(184, 135, 213)', t, designedAt(D, 'icon.icon')) === 'Color/Icon/Supportive/Purple/medium'
-    && designedToken('stroke', 'rgb(200, 0, 0)', t, designedAt(D, 'root.border')) === null && designedAt(D, 'root.background') === null);
-  // (review 2026-12-03: the tie the design's token settles is still listed, as every tie is, and the take tagged)
-  const { designedRead } = await import('./from-code.mjs');
-  const got = designedRead('icon', 'rgb(184, 135, 213)', t, 'Color/Icon/Supportive/Purple/medium');
-  ok('the design\'s token taken over a tie keeps the tie listed, and is tagged', got && got.token === 'Color/Icon/Supportive/Purple/medium' && got.tagged && JSON.stringify(got.tie) === JSON.stringify(['Color/Icon/Supportive/Purple/medium', 'Palette/Purple/9']) && designedRead('icon', 'x', t, null) === null, JSON.stringify(got)); }
 // 2026-12-03: a stroke drawn as an inset shadow takes its token from the shadow alone, never from a border that draws
 // nothing (a disabled row's native <button>, its reset's border colour a text token of the stroke's value in another mode)
 { const { strokeProps } = await import('./from-code.mjs');
@@ -221,7 +205,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
       && read([rec], null).background === undefined);
     ok('…recorded by the part\'s field it was read for, never the selector the css was read at',
       read([['[data-contract-id="dlg"]', 'border/default', 'Legacy']], build).collections === undefined
-      && /const field = at;/.test(src) && /heldRead\(field, got\.token/.test(src)); } }
+      && /const field = at;/.test(src) && /heldRead\(field, said,/.test(src)); } }
 { const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
     { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
   ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',
@@ -233,13 +217,18 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   const knob = { component: 'Knob', props: { on: { type: 'boolean', default: false } }, variants: [{ when: { on: true }, add: { glow: { kind: 'graphic', parent: 'root' } } }], anatomy: { root: { kind: 'container' }, grip: { kind: 'graphic', parent: 'root' } } };
   const held = [{ id: 'root', kind: 'container' }, { id: 'knob', kind: 'instance', parent: 'root', component: 'Knob' }, { id: 'knob/grip', kind: 'graphic', parent: 'knob', order: 0 }, { id: 'knob/layer', kind: 'graphic', parent: 'knob', order: 1, name: 'Layer' }];
   const mainOf = (n) => (n === 'Knob' ? knob : null);
-  const { autoSized, outOfFlowIn, statedIn, movedOn, asFigma: shapedOf, addedIn } = await import('./from-code.mjs');
-  // (2026-11-28: a box centred across and pinned along, translate -50% 0, that sits at the middle along by its offset is
-  // pinned there, never read centred: a vertical slider's value indicator at the top)
-  ok('a translate moves a box only along the axis it names a length on; a transform other than a translate moves both',
-    movedOn({ translate: '-50% 0' }, 'horizontal') && !movedOn({ translate: '-50% 0' }, 'vertical') && !movedOn({ translate: '-50%' }, 'vertical')
-    && movedOn({ translate: '0 -50%' }, 'vertical') && !movedOn({ translate: 'none', transform: 'none' }, 'horizontal')
-    && !movedOn({ transform: 'translateX(-50%)' }, 'vertical') && movedOn({ transform: 'translateY(-50%)' }, 'vertical') && movedOn({ transform: 'rotate(45deg)' }, 'vertical'));
+  const { autoSized, outOfFlowIn, statedIn, statedCentre, asFigma: shapedOf, addedIn } = await import('./from-code.mjs');
+  // (2026-12-11, no guesses: a box measured at the middle is centred only where its declarations centre it: 50% and a
+  // translate of -50% on that axis, or auto margins between two insets; a translate of another
+  // length or another transform that happens to land it there is no centre)
+  ok('a box is centred on an axis only where CSS states it: 50% and -50% there, or auto margins between two insets; never by sitting there',
+    statedCentre({ left: '50%', translate: '-50% 0' }, 'horizontal') && !statedCentre({ left: '50%', top: '4px', translate: '-50% 0' }, 'vertical')
+    && statedCentre({ top: 'calc(50% + 4px)', transform: 'translateY(-50%)' }, 'vertical') && !statedCentre({ top: '50%', transform: 'translateX(-50%)' }, 'vertical')
+    && statedCentre({ inset: '0', margin: 'auto' }, 'horizontal') && statedCentre({ left: '0', right: '0', 'margin-inline': 'auto' }, 'horizontal') && !statedCentre({ inset: '0', margin: '0 auto' }, 'vertical')
+    && !statedCentre({ left: '0', right: '0', margin: '0' }, 'horizontal') && !statedCentre({ left: '12px', translate: '-20px 0' }, 'horizontal') && !statedCentre({ left: '12px', transform: 'rotate(45deg)' }, 'horizontal')
+    && !statedCentre({}, 'horizontal') && !statedCentre({ translate: '7px 0' }, 'horizontal') && !statedCentre({ transform: 'rotate(45deg)' }, 'vertical')
+    // (review: a static position is the parent's alignment's, not read here; two spellings that differ are the cascade's)
+    && !statedCentre({ left: '50%', 'inset-inline-start': '0', translate: '-50% 0' }, 'horizontal') && !statedCentre({ inset: '0', 'margin-left': '0', 'margin-inline': 'auto' }, 'horizontal'));
   { const a = Object.fromEntries(held.map((r) => [r.id, r]));
     const layer = { kind: 'graphic', parent: 'knob', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } };
     const c = { component: 'Holder', props: {}, variants: [], anatomy: { root: { kind: 'container' }, knob: { kind: 'instance', parent: 'root', component: 'Knob' }, 'knob/layer': layer } };
@@ -272,8 +261,12 @@ ok('the token the code wrote holds its value in any of its modes: a contextual f
   (() => { const t = tokenTable({ collections: { Layer: { name: 'Layer', modes: ['Background', 'Layer 01'], values: { Background: { 'field (contextual)': '#f4f4f4' }, 'Layer 01': { 'field (contextual)': '#ffffff' } } },
     Base: { name: 'Base', modes: ['Value'], values: { Value: { 'Default/Neutral/White': '#ffffff' } } } } }, 'Background');
     return designTokenFor('background', '#ffffff', t, null, null, null, ['--field-contextual']).token === 'field (contextual)'; })());
-ok('of two names a property ends in, the longer: Background/Primary before Primary',
-  designTokenFor('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], null, null, null, ['--ds-colour-background-primary']).token === 'Colour/Background/Primary');
+// 2026-12-11 (no guesses): a property that merely ends in a token's words is a name the code chose, never that token's;
+// only the build's own property names it, and the value is kept for the compare to hold to the design's token by value
+ok('a property that ends in two tokens\' words names neither; only a token\'s own property, exactly, names it',
+  namedBy('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], ['--ds-colour-background-primary']) === null
+  && namedBy('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], ['--colour-background-primary']) === 'Colour/Background/Primary'
+  && namedBy('background', 'rgb(255, 255, 255)', [['Colour/Background/Primary', '#000', null, 'B']], ['--colour-background-primary']) === null);
 ok('a part\'s box in the flow is its host\'s control where the host draws none (display: contents), else the host', boxSelector('end', 'contents') === '[data-contract-id="end"] > :first-child' && boxSelector('end', 'flex') === '[data-contract-id="end"]');
 ok('a field nothing is known of (no scopes, never set by the library) names no token rather than guess among every token of that number',
   designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], null, null, offerFor([])).value === 14);
@@ -638,11 +631,26 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
     && JSON.stringify(cornersOf(['0px', '999px', '999px', '0px'], 32, 32, cornerOf)) === '{"radius":[0,{"radius":999,"full":true},{"radius":999,"full":true},0]}'
     && JSON.stringify(cornersOf(['8px', '8px', '8px', '8px'], 32, 32, cornerOf)) === '{"radius":8}' && JSON.stringify(cornersOf(['0px', '0px', '0px', '0px'], 32, 32, cornerOf)) === '{}');
 }
-ok('the fullest radius is the largest corner token, never a larger one open to every field (a font weight of 400)',
-  fullestOf([{ name: 'Font weight', value: 400, scopes: ['ALL_SCOPES'] }, { name: 'Radius/Full', value: 9999, scopes: ['CORNER_RADIUS'] }, { name: 'Radius/M', value: 8, scopes: ['CORNER_RADIUS'] }].map((t, i) => (i === 1 ? { ...t, value: 200 } : t))) === 'Radius/Full'
-  && fullestOf([{ name: 'A', value: 4 }, { name: 'B', value: 12 }]) === 'B' && fullestOf([]) === null);
-ok('a corner rounder than its box is the token the code writes there (a small radius on a smaller box), else the fullest',
-  fullCorner('Radius/S', 'Radius/Full') === 'Radius/S' && fullCorner(6, 'Radius/Full') === 'Radius/Full' && fullCorner(6, null) === null);
+
+// 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
+// asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot
+{ const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8'), main = src.slice(src.indexOf('async function main()'));
+  ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
+    !/designTokenFor\(/.test(main) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames\)/.test(main)); }
+// 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
+// one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
+{ const t = tokenTable({ collections: { C: { modes: ['A', 'B'], defaultMode: 'B', values: { A: { x: '#000000' }, B: { x: '#ffffff' } } }, One: { modes: ['M'], values: { M: { y: 4 } } }, N: { modes: ['P', 'Q'], values: { P: { z: 1 }, Q: { z: 2 } } } } }, 'dark');
+  const row = (n) => t.find((r) => r[0] === n);
+  ok('a mode the collection lacks reads its recorded default mode, a one-mode collection its one, else no value but every mode\'s',
+    row('x')[1] === '#ffffff' && row('y')[1] === 4 && row('z')[1] === undefined && JSON.stringify(row('z')[4]) === '[1,2]'); }
+// 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
+{ const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',
+    !/fontSize\)\s*(\|\||\?\?)\s*16\b/.test(src) && /the root font size could not be read/.test(src)); }
+// 2026-12-11 (no guesses): a path no fill-rule is written for is SVG's initial nonzero on a project's code; NONE only on the
+// toolkit's own page, whose css.mjs writes Figma's NONE as no fill-rule
+ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 2\'s initial), NONE only on the toolkit\'s own page',
+  windingOf('EVENODD', false) === 'EVENODD' && windingOf('', false) === 'NONZERO' && windingOf('', true) === 'NONE' && windingOf('NONZERO', true) === 'NONZERO');
 
 // a governed mapping, read with nothing opened: the engine's expanded target and the component's bridge
 {
@@ -793,9 +801,9 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     && designTokenFor('background', '#0057ff', two).token === undefined
     && designTokenFor('background', '#0057ff', two).more === true
     && designTokenFor('background', '#0057ff', [['Palette/Blue/9', '#0057ff', null, 'Primitive'], ...two], null, null, null, ['--color-background-brand', '--palette-blue-9']).token === 'Color/Background/Brand');
-  ok('a custom property is a token\'s by the toolkit\'s own css name, or by ending in its words; never by a fragment',
-    writtenAs('--ds-color-background-brand', 'Color/Background/Brand') && !writtenAs('--brand', 'Color/Background/Brand') && !writtenAs('--size-8', 'Spacing/8') && !writtenAs('--ds-xbrand', 'Brand') && !writtenAs('--colorbackground-brand', 'Color/Background/Brand')
-    && writtenAs('--theme-brandPrimary', 'brand primary') && writtenAs(cssName('Semantic', 'Color/Border/Focus'), 'Color/Border/Focus', 'Semantic'));
+  ok('a custom property is a token\'s by the name the token build writes for it alone: never by ending in its words, never by a fragment',
+    !writtenAs('--ds-color-background-brand', 'Color/Background/Brand') && writtenAs('--color-background-brand', 'Color/Background/Brand') && !writtenAs('--brand', 'Color/Background/Brand') && !writtenAs('--size-8', 'Spacing/8')
+    && !writtenAs('--theme-brandPrimary', 'brand primary') && writtenAs(cssName('Semantic', 'Color/Border/Focus'), 'Color/Border/Focus', 'Semantic'));
 }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
@@ -968,6 +976,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
 }
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
+ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data- or aria- flag absent says nothing', carries({}, 'disabled', false) && !carries({}, 'isChecked', false) && !carries({}, 'loading', false) && carries({ 'aria-pressed': 'false' }, 'pressed', false));
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));
 ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that attribute, as its markup writes it', carries({ type: 'revealed' }, 'typeOption', 'revealed') && !carries({ type: 'revealed' }, 'typeOption', 'swipe-action') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
 // a box that only wraps one svg and names its glyph (data-icon, or data-name as the parity probe reads a library icon's) is
@@ -1474,9 +1483,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('an axis takes the value whose args the host carries', axisValueOf(state, { loading: '' }) === 'loading');
   // a prop the markup renames in code (Type as typeOption) is carried on its host under its own name, type="square"
   { const axes = attrsByArg({ Type: { Round: {}, Square: { typeOption: 'square' } } }, [{ key: 'type', name: 'typeOption', renamed: 'type', attr: true }]);
-    ok('a renamed prop\'s arg is read by the attribute its host carries it as', axisValueOf(axes.Type, { type: 'square' }) === 'Square' && axisValueOf(axes.Type, {}) === 'Round'); }
+    ok('a renamed prop\'s arg is read by the attribute its host carries it as', axisValueOf(axes.Type, { type: 'square' }) === 'Square' && axisValueOf(axes.Type, {}) === undefined); }
   ok('an inner control\'s disabled counts only where the host says none: a busy loading button stays loading', axisValueOf(state, { loading: '' }, true) === 'loading' && axisValueOf(state, {}, true) === 'disabled');
-  ok('no args carried is the value that asks for none', axisValueOf(state, {}) === 'default');
+  // (2026-12-11, no guesses: a prop the code does not pass stays absent, held by the compare to the contract's default)
+  ok('no args carried is no value: never the one that asks for none', axisValueOf(state, {}) === undefined
+    && axisValueOf({ Off: {}, On: { loading: true } }, { 'data-loading': 'false' }) === 'Off' && axisValueOf(state, { 'data-loading': 'false' }) === 'default' && axisValueOf({ Off: {}, On: { disabled: true } }, {}) === 'Off');
   // a placed component its holder's pointer state forwards one to (forwardedAt): the value the mapping takes at the
   // pseudo-class the reader forced on it, never one it did not force, and an attribute's value first
   { const st = { Rest: {}, Hover: { pseudo: 'hover' }, Focus: { pseudo: 'focus-visible' }, Disabled: { disabled: true } };
@@ -3550,8 +3561,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
       ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
         JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
-      ok('…:empty and the house spelling both taken, two values said with the last in sheet order kept',
-        b.sides.minWidth.resolved === '14px' && b.said.some((x) => /^minWidth: 2 rules/.test(x)), JSON.stringify(b));
+      // 2026-12-11 (no guesses): two values, none taken: the last in sheet order (14px) is not the one the cascade picks
+      // (.b:empty is 0,2,0, .b:not(:has(*)) 0,1,0: 12px), and the reader does not weigh specificity
+      ok('…:empty and the house spelling both seen, two values said and neither read',
+        !b.sides.minWidth && b.said.some((x) => /^minWidth: 2 rules .*none is read/.test(x)), JSON.stringify(b));
       ok('…and a rule inside a container query is not read, and said', !c.sides.minWidth && all.said.some((x) => /^@container/.test(x)), JSON.stringify([c, all.said]));
       // :empty on a box holding text beside its elements never holds once they go: seen, said, not read
       const d = await read('d');
@@ -4024,11 +4037,6 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
   A.add('slot-sample', 'anatomy.s/x');
   ok('assistsOf: a step that changed a field tags it by its rule; one that changed nothing tags none', JSON.stringify(A.out()) === JSON.stringify({ 'component-name': ['component'], 'slot-sample': ['anatomy.s/x'] })); }
 
-// a two-decimal reading of the design's longer length (2026-12-10: a 67.9167% share of 18 read 12.23, the design's
-// 12.225, which toFixed(2) gives as 12.22, so design-size took it)
-ok('roundedFrom: a two-decimal length within half a hundredth of the design\'s is that length rounded, either way at a tie; a third decimal, a hundredth off, or no number, not',
-  roundedFrom(12.23, 12.225) && roundedFrom(12.22, 12.225) && roundedFrom(14.67, 14.666667) && roundedFrom(9.02, 9.01875)
-  && !roundedFrom(12.24, 12.225) && !roundedFrom(12.225, 12.2251) && !roundedFrom(12.23, 12.23) && !roundedFrom(12.23, 'hug') && !roundedFrom(null, 12.225));
 
 // the borrowings in a render's read: a container the design draws as a graphic takes its shape, a placed instance and
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
