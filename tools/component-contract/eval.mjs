@@ -3234,7 +3234,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (into) {
     const t0 = Date.now(), drawnNow = new Set(), undrawn = new Map();
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
-    let thrown = null;
+    let thrown = null; const codeBefore = process.exitCode;
     try {
       // (an import unanswered on its retry too, the cloud able to reach the file: the run drawn again through the cloud,
       // whole, as chooseRoute sent it before the probe passed such a bridge; each reading on one route, routeMoved)
@@ -3245,7 +3245,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
         broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
         console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
-        drawnNow.clear(); undrawn.clear();
+        drawnNow.clear(); undrawn.clear(); process.exitCode = codeBefore; // (the bridge pass's failures are drawn again here, so only this pass's own count)
         draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn });
       }
     } catch (e) { thrown = e; }

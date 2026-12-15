@@ -2074,8 +2074,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // thrown (report e8c8e429). True where it holds what was asked
   const sizeAs = (n, axis, want, label = n.name) => {
     if (!want || !(axis in n) || n[axis] === want) return true;
-    const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE', own = flowing(n) || n.type === 'TEXT', under = flowing(n.parent);
-    const why = !own && !under ? 'it is neither an auto layout, nor in one, nor a text' : want === 'FILL' && !under ? 'its parent has no auto layout' : want === 'HUG' && !own ? 'it has no auto layout of its own' : null;
+    const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE', own = flowing(n) || n.type === 'TEXT', under = flowing(n.parent) && n.layoutPositioning !== 'ABSOLUTE';
+    const why = !own && !under ? 'it is neither an auto layout, nor in one, nor a text' : want === 'FILL' && !under ? (n.layoutPositioning === 'ABSOLUTE' ? 'it is placed absolutely in its auto layout' : 'its parent has no auto layout') : want === 'HUG' && !own ? 'it has no auto layout of its own' : null;
     if (!why) { n[axis] = want; return true; }
     missing.add(`${label}'s ${axis === 'layoutSizingHorizontal' ? 'width' : 'height'} set ${want.toLowerCase()} (${why}: Figma refuses any sizing there; drawn at its size)`);
     return false;
