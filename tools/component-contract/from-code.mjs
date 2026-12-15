@@ -2091,14 +2091,42 @@ export function writtenByHolder(parts, elSel, rootSel) {
 
 /* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not
    hold, the walk's `markWith`), read as that instance's `with`, the size it says (data-icon-size, already its Size)
-   kept; a variant's own as its set of them. On a mark that did not become an instance, nothing: the field goes. In
+   kept; a variant's own as its set of them. The key it says (data-key, `markKey`) the instance's where nothing else
+   keyed it. On a mark that did not become an instance, nothing: the field goes. In
    place. Tested by test-from-code.mjs. */
+/* The marks the reading found the project's own icon drawn in place in (to-markup's svg data-own-icon under a glyph box,
+   the walk's `ownIcon`), by id, sorted: eval.mjs compares each as one mark, its design's insides never walked. The field
+   goes from every layer and variant, so it is no field of the drawing. In place. Tested by test-from-code.mjs. */
+export function ownIconsRead(fromCode) {
+  const ids = new Set();
+  for (const [id, e] of [...Object.entries(fromCode.anatomy || {}), ...(fromCode.variants || []).flatMap((v) => Object.entries(v.add || {}))]) {
+    if (!e || !('ownIcon' in e)) continue;
+    if (e.ownIcon) ids.add(id);
+    delete e.ownIcon;
+  }
+  for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {}).filter((x) => x.endsWith('.ownIcon'))) {
+    if (v.set[k]) ids.add(k.slice(0, -'.ownIcon'.length));
+    delete v.set[k];
+  }
+  return [...ids].sort();
+}
 export function markWithRead(fromCode) {
   const all = everyLayer(fromCode), said = {};
   for (const [id, e] of [...Object.entries(fromCode.anatomy || {}), ...(fromCode.variants || []).flatMap((v) => Object.entries(v.add || {}))]) {
     if (!e || !('markWith' in e)) continue;
     if (e.kind === 'instance' && e.markWith) { said[id] ||= e.markWith; e.with = { ...e.markWith, ...(e.with || {}) }; }
     delete e.markWith;
+  }
+  // (and the key it says, data-key, where nothing else keyed the instance: the project's own icon drawn in place)
+  for (const e of [...Object.values(fromCode.anatomy || {}), ...(fromCode.variants || []).flatMap((v) => Object.values(v.add || {}))]) {
+    if (!e || !('markKey' in e)) continue;
+    if (e.kind === 'instance' && !e.key) e.key = e.markKey;
+    delete e.markKey;
+  }
+  for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {}).filter((x) => x.endsWith('.markKey'))) {
+    const id = k.slice(0, -'.markKey'.length);
+    if (typeof v.set[`${id}.component`] === 'string' && !(`${id}.key` in v.set) && v.set[k]) v.set[`${id}.key`] = v.set[k];
+    delete v.set[k];
   }
   // (a variant's set of `with` replaces it whole (layers.mjs setValue): the props its mark says there, else the ones
   // said where the part is drawn, under what an earlier step set there (a wrapper's glyph, wrapGlyph))
@@ -3847,14 +3875,16 @@ async function selfSource(project, name, { second = false } = {}) {
   const { expand } = await import('../parity/project.mjs');
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
-  const { propsOf } = await import('./to-markup.mjs');
+  const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
   const { selfSiteFiles, selfMapping, ELEMENT } = await import('./site.mjs'), { serveSite, facesMissing } = await import('./served.mjs'), { facesOf } = await import('./faces.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
   const store = req('../snapshot/store.cjs');
   const where = project.where;
-  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
+  // (the project's own icons drawn in place, each stored SVG under its mark, as the web components' generator draws them:
+  // to-markup withProjectIcons)
+  const library = withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
   let c = Object.values(library).find((x) => x.folder === name);
   if (!c) throw Object.assign(new Error(`${name}: no contract for it in ${project.config.project}`), { usage: true });
   // --second: the round trip again, from what the first came back as (round-trip/self/from-code), so what a second
@@ -4905,7 +4935,7 @@ async function main() {
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
           // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
-          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
+          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -6210,7 +6240,9 @@ async function main() {
         // each combination)
         // (the design's own prop, or one of a component it places, as an icon button's icon swaps its content/icon:
         // propSwapped; a mark a code variant adds, at that variant's props)
-        dropOwnGlyph(id, e, fromCode.variants, mainsOfAll, fe && propSwapped(figmaContract, id, mainOf) ? figmaContract : null, when);
+        // (not the project's own icon drawn in place, to-markup's data-own-icon: its colour is read as drawn, never
+        // cleared by the design's record of it, and eval.mjs holds the icon's own colour said two ways the same, ownColourRows)
+        if (!e.ownIcon) dropOwnGlyph(id, e, fromCode.variants, mainsOfAll, fe && propSwapped(figmaContract, id, mainOf) ? figmaContract : null, when);
       };
       A.take('icon-as-instance', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) asIcon(id, e);
@@ -6402,6 +6434,8 @@ async function main() {
     }
     // the props a mark says its component is given (to-markup's data-with), on each that became an instance
     markWithRead(fromCode);
+    // (and the marks the project's own icon is drawn in place in, said beside the drawing: ownIconsRead)
+    const ownIcons = ownIconsRead(fromCode);
     // (a size a mark said that did not become an instance's is no field of a graphic's, with a design or without one;
     // a variant's change of it, none)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.iconSize;
@@ -6461,7 +6495,7 @@ async function main() {
       // (each combination read, what its accessibility tree and Tab said: parity/ax.mjs a11yRead)
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
-      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract,
+      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

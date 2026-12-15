@@ -1708,8 +1708,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const glyphCss = (v, cols = null) => (v === CLEARED ? 'transparent' : rawColour(v) ? v : tokenNames.at(cols).token(v));
   // an instance whose insides are its component's (derive drops them) draws its glyph in the colour that component
   // gives it at the instance's props: the same colour, said the same way, as an opened instance's recorded glyph
+  // (and another library's icon drawn open, layers.mjs openForeign, where this combination lists nothing inside it: its
+  // glyph handed back to its component there, so drawn in that component's own colour, never the colour around it
+  // (2026-12-15: a button's icon at Secondary drew the inherited black where the design leaves it its own colour))
   for (const [id, e] of Object.entries(a)) {
-    if (e.kind !== 'instance' || Object.values(a).some((x) => x.parent === id && x.kind === 'graphic') || insideAny(id)) continue;
+    const handedBack = e.foreign === true && !Object.values(a).some((x) => x && x.parent === id);
+    if ((e.kind !== 'instance' && !handedBack) || Object.values(a).some((x) => x.parent === id && x.kind === 'graphic') || insideAny(id)) continue;
     // (its main's own, else, for an icon the library holds no contract for, the colour the contracts placing it record)
     const glyph = ownGlyphOf(mains, e.component, e.key, e.with);
     if (!glyph) continue;

@@ -73,7 +73,7 @@ import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEAS
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn } from './to-markup.mjs';
+import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn, withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingFor } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -384,7 +384,33 @@ const tokenFacts = (() => { const seen = new WeakMap(); return (tokens) => {
   }
   return seen.get(tokens);
 }; })();
-export function gapOf(contract, mainOf = null, settings = undefined, { read = null, library = null, specOf = null, settingsOf = null, tokens = null } = {}) {
+/* The instances the self legs' markup draws open (layers.mjs foreignOpened), less each mark a reading of it found the
+   project's own icon drawn in place in (from-code ownIconsRead, its `ownIcons`): that one is one mark, compared as a
+   closed one is, its box, size and colour, and its design's insides are never walked (the person's ruling of
+   2026-12-15: the icon is drawn, so its Figma layers are no part the code lacks). A Set of its own: foreignOpened's is
+   shared. Tested by test-eval.mjs. */
+export function openedFor(contract, library, ...readings) {
+  const inPlace = new Set(readings.flatMap((r) => (r && Array.isArray(r.ownIcons) ? r.ownIcons : [])));
+  return new Set([...(library && Object.keys(library).length ? foreignOpened(contract, library) : [])].filter((id) => !inPlace.has(id)));
+}
+/* A self reading's rows less those at the colour of the project's own icon drawn in place (its `ownIcons`) that say
+   that icon's own colour two ways: one side none, the icon's own (the design leaving it its component's, derive's
+   cut), the other the very colour its component draws it in (derive ownGlyphOf, the library's mains.glyphOf), as the
+   reading reads the colour it draws, never cleared by the design's record (from-code asIcon). Held at every
+   combination the row was found in; any other colour stays a row. Tested by test-eval.mjs. */
+export function ownColourRows(rows, contract, reading, mains) {
+  const ids = new Set((reading && Array.isArray(reading.ownIcons) && reading.ownIcons) || []);
+  if (!ids.size) return rows;
+  const { ownGlyphOf } = req('./derive.cjs'), defaults = variantDefaults(contract);
+  const own = (id, w) => { const e = expand(contract, { ...defaults, ...w })[id], g = e && ownGlyphOf(mains, e.component, e.key, e.with); return g ? g.token : null; };
+  return rows.filter((r) => {
+    const m = /^(.+)\.background$/.exec(r.at);
+    const said = r.drawn == null ? r.library : r.library == null ? r.drawn : null;
+    if (!m || !ids.has(m[1]) || typeof said !== 'string' || !Array.isArray(r.whens) || !r.whens.length) return true;
+    return !r.whens.every((w) => own(m[1], w) === said);
+  });
+}
+export function gapOf(contract, mainOf = null, settings = undefined, { read = null, library = null, specOf = null, settingsOf = null, tokens = null, opened: drawnOpened = null } = {}) {
   // (`tokens`: the snapshot's tokens.json, for what a variable is (tokenFacts): with none, no gap that hangs on one)
   const facts = () => (tokens ? tokenFacts(tokens) : null);
   // (the collections the part records for the name at any combination: its base and added entries, and each variant's
@@ -398,7 +424,8 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const visibilityWritten = (el, n) => !!(settings && settings.booleanModes && Object.prototype.hasOwnProperty.call(settings.booleanModes, n)) && (all[el] || {}).kind !== 'instance';
   // (`library`: the one the markup was drawn with, { component: contract }; another library's instance it draws open,
   // its insides, props and layout this component's own, is held to the design as any part: layers.mjs openForeign)
-  const opened = library && Object.keys(library).length ? foreignOpened(contract, library) : new Set();
+  // (`opened`: those the leg's reading says the markup drew open, openedFor; else foreignOpened's)
+  const opened = drawnOpened || (library && Object.keys(library).length ? foreignOpened(contract, library) : new Set());
   // (`read`: the reading, as a contract; the parts it draws at any combination)
   const readIds = read ? new Set([...Object.keys(read.anatomy || {}), ...(read.variants || []).flatMap((v) => Object.keys(v.add || {}))]) : null;
   // (a part inside a placed component no prop of it carries, an override the markup cannot pass: to-markup's gap)
@@ -820,7 +847,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1010,8 +1037,9 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   const olderCode = (leg, folder, own) => { const t = (taken[leg] || {})[folder]; return !t ? null : t.failed ? `its last read failed (${t.failed}): the stored reading is an older one` : !now.reader ? null : !t.reader ? 'read before its reader\'s code was recorded' : t.reader !== now.reader ? pinOr(leg, folder, own, 'read by other reader code than today\'s') : null; };
   // each component by its name, as the pipeline resolves it, for what an instance of it draws at its defaults
   const mains = req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract));
-  // and the library the self leg's markup is drawn with (from-code selfSource), for what it draws open (gapOf)
-  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
+  // and the library the self leg's markup is drawn with (from-code selfSource), for what it draws open (gapOf), with the
+  // project's own icons as the self leg's page draws them (web components: each stored SVG in place)
+  const library = withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
   // the combinations a reading left unread and predicted from its layers (from-code's `unread`; one read before it was
   // kept, its self-check's words): held apart, never measured. One that does not say (a self-check that failed, or
   // none) is `unknown`: never the same, and no count
@@ -1106,7 +1134,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder, ownNow(folder));
     if (!own || !own.asFigma || (olderSelf && !older)) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)'), ...(olderSelf && { older: true }) };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract), combinations: r.combinations, ...predicted(own), ...notComparedOf(r, own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st), ...unsaidLeg(contract, folder) }; }
+    else { const opened = openedFor(contract, library, own), r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened, belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(ownColourRows(r.rows, contract, own, mains), gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps, opened })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract), combinations: r.combinations, ...predicted(own), ...notComparedOf(r, own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st), ...unsaidLeg(contract, folder) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     // (its own key, as readSelf records it: the project's own inputs and the first reading it went round from)
@@ -1116,10 +1144,11 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     else {
       // held to the first reading as it stands: one taken again since the second trip went round is stale
       // only the combinations the library draws (a reading carries no invalid list of its own)
-      const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), t = (taken.second || {})[folder];
+      const opened = openedFor(contract, library, own, again);
+      const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened, belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = olderSecond ? olderSecond : !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key, 'second', folder, ownSecond);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract]), combinations: r.combinations, ...predicted(again), ...notComparedOf(r, again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st), ...unsaidLeg(contract, folder) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps, opened })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract]), combinations: r.combinations, ...predicted(again), ...notComparedOf(r, again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st), ...unsaidLeg(contract, folder) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a drawing that could not be measured (a font Figma's cloud lacks): its reason, never rows (to-figma's UNMEASURED)
@@ -2071,7 +2100,8 @@ export async function selfKeys(label, where, only = []) {
   const { BASE, pseudoClasses, entryOf } = await import('./to-code.mjs');
   const { drawnAll } = await import('./site.mjs');
   const store = req('../snapshot/store.cjs');
-  const library = contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]));
+  // (with the project's own icons, as the self leg draws them: from-code selfSource)
+  const library = withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
@@ -2087,7 +2117,8 @@ export async function selfKeys(label, where, only = []) {
     let spec = ''; try { spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true })); } catch { /* none: its hash says so */ }
     own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library)), JSON.stringify(entryOf(c) || null)]);
     // (with its library's settings and which library holds it: a context document's per-library settings are the project's)
-    mine[c.folder] = hash([JSON.stringify(c), spec, JSON.stringify(settingsOf(c.folder)), String(libraries ? libraries.fileOf(c.folder) : '')]);
+    // (and the project's own icon files it draws in place, ownIconFiles: the project's, as its contract is)
+    mine[c.folder] = hash([JSON.stringify(c), spec, JSON.stringify(settingsOf(c.folder)), String(libraries ? libraries.fileOf(c.folder) : ''), ...ownIconFiles(c, library).map(({ file, svg }) => `${file}\0${svg}`)]);
   }
   // what every reading shares: the reader's code and the house settings it reads (standards/audit-settings.json: the
   // pointer states, the pseudo-classes), the base sheet, an unscoped sheet, the tokens and the project's settings, every

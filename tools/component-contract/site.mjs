@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { toElement, toParity, DOM } from './to-markup.mjs';
+import { toElement, toParity, DOM, ICONS, ownIconFiles } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE, edgeDemandsOf, edgeHooks, placesAny, settingsOfContract } from './to-code.mjs';
 import { swapsOf } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
@@ -96,7 +96,11 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   // (where no settings are given, the ones each contract carries, as the generators read them (to-code settingsOfContract):
   // a contract's own recorded settings are what its element, checked state and text entry are read from, S2 NG-b)
   const settingsAt = (f) => settingsOf(f) ?? settingsOfContract(byFolder[f]);
-  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(c.folder)), JSON.stringify(naming), ...[...closureOf(library, [c.folder])].sort().map((f) => `${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}`)].join('\0')).digest('hex');
+  // (and the project's own icons as the library takes them, to-markup's ICONS: how they are drawn, which component is
+  // which, and the stored files each component draws in place, ownIconFiles)
+  const I = library[ICONS], icons = JSON.stringify(I ? { call: I.call, named: [...I.named] } : null), filesOf = new Map();
+  const iconFiles = (f) => { if (!filesOf.has(f)) filesOf.set(f, JSON.stringify(ownIconFiles(byFolder[f], library))); return filesOf.get(f); };
+  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(c.folder)), JSON.stringify(naming), icons, ...[...closureOf(library, [c.folder])].sort().map((f) => `${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}\0${iconFiles(f)}`)].join('\0')).digest('hex');
   // the hooks each component sets on what it places (to-code's edgeDemandsOf), kept beside the drawings under the same
   // key, so a placed component's sheet reads the hooks the whole library sets, without drawing every placer again
   const demands = (c) => {

@@ -79,13 +79,16 @@ const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) =
    meets it): `named`, each icon component by the name an instance records for it (store.cjs iconComponentName: the
    page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `names`, the
    same with those too, `keyed`, each set's files by its key (the store's `owns.iconFiles`: `{ stem, files }` by size,
-   two sets of one name each `<slug>-<suffix of its key>-<size>.svg`, store.cjs iconFilesOf), `files`, the
-   SVGs paths.icons holds (the store writes each `<slug of its set>-<size>.svg`), and `call`, how the markup calls the
-   project's icon component, where its own markup says so, else `why` it is not known. Only what those state: a Kirby
-   snippet in the component folder paths.icons sits in (its `<folder>.php`, called `<prefix>/<folder>` as every
-   component's snippet is) that builds the file it reads as `'<icons>/' . $<name> . '-' . …$<size>… . '.svg'`, both
-   variables its caller's (`$x ?? …`); any other framework's call, or a snippet that says none, is unknown. No
-   paths.icons, or no such folder: null, and no icon is taken for the project's. Tested by test-to-markup.mjs. */
+   two sets of one name each `<slug>-<suffix of its key>-<size>.svg`, store.cjs iconFilesOf), `sizes`, each name's
+   sizes as the store records them (`owns.iconSizes`), `files`, the SVGs paths.icons holds (the store writes each
+   `<slug of its set>-<size>.svg`), `svg`, a file's elements as the markup draws them (svgTree; null where it holds
+   anything else), and `call`, how the markup draws the project's icon, else `why` it is not known. Only what those
+   state: a Kirby snippet in the component folder paths.icons sits in (its `<folder>.php`, called `<prefix>/<folder>`
+   as every component's snippet is) that builds the file it reads as `'<icons>/' . $<name> . '-' . …$<size>… . '.svg'`,
+   both variables its caller's (`$x ?? …`); web components and React draw the stored file itself in place (`inline`,
+   the person's ruling of 2026-12-15: what ships is what the self leg measures); any other framework's call, or a
+   snippet that says none, is unknown. No paths.icons, or no such folder: null, and no icon is taken for the project's.
+   Tested by test-to-markup.mjs. */
 export const ICONS = Symbol('the project\'s own icons');
 /* Why Figma says a placed component is in no library the project reads (snapshot-standard: the store's tokens
    `_meta.unreadKeys`, written at each library delivery with a token, deliver.cjs unreadOrigins, by version.cjs
@@ -118,10 +121,57 @@ export function projectIcons({ icons, components = null, tokens = null, naming =
       if (stem) keyed.set(key, { stem, files: bySize });
     }
   }
-  const files = new Set(fs.readdirSync(icons).filter((f) => f.endsWith('.svg')));
-  return { dir: icons, named, names, keyed, files, ...iconCallOf({ icons, components, naming, framework }) };
+  // (each set's sizes, one per component or variant of that name, as the store records them: owns.iconSizes, the
+  // snapshot plugin's `Size=` of each variant, else its own frame's width)
+  const sizes = new Map();
+  // (two sources recording one name, as two routed files reading one icon page do, are one record, the longer kept: never
+  // added up into two components of the name, review 2026-12-15)
+  for (const src of Object.values((tokens && tokens._meta && tokens._meta.sources) || {})) for (const [name, xs] of Object.entries((src.owns && src.owns.iconSizes) || {})) { const l = [].concat(xs); if (l.length > (sizes.get(name) || []).length) sizes.set(name, l); }
+  const files = new Set(fs.readdirSync(icons).filter((f) => f.endsWith('.svg'))), trees = new Map();
+  const svg = (f) => { if (!trees.has(f)) trees.set(f, files.has(f) ? svgTree(fs.readFileSync(path.join(icons, f), 'utf8')) : null); return trees.get(f); };
+  return { dir: icons, named, names, keyed, sizes, files, svg, ...iconCallOf({ icons, components, naming, framework }) };
+}
+/* The project's own icons on `library` (projectIcons, under ICONS), as `where` states them (its paths.icons, components
+   and tokens), drawn for `framework`: the one way a reader of the generated code takes them, to-markup's command line
+   (the project's framework), and eval.mjs and from-code's self source (the self leg's, web-components). Returns
+   `library`. */
+export function withProjectIcons(library, where, { framework = null, naming = {} } = {}) {
+  const tokens = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
+  const I = projectIcons({ icons: where.paths.icons, components: where.paths.components, tokens, naming, framework });
+  if (I) Object.defineProperty(library, ICONS, { value: I });
+  return library;
+}
+/* A stored icon's SVG as the markup's tree ({ tag, attrs: [[name, { lit }]], children }), each element one dom.js
+   makes in SVG's namespace (SVG_TAGS) and each attribute a plain value: the file the snapshot exports, drawn as it is.
+   Anything else in it (text, a style or on* attribute, an attribute named twice or by a name no markup takes, an href
+   that points outside the file or a url() that does, an element not among those, markup that does not close), null:
+   never drawn in part, the file being the store's, never trusted. Tested by test-to-markup.mjs. */
+export const SVG_TAGS = ['svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'defs', 'clipPath', 'mask', 'use', 'linearGradient', 'radialGradient', 'stop'];
+export function svgTree(text) {
+  const src = String(text).replace(/<\?xml[^>]*\?>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
+  const tag = /<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g, stack = [{ children: [] }];
+  let at = 0, m;
+  const unescape = (v) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  while ((m = tag.exec(src))) {
+    if (src.slice(at, m.index).trim()) return null;
+    at = tag.lastIndex;
+    const [, close, name, rest, self] = m;
+    if (close) { const top = stack.pop(); if (!top.tag || top.tag !== name || rest.trim()) return null; continue; }
+    if (!SVG_TAGS.includes(name)) return null;
+    const attrs = [...rest.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [a[1], { lit: unescape(a[2] ?? a[3]) }]);
+    // (a link only within the file: an href to a fragment, every url() one, so a stored file reaches nothing outside it)
+    const outside = ([k, { lit }]) => (/(^|:)href$/i.test(k) && !lit.startsWith('#')) || [...lit.matchAll(/url\(\s*['"]?([^'")]*)/gi)].some((u) => !u[1].startsWith('#'));
+    if (attrs.some(([k]) => k === 'style' || /^on/i.test(k) || !/^[A-Za-z_][\w.:-]*$/.test(k)) || new Set(attrs.map(([k]) => k)).size !== attrs.length || attrs.some(outside)) return null;
+    const el = { tag: name, attrs, children: [] };
+    stack[stack.length - 1].children.push(el);
+    if (!self) stack.push(el);
+  }
+  if (src.slice(at).trim() || stack.length !== 1) return null;
+  const [root] = stack[0].children;
+  return stack[0].children.length === 1 && root.tag === 'svg' ? root : null;
 }
 function iconCallOf({ icons, components, naming, framework }) {
+  if (framework === 'web-components' || framework === 'react') return { call: { inline: true }, why: null };
   if (framework !== 'kirby') return { call: null, why: `how ${framework || 'this framework'}'s markup calls the project's icon component no source states` };
   const rel = components ? path.relative(components, icons) : '..', folder = rel.split(path.sep)[0];
   if (!components || !rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).length < 2) return { call: null, why: 'paths.icons is in no component\'s folder, so no icon component is known to read it' };
@@ -137,9 +187,12 @@ function iconCallOf({ icons, components, naming, framework }) {
 /* A part that is the project's own icon (projectIcons): an instance whose component, at the base and at each variant
    that swaps it, adds it or gives it other props, is one of `named`, or, by the key it records, one of `keyed` named on
    the icon page (`names`: two sets of one name told apart by key, never by name), each at the Size it is given there
-   (the walk's rule for an icon's file, `/Size=(\d+)/`); its file the key's where the store records one, else its set's
-   name's. `{ at: [{ v, set, stem, size, file }], call }` where paths.icons holds every
-   file and the call is known; `{ why, files }` where it is the project's and cannot be drawn so; null where it is
+   (the walk's rule for an icon's file, `/Size=(\d+)/`), or, given none anywhere, the one size the store records for it
+   (the key's files where it has them, else owns.iconSizes for a set the icon page holds as one component: its own
+   frame's, `stated`, no Size mark written); its file the key's where the store records one, else its set's name's.
+   `{ at: [{ v, component, key, set, stem, size, file, stated }], call }` where paths.icons holds every file (each one
+   svgTree reads, where the call draws it in place) and the call is known; `{ why, files }` where it is the project's
+   and cannot be drawn so; null where it is
    not the project's (no ICONS, or a component that is not one of its icons at some variant). */
 export function ownIconOf(c, id, library) {
   const I = library && library[ICONS], e = at(c, id);
@@ -151,7 +204,7 @@ export function ownIconOf(c, id, library) {
   const sizeIn = (w) => (w && typeof w === 'object' && w.Size != null ? String(w.Size) : null);
   const one = (v, component, key, size) => {
     const set = setOf(component, key), k = kept(component, key), stem = k ? k.stem : set != null && slug(set);
-    return set == null ? null : { v, set, stem, size, file: size == null ? null : (k && k.files[size]) || `${stem}-${size}.svg` };
+    return set == null ? null : { v, component, key: typeof key === 'string' ? key : null, set, stem, size, file: size == null ? null : (k && k.files[size]) || `${stem}-${size}.svg` };
   };
   const base = one(null, e.component, e.key, sizeIn(e.with)), list = [base];
   for (const v of c.variants || []) {
@@ -164,10 +217,29 @@ export function ownIconOf(c, id, library) {
     if (!x) return null;
     list.push(x);
   }
+  // (no Size given anywhere: a set the icon page holds as one component, at one size, is drawn at that size, its own
+  // frame's as the store records it and names its one file; two of a name, one file holds one of them, and two
+  // sizes, nothing says which: the gap)
+  // (a set the store files by key: its own files' sizes, never its namesake's; else the name's, as the store records them)
+  const sizesOf = (x) => { const k = kept(x.component, x.key); return k ? Object.keys(k.files || {}) : (I.sizes && I.sizes.get(x.set)) || []; };
+  const soleSize = (x) => { const xs = sizesOf(x); return xs.length === 1 ? String(xs[0]) : null; };
+  if (list.every((x) => x.size == null) && list.every(soleSize)) for (const x of list) { const size = soleSize(x), k = kept(x.component, x.key); Object.assign(x, { size, file: (k && k.files[size]) || `${x.stem}-${size}.svg`, stated: true }); }
   const files = [...new Set(list.map((x) => x.file).filter(Boolean))];
+  // (two components of one name sharing one file: only a name the store does not file apart by key)
+  const twice = list.find((x) => x.size == null && !kept(x.component, x.key) && ((I.sizes && I.sizes.get(x.set)) || []).length > 1 && new Set(I.sizes.get(x.set)).size === 1);
   const unsized = list.find((x) => x.size == null), missing = files.filter((f) => !I.files.has(f));
-  const why = unsized ? `no Size it is given${unsized.v ? ' at a variant' : ''} says which of its files draws it` : missing.length ? `no ${missing.join(', ')} in paths.icons` : I.call ? null : I.why;
+  const unread = I.call && I.call.inline ? files.filter((f) => !I.svg(f)) : [];
+  const why = twice ? `${I.sizes.get(twice.set).length} components named ${twice.set} on the icon page and one ${slug(twice.set)}-${I.sizes.get(twice.set)[0]}.svg in paths.icons, which holds one of them, and no Size it is given says which` : unsized ? `no Size it is given${unsized.v ? ' at a variant' : ''} says which of its files draws it` : missing.length ? `no ${missing.join(', ')} in paths.icons` : unread.length ? `${unread.join(', ')} in paths.icons holds more than SVG elements the markup draws as they are` : I.call ? null : I.why;
   return why ? { why, files } : { at: list, call: I.call };
+}
+/* The project's own icon files a component draws in place (ownIconOf, `inline`), each { file, svg } as paths.icons
+   holds it, by file: what of the project's a drawing of it reads beside its contract (eval.mjs selfKeys). */
+export function ownIconFiles(c, library) {
+  const I = library && library[ICONS];
+  if (!I || !I.call || !I.call.inline) return [];
+  const ids = new Set([...Object.keys(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.keys(v.add || {}))]);
+  const files = new Set([...ids].flatMap((id) => (ownIconOf(c, id, library) || {}).at || []).map((x) => x.file));
+  return [...files].sort().map((file) => ({ file, svg: fs.readFileSync(path.join(I.dir, file), 'utf8') }));
 }
 /* A shape the design draws nothing in (report 3112f751): a graphic the design records as a shape (its `shape`, a
    rectangle or an ellipse) and a box of some size, with no fill, stroke, effect, path or layer under it, at the base
@@ -202,7 +274,8 @@ export function emptyShape(c, id) {
    - unbound-slot: a slot prop no layer is bound to (`{key}`) nor named for: never one whose name only ends like it
      (row 81);
    - own-icon: the project's own icon (ownIconOf) that cannot be drawn through its icon component: a file paths.icons
-     does not hold, no Size, or a call its markup does not say; drawn as the design records it (report 3112f751);
+     does not hold, no Size, a file holding more than the SVG elements drawn in place, or a call its markup does not
+     say; drawn as the design records it (report 3112f751);
    Tested by test-to-markup.mjs. */
 /* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
    variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
@@ -703,11 +776,12 @@ function swapOf(c, p, library, lang, key) {
   // (a holder's value with no key beside it says nothing either way: the swap is drawn as the icon it is otherwise, and
   // `unkeyed` names each such value, unsaidOf's to say)
   // (the project's own icon, drawn through its icon component (ownIconOf): its default the set's name, which names its
-  // file as the values holders give it do, where the two are one; else the component's name, as another library's)
+  // file as the values holders give it do, where the two are one; else the component's name, as another library's; one
+  // drawn in place (`inline`) keeps the component's name, the glyph a holder names by it)
   if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) {
     const sw = swappedIn(library, c, p);
     if (sw.length) return { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } };
-    const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && set === own.at[0].stem;
+    const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && !!own.call.snippet && set === own.at[0].stem;
     return { type: 'icon', default: drawn ? set : e.component || '', ...(drawn && { own: id }), ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) };
   }
   // a component of the library's, swapped: content the caller passes, the design's own instance where it passes none
@@ -936,10 +1010,34 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   // the project's own icon drawn through its icon component (ownIconOf): the call, its glyph's name `name` where a prop
   // gives it (the caller's), else each variant's set's, and its size each variant's, the later variant first, as
   // foreignAttrs says the props
-  const ownIconCall = (own, name = null) => {
+  // (each variant's value of `f`, the later variant first, as foreignAttrs says the props)
+  const ownPick = (own, f) => {
     const vs = own.at.slice(1), byV = new Map(vs.map((x) => [x.v, x])), order = [...vs.filter((x) => !x.v.combination), ...stacked(vs.filter((x) => x.v.combination))].map((x) => x.v);
-    const pick = (f, base) => { const code = byVariant(order, (v) => lang.str(f(byV.get(v))), lang.str(base)); return code ? { code } : { lit: base }; };
-    return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : pick((x) => x.stem, own.at[0].stem)], [own.call.size, pick((x) => x.size, own.at[0].size)]] };
+    const base = f(own.at[0]), code = byVariant(order, (v) => lang.str(f(byV.get(v))), lang.str(base));
+    return code ? { code } : { lit: base };
+  };
+  const ownIconCall = (own, name = null) => {
+    return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : ownPick(own, (x) => x.stem)], [own.call.size, ownPick(own, (x) => x.size)]] };
+  };
+  // the project's own icon drawn in place (ownIconOf, `inline`): its stored SVG, the file each variant's set and Size
+  // name, under the mark that says the component, its key (data-key) and its Size (data-with), which a reading takes
+  // back as that instance (from-code glyphBox, markWithRead); one tree for both languages, React's attribute names
+  // camelCased as JSX spells them, the glyph hidden from assistive tech as a vector's is. Its size is the mark's, the
+  // placed layer's box the sheet gives it as every placed instance's: the file's own width and height (its export's,
+  // 24 where the design places it at 18, 20, 32 or 40) give way to the whole mark, a block so no line box moves it,
+  // over the file's viewBox (its width and height where it states none), so the glyph scales to the box; marked
+  // data-own-icon, which a reading takes as one mark drawn whole (from-code ownIconsRead, eval.mjs inPlaceOf)
+  const jsxName = (k) => (/^(data|aria)-/.test(k) ? k : k === 'class' ? 'className' : k.replace(/[-:]([a-z])/g, (_, x) => x.toUpperCase()));
+  const svgNode = (t, root = true) => {
+    const own = new Map(t.attrs.map(([k, v]) => [k, v.lit])), box = !own.has('viewBox') && [own.get('width'), own.get('height')].every((x) => /^\d+(\.\d+)?$/.test(x || '')) ? [['viewBox', { lit: `0 0 ${own.get('width')} ${own.get('height')}` }]] : [];
+    const attrs = root ? [...t.attrs.filter(([k]) => k !== 'width' && k !== 'height' && k !== 'display' && k !== 'aria-hidden' && k !== 'data-own-icon'), ...box, ['width', { lit: '100%' }], ['height', { lit: '100%' }], ['display', { lit: 'block' }], ['aria-hidden', { lit: 'true' }], ['data-own-icon', { lit: true }]] : t.attrs;
+    return { tag: t.tag, attrs: attrs.map(([k, v]) => [jsx ? jsxName(k) : k, v]), children: t.children.map((x) => svgNode(x, false)) };
+  };
+  const ownIconInline = (own, I) => {
+    const file = ownPick(own, (x) => x.file), files = [...new Set(own.at.map((x) => x.file))];
+    const children = file.code ? files.map((f) => ({ when: `(${file.code}) === ${lang.str(f)}`, node: svgNode(I.svg(f)) })) : [svgNode(I.svg(file.lit))];
+    const key = own.at.some((x) => x.key) ? ownPick(own, (x) => x.key || '') : null;
+    return { key, children };
   };
   // a text's words: its property's, else its own, else, where a variant puts it back with other words (a label's * that
   // reads Optional when not required), those there, the later variant first
@@ -1154,7 +1252,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     const toHeld = !icon && e.kind === 'instance' && !placedOf(library, e) && (c.variants || []).some((v) => { const sw = swapIn(v, id); return !!sw && placedOf(library, { ...e, component: sw.component, key: sw.key }); });
     // (the project's own icon, drawn through its icon component where its markup says how: ownIconOf; where it cannot
     // be, unsaidOf says why)
-    const own = ownIconOf(c, id, library), ownDrawn = !!lang.php && !!own && !!own.at && icons.length <= 1 && (icon ? icon.own === id : true);
+    // (in place, the glyph the design places, each variant's: where a prop gives it, only while the caller passes the
+    // design's own, every variant placing that one component)
+    const own = ownIconOf(c, id, library), ownDrawn = !!lang.php && !!own && !!own.at && !!own.call.snippet && icons.length <= 1 && (icon ? icon.own === id : true);
+    const ownInline = !lang.php && !!own && !!own.at && !!own.call.inline && icons.length <= 1 && (!icon || own.at.every((x) => x.component === e.component));
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
       if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
@@ -1195,7 +1296,19 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const given = withCode ? { code: withCode } : base ? { lit: base } : null;
       out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
       if (ownDrawn && !wrapped) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
-      if (icon && own && own.at && !ownDrawn) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, whose set's name is not its file's: drawn as a mark of the name passed; frontend-build's to draw it through the project's icon component`; if (!gaps.includes(g)) gaps.push(g); }
+      if (ownInline && !wrapped) {
+        // (its Size said where the mark says no props, a prop giving the glyph: each variant's)
+        const { key, children } = ownIconInline(own, library[ICONS]), sized = out.attrs.some(([k]) => k === 'data-with') || own.at.every((x) => x.stated) ? [] : [['data-with', ownPick(own, (x) => JSON.stringify({ Size: x.size }))]];
+        const drawn = { ...out, attrs: [...out.attrs, ...(key ? [['data-key', key]] : []), ...sized], children };
+        if (!icon) return when ? { when, node: drawn } : drawn;
+        // (the caller's glyph, another than the design's: its mark, the caller's to draw, as another library's is)
+        const r = ref(icon.name), mine = `${r} == null || ${r} === ${lang.str(e.component)}`, and = (t) => (when ? `(${when}) && (${t})` : t);
+        const g = `${partName(id)}: draw what its ${icon.name} names where it is not ${e.component}, the project's own icon drawn here: as the project draws its icons`;
+        if (!gaps.includes(g)) gaps.push(g);
+        return [{ when: and(mine), node: drawn }, { when: and(`!(${mine})`), node: out }];
+      }
+      if (icon && own && own.at && !lang.php && !ownInline) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, which a variant changes to another component: drawn as a mark of the name passed; frontend-build's to draw it as the project draws its icons`; if (!gaps.includes(g)) gaps.push(g); }
+      if (icon && own && own.at && lang.php && !ownDrawn) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, whose set's name is not its file's: drawn as a mark of the name passed; frontend-build's to draw it through the project's icon component`; if (!gaps.includes(g)) gaps.push(g); }
       // another library's instance a swap drives, its default's layers recorded (layers.mjs openForeign's `fallback`):
       // drawn open, a frame of this component's own saying the component, key and props, where the caller passes nothing
       // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
@@ -1287,6 +1400,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)
       if (ownDrawn && e.foreign) { out = { tag, attrs: hook(id), children: [ownIconCall(own)] }; return when ? { when, node: out } : out; }
+      // (drawn in place: its mark names the glyph (data-icon) where the frame says its component, the key and props kept)
+      if (ownInline && e.foreign) { out = { tag: 'span', attrs: hook(id).map(([k, v]) => (k === 'data-component' ? ['data-icon', v] : [k, v])), children: ownIconInline(own, library[ICONS]).children }; return when ? { when, node: out } : out; }
       if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
@@ -1744,8 +1859,8 @@ export function glyphKeys(c, library = {}) {
    is left out, true is an attribute with no value, a function on an on- name is a listener. */
 export const DOM = `/* ${BANNER} */
 export function h(tag, attrs = {}, ...children) {
-  // (a vector's drawing, its svg and paths, in SVG's namespace: an svg made as HTML draws nothing)
-  const e = tag === 'svg' || tag === 'path' ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  // (a vector's drawing and an icon's stored one, its svg and what it holds, in SVG's namespace: an svg made as HTML draws nothing)
+  const e = ${JSON.stringify(SVG_TAGS)}.includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (typeof v === 'function' && /^on[A-Z]/.test(k)) e.addEventListener(k === 'onDoubleClick' ? 'dblclick' : k.slice(2).toLowerCase(), v);
@@ -2114,8 +2229,10 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // (a layer of the project's own icon drawn through its icon component, ownIconOf: that component's, which draws as
     // one box)
     let iconUp = null;
-    if (framework === 'kirby') for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if ((ownIconOf(c, up, library) || {}).at) iconUp = up;
-    const at = iconUp ? { skip: `drawn by the project's icon component, in ${partName(iconUp)}` } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
+    // (or drawn in place, its stored SVG, which a reading takes as one box: glyphBox)
+    const drawnBy = (o) => !!o && !!o.at && (framework === 'kirby' ? !!o.call.snippet : !!o.call.inline);
+    for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if (drawnBy(ownIconOf(c, up, library))) iconUp = up;
+    const at = iconUp ? { skip: `drawn by the project's ${framework === 'kirby' ? 'icon component' : 'stored icon'}, in ${partName(iconUp)}` } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
       // (a sample in a placed component's slot, where this one puts nothing there: that component's to draw)
       : x.slotted && (parts.get(x.slotted) || {}).inside ? { skip: 'a sample of what a caller puts in the slot' }
       : x.pointerOnly && !x.ring ? { skip: 'drawn only at a pointer state: frontend-build adds it' }
@@ -2361,11 +2478,9 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(Object.entries(folderOf));
   // (the project's own icons, as its store and its icon component state them: projectIcons)
-  const tokensFile = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
-  const ownIcons = projectIcons({ icons: where.paths.icons, components: dir, tokens: tokensFile, naming, framework });
-  if (ownIcons) Object.defineProperty(library, ICONS, { value: ownIcons });
+  withProjectIcons(library, where, { framework, naming });
   // (and why Figma says each placed component no library the project reads holds is not in one: originsOf)
-  const origins = originsOf(tokensFile);
+  const origins = originsOf(where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null);
   if (origins) Object.defineProperty(library, ORIGINS, { value: origins });
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));

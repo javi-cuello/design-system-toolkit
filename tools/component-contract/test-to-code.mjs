@@ -2179,6 +2179,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     rule('.ds-tick > .ds-tick__mark')['color'] === 'var(--icon-strong)' && rule('.ds-tick > .ds-tick__mark > .ds-tick__icon')['background'] === 'currentColor'
     && rule('.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')['color'] === 'var(--icon-inverse)' && !sheetRules(css).some((r) => /^var\(--icon/.test(r.d.background || ''))
     && selfCheck(tick, undefined, undefined).length === 0, css);
+  // (2026-12-15: a variant that lists nothing inside it hands the glyph back to its component: the icon is drawn in that
+  // component's own colour there, as the contracts placing it record it (`glyphs`), never `unset` to the colour around it)
+  const back = { ...tick, variants: [{ when: { on: true }, remove: ['mark/icon'] }], glyphs: [{ component: 'Glyph/check', key: 'k1', glyph: 'Icon/neutral' }] };
+  const backCss = toCss(back, 'tick', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tick: back } });
+  ok('…and where a variant hands its glyph back to its component, the icon takes that component\'s own colour, never unset',
+    ruleAt(backCss, '.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')['color'] === 'var(--icon-neutral)', backCss);
 }
 { // another library's icon drawn open is the toolkit's stand-in (to-markup's box, a frontend-build gap: draw it as the
   // project draws that library's): markup written by hand renders the icon as its own svg, its paths no element of the

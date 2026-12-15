@@ -2286,7 +2286,75 @@ else {
   ok('and an instance whose key the store files no icon under: by its name, held twice, none taken for the project\'s',
     !/snippet\('ds\/icon'/.test(twNoKey.k), twNoKey.k);
   ok('another framework\'s call is not known: the icon is the project\'s, said so, never drawn as another library\'s nor called',
-    ((r) => !/another library's/.test(r) && !/ds\/icon/.test(r) && unsaidOf(avatar, withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' })).some((x) => x.kind === 'own-icon' && /web-components/.test(x.why)))(toElement(avatar, 'avatar', { naming: ELEMENT, library: withIcons({ Avatar: avatar }, { ...made(), framework: 'web-components' }) })));
+    ((r) => !/another library's/.test(r) && !/ds\/icon/.test(r) && unsaidOf(avatar, withIcons({ Avatar: avatar }, { ...made(), framework: 'vue' })).some((x) => x.kind === 'own-icon' && /vue/.test(x.why)))(toElement(avatar, 'avatar', { naming: ELEMENT, library: withIcons({ Avatar: avatar }, { ...made(), framework: 'vue' }) })));
+
+  // 2026-12-15 (the person's ruling): web components and React draw the stored SVG itself in place, one tree for both,
+  // under the mark a reading takes back as the instance: data-icon, its key, its Size
+  const { svgTree } = await import('./to-markup.mjs');
+  const glyph = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 ${n} ${n}" fill="none" xmlns="http://www.w3.org/2000/svg">\n<path fill-rule="evenodd" clip-rule="evenodd" d="M0 0H${n}" fill="currentColor"/>\n</svg>\n`;
+  const real = (o = {}) => { const f = made({ ...o, files: [] }), files = o.files || ['building-2-16.svg', 'building-2-20.svg', 'map-pin-20.svg']; for (const x of files) fs.writeFileSync(path.join(f.icons, x), o.body || glyph(x.match(/-(\d+)\.svg$/)[1])); return { ...f, framework: o.framework || 'web-components' }; };
+  const wcLib = withIcons({ Avatar: avatar }, real()), wc = toElement(avatar, 'avatar', { naming: ELEMENT, library: wcLib });
+  ok('web components: the project\'s own icon is its stored SVG in place, each Size\'s file at its variant, under a mark naming it, its key and its Size; no own-icon or unread-library gap',
+    /h\("span", \{ "data-part": "icon", "data-icon": "Icon\/building-2", "data-key": "kb2", "data-with": \(size === "md"\) \? "\{\\"Size\\":\\"20\\"\}" : "\{\\"Size\\":\\"16\\"\}" \}/.test(wc)
+    && /=== "building-2-20\.svg"\) && h\("svg", \{ viewBox: "0 0 20 20", fill: "none", xmlns: "http:\/\/www\.w3\.org\/2000\/svg", width: "100%", height: "100%", display: "block", "aria-hidden": "true", "data-own-icon": true \}/.test(wc) && /h\("path", \{ "fill-rule": "evenodd", "clip-rule": "evenodd"/.test(wc) && !/data-part": "icon-icon"/.test(wc)
+    && !unsaidOf(avatar, wcLib).some((x) => x.kind === 'own-icon' || x.kind === 'unread-library')
+    && JSON.stringify(toParity(avatar, 'avatar', { naming: ELEMENT, library: wcLib, framework: 'web-components' }).layers['Icon > Icon']) === '{"skip":"drawn by the project\'s stored icon, in Icon"}', wc);
+  ok('…and dom.js makes the svg and its paths in SVG\'s namespace', /\["svg","g","path"/.test(DOM) && /createElementNS\('http:\/\/www\.w3\.org\/2000\/svg', tag\)/.test(DOM));
+  const rxLib = withIcons({ Avatar: avatar }, real({ framework: 'react' })), rx = toReact(avatar, 'avatar', { naming: CLASS, library: rxLib });
+  ok('React: the same SVG in place, its attributes as JSX names them (clipRule), never set as HTML, under the same mark',
+    /data-icon="Icon\/building-2" data-key="kb2" data-with=\{/.test(rx) && /<svg viewBox="0 0 16 16" fill="none" xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="100%" display="block" aria-hidden="true" data-own-icon>/.test(rx)
+    && /<path fillRule="evenodd" clipRule="evenodd" d="M0 0H16" fill="currentColor"><\/path>/.test(rx) && !/dangerouslySetInnerHTML|clip-rule/.test(rx)
+    && !unsaidOf(avatar, rxLib).some((x) => x.kind === 'own-icon' || x.kind === 'unread-library'), rx);
+  const cdLib = withIcons({ Card: card }, real()), cdw = toElement(card, 'card', { naming: ELEMENT, library: cdLib });
+  ok('an icon a prop swaps: the stored SVG where the caller passes the design\'s own (its default the component\'s name), the mark of the caller\'s glyph elsewhere, said',
+    /iconSwap = "Icon\/map-pin"/.test(cdw) && /\(iconSwap == null \|\| iconSwap === "Icon\/map-pin"\) && h\("span", \{ "data-part": "icon", "data-icon": iconSwap, "data-key": "kmp", "data-with": "\{\\"Size\\":\\"20\\"\}" \},\s*h\("svg"/.test(cdw)
+    && /\(!\(iconSwap == null \|\| iconSwap === "Icon\/map-pin"\)\) && h\("span", \{ "data-part": "icon", "data-icon": iconSwap \}\)/.test(cdw) && /draw what its iconSwap names where it is not Icon\/map-pin/.test(cdw), cdw);
+  const noFile = withIcons({ Avatar: avatar }, real({ files: ['building-2-16.svg'] }));
+  ok('in place too, a file paths.icons does not hold is the own-icon gap, nothing drawn in place, never another size\'s',
+    unsaidOf(avatar, noFile).some((x) => x.kind === 'own-icon' && /no building-2-20\.svg in paths\.icons/.test(x.why)) && !/h\("svg"/.test(toElement(avatar, 'avatar', { naming: ELEMENT, library: noFile })));
+  const unsized = { ...avatar, anatomy: { ...avatar.anatomy, icon: { ...avatar.anatomy.icon, with: {} } }, variants: [] };
+  ok('…and so is an icon given no Size', unsaidOf(unsized, withIcons({ Avatar: unsized }, real())).some((x) => x.kind === 'own-icon' && /no Size/.test(x.why)));
+  // (an icon set with no Size property, one component of its name at one frame size, as a library's icon page holds
+  // its glyphs: the store records that size (owns.iconSizes) and names its one file by it, so it is stated, never a
+  // guess; two components of one name share one file, which holds one of them, and stay the gap)
+  const sole = (iconSizes) => { const f = real({ files: ['building-2-24.svg'] }); f.tokens._meta.sources.L.owns.iconSizes = iconSizes; return withIcons({ Avatar: unsized }, f); };
+  const soleLib = sole({ 'building-2': [24] }), soleWc = toElement(unsized, 'avatar', { naming: ELEMENT, library: soleLib });
+  ok('an icon set with no Size, one component at one size the store records: its one file drawn in place, no Size mark, no gap',
+    !unsaidOf(unsized, soleLib).some((x) => x.kind === 'own-icon') && /h\("svg", \{ viewBox: "0 0 24 24", fill: "none", xmlns: "http:\/\/www\.w3\.org\/2000\/svg", width: "100%", height: "100%", display: "block"/.test(soleWc) && /"data-icon": "Icon\/building-2", "data-key": "kb2" \}/.test(soleWc) && !/data-with/.test(soleWc), soleWc);
+  // (2026-12-15: the file's own 24 drew past a 20 box, material3's icons at 18, 20, 32 and 40 rendered 24 x 24: the svg
+  // fills the mark the sheet sizes from the placed layer's box, over the file's viewBox, or its width and height where it
+  // states none; nothing inside it is resized)
+  const at20 = { ...unsized, anatomy: { ...unsized.anatomy, icon: { ...unsized.anatomy.icon, width: 20, height: 20 } } };
+  const noBox = (() => { const f = real({ files: ['building-2-24.svg'], body: '<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path width="3" d="M0 0"/></svg>' }); f.tokens._meta.sources.L.owns.iconSizes = { 'building-2': [24] }; return withIcons({ Avatar: at20 }, f); })();
+  const at20Wc = toElement(at20, 'avatar', { naming: ELEMENT, library: soleLib }), noBoxWc = toElement(at20, 'avatar', { naming: ELEMENT, library: noBox });
+  ok('the stored SVG takes the size the design places it at, never its file\'s: the whole mark the sheet sizes, its viewBox kept, or made from its width and height where it states none',
+    /h\("svg", \{ viewBox: "0 0 24 24", fill: "none", xmlns: "http:\/\/www\.w3\.org\/2000\/svg", width: "100%", height: "100%", display: "block"/.test(at20Wc) && !/width: "24"|height: "24"/.test(at20Wc)
+    && /h\("svg", \{ xmlns: "http:\/\/www\.w3\.org\/2000\/svg", viewBox: "0 0 24 24", width: "100%", height: "100%"/.test(noBoxWc) && /h\("path", \{ width: "3", d: "M0 0" \}/.test(noBoxWc), `${at20Wc}\n${noBoxWc}`);
+  const twoLib = sole({ 'building-2': [24, 24] });
+  ok('…two components of that name, one file holding one of them: the gap names both, nothing drawn in place',
+    unsaidOf(unsized, twoLib).some((x) => x.kind === 'own-icon' && /2 components named building-2 on the icon page and one building-2-24\.svg/.test(x.why)) && !/h\("svg"/.test(toElement(unsized, 'avatar', { naming: ELEMENT, library: twoLib })));
+  // (two sets of one name the store files by key, owns.iconFiles: in place, the instance's own set's file, and its one
+  // size the key's own files', never the name's; the two components of the name are no gap there)
+  const keyedFiles = { kb2: { 24: 'building-2-kb2aaa-24.svg' }, kzz: { 24: 'building-2-kzzbbb-24.svg' } };
+  const keyedLib = (() => { const f = real({ files: ['building-2-kb2aaa-24.svg', 'building-2-kzzbbb-24.svg'], body: '<svg viewBox="0 0 24 24"><path d="M1 1"/></svg>' }); Object.assign(f.tokens._meta.sources.L.owns, { iconSizes: { 'building-2': [24, 24] }, iconFiles: keyedFiles }); f.tokens._meta.sources.L.owns.icons = ['building-2', 'building-2', 'map-pin']; return withIcons({ Avatar: unsized }, f); })();
+  const keyedOwn = ownIconOf(unsized, 'icon', keyedLib);
+  ok('two icon sets of one name, drawn in place: the instance\'s own key\'s file at its one size, never the namesake\'s, no gap',
+    !!keyedOwn.at && keyedOwn.at[0].file === 'building-2-kb2aaa-24.svg' && keyedOwn.at[0].stated === true && !unsaidOf(unsized, keyedLib).some((x) => x.kind === 'own-icon') && /h\("svg"/.test(toElement(unsized, 'avatar', { naming: ELEMENT, library: keyedLib })), JSON.stringify(keyedOwn));
+  ok('…and two sizes with no Size given stay the no-Size gap', unsaidOf(unsized, sole({ 'building-2': [16, 24] })).some((x) => x.kind === 'own-icon' && /no Size it is given/.test(x.why)));
+  const styled = withIcons({ Avatar: avatar }, real({ body: '<svg viewBox="0 0 1 1"><path style="fill:red" d="M0 0"/></svg>' }));
+  ok('a stored file holding more than SVG elements the markup draws as they are (a style attribute) is the gap, never drawn in part',
+    unsaidOf(avatar, styled).some((x) => x.kind === 'own-icon' && /holds more than SVG elements/.test(x.why)) && !/h\("svg"/.test(toElement(avatar, 'avatar', { naming: ELEMENT, library: styled })));
+  ok('svgTree: an exported icon\'s elements and attributes, entities read; text, a foreign element, an unclosed tag or two roots refused',
+    JSON.stringify(svgTree('<?xml version="1.0"?><!-- x --><svg a="1 &amp; 2"><g><path d="M0"/></g></svg>')) === '{"tag":"svg","attrs":[["a",{"lit":"1 & 2"}]],"children":[{"tag":"g","attrs":[],"children":[{"tag":"path","attrs":[["d",{"lit":"M0"}]],"children":[]}]}]}'
+    && [svgTree('<svg>hi</svg>'), svgTree('<svg><text/></svg>'), svgTree('<svg><g></svg>'), svgTree('<svg/><svg/>'), svgTree('<svg><path onload="x()"/></svg>')].every((x) => x === null));
+  // (review 2026-12-15: a stored file is never trusted)
+  ok('…and a link outside the file, an attribute no markup takes or named twice, or a mismatched close refused; a fragment link kept',
+    [svgTree('<svg><use href="javascript:alert(1)"/></svg>'), svgTree('<svg><use xlink:href="https://x.test/a.svg#i"/></svg>'), svgTree('<svg><path fill="url(https://x.test/p)"/></svg>'), svgTree('<svg><path 1="x"/></svg>'), svgTree('<svg><path d="M0" d="M1"/></svg>'), svgTree('<svg><g></path></svg>')].every((x) => x === null)
+    && !!svgTree('<svg><defs><linearGradient id="g"/></defs><path fill="url(#g)"/><use href="#g"/></svg>'));
+  const hidden = withIcons({ Avatar: avatar }, real({ framework: 'react', body: '<svg viewBox="0 0 1 1" aria-hidden="true"><path d="M0 0"/></svg>' })), hx = toReact(avatar, 'avatar', { naming: CLASS, library: hidden });
+  ok('…a root with its own aria-hidden carries it once', (hx.match(/<svg [^>]*>/)[0].match(/aria-hidden/g) || []).length === 1, hx);
+  const twice = real({ files: ['building-2-24.svg'] }); twice.tokens._meta.sources.L.owns.iconSizes = { 'building-2': [24] }; twice.tokens._meta.sources.M = { owns: { iconSizes: { 'building-2': [24] } } };
+  ok('…and two sources recording one name at one size are one record, still drawn in place', !unsaidOf(unsized, withIcons({ Avatar: unsized }, twice)).some((x) => x.kind === 'own-icon'));
 }
 
 console.log(`${n} passed`);

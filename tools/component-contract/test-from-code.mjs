@@ -41,7 +41,21 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     JSON.stringify(w.variants.map((v) => v.set['base.with'])) === '[{"Size":"S","Icon":"Warning"},{"Icon":"Error"},{"Size":"L","Icon":"Ok"}]', JSON.stringify(w.variants));
   const z = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_W', with: { Icon: 'Info', Size: 'L' }, markWith: { Tone: 'A' } } }, variants: [{ when: { a: 1 }, set: { 'base.markWith': null } }] };
   markWithRead(z);
-  ok('…and a variant whose mark says none keeps the part\'s other said props, its glyph and Size', JSON.stringify(z.variants[0].set) === '{"base.with":{"Icon":"Info","Size":"L"}}', JSON.stringify(z.variants)); }
+  ok('…and a variant whose mark says none keeps the part\'s other said props, its glyph and Size', JSON.stringify(z.variants[0].set) === '{"base.with":{"Icon":"Info","Size":"L"}}', JSON.stringify(z.variants));
+  // (2026-12-15: the project's own icon drawn in place says its key too, data-key: the instance's where nothing else
+  // keyed it, a variant's beside the component it swaps in; a graphic's goes)
+  const k = { anatomy: { root: { kind: 'container' }, i: { kind: 'instance', component: 'Icon/x', markKey: 'kx' }, j: { kind: 'instance', component: 'Icon/y', key: 'ky', markKey: 'other' }, g: { kind: 'graphic', markKey: 'kg' } },
+    variants: [{ when: { a: 1 }, set: { 'i.component': 'Icon/z', 'i.markKey': 'kz', 'g.markKey': 'kh' } }] };
+  markWithRead(k);
+  ok('…and the key a mark says is its instance\'s where none is, a variant\'s beside its swap; a graphic\'s goes',
+    k.anatomy.i.key === 'kx' && k.anatomy.j.key === 'ky' && !JSON.stringify(k).includes('markKey') && JSON.stringify(k.variants[0].set) === '{"i.component":"Icon/z","i.key":"kz"}', JSON.stringify(k));
+  // (and the marks it is drawn in place in, to-markup's data-own-icon: listed by id, from the base, a variant's add or set,
+  // the field gone from every layer, so eval.mjs compares each as one mark and no drawing carries it)
+  const { ownIconsRead } = await import('./from-code.mjs');
+  const o = { anatomy: { root: { kind: 'container' }, i: { kind: 'instance', ownIcon: true }, g: { kind: 'graphic' } },
+    variants: [{ when: { a: 1 }, add: { j: { kind: 'instance', ownIcon: true } } }, { when: { b: 1 }, set: { 'h.ownIcon': true, 'i.ownIcon': null } }] };
+  ok('ownIconsRead: the marks the project\'s own icon is drawn in place in, by id, sorted; the field gone from the reading',
+    JSON.stringify(ownIconsRead(o)) === '["h","i","j"]' && !JSON.stringify(o).includes('ownIcon') && ownIconsRead({ anatomy: {} }).length === 0, JSON.stringify(o)); }
 // an outside stroke beside an effect, as css.mjs draws one: box-shadow's first layer, an outer ring of the stroke's
 // width, beside a clear outline of that width at offset 0 (for forced colours) — read back as the stroke, never as one
 // more shadow (a library's toggle item at focus read its clear outside stroke as a second ring, 2026-12-10)

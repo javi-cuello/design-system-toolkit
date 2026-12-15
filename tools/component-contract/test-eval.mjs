@@ -176,6 +176,45 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('…while a token against a token, against a var(), another rule\'s assisted entry and a word against a number are neither', sk.slice(3).every((x) => x === null) && skGone.slice(3).every((x) => x === null), sk);
   fs.rmSync(home, { recursive: true, force: true });
 }
+// the project's own icon drawn in place (to-markup's svg data-own-icon, from-code ownIconsRead's `ownIcons`) is one mark
+// on the self and second legs: its box, size and colour compared, its design's insides never walked (the person's ruling
+// of 2026-12-15: two projects' icons read `icon/g (missing)` though drawn)
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-own-icon-'));
+  const comps = path.join(home, 'components', 'button');
+  fs.mkdirSync(comps, { recursive: true });
+  const c = { contract: 1, component: 'Button', props: {}, variants: [], anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', width: 20, height: 20, order: 0 },
+    'icon/g': { kind: 'graphic', parent: 'icon', order: 0, width: 13.33, height: 13.33, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'Icon/inverse' } } };
+  fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(c));
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const selfAt = path.join(home, 'round-trip', 'self', 'from-code'), secondAt = path.join(home, 'round-trip', 'self2', 'from-code');
+  fs.mkdirSync(selfAt, { recursive: true }); fs.mkdirSync(secondAt, { recursive: true });
+  const mark = (background) => ({ ...c, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', width: 20, height: 20, order: 0, background } } });
+  const legs = (reading) => {
+    fs.writeFileSync(path.join(selfAt, 'button.json'), JSON.stringify(reading));
+    fs.writeFileSync(path.join(secondAt, 'button.json'), JSON.stringify(reading));
+    fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { button: { hash: hashOf(c) } }, second: { button: { hash: hashOf(reading.asFigma) } } }));
+    const m = measure(where, ['button']);
+    return { self: m.legs.self.button, second: m.legs.second.button };
+  };
+  const rowsAt = (x) => [...x.rows, ...(x.left || [])].map((r) => r.at);
+  const open = legs({ asFigma: mark('Icon/inverse') });
+  ok('an icon the markup draws open (no ownIcons) and the reading lacks the insides of is still read missing them', rowsAt(open.self).includes('icon/g'), rowsAt(open.self));
+  const inPlace = legs({ asFigma: mark('Icon/inverse'), ownIcons: ['icon'] });
+  ok('…the project\'s own icon drawn in place is one mark: its design\'s glyph is not walked, so no row there', inPlace.self.rows.length === 0 && !rowsAt(inPlace.self).length && inPlace.second.rows.length === 0, rowsAt(inPlace.self));
+  const recoloured = legs({ asFigma: mark('Icon/other'), ownIcons: ['icon'] });
+  ok('…and its colour is still compared, as a mark\'s', recoloured.self.rows.map((r) => r.at).join() === 'icon.background', recoloured.self.rows);
+  // (the icon's own colour said two ways, ownColourRows: none on one side, the colour its component draws it in on the
+  // other; another colour, another mark, or a reading of no icon in place, stays a row)
+  const { ownColourRows } = await import('./eval.mjs');
+  const placing = { ...c, glyphs: [{ component: 'Icon/plus', key: 'kp', glyph: 'Icon/strong' }], anatomy: { ...c.anatomy, icon: { ...c.anatomy.icon, key: 'kp' } } };
+  const mainsOf = createRequire(import.meta.url)('./derive.cjs').byComponentName([placing]);
+  const row = (library, drawn = null) => ({ at: 'icon.background', library, drawn, whens: [{}] });
+  ok('ownColourRows: the own icon drawn in place, its own colour on one side and none on the other, either way round, is no row; another colour, another mark or a reading of no icon in place is',
+    ownColourRows([row('Icon/strong'), row(null, 'Icon/strong')], placing, { ownIcons: ['icon'] }, mainsOf).length === 0 && ownColourRows([row('Icon/other'), row(null, 'Icon/other'), row('Icon/strong', 'Icon/other')], placing, { ownIcons: ['icon'] }, mainsOf).length === 3
+    && ownColourRows([row('Icon/strong')], placing, { ownIcons: ['other'] }, mainsOf).length === 1 && ownColourRows([row('Icon/strong')], placing, {}, mainsOf).length === 1);
+  fs.rmSync(home, { recursive: true, force: true });
+}
 // measure: a reading from code compared with the official contract by value; no reading, not measured and said
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-'));
