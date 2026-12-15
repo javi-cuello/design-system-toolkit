@@ -358,7 +358,7 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     // (the parent's size where it is a number, as to-code passes it: what a centred part keeps its offset from)
     const up = p.uid === 'root' ? null : anatomy[p.parent === 'root' ? 'root' : id[p.parent]] || null;
     const box = up ? { width: typeof up.width === 'number' ? up.width : null, height: typeof up.height === 'number' ? up.height : null } : null;
-    const style = styleOf(e, { root: p.uid === 'root', holds: holds(p.kind), row, anchors: true, box, pull });
+    const style = styleOf(e, { root: p.uid === 'root', holds: holds(p.kind), row, grid: !!(up && up.layout && up.layout.direction === 'grid'), anchors: true, box, pull });
     let near;
     // a fill code cannot say exactly before the box is drawn (a diagonal on a hugging box) is sketched with each side it has
     // no size for taken as 100, through the same translation, and said to be near
@@ -376,7 +376,8 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     const opacity = typeof e.opacity === 'number' ? e.opacity : value('lengths', e.opacity);
     if (typeof opacity === 'number') style.opacity = String(opacity > 1 ? opacity / 100 : opacity); else delete style.opacity;
     if (holds(p.kind)) {
-      if (!style.alignItems) style.alignItems = 'flex-start';
+      // (a grid's layers stretch in their cells as to-code's do, CSS's normal: no alignment put on them)
+      if (!style.alignItems && !/grid/.test(style.display || '')) style.alignItems = 'flex-start';
       // (a gap below 0, which no CSS gap says, as to-code draws it: each child in the flow after the first pulls back by it)
       const L = e.layout || {}, pulls = L.gap != null && L.align !== 'space-between' && belowZero(L.gap, names.belowZero);
       const outOf = (x) => { const a = anatomy[id[x.uid]] || {}; return a.position === 'absolute' || !!a.absolute; };

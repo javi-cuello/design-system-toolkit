@@ -481,4 +481,12 @@ ok('a colour edited on a part lets go of the colour style it was painted with; o
   assert.deepEqual([anatomy.root.background, anatomy.root.fillStyle, anatomy.t.color, anatomy.t.fillStyle], ['C/b', undefined, 'C/u', undefined]);
 });
 
+// S2 F36 review: a grid's layers sketched as to-code writes them, each in its cell, never a flex item
+ok('the preview lays out a grid and places each layer in its cell', () => {
+  const parts = fromAnatomy({ root: { kind: 'container', width: 400, height: 200, layout: { direction: 'grid', grid: { columns: 2, rows: 1, columnGap: 8, rowGap: 0, columnSizes: [{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] } } },
+    a: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 40, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1 } } }, [], {});
+  const pv = preview(parts, [], {}), a = pv.children[0];
+  assert.deepEqual([pv.style.display, pv.style.gridTemplateColumns, a.style.gridColumn, a.style.flex, pv.style.alignItems], ['grid', 'minmax(0, 1fr) minmax(0, 1fr)', '2', undefined, undefined], JSON.stringify({ root: pv.style, a: a.style }));
+});
+
 console.log(`${n} passed`);

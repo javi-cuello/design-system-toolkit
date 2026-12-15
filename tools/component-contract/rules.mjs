@@ -248,6 +248,59 @@ export function layoutFromCss(own, next = null) {
   return l;
 }
 
+/* A grid's track list as the sheet writes it (grid-template-columns or -rows), as Figma's track sizes
+   (developers.figma.com/docs/plugins/api/GridTrackSize), only as css.mjs writes each, by what Figma's page and the probe
+   say it is: a length FIXED at its px, minmax(0, <n>fr) FLEX at its factor (a share with no content minimum,
+   figma-fact:grid-flex-track-grows-with-content), fit-content(100%) HUG; repeat(<n>, …) expanded (css-grid-1 §7.2.3).
+   Null where any track is none of these (a bare <n>fr, which keeps a content minimum, minmax(auto, <n>fr), §7.2.4;
+   auto, min-content, max-content or another minmax(), which size otherwise than any of Figma's three; a token, whose
+   length no sheet text holds; a named line; auto-fill), or the list
+   is none: never matched to the nearest. A rem is read at the page's root size, `remPx`, and not read without one; a
+   length below 0 is no track size (css-grid-1 §7.2.1). */
+export function tracksFromCss(v, remPx = null) {
+  const split = (x) => word(x).match(/(?:[^\s(]+|\([^)]*(?:\([^)]*\)[^)]*)*\))+/g) || [];
+  const out = [];
+  for (const t of split(v)) {
+    const rep = /^repeat\(\s*(\d+)\s*,\s*([\s\S]+)\)$/.exec(t);
+    const one = rep ? Array.from({ length: +rep[1] }, () => split(rep[2])).flat() : [t];
+    for (const x of one) {
+      // (numbers in any form CSS writes them, an exponent too: NUMBER; a length by lengthPx, a rem at the page's root size
+      // `remPx`, none read without it)
+      const fr = new RegExp(`^minmax\\(\\s*0\\s*,\\s*(${NUMBER})fr\\s*\\)$`).exec(x), px = lengthPx(x, remPx);
+      if (fr && +fr[1] >= 0) out.push({ type: 'FLEX', value: +fr[1] });
+      else if (/^fit-content\(100%\)$/.test(x)) out.push({ type: 'HUG' });
+      else if (typeof px === 'number' && px >= 0) out.push({ type: 'FIXED', value: +px.toFixed(6) });
+      else if (x === '0') out.push({ type: 'FIXED', value: 0 });
+      else return null;
+    }
+  }
+  return out.length ? out : null;
+}
+
+/* A box the browser lays out as a grid, read as Figma's grid layout only where its code states a grid: the sheet declares
+   its tracks (grid-template-columns, -rows or -areas, as written: `written` { columns, rows, areas }, null where unset;
+   named areas declare tracks too, css-grid-1 §7.3), or a child carries its lines (`lined`: grid-row or grid-column
+   written, from-code cellOf), as css.mjs writes every layer of a grid. A grid with neither (a box centring what it holds
+   with place-items) is no Figma grid and reads as it did before: its padding alone, the grid dropped (`grid` false).
+   Each list read by tracksFromCss (`remPx`: the page's root size): its sizes and their count; a list unwritten, or one
+   it cannot read, gives neither (the browser's resolved count holds implicit tracks too, css-grid-1 §7.2.6: no count the
+   sheet states), said in `notes`. */
+export function gridFromSheet(layout, written, { lined = false, remPx = null } = {}) {
+  const declared = (v) => v != null && word(v) !== '' && word(v) !== 'none';
+  if (!declared(written.columns) && !declared(written.rows) && !declared(written.areas) && !lined) {
+    const { direction, grid, ...rest } = layout;
+    return { layout: Object.keys(rest).length ? rest : undefined, grid: false, notes: [] };
+  }
+  const g = { ...layout.grid }, notes = [];
+  for (const [k, count, p] of [['columnSizes', 'columns', 'grid-template-columns'], ['rowSizes', 'rows', 'grid-template-rows']]) {
+    const v = written[count], xs = declared(v) ? tracksFromCss(v, remPx) : null;
+    delete g[k]; delete g[count];
+    if (xs) { g[k] = xs; g[count] = xs.length; }
+    else notes.push(declared(v) ? `its ${p} (${word(v).slice(0, 60)}) is no list of Figma's track sizes: its tracks are not read` : `its ${p} is not written: its tracks are not read`);
+  }
+  return { layout: { ...layout, grid: g }, grid: true, notes };
+}
+
 // the padding shorthand's one to four values, then its longhands over them, as top, end, bottom, start
 function sides(own) {
   const out = {};

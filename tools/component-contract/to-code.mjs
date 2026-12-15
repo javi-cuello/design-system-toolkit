@@ -72,7 +72,7 @@ export const disabledKey = (c, t = HOUSE) => {
   return (want && Object.keys((c && c.props) || {}).find((k) => k.toLowerCase() === want && c.props[k].type === 'boolean')) || null;
 };
 // what a component placing another says of it: its place and size, nothing of its look
-const PLACED = /^(flex|align-self|order|(min-|max-)?(inline|block)-size|position|inset.*|translate|rotate|scale|opacity|z-index|margin.*)$/;
+const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position|inset.*|translate|rotate|scale|opacity|z-index|margin.*)$/;
 
 /* How the stylesheet names things: the component, its parts and its props, from the project's naming. */
 // a custom element's prefix: lower case, ending in the hyphen its name needs (ds-, my-ds-)
@@ -1444,7 +1444,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const lit = (x) => (x && typeof x.content === 'string' && !/^\{.+\}$/.test(x.content) ? x.content : null);
   const ownWords = lit(own) ?? (mid && mid.e.content !== undefined ? wordsOf(mid.of, own) : wordsOf(m, own)), wordsAt = (x) => (x === own ? ownWords : x === e ? wordsOf(c, e) ?? ownWords : wordsOf(m, x));
   // (the parent's border, no size: a part scaled in it takes the size its own far edges give, css.mjs)
-  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), anchors: false, box: par ? { width: null, height: null, border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
+  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: null, height: null, border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
@@ -1703,7 +1703,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // a placed instance this component puts in a placed component's slot (its fill) is placed as any of its own: its
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
-        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), anchors: false, box: null, pull: null }, mains, t);
+        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
         if (over.changed.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: [] };
         continue;
       }
@@ -1863,13 +1863,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread, rooms } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, rooms } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
     // no longer holds, the component's own value, as an override inside one is
     if (e.kind === 'instance' && !unheld && !slotted) {
-      const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors: false, box: null, pull: null };
+      const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
@@ -1931,16 +1931,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!slotted && turned.has(id)) {
       const own = out[id].decls;
       if (turnBoxed(e, parent)) {
-        const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, anchors: false, box: null, pull, words: null };
+        const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
-        const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth]].filter(([, v]) => v !== undefined));
+        const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell]].filter(([, v]) => v !== undefined));
         const flow = declarations(swapped, ctx, namesFor(t)).decls;
         const length = (v) => declarations({ width: v }, { row: false }, namesFor(t)).decls.find(([p]) => p === 'inline-size');
         out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['position', { v: 'relative' }], ['container-type', { v: 'size' }], ...flow.map(([p, v, note]) => [p, { v, note }]), ...['order', 'z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
         // (its place among its siblings, order and z-index, is the wrapper's: the wrapper is what the box lays out and, a size
-        // container, its own stacking context (css-contain-3 §3), what it stacks)
-        for (const p of [...own.keys()]) if (/^(flex|align-self|order|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
+        // container, its own stacking context (css-contain-3 §3), what it stacks; so is its cell in a grid, `swapped` above)
+        for (const p of [...own.keys()]) if (/^(flex|align-self|justify-self|grid-row|grid-column|order|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         const w = e.width === 'fill' ? ['100cqh'] : length(e.width).slice(1), h = e.height === 'fill' ? ['100cqw'] : length(e.height).slice(1);
         for (const [p, v, note] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', '-50% -50%'], ['inline-size', ...w], ['block-size', ...h]]) own.set(p, { v, ...(note && { note }) });
       } else out[`${id}::turn`] = { decls: new Map([['display', { v: 'contents' }]]), unread: [] };
@@ -2120,7 +2120,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const value = at(true)[entry.value], placeholder = at(false)[entry.placeholder];
     const put = (key, e, keep) => {
       if (!e) return;
-      const { decls, unread } = declarations(strip(e), { holds: false, row: box }, namesFor(t));
+      const { decls, unread } = declarations(strip(e), { holds: false, row: box, grid: (a[entry.box].layout || {}).direction === 'grid' }, namesFor(t));
       out[key] = { decls: new Map(decls.filter(([p]) => keep(p)).map(([p, v, note]) => [p, { v, note }])), unread };
     };
     put(entry.input, value, () => true);

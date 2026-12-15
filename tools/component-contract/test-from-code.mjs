@@ -4697,4 +4697,54 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('…a display that names no boolean variable, or none, names nothing', visibilityOf('var(--grid-gutter--display, flex)', tokens) === null && visibilityOf('flex', tokens) === null && visibilityOf(null, tokens) === null);
   // covers from-code: var-boolean
   ok('…held only where each mode computes none exactly where the variable is false', visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'flex' }) && !visibleAgrees(v, { 'xl-1768': 'none', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex' })); }
+// 2026-12-11 (S2 F36, report cb43f2be): a grid read back as the sheet writes it: its tracks from the list as written (the
+// computed one is px alone, css-grid-1 §7.2.6), each layer's cell from its lines as computed (as written, §8.3)
+{ const { tracksFromCss } = await import('./rules.mjs');
+  const { cellOf, laidOutOf } = await import('./from-code.mjs');
+  const said = (xs) => JSON.stringify(xs);
+  // covers from-code: layout-grid grid-track-sizes
+  ok('a track list as written reads as Figma\'s sizes: a length FIXED in px, a flex factor FLEX, a content size HUG, repeat() expanded',
+    said(tracksFromCss('7.5rem minmax(0, 2fr) fit-content(100%)', 16)) === said([{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 2 }, { type: 'HUG' }])
+    && said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')) === said([{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }, { type: 'FIXED', value: 24 }])
+    && tracksFromCss('var(--track) minmax(0, 1fr)') === null && tracksFromCss('none') === null && tracksFromCss('repeat(auto-fill, 10rem)') === null, said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')));
+  // (no guesses: a rem is read at the page's root size, never an assumed 16; with none given, or a length below 0, not read)
+  // (a number in exponent form, as CSS may serialise one, read as any: lengthPx and NUMBER, F39)
+  ok('…a length or factor in exponent form is read', said(tracksFromCss('1e1px minmax(0, 2e0fr)')) === said([{ type: 'FIXED', value: 10 }, { type: 'FLEX', value: 2 }]), said(tracksFromCss('1e1px minmax(0, 2e0fr)')));
+  ok('…a rem at the root size given, none read without one; a length below 0 is no track', said(tracksFromCss('2rem', 20)) === said([{ type: 'FIXED', value: 40 }]) && tracksFromCss('2rem') === null && tracksFromCss('-4px 1fr') === null);
+  // (no guesses: a track Figma's page names no CSS for is never matched to the nearest of its three)
+  ok('…a bare fr (a content minimum, which a FLEX track keeps none of: probed), auto, max-content, min-content and another minmax() are none of Figma\'s sizes: the list not read', ['1fr', 'auto', 'max-content', 'min-content', 'minmax(auto, 1fr)', 'fit-content(20rem)'].every((t) => tracksFromCss(`minmax(0, 1fr) ${t}`) === null));
+  const cell = new Function(`return ${cellOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
+  const style = (x) => x.style || x;
+  const grid = { display: 'grid', getAttribute: () => 'board' };
+  const kid = (st, up = grid) => ({ style: { display: 'block', position: 'static', justifySelf: 'auto', alignSelf: 'auto', ...st }, parentElement: up, hasAttribute: () => false, getClientRects: () => [1] });
+  // covers from-code: grid-child-span grid-child-anchor grid-child-align
+  ok('a layer\'s cell read from its lines: 0-based as Figma anchors it, a span or an end line its span, its alignment in the cell where it says one',
+    said(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '2', gridColumnEnd: 'span 2' }), 'board', style, laid)) === said({ row: 0, column: 1, rowSpan: 1, columnSpan: 2 })
+    && said(cell(kid({ gridRowStart: '2', gridRowEnd: '4', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'center', alignSelf: 'end' }), 'board', style, laid)) === said({ row: 1, column: 0, rowSpan: 2, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }));
+  ok('…an alignment none of Figma\'s is said, never matched; an end line before its start is not read',
+    JSON.stringify(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'stretch', alignSelf: 'self-start' }), 'board', style, laid).alignUnread) === JSON.stringify(['justify-self: stretch', 'align-self: self-start'])
+    && cell(kid({ gridRowStart: '3', gridRowEnd: '2', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null);
+  ok('…none where the browser places it (auto), nor in a parent that is no grid or not its contract parent',
+    cell(kid({ gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null
+    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
+    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
+}
+// (coordinator, F36: a project's own box centring what it holds with display: grid and place-items declares no tracks:
+// no Figma grid, read as before, its padding alone; one whose sheet writes tracks is the grid css.mjs writes)
+{ const { gridFromSheet } = await import('./rules.mjs');
+  const read = { direction: 'grid', grid: { columns: 1, rows: 1, columnGap: 0, rowGap: 0 }, padding: { top: 4, end: 4, bottom: 4, start: 4 } };
+  const centring = gridFromSheet(read, { columns: null, rows: 'none' });
+  ok('a box centred by a grid with no tracks written is no Figma grid: its padding alone', !centring.grid && JSON.stringify(centring.layout) === JSON.stringify({ padding: read.padding }), JSON.stringify(centring));
+  // (named areas declare tracks too, css-grid-1 §7.3; a shorthand, grid-template or grid, the browser hands back as these
+  // longhands: probed, Chrome 2026-12-11)
+  ok('…one declaring only named areas is a grid', gridFromSheet(read, { columns: null, rows: null, areas: '"a b"' }).grid);
+  ok('…one with nothing else laid out has no layout at all', gridFromSheet({ direction: 'grid', grid: { columns: 1, rows: 1 } }, { columns: null, rows: null }).layout === undefined);
+  // (a child's lines state a grid too, its tracks then unread and said: css.mjs writes no list the design does not state)
+  const lined = gridFromSheet(read, { columns: null, rows: null }, { lined: true });
+  ok('…one with no tracks written whose children carry lines is a grid, its tracks not read, said', lined.grid && lined.layout.direction === 'grid' && !('columns' in lined.layout.grid) && lined.notes.length === 2, JSON.stringify(lined));
+  const written = gridFromSheet(read, { columns: '7.5rem minmax(0, 2fr)', rows: 'repeat(3, auto)' }, { remPx: 16 });
+  ok('…a sheet writing tracks is the grid, its sizes as written; a list of no Figma sizes gives no count nor sizes, said', written.grid && written.layout.grid.columns === 2 && written.layout.grid.columnSizes[1].type === 'FLEX' && !('rows' in written.layout.grid) && !('rowSizes' in written.layout.grid) && /grid-template-rows \(repeat/.test(written.notes.join()), JSON.stringify(written));
+  const token = gridFromSheet(read, { columns: 'var(--track) minmax(0, 1fr)', rows: null });
+  ok('…a list it cannot read, or one unwritten, keeps no count of the browser\'s, said', token.grid && !('columns' in token.layout.grid) && !('rows' in token.layout.grid) && /grid-template-columns/.test(token.notes[0] || '') && /grid-template-rows is not written/.test(token.notes[1] || ''), JSON.stringify(token));
+}
 console.log(`${n}/${n} passed`);

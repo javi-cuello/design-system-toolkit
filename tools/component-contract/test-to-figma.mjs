@@ -4759,8 +4759,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const gridAt = Object.entries(r.shape).find(([k]) => /\/Grid$/.test(k))[1], cards = Object.entries(r.shape).filter(([k]) => /\/Grid\/Card/.test(k)).map(([, v]) => v.calls || []);
   ok('drawing: the grid takes its tracks and each card its cell', gridAt.layoutMode === 'GRID' && gridAt.gridColumnCount === 4 && gridAt.gridRowCount === 2 && gridAt.gridColumnGap === 16 && cards.length === 5 && cards[4].some((x) => /^setGridChildPosition\(1, 0\)/.test(x)), JSON.stringify({ gridAt, cards: cards.map((x) => x.filter((y) => /Grid/.test(y))) }));
   const flat = D.derive({ name: 'People', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'People', w: 1400, h: 900, children: [{ ...g, layout: 'VERTICAL', grid: undefined, children: g.children.map((x) => ({ ...x, cell: undefined })) }] } });
+  // (S2 F36, report cb43f2be: code writes a CSS grid and reads it back, so a reading from code is compared on the grid
+  // as any layout is: one that lays it out as a column is a drift row on its direction, a cell moved one on the cell)
   const rt = roundTrip(c, flat, { layoutUnit: true });
-  ok('a reading from code is never compared on grid tracks or cells: the layers counted in notCompared', !rt.rows.some((x) => /\.(layout\.grid|cell)/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid direction, tracks and cells not read from code: \d+$/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)), notCompared: rt.notCompared }));
+  ok('a reading from code is compared on a grid\'s direction, tracks and cells, none left uncounted', rt.rows.some((x) => /grid\.layout\.direction$/.test(x.at)) && rt.rows.some((x) => /\.cell$/.test(x.at) || /\.cell\./.test(x.at)) && !(rt.notCompared || []).some((m) => /grid/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)).map((x) => x.at), notCompared: rt.notCompared }));
+  const same = roundTrip(c, JSON.parse(JSON.stringify(c)), { layoutUnit: true });
+  ok('…one that reads the same grid back has no row on it', !same.rows.some((x) => /grid|cell/.test(x.at)) && !(same.notCompared || []).some((m) => /grid/.test(m)), JSON.stringify({ rows: same.rows.map((x) => x.at), notCompared: same.notCompared }));
+  const moved = JSON.parse(JSON.stringify(c)); moved.anatomy[Object.keys(moved.anatomy).filter((k) => /^grid\/card/.test(k)).pop()].cell.column = 2;
+  ok('…and a layer read in another cell is a row on it', roundTrip(c, moved, { layoutUnit: true }).rows.some((x) => /\.cell/.test(x.at)), JSON.stringify(roundTrip(c, moved, { layoutUnit: true }).rows.map((x) => x.at)));
 }
 // (review of 99ac9c48) a grid gap bound to a token is carried and drawn bound, and a cell's alignment drawn
 {
@@ -4800,7 +4806,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const g = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0 }, children: [] }] } }, [], {});
   const asRow = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, children: [] }] } }, [], {});
   const rt = roundTrip(g, asRow, { layoutUnit: true });
-  ok('…and a reading from code, which lays a grid out as a row, is counted on its direction, never a drift row', !rt.rows.some((x) => /layout\.direction$/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid direction, tracks and cells not read from code/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
+  ok('…and a reading from code that lays a grid out as a row is a drift row on its direction', rt.rows.some((x) => /layout\.direction$/.test(x.at)) && !(rt.notCompared || []).some((m) => /grid/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
 }
 // (report 9ab420f0) a text's ranges take their library text styles back, by key, on every text that reads the words they
 // were recorded on, then their decoration; each style imported once, one missing said and never stood in for

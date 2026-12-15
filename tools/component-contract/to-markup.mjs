@@ -316,7 +316,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || e;
       // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
       const vector = vectorSvgOf(m, back[mk] || mk, settings);
-      const css = (y, par) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
+      const css = (y, par) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
       const mine = css(L, up(rel)), theirs = css(X, M[X.parent] || M.root || {});
       const placing = /^(position|inset|top|right|bottom|left|order|z-index|translate)/;
       // (and a paint the placed part draws that the design takes away, unset)
@@ -386,7 +386,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
    component's markup says a mode (modeAttrs). */
 function swappedLook(L, inner, rel, host) {
   const par = inner[rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''] || host;
-  const style = declarations({ ...L, kind: 'container' }, { holds: true, row: !par.layout || par.layout.direction !== 'column', words: null }, tokenNames).decls
+  const style = declarations({ ...L, kind: 'container' }, { holds: true, row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: null }, tokenNames).decls
     // (its fill as a mark's: the glyph's colour, which a mark is read by, never a box behind it; and the limits the
     // design gives its size, as the sheet writes them where a variant adds it: an icon tile held to 24 both ways)
     .filter(([k]) => /^(background|border|box-shadow|outline|opacity|min-|max-)/.test(k)).map(([k, v]) => `${/^background(-color)?$/.test(k) ? 'color' : k}: ${v}`).join('; ');
@@ -413,7 +413,7 @@ function addedOf(a, id, mainOf, { library, lang, settings }) {
   const box = { width: up.width, height: up.height, border: borderBox(up) };
   // (a layer of its own out of the flow makes it the box that layer is placed in, as the sheet's css.mjs `anchors` does)
   const anchors = Object.keys(a).some((k) => a[k].parent === id && (a[k].position === 'absolute' || !!a[k].absolute));
-  const { decls } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
+  const { decls } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
   const style = decls.map(([k, v]) => `${k}: ${v}`).join('; ');
   const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings })).filter(Boolean);
   return { tag: e.kind === 'container' || open ? 'div' : 'span', attrs: { ...attrs, ...(style && { style }), ...(e.kind === 'graphic' && { 'aria-hidden': 'true' }) }, text: e.kind === 'text' && typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : undefined, kids };

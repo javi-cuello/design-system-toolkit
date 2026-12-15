@@ -2531,4 +2531,55 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const prog = toCss(spec([{ type: 'BACKGROUND_BLUR', blur: 20, blurType: 'PROGRESSIVE' }]), 'pane', { naming: { kind: 'class', prefix: '', part: '__' } });
   ok('…a progressive one stays said unwritten', /Not written[^\n]*progressive/.test(prog) && !/backdrop-filter/.test(prog), prog);
 }
+// 2026-12-11 (S2 F36, report cb43f2be): a frame in Figma's grid layout is a CSS grid: each track as Figma defines it
+// (GridTrackSize: FIXED px, FLEX a share with no content minimum, minmax(0, <n>fr), as probed, HUG fit-content(100%)),
+// each gap its longhand, each layer
+// placed in its cell by its lines (css-grid-1 §8.3) and aligned in it (justify-self, align-self); never a flex item's sizing
+{ const naming = { naming: { kind: 'class', prefix: '', part: '__' } };
+  const spec = (over = {}) => ({ contract: 1, component: 'Board', props: {}, anatomy: {
+    root: { kind: 'container', width: 800, height: 'hug', layout: { direction: 'grid', grid: { columns: 3, rows: 2, columnGap: 16, rowGap: 'Spacing/24', columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 2 }, { type: 'HUG' }], rowSizes: [{ type: 'HUG' }, { type: 'FLEX', value: 1 }] }, padding: { top: 8, end: 8, bottom: 8, start: 8 } } },
+    a: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 'fill', cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 2 } },
+    b: { kind: 'container', parent: 'root', order: 1, width: 'hug', height: 40, cell: { row: 1, column: 0, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' } },
+    ...over }, variants: [] });
+  const css = toCss(spec(), 'board', naming), d = (sel) => declaredAt(css, sel);
+  // covers to-code: layout-grid grid-track-sizes grid-gap
+  ok('a grid frame is display: grid, its tracks each as Figma sizes it, its gaps as longhands, a bound one by its token',
+    d('.board').display === 'grid' && d('.board')['grid-template-columns'] === '7.5rem minmax(0, 2fr) fit-content(100%)' && d('.board')['grid-template-rows'] === 'fit-content(100%) minmax(0, 1fr)'
+    && d('.board')['column-gap'] === '1rem' && /^var\(--spacing-24\b/.test(d('.board')['row-gap'] || '') && !('flex-direction' in d('.board')) && !('justify-content' in d('.board')) && !/Not written[^\n]*(layout|cell)/.test(css), css);
+  // covers to-code: grid-child-span grid-child-anchor grid-child-align
+  ok('…each layer in its cell by its lines, a span said as one, and aligned in it where the design aligns it',
+    d('.board > .board__a')['grid-row'] === '1' && d('.board > .board__a')['grid-column'] === '2 / span 2' && !('justify-self' in d('.board > .board__a'))
+    && d('.board > .board__b')['grid-row'] === '2' && d('.board > .board__b')['grid-column'] === '1' && d('.board > .board__b')['justify-self'] === 'center' && d('.board > .board__b')['align-self'] === 'end', css);
+  ok('…a fill is 100% of its cell on any kind (normal does not stretch a box with an aspect ratio), a hug fit-content, never a flex item\'s sizing',
+    d('.board > .board__a')['inline-size'] === '100%' && d('.board > .board__a')['block-size'] === '100%' && !Object.keys(d('.board > .board__a')).some((k) => /^(flex|min-inline-size|align-self)/.test(k)) && d('.board > .board__b')['inline-size'] === 'fit-content' && d('.board > .board__b')['block-size'] === '2.5rem' && !Object.keys(d('.board > .board__b')).some((k) => /^flex/.test(k)), css);
+  // (a fill aligned in its cell keeps the cell's size, as Figma's fill does: 100% of the grid area, css-grid-1 §6.2)
+  const aligned = toCss(spec({ a: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 40, cell: { row: 0, column: 0, rowSpan: 1, columnSpan: 1, alignX: 'MIN' } } }), 'board', naming);
+  ok('…a fill aligned in its cell is 100% of it', declaredAt(aligned, '.board > .board__a')['inline-size'] === '100%' && declaredAt(aligned, '.board > .board__a')['justify-self'] === 'start', aligned);
+  // (no guesses, 2026-12-11: a track list the design does not state whole is never filled in, and AUTO, Figma's unprobed
+  // default alignment, is never taken for CSS's normal: each not written, said)
+  const grid = (g) => toCss({ ...spec(), anatomy: { root: { kind: 'container', width: 800, height: 400, layout: { direction: 'grid', grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0, ...g } } } } }, 'board', naming);
+  const none = grid({}), unfactored = grid({ columnSizes: [{ type: 'FLEX' }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] }), short = grid({ columnSizes: [{ type: 'HUG' }], rowSizes: [{ type: 'HUG' }] });
+  ok('…tracks with no sizes, a FLEX track with no factor, or fewer sizes than tracks are not written, said',
+    !('grid-template-columns' in declaredAt(none, '.board')) && /Not written[^\n]*layout\.grid\.columnSizes \(none recorded\)/.test(none)
+    && !('grid-template-columns' in declaredAt(unfactored, '.board')) && declaredAt(unfactored, '.board')['grid-template-rows'] === 'fit-content(100%)' && /layout\.grid\.columnSizes \(a track whose size/.test(unfactored)
+    && !('grid-template-columns' in declaredAt(short, '.board')) && /layout\.grid\.columnSizes \(1 sizes for 2 tracks\)/.test(short), [none, unfactored, short].join('\n'));
+  const below = grid({ columnSizes: [{ type: 'HUG' }, { type: 'HUG' }], rowSizes: [{ type: 'HUG' }], columnGap: -4 });
+  ok('…a gap below 0, which no CSS gap says, is said, never written', !('column-gap' in declaredAt(below, '.board')) && /Not written[^\n]*layout\.grid\.columnGap \(below 0/.test(below), below);
+  const auto = toCss(spec({ b: { kind: 'container', parent: 'root', order: 1, width: 'hug', height: 'fill', cell: { row: 1, column: 0, rowSpan: 1, columnSpan: 1 } } }), 'board', naming);
+  // (AUTO places a sized layer at its cell's start and a filling one across it, as CSS's normal: probed,
+  // figma-fact:grid-auto-align-hug-at-start, so nothing is written and nothing said)
+  ok('…a layer at AUTO writes no self-alignment and says none unwritten', !('justify-self' in declaredAt(auto, '.board > .board__b')) && !('align-self' in declaredAt(auto, '.board > .board__b')) && !/cell\.align/.test(auto), auto);
+  // (review: a part turned a quarter is laid out by its wrapper, which takes its cell; a placed component that fills its cell
+  // sets its main's own size aside, auto, as in a flex row)
+  const turned = toCss({ contract: 1, component: 'Board', props: {}, anatomy: {
+    root: { kind: 'container', width: 800, height: 400, layout: { direction: 'grid', grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0, columnSizes: [{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] } } },
+    t: { kind: 'container', parent: 'root', order: 0, width: 40, height: 20, rotation: 90, background: '#ff0000', cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER' } },
+    i: { kind: 'instance', parent: 'root', order: 1, component: 'Chip', width: 'fill', height: 'hug', cell: { row: 0, column: 0, rowSpan: 1, columnSpan: 1 } } }, variants: [] }, 'board', naming);
+  const wrap = declaredAt(turned, '.board > [data-turn="t"]', { any: true }), inner = declaredAt(turned, '.board > [data-turn="t"] > .board__t', { any: true });
+  ok('…a turned part\'s wrapper takes its cell and alignment, the part inside none', wrap['grid-column'] === '2' && wrap['justify-self'] === 'center' && !Object.keys(inner).some((k) => /^(grid-|justify-self)/.test(k)), turned);
+  ok('…a placed component filling its cell is 100% of it, its main\'s size set aside', declaredAt(turned, '.board > .board__i')['inline-size'] === '100%' && declaredAt(turned, '.board > .board__i')['grid-column'] === '1', turned);
+  // hand-written markup guard: a contract with no grid writes no grid declaration
+  const flex = toCss({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, x: { kind: 'container', parent: 'root', width: 'fill', height: 10 } }, variants: [] }, 'row', naming);
+  ok('…a contract with no grid writes no grid declaration', !/grid|justify-self/.test(flex.replace(/\/\*[\s\S]*?\*\//g, '')) && declaredAt(flex, '.row > .row__x').flex === '1 1 0', flex);
+}
 console.log(`${n} passed`);

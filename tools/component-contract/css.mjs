@@ -87,7 +87,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility;
@@ -105,7 +105,36 @@ export function declarations(e, { vector = false, root = false, holds = false, r
 
   if (pull != null) put(pullProp(!row), len(pull), literal(pull));
   const l = take('layout');
-  if (l && holds) {
+  // a layout's padding, top, end, bottom, start (the sheet writer says four that differ logically, to-code's sheetOf
+  // paddingLines)
+  const padding = (lay) => {
+    const pad = lay.padding || {};
+    if (!SIDES.some((s) => pad[s] !== undefined)) return;
+    const four = SIDES.map((s) => len(pad[s] ?? 0));
+    put('padding', four[0] === four[2] && four[1] === four[3] ? (four[0] === four[1] ? four[0] : `${four[0]} ${four[1]}`) : four.join(' '), SIDES.some((s) => literal(pad[s])) ? NOTE : undefined);
+  };
+  if (l && holds && l.direction === 'grid') {
+    // Figma's grid layout is a CSS grid (figma-handoff: GRID is display: grid), each track as Figma's GridTrackSize defines
+    // it: FIXED its px, FLEX a share with no content minimum, minmax(0, <n>fr) (probed: a FLEX track keeps none, so a wide
+    // layer overflows its column rather than widening it, figma-fact:grid-flex-track-grows-with-content; the bare <n>fr
+    // Figma's page likens it to is minmax(auto, <n>fr), css-grid-1 §7.2.4), HUG fit-content(100%)
+    // (developers.figma.com/docs/plugins/api/GridTrackSize). A list the
+    // design does not state whole (no sizes, a count they do not match, a FLEX track with no factor, which Figma's page
+    // calls optional and gives no default for, a type it does not name) is never filled in: not written, said. Its gaps
+    // as the two longhands (css-align-3 §8.1), so each is read back on its own.
+    const g = l.grid || {};
+    put('display', root && (e.width === undefined || e.width === 'hug') ? 'inline-grid' : 'grid');
+    for (const [k, count, prop] of [['columnSizes', g.columns, 'grid-template-columns'], ['rowSizes', g.rows, 'grid-template-rows']]) {
+      const xs = g[k];
+      const track = (t) => (t.type === 'FIXED' && typeof t.value === 'number' ? len(t.value) : t.type === 'FLEX' && typeof t.value === 'number' ? `minmax(0, ${t.value}fr)` : t.type === 'HUG' ? 'fit-content(100%)' : undefined);
+      if (Array.isArray(xs) && xs.length && xs.length === count && xs.every((t) => t && track(t))) put(prop, xs.map(track).join(' '), xs.some((t) => t.type === 'FIXED' && literal(t.value)) ? NOTE : undefined);
+      else unread.push(`layout.grid.${k} (${!Array.isArray(xs) || !xs.length ? 'none recorded' : xs.length !== count ? `${xs.length} sizes for ${count} tracks` : 'a track whose size the design does not state'})`);
+    }
+    // (a gap below 0, which no CSS gap says, css-align-3 §8.1: said, never written)
+    for (const [k, prop] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (g[k] !== undefined) { if (belowZero(g[k], below)) unread.push(`layout.grid.${k} (below 0: no CSS gap says it)`); else put(prop, len(g[k]), literal(g[k])); }
+    padding(l);
+    if (l.firstOnTop) unread.push('layout.firstOnTop');
+  } else if (l && holds) {
     // an outer box that hugs sits in its line as a word does (figma-handoff: a hugging button is inline-flex)
     put('display', root && (e.width === undefined || e.width === 'hug') ? 'inline-flex' : 'flex');
     put('flex-direction', l.direction === 'column' ? 'column' : 'row');
@@ -114,12 +143,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
     if (l.gap !== undefined && l.align !== 'space-between' && !belowZero(l.gap, below)) put('gap', len(l.gap), literal(l.gap));
     if (l.crossGap !== undefined) put(l.direction === 'column' ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
-    const pad = l.padding || {};
-    if (SIDES.some((s) => pad[s] !== undefined)) {
-      const four = SIDES.map((s) => len(pad[s] ?? 0));
-      // (top, end, bottom, start: the sheet writer says four that differ logically, to-code's sheetOf paddingLines)
-      put('padding', four[0] === four[2] && four[1] === four[3] ? (four[0] === four[1] ? four[0] : `${four[0]} ${four[1]}`) : four.join(' '), SIDES.some((s) => literal(pad[s])) ? NOTE : undefined);
-    }
+    padding(l);
     if (alignToCss(l.align)) put('justify-content', alignToCss(l.align));
     if (alignToCss(l.crossAlign)) put('align-items', alignToCss(l.crossAlign));
     if (l.firstOnTop) unread.push('layout.firstOnTop');
@@ -131,6 +155,17 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // fill, hug or a size: hug is the box's own, fill grows along the parent's flow or stretches across it
   for (const [k, prop, along] of [['width', 'inline-size', row], ['height', 'block-size', !row]]) {
     const v = take(k);
+    // a layer of a grid (`grid`: its parent lays out in one) sits in its cell: a fill is the cell's whole size; a hug its
+    // content's, fit-content, which no stretch widens; a size its own. No flex item's sizing: a grid
+    // item takes none (css-flexbox-1 §7 applies to flex items only)
+    if (grid && !root && e.position !== 'absolute' && !e.absolute) {
+      if (v === 'hug') put(prop, 'fit-content');
+      // (a fill is 100% of its grid area, css-grid-1 §6.2, on every kind: normal does not stretch a box with a preferred
+      // aspect ratio, an svg or img, css-align-3 §6.1, and a placed component's own size gives way to it)
+      else if (v === 'fill') put(prop, '100%');
+      else if (v !== undefined) put(prop, len(v), literal(v));
+      continue;
+    }
     // an outer box that hugs keeps its own width where a parent would stretch it
     if (v === 'hug' && root && k === 'width' && l && holds) put('inline-size', 'fit-content');
     // a placed component that hugs takes its own main's size, never one the main's sheet gives it to fill or fixes
@@ -154,6 +189,24 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (keeps) put('flex', 'none');
     else if (along && e.foreign) put('flex-shrink', '0');
   }
+  // its cell in the grid it sits in: the lines it starts at (Figma's 0-based anchors, CSS's lines counted from 1) and,
+  // spanning more than one track, the span (css-grid-1 §8.3), on the layer's own rule, its markup order left as the
+  // reading order (code-standard rule 2); aligned in it where the design aligns it (Figma's MIN, CENTER, MAX: start,
+  // center, end). A line or span the cell does not state is not written, said. AUTO (left out by the walk) places a layer
+  // with a size of its own at its cell's start and a filling one across it, as CSS's normal does (probed,
+  // figma-fact:grid-auto-align-hug-at-start; css-align-3 §6.1): nothing written
+  const cell = take('cell');
+  if (cell && grid) {
+    const line = (at, span) => (typeof at === 'number' && typeof span === 'number' ? (span > 1 ? `${at + 1} / span ${span}` : String(at + 1)) : undefined);
+    for (const [prop, at, span, k] of [['grid-row', cell.row, cell.rowSpan, 'row'], ['grid-column', cell.column, cell.columnSpan, 'column']]) {
+      if (line(at, span)) put(prop, line(at, span)); else unread.push(`cell.${k} (its line or span not recorded)`);
+    }
+    const SELF = { MIN: 'start', CENTER: 'center', MAX: 'end' };
+    for (const [k, prop] of [['alignX', 'justify-self'], ['alignY', 'align-self']]) {
+      if (SELF[cell[k]]) put(prop, SELF[cell[k]]);
+      else if (cell[k] !== undefined) unread.push(`cell.${k} (${cell[k]}: no CSS self-alignment named for it)`);
+    }
+  } else if (cell) unread.push('cell (its parent lays out no grid)');
   for (const [k, prop] of [['minWidth', 'min-inline-size'], ['minHeight', 'min-block-size'], ['maxWidth', 'max-inline-size'], ['maxHeight', 'max-block-size']]) {
     const v = take(k);
     if (v !== undefined) put(prop, len(v), literal(v));

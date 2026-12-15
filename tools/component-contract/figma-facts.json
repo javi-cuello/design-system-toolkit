@@ -726,6 +726,32 @@
       "status": "checked",
       "source": "REST GET /v1/files/<library>/nodes on three published components, read-only: a Dialog's slot layer {\"slotContentId\":\"Content slot#138:9\"}, a Side panel's {\"slotContentId\":\"Buttons slot#267:291\"}",
       "on": "2026-12-13"
+    },
+    {
+      "id": "grid-flex-track-grows-with-content",
+      "fact": "A FLEX track of Figma's grid layout is a share with no content minimum: in a grid 300 wide of two FLEX 1 columns, a 250-wide layer in the first leaves the second at 150 (the layer overflows its column), which is CSS's minmax(0, <n>fr), not the bare <n>fr Figma's page likens it to (minmax(auto, <n>fr): a content minimum, css-grid-1 §7.2.4); so css.mjs writes minmax(0, <n>fr). A grid set to hug turns its FLEX tracks to HUG (the two columns HUG, the grid 260 wide), so no hugging grid holds a FLEX track.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), run in the round trip's copy file through the Desktop Bridge under Figma 126.13.5; https://developers.figma.com/docs/plugins/api/GridTrackSize/ says only \"like the CSS grid fr unit\"",
+      "on": "2026-12-14",
+      "probe": "tools/component-contract/probes/grid-flex-track-grows-with-content.mjs",
+      "probed": {
+        "result": "does not hold: the content minimum does not hold, the hugging grid does not hold: two FLEX 1 columns of a 300 grid, a 250 layer in the first: the grid 300 wide, the second column from 150 (tracks FLEX 1, FLEX 1); two 10 layers: the grid 300 wide, the second column from 150 (tracks FLEX 1, FLEX 1); the grid hugging the 250 and 10 layers: the grid 260 wide, the second column from 250 (tracks HUG 1, HUG 1)",
+        "figma": "126.13.5",
+        "on": "2026-12-14"
+      }
+    },
+    {
+      "id": "grid-auto-align-hug-at-start",
+      "fact": "A layer of Figma's grid layout at AUTO alignment (its default) with a size of its own (hug or fixed) sits at its cell's start (a 40 by 20 frame in a 150 by 100 cell at 0, 0; CENTER at 55, 40; MAX at 110, 80), as CSS's normal places a grid item with a size (css-align-3 §6.1), so css.mjs writes no self-alignment for AUTO; a layer that fills its cell fills it at AUTO and at CENTER (150 wide at 0).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), run in the round trip's copy file through the Desktop Bridge under Figma 126.13.5; https://developers.figma.com/docs/plugins/api/properties/nodes-gridchildhorizontalalign/ says only \"Uses the default alignment\"",
+      "probe": "tools/component-contract/probes/grid-auto-align-hug-at-start.mjs",
+      "probed": {
+        "result": "holds: a 40 by 20 hugging frame in a 150 by 100 cell: AUTO at 0, 0, 40 by 20 (HUG/HUG, AUTO/AUTO); CENTER at 55, 40, 40 by 20 (HUG/HUG, CENTER/CENTER); MAX at 110, 80, 40 by 20 (HUG/HUG, MAX/MAX); filling across at AUTO at 0, 0, 150 by 20 (FILL/HUG, AUTO/AUTO); filling across at CENTER at 0, 0, 150 by 20 (FILL/HUG, CENTER/AUTO)",
+        "figma": "126.13.5",
+        "on": "2026-12-14"
+      },
+      "on": "2026-12-14"
     }
   ]
 }

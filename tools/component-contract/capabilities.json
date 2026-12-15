@@ -23,8 +23,8 @@
   "figma": "layoutMode: GRID with gridRowCount/gridColumnCount",
   "css": "display: grid; grid-template-rows/columns",
   "relation": "synonym",
-  "note": "Figma grid auto layout maps to CSS grid. (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "Figma grid auto layout maps to CSS grid (css.mjs; Baseline widely available since 2017 per MDN grid-template-columns). The browser resolves the track list to px (css-grid-1 \u00a77.2.6), so from-code reads the sizes from the sheet as written.",
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/grid-template-columns https://www.w3.org/TR/css-grid-1/#resolved-track-list"
  },
  {
   "family": "layout",
@@ -32,8 +32,8 @@
   "figma": "gridRowSizes / gridColumnSizes: GridTrackSize[]",
   "css": "grid-template-columns: <track-size> list (px, fr)",
   "relation": "synonym",
-  "note": "Track size types unverified (GridTrackSize page not read).",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "GridTrackSize: FIXED px (a length), FLEX \"like the CSS grid fr unit\" (<n>fr), HUG fit-content(100%), per Figma's own page.",
+  "source": "https://developers.figma.com/docs/plugins/api/GridTrackSize/ https://developer.mozilla.org/en-US/docs/Web/CSS/grid-template-columns"
  },
  {
   "family": "layout",
@@ -68,8 +68,8 @@
   "figma": "gridRowSpan / gridColumnSpan",
   "css": "grid-row / grid-column: span N",
   "relation": "synonym",
-  "note": " (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "Figma's 0-based anchor and span as CSS lines from 1: grid-row: <r+1> / span <n>; the computed start and end are the lines as written (css-grid-1 \u00a78.3).",
+  "source": "https://www.w3.org/TR/css-grid-1/#line-placement"
  },
  {
   "family": "layout",
@@ -77,8 +77,8 @@
   "figma": "setGridChildPosition(row, col); gridRowAnchorIndex",
   "css": "grid-row-start / grid-column-start",
   "relation": "synonym",
-  "note": " (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "Figma's 0-based anchor index is CSS line index + 1; the computed grid-row-start is the line as written (css-grid-1 \u00a78.3).",
+  "source": "https://www.w3.org/TR/css-grid-1/#line-placement"
  },
  {
   "family": "layout",
@@ -86,8 +86,8 @@
   "figma": "gridChildHorizontalAlign / gridChildVerticalAlign: MIN | CENTER | MAX | AUTO",
   "css": "justify-self / align-self: start | center | end | auto",
   "relation": "synonym",
-  "note": " (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "MIN, CENTER, MAX as justify-self / align-self start, center, end; Figma's AUTO (\"the default alignment\") left out, CSS normal.",
+  "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-gridchildhorizontalalign/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-self"
  },
  {
   "family": "layout",

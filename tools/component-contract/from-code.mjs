@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
-import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -181,6 +181,39 @@ export function cssOrderOf(n, parent, style, laid) {
   const inFlow = bs.filter((b) => !/^(absolute|fixed)$/.test(style(b).position));
   const o = Math.min(...(inFlow.length ? inFlow : bs).map((b) => +style(b).order || 0));
   return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
+}
+/* A part's cell in the grid its parent lays out, as the contract says it (derive's `cell`, Figma's 0-based anchors): the
+   lines the box it renders at starts at, from their computed values, which are the lines as written (css-grid-1 §8.3:
+   "specified keyword, identifier, and/or integer"), and how many tracks it spans (`span <n>`, or an end line past the
+   start; auto, one); its alignment there where it says one (justify-self and align-self start, center, end: Figma's MIN,
+   CENTER, MAX; normal, auto or stretch is the grid's own, AUTO, left out). The box as cssOrderOf takes it (a host that
+   draws none renders at its control: `laid`, laidOutOf), the first in the flow. Null where the parent box (`parent`: its
+   contract id) is no grid, or where a line is not written as a positive number (a part the browser places itself, auto:
+   no cell the code states). `style` is getComputedStyle. Runs in the page (passed as source); tested by
+   test-from-code.mjs. */
+export function cellOf(n, parent, style, laid) {
+  const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
+  const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
+  if (parent == null || !up || up.getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
+  const b = laid(flow, style).find((x) => !/^(absolute|fixed)$/.test(style(x).position));
+  if (!b) return null;
+  const s = style(b);
+  const lines = (start, end) => {
+    const a = String(start).trim(), z = String(end).trim(), span = /^span (\d+)$/.exec(z);
+    if (!/^\d+$/.test(a) || +a < 1) return null;
+    // (an end of auto is a span of one, css-grid-1 §8.3.1; an end line at or before the start swaps or drops lines there,
+    // §8.3.1, as css.mjs never writes: not read)
+    if (span) return [+a - 1, +span[1]];
+    if (z === 'auto') return [+a - 1, 1];
+    return /^\d+$/.test(z) && +z > +a ? [+a - 1, +z - +a] : null;
+  };
+  const r = lines(s.gridRowStart, s.gridRowEnd), c = lines(s.gridColumnStart, s.gridColumnEnd);
+  if (!r || !c) return null;
+  // its alignment as css.mjs writes Figma's: start, center, end; normal or auto is none stated (the initial, CSS Box
+  // Alignment 3 §6.1), and any other value (left, stretch, self-start, a baseline) none of Figma's: said, never matched
+  const SELF = { start: 'MIN', center: 'CENTER', end: 'MAX' }, none = (v) => v === 'normal' || v === 'auto';
+  const unread = [['justify-self', s.justifySelf], ['align-self', s.alignSelf]].filter(([, v]) => !SELF[v] && !none(v)).map(([p, v]) => `${p}: ${v}`);
+  return { row: r[0], column: c[0], rowSpan: r[1], columnSpan: c[1], ...(SELF[s.justifySelf] && { alignX: SELF[s.justifySelf] }), ...(SELF[s.alignSelf] && { alignY: SELF[s.alignSelf] }), ...(unread.length && { alignUnread: unread }) };
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
    custom element wrapping its control) draws it through that control, where to-code writes this component's override
@@ -4615,7 +4648,7 @@ async function main() {
         };
         const turnOf = new Function(`return ${turnSrc}`)();
         const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills, drawsPast] = new Function(`return ${siblingOrderSrc}`)();
-        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        const [cssOrderOf, cellOf] = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); const cell = cellOf(n, parent, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(cell && { cell }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
@@ -4801,6 +4834,14 @@ async function main() {
               const A = { 'flex-start': 'start', 'flow-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', 'flow-end': 'end', end: 'end', 'space-between': 'space-between', stretch: 'stretch' };
               e.layout = { ...flowOf(s, px), align: A[s.justifyContent] || s.justifyContent, crossAlign: A[s.alignItems] || s.alignItems };
             }
+            // a grid (css.mjs: Figma's grid layout), never a text's blocks of paragraphs (css.mjs's grid of them, whose row gap
+            // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-align-3 §8.1), its tracks
+            // read below from the sheet as written (rules.mjs gridFromSheet), never the browser's resolved list, which holds
+            // implicit tracks too (css-grid-1 §7.2.6)
+            else if (/grid/.test(s.display) && e.kind !== 'text' && !n.querySelector(':scope > [data-paragraph]')) {
+              const g = (v) => (v === 'normal' ? 0 : px(v));
+              e.layout = { direction: 'grid', grid: { columnGap: g(s.columnGap), rowGap: g(s.rowGap) } };
+            }
             // (start and end by its direction: right to left, the start is the right, paddingOf)
             const pad = paddingOf(s, px);
             if (Object.values(pad).some(Boolean)) { (e.layout = e.layout || {}).padding = pad; if (s.direction === 'rtl') e.rtl = true; }
@@ -4930,7 +4971,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString()]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString()]]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -5003,6 +5044,22 @@ async function main() {
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
+      // a box laid out as a grid: its tracks as the sheet writes them, the one place their sizing is said (the computed
+      // list is px alone, css-grid-1 §7.2.6); one whose code states no grid, no tracks nor a child's lines (a box centring
+      // what it holds), is no Figma grid, read as before (rules.mjs gridFromSheet)
+      for (const e of raw) if (e.layout && e.layout.direction === 'grid') {
+        const written = Object.fromEntries(await Promise.all([['columns', 'grid-template-columns'], ['rows', 'grid-template-rows'], ['areas', 'grid-template-areas']].map(async ([k, p]) => [k, await authoredWidth(L.tab, styledAt(e.id), p, { raw: true, cache: styles })])));
+        const r = gridFromSheet(e.layout, written, { lined: raw.some((x) => x.parent === e.id && x.cell), remPx: C.remPx });
+        if (r.layout) e.layout = r.layout; else delete e.layout;
+        for (const m of r.notes) notes.push(`${e.id}: ${m}`);
+      }
+      // (a layer's alignment in its cell that is none of Figma's: said, the cell kept without it; and a cell in a box read
+      // as no Figma grid, a text's blocks, dropped)
+      for (const x of raw) if (x.cell) {
+        if (x.cell.alignUnread) { notes.push(`${x.id}: its ${x.cell.alignUnread.join(', ')} in its grid cell is none of Figma's alignments: not read`); delete x.cell.alignUnread; }
+        const up = raw.find((y) => y.id === x.parent);
+        if (!up || !up.layout || up.layout.direction !== 'grid') delete x.cell;
+      }
       // (a placed instance's too, on the box in its parent's flow: flowAt)
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
@@ -5367,6 +5424,8 @@ async function main() {
           const pulled = pulledBy[id];
           if ('gap' in x.layout) x.layout.gap = pulled ? await tok('space', x.layout.gap, `${id}.gap`, pulled.props, pulled.from) : await tok('space', x.layout.gap, `${id}.gap`, [x.layout.direction === 'column' ? 'row-gap' : 'column-gap', 'gap']);
           if ('crossGap' in x.layout) x.layout.crossGap = await tok('space', x.layout.crossGap, `${id}.crossGap`, [x.layout.direction === 'column' ? 'column-gap' : 'row-gap', 'gap']);
+          // (a grid's gaps, each by its longhand as css.mjs writes it)
+          if (x.layout.grid) for (const [k, p] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (k in x.layout.grid) x.layout.grid[k] = await tok('space', x.layout.grid[k], `${id}.${k}`, [p, 'gap']);
         }
         delete x.rtl;
         // a gradient stroke (css.mjs's border-image): its paint as fillsFromCss reads a gradient layer, every stop named by

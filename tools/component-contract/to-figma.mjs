@@ -548,7 +548,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), gridUnread = new Set(), farOnce = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), farOnce = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -592,11 +592,6 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const own = (r) => (layoutUnit && r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'fillStyle')) : r);
       a.forEach((x, i) => diff(own(x), own(b[i]), `${at}.${i}`)); return;
     }
-    // a grid's tracks and a layer's cell (snapshot 0.132.0): code writes no CSS grid of them yet, so where one side is a
-    // browser's reading they are not compared, the layers counted in notCompared (never skipped in silence)
-    if (layoutUnit && /^[^.]+\.(layout\.grid|cell)(\.|$)/.test(at)) { gridUnread.add(at.slice(0, at.indexOf('.'))); return; }
-    // (and its direction, grid, which code lays out as a row until it writes CSS grid: counted the same, report cb43f2be)
-    if (layoutUnit && /^[^.]+\.layout\.direction$/.test(at) && (a === 'grid' || b === 'grid')) { gridUnread.add(at.slice(0, at.indexOf('.'))); return; }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
@@ -837,7 +832,6 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
-  if (gridUnread.size) notCompared.push(`grid direction, tracks and cells not read from code: ${gridUnread.size}`);
   if (farOnce.size) notCompared.push(`a scaled part's far edge stated on one side only (the parent's size it is a share of, which derive.cjs writes where that parent hugs or fills): ${farOnce.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
