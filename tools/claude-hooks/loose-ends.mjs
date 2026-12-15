@@ -803,4 +803,5 @@ async function main(argv) {
 }
 
 const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
-if (run) process.exitCode = await main(process.argv.slice(2));
+// (a failure exits 2, never node's 1, which callers read as "loose ends found" and, with nothing printed, as clean)
+if (run) process.exitCode = await main(process.argv.slice(2)).catch((e) => { console.error(`loose-ends: ${String(e?.message ?? e).split('\n')[0]}`); return 2; });

@@ -198,6 +198,10 @@ test('the branch check refuses what a branch adds after the gate, warns what it 
     assert.equal(cli('--no-walk', head), 1, 'bin/land\'s form is read');
     assert.equal(cli(head, '--not', '--remotes'), 1, 'the pre-push hook\'s form is read');
     assert.equal(cli('--output=/tmp/x', 'main..HEAD'), 2, 'an option that writes is refused');
+    // (messages-check.sh, run in another repo as bin/land runs it in its integration worktree, reads that repo's
+    // commits, never this script's own: 2026-12-15, every test-land run printed "bad object" from here)
+    const sh = spawnSync('sh', [path.join(path.dirname(fileURLToPath(import.meta.url)), '../toolkit-check/messages-check.sh'), '--no-walk', head], { cwd: dir, encoding: 'utf8' });
+    assert.ok(sh.status === 1 && !/bad object|could not be read/.test(sh.stderr), `messages-check.sh in another repo: ${sh.status} ${sh.stderr}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
