@@ -92,8 +92,13 @@ export async function handOff(repo, entry) {
   for (const k of Object.keys(hook)) delete process.env[k];
   let dir, sha, root;
   try {
+    // (a pin is a full commit, as pin.mjs writes it: a short one, a tag or a branch name would move or be read two ways)
+    if (!/^[0-9a-f]{40}$/.test(pin)) { console.error(`${path.basename(repo)} pins toolkit "${pin}", not a full commit: set it with node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} <commit|main>`); process.exit(2); }
     sha = resolvePin(pin);
     if (!sha) { console.error(`${path.basename(repo)} pins toolkit ${pin}, a commit this toolkit and its origin do not hold: set a landed one (node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} main)`); process.exit(2); }
+    // (a pinned copy never hands off to itself: one edited since it was made is refused, never run again in a loop)
+    const marker = tryGit(TOOLKIT, 'config', '--get', 'toolkit.pin');
+    if (marker === sha && !atPin(sha)) { console.error(`the toolkit copy pinned at ${sha.slice(0, 10)} (${TOOLKIT}) has been edited since it was made: remove it, and the next run makes it again`); process.exit(2); }
     if (!atPin(sha)) dir = await pinnedCopy(sha);
     // (the projects root is the live checkout's parent, as projects.cjs reads it there: the copy's own parent is the
     // pins folder, where no project lives; read while the hook's variables are set aside, which would name the project)

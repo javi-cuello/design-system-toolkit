@@ -108,6 +108,7 @@ function pass(main, dir, list, install, own) {
     if (real && (stamp === null || stamp === ours)) continue; // installed by hand, or already from this lockfile
     if (!install) { if (!st) fs.symlinkSync(from, to); if (!real) said.push(`${pkg}: its ${file} differs from the main checkout's: linked to the main checkout's all the same (no install here)`); continue; }
     if (st?.isSymbolicLink()) fs.unlinkSync(to); // the link only: the main checkout's folder is never written
+    if (own && ours === null) continue; // (a folder the tree does not install, no lockfile there: nothing to give it)
     if (!lock || ours === null) { said.push(`${pkg}: its ${file} differs from the main checkout's and it has no lockfile to install from: left without node_modules`); continue; }
     try {
       install(path.join(dir, pkg), lock[1], lock[2]);

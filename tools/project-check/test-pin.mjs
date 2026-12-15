@@ -45,6 +45,15 @@ try {
   const piped = run(['--stdin'], 'refs/heads/main abc\n');
   ok('…its input passed through, as a push hook\'s is', piped.status === 0 && /ran at A read refs\/heads\/main abc/.test(piped.stdout), piped);
 
+  fs.writeFileSync(path.join(pins, A, 'VERSION'), 'edited in the copy\n');
+  const edited = run([]);
+  ok('a copy edited since it was made is refused, never handed off to itself again', edited.status === 2 && /has been edited since it was made/.test(edited.stderr), edited);
+  git(path.join(pins, A), 'checkout', '-q', '--', 'VERSION');
+  const cfgNow = fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8');
+  fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: A.slice(0, 8) }));
+  const short = run([]);
+  ok('a pin that is not a full commit is refused, saying how to set one', short.status === 2 && /not a full commit/.test(short.stderr), short);
+  fs.writeFileSync(path.join(proj, 'snapshot.config.json'), cfgNow);
   const nested = run(['--nested']);
   ok('a pinned run that starts the live toolkit\'s entry again (a push hook\'s bin/check, through the project\'s shim) stays at the pin', nested.status === 0 && /nested: ran at A/.test(nested.stdout), nested);
   execFileSync('git', ['init', '-q', proj]);
