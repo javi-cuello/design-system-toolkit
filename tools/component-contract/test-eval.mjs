@@ -1364,7 +1364,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const rounds = [{ leg: 'figma', commit: 'old', sameSet: ['z'] }, { leg: 'figma', commit: 'main1', sameSet: ['a', 'b'], setAsideSet: ['a', 'b', 'c'] }, { leg: 'figma', commit: 'main2', set: 'held-out', sameSet: ['h'] }, { leg: 'self', commit: 'main3', sameSet: [] }, { leg: 'figma', commit: 'branch', sameSet: [] }];
   { const b = { library: 'lib', leg: 'figma', commit: 'main1', sameSet: ['a'], setAsideSet: ['a'] };
     const one = roundFlips({ library: 'lib', sameSet: [], setAsideSet: [] }, { ...b, sameSet: ['a', 'b'], setAsideSet: ['a', 'b'] }, { drawn: new Set(['a']) });
-    const two = roundFlips({ library: 'lib', sameSet: ['a'], setAsideSet: ['a'] }, { ...b, owed: ['b', 'c'] }, { drawn: new Set(['a', 'b', 'c']) });
+    const two = roundFlips({ library: 'lib', sameSet: ['a'], setAsideSet: ['a'] }, { ...b, owed: ['b', 'c'] }, { drawn: new Set(['a', 'b', 'c']), rowsOf: () => ({ rows: [{ at: 'root.width' }] }) });
     const three = roundFlips({ library: 'lib', sameSet: ['a', 'b', 'c'], setAsideSet: ['a', 'b', 'c'] }, { ...b, owed: ['b', 'c'] }, { drawn: new Set(['a', 'b', 'c']) });
     ok('roundFlips: a flip and a component not drawn are owed by the line; a base\'s owed one still not the same flips again; once the same, nothing owed',
       JSON.stringify(one.owed) === '["a","b"]' && two.flipped.length === 2 && JSON.stringify(two.owed) === '["b","c"]' && three.flipped.length === 0 && three.owed.length === 0, { one, two, three }); }
@@ -1416,11 +1416,11 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     const appended = [], append = (ls) => appended.push(...ls.map((l) => JSON.parse(JSON.stringify(l))));
     const base = { library: 'lib', leg: 'figma', commit: 'main1', sameSet: ['a', 'b', 'c'], setAsideSet: [] };
     const sameNow = (n, set) => [{ library: 'lib', leg: 'figma', set, of: n.length, sameSet: n.filter((c) => c !== 'b'), setAsideSet: [] }];
-    const r = await drawLedger(ledgerSets(['a', 'b', 'c'], lib), { lineOf: sameNow, baseOf: () => base, drawn: new Set(['a', 'b', 'c']), append });
+    const r = await drawLedger(ledgerSets(['a', 'b', 'c'], lib), { lineOf: sameNow, baseOf: () => base, drawn: new Set(['a', 'b', 'c']), rowsOf: () => ({ rows: [{ at: 'root.width' }] }), append });
     ok('drawLedger: a flip is owed on the line before it is appended, once, and said', r.flipped === 1 && appended.length === 1 && JSON.stringify(appended[0].owed) === '["b"]' && r.said.some((x) => /^flipped: lib\/b/.test(x)), [r, appended]);
     appended.length = 0;
     let threw = null;
-    try { await drawLedger(ledgerSets(['a', 'b', 'c', 'h1', 'h2'], lib), { lineOf: sameNow, baseOf: (set) => { if (set) throw new Error('the ancestry check failed'); return base; }, drawn: new Set(['a', 'b', 'c', 'h1', 'h2']), append }); } catch (e) { threw = e; }
+    try { await drawLedger(ledgerSets(['a', 'b', 'c', 'h1', 'h2'], lib), { lineOf: sameNow, baseOf: (set) => { if (set) throw new Error('the ancestry check failed'); return base; }, drawn: new Set(['a', 'b', 'c', 'h1', 'h2']), rowsOf: () => ({ rows: [{ at: 'root.width' }] }), append }); } catch (e) { threw = e; }
     ok('drawLedger: a throw in the flip check still appends the draw\'s lines, those judged with what they owe, the rest unjudged, and is thrown on',
       threw && /ancestry/.test(threw.message) && appended.length === 2 && JSON.stringify(appended[0].owed) === '["b"]' && !appended[0].unjudged && appended[1].set === 'held-out' && /ancestry check failed/.test(appended[1].unjudged) && threw.ledger.flipped === 1, [appended, threw && threw.message]);
     appended.length = 0;
@@ -2040,6 +2040,41 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said = go({ run: slowRun }); process.exitCode = 0;
     ok('draw: a --verify read that outran its time is not read back, its cause said, drawn once, never Figma busy',
       said.includes(`tag: not read back — ${slow.message}`) && runs().filter((f) => f === 'tag').length === 1 && !said.some((l) => /^tag: Figma busy/.test(l)), said); }
+  { // (report 5977a55f) a component drawn again after the rest is read back and held to the round like the rest; one
+    // whose retry is refused too is not drawn, with why, and one drawn with no reading measured is never "0 rows"
+    const { drawLedger, roundFlips } = await import('./eval.mjs');
+    const folders = ['apple', 'chip', 'tag', 'zebra'], base = { library: 'x', leg: 'figma', commit: 'base0001', sameSet: folders, setAsideSet: folders };
+    const round = (now, undrawn) => { const figmaOf = {}, lines = [];
+      return drawLedger([{ set: null, names: folders, whole: true }], { lineOf: (names) => { const m = measure(where, names, { figma: figmaInputs(where, names, S) }); Object.assign(figmaOf, m.legs.figma); return figmaRoundLines('x', m, { commit: 'c', date: 'd', at: 'draw' }); },
+        baseOf: () => base, drawn: now, undrawn, rowsOf: (c) => figmaOf[c], append: (l) => lines.push(...l) }); };
+    go(); process.exitCode = 0;
+    let n = 0; const once = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' && !n++ ? (calls.push(args), { ok: false, out: 'refused: an import went unanswered\nunanswered: ["Icon/alert (no answer)"]\n' }) : fake(args));
+    let now = new Set(), undrawn = new Map();
+    quiet(() => { calls.length = 0; draw(where, 'x', 'F', [], { run: once, settings: S, drawnNow: now, undrawn }); }); process.exitCode = 0;
+    let r = await round(now, undrawn);
+    ok('draw: a component refused for an unanswered import and drawn again after the rest is read back and held to the round, the same as the rest, nothing owed',
+      runs().filter((f) => f === 'tag').length === 2 && now.has('tag') && !undrawn.has('tag') && r.lines[0].sameSet.includes('tag') && !r.flipped && !r.said.some((l) => /tag/.test(l)), { r, undrawn: [...undrawn], runs: runs() });
+    const never = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'refused: an import went unanswered\nunanswered: ["Icon/alert (no answer)"]\n' }) : fake(args));
+    now = new Set(); undrawn = new Map();
+    quiet(() => { calls.length = 0; draw(where, 'x', 'F', [], { run: never, settings: S, drawnNow: now, undrawn }); }); process.exitCode = 0;
+    r = await round(now, undrawn);
+    ok('draw: one whose retry is refused too is not drawn, said with why, never a flip of 0 rows',
+      !now.has('tag') && r.said.includes('not drawn: x/tag: the same at base0001, not drawn this round (an import went unanswered: Icon/alert (no answer))') && !r.said.some((l) => /0 rows|no rows read/.test(l)) && r.lines[0].owed.includes('tag'), { r, undrawn: [...undrawn] });
+    // (with no reading to keep: none measured, still not drawn with why)
+    fs.rmSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), { force: true });
+    now = new Set(); undrawn = new Map();
+    quiet(() => { calls.length = 0; draw(where, 'x', 'F', [], { run: never, settings: S, drawnNow: now, undrawn }); }); process.exitCode = 0;
+    r = await round(now, undrawn);
+    ok('…and with no last reading to keep, the same', r.said.some((l) => /^not drawn: x\/tag: .*\(an import went unanswered: Icon\/alert \(no answer\)\)$/.test(l)) && !r.said.some((l) => /0 rows|no rows read/.test(l)), r);
+    go(); process.exitCode = 0;
+    // a component counted drawn whose reading the round did not measure, or measured with nothing compared, says why
+    const f = roundFlips({ library: 'x', sameSet: [], setAsideSet: [] }, { ...base, sameSet: ['a', 'b', 'c'], setAsideSet: ['a', 'b', 'c'] },
+      { drawn: new Set(['a', 'b', 'c']), rowsOf: (c) => ({ b: { skipped: 'not drawn and read back (eval.mjs --draw)' }, c: { rows: [], left: [], combinations: 1, lacks: 'geometry' } })[c] });
+    ok('roundFlips: one drawn with no reading measured is not drawn and read, with why; one read with nothing compared names what it lacks; neither "no rows read"',
+      JSON.stringify(f.notDrawn) === '["a","b"]' && f.said.includes('not drawn: x/a: the same at base0001, drawn this round but not read back (no reading of it measured)')
+      && f.said.includes('not drawn: x/b: the same at base0001, drawn this round but not read back (not drawn and read back (eval.mjs --draw))')
+      && JSON.stringify(f.flipped) === '["flipped: x/c: the same at base0001, now 0 rows (lacks geometry)"]' && !f.said.concat(f.flipped).some((l) => /no rows read/.test(l)) && JSON.stringify(f.owed) === '["a","b","c"]', f);
+  }
   { // (2026-12-06 live, review) a draw refused for the Claude account's usage limit, as the to-figma child prints it, stops
     // the run at its first, exit ACCOUNT_RC, no retry pass; an ordinary failure line still needs three
     const spentOut = { ok: false, out: `refused: ${ACCOUNT_SPENT}: You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)\n` };

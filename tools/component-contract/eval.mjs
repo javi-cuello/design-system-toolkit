@@ -1363,12 +1363,13 @@ export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) =
 /* What a draw lost against its base: each component the same, or the same with what the library holds back set aside,
    there and neither now (sameSet, setAsideSet), but one a Figma-shape trailer since the base names (`excused`,
    <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
-   which is neither a flip nor the same). `now` is the draw's own line; `rowsOf(component)` gives its reading, { rows,
-   left, stale }, for the said line. A base written before the sets cannot name a flip: said once, no failure.
+   which is neither a flip nor the same; `undrawn`, a Map, says why where the draw knew it). `now` is the draw's own line;
+   `rowsOf(component)` gives its reading, { rows, left, stale }, for the said line: one drawn this round with no reading
+   measured (none, or `skipped`) is not drawn and read, said with why, never a flip of 0 rows. A base written before the sets cannot name a flip: said once, no failure.
    What the base owed (`owed`: flipped or not drawn at its own draw) counts as the same there, so a flip stays named at
    every later draw until it reads the same or a trailer excuses it. → { flipped: [said line], notDrawn: [component],
    said: [line], owed: [component] (the line's own `owed`) }. Pure. */
-export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsOf = () => null } = {}) {
+export function roundFlips(now, base, { excused = new Map(), drawn = null, undrawn = new Map(), rowsOf = () => null } = {}) {
   const set = now.set ? `the ${now.set} set` : 'the panel';
   if (!base) return { flipped: [], notDrawn: [], said: [`${now.library}: no Figma round of ${set} from origin/main to hold this one to`] };
   if (!Array.isArray(base.sameSet)) return { flipped: [], notDrawn: [], said: [`${now.library}: the last Figma round of ${set} from origin/main (${String(base.commit).slice(0, 8)}) recorded no sets, so it cannot name a flip`] };
@@ -1376,15 +1377,22 @@ export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsO
   const was = new Set([...base.sameSet, ...(base.setAsideSet || []), ...(base.owed || [])]), is = new Set([...(now.sameSet || []), ...(now.setAsideSet || [])]);
   const gone = [...was].filter((c) => !is.has(c)).sort(byCodePoint);
   const notDrawn = gone.filter((c) => drawn && !drawn.has(c)), flipped = [], said = [], lost = [];
-  for (const c of notDrawn) said.push(`not drawn: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, not drawn this round`);
+  for (const c of notDrawn) said.push(`not drawn: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, not drawn this round${undrawn.has(c) ? ` (${undrawn.get(c)})` : ''}`);
   for (const c of gone.filter((x) => !notDrawn.includes(x))) {
     if (excused.has(`${now.library}/${c}`)) { said.push(`moved on purpose: ${now.library}/${c} (Figma-shape: ${excused.get(`${now.library}/${c}`)})`); continue; }
-    const x = rowsOf(c) || {}, rows = [...(x.rows || []), ...(x.left || [])];
+    const x = rowsOf(c);
+    // (drawn, but no reading of it measured: not drawn and read, with why; said "now 0 rows (no rows read)", it read as a
+    // pass, report 5977a55f)
+    if (!x || x.skipped) { notDrawn.push(c); said.push(`not drawn: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, drawn this round but not read back (${(x && x.skipped) || 'no reading of it measured'})`); continue; }
+    const rows = [...(x.rows || []), ...(x.left || [])];
     // (the place most of its rows are at, its element and field: where to look first)
     const at = new Map(); for (const r of rows) if (r.at) at.set(r.at, (at.get(r.at) || 0) + 1);
     const top = [...at].sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0]))[0];
     lost.push(c);
-    flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : x.skipped || 'no rows read'})`);
+    // (a reading with no row held out of the same by what it was not compared on, mechanismEntries' own words: lacks
+    // geometry, fields not compared, combinations cut, none compared)
+    const held = mechanismEntries(x).filter((r) => r.at === '(reading)' && !r.assist).map((r) => r.mechanism);
+    flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : held.length ? held.join(', ') : 'not the same, its reason not said'})`);
   }
   return { flipped, notDrawn, said, owed: [...lost, ...notDrawn].sort(byCodePoint) };
 }
@@ -1415,15 +1423,15 @@ export const setLines = (sets, lineOf) => sets.flatMap(({ set, names, whole }) =
    figmaBase over the ledger read before this draw) by roundFlips, so a line names what it `owed` before it is
    appended, and appended once (`append(lines)`) in a finally: a throw in the flip check (a git merge-base that fails)
    never loses a completed draw's line; a line whose flips were not judged says so (`unjudged`, why) and is never a
-   base, so no flip is forgotten through it (figmaBase). `excusedOf(line, base)` gives the trailers' excuses, `rowsOf`
-   and `drawn` are roundFlips'. Pure but for what it is given. → { lines, flipped (count), said: [line] } */
-export async function drawLedger(sets, { lineOf, baseOf, excusedOf = async () => new Map(), drawn = null, rowsOf = () => null, append }) {
+   base, so no flip is forgotten through it (figmaBase). `excusedOf(line, base)` gives the trailers' excuses, `rowsOf`,
+   `drawn` and `undrawn` are roundFlips'. Pure but for what it is given. → { lines, flipped (count), said: [line] } */
+export async function drawLedger(sets, { lineOf, baseOf, excusedOf = async () => new Map(), drawn = null, undrawn = new Map(), rowsOf = () => null, append }) {
   const lines = setLines(sets, lineOf), said = [];
   let flipped = 0, judged = 0;
   try {
     for (const l of lines) {
       const base = baseOf(l.set);
-      const r = roundFlips(l, base, { excused: await excusedOf(l, base), drawn, rowsOf });
+      const r = roundFlips(l, base, { excused: await excusedOf(l, base), drawn, undrawn, rowsOf });
       said.push(...r.said, ...r.flipped);
       if (r.owed && r.owed.length) l.owed = r.owed;
       if (r.flipped.length) { flipped += r.flipped.length; said.push(`${l.library}: ${r.flipped.length} component(s) the same at the last round are not now: fix the drawing or revert the change, or name a meant move in a Figma-shape trailer`); }
@@ -1793,8 +1801,9 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
    `keepUnchanged`, a component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps
    that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
    the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
-   only by drawing again. `run` is to-figma (a fake in the tests). */
-export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null } = {}) {
+   only by drawing again. `run` is to-figma (a fake in the tests). `drawnNow` (a Set) gets each drawn and read back this
+   round, `undrawn` (a Map) why each tried and not was not, its retry's answer the last (roundFlips says it). */
+export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, undrawn = null } = {}) {
   const dir = path.join(where.projectDir, 'round-trip');
   fs.mkdirSync(dir, { recursive: true });
   let fails = 0;
@@ -1808,7 +1817,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // failing: said, exit 1, never one of the three in a row; counted and named once at the end
   const holds = [];
   const pageHolds = (out) => out.trim().split('\n').pop().startsWith('refused: the ') && out.trim().split('\n').pop().includes(` ${PAGE_HOLDS}: `);
-  const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1;
+  const undrawnAs = (folder, why) => { if (undrawn) undrawn.set(folder, why); };
+  const failed = (folder, what, out) => { deaf = 0; undrawnAs(folder, `${what}: ${out.trim().split('\n').pop()}`); console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1;
     if (accountSpent(out.trim().split('\n').pop())) { console.log(`${ACCOUNT_SPENT}: stopped (run again after its reset)`); process.exitCode = ACCOUNT_RC; return true; }
     if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
@@ -1899,6 +1909,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         // Figma busy, said as that, with the step the drawing was refused at)
         const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
         const own = silent.every((x) => /Figma's own error/.test(x));
+        undrawnAs(folder, `${busy ? 'Figma busy' : own ? "Figma's own error" : 'an import went unanswered'}${verify ? ', reading it back' : ''}: ${silent.join(', ')}`);
         console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : own ? "Figma's own error (\"An unexpected error occurred\")" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
         if (at) console.log(`${folder}: refused at ${at}`);
         // (refused reading back: the new drawing is on its page, unread, and the reading measured is the last one, stale)
@@ -1912,10 +1923,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; continue; } }
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
-        if (why) { fs.unlinkSync(file); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
+        if (why) { fs.unlinkSync(file); undrawnAs(folder, `not measured: ${why}`); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
       // (not drawn: its last reading stays, marked kept as an unanswered one's is, so --keep-unchanged draws it again)
       if (!d.ok && last) noteTaken(where.projectDir, 'figma', folder, contract, true);
-      if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); console.log(`${folder}: not drawn — ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; continue; }
+      if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); undrawnAs(folder, d.out.trim().split('\n').pop()); console.log(`${folder}: not drawn — ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // (drawn: the last reading goes now, so a read back that fails is never counted by the last drawing's rows)
       fs.rmSync(reading(folder), { force: true });
@@ -1941,9 +1952,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, unfound: said('unfound'), toolkit: toolkitCommit() });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
       if (drawnNow) drawnNow.add(folder);
+      if (undrawn) undrawn.delete(folder);
     }
     inFlight = null;
-    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow });
+    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow, undrawn });
   } catch (e) {
     // (a drawing cut off by a throw leaves its last reading whole, as a refused one does; taken.json still describes it)
     if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);
@@ -3173,10 +3185,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     }
   }
   if (into) {
-    const t0 = Date.now(), drawnNow = new Set();
+    const t0 = Date.now(), drawnNow = new Set(), undrawn = new Map();
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
     let thrown = null;
-    try { draw(where, label, into, argv, { keepUnchanged, drawnNow }); } catch (e) { thrown = e; }
+    try { draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn }); } catch (e) { thrown = e; }
     // (what the cloud's turns cost, for the run: its line, per component drawn)
     if (broker) {
       const x = await broker.spent();
@@ -3211,7 +3223,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         const O = await import('./offline-figma.mjs'), open = O.publicRoot(req('../snapshot/projects.cjs').root());
         return O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === O.aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
       };
-      const r = await drawLedger(sets, { lineOf, baseOf: (set) => figmaBase(before, set, onMain), excusedOf, drawn: drawnNow, rowsOf: (c) => figmaOf[c], append: (lines) => { fs.appendFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join('')); for (const l of lines) console.log(roundSaid(l, file)); } });
+      const r = await drawLedger(sets, { lineOf, baseOf: (set) => figmaBase(before, set, onMain), excusedOf, drawn: drawnNow, undrawn, rowsOf: (c) => figmaOf[c], append: (lines) => { fs.appendFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join('')); for (const l of lines) console.log(roundSaid(l, file)); } });
       for (const x of r.said) console.log(x);
       if (r.flipped) process.exitCode = 1;
     } catch (e) {
