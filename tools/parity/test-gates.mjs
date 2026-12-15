@@ -52,6 +52,42 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   ok('an overrides reason no target declaring it needs is stale; one a sharer needs is not',
     out.length === 1 && /c: overrides "\* > Avatar\.fills" excuses nothing/.test(out[0]));
 }
+// report 19788f79: the frame records a placed `p` as 'p / After=h2' and the library stores it as `Block/p`; the
+// key the snapshot records beside the name says which, so its Text is words and its fills are compared
+{
+  const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', set: {}, props: { Text: 'TEXT', After: ['None', 'h2'] }, variants: [{ name: 'After=None', fills: ['Ink'] }, { name: 'After=h2', fills: ['Ink'] }] }],
+    ['Section', { name: 'Section', key: 'K-s', set: {}, variants: [{ name: 'Default', children: [{ name: 'p', instanceOf: 'p / After=h2', instanceOfKey: 'K-p', props: { Text: 'Lorem', After: 'h2' } }] }] }]]);
+  const p = (o) => ({ name: 'p', instanceOf: 'p / After=h2', props: { Text: 'Most jobs arrive', After: 'h2' }, fills: ['Ink'], ...o });
+  const placed = (o) => ({ name: 'F', children: [{ name: 'Section', instanceOf: 'Section / Default', instanceOfKey: 'K-s', children: [p({ instanceOfKey: 'K-p', ...o })] }] });
+  ok('a placed instance is its library spec by the key it records: new words are content, a changed fill a finding',
+    !unnamedOverrides(placed({}), { layers: new Set(), library: lib }).length
+    && eq(unnamedOverrides(placed({ fills: ['Red'] }), { layers: new Set(), library: lib }), [{ layer: 'Section > p', field: 'fills', was: ['Ink'], now: ['Red'] }]));
+  // a key no spec stores is a component this repo does not build, though a spec shares its name: never matched by name
+  const other = new Map([['Avatar', { name: 'Avatar', key: 'K-mine', set: {}, variants: library.get('Avatar').variants }]]);
+  const keyed = (key) => ({ name: 'Frame', children: [{ name: 'Avatar', instanceOf: 'Avatar / Content=Icon, Size=lg', ...(key ? { instanceOfKey: key } : {}), fills: ['Blue'], radius: 999 }] });
+  ok('a key that names no stored spec is never matched by name; with no key recorded, the name answers',
+    !unnamedOverrides(keyed('K-theirs'), { layers: new Set(), library: other }).length
+    && unnamedOverrides(keyed('K-mine'), { layers: new Set(), library: other }).length === 1
+    && unnamedOverrides(keyed(null), { layers: new Set(), library: other }).length === 1);
+  // the layer excluded (the frame draws what the page does not build) is exempt, its subtree with it
+  const T = (excluded, ov = {}) => ({ name: 't', kind: 'screen', mapping: { layers: {}, overrides: ov, excluded }, spec: { variants: [placed({ fills: ['Red'] })] } });
+  ok('an excluded layer, and what it holds, is exempt from the overrides gate',
+    overrides({ library: lib, targets: [T({})] }).length === 1
+    && !overrides({ library: lib, targets: [T({ 'Section > p': 'one text holds the paragraphs' })] }).length
+    && !overrides({ library: lib, targets: [T({ Section: 'not built' })] }).length
+    && overrides({ library: lib, targets: [T({ 'Section > p#2': 'another' })] }).length === 1);
+  // as the coverage gate takes it: an excluded layer's twins of one name and shape beside it are excluded with it
+  const two = { name: 'F', children: [{ name: 'Section', instanceOf: 'Section / Default', instanceOfKey: 'K-s', children: [p({ instanceOfKey: 'K-p', fills: ['Red'] }), p({ instanceOfKey: 'K-p', fills: ['Red'] })] }] };
+  const T2 = (excluded) => ({ name: 't', kind: 'screen', mapping: { layers: {}, overrides: {}, excluded }, spec: { variants: [two] } });
+  ok('an excluded layer\'s twins are exempt with it, as coverage exempts them',
+    overrides({ library: lib, targets: [T2({})] }).length === 2 && !overrides({ library: lib, targets: [T2({ 'Section > p': 'one text' })] }).length);
+  // an instance placing another key than the stored spec's has no prop types to read: its props are not compared
+  const lib2 = new Map([...lib, ['_Label', { name: '_Label', key: 'K-l', set: {}, props: { Required: ['True', 'False'] }, variants: [{ name: 'Required=True' }] }]]);
+  lib2.set('Section', { ...lib.get('Section'), variants: [{ name: 'Default', children: [{ name: 'Label', instanceOf: '_Label / Required=True', instanceOfKey: 'K-l', props: { Required: 'True' } }] }] });
+  const lab = (key) => ({ name: 'F', children: [{ name: 'Section', instanceOf: 'Section / Default', instanceOfKey: 'K-s', children: [{ name: 'Label', instanceOf: '_Label / Required=True', instanceOfKey: key, props: { Required: 'False' } }] }] });
+  ok('a prop on an instance under another key than its stored spec\'s is not compared; under the spec\'s own key it is',
+    unnamedOverrides(lab('K-l'), { layers: new Set(), library: lib2 }).length === 1 && !unnamedOverrides(lab('K-old'), { layers: new Set(), library: lib2 }).length);
+}
 ok('an empty library is refused, not passed', (() => { try { unnamedOverrides(frame([]), { layers: new Set(), library: new Map() }); return false; } catch { return true; } })());
 
 /* ── layer coverage (gates 8, 13) ──────────────────────────────────────── */
@@ -164,13 +200,13 @@ ok('the waivers gate names an open number with no owner, a short path that names
 const variant = { name: 'V', type: 'COMPONENT', children: [{ name: 'Box', type: 'FRAME', children: [{ name: 'Badge', type: 'INSTANCE', instanceOf: 'Badge / Tone=Red', children: [{ name: 'Dot' }] }] },
   { name: 'Content slot', type: 'SLOT', children: [{ name: 'Placeholder', type: 'FRAME' }] }, { name: 'Vector', type: 'VECTOR' }] };
 ok('a variant\'s library instance under a mapped layer is its own run\'s, what its slot holds is the caller\'s, and Figma\'s primitives are not layers',
-  eq(componentCoverage(variant, { Box: '.box', 'Content slot': '.slot' }, new Set(['Badge'])).missed, [])
-  && eq(componentCoverage(variant, { 'Content slot': '.slot' }, new Set(['Badge'])).missed, ['Box'])
+  eq(componentCoverage(variant, { Box: '.box', 'Content slot': '.slot' }, new Map([['Badge', { name: 'Badge' }]])).missed, [])
+  && eq(componentCoverage(variant, { 'Content slot': '.slot' }, new Map([['Badge', { name: 'Badge' }]])).missed, ['Box'])
   // S1: the slot is the type, not the name
-  && eq(componentCoverage({ ...variant, children: [{ name: 'Buttons slot', type: 'SLOT', children: [{ name: 'Placeholder', type: 'FRAME' }] }] }, { 'Buttons slot': '.b' }, new Set()).missed, [])
-  && eq(componentCoverage({ ...variant, children: [{ name: 'Content slot', type: 'FRAME', children: [{ name: 'Placeholder', type: 'FRAME' }] }] }, { 'Content slot': '.b' }, new Set()).missed, ['Content slot > Placeholder'])
+  && eq(componentCoverage({ ...variant, children: [{ name: 'Buttons slot', type: 'SLOT', children: [{ name: 'Placeholder', type: 'FRAME' }] }] }, { 'Buttons slot': '.b' }, new Map()).missed, [])
+  && eq(componentCoverage({ ...variant, children: [{ name: 'Content slot', type: 'FRAME', children: [{ name: 'Placeholder', type: 'FRAME' }] }] }, { 'Content slot': '.b' }, new Map()).missed, ['Content slot > Placeholder'])
   // round 4 (F1): a variant the plugin derived from a boolean records its slot as a FRAME; the set's props still say which names are slots
-  && eq(componentCoverage({ ...variant, children: [{ name: 'Main menu slot', type: 'FRAME', children: [{ name: 'Navigation button', type: 'INSTANCE' }] }] }, { 'Main menu slot': '.b' }, new Set(), slotsOf({ props: { 'Main menu slot': 'SLOT', 'Title text': 'TEXT' } })).missed, [])
+  && eq(componentCoverage({ ...variant, children: [{ name: 'Main menu slot', type: 'FRAME', children: [{ name: 'Navigation button', type: 'INSTANCE' }] }] }, { 'Main menu slot': '.b' }, new Map(), slotsOf({ props: { 'Main menu slot': 'SLOT', 'Title text': 'TEXT' } })).missed, [])
   && eq(slotsOf({ props: { 'Main menu slot': 'SLOT', 'Title text': 'TEXT' } }).size, 1) && eq(slotsOf(undefined).size, 0));
 // F7: what the gates ignore is decided by node type (names.js isPrimitive): geometry whatever it is called, a frame or
 // group only by a Figma default name, an instance never

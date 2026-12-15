@@ -5,7 +5,7 @@
 // out. Each fixture names the old behaviour it rules out where one of the two
 // adapters this replaced did otherwise (engine-design A1–A22).
 import assert from 'node:assert/strict';
-import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules } from './adapt.mjs';
+import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
@@ -502,7 +502,29 @@ ok('a text prop is known by its type in the library, not by " text" in its name'
   const I = (i) => ({ name: `B${i}`, type: 'INSTANCE', instanceOf: 'Button / lg', w: 60, h: 20, sizing: 'HUG/HUG', props: { Label: 'Go', Size: 'lg' } });
   const row = F({ w: 400, h: 20, layout: 'HORIZONTAL', children: [I(1), I(2)] });
   const w = (ctx) => (adapt(row, { layers: { $root: '.root' } }, { ...CTX, ...ctx })[0].assertions.find((a) => a.prop === 'width') || {});
-  return w({}).within === 0 && w({ propTypes: new Map([['Button', { Label: 'TEXT', Size: ['lg'] }]]) }).within === 2;
+  return w({}).within === 0 && w({ library: new Map([['Button', { name: 'Button', props: { Label: 'TEXT', Size: ['lg'] } }]]) }).within === 2;
+})());
+// report 19788f79: a placed `p` recorded as 'p / After=h2' is the library's `Block/p`, said by the key the snapshot
+// records beside the name; resolved by its name, the spec was missed, its Text prop's type unknown, and the words an attribute
+ok('an instance\'s spec is found by the key it records, not its name: a text prop is words where the names differ', (() => {
+  const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', props: { Text: 'TEXT', After: ['None', 'h2'] } }], ['p', { name: 'p', key: 'K-other', props: { Text: 'TEXT' } }]]);
+  const attrs = (o) => doc(F({ children: [{ name: 'p', type: 'INSTANCE', instanceOf: 'p / After=h2', w: 10, h: 10, sizing: 'HUG/HUG', props: { Text: 'Most jobs arrive', After: 'h2' }, ...o }] }), 'p', { p: '.p' }, { parity: { props: {} }, library: lib })
+    .assertions.filter((x) => x.prop.startsWith('-attr')).map((x) => x.prop).join();
+  // keyed, Text is words and After an attribute; with no key recorded the name answers, and is said; a key no spec
+  // stores is never matched by name to the other `p`, whose key differs, and that is said too
+  const ix = libraryIndex(lib);
+  return attrs({ instanceOfKey: 'K-p' }) === '-attr:after' && attrs({}) === '-attr:after' && [...ix.byName].join() === 'p'
+    && ix.of({ instanceOf: 'p / After=h2', instanceOfKey: 'K-none' }) === null && [...ix.elsewhere].join() === 'p'
+    // and its props, having no type to read, are not asserted at all
+    && attrs({ instanceOfKey: 'K-none' }) === '';
+})());
+ok('a keyed instance\'s variant is the one its recorded name ends in; a component outside a set its one drawing; else none', (() => {
+  const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', set: {}, variants: [{ name: 'After=None' }, { name: 'After=h2' }] }], ['Graphic/earth', { name: 'Graphic/earth', key: 'K-e', variants: [{ name: 'earth' }] }]]);
+  const ix = libraryIndex(lib), v = (n) => (variantOf(n, ix.of(n)) || {}).name || null;
+  return v({ instanceOf: 'p / After=h2', instanceOfKey: 'K-p' }) === 'After=h2' && v({ instanceOf: 'earth', instanceOfKey: 'K-e' }) === 'earth'
+    && v({ instanceOf: 'p / After=h9', instanceOfKey: 'K-p' }) === null && v({ instanceOf: 'p', instanceOfKey: 'K-p' }) === null
+    // by name with no variant named: a set's first variant is no answer, a component outside a set its one drawing
+    && v({ instanceOf: 'Block/p' }) === null && v({ instanceOf: 'Graphic/earth' }) === 'earth' && variantOf({ instanceOf: 'x' }, null) === null;
 })());
 // item 40: silent skips are findings, and every CSS asserted is CSS
 // covers probe: border-radius filter mix-blend-mode font-variant-caps text-transform border-bottom-style

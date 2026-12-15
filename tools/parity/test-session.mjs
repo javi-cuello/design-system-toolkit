@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages, readShares } from './session.mjs';
 import { spawn } from 'node:child_process';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
@@ -113,6 +113,21 @@ console.log(`test-session: ${ran} assertions passed`);
   assert.deepEqual(groups, [[a, b, e], [c], [d], [f], [g], [h]], 'same target and same ask share a page, in order; focus asks its own; another target never shares; a driven page is its own');
 }
 console.log('sharedPages: ok');
+
+// readShares (report 7125609f): one page's accessibility reads, each its own section, split over tabs in runs of at
+// least `least`, in order, every read in exactly one; a read asked twice (one target|variant) read once, the first
+{
+  const J = (k) => ({ k });
+  const list = Array.from({ length: 10 }, (_, i) => J(`t|${i}`)), key = (x) => x.k;
+  const flat = (sh) => sh.flat().map(key).join();
+  const four = readShares(list, key, { tabs: 4, least: 2 }), few = readShares(list.slice(0, 3), key, { tabs: 8, least: 2 });
+  assert.deepEqual(four.map((x) => x.length), [3, 3, 2, 2], 'ten reads over four tabs, the runs as even as can be');
+  assert.equal(flat(four), list.map(key).join(), 'every read once, in order');
+  assert.deepEqual(few.map((x) => x.length), [3], 'fewer reads than two runs of `least` stay on the one tab');
+  assert.deepEqual(readShares([J('a'), J('b'), J('a')], key, { tabs: 1, least: 1 }).flat().map(key), ['a', 'b'], 'a read asked twice is read once');
+  assert.deepEqual(readShares([], key, { tabs: 4, least: 2 }), [], 'nothing to read, no tab');
+}
+console.log('readShares: ok');
 
 // one repo's story build started by several processes at once (eval.mjs --refresh's --jobs workers, each its own
 // session, starting from no build): built once, by one of them, the rest waiting and reusing it; never one folder

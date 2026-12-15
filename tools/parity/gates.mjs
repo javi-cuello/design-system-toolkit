@@ -38,14 +38,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { isPrimitive } from '../shared/names.js';
-import { SPEC_KEYS, unreadRules, propTypeIn } from './adapt.mjs';
+import { SPEC_KEYS, unreadRules, propTypeIn, libraryIndex, variantOf } from './adapt.mjs';
 const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
 import { staleAcross as staleWaivers, checkWaiver, keyParts, glob, a11yRuleOf } from './waivers.mjs';
 
 import { realpathSync } from 'node:fs';
 const require = createRequire(import.meta.url);
-const { nameOf } = require('../snapshot/graph.cjs');
 const { slug, layerPaths } = require('../snapshot/spec.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -314,15 +313,12 @@ export function literals(project) {
 /* The fields a frame overriding one changes what is on screen. */
 const VISUAL = ['fills', 'strokes', 'strokeSides', 'strokeAlign', 'effect', 'effects', 'radius', 'opacity', 'textStyle', 'lineHeight', 'textAlign'];
 
-/* The library layer an instance is of: `"<component> / <variant>"`, or the
-   component alone when its set has no axes; null when the repo has no spec. */
-function baseFor(instanceOf, library) {
-  if (!instanceOf) return null;
-  const set = nameOf(instanceOf, (n) => library.has(n));
-  const s = library.get(set);
-  if (!s || !s.variants || !s.variants.length) return null;
-  const variant = instanceOf.slice(set.length + 3);
-  return variant ? s.variants.find((x) => x.name === variant) || null : s.variants[0];
+/* The library layer an instance is of, its spec found by the key it records
+   (adapt.mjs libraryIndex) and its variant by its name (variantOf); null
+   where the repo stores no spec it places. */
+function baseFor(node, library) {
+  const found = libraryIndex(library).of(node);
+  return found ? variantOf(node, found) : null;
 }
 
 /*
@@ -336,18 +332,35 @@ function baseFor(instanceOf, library) {
  * `{ layer, field, was, now }`. An instance of something the repo has no spec
  * for (an icon shipped as an SVG) is skipped, not guessed.
  */
-export function unnamedOverrides(tree, { layers, waived = {}, library, used }) {
+export function unnamedOverrides(tree, { layers, waived = {}, library, used, excluded = {} }) {
   if (!library || library.size === 0) throw new Error('the library is empty, so the overrides gate would check nothing');
   const found = [];
   const excused = excusedBy(waived, used);
+  // a layer the mapping excludes is not built, so nothing inside it is overridden on the page: it and its subtree are
+  // exempt (report 19788f79: a frame's one text for a section's paragraphs, excluded, was asked for overrides as well)
+  // (by the node, as the coverage gate takes it: its path through layerIndex, its subtree, and its twins of one name and
+  // shape beside it)
+  const outNodes = new Set();
+  {
+    const index = layerIndex(tree), parents = new Map();
+    (function link(n) { (n.children || []).forEach((c) => { parents.set(c, n); link(c); }); })(tree);
+    const take = (n) => { outNodes.add(n); (n.children || []).forEach(take); };
+    for (const k of Object.keys(excluded)) {
+      const r = (index.get(k) || {}).node;
+      if (!r) continue;
+      take(r);
+      for (const t of (parents.get(r)?.children || [])) if (t !== r && t.name === r.name && shape(t) === shape(r)) take(t);
+    }
+  }
+  const isOut = (n) => outNodes.has(n);
   const seen = new Map();
-  const types = new Map([...library].map(([name, spec]) => [name, spec.props || {}]));
   const walk = (node, parent) => {
     const key = parent ? `${parent} > ${node.name}` : node.name;
     const n = (seen.get(key) || 0) + 1;
     seen.set(key, n);
     const at = n > 1 ? `${key}#${n}` : key;
-    const base = baseFor(node.instanceOf, library);
+    const base = baseFor(node, library);
+    if (isOut(node)) return;
     if (base && !layers.has(at)) {
       for (const field of VISUAL) {
         if (JSON.stringify(node[field] ?? null) !== JSON.stringify(base[field] ?? null) && !excused(`${at}.${field}`)) {
@@ -363,14 +376,14 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used }) {
           counts.set(child.name, k);
           const childAt = k > 1 ? `${where} > ${child.name}#${k}` : `${where} > ${child.name}`;
           const twin = (theirs.children || []).filter((c) => c.name === child.name)[k - 1];
-          if (!twin) continue;
-          if (child.instanceOf && child.props && twin.props && !layers.has(childAt)) {
+          if (!twin || isOut(child)) continue;
+          if (child.instanceOf && child.props && twin.props && !layers.has(childAt) && !libraryIndex(library).refused(child)) {
             for (const [p, v] of Object.entries(child.props)) {
               /* Words and glyphs are content: a prop is known as one by its type
                  in the library, the name only where the library lacks it — a
                  library renamed `Label text` to `Label` (13 Oct) and every
                  sidebar's company name read as a changed prop. */
-              const type = propTypeIn(types, child, p);
+              const type = propTypeIn(library, child, p);
               if (type === 'TEXT' || type === 'INSTANCE_SWAP') continue;
               if (!(p in twin.props) || JSON.stringify(twin.props[p]) === JSON.stringify(v)) continue;
               if (excused(`${childAt}.props.${p}`)) continue;
@@ -402,7 +415,7 @@ export function overrides(project) {
     const tree = t.spec.variants[0];
     const layers = new Set(Object.keys(m.layers).filter((l) => m.layers[l]));
     const used = new Set();
-    for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, used })) {
+    for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, used, excluded: m.excluded || {} })) {
       out.push(`${t.name}: ${u.layer}.${u.field} — the frame changes this inside the component it places; map the layer, or say why under \`overrides\` (${JSON.stringify(u.was)} → ${JSON.stringify(u.now)})`);
     }
     results.push({ name: t.name, declared: m.overrides || {}, used });
@@ -546,7 +559,7 @@ export function componentCoverage(variant, layers, library, slots = EMPTY) {
     (n.children || []).forEach(walk);
   })(variant);
   const instanceCredited = (n) => {
-    if (n.type !== 'INSTANCE' || !n.instanceOf || !library.has(nameOf(n.instanceOf, (x) => library.has(x)))) return false;
+    if (n.type !== 'INSTANCE' || !libraryIndex(library).of(n)) return false;
     for (let a = parents.get(n); a; a = parents.get(a)) if (resolved.has(a)) return true;
     return false;
   };

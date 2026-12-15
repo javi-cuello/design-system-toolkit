@@ -250,6 +250,20 @@ export function sharedPages(jobs, ask) {
   return out;
 }
 
+/* One page's accessibility reads split over up to `tabs` tabs, each a run of at least `least` reads, in order, the runs
+   as even as can be; a read asked twice (`key`) is read once, the first, as one tab reading them in turn skipped the
+   second. Each read is scoped to its own section and lets focus go after its Tab walk (ax.mjs tabOrder), so a copy of
+   the page opened the same way answers it as the first tab would: one project's 274 reads on one page took 25.1 s of
+   its 40 components' 35.1 s run while every other page was done by 5.5 s (2026-12-14, report 7125609f). */
+export function readShares(jobs, key, { tabs, least }) {
+  const seen = new Set(), list = jobs.filter((j) => !seen.has(key(j)) && seen.add(key(j)));
+  const n = Math.max(1, Math.min(tabs, Math.floor(list.length / least)));
+  if (!list.length) return [];
+  const out = [];
+  for (let i = 0, at = 0; i < n; i++) { const size = Math.floor(list.length / n) + (i < list.length % n ? 1 : 0); out.push(list.slice(at, at + size)); at += size; }
+  return out;
+}
+
 /* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route), holding
    what `docs` measures still (measuredOf). */
 export async function drivePage(tab, t, { pseudo, on, live = false, docs = null } = {}) {

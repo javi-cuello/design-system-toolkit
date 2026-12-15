@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
-import { adapt, plan as planFor, carriers } from './adapt.mjs';
+import { adapt, plan as planFor, carriers, libraryIndex } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
@@ -41,7 +41,7 @@ import * as shots from './shots.mjs';
 import { baseline } from './baseline.mjs';
 import { saveReport, closeTarget, NOTHING_MATCHED } from './parity-report.mjs';
 import { compareNames } from '../shared/output.mjs';
-import { session, screenWindow, drivePage, measuredOf, sharedPages } from './session.mjs';
+import { session, screenWindow, drivePage, measuredOf, sharedPages, readShares } from './session.mjs';
 import { timer, summary, slower, keep, scopeOf } from './timing.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +101,18 @@ if (fullRun || GATES) {
   say('gates');
   failed += await TIME.timed('gates', async () => gates.printGates(gates.staticGates(project), (l) => say(`  ${l}`)));
 }
-if (GATES) { say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }
+/* How each placed instance found its library spec where its key could not say (adapt.mjs libraryIndex): said, never
+   silent, since a name is not an identity (report 19788f79). */
+const sayResolution = () => {
+  const ix = libraryIndex(project.library);
+  if (!ix) return;
+  const list = (s) => [...s].sort(compareNames).join(', ');
+  if (ix.byName.size) say(`\nmatched to the library by name, the snapshot recording no key for them: ${list(ix.byName)}`);
+  if (ix.unkeyed.size) say(`\nmatched to the library by name, the stored spec recording no key: ${list(ix.unkeyed)}`);
+  if (ix.elsewhere.size) say(`\nleft unmatched, their props unasserted: instances named as ${list(ix.elsewhere)} place a component under another key than the stored spec's (take the snapshot again, or store that component)`);
+  if (ix.ambiguous.size) say(`\nleft unmatched: ${ix.ambiguous.size} key(s) two stored specs both carry (${[...ix.ambiguous].slice(0, 3).join(', ')})`);
+};
+if (GATES) { sayResolution(); say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }
 // a measuring run writes the project's report, baseline and pictures: refused from a toolkit branch (shared/trial.cjs);
 // --gates only reads
 createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite({ repo: project.repo, paths: project.paths });
@@ -160,9 +171,6 @@ const ATTR_NAMING = project.paths && project.paths.componentStyles ? (project.co
 /* Every (target, variant, tier) a run measures, with what it asks. */
 const jobs = [];
 const mapped = new Set(), drawn = new Set();
-/* Each library component's property types, by name: what a prop IS, read
-   rather than guessed from its name (adapt.mjs, propType). */
-const propTypes = new Map([...project.library].map(([name, spec]) => [name, spec.props || {}]));
 // the names the token build writes with their collection, from the DTCG files it stores beside the snapshot
 const prefixed = project.paths && project.paths.tokens ? (({ prefixedOf, dtcgOf }) => new Set(prefixedOf(dtcgOf(project.paths))))(createRequire(import.meta.url)('../snapshot/projects.cjs')) : null;
 const slugs = slugsOf(project.snapshot);
@@ -183,7 +191,7 @@ for (const t of targets) {
       const docs = adapt(tree, { root: m.root, layers }, {
         snapshot: project.snapshot, tier, typeTier: typeTierFor(win), parity: P, carried, state: r.pseudo || null,
         children: m.children !== undefined ? m.children : t.kind === 'component' ? P.children : undefined,
-        copy: m.copy, runtime: m.runtime, propTypes, propLinks: project.propLinks, attrNaming: ATTR_NAMING, prefixed, slugs,
+        copy: m.copy, runtime: m.runtime, library: project.library, propLinks: project.propLinks, attrNaming: ATTR_NAMING, prefixed, slugs,
       });
       jobs.push({ t, name, r, tier, tree, docs, win, frame: frameFor(t, tree), on: r.on || m.state, host, key: `${t.name}/${jobs.length}` });
     }
@@ -238,6 +246,8 @@ const AX_WHY = { context: 'its context is its container\'s, judged in the contai
 const KINDS = componentKindsOf(project);
 async function accessibility(tab, j, scope) {
   if (j.t.kind !== 'component' || j.tier !== TIERS[0] || axRows.has(`${j.t.name}|${j.name}`)) return;
+  // (claimed before the read, so a read of the same combination on another tab beside it is skipped, as in turn)
+  axRows.set(`${j.t.name}|${j.name}`, []);
   const kind = ax.kindOf(j.t.folder || j.t.name, ax.blocks(), KINDS);
   const within = typeof j.t.mapping.root === 'string' ? `${scope || ''} ${j.t.mapping.root}`.trim() : scope || 'body';
   const read = await ax.a11yRead(tab, within);
@@ -345,7 +355,24 @@ async function measureMany(tab, group, tier, win) {
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
   for (const j of group) await TIME.timed('extras', () => extras(tab, j, PAGE.scope(j.key), 'page'), j.t.name);
   await TIME.timed('shots', () => shoot(tab, `components-${win[0]}${tier === TIERS[0] ? '' : '-' + tier}`, win, null, tier));
-  for (const j of group) await TIME.timed('accessibility', () => accessibility(tab, j, PAGE.scope(j.key)), j.t.name);
+  /* The reads split over copies of this page (session.mjs readShares): this tab takes the first run, each other a tab
+     of its own, opened and held as this one in the same headless browser, read beside it. A copy that fails is
+     discarded and fails the group, as a read on this tab would. */
+  const reads = readShares(group.filter((j) => j.t.kind === 'component' && j.tier === TIERS[0]), (j) => `${j.t.name}|${j.name}`, { tabs: AX_TABS, least: AX_LEAST });
+  const readRun = (t, run) => (async () => { for (const j of run) await TIME.timed('accessibility', () => accessibility(t, j, PAGE.scope(j.key)), j.t.name); })();
+  // (every run settled before a failure is thrown, so no read is still going on a tab the caller then discards)
+  const settled = await Promise.allSettled(reads.map(async (run, i) => {
+    if (i === 0) return readRun(tab, run);
+    const copy = await acquire();
+    try {
+      await TIME.timed('open', () => PAGE.open(copy, sections, { tier: tier.toLowerCase(), viewport: win }));
+      if (held.length) await TIME.timed('state', () => forceState(copy, held));
+      await readRun(copy, run);
+    } catch (e) { await tabs.discard(copy); throw e; }
+    tabs.release(copy);
+  }));
+  const failedRead = settled.find((x) => x.status === 'rejected');
+  if (failedRead) throw failedRead.reason;
   return read;
 }
 
@@ -380,6 +407,14 @@ const errors = new Map();
    one project's 167 s → 89 s, verdicts identical (2026-10-03). A project with
    less memory sets `parity.workers`. */
 const WORKERS = Math.max(1, Number(process.env.PARITY_WORKERS || P.workers || 8));
+/* The fewest accessibility reads worth a copy of their page: a copy costs a page open, and a run of 16 reads is several
+   times that (one project, 2026-12-14: a read 86 ms on average, 29.2 s over 340; a page open 275 ms, 3.3 s over 12). */
+const AX_LEAST = 16;
+/* At most four tabs read one page. Measured on one project's 40 components (340 renders, 274 on one page), two runs
+   each on a machine loaded by other work (12 cores, load 14-25), the run's whole time: 1 tab 36.9 s and 30.4 s, 2 tabs
+   32.0 s and 15.3 s, 4 tabs 26.5 s and 12.5 s, 8 tabs 21.8 s and 14.8 s; the reads' summed time 33-50 s at four, 75 s
+   at eight. Eight is no faster on the second pair and costs half again the work, so four (2026-12-14). */
+const AX_TABS = Math.min(WORKERS, 4);
 const T_MEASURE = performance.now();
 const queue = [];
 if (P.host.kind === 'fragments') {
@@ -585,13 +620,14 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
    project's rows once summed 10,744 above its summary. Their reds are in the
    "did not" above. */
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
+sayResolution();
 // (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
-if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
+if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].sort(([a], [b]) => compareNames(a, b)).map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
 if (axLook.length) say(`\naccessibility, needs a look (axe could not decide; reported, never failing the run): ${axLook.length} row(s)\n${axLook.slice(0, 40).map((l) => `  ${l}`).join('\n')}${axLook.length > 40 ? `\n  … ${axLook.length - 40} more` : ''}`);
-if (axAside.size) say(`\naccessibility, judged elsewhere (not rows): ${[...axAside].map(([k, x]) => `${x.n} ${k} (${[...x.at].slice(0, 4).join(', ')}${x.at.size > 4 ? ', …' : ''})`).join('; ')}`);
+if (axAside.size) say(`\naccessibility, judged elsewhere (not rows): ${[...axAside].sort(([a], [b]) => compareNames(a, b)).map(([k, x]) => `${x.n} ${k} (${[...x.at].sort(compareNames).slice(0, 4).join(', ')}${x.at.size > 4 ? ', …' : ''})`).join('; ')}`);
 const staleMap = gates.staleMappings(mapped, drawn).filter((l) => !errors.size || ![...errors.keys()].some((k) => k.startsWith(l.split(':')[0] + '/')));
 if (staleMap.length) { say(`\nstale mapping — no variant draws: ${staleMap.join(', ')}`); failed += staleMap.length; }
-if (axWaived.size) say(`\naccessibility, waived (a ruling or a fix owed, the mapping's a11y: waivers): ${[...axWaived].map(([k, n]) => `${n} ${k}`).join('; ')}`);
+if (axWaived.size) say(`\naccessibility, waived (a ruling or a fix owed, the mapping's a11y: waivers): ${[...axWaived].sort(([a], [b]) => compareNames(a, b)).map(([k, n]) => `${n} ${k}`).join('; ')}`);
 // (an accessibility waiver on a target whose accessibility leg did not run here, another tier's run, is unmeasured, not stale)
 for (const d of declarers) if (!axRan.has(d.name)) for (const k of Object.keys(d.declared || {})) if (a11yRuleOf(k) !== null) d.used.add(k);
 // A waiver is stale only when nothing that declares it used it (gate 6).

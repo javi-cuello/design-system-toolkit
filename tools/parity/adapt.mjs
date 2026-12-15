@@ -6,7 +6,7 @@
  *   adapt(tree, mapping, ctx) → Doc[]
  *   tree     a variant, or a screen frame, from the stored snapshot
  *   mapping  { root?: selector, layers: { [exact path | '$root']: selector | null } }
- *   ctx      { snapshot, tier, typeTier?, parity?, carried?, state?, children?, copy?, runtime?, propTypes?, propLinks? }
+ *   ctx      { snapshot, tier, typeTier?, parity?, carried?, state?, children?, copy?, runtime?, library?, propLinks? }
  *   Doc      { layer, selector, status: 'measure'|'structural'|'absent', assertions }
  *
  * This is the only code that knows a Figma term. Every expected value comes
@@ -82,21 +82,95 @@ const bound = (node, key, i) => {
  * page's height pass 52 waivers' worth of real differences.
  */
 /*
+ * The library spec an instance places, read by the published key the snapshot
+ * records beside the name (`instanceOfKey`: the set's key where there is one,
+ * as a spec stores its own `key`). The name answers only where no key can: the
+ * instance records none, or the spec of that name stores none. A key no spec
+ * stores is a component this repo does not build, never matched by its name:
+ * a frame's `p / After=h2` is the library's `Block/p`, and another `p` may
+ * share the name (report 19788f79). One index per library, so the run says
+ * what each set holds: `byName` every component the name answered, the
+ * instance recording no key; `unkeyed` every one it answered because the
+ * stored spec records none; `elsewhere` every name a spec has under another key than the instance's
+ * (so left unresolved), `ambiguous` every key two specs store, which answers
+ * neither.
+ */
+const INDEXES = new WeakMap();
+export function libraryIndex(library) {
+  if (!library) return null;
+  if (INDEXES.has(library)) return INDEXES.get(library);
+  const byKey = new Map(), ambiguous = new Set();
+  for (const [name, spec] of library) {
+    if (!spec || !spec.key) continue;
+    if (byKey.has(spec.key)) ambiguous.add(spec.key); else byKey.set(spec.key, name);
+  }
+  const index = {
+    byName: new Set(),
+    unkeyed: new Set(),
+    elsewhere: new Set(),
+    ambiguous,
+    /** → { name, spec, by: 'key' | 'name' }, or null where the library stores no spec the instance places */
+    of(n) {
+      if (!n || !(n.instanceOf || n.instanceOfKey)) return null;
+      const k = n.instanceOfKey;
+      if (k && ambiguous.has(k)) return null;
+      if (k && byKey.has(k)) return { name: byKey.get(k), spec: library.get(byKey.get(k)), by: 'key' };
+      const name = nameOf(n.instanceOf, (x) => library.has(x));
+      const spec = library.get(name);
+      if (spec && k && spec.key) index.elsewhere.add(name);
+      if (!spec || (k && spec.key)) return null;
+      (k ? index.unkeyed : index.byName).add(name);
+      return { name, spec, by: 'name' };
+    },
+    /** whether the library stores a spec this instance names but cannot be said to place: its key is another's, or two
+        specs' — its props then have no type to read, and are left unasserted (never typed by their own names) */
+    refused(n) {
+      const k = n && n.instanceOfKey;
+      if (!k || byKey.has(k) && !ambiguous.has(k)) return false;
+      if (ambiguous.has(k)) return true;
+      const spec = library.get(nameOf(n.instanceOf, (x) => library.has(x)));
+      return !!(spec && spec.key);
+    },
+  };
+  INDEXES.set(library, index);
+  return index;
+}
+/*
+ * The variant of its spec an instance places: its recorded name is
+ * `<component> / <variant>`, so the one variant whose name ends it after
+ * " / "; a component outside a set (no `set` on its spec) is its one drawing.
+ * Null where neither is so: never the first variant in place of a named one.
+ */
+export function variantOf(n, found) {
+  if (!found || !found.spec) return null;
+  const vs = found.spec.variants || [];
+  const io = String(n.instanceOf || '');
+  if (found.by === 'name') {
+    const v = io.slice(found.name.length + 3);
+    if (v) return vs.find((x) => x.name === v) || null;
+  }
+  // a component outside a set is its one drawing (the store names it as the component)
+  if (!found.spec.set) return vs.length === 1 ? vs[0] : null;
+  const hit = vs.filter((x) => io.endsWith(` / ${x.name}`));
+  return hit.length === 1 ? hit[0] : null;
+}
+/*
  * A property's type, read from the library component the instance places
  * (its spec's `props`: TEXT, BOOLEAN, INSTANCE_SWAP or a variant's values),
- * set for the run by adapt() from ctx.propTypes. The name is the fallback, for
+ * set for the run by adapt() from ctx.library. The name is the fallback, for
  * an instance of a component the project does not store: " text" and " swap"
  * were how a library said it until one renamed every property to house
  * standards (13 Oct: `Label text` became `Label`, `Icon swap (20)` became
  * `Icon (20)`), and a hugging button lost its text slack to the guess.
  */
 let PROP_TYPES = null;
-/** `types`: component name → its spec's `props`. Exported for the gates. */
-export function propTypeIn(types, n, key) {
-  if (types && n.instanceOf) {
-    const props = types.get(nameOf(n.instanceOf, (x) => types.has(x)));
-    if (props && key in props) return props[key];
-  }
+/** `library`: component name → its spec. Exported for the gates. */
+export function propTypeIn(library, n, key) {
+  const ix = libraryIndex(library);
+  if (ix && ix.refused(n)) return null;
+  const found = ix && (n.instanceOf || n.instanceOfKey) ? ix.of(n) : null;
+  const props = found && found.spec.props;
+  if (props && key in props) return props[key];
   return / text( \(\d+\))?$/i.test(key) ? 'TEXT' : / swap( \(\d+\))?$/i.test(key) ? 'INSTANCE_SWAP' : null;
 }
 const propType = (n, key) => propTypeIn(PROP_TYPES, n, key);
@@ -754,7 +828,9 @@ export function assertionsFor(at, ctx) {
    * control answers some other way (a pseudo-class, a media query).
    */
   const P = ctx.parity && ctx.parity.props;
-  if (P && node.type === 'INSTANCE' && node.props && !runtime) {
+  // (an instance whose spec the library holds under another key, or two, has no prop types to read: left unasserted,
+  // said by the run, libraryIndex)
+  if (P && node.type === 'INSTANCE' && node.props && !runtime && !(PROP_TYPES && libraryIndex(PROP_TYPES).refused(node))) {
     for (const [key, value] of Object.entries(node.props)) {
       if (propType(node, key) === 'INSTANCE_SWAP' && typeof value === 'string') {
         /* whether the design draws the glyph at all (a boolean can hide it):
@@ -844,7 +920,7 @@ function ringAssertions({ node, parent, ancestors = [] }, ctx) {
 
 /** Walk a mapping of exact layer path → selector into expectation documents. */
 export function adapt(tree, mapping, ctx) {
-  PROP_TYPES = ctx.propTypes || null;
+  PROP_TYPES = ctx.library || null;
   // `propLinks`: component name → its spec's `links`, so a layer a swap renamed answers at its component's path
   const index = layerIndex(tree, ctx.propLinks || null);
   const layers = { ...(mapping.layers || {}) };
