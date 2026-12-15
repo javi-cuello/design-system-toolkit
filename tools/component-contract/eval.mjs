@@ -68,6 +68,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
+import { warnings } from '../shared/figma-route.mjs';
 import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, chooseRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
@@ -1802,8 +1803,12 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
    that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
    the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
    only by drawing again. `run` is to-figma (a fake in the tests). `drawnNow` (a Set) gets each drawn and read back this
-   round, `undrawn` (a Map) why each tried and not was not, its retry's answer the last (roundFlips says it). */
-export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, undrawn = null } = {}) {
+   round, `undrawn` (a Map) why each tried and not was not, its retry's answer the last (roundFlips says it).
+   `fallBack` (cloudFallBack's answer, given where the probe passed the bridge with a warning): on the first pass, a
+   drawing one of whose imports went unanswered on its retry too stops the run on the bridge and returns 'cloud' where
+   the cloud can reach the file ({ cloud: true }), as chooseRoute sent such a bridge to the cloud before the probe passed
+   it; where it cannot ({ why }), the run goes on on the bridge and says "cloud not tried: <why>", once. */
+export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, undrawn = null, fallBack = null } = {}) {
   const dir = path.join(where.projectDir, 'round-trip');
   fs.mkdirSync(dir, { recursive: true });
   let fails = 0;
@@ -1928,13 +1933,19 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         if (at) console.log(`${folder}: refused at ${at}`);
         // (refused reading back: the new drawing is on its page, unread, and the reading measured is the last one, stale)
         if (verify) console.log(`${folder}: the new drawing stays on its page, unread; ${last ? 'its last reading kept, marked stale' : 'no reading yet'}`);
+        // (an import unanswered on its retry too, after the probe passed the bridge with a warning: the run falls to the
+        // cloud where it can reach the file, or says why the cloud was not tried, once)
+        if (fallBack && retry && !busy && !own) {
+          if (fallBack.cloud) { console.log(`${folder}: an import went unanswered on its retry too, after the probe's warning: the bridge's library imports hang, so the run is drawn through Figma's cloud, the backup`); return 'cloud'; }
+          if (fallBack.why && !fallBack.told) { fallBack.told = true; console.log(`${folder}: an import went unanswered on its retry too, after the probe's warning: cloud not tried: ${fallBack.why}; drawn on the bridge, what goes unanswered named`); }
+        }
         if (!retry) process.exitCode = 1;
         if (!new RegExp(NOT_ANSWERING).test(out)) { deaf = 0; return true; }
         if (!retry) { console.log(`${NOT_ANSWERING}: the retry pass stopped`); return 'stop'; }
         if (++deaf < 3) return true;
         console.log(`${NOT_ANSWERING} three times in a row: stopped`); process.exitCode = 1; return 'stop';
       };
-      { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; continue; } }
+      { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; if (s === 'cloud') return 'cloud'; continue; } }
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
         if (why) { fs.unlinkSync(file); undrawnAs(folder, `not measured: ${why}`); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
@@ -1953,7 +1964,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       fs.unlinkSync(file);
       fs.rmSync(path.join(dir, `${folder}.drawn.json`), { force: true });
       const line = v.out.split('\n').find((l) => /against the library's own/.test(l));
-      if (!line) { const s = silenced(v.out, true); if (s === 'stop') return; if (s) continue; if (failed(folder, 'not read back', v.out)) return; continue; }
+      if (!line) { const s = silenced(v.out, true); if (s === 'stop') return; if (s === 'cloud') return 'cloud'; if (s) continue; if (failed(folder, 'not read back', v.out)) return; continue; }
       fails = 0; deaf = 0;
       const dt = (drew || '').match(/ in ([\d.]+)s(?: \([^)]*\))?; drawn in ([\d.]+)s/), vt = v.out.match(/timed: readback ([\d.]+)s, geometry ([\d.]+)s/);
       const times = { ...(dt && { lookup: +dt[1], draw: +dt[2] }), ...(vt && { readback: +vt[1], geometry: +vt[2] }) };
@@ -2759,6 +2770,17 @@ export const routeTaken = (chosen, { env = process.env, pid = process.pid, legs 
   env.TOOLKIT_DRAW_ROUTE = 'cloud';
   return { say: chosen.said, route: 'cloud', release: env.TOOLKIT_LOCK_HELD === String(pid) && !legs, queue: true };
 };
+/* Whether a component draw on the bridge, the probe having passed it with a warning (an import that never answered),
+   can fall to the cloud if a drawing's import goes unanswered on its retry too: { cloud: true } or { why }. The route's
+   rule is chooseRoute's, asked of a library check failed for the bridge's own cause (as the probe said it before it
+   passed it, report 5977a55f); the cloud reaching the file is its first call answering (`trial`), as a cloud run's is.
+   `token`: this machine's Figma token, which the cloud's answers are read over. */
+export async function cloudFallBack({ env = process.env, token, trial }) {
+  const chosen = chooseRoute(env, [{ check: 'library', ok: false, cause: 'plugin', said: 'an import unanswered on its retry too' }]);
+  if (chosen.route !== 'cloud') return { why: 'the bridge is asked for by name (TOOLKIT_DRAW_ROUTE=bridge)' };
+  if (!token) return { why: 'this machine has no Figma token, which the cloud reads its answers over (bin/set-key figma)' };
+  try { await trial(); return { cloud: true }; } catch (e) { return { why: `the cloud's first call in the file failed (${String(e && e.message || e).split('\n')[0]})` }; }
+}
 export const holdsLock = ({ into, self, second, browser, refreshing, route }) => !!(self || second || browser || refreshing || (into && route !== 'cloud'));
 export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run, N at once (3 unless said, 4 at most)\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
@@ -3004,7 +3026,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         process.exit(1);
       }
       if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
-      else for (const h of health.filter((x) => x.warn)) console.log(`the bridge's ${h.check} check, passed with a warning: ${h.said}`);
+      else for (const l of warnings(health)) console.log(l);
     }
     // (a measuring slot as --draw takes one: every bridge drawing does, a cloud one, which waits on Figma's cloud, not)
     if (slot && cloud) { L.release(); slot = false; }
@@ -3158,6 +3180,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // library is any file the project registers as one, as well as its source library's key; a registered library drawn
   // in place was refused when only the source key was asked, 2026-12-12)
   if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); const own = P.projects().list.find((p) => p.name === label); const libraries = new Set([libraryOf(label).libKey, ...(own ? P.entries((own.files || {}).library || []).map((e) => e && e.key) : [])]); if (productionFile(into) && !libraries.has(into)) { console.error(`refused: ${into} is a project's own registered file and not ${label}'s library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
+  let fallBack = null, fallBroker = null;
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
@@ -3185,7 +3208,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       route = taken.route;
       if (taken.release) (await import('../shared/lock.mjs')).release();
       if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
-      if (route === 'bridge') for (const h of health.filter((x) => x.skipped || x.warn)) console.log(h.warn ? `the bridge's ${h.check} check, passed with a warning: ${h.said}` : `the bridge's ${h.check} check had nothing to check: ${h.said}`);
+      if (route === 'bridge') for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
+      if (route === 'bridge') for (const l of warnings(health)) console.log(l);
+      // (passed with a warning, an import that never answered: whether the cloud could take the run if a drawing's import
+      // goes unanswered on its retry too, asked now, before any drawing (cloudFallBack); its session kept for the switch)
+      if (route === 'bridge' && warnings(health).length) {
+        const cd = await import('./cloud-draw.mjs'), token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
+        let b = null;
+        fallBack = await cloudFallBack({ token, trial: async () => { b = await cd.startBroker(); await cd.cloudExec(into, token, { run: cd.brokered(b.port), keep: false })('return 1;', 60000); } });
+        if (fallBack.cloud) fallBroker = b; else if (b) b.stop();
+      }
     }
     if (route === 'cloud') {
       // Figma's cloud, asked for or the bridge's backup: one session for the run's drawings (the broker), its sign-in asked once before any
@@ -3203,7 +3235,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const t0 = Date.now(), drawnNow = new Set(), undrawn = new Map();
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
     let thrown = null;
-    try { draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn }); } catch (e) { thrown = e; }
+    try {
+      // (an import unanswered on its retry too, the cloud able to reach the file: the run drawn again through the cloud,
+      // whole, as chooseRoute sent it before the probe passed such a bridge; each reading on one route, routeMoved)
+      if (draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn, fallBack }) === 'cloud') {
+        const taken = routeTaken({ route: 'cloud', said: "drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)" }, { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
+        console.log(taken.say);
+        if (taken.release) (await import('../shared/lock.mjs')).release();
+        if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
+        broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
+        console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
+        drawnNow.clear(); undrawn.clear();
+        draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn });
+      }
+    } catch (e) { thrown = e; }
+    if (fallBroker) { fallBroker.stop(); fallBroker = null; }
     // (what the cloud's turns cost, for the run: its line, per component drawn)
     if (broker) {
       const x = await broker.spent();

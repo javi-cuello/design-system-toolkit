@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { unsaidNote, holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
+import { unsaidNote, holdsLock, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
@@ -1810,7 +1810,27 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const was = process.exitCode;
     try { draw(where, 'x', 'F', ['a-card'], { run: silentDot(2), settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
     ok('…and, the part unanswered again, the component is not drawn (a stand-in where the part stood), said', order.join() === 'd-pip,c-dot,c-dot' && lines.some((l) => /^a-card: not drawn: c-dot, which it places, went unanswered again/.test(l)), { order, lines });
+    process.exitCode = was;
+    // (report 5977a55f, review: the probe passed the bridge with a warning; a drawing's import unanswered on its retry too
+    // stops the bridge's run and hands it to the cloud where the cloud reaches the file, as chooseRoute did before the
+    // probe passed it; where it cannot, the bridge goes on and says why the cloud was not tried, once)
+    order.length = 0; lines.length = 0; console.log = (l) => lines.push(String(l));
+    let fell;
+    try { fell = draw(where, 'x', 'F', ['a-card'], { run: silentDot(1), settings: drawSettings({ libKey: 'L', lib: {} }), fallBack: { cloud: true } }); } finally { console.log = log; }
+    ok('draw: an import unanswered on its retry too, the cloud reaching the file, stops the bridge and falls to the cloud', fell === 'cloud' && order.join() === 'd-pip,c-dot' && lines.some((l) => /^c-dot: an import went unanswered on its retry too.*drawn through Figma's cloud/.test(l)), { fell, order, lines });
+    order.length = 0; lines.length = 0; console.log = (l) => lines.push(String(l));
+    try { fell = draw(where, 'x', 'F', ['a-card'], { run: silentDot(2), settings: drawSettings({ libKey: 'L', lib: {} }), fallBack: { why: 'no token' } }); } finally { console.log = log; }
+    ok('…and, the cloud unable to, the bridge goes on, saying "cloud not tried" and why, once', fell === undefined && order.join() === 'd-pip,c-dot,c-dot' && lines.filter((l) => /cloud not tried: no token/.test(l)).length === 1, { fell, order, lines });
     process.exitCode = was; }
+  { const asked = [];
+    const reach = await cloudFallBack({ env: {}, token: 't', trial: async () => { asked.push('trial'); } });
+    ok('cloudFallBack: the cloud whose first call answers can take the run', reach.cloud === true && asked.length === 1, reach);
+    const down = await cloudFallBack({ env: {}, token: 't', trial: async () => { throw new Error('file not found\nmore'); } });
+    ok('…one whose first call fails cannot, said why', !down.cloud && /first call in the file failed \(file not found\)/.test(down.why), down);
+    const bare = await cloudFallBack({ env: {}, token: null, trial: async () => { asked.push('untokened'); } });
+    ok('…nor with no Figma token, never tried', !bare.cloud && /no Figma token/.test(bare.why) && !asked.includes('untokened'), bare);
+    const named = await cloudFallBack({ env: { TOOLKIT_DRAW_ROUTE: 'bridge' }, token: 't', trial: async () => { asked.push('named'); } });
+    ok('…nor with the bridge asked for by name (chooseRoute\'s rule), never tried', !named.cloud && /asked for by name/.test(named.why) && !asked.includes('named'), named); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 

@@ -382,4 +382,13 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
     assert.ok(!said.ok && said.check === 'library' && said.cause === 'plugin' && /^mode 3: .*never answered/.test(said.said), `an unanswered font or import is mode 3: ${JSON.stringify(said)}`);
   }
 }
-console.log('probe: 116 passed');
+// (report 5977a55f, review: a check passed with a warning is said by every consumer of the probe, never passed silently:
+// each file that runs probe() says figma-route.mjs warnings of what it returned)
+{ const fs = await import('node:fs'), path = await import('node:path'), { execFileSync } = await import('node:child_process');
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const files = execFileSync('git', ['-C', root, 'ls-files', '*.mjs'], { encoding: 'utf8' }).split('\n').filter((f) => f && !/(^|\/)test-[^/]+$/.test(f) && f !== 'tools/figma-audit/probe.mjs');
+  const consumers = files.filter((f) => { const t = fs.readFileSync(path.join(root, f), 'utf8'); return /(figma-audit|\.)\/probe\.mjs'/.test(t) && /\bprobe\(/.test(t) && /\{[^}]*\bprobe\b[^}]*\}\s*=\s*await import\('[^']*probe\.mjs'\)/.test(t); });
+  assert.ok(consumers.length >= 2, `the probe's consumers found (${consumers.join(', ')})`);
+  const silent = consumers.filter((f) => !/\bwarnings\(/.test(fs.readFileSync(path.join(root, f), 'utf8')));
+  assert.deepEqual(silent, [], `every probe consumer says the checks passed with a warning (figma-route.mjs warnings): ${silent.join(', ')} does not`); }
+console.log('probe: 118 passed');

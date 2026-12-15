@@ -17,7 +17,12 @@
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
  *              reopen the plugin in that file; an import that only met that connection error is asked again in the
  *              other open files: one importing there puts it in this file's plugin, every one failing is an outage),
- *              and a library style and component not yet in the file import too, each bounded (FRESH)
+ *              and a library style and component not yet in the file import too, each bounded (FRESH). One of
+ *              those never answering while the keys the file holds answer PASSES WITH A WARNING (`warn: true`), never a
+ *              refusal (report 5977a55f): the bridge draws, and the cloud is no longer chosen at the probe. Every
+ *              consumer says the warning (figma-route.mjs warnings: eval.mjs, audit-session.mjs, figmaRoute's `said`),
+ *              and a component draw whose import then goes unanswered on its retry too falls to the cloud where the
+ *              cloud reaches the file, else says "cloud not tried: <why>" (eval.mjs cloudFallBack, draw's fallBack)
  *
  * A payload bug (mode 2) is what is left when every check passes and one script still fails. A check with nothing to
  * check on the file's current page (no instance, no library instance) is said as skipped, never as passed.

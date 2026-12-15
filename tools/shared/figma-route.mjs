@@ -30,6 +30,11 @@ export const chooseRoute = (env = process.env, health = []) => {
   return { route: 'cloud', said: `${unfit}; drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)` };
 };
 
+/* The probe's checks passed with a warning (probe.mjs `warn`: a fresh library import that never answered while the keys
+   the file holds do), one line each. A warning is a check the bridge passed that a refusal once stopped (report
+   5977a55f), so every consumer of the probe says it: a pass said silently would be the gate loosened unseen. */
+export const warnings = (health = []) => health.filter((h) => h.ok && h.warn).map((h) => `the bridge's ${h.check} check, passed with a warning: ${h.said}`);
+
 /* What each kind of job can go by, in the order tried (the plan's table, ~/Projects/temp/plans/figma-route.md):
    reading what is saved goes by REST first, fastest and with no app; what only a running app can answer (the
    publish state, change events) goes by the bridge alone; reading live, writing and importing go by the bridge, the
@@ -45,14 +50,16 @@ export const NEEDS = {
 
 /* The route for a job: `need` one of NEEDS, `health` the bridge's probe (figma-audit/probe.mjs checks), `env` for an
    asked route. A drawing keeps chooseRoute's rule. Where the bridge is the only route and unfit, the job is refused,
-   said why; where REST comes first it needs no probe. */
+   said why; where REST comes first it needs no probe. A job that goes by the bridge past a check passed with a warning
+   says it (`said`, warnings), never silently. */
 export function figmaRoute(need, health = [], env = process.env) {
   const ways = NEEDS[need];
   if (!ways) throw new Error(`refused: a Figma job's need is one of ${Object.keys(NEEDS).join(', ')}, not ${need}`);
   if (ways[0] === 'rest') return { route: 'rest' };
+  const warned = (r) => (r.route === 'bridge' && !r.refuse && warnings(health).length ? { ...r, said: [r.said, ...warnings(health)].filter(Boolean).join('\n') } : r);
   if (!ways.includes('cloud')) {
     const bad = health.find((h) => !h.ok);
-    return bad ? { route: 'bridge', refuse: true, said: `only the Desktop Bridge can answer this (${need}), and it is not fit (${bad.check}): ${bad.said}` } : { route: 'bridge' };
+    return bad ? { route: 'bridge', refuse: true, said: `only the Desktop Bridge can answer this (${need}), and it is not fit (${bad.check}): ${bad.said}` } : warned({ route: 'bridge' });
   }
-  return chooseRoute(env, health);
+  return warned(chooseRoute(env, health));
 }

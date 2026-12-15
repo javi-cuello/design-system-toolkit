@@ -1,7 +1,7 @@
 // tools/shared/figma-route.mjs: the draws' rule as it was in to-figma.mjs, and each need's route.
 //   node tools/shared/test-figma-route.mjs
 import assert from 'node:assert/strict';
-import { drawRoute, chooseRoute, figmaRoute, NEEDS } from './figma-route.mjs';
+import { drawRoute, chooseRoute, figmaRoute, NEEDS, warnings } from './figma-route.mjs';
 import * as T from '../component-contract/to-figma.mjs';
 
 let n = 0;
@@ -21,5 +21,11 @@ ok('the publish state goes by the bridge alone', figmaRoute('publish-status', [{
 ok('…refused, said why, when the bridge is unfit', figmaRoute('publish-status', unfit('plugin')).refuse === true && /only the Desktop Bridge/.test(figmaRoute('publish-status', unfit('plugin')).said));
 ok('writing and importing keep the drawing\'s rule', figmaRoute('write', unfit('plugin')).route === 'cloud' && figmaRoute('import', unfit('servers')).refuse === true);
 assert.throws(() => figmaRoute('guess'), /one of/); n++;
+// (report 5977a55f, review: a check the probe passed with a warning is said by every job that goes by the bridge past it,
+// never passed silently; a refused job and one sent to the cloud say their own line)
+{ const warned = [{ check: 'service', ok: true, said: 'port 9300' }, { check: 'library', ok: true, warn: true, said: 'an import never answered (style s1)' }];
+  ok('a check passed with a warning is one line, by check', JSON.stringify(warnings(warned)) === JSON.stringify(["the bridge's library check, passed with a warning: an import never answered (style s1)"]));
+  ok('…said by an import, a write and a bridge-only job that go by the bridge past it', ['import', 'write', 'publish-status', 'draw'].every((need) => { const r = figmaRoute(need, warned); return r.route === 'bridge' && /passed with a warning: an import never answered/.test(r.said || ''); }));
+  ok('…and nothing said where no check warned', figmaRoute('import', [{ check: 'service', ok: true }]).said === undefined); }
 ok('every need names its routes in order', Object.values(NEEDS).every((w) => w.length && w.every((r) => ['rest', 'bridge', 'cloud'].includes(r))));
 console.log(`pass — ${n} of ${n} assertions`);

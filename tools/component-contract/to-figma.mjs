@@ -1366,6 +1366,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (its timer cleared once it answers: a drawing makes thousands of these calls)
   // (a slot's preferred instance is imported only to learn its type, and its silence is a row that refuses nothing:
   // `preference`, worded apart from an import's `no answer` so AFTER does not refuse the drawing over it)
+  // (the pause before an import's retry: 2 s is a choice, unmeasured; no source gives Figma's throttle window, report 5977a55f)
   const IMPORT_BACKOFF = 2000;
   const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out' } };
   let busy = null;
