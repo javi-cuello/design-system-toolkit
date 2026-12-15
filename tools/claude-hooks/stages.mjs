@@ -242,6 +242,58 @@ export function numberingGaps(text) {
   }
   return gaps;
 }
+/* Re-validation (§D 28): a stage that becomes current is checked against what has moved since it was laid out before
+   its first full-size edit. When it became current is what this machine saw, never what the plan says: each change of a
+   plan's current stage is one line of toolkit-stage-current.jsonl, { plan, stage, since: YYYY-MM-DD, first }, written by
+   whichever reader (the plan gate, bin/status) sees it first; a plan's first line is `first`. The key is the plan's
+   path, since a plan carries no id of its own and its title and Aim are what a re-validation may edit; a path changes
+   when a session takes a plan up (mv), so a first sight is no proof the stage is fresh: past REVALIDATE_FROM it owes
+   the lines unless its stage is the table's first row (a plan just laid out). On the rule's start day a first sight
+   owes none: those plans were current before this machine watched them. */
+export const REVALIDATE_FROM = '2026-12-15';
+export const currentFile = () => path.join(stateDir(), 'toolkit-stage-current.jsonl');
+const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/* The record of `plan`'s current `stage`, written when it changed: { stage, since, first }. `today` for the tests. */
+export function noteCurrent(plan, stage, today = day(), file = currentFile()) {
+  const key = path.resolve(String(plan || ''));
+  let last = null;
+  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key) last = r; } catch { /* a torn line */ } } } catch { /* none yet */ }
+  if (last && last.stage === stage) return last;
+  const rec = { plan: key, stage, since: today, first: !last };
+  try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: seen again next time */ }
+  return rec;
+}
+/* The current stage's own section: from its "Current stage:" line to the next heading. */
+export function currentSection(text) {
+  const at = String(text || '').search(new RegExp(CURRENT, 'im'));
+  if (at < 0) return '';
+  const body = text.slice(at).split('\n').slice(1), end = body.findIndex((l) => /^#/.test(l));
+  return (end < 0 ? body : body.slice(0, end)).join('\n');
+}
+/* The two lines a stage's re-validation writes, each dated, each a labelled clause per question; what each clause says
+   is read at review (closing.mjs), and a clause that settles anything cites its source (§D 10). */
+export const REVALIDATED = ['aim', 'needs', 'exit', 'before', 'size', 'moved'];
+export const TOKENS = ['models', 'parallel', 'trimmed', 'clears', 'budget'];
+const dated = (sec, word) => [...sec.matchAll(new RegExp(`^\\W*${word}\\s*\\((\\d{4}-\\d{2}-\\d{2})\\)\\s*:(.*)$`, 'gim'))].map((m) => ({ date: m[1], body: m[2] }));
+const lacks = (body, terms) => terms.filter((t) => !new RegExp(`(?<![\\w-])${t}\\s*:`, 'i').test(body.replace(/[*_`]/g, '')));
+/* What the current stage's re-validation lacks: [] when it holds, or the stage owes none (current before
+   REVALIDATE_FROM; or first seen on that day, or at the table's first row). */
+export function revalidationGaps(text, rec) {
+  if (!rec || rec.since < REVALIDATE_FROM) return [];
+  if (rec.first && (rec.since === REVALIDATE_FROM || stageRows(text)[0]?.id === rec.stage)) return [];
+  const sec = currentSection(text), gaps = [], id = rec.stage;
+  const best = (word, terms) => dated(sec, word).filter((l) => l.date >= rec.since).map((l) => ({ ...l, miss: lacks(l.body, terms) })).sort((a, b) => a.miss.length - b.miss.length)[0];
+  const r = best('Revalidated', REVALIDATED);
+  if (!r) gaps.push(`a "Revalidated (YYYY-MM-DD): …" line under "Current stage: ${id}", dated ${rec.since} or later (${id} became current then): before ${id}'s first full-size edit, check what moved since it was laid out, a clause each, ${REVALIDATED.map((t) => `"${t}:"`).join(', ')}, ending "holds" or "adjusted: <what>" (§D 28)`);
+  else {
+    if (r.miss.length) gaps.push(`${id}'s Revalidated line to answer ${r.miss.map((t) => `"${t}:"`).join(', ')} (§D 28)`);
+    if (!/(?<![\w-])(?:holds\b|adjusted\s*:)/i.test(r.body)) gaps.push(`${id}'s Revalidated line to end in "holds" or "adjusted: <what>" (§D 28)`);
+  }
+  const t = best('Tokens', TOKENS);
+  if (!t) gaps.push(`a "Tokens (YYYY-MM-DD): …" line under "Current stage: ${id}", dated ${rec.since} or later: ${id}'s token plan, a clause each, ${TOKENS.map((x) => `"${x}:"`).join(', ')} (§D 28 Tokens)`);
+  else if (t.miss.length) gaps.push(`${id}'s Tokens line to answer ${t.miss.map((x) => `"${x}:"`).join(', ')} (§D 28 Tokens)`);
+  return gaps;
+}
 /* What a staged plan lacks before full-size work: one "Current stage:" line; a "Stage: Sx" line under the Goal naming
    it, or a dated "Deviation (YYYY-MM-DD): <why>" there for a piece of another stage; and a logged exit 0 for every stage
    the plan has passed (each row before the current one) or calls done (its Today cell), unless a line waives that
@@ -249,7 +301,7 @@ export function numberingGaps(text) {
    its stages (stageOrder) is held to its columns and its current stage to the top-ranked unblocked one, unless a line
    says "Deviation (YYYY-MM-DD): order Sx: <why>"; there a stage is passed by its Today cell, not by its row. `goal` is the Goal
    section's text (gates.mjs section), `plan` the plan's file, which each logged exit names. */
-export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = reportState) {
+export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = reportState, seen = noteCurrent) {
   const cur = currentStages(text);
   if (!cur.length) return [];
   if (cur.length > 1) return [`one "Current stage:" line (the plan has ${cur.length}: ${cur.join(', ')})`];
@@ -286,6 +338,8 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   // goes down from one row to the next, the stage table and the Backlog read as one list
   gaps.push(...numberingGaps(text));
   // the head, what every gate and reader reads, stays short: history goes below a top-level heading (# Archive, # Log)
+  // a stage that became current is re-validated before its first full-size edit (§D 28)
+  gaps.push(...revalidationGaps(text, seen(plan, now)));
   const head = headLines(text);
   if (head > HEAD_LINES) gaps.push(`a head of at most ${HEAD_LINES} lines (it has ${head}): move history, closed pieces and parked detail below a top-level "# Log" heading (§D 28)`);
   return gaps;

@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.89.0 (2026-12-15): §D 28 a stage made current is re-validated (aim, needs, exit and a fresh before, size, moved; holds or adjusted) with a Tokens plan before its first full-size edit; plan gate and bin/status.
 - 2.88.0 (2026-12-15): §D 28 Tokens: a session past LONG_CONTEXT stops once per crossing to hand off for a /clear (economy.mjs clearPrep), ending on Open: and Needed from you:; the start from that /clear reads it back (clearResume).
 - 2.87.0 (2026-12-15): §D 10 a gap is settled only after external research, its source cited: a URL, a test or probe path, a figma-fact (loose-ends.mjs unresearched: Stop, hand-back, plan gate, `bin/status --exit`); §D 28's sweep counts one without it a hack.
 - 2.86.0 (2026-12-15): §D 28 Tokens: an agent call that names no model is refused (economy.mjs agentModel); advice alone left a day's twenty agents on the session's model.

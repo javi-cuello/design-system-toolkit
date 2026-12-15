@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, exitCommand, numberingGaps } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -204,7 +204,11 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
   fs.rmSync(exits, { force: true });
   const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
-  const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${extra}`;
+  // (each fixture's current stage carries its re-validation and token plan, dated today, so a test that moves the
+  // current stage tests what it names; the re-validation's own test takes them out)
+  const today = new Date().toLocaleDateString('sv');
+  const REVAL = `Revalidated (${today}): aim: still serves success; needs: S0 done as assumed; exit: \`true\` ran today, before: 0; size: 1 holds; moved: nothing; holds\nTokens (${today}): models: sonnet for search; parallel: none; trimmed: bin/check through tail; clears: between pieces; budget: 200k\n`;
+  const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${REVAL}${extra}`;
   fs.writeFileSync(planPath(s.id), STAGED('x'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
@@ -413,6 +417,49 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   }
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null);
+  s.clean();
+});
+
+test('re-validation: a stage that becomes current is checked against what moved, with its token plan, before its first full-size edit (§D 28)', () => {
+  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
+  const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+  const today = day(0);
+  const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
+  const PLAN = (cur, lines = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\nx\nStage: ${cur}`) + `## Stages\n${TABLE}## Current stage: ${cur}\n${lines}`;
+  const REV = (d, body = 'aim: serves success; needs: S0 done, as assumed; exit: `false` ran today, before: 1; size: 1 holds; moved: report x settled; holds') => `Revalidated (${d}): ${body}\n`;
+  const TOK = (d, body = 'models: sonnet for search; parallel: two fronts; trimmed: bin/check through tail; clears: between pieces; budget: 300k') => `Tokens (${d}): ${body}\n`;
+  const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
+  const gate = (text) => { fs.writeFileSync(planPath(s.id), text); return String(planGate(s.id, s.file, REPOS, next, TOOLKIT)); };
+  // the first stage the gate sees in a plan was current before it watched (the rule's start, or a plan laid out that day)
+  assert.equal(gate(PLAN('S0')), 'null', 'a plan\'s first current stage, seen first, owes no re-validation');
+  // the stage moves: S0 exits, S1 becomes current, and owes one
+  fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: planPath(s.id) }) + '\n');
+  assert.match(gate(PLAN('S1')), /a "Revalidated \(YYYY-MM-DD\): …" line under "Current stage: S1", dated [\d-]+ or later[^]*a "Tokens \(YYYY-MM-DD\): …" line under "Current stage: S1"/, 'a stage made current is refused before its first full-size edit until it is re-validated, with its token plan');
+  assert.match(gate(PLAN('S1', REV(day(-1)) + TOK(today))), /a "Revalidated \(YYYY-MM-DD\): …" line/, 'a re-validation dated before the stage became current is not one');
+  assert.match(gate(PLAN('S1', REV(today, 'aim: yes; needs: yes; exit: ran; size: 1; holds') + TOK(today))), /S1's Revalidated line to answer "before:", "moved:"/, 'each question is answered: the fresh before: and what moved');
+  assert.match(gate(PLAN('S1', REV(today, 'aim: a; needs: b; exit: c, before: 1; size: 1; moved: none') + TOK(today))), /end in "holds" or "adjusted: <what>"/, 'a re-validation says it holds or what it adjusted');
+  assert.match(gate(PLAN('S1', REV(today) + TOK(today, 'models: sonnet; parallel: none; trimmed: tail; clears: yes'))), /S1's Tokens line to answer "budget:"/, 'the token plan names its budget');
+  assert.equal(gate(PLAN('S1', REV(today, 'aim: a; needs: b; exit: c, before: 1; size: 3, was 1; moved: S0 landed less; adjusted: Size 1 → 3') + TOK(today))), 'null', 'an adjusted re-validation with its token plan passes');
+  assert.equal(gate(PLAN('S1', REV(today) + TOK(today))), 'null', 'one that holds passes');
+  fs.rmSync(exits, { force: true });
+  // the record: one line per change of a plan's current stage, the first one `first`
+  const file = path.join(process.env.TOOLKIT_STATE_DIR, 'current-test.jsonl');
+  fs.rmSync(file, { force: true });
+  assert.deepEqual(noteCurrent('/p.md', 'S2', '2026-12-10', file), { plan: path.resolve('/p.md'), stage: 'S2', since: '2026-12-10', first: true }, 'the first sight of a plan is first');
+  assert.equal(noteCurrent('/p.md', 'S2', '2026-12-16', file).since, '2026-12-10', 'the same stage keeps the day it became current');
+  assert.deepEqual(noteCurrent('/p.md', 'S3', '2026-12-16', file), { plan: path.resolve('/p.md'), stage: 'S3', since: '2026-12-16', first: false }, 'a change is recorded with its day');
+  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 2, 'only changes are written');
+  assert.deepEqual(revalidationGaps('## Current stage: S3\n', { stage: 'S3', since: '2026-12-14', first: false }), [], `a stage current before the rule's start (${REVALIDATE_FROM}) owes none`);
+  // a moved plan is first seen again: past the rule's start it still owes, unless its stage is the table's first row
+  const after = (d) => { const x = new Date(`${REVALIDATE_FROM}T12:00:00`); x.setDate(x.getDate() + d); return x.toLocaleDateString('sv'); };
+  const plan1 = PLAN('S1'), plan0 = PLAN('S0');
+  assert.deepEqual(revalidationGaps(plan0, noteCurrent('/q.md', 'S0', after(1), file)), [], 'a plan first seen at its first row owes none');
+  assert.equal(revalidationGaps(plan1, noteCurrent('/q.md', 'S1', after(2), file)).length, 2, 'S1 made current owes both lines');
+  assert.equal(revalidationGaps(plan1, noteCurrent('/moved/q.md', 'S1', after(2), file)).length, 2, 'the same plan moved (mv) still owes both');
+  assert.deepEqual(revalidationGaps(plan1, noteCurrent('/r.md', 'S1', REVALIDATE_FROM, file)), [], "a plan first seen on the rule's start day was current before it");
+  assert.ok(currentFile().startsWith(process.env.TOOLKIT_STATE_DIR), 'the record lives in the state folder');
+  fs.rmSync(file, { force: true });
   s.clean();
 });
 

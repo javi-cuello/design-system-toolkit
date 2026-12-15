@@ -6,7 +6,8 @@
  * ledger"). Nothing is measured here: a stage whose measure has no stored source says "not measured", never a number.
  *
  *   bin/status [--plan <file>]               Table 0 (every stage: progress, change since the last run, measure, oldest
- *                                            reading; and, where the table orders its stages, rank, blocked-by, unblocks), Table 1 (the current stage's fronts), Table 2 (each project with
+ *                                            reading; and, where the table orders its stages, rank, blocked-by, unblocks;
+ *                                            the current stage "unvalidated" until its re-validation is written), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale)
  *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
@@ -35,7 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf, stageText } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -202,7 +203,7 @@ const lastFile = () => path.join(stateDir(), 'toolkit-status-last.json');
 // A plan whose table orders its stages (stages.mjs stageOrder, §D 28) shows each stage's rank among the unblocked (done,
 // or – while blocked), what blocks it and what it unblocks; the reading's date then joins its measure, so the table
 // stays under 80 columns. An older plan's table is as before, with orderWarning's line under it.
-export function tables(text, all = ledgers({ registered: true }), before = {}, { plan = null, exits = loggedExits(), blocks } = {}) {
+export function tables(text, all = ledgers({ registered: true }), before = {}, { plan = null, exits = loggedExits(), blocks, seen = noteCurrent } = {}) {
   const order = stageOrder(text, plan, exits, ...(blocks ? [blocks] : []));
   const now = {}, t0 = stageRows(text).map((r) => {
     const cell = cellOf(r, 'Measure') || '';
@@ -221,6 +222,8 @@ export function tables(text, all = ledgers({ registered: true }), before = {}, {
   });
   const warn = orderWarning(text);
   const cur = currentStages(text)[0];
+  // a stage made current owes its re-validation before its first full-size edit (§D 28): shown until it is written
+  const unvalidated = cur && plan ? revalidationGaps(text, seen(plan, cur)) : [];
   // the current stage's fronts: its "- F<n> …" lines, up to the next heading
   const after = cur ? text.slice(text.search(new RegExp(CURRENT, 'im'))) : '';
   const body = after.split('\n').slice(1), end = body.findIndex((l) => /^#/.test(l));
@@ -234,9 +237,9 @@ export function tables(text, all = ledgers({ registered: true }), before = {}, {
     return [p.label, ...cells, of ? `${Math.round((100 * same) / of)}%` : '–', String(stale)];
   });
   const out = [
-    `Table 0 · stages (current: ${cur || 'none'}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
+    `Table 0 · stages (current: ${cur || 'none'}${unvalidated.length ? ', unvalidated' : ''}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
     order.shaped ? render(['Stage', 'Rank', 'Bar + %', '▲▼', 'Measure', 'Blocked by', 'Unblocks'], t0, WIDTH, [0, 1, 2, 3]) : render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
-    ...[warn, ...order.warnings].filter(Boolean).map((w) => wrap(`warning: ${w}`)), ...order.gaps.map((g) => wrap(`order: ${g}`)),
+    ...[warn, ...order.warnings].filter(Boolean).map((w) => wrap(`warning: ${w}`)), ...order.gaps.map((g) => wrap(`order: ${g}`)), ...unvalidated.map((g) => wrap(`unvalidated: ${g}`)),
     `Table 1 · ${cur || 'no current stage'}: fronts`, render(['Front', 'What'], t1.length ? t1 : [['–', 'none listed under the current stage']]),
     'Table 2 · projects × legs (last panel reading)', render(['Project', 'Figma', 'self', 'second', 'browser', 'total', 'stale'], t2.length ? t2 : [['none', '', '', '', '', '', '']]),
   ].join('\n');

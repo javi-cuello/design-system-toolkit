@@ -313,6 +313,21 @@ const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { en
   const w = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan], { encoding: 'utf8', env: { ...env, TOOLKIT_WORKTREE: `lib-a=${wt}` } }).stdout.split('\n').find((l) => /^│ lib-a /.test(l)) || '';
   ok('Table 2: a project pointed at a worktree is read from the worktree\'s ledger', /│ 10\/10 /.test(w) && !/│ 8\/10 /.test(w), w);
 }
+// §D 28 re-validation: the current stage shows "unvalidated" from the day it became current until its Revalidated and
+// Tokens lines are written; a plan's first current stage, seen first, owes none
+{
+  const rp = path.join(tmp, 'reval.md');
+  const today = new Date().toLocaleDateString('sv');
+  const P = (cur, lines = '') => `# Plan\n## Stages\n| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | \`true\` | x |\n| S1 next | b | m | \`false\` | y |\n\n## Current stage: ${cur}\n${lines}`;
+  const show = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', rp], { encoding: 'utf8', env }).stdout;
+  fs.writeFileSync(rp, P('S0'));
+  ok('re-validation: a plan\'s first current stage is not shown unvalidated', /current: S0\)/.test(show()), show());
+  fs.writeFileSync(rp, P('S1'));
+  const un = show();
+  ok('re-validation: a stage made current shows unvalidated, with what it lacks', /current: S1, unvalidated\)/.test(un) && /unvalidated: a "Revalidated/.test(un) && un.split('\n').every((l) => [...l].length < 80), un);
+  fs.writeFileSync(rp, P('S1', `Revalidated (${today}): aim: a; needs: S0 done; exit: ran, before: 1; size: 1; moved: none; holds\nTokens (${today}): models: sonnet; parallel: none; trimmed: tail; clears: between pieces; budget: 200k\n`));
+  ok('re-validation: written, the stage is no longer unvalidated', /current: S1\)/.test(show()) && !/unvalidated/.test(show()), show());
+}
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 
 fs.rmSync(tmp, { recursive: true, force: true });
