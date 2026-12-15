@@ -656,6 +656,20 @@ test('a walk release\'s arrival: ids, keys and settings recorded beside the name
   assert.ok(JSON.stringify(moved).includes('Body') && JSON.stringify(moved).includes('Raised'), `…both recorded and changed, each is: ${JSON.stringify(moved).slice(0, 400)}`);
 });
 
+// 2026-12-12: DEFAULTS_RELEASE (spec.cjs) records a text property's default and the slot layers each slot property is; a
+// 0.135 snapshot re-taken by it says neither as changed, and between two of its snapshots each is one
+test('a walk release\'s arrival: a text default and a slot\'s layers (DEFAULTS_RELEASE)', () => {
+  const { compact, DEFAULTS_RELEASE: R } = require('./spec.cjs');
+  const of = (plugin, extra = {}, slot = {}) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { panel: { ...compact({ name: 'Panel', id: '1:1', props: { Label: 'TEXT', Content: 'SLOT' }, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Content', type: 'SLOT', w: 40, h: 20 }] }] }), slots: { Content: { description: '', ...slot } }, ...extra } } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('panel'); };
+  const now = { textDefaults: { Label: 'Go' } }, layers = { layers: [['Content']] };
+  assert.ok(quiet(of('0.135.0'), of(R, now, layers)), 'a text default and a slot\'s layers first recorded by the release are no change from 0.135.0');
+  assert.ok(!quiet(of(R, now, layers), of(R, now, { layers: [['Body']] })), 'between two of its snapshots a slot\'s layers are a change');
+  assert.ok(!quiet(of(R, now, layers), of(R, { textDefaults: { Label: 'Continue' } }, layers)), '…and a text default');
+  assert.ok(!quiet(of('0.135.0', {}, { description: 'a' }), of(R, now, { description: 'b', ...layers })), 'a slot field the earlier walk recorded is still compared');
+  assert.ok(store.ARRIVALS.includes(R), 'the release is an arrival: a contract carries what it records, so a library walked before it is behind');
+});
+
 // 2026-12-08: 0.124.0 walks inside an instance whose main lives in another library, override or none; a 0.123 snapshot
 // re-taken by 0.124.0 says none of its layers as added
 test('a walk release\'s arrival: an instance of another library\'s component (0.124.0)', () => {

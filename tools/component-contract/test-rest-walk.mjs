@@ -36,6 +36,12 @@ const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', typ
 const inst = await read(set([hidden]));
 ok('a plugin-data override is no override, and an instance walks as its main: no hidden layer inside it', inst.comp && inst.comp.variants[0].children[0].type === 'INSTANCE' && !inst.comp.variants[0].children[0].children, inst);
 
+// a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer
+// (figma-fact:rest-gives-slot-content-id), and the readback keeps it, so the slot reads by its record, no REST-only gap
+{ const slotted = box('9:2', 'Size=sm', { children: [{ id: '9:s', name: 'Items', type: 'SLOT', layoutMode: 'VERTICAL', size: { x: 40, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentPropertyReferences: { slotContentId: 'Content#4:2' }, children: [] }] });
+  const r = await read(set([slotted], { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] }, 'Content#4:2': { type: 'SLOT', description: '', preferredValues: [] } }));
+  ok('a slot layer\'s slotContentId passes through the REST readback: the slot names the layer it is', r.comp && r.comp.slots && JSON.stringify(r.comp.slots.Content.layers) === JSON.stringify([['Items']]) && !(r.unmeasured || []).length, JSON.stringify([r.comp && r.comp.slots, r.unmeasured])); }
+
 // each fact the walk records that REST cannot give faithfully is refused; each refusal has a twin without the fact that reads
 const rot = (r) => [[Math.cos(r), -Math.sin(r), 0], [Math.sin(r), Math.cos(r), 0]];
 const withText = (f) => { const b = box('9:2', 'Size=sm'); f(b.children[0], b); return set([b]); };

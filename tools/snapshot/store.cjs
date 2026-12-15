@@ -20,7 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { compact, resolve, slug, layerPaths, versionLess } = require('./spec.cjs');
+const { compact, resolve, slug, layerPaths, versionLess, DEFAULTS_RELEASE } = require('./spec.cjs');
 const { isColourFunction } = require('../shared/colour.js');
 const payload = require('./payload.cjs');
 const contract = require('../component-contract/derive.cjs');
@@ -774,7 +774,10 @@ function gradeOf(changes) {
  *   0.135.0  each layer's id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor
  *            (LOOK_KEYS), a shadow's blend mode and showing behind (in `effectLayers`), a set's fills, dash, corners and
  *            bindings beyond its stroke's (SET_LOOK), and a spec's `variables` and `swapDefaults`: taken out of the later
- *            spec where the earlier walk recorded none.
+ *            spec where the earlier walk recorded none;
+ *   DEFAULTS_RELEASE (spec.cjs)  a spec's `textDefaults` and each slot's `layers` (with its `variants` and `layerVariants`), which derive
+ *            reads for a text property's default and a slot layer's property: taken out of the later spec where the
+ *            earlier walk recorded none.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
@@ -782,7 +785,7 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 // (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
-const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0', foreign: '0.124.0', swapped: '0.130.0' };
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0', foreign: '0.124.0', swapped: '0.130.0', defaults: DEFAULTS_RELEASE };
 const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
 // (0.135.0's step, kept out of ARRIVALS: what it began recording no contract carries (derive.cjs reads none of it, its
 // NOT_DERIVED list), so a library walked before it is no less a measure of the Figma leg, and libraryBehind says nothing)
@@ -824,8 +827,9 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed), flips = arrivedFor(before, after, k, ARRIVAL.flips);
     const paths = arrivedFor(before, after, k, ARRIVAL.paths), foreign = arrivedFor(before, after, k, ARRIVAL.foreign);
     const swapped = arrivedFor(before, after, k, ARRIVAL.swapped), look = arrivedFor(before, after, k, LOOK_ARRIVAL);
+    const defaults = arrivedFor(before, after, k, ARRIVAL.defaults);
     const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
-    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped && !look) continue;
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped && !look && !defaults) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
@@ -862,6 +866,11 @@ function alignReleases(before, after, known = knownFor(before, after)) {
         if (y.set.bindings) { for (const b of Object.keys(y.set.bindings)) if (!(x.set.bindings && b in x.set.bindings)) delete y.set.bindings[b]; if (!Object.keys(y.set.bindings).length) delete y.set.bindings; }
       }
       for (const f of ['variables', 'swapDefaults']) if (!(f in x)) delete y[f];
+    }
+    // (DEFAULTS_RELEASE: a text property's default and the slot layers each slot property is, recorded beside what was)
+    if (defaults) {
+      if (!('textDefaults' in x)) delete y.textDefaults;
+      if (y.slots) for (const [p, sl] of Object.entries(y.slots)) if (sl && !(x.slots && x.slots[p] && 'layers' in x.slots[p])) { const { layers: _l, variants: _v, layerVariants: _w, ...rest } = sl; y.slots = { ...y.slots, [p]: rest }; }
     }
     if (noMark) { const now = new Map((y.variants || []).map((v) => [v.name, v])); for (const v of x.variants || []) paired(v, now.get(v.name), unmarked); }
     if (live && flippedRecord(x, y)) gated.add(k);

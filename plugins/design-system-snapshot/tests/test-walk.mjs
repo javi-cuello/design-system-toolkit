@@ -864,6 +864,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   grid.children.push(pinned);
   const g2 = await walk(grid, 0);
   grid.children.pop();
+  // (no-guess, round-trip 2026-12-14: a span the API does not give is never written as 1; the typings state no default)
+  const unspanned = { ...grid.children[2], name: "Unspanned", parent: grid }; delete unspanned.gridRowSpan; delete unspanned.gridColumnSpan;
+  grid.children.push(unspanned);
+  const g3 = await walk(grid, 0);
+  grid.children.pop();
+  ok("…a cell whose span the API does not give records no span, never 1", g3.children && g3.children.at(-1).cell && !("rowSpan" in g3.children.at(-1).cell) && !("columnSpan" in g3.children.at(-1).cell) && g3.children[0].cell.rowSpan === 1, JSON.stringify(g3.children && g3.children.at(-1).cell));
   ok("…an absolute layer of a grid records no cell (Figma gives it none)", g2.children && g2.children.at(-1).name === "Badge" && !("cell" in g2.children.at(-1)), JSON.stringify(g2.children && g2.children.at(-1)));
   ok("a grid records its columns, rows, gaps and tracks, and each layer its cell", g.grid && g.grid.columns === 4 && g.grid.rows === 3 && g.grid.columnGap === 16 && g.grid.rowGap === 24 && g.grid.columnSizes.length === 4 && g.grid.columnSizes[0].type === "FLEX" && g.children && g.children[4].cell && g.children[4].cell.row === 1 && g.children[4].cell.column === 0, JSON.stringify({ grid: g.grid, cell: g.children && g.children[4] && g.children[4].cell }));
 }
@@ -1850,6 +1856,40 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const exp = await walk({ ...leaf("6:2", "Logo"), exportSettings: [{ format: "PNG", suffix: "@2x", constraint: { type: "SCALE", value: 2 } }, { format: "SVG" }] }, 1);
   ok("a layer's export settings are recorded, each format with its constraint and suffix", JSON.stringify(exp.exports) === JSON.stringify([{ format: "PNG", constraint: "SCALE", value: 2, suffix: "@2x" }, { format: "SVG" }]), JSON.stringify(exp.exports));
   Object.assign(figma.variables, { getVariableByIdAsync: was.v, getVariableCollectionByIdAsync: was.c }); figma.getNodeByIdAsync = was.n; figma.root = was.root;
+}
+// 0.137.0: a text property's default and the slot layers each slot property is, as Figma keeps them (the no-guess rule:
+// a contract took the default from a layer's words and the slot's property from the layer's name). Each failed on 0.135.0.
+{
+  const was = { root: figma.root, n: figma.getNodeByIdAsync };
+  const slot = (id, name, ref) => ({ ...box(name, "SLOT"), id, componentPropertyReferences: { slotContentId: ref } });
+  const text = (id, name, words, ref) => ({ ...box(name, "TEXT"), id, characters: words, componentPropertyReferences: { characters: ref } });
+  const vA = { ...box("Size=sm", "COMPONENT"), id: "8:12", children: [text("8:14", "Label", "Go", "Label#4:1"), slot("8:15", "Items", "Content#4:2")] };
+  const vB = { ...box("Size=lg", "COMPONENT"), id: "8:13", children: [text("8:16", "Label", "Go", "Label#4:1"), slot("8:17", "Items", "Content#4:2")] };
+  const set = { type: "COMPONENT_SET", name: "Panel", id: "8:11", width: 100, height: 40, x: 0, y: 0, children: [vA, vB],
+    componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "sm", variantOptions: ["sm", "lg"] }, "Label#4:1": { type: "TEXT", defaultValue: "Continue" }, "Content#4:2": { type: "SLOT", description: "" }, "Bound#4:3": { type: "TEXT", defaultValue: { type: "VARIABLE_ALIAS", id: "v:1" } } } };
+  for (const v of set.children) v.parent = set;
+  const pg = { type: "PAGE", id: "page:P", name: "Panel", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  figma.root = { children: [pg] }; figma.getNodeByIdAsync = findById;
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  ok("a text property's default is recorded as Figma keeps it, never the words its layer holds; one bound to a variable is not", lib && JSON.stringify(lib.textDefaults) === JSON.stringify({ Label: "Continue" }), JSON.stringify(lib && lib.textDefaults));
+  ok("…and a slot property names the slot layers it is, by the layer's slotContentId, never by the layer's name", lib && lib.slots && lib.slots.Content && JSON.stringify(lib.slots.Content.layers) === JSON.stringify([["Items"]]) && !("variants" in lib.slots.Content), JSON.stringify(lib && lib.slots));
+  // (review L3) its variants where only some hold the layer, a layer per variant, several per property, an unbound slot,
+  // and a slot inside a placed instance, whose reference is that instance's component's, never this set's
+  { const inst = { ...box("Nested", "INSTANCE"), id: "8:30", overrides: [], exposedInstances: [], componentProperties: {}, getMainComponentAsync: async () => ({ id: "3:0", key: "key-nested", name: "Nested", parent: { type: "PAGE", name: "Nested" } }), children: [slot("I8:30;3:1", "Inner", "Content#4:2")] };
+    const wA = { ...box("Size=sm", "COMPONENT"), id: "8:22", children: [slot("8:24", "Items", "Content#4:2"), slot("8:25", "Aside", "Extra#4:4"), inst] };
+    const wB = { ...box("Size=lg", "COMPONENT"), id: "8:23", children: [slot("8:26", "Body", "Content#4:2"), slot("8:27", "Foot", "Content#4:2")] };
+    const set2 = { type: "COMPONENT_SET", name: "Sheet", id: "8:21", width: 100, height: 40, x: 0, y: 0, children: [wA, wB],
+      componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "sm", variantOptions: ["sm", "lg"] }, "Content#4:2": { type: "SLOT", description: "" }, "Extra#4:4": { type: "SLOT", description: "" }, "Spare#4:5": { type: "SLOT", description: "" } } };
+    for (const v of set2.children) v.parent = set2;
+    const pg2 = { type: "PAGE", id: "page:S", name: "Sheet", children: [set2] }; set2.parent = pg2; pg2.findAll = (f) => pg2.children.filter(f); pg2.findAllWithCriteria = ({ types }) => pg2.children.filter((n) => types.includes(n.type));
+    figma.root = { children: [pg2] };
+    const [sheet] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+    const S = (sheet && sheet.slots) || {};
+    ok("…a slot property names each layer it is, several where several are, with the variants each is in where not all", S.Content && JSON.stringify(S.Content.layers) === JSON.stringify([["Items"], ["Body"], ["Foot"]]) && JSON.stringify(S.Content.layerVariants) === JSON.stringify([["Size=sm"], ["Size=lg"], ["Size=lg"]]), JSON.stringify(S.Content));
+    ok("…one in some variants only says them", S.Extra && JSON.stringify(S.Extra.layers) === JSON.stringify([["Aside"]]) && JSON.stringify(S.Extra.variants) === JSON.stringify(["Size=sm"]), JSON.stringify(S.Extra));
+    ok("…a slot no layer references records an empty list, so it reads unbound, not unread", S.Spare && Array.isArray(S.Spare.layers) && S.Spare.layers.length === 0, JSON.stringify(S.Spare));
+    ok("…and a slot inside a placed instance is no layer of this set's property", !JSON.stringify(S).includes("Inner"), JSON.stringify(S)); }
+  figma.root = was.root; figma.getNodeByIdAsync = was.n;
 }
 // 0.135.0 (review): in a flipped tree, slot content inside a nested instance is named by the component's address, which
 // keeps the slot (`I<host>;<slot>;<item>`); the live instance's leaves it out (`I<root>;<host>;<item>`), and read as text

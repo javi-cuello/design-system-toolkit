@@ -22,9 +22,21 @@
 
 const { nameOf } = require('../snapshot/graph.cjs');
 const MODES = require('../tokens/modes.cjs');
-const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke, DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
 
 const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
+/* What derive could not read from its input (toolkit-standard §D 15, the no-guess rule), said beside the contract in
+   eval's shape: `unstated: { gaps: [{ at, kind, why }], assisted: { <kind>: [at] } }`. A gap wrote nothing where the walk
+   records nothing; assisted took a value by a rule rather than a record (a guess), reported so it can be driven to 0.
+   Collected per deriveWith run (SAID, saved and restored round a nested run), written only where non-empty. */
+let SAID = null;
+const gap = (at, kind, why) => { if (SAID) SAID.gaps.set(`${kind} ${at}`, { at, kind, why }); };
+const assist = (kind, at) => { if (SAID) (SAID.assisted[kind] = SAID.assisted[kind] || new Set()).add(at); };
+const saidOf = (S) => {
+  const gaps = [...S.gaps.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  const assisted = Object.fromEntries(Object.keys(S.assisted).sort().map((k) => [k, [...S.assisted[k]].sort()]));
+  return gaps.length || Object.keys(assisted).length ? { gaps, assisted } : null;
+};
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
 const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn } = require('./layers.mjs');
@@ -82,10 +94,12 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.exposed) e.exposed = true;
   }
   if (n.layout === 'HORIZONTAL' || n.layout === 'VERTICAL') {
-    const [main, cross] = String(n.align || 'MIN/MIN').split('/');
+    // (its alignment as the walk records it, on every auto layout: one it does not record is left unwritten, a gap
+    // flatten says, never MIN/MIN, which the plugin typings document as no default)
+    const [main, cross] = typeof n.align === 'string' ? n.align.split('/') : [];
     // a side bound to a token is said by it, an unbound side by its own number beside it (four, below)
     const pad = Array.isArray(b.pad) ? b.pad.map((t, i) => t ?? (Array.isArray(n.pad) ? n.pad[i] : 0)) : n.pad;
-    e.layout = { direction: n.layout === 'HORIZONTAL' ? 'row' : 'column', gap: b.gap ?? n.gap, align: alignFromFigma(main), crossAlign: alignFromFigma(cross) };
+    e.layout = { direction: n.layout === 'HORIZONTAL' ? 'row' : 'column', gap: b.gap ?? n.gap, ...(main && { align: alignFromFigma(main) }), ...(cross && { crossAlign: alignFromFigma(cross) }) };
     if (pad) e.layout.padding = { top: pad[0], end: pad[1], bottom: pad[2], start: pad[3] };
     if (n.wrap) { e.layout.wrap = true; if (n.crossGap != null) e.layout.crossGap = b.crossGap ?? n.crossGap; }
     // canvas stacking first on top (snapshot 0.62.0 on): which of two overlapping children paints over the other
@@ -426,6 +440,26 @@ function sameParts(trees, links = {}, component = null, rounds = 64) {
    boolean only shows and hides, so of two same-named layers the one that is
    the same layer (its component, props and words) is the match: with a
    dialog's secondary of two Buttons hidden, the primary left is the second. */
+/* The same pairing, read from the walk where it says which layer is which: by the layer's id (0.135.0 on: inside a
+   flipped tree, its counterpart's in the component, layerId) only where the ids pair every child on both sides one to
+   one, as the two trees do not always address a layer alike (slot content inside a nested instance is `I<inst>;<item>`
+   in the variant and `I<inst>;<slot>;<item>` in the flipped tree, layerId), so a partial match is no record; else by its
+   place among all its parent's children (0.83.0 on, `index`, the same in both trees, the hidden counted), where every
+   child on both sides carries one, a boolean's own layer and the one it hides unpaired. Null where neither holds: lcs's
+   name and content score is then a guess, counted (alignFlip). */
+function recordedPairs(a, b) {
+  if (!a.length || !b.length) return null;
+  if (a.length === b.length && [...a, ...b].every((x) => typeof x.id === 'string')) {
+    const at = new Map(a.map((x, i) => [x.id, i]));
+    const pairs = b.map((y, k) => [at.get(y.id), k]);
+    if (at.size === a.length && new Set(b.map((y) => y.id)).size === b.length && pairs.every(([i]) => i !== undefined)) return pairs;
+  }
+  if ([...a, ...b].every((x) => Number.isInteger(x.index))) {
+    const at = new Map(a.map((x, i) => [x.index, i]));
+    return b.map((y, k) => [at.get(y.index), k]).filter(([i]) => i !== undefined);
+  }
+  return null;
+}
 function lcs(a, b) {
   const own = (x) => JSON.stringify([x.type, x.instanceOf, x.props, x.text]);
   const score = (x, y) => (x.name !== y.name ? 0 : own(x) === own(y) ? 2 : 1);
@@ -454,7 +488,9 @@ function alignFlip(base, flip, prop, as = null) {
     // inside a layer the boolean added, everything is its own, addressed by name below it
     if (!b) { for (const e of paths(f).slice(1)) list.push({ ...e, segs: [...fSegs, ...e.segs], parent: [...fSegs, ...e.parent] }); return; }
     const bk = b.children || [], fk = f.children || [];
-    const pairs = lcs(bk, fk);
+    // (by the walk's record of which layer is which; without one, by name and content, a guess said as assisted)
+    let pairs = recordedPairs(bk, fk);
+    if (!pairs) { pairs = lcs(bk, fk); if (bk.length && fk.length) assist('flip-pairing', `${idOf(bSegs)} #${prop}`); }
     const matched = new Map(pairs.map(([i, k]) => [k, i]));
     const bSeen = {}, bAddr = bk.map((c) => { const name = (as && as.get(c)) ?? c.name; bSeen[name] = (bSeen[name] || 0) + 1; return name + (bSeen[name] > 1 ? `[${bSeen[name]}]` : ''); });
     // a boolean shows and hides this component's own layers, never one inside a placed instance: what differs in there
@@ -599,15 +635,22 @@ function partConditions(rows, props) {
    component's, which its contract states, unless that contract has no such layer (one hidden in the component, shown by
    the instance; one the instance fills a slot with), when ownInsides gives it back, as nothing else says where it sits. */
 const PLACE_ASIDE = new WeakMap();
+/* Each part's node id as the walk records it (0.135.0 on), by part id, per flat anatomy (flatten), and per contract each
+   main layer's node id to its part (deriveWith, every tree read): how ownInsides matches a layer renamed in an instance
+   to its component's part by the record, `I<instance>;<layer>`, rather than by its place. */
+const NODE_IDS = new WeakMap();
+const PART_OF_ID = new WeakMap();
 
 /* Whether a walk from 0.33.0 on took a spec: some layer of it carries a field that release or a later one records (the
    visible effects' kinds, `effects`; corner smoothing, a mask, a text's auto resize, its place among its siblings, an
    effect's layers). One that carries none may be older, or hold nothing those fields describe: never taken for newer. */
 const SINCE_033 = ['effects', 'smoothing', 'mask', 'textAutoResize', 'index', 'effectLayers'];
 const recordsKinds = (trees) => trees.some((t) => t.list.some(({ node }) => node && SINCE_033.some((k) => node[k] != null)));
-function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false) {
+function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false, slotOf = characters.slots || new Map(), variant = null) {
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
+  const ids = new Map();
+  NODE_IDS.set(out, ids);
   const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node])), byKey = new Map(list.map((x) => [keyOf(x.segs), x]));
   for (const { node, segs, parent, order } of list) {
     // in a box no auto layout places (nor an instance, whose own layers it are), a part is at its point in it
@@ -665,8 +708,21 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     if (prop && node.type === 'TEXT') e.content = `{${prop}}`;
     // a slot is its prop's: Figma names the property after the slot layer (one inside a placed instance is that
     // instance's component's property, never this one's: what fills it is the instance's, as REST says it)
-    if (node.type === 'SLOT' && !inInstance) e.content = `{${camel(node.name)}}`;
+    // (by the slot property the walk records it is, snapshot DEFAULTS_RELEASE on; a walk before it records none: left unwritten, a
+    // gap, never the property named after the layer, which a set holding two `Content` slots would name twice; no-guess)
     const id = idOf(segs);
+    if (typeof node.id === 'string') ids.set(id, node.id);
+    if (node.type === 'SLOT' && !inInstance) {
+      // (the properties the record says this layer is in this variant: one is its property; two, or one in another
+      // variant only, no record for this one; never the last one listed)
+      const at = slotOf.get(keyOf(segs)) || slotOf.get(plain(segs)) || [];
+      const props = [...new Set(at.filter((x) => !x.vs || (variant != null && x.vs.includes(variant))).map((x) => x.prop))];
+      if (props.length === 1) e.content = `{${props[0]}}`;
+      else if (props.length > 1) gap(`${id}.content`, 'slot-property', `the walk records ${props.length} slot properties for this layer in one variant: no one is its property`);
+      else if (!slotOf.recorded) gap(`${id}.content`, 'slot-property', `the walk records no slot property for this layer (componentPropertyReferences.slotContentId, recorded from snapshot ${DEFAULTS_RELEASE})`);
+      else gap(`${id}.content`, 'slot-property', at.length ? 'the walk records this layer\'s slot property in other variants only' : 'no slot property references this slot layer (its slotContentId is unset)');
+    }
+    if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
     if (parent != null && partName(id) !== node.name) e.name = node.name;
     out[id] = e;
@@ -781,6 +837,19 @@ function read(stored) {
   if (links !== spec.links) spec = { ...spec, links };
   const characters = new Map();
   for (const [p, l] of Object.entries(spec.links || {})) if (l.kind === 'characters') for (const at of l.layers) characters.set(keyOf([].concat(at)), propId(spec.props, p));
+  // the slot layers each slot property is, as the walk records them (`slots[p].layers`, snapshot DEFAULTS_RELEASE on: Figma's
+  // componentPropertyReferences.slotContentId), addressed as the links are (relinked)
+  const slotLinks = Object.fromEntries(Object.entries(spec.slots || {}).filter(([, x]) => x && Array.isArray(x.layers)).map(([p, x]) => [p, { kind: 'slot', layers: x.layers, ...(x.variants && { variants: x.variants }), ...(x.layerVariants && { layerVariants: x.layerVariants }) }]));
+  // (each layer's properties with the variants the record names it in, `vs`, null for every one; `recorded` where the walk
+  // records each slot's layers, an empty list included, so a layer no property names is unbound, not unread)
+  const slotOf = new Map();
+  for (const [p, l] of Object.entries(relinked(slotLinks, trees) || {})) l.layers.forEach((at, j) => {
+    const k = keyOf([].concat(at)), vs = Array.isArray(l.layerVariants) ? l.layerVariants[j] : Array.isArray(l.variants) ? l.variants : null;
+    slotOf.set(k, [...(slotOf.get(k) || []), { prop: propId(spec.props, p), vs }]);
+  });
+  slotOf.recorded = Object.keys(slotLinks).length > 0;
+  // (carried on the characters map, which every flatten of these trees is handed)
+  characters.slots = slotOf;
   return { spec, trees, hides, characters };
 }
 
@@ -932,7 +1001,10 @@ const FOLDED = new WeakMap();
 // (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
 const HELD = new WeakMap();
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, cut = null) {
-  const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
+  // (each tree read as the variant it is of: a boolean's flipped tree as the one it was flipped from, the variant a
+  // record's `variants` names)
+  const variantOf = (t) => (t.from != null && t.from >= 0 && trees[t.from] ? trees[t.from].tree.name : t.tree.name);
+  const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds, characters.slots, variantOf(t)) }));
   // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
   // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
   for (const f of flat) { const m = new Map(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugHeld) { m.set(k, x.hugHeld); delete x.hugHeld; } if (m.size) HELD.set(f, m); }
@@ -1047,7 +1119,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     const whole = new Set();
     for (let grew = true; grew;) {
       grew = false;
-      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
+      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: NODE_IDS.get(f.anatomy) }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
     // (and, for `found` alone, an instance walked with no layer showing, `emptied`: its every layer hidden there, which no
     // layer of the contract can say, so the drawing hides them all; never a reason to keep it whole elsewhere, which would
@@ -1398,7 +1470,7 @@ function strokeForm(e, reading) {
 }
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1430,7 +1502,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       }
       continue;
     }
-    const { M, swapped } = placedAs(anatomy, id, m, mains);
+    const { M, swapped, back } = placedAs(anatomy, id, m, mains);
     const SHAPE_OF = new Set(['width', 'height', 'constraints']);
     const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
     // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said in
@@ -1441,7 +1513,31 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // instance's insides are its own component's (left out above, as an icon's glyph is), not missing; unless the walk
     // opened that instance (it records an instance's insides only where one is overridden, and then only those that
     // show), when a layer missing there is hidden after all
-    const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading });
+    // (on the design's path, a layer the instance names otherwise than its component's part is matched by the walk's
+    // record (0.135.0 on): its id `I<instance>;<layer>`, whose rest is that layer's id in the component, the part that
+    // id is (PART_OF_ID). Where none says it, its place alone is no record of which part it is: left unmatched, so the
+    // part it might be reads as hidden and the instance is kept whole, every layer as walked, and said as a gap
+    // (no-guess, toolkit-standard §D 15); a reading's match, from-code's, is its own owner's)
+    const byPlace = new Set();
+    const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading, placed: byPlace });
+    if (!reading) {
+      const partOf = PART_OF_ID.get(m), own = ids && ids.get(id), toKey = new Map(Object.entries(back || {}).map(([k, v]) => [v, k]));
+      const pre = typeof own === 'string' ? `I${own.replace(/^I/, '')};` : null;
+      const recorded = (r) => {
+        const nid = ids && ids.get(`${id}/${r}`);
+        if (!partOf || !pre || typeof nid !== 'string' || !nid.startsWith(pre)) return null;
+        const rest = nid.slice(pre.length), part = partOf.get(rest.includes(';') ? `I${rest}` : rest);
+        return part == null ? null : toKey.get(part) || (M[part] ? part : null);
+      };
+      const taken = new Set(Object.entries(match).filter(([r]) => !byPlace.has(r)).map(([, mk]) => mk));
+      for (const k of inner) {
+        const r = k.slice(id.length + 1);
+        if (M[r] && !byPlace.has(r)) continue;
+        const mk = recorded(r);
+        if (mk && M[mk] && !taken.has(mk)) { match[r] = mk; taken.add(mk); continue; }
+        if (byPlace.has(r)) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'a layer renamed in the instance, matched to its component\'s part by place alone: the walk records no id (0.135.0 on) that says which part it is'); }
+      }
+    }
     const drawnAs = new Set(Object.values(match));
     const opened = (up) => Object.values(match).some((mk) => mk.startsWith(`${up}/`));
     const delegated = (mk) => mk.split('/').slice(0, -1).some((_, i, a) => { const up = a.slice(0, i + 1).join('/'); return M[up] && M[up].kind === 'instance' && drawnAs.has(up) && !opened(up); });
@@ -1696,7 +1792,7 @@ function asPlaced(M) {
    reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
    a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
    as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it). */
-function placedMatch(M, inner, { reading = false } = {}) {
+function placedMatch(M, inner, { reading = false, placed = null } = {}) {
   const match = {}, taken = new Set(Object.keys(inner).filter((k) => M[k]));
   for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
     if (M[k]) { match[k] = k; continue; }
@@ -1704,7 +1800,7 @@ function placedMatch(M, inner, { reading = false } = {}) {
     // a slot's children are what a caller puts there, never its sample renamed
     if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
     const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
-    if (at.length === 1) { match[k] = at[0]; taken.add(at[0]); }
+    if (at.length === 1) { match[k] = at[0]; taken.add(at[0]); if (placed) placed.add(k); }
   }
   return match;
 }
@@ -1818,9 +1914,11 @@ function derive(stored, known = [], options = {}) {
   // (each read under its library's settings, where deriveOptions gives them: projects.cjs recordSettings)
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
   return underBuild(options.prefixedTokens, () => {
-    const first = recorded(deriveWith(stored, known, options, null));
+    // (a contract's layer ids, PART_OF_ID, kept on the one recordSettings hands back)
+    const kept = (c) => { const r = recorded(c); if (r !== c && PART_OF_ID.has(c)) PART_OF_ID.set(r, PART_OF_ID.get(c)); return r; };
+    const first = kept(deriveWith(stored, known, options, null));
     const turned = turnedOf(first);
-    const out = turned.size ? recorded(deriveWith(stored, known, options, turned)) : first;
+    const out = turned.size ? kept(deriveWith(stored, known, options, turned)) : first;
     if (!options.mains) RAW.add(out);
     return out;
   });
@@ -1947,7 +2045,12 @@ function legacyOf(trees, out) {
   }
   return out;
 }
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, modeAxes = [] } = {}, turned = null) {
+function deriveWith(...args) {
+  const was = SAID;
+  SAID = { gaps: new Map(), assisted: {} };
+  try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
+}
+function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
@@ -1959,29 +2062,6 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   const addresses = new Map();
   for (const t of trees) for (const e of t.list) addresses.set(keyOf(e.segs), e.segs);
   const base = flat[0];
-  // a text prop's default: the words its layer holds in the default variant
-  const words = new Map();
-  // (or, where its layer is hidden there, Show caption off, in the first variant that shows it: a text property's
-  // default is the set's, so every variant that draws the layer holds the same words)
-  // (only where the property drives the layer: a set that binds it in some variants only, snapshot 0.61.0 on, leaves the
-  // rest their own words, as anatomies does)
-  // (the link found by the layer it names, as anatomies finds it, and by the prop that layer is read as)
-  // (by the layer's own variants where the walk says them, 0.90.0 on, as anatomies has it)
-  const drives = (prop, segs, t) => {
-    const l = (Object.entries(L).find(([k, x]) => x.kind === 'characters' && propId(figmaProps, k) === prop && x.layers.some((at) => [keyOf(segs), plain(segs)].includes(keyOf([].concat(at))))) || [])[1];
-    if (!l) return true;
-    let j = l.layers.findIndex((at) => keyOf([].concat(at)) === keyOf(segs)); if (j < 0) j = l.layers.findIndex((at) => keyOf([].concat(at)) === plain(segs));
-    const vs = l.layerVariants ? l.layerVariants[j] : l.variants;
-    return !vs || vs.map(valuesOf).some((w) => Object.entries(w).every(([k, v]) => t.when[k] === v));
-  };
-  for (const t of trees) for (const { node, segs } of t.list) {
-    // (every property that drives the layer, where one layer takes two in turn)
-    const props = Object.entries(L).filter(([, x]) => x.kind === 'characters' && x.layers.some((at) => [keyOf(segs), plain(segs)].includes(keyOf([].concat(at))))).map(([k]) => propId(figmaProps, k));
-    // (only where each link says the variants it drives in, snapshot 0.61.0 on: before, one property takes the layer, as anatomies has it)
-    const each = props.length > 1 && props.every((pr) => { const l = Object.entries(L).find(([k, x]) => x.kind === 'characters' && propId(figmaProps, k) === pr); return l && l[1].variants; });
-    for (const prop of each ? props : [characters.get(keyOf(segs)) || characters.get(plain(segs))].filter(Boolean))
-      if (node.type === 'TEXT' && typeof node.text === 'string' && !words.has(prop) && drives(prop, segs, t)) words.set(prop, node.text);
-  }
 
   // props: an enum's default is the default variant's value, a boolean's the
   // opposite of the value its walked trees were flipped to
@@ -1999,7 +2079,14 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     } else if (t === 'BOOLEAN') {
       const flipped = flat.find((f) => p in f.when);
       props[id] = { type: 'boolean', default: flipped ? !valueFor(figmaProps, p, flipped.when[p]) : false };
-    } else if (t === 'TEXT') props[id] = { type: 'string', ...(words.has(id) ? { default: words.get(id) } : {}) };
+    } else if (t === 'TEXT') {
+      // (its default is the property's defaultValue, as the walk records it (snapshot DEFAULTS_RELEASE on); a walk before it, or a
+      // default bound to a variable, records none: left unwritten, a gap, never the words a layer holds in the default
+      // variant, which no document says are it (no-guess, toolkit-standard §D 15))
+      const td = spec.textDefaults && spec.textDefaults[p];
+      props[id] = { type: 'string', ...(typeof td === 'string' ? { default: td } : {}) };
+      if (typeof td !== 'string') gap(`props.${id}.default`, 'text-default', `the walk records no default for this text property (its defaultValue, recorded from snapshot ${DEFAULTS_RELEASE} unless bound to a variable)`);
+    }
     else if (t === 'INSTANCE_SWAP') props[id] = { type: 'instance' };
     else if (t === 'SLOT') props[id] = { type: 'slot', ...(spec.slots && spec.slots[p] ? { settings: spec.slots[p].settings, preferred: spec.slots[p].preferred, ...preferredTypesOf(spec.slots[p]), ...(spec.slots[p].description ? { description: spec.slots[p].description } : {}) } : {}) };
     else props[id] = { type: String(t).toLowerCase() };
@@ -2033,6 +2120,8 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // has exactly those values; what is left is per combination. Fitted on the drawn variants, so expand() is
   // exact for every one of them (selfCheck).
   const contract = { contract: SHAPE, component: spec.name, figma: { name: spec.figmaName || spec.name, ...(spec.key ? { key: spec.key } : {}), id: spec.id }, props, anatomy: base.anatomy, variants: [] };
+  // (each layer's node id, in every tree read, to the part it is: PART_OF_ID, for an instance of this component)
+  { const partOf = new Map(); for (const t of trees) for (const { node, segs } of t.list) if (node && typeof node.id === 'string' && !partOf.has(node.id)) partOf.set(node.id, idOf(segs)); PART_OF_ID.set(contract, partOf); }
   const off = (r) => Object.keys(defaults).filter((k) => r.when[k] !== defaults[k]);
   for (const size of [1, 2, 3]) {
     for (const r of rows.slice(1)) {

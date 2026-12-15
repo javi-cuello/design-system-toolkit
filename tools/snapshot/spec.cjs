@@ -260,4 +260,7 @@ function sameDrawnSmoothing(from, to) {
   return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 0.01);
 }
 
-module.exports = { sameDrawnSmoothing, smoothingEffect, versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+// The snapshot release that began recording a text property's default (`textDefaults`) and each slot's layers
+// (`slots[p].layers`): the one place it is named, read by the store's arrival step and by derive's gaps.
+const DEFAULTS_RELEASE = '0.137.0';
+module.exports = { DEFAULTS_RELEASE, sameDrawnSmoothing, smoothingEffect, versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

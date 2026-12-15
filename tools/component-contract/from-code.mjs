@@ -140,8 +140,12 @@ export function wordsOf(fc, texts, own = {}, shown = {}, at = null) {
   // (each text's binding as its main draws it at those props, a variant's add or set of its content included: expand,
   // before atProps puts the words in)
   const A = at ? expand(fc, propsAt(fc, at)) : fc.anatomy;
-  const said = Object.entries(A).filter(([id, t]) => t && t.kind === 'text' && typeof t.content === 'string' && !under(id)).map(([, t]) => /^\{(.+)\}$/.exec(t.content)).filter(Boolean).map((m) => fc.props[m[1]]).filter((q) => q && q.type === 'string');
-  if (!texts.length || said.length !== texts.length) return {};
+  // (a text in words of its main's own, a label's "*", counts too, at its place and only where it reads those words: a
+  // bound text drawn with no words, its prop's default unstated, is never the next text's; 2026-12-15)
+  const laid = (w) => String(w).replace(/\s+/g, ' ').trim();
+  const drawn = Object.entries(A).filter(([id, t]) => t && t.kind === 'text' && typeof t.content === 'string' && !under(id)).map(([, t]) => { const m = /^\{(.+)\}$/.exec(t.content); return m ? fc.props[m[1]] : laid(t.content) ? { own: laid(t.content) } : null; }).filter((q) => q && (q.own || q.type === 'string'));
+  if (!texts.length || drawn.length !== texts.length || drawn.some((q, i) => q.own && q.own !== laid(texts[i]))) return {};
+  const said = drawn.filter((q) => !q.own), bound = texts.filter((_, i) => !drawn[i].own);
   // (a slot an axis speaks for, unsetSlots: its stand-in is the mapping's words for the axis's other value, which the
   // design draws there, never a binding to a prop the design lacks)
   const ownProp = (t) => {
@@ -149,7 +153,7 @@ export function wordsOf(fc, texts, own = {}, shown = {}, at = null) {
     if (ax) return ax.words;
     const k = m && Object.keys(own).find((k) => own[k].code === m[1] || k === m[1]); return k ? `{${k}}` : t;
   };
-  return Object.fromEntries(said.map((q, i) => [q.figma, ownProp(texts[i])]));
+  return Object.fromEntries(said.map((q, i) => [q.figma, ownProp(bound[i])]));
 }
 
 /* Whether the walk opens a placed instance to read the layers the mapping names inside it: one the mapping names, at
@@ -1872,6 +1876,14 @@ export function standIn(w) {
   const turned = [...cs.slice(1), cs[0]].join('');
   return turned !== w ? turned : `${w}${w}`;
 }
+/* A markup prop's control in the self story. A text entry's value (`flag.value`) has as its words the sample the
+   has-value state fills it with (entrySample: its default, else the word to-markup draws), so the reading binds those
+   words to it where no default is stated (2026-12-15: a search field's "Value" read as a literal). Tested by test-from-code.mjs. */
+export const selfControl = (x, flag = null) => (x.type === 'enum' && (x.values || []).length ? { options: x.values, control: 'select', default: x.default }
+  : x.type === 'boolean' ? { control: 'boolean', type: 'boolean', default: x.default === true }
+  : x.type === 'number' ? { control: 'number', type: 'number', default: x.default }
+  : x.type === 'node' ? selfSlotControl(x)
+  : { control: 'text', type: 'string', default: flag && x.name === flag.value ? flag.sample : x.default ?? '' });
 export const selfSlotControl = (x) => ({ control: 'slot', ...(x.placed && { placed: x.placed.component }), ...(x.sample && { sample: x.key }) });
 /* A code prop that takes content: a slot, found where a stand-in for it lands; one the self story marks `placed` is read
    at the component it draws by default, with no stand-in (asDesignSwaps then takes the design's swap). Tested by
@@ -3839,12 +3851,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // boolean that fills the value when on, so the reading has it under the design's name
   const { entryOf, entrySample } = await import('./to-code.mjs'), entry = entryOf(c), valueProp = entry && own.find((x) => x.type === 'value');
   const flag = valueProp && !own.some((x) => x.name === camel(entry.flag)) && { name: camel(entry.flag), on: entry.on, value: valueProp.name, sample: entrySample(c, entry) };
-  const api = { args: { ...Object.fromEntries(own.map((x) => [x.name, x.type === 'string' ? standIn(x.default) : x.default])), ...(flag && { [flag.name]: !flag.on, [flag.value]: '' }) }, argTypes: { ...(flag && { [flag.name]: { control: 'boolean', type: 'boolean', default: !flag.on } }), ...Object.fromEntries(own.map((x) => [x.name,
-    x.type === 'enum' && (x.values || []).length ? { options: x.values, control: 'select', default: x.default }
-    : x.type === 'boolean' ? { control: 'boolean', type: 'boolean', default: x.default === true }
-    : x.type === 'number' ? { control: 'number', type: 'number', default: x.default }
-    : x.type === 'node' ? selfSlotControl(x)
-    : { control: 'text', type: 'string', default: x.default ?? '' }])) } };
+  const api = { args: { ...Object.fromEntries(own.map((x) => [x.name, x.type === 'string' ? standIn(x.default) : x.default])), ...(flag && { [flag.name]: !flag.on, [flag.value]: '' }) }, argTypes: { ...(flag && { [flag.name]: { control: 'boolean', type: 'boolean', default: !flag.on } }), ...Object.fromEntries(own.map((x) => [x.name, selfControl(x, flag)])) } };
   // the design's combination a render at these args draws, and the args with every text the reading leaves unsaid at its
   // stand-in (the markup's own default is the design's): each of the markup's props by its contract key, the has-value
   // flag by its own, the state by the design's value; what forwardedAt and drawnAsOf read
@@ -4644,7 +4651,11 @@ async function main() {
           const fills = inside && n.getAttribute('data-slot');
           // (or a box that only wraps one svg and names it, an icon component's host around its inlined glyph: glyphBox)
           const boxGlyph = glyphBox(n, (named.find((x) => x[1] === n.getAttribute('data-figma-id')) || [])[2] || null);
-          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph') || x.hasAttribute('data-run')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
+          // (an empty element the mapping names as a text layer is that text, holding no words: its style and box read as
+          // a text's, only its words left unsaid, as a text property with no default draws it: derive's text-default gap)
+          // (its words held per pointer state in spans of their own, to-markup's data-words, the one drawn empty: that text too)
+          const wordless = !text && [...n.children].every((x) => x.hasAttribute('data-words') && (!x.textContent.trim() || !x.getClientRects().length)) && named.some((y) => y[2] === 'text' && y[1] === n.getAttribute('data-figma-id'));
+          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : wordless ? 'text' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph') || x.hasAttribute('data-run')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
           // the design's own name for a layer whose name its id does not give back, where the markup carries it (to-markup's data-figma-name)
           // (inside a placed component, the design's for the layer the mapping places there: nameInside)
           // (at a pointer state, the name the sheet states there over the attribute, which no pointer state changes: statedName)

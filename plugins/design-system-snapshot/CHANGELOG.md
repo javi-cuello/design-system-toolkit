@@ -1,7 +1,25 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.137.3] - 2026-12-14
 
+### Changed
+- Carries main's 0.136.0 (an icon's glyph colour at its set's defaults) into the no-guess release.
+
+## [0.137.2] - 2026-12-14
+
+### Changed
+- Carries main's 0.135.1 and 0.135.2 (a run sends when it began; the review's points) into the no-guess release.
+
+## [0.137.1] - 2026-12-14
+
+### Fixed
+- A grid cell records its row and column span only as the API gives one, never 1 in its place; the draw leaves a span not recorded as drawn and says it.
+
+## [0.137.0] - 2026-12-12
+
+### Added
+- Each text property's default as Figma keeps it (`textDefaults`, by property; one bound to a variable records none), and the slot layers each slot property is (`slots[p].layers`, with `variants` or `layerVariants` where only some variants hold it), read from the layer's `componentPropertyReferences.slotContentId` (developers.figma.com, working with component properties; plugin typings 1.142.0 do not list that key). A contract took a text property's default from the words its layer holds in the default variant, and a slot's property from the slot layer's name, both guesses (the no-guess rule, toolkit-standard §D 15); derive now reads these, and a spec walked before says each as a gap.
 ## [0.136.0] - 2026-12-14
 ### Added
 - A bare instance of the library's own icon that records its glyph's colour also says whether it sits at its set's own defaults (`glyphAtDefault`: every variant prop at Figma's defaultValue). A mark in code that states no props draws the icon at those defaults, so a reading holds such a mark to the colour recorded there alone, never to the props a design places it with. Report 222df2f3.

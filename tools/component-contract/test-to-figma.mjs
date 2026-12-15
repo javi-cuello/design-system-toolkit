@@ -4744,6 +4744,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const f = fakeFigma({ known: kn });
   const r = await runOffline(pluginCode(c, { variants: { Board: { Board: 'k-board' } } }), f);
   const inner = (Object.entries(r.shape || {}).find(([k]) => /\/Board\/Grid$/.test(k)) || [, null])[1];
+  // (no-guess: a cell whose span the walk did not record is left as drawn and said, never set to 1)
+  const tSpan = JSON.parse(JSON.stringify(tree)); delete tSpan.children[0].children[0].children[0].cell.rowSpan;
+  const cSpan = D.derive({ name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tSpan }, [], {});
+  const rSpan = await runOffline(pluginCode(cSpan, { variants: { Board: { Board: 'k-board' } } }), fakeFigma({ known: kn }));
+  ok('…a span the walk did not record is said as a gap, never set to 1', JSON.stringify(rSpan).includes('row span in its grid (not recorded'), JSON.stringify(rSpan).slice(0, 400));
   ok('a grid inside a placed instance stays a grid, its tracks written', !r.error && inner && inner.gridColumnCount === 3 && inner.gridRowCount === 2, JSON.stringify({ error: r.error, inner }));
   const flat = D.derive({ name: 'F', id: '1:2', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'F', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], children: [{ type: 'FRAME', name: 'Card', w: 100, h: 100, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1 } }] } }, [], {});
   const r2 = await drawnOffline(flat);

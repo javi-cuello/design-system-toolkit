@@ -1,4 +1,4 @@
-// Design system snapshot — v0.136.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.137.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.136.0';
+const VERSION = '0.137.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1719,7 +1719,9 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   Object.assign(o, autoLayout(n));
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   // a layer in a grid: its cell, by the row and column it starts at and how many each it spans (0.132.0)
-  try { if (n.parent && n.parent.layoutMode === 'GRID' && n.layoutPositioning !== 'ABSOLUTE' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1, ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
+  // (a span is recorded only as the API gives it: the typings state no default (GridChildrenMixin), so a missing one is
+  // never written as 1; a reader counts it as a gap. No-guess, toolkit-standard §D 15; round-trip, 2026-12-14)
+  try { if (n.parent && n.parent.layoutMode === 'GRID' && n.layoutPositioning !== 'ABSOLUTE' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, ...(typeof n.gridRowSpan === 'number' && { rowSpan: n.gridRowSpan }), ...(typeof n.gridColumnSpan === 'number' && { columnSpan: n.gridColumnSpan }), ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)
@@ -2499,7 +2501,7 @@ async function kind() {
  * set may give each size its own icon swap, both on the one Icon layer.
  * @param {any[]} roots
  */
-function propLinks(roots, keys) {
+function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent']) {
   const links = /** @type {Record<string, { kind: string, layers: string[][], variants?: string[], layerVariants?: string[][] }>} */ ({});
   // (per property, per layer, the variants it is driven in)
   const by = /** @type {Record<string, Set<string>[]>} */ ({});
@@ -2511,8 +2513,8 @@ function propLinks(roots, keys) {
     for (const c of node.children || []) {
       const n = c.visible === false ? (seen[c.name] || 0) + 1 : (seen[c.name] = (seen[c.name] || 0) + 1);
       const here = [...at, c.name + (n > 1 ? `[${n}]` : '')], refs = c.componentPropertyReferences || {};
-      for (const kind of ['characters', 'visible', 'mainComponent']) {
-        const ref = refs[kind];
+      for (const kind of kinds) {
+        const ref = /** @type {any} */ (refs)[kind];
         // (inside a placed instance a reference is its component's own, unless it is one of this set's keys: a
         // property the set exposes on a nested layer)
         if (!ref || (only ? !only.has(ref) : inside)) continue;
@@ -2650,6 +2652,10 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.135.0): `props` says its
       // type alone, and a drawing set the default it guessed; one Figma does not find is said by its raw id alone
       /** @type {Record<string, unknown>} */ const swapDefaults = {};
+      // each text property's default (0.137.0, spec.cjs DEFAULTS_RELEASE): the property's own value, never the words a layer holds in some variant,
+      // which no document says are it; one bound to a variable (an alias, no string) is not recorded
+      /** @type {Record<string, string>} */ const textDefaults = {};
+      for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[bare(k)] = d.defaultValue; }
       for (const k of Object.keys(defs)) {
         const d = defs[k];
         if (d.type !== 'INSTANCE_SWAP' || typeof d.defaultValue !== 'string') continue;
@@ -2742,6 +2748,19 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
        */
       const members = s.type === 'COMPONENT_SET' ? s.children : [s];
       const links = propLinks(members, new Set(Object.keys(s.componentPropertyDefinitions || {})));
+      // …and the slot layers each slot property is (0.137.0): Figma joins them by the layer's
+      // `componentPropertyReferences.slotContentId` (developers.figma.com, working with component properties; plugin
+      // typings 1.142.0 do not list the key), kept in the slot's own record as `layers` (and `variants` where only some
+      // variants hold it), never named after the layer
+      // (every slot's list written, empty where no layer references it, so a reader tells an unbound slot from an older
+      // walk that read none)
+      for (const prop of Object.keys(slots)) slots[prop].layers = [];
+      for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId']))) {
+        if (!slots[prop]) continue;
+        slots[prop].layers = l.layers;
+        if (l.variants) slots[prop].variants = l.variants;
+        if (l.layerVariants) slots[prop].layerVariants = l.layerVariants;
+      }
       const variants = [];
       // A slice of the set's walks, `slice[id]` = [from, to), in the order they run (each variant, then each boolean's flip
       // of each variant): a set too large for one call is walked in several, its slices joined in order (mcp.mjs join;
@@ -2889,6 +2908,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       laterModeVersions();
       const base = { name: display, id: s.id, page: page.name, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
       if (Object.keys(swapDefaults).length) base.swapDefaults = swapDefaults;
+      if (Object.keys(textDefaults).length) base.textDefaults = textDefaults;
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it

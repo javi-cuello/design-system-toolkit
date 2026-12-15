@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
+const { DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
 const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -89,9 +91,12 @@ ok('a condition names only the props it needs: one whose other values the grid n
 // covers derive: vector-shape
 ok('an ellipse is recorded as one, as a box\'s corners alone cannot draw it', tc2.anatomy.dot.shape === 'ellipse');
 // covers derive: text-prop
-ok('a text property\'s default is the words its layer holds in the default variant, and never a key a variant is chosen by',
-  c.props.labelText.default === 'Label' && !('default' in derive({ ...spec, links: undefined }).props.labelText)
-  && [...c.variants, ...c.invalid].every((v) => !('labelText' in (v.when || v))));
+// (the no-guess rule, toolkit-standard §D 15: the walk records no TEXT defaultValue, and the words a layer holds in the
+// default variant are not documented to be it)
+const textGap = (d, id) => !('default' in d.props[id]) && !!d.unstated && d.unstated.gaps.some((g) => g.at === `props.${id}.default` && g.kind === 'text-default');
+ok('a text property\'s default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by',
+  textGap(c, 'labelText') && textGap(derive({ ...spec, links: undefined }), 'labelText')
+  && [...c.variants, ...c.invalid].every((v) => !('labelText' in (v.when || v))), JSON.stringify([c.props.labelText, c.unstated]));
 
 // covers derive: padding layout-direction size-hug var-float
 ok('values are tokens where the design bound one, and layout is said without Figma\'s words',
@@ -166,27 +171,27 @@ const hiddenWords = { name: 'Item', props: { Caption: 'TEXT', 'Show caption': 'B
   links: { Caption: { kind: 'characters', layers: [['Caption']] } },
   variants: [T('Size=M', [text('Go')]), T('Size=M, Show caption=True', [text('Go'), text('Hint', 'Caption')])] };
 // covers derive: text-prop
-ok('a text property hidden in the default variant takes its default from the variant that shows it', derive(hiddenWords).props.caption.default === 'Hint');
+ok('a text property hidden in the default variant takes no default from the variant that shows it: a gap', textGap(derive(hiddenWords), 'caption'));
 
 // …and only from a variant where the property drives that layer: elsewhere the layer keeps its own words
 const boundIn = { ...hiddenWords, props: { ...hiddenWords.props, Size: ['M', 'S', 'L'] }, links: { Caption: { kind: 'characters', layers: [['Caption']], variants: ['Size=L'] } },
   variants: [T('Size=M', [text('Go')]), T('Size=S', [text('Go'), text('Small', 'Caption')]), T('Size=L', [text('Go'), text('Hint', 'Caption')])] };
 // covers derive: text-prop
-ok('a text default skips a variant where its property does not drive the layer', derive(boundIn).props.caption.default === 'Hint');
+ok('…nor from a variant where its property drives the layer', textGap(derive(boundIn), 'caption'));
 
 // …the default variant included: where the property does not drive its layer there, the layer's own words are no default
 const unboundAtDefault = { ...boundIn, variants: [T('Size=M', [text('Go'), text('Pick one', 'Caption')]), T('Size=S', [text('Go'), text('Small', 'Caption')]), T('Size=L', [text('Go'), text('Hint', 'Caption')])] };
 // covers derive: text-prop
-ok('a text default is not the default variant\'s own words where the property does not drive that layer', derive(unboundAtDefault).props.caption.default === 'Hint');
+ok('…nor the default variant\'s own words where the property does not drive that layer', textGap(derive(unboundAtDefault), 'caption'));
 
 // two text properties on one layer, each in its own variants: each default from where that property drives it
 const shared = { name: 'Search', props: { Placeholder: 'TEXT', Value: 'TEXT', Filled: ['False', 'True'] },
   links: { Placeholder: { kind: 'characters', layers: [['Text']], variants: ['Filled=False'] }, Value: { kind: 'characters', layers: [['Text']], variants: ['Filled=True'] } },
   variants: [T('Filled=False', [text('Search', 'Text')]), T('Filled=True', [text('Typed', 'Text')])] };
 // covers derive: text-prop
-ok('two text properties on one layer each take the words of the variants they drive, and each names the layer where it drives it',
+ok('two text properties on one layer each name the layer where they drive it, and neither takes its words as a default',
   (() => { const d = derive(shared); const set = (d.variants.find((v) => v.when.filled === true) || {}).set || {};
-    return d.props.value.default === 'Typed' && d.props.placeholder.default === 'Search' && d.anatomy.text.content === '{placeholder}' && set['text.content'] === '{value}'; })());
+    return textGap(d, 'value') && textGap(d, 'placeholder') && d.anatomy.text.content === '{placeholder}' && set['text.content'] === '{value}'; })());
 
 // …an older snapshot, whose links say no variants: one property takes the layer, the other none of its words
 { const old = { ...shared, links: { Placeholder: { kind: 'characters', layers: [['Text']] }, Value: { kind: 'characters', layers: [['Text']] } } };
@@ -439,7 +444,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: position-xy layout-none
   ok('a repeat takes its name from its id; a part in a box no layout places is at its point there', !A1['box/option_2'].name && JSON.stringify(A1['free/dot'].absolute) === '{"x":6,"y":4}' && !A1['box/option'].absolute);
   // covers derive: slot
-  ok('a slot is its prop\'s, and the prop keeps its description', A1.items.content === '{items}' && one.props.items.description === 'What it lists');
+  // (the no-guess rule, toolkit-standard §D 15: which property a slot layer is the walk does not record, slotContentId)
+  ok('a slot names no property the walk does not link it to: a gap, never the property named after the layer; the prop keeps its description',
+    A1.items.content === undefined && one.unstated.gaps.some((g) => g.at === 'items.content' && g.kind === 'slot-property') && one.props.items.description === 'What it lists', JSON.stringify([A1.items, one.unstated]));
   // covers derive: text-autoresize-height align-vertical letter-spacing-percent case-upper
   ok('words no style sets keep their spacing and case, and how their box follows them', A1.words.autoResize === 'height' && A1.words.verticalAlign === 'center' && A1.words.letterSpacing === '2%' && A1.words.textCase === 'upper');
 }
@@ -524,7 +531,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const bd = derive({ name: 'Badge', id: '4:1', defaultVariant: 'Size=Small', props: { Label: 'TEXT', Size: ['Large', 'Small'] }, variants: [badge('Large'), badge('Small')],
     links: { Label: { kind: 'characters', layers: [['Title'], ['Badge']], layerVariants: [['Size=Large', 'Size=Small'], ['Size=Large']] } } });
   // covers derive: text-prop
-  ok('…a text property\'s default is a layer it drives in the default variant, by the layer\'s own variants', bd.props.label.default === 'Title');
+  ok('…a text property\'s default is not read off a layer it drives in the default variant either: a gap', textGap(bd, 'label'));
   // covers derive: instance-swap
   ok('…and a layer two properties drive in turn names each in the variants the walk gives that layer', expand(per, { leftIcon: true })[id].swappedBy === 'icon20' && expand(per, { leftIcon: true, size: 'small' })[id].swappedBy === 'icon16');
 }
@@ -581,7 +588,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const same = derive(list(0), ['Item'], { mains }).anatomy, over = derive(list(8), ['Item'], { mains }).anatomy, bare = derive(list(0), ['Item']).anatomy;
   // covers derive: slot nested-instance
   ok('a slot inside a placed instance names no property of the host\'s; drawn as its component draws it, it is left to that component',
-    derive(item).anatomy.content.content === '{content}' && !('item/content' in same) && over['item/content'] && over['item/content'].content === undefined && bare['item/content'].content === undefined);
+    derive(item).anatomy.content.content === undefined && !('item/content' in same) && over['item/content'] && over['item/content'].content === undefined && bare['item/content'].content === undefined);
   // …while a slot the host set owns keeps its placeholder, beside a placed instance whose own slot has the same name (that
   // one is the instance's component's: REST binds a nested slot to its own component's property, never the host's)
   const owner = { name: 'Layer', id: '9:9', props: { Content: 'SLOT' }, variants: [{ name: 'Layer', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 200, children: [
@@ -589,8 +596,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Content', type: 'SLOT', layout: 'VERTICAL', sizing: 'FILL/HUG' }] }] };
   const held = derive(owner, ['Item'], { mains }).anatomy;
   // covers derive: slot nested-instance
-  ok('a slot the host owns keeps its placeholder; a placed instance\'s slot of the same name names none',
-    held.content && held.content.content === '{content}' && held['item/content'] && held['item/content'].content === undefined);
+  // (its own slot named as a gap, the placed instance's not: that one is its component's)
+  const heldSaid = derive(owner, ['Item'], { mains }).unstated.gaps.filter((g) => g.kind === 'slot-property').map((g) => g.at);
+  ok('a slot the host owns is said as a gap until the walk links it to its property; a placed instance\'s slot of the same name names none and is no gap of the host\'s',
+    held.content && held.content.content === undefined && held['item/content'] && held['item/content'].content === undefined && heldSaid.join() === 'content.content', JSON.stringify(heldSaid));
 }
 {
   // an instance that clears its component's colour style or stroke says so, `none`: left unsaid, it would be its component's
@@ -1047,8 +1056,34 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // sets it, and it is kept, equal or not. 2026-12-02: a pager's icon renamed arrow-right, cut as equal, drawn as Icon;
   // a reading, which names no layer, still matches it by place and cuts it)
   const renamedRead = (() => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: { 'Show icon': true } }, 'b/content': { kind: 'container', parent: 'b', background: 'C/bg', order: 0 }, 'b/content/glyph': { kind: 'container', parent: 'b/content', background: 'C/icon', order: 0 }, 'b/content/label': { kind: 'text', parent: 'b/content', color: 'C/text', order: 1 } }; ownInsides(x, (n) => (n === 'Button' ? b : null), { reading: true }); return Object.keys(x).filter((k) => k.startsWith('b/')); })();
-  ok('a layer renamed in the instance matches its part by place, and its name is kept as the instance\'s own; a reading cuts it',
-    JSON.stringify(placed('C/icon', 'C/text', 'glyph')) === JSON.stringify(['b/content', 'b/content/glyph']) && JSON.stringify(placed('C/red', 'C/text', 'glyph')) === JSON.stringify(['b/content', 'b/content/glyph']) && renamedRead.length === 0, JSON.stringify([placed('C/icon', 'C/text', 'glyph'), renamedRead]));
+  // (the no-guess rule, toolkit-standard §D 15: on the design's path a layer matched by place alone is no record of which
+  // part it is, so it stays unmatched, the part it might be reads as hidden and the instance is kept whole, every layer
+  // as walked; derive says it as a gap, below)
+  ok('a layer renamed in the instance is not matched to a part by its place: the instance is kept whole, every layer as walked; a reading still cuts it',
+    JSON.stringify(placed('C/icon', 'C/text', 'glyph')) === JSON.stringify(['b/content', 'b/content/glyph', 'b/content/label']) && JSON.stringify(placed('C/red', 'C/text', 'glyph')) === JSON.stringify(['b/content', 'b/content/glyph', 'b/content/label']) && renamedRead.length === 0, JSON.stringify([placed('C/icon', 'C/text', 'glyph'), renamedRead]));
+  // …and derive says it: a gap at the layer, the instance kept whole (its label too, which a match by place cut as its
+  // component's); a layer the instance names as its component does is cut as before, and no gap
+  { const btnV = { name: 'Button', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Icon', type: 'FRAME', sizing: 'FIXED/FIXED', w: 16, h: 16, fills: ['C/icon'] }, { name: 'Label', type: 'TEXT', text: 'Go', textStyle: 'L', fills: ['C/text'], sizing: 'HUG/HUG' }] };
+    const host = (name) => ({ name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Button', type: 'INSTANCE', instanceOf: 'Button', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+        { name, type: 'FRAME', sizing: 'FIXED/FIXED', w: 16, h: 16, fills: ['C/icon'] }, { name: 'Label', type: 'TEXT', text: 'Go', textStyle: 'L', fills: ['C/text'], sizing: 'HUG/HUG' }] }] }] });
+    const hm = mainsFrom({ Button: { name: 'Button', id: '1:1', props: {}, variants: [btnV] } });
+    const named = derive(host('Icon'), ['Button'], { mains: hm }), renamed = derive(host('Glyph'), ['Button'], { mains: hm });
+    ok('…derive keeps that instance whole and says the renamed layer as a gap; one named as its part is cut, no gap',
+      JSON.stringify(Object.keys(renamed.anatomy)) === JSON.stringify(['root', 'button', 'button/glyph', 'button/label'])
+      && JSON.stringify(renamed.unstated.gaps.map((g) => [g.at, g.kind])) === JSON.stringify([['button/glyph', 'placed-layer-unmatched']])
+      && JSON.stringify(Object.keys(named.anatomy)) === JSON.stringify(['root', 'button']) && !('unstated' in named), JSON.stringify([Object.keys(renamed.anatomy), renamed.unstated, Object.keys(named.anatomy)])); }
+  // (review M3: a 0.135.0 walk records a layer inside an instance as `I<instance>;<layer>`, its rest the layer's id in
+  // the component: the renamed layer is matched by it, so the instance is cut as one named as its part is, no gap)
+  { const btnV = { name: 'Button', type: 'COMPONENT', id: '1:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Icon', type: 'FRAME', id: '1:5', sizing: 'FIXED/FIXED', w: 16, h: 16, fills: ['C/icon'] }, { name: 'Label', type: 'TEXT', id: '1:6', text: 'Go', textStyle: 'L', fills: ['C/text'], sizing: 'HUG/HUG' }] };
+    const bar = { name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', id: '2:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Button', type: 'INSTANCE', id: '2:3', instanceOf: 'Button', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+        { name: 'Glyph', type: 'FRAME', id: 'I2:3;1:5', sizing: 'FIXED/FIXED', w: 16, h: 16, fills: ['C/icon'] }, { name: 'Label', type: 'TEXT', id: 'I2:3;1:6', text: 'Go', textStyle: 'L', fills: ['C/text'], sizing: 'HUG/HUG' }] }] }] };
+    const c = derive(bar, ['Button'], { mains: mainsFrom({ Button: { name: 'Button', id: '1:1', props: {}, variants: [btnV] } }) });
+    ok('…a renamed layer the walk records by its component layer\'s id is matched by it: the instance cut to that layer, its name kept, no gap',
+      JSON.stringify(Object.keys(c.anatomy)) === JSON.stringify(['root', 'button', 'button/glyph']) && !('unstated' in c), JSON.stringify([Object.keys(c.anatomy), c.unstated])); }
   // a placed menu filled with its own items: the menu's sample items are not drawn, and that hides nothing
   const menu = { contract: 1, component: 'Menu', props: {}, anatomy: { root: { kind: 'container' }, head: { kind: 'text', parent: 'root', color: 'C/text', order: 0 }, list: { kind: 'slot', parent: 'root', content: '{list}', order: 1 }, 'list/sample': { kind: 'text', parent: 'list', color: 'C/text', order: 0 } }, variants: [] };
   const filled = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/text', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/mine': { kind: 'text', parent: 'm/list', color: 'C/red', order: 0 } };
@@ -1893,7 +1928,77 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // where nothing would tie (one boolean's layer), the place changes nothing: a re-snapshot moves no contract
   const one = (placedIt) => { const m = menu(placedIt); m.props = { Divider: 'BOOLEAN', State: ['Rest'] }; m.variants = m.variants.slice(0, 2); return m; };
   ok('…and where nothing would tie, a snapshot that records the place derives the very contract one before it did',
-    JSON.stringify(derive(one(true))) === JSON.stringify(derive(one(false))));
+    JSON.stringify({ ...derive(one(true)), unstated: undefined }) === JSON.stringify({ ...derive(one(false)), unstated: undefined }));
+  // (the no-guess rule, toolkit-standard §D 15: the boolean's tree paired with its variant by the walk's record of each
+  // layer's place, `index`, else its id; one from before either was recorded is paired by name and content, a guess said)
+  // (the fixture's Label records no place: paired by name in both, said in both)
+  const pairedOf = (c) => JSON.stringify(((c.unstated || {}).assisted || {})['flip-pairing']);
+  ok('…and the snapshot before it, its boolean tree paired by name and content alone, says that pairing assisted; the one that records the place says it only where its layers record none',
+    pairedOf(derive(one(false))) === JSON.stringify(['content #Divider', 'root #Divider']) && pairedOf(derive(one(true))) === JSON.stringify(['content #Divider']), JSON.stringify([derive(one(false)).unstated, derive(one(true)).unstated]));
+  // (and by id, 0.135.0 on: a layer whose name and content another shares is paired with the one that is the same layer)
+  const twin = (id, idx) => ({ name: 'Button', type: 'FRAME', sizing: 'FIXED/FIXED', w: 40, h: 20, ...(id && { id }), ...(idx != null && { index: idx }) });
+  // (as the walk records them outside an instance: each layer's id, and its place among all its parent's children)
+  const dlg = (ids) => ({ name: 'Dialog', id: '7:9', props: { Secondary: 'BOOLEAN', State: ['Rest'] }, variants: [
+    item('State=Rest', [twin(ids && '1:2', ids && 1)]),
+    item('State=Rest, Secondary=True', [twin(ids && '1:3', ids && 0), twin(ids && '1:2', ids && 1)]) ] });
+  ok('a boolean tree recording each layer\'s place pairs the one that is the same layer, never the first of one name: the second Button is the variant\'s',
+    derive(dlg(true)).props.secondary.shows.join() === 'secondaryButton' && expand(derive(dlg(true)), { secondary: true, state: 'rest' }).secondaryButton.order === 0 && !('unstated' in derive(dlg(true))),
+    JSON.stringify([derive(dlg(true)).props.secondary, derive(dlg(true)).unstated]));
+  ok('…where by name alone the first is taken for the variant\'s, a guess said assisted', pairedOf(derive(dlg(false))) === JSON.stringify(['root #Secondary']), JSON.stringify(derive(dlg(false)).unstated));
+  // (review, 2026-12-12: slot content inside a nested instance is `I<inst>;<item>` in the variant's tree and
+  // `I<inst>;<slot>;<item>` in the flipped one (code.js layerId), so ids present on every child need not pair: a list's
+  // items read as all hidden and all added, ~1,000 field changes on one library's list. Ids pair only one to one; else
+  // the place, else the names, said assisted)
+  const it = (id, words) => ({ name: 'Item', type: 'FRAME', id, sizing: 'FIXED/FIXED', w: 40, h: 20, children: [{ name: 'Label', type: 'TEXT', id: id + 'L', text: words, textStyle: 'L', sizing: 'HUG/HUG' }] });
+  const list = (ids) => ({ name: 'List', type: 'INSTANCE', instanceOf: 'List', id: 'I7:1;5:1', index: 1, sizing: 'FIXED/HUG', w: 200, h: 40,
+    children: [{ name: 'Content', type: 'SLOT', id: 'I7:1;5:9', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FILL/HUG', children: ids.map((d, i) => it(d, 'Row ' + i)) }] });
+  const slotMenu = { name: 'Menu', id: '7:20', props: { Header: 'BOOLEAN', State: ['Rest'] }, variants: [
+    item('State=Rest', [list(['I7:1;7:2', 'I7:1;7:3'])]),
+    item('State=Rest, Header=True', [{ ...twin('7:4', 0), name: 'Header' }, list(['I7:1;5:9;7:2', 'I7:1;5:9;7:3'])]) ] };
+  const mc = derive(slotMenu);
+  ok('slot items a nested instance holds, addressed otherwise in the flipped tree, are the same items: none hidden or added by the boolean, the pairing by name said assisted',
+    mc.props.header.shows.join() === 'headerHeader' && mc.variants.every((v) => !Object.keys(v.add || {}).some((k) => k.startsWith('list/')) && !(v.remove || []).length)
+    && selfCheck(slotMenu, mc).length === 0 && (pairedOf(mc) || '').includes('list/content #Header'), JSON.stringify([mc.props.header, mc.variants, mc.unstated]));
+}
+// snapshot DEFAULTS_RELEASE (spec.cjs) records a text property's default (`textDefaults`) and the slot layers each slot property is
+// (`slots[p].layers`, Figma's slotContentId): derive reads them; a spec walked before records neither, and each is then
+// a gap whose why names the release
+{
+  const lbl = (words) => ({ name: 'Label', type: 'TEXT', text: words, textStyle: 'L', fills: ['Ink'], sizing: 'HUG/HUG' });
+  // (its slot layer named as Figma names one it makes with its property, Content)
+  const box = (size, words, slot = 'Content') => ({ name: `Size=${size}`, type: 'COMPONENT', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FIXED/HUG', w: 200, children: [lbl(words), { name: slot, type: 'SLOT', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FILL/HUG' }] });
+  const old = { name: 'Panel', id: '9:60', props: { Size: ['sm', 'lg'], Label: 'TEXT', Content: 'SLOT' }, slots: { Content: { description: '' } }, links: { Label: { kind: 'characters', layers: [['Label']] } }, variants: [box('sm', 'Go'), box('lg', 'Go')] };
+  const recorded = (words) => ({ ...old, textDefaults: { Label: words }, slots: { Content: { description: '', layers: [['Content']] } } });
+  const o = derive(old), r = derive(recorded('Go')), other = derive(recorded('Continue'));
+  ok('a text property\'s default and a slot layer\'s property are read where the walk records them, the slot never by its layer\'s name, and nothing is a gap',
+    r.props.label.default === 'Go' && r.anatomy.content.content === '{content}' && !('unstated' in r), JSON.stringify([r.props.label, r.anatomy.content, r.unstated]));
+  ok('…the default is the recorded one, not the words a layer holds', other.props.label.default === 'Continue', JSON.stringify(other.props.label));
+  ok('…a spec walked before the release that records them says each a gap, the why naming the release',
+    !('default' in o.props.label) && o.anatomy.content.content === undefined && JSON.stringify(o.unstated.gaps.map((g) => [g.at, g.kind, g.why.includes(DEFAULTS_RELEASE)])) === JSON.stringify([['content.content', 'slot-property', true], ['props.label.default', 'text-default', true]]), JSON.stringify(o.unstated));
+  // (the contract before the no-guess change took the default from the layer's words and the slot's property from its
+  // layer's name: where the recorded values are those, today's derive gives exactly the contract main's derive gave,
+  // held to a frozen copy of it (fixtures/derive-before-no-guess.cjs), key order included)
+  const { derive: deriveBefore } = require('./fixtures/derive-before-no-guess.cjs');
+  ok('…and a snapshot recording a default equal to the layer\'s words, and the slot layer its property is, derives the contract the guess gave, key for key and in order',
+    JSON.stringify(derive(recorded('Go'))) === JSON.stringify(deriveBefore(old)), JSON.stringify([derive(recorded('Go')), deriveBefore(old)]));
+  // (a slot property whose layer is named otherwise, Items: named by the record, where the guess named it {items})
+  const renamed = derive({ ...recorded('Go'), props: { Size: ['sm', 'lg'], Label: 'TEXT', Body: 'SLOT' }, slots: { Body: { description: '', layers: [['Items']] } }, variants: [box('sm', 'Go', 'Items'), box('lg', 'Go', 'Items')] });
+  ok('…a slot named by its recorded property where the layer is named otherwise', renamed.anatomy.items.content === '{body}', JSON.stringify(renamed.anatomy.items));
+}
+// (review M2, L2: two slot properties on one layer, each in its own variants, name it per variant, never the last listed;
+// a spec recording each slot's layers, an empty list for one no layer references, says an unbound slot as one)
+{
+  const v = (size) => ({ name: `Size=${size}`, type: 'COMPONENT', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FIXED/HUG', w: 200, children: [{ name: 'Body', type: 'SLOT', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FILL/HUG' }] });
+  const two = (order) => ({ name: 'Card', id: '9:70', props: { Size: ['sm', 'lg'], Small: 'SLOT', Large: 'SLOT' }, variants: [v('sm'), v('lg')],
+    slots: Object.fromEntries(order.map((p) => [p, { layers: [['Body']], variants: [p === 'Small' ? 'Size=sm' : 'Size=lg'] }])) });
+  const a = derive(two(['Small', 'Large'])), b = derive(two(['Large', 'Small']));
+  const at = (c, size) => expand(c, { size })['body'].content;
+  ok('two slot properties on one layer, each in its own variants, name it per variant, whatever order the record lists them in',
+    at(a, 'sm') === '{small}' && at(a, 'lg') === '{large}' && at(b, 'sm') === '{small}' && at(b, 'lg') === '{large}' && !('unstated' in a), JSON.stringify([at(a, 'sm'), at(a, 'lg'), at(b, 'sm'), at(b, 'lg'), a.unstated]));
+  const both = derive({ ...two(['Small']), slots: { Small: { layers: [['Body']] }, Large: { layers: [['Body']] } } });
+  ok('…two on one layer in one variant name none: a gap', both.anatomy.body.content === undefined && both.unstated.gaps.some((g) => g.at === 'body.content' && /2 slot properties/.test(g.why)), JSON.stringify(both.unstated));
+  const unbound = derive({ ...two(['Small']), props: { Size: ['sm', 'lg'], Small: 'SLOT' }, slots: { Small: { layers: [] } } });
+  ok('…and a slot layer no property references, in a spec that records them, is said unbound, not unread', unbound.unstated.gaps.some((g) => g.at === 'body.content' && /slotContentId is unset/.test(g.why)), JSON.stringify(unbound.unstated));
 }
 // 2026-11-23: a layer the library paints with a colour style kept only the style's colour, so the drawing painted the
 // colour unstyled (the Figma leg's biggest shared row on two libraries). The style is the contract's, beside its colour
@@ -2315,5 +2420,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…at exactly the props it is placed with; at props none records, none, never another size\'s; records that disagree, none', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', null) === null
     && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/soft' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null
     && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong', collection: 'Core' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null);
+}
+// the no-guess rule (toolkit-standard §D 15): an auto layout the walk records no alignment for is left unwritten and
+// counted as a gap in the contract's `unstated`, never filled as MIN/MIN (which the plugin typings document as no default)
+{
+  const row = (align) => ({ name: 'Size=sm', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', ...(align && { align }), children: [{ name: 'Box', type: 'FRAME', layout: 'VERTICAL', sizing: 'FIXED/FIXED', w: 8, h: 8 }] });
+  const c = derive({ name: 'Row', id: '9:50', props: { Size: ['sm'] }, variants: [row(null)] });
+  ok('an alignment the walk does not record is unwritten, never MIN/MIN', !('align' in c.anatomy.root.layout) && !('crossAlign' in c.anatomy.root.layout) && !('align' in c.anatomy.box.layout), JSON.stringify(c.anatomy));
+  ok('…and counted as a gap, one per part, in eval\'s shape', JSON.stringify(c.unstated) === JSON.stringify({ gaps: [{ at: 'box.layout.align', kind: 'layout-align', why: 'an auto layout the walk records no alignment for' }, { at: 'root.layout.align', kind: 'layout-align', why: 'an auto layout the walk records no alignment for' }], assisted: {} }), JSON.stringify(c.unstated));
+  const r = derive({ name: 'Row', id: '9:50', props: { Size: ['sm'] }, variants: [{ ...row('MAX/CENTER'), children: [{ ...row(null).children[0], align: 'MIN/MIN' }] }] });
+  ok('…while one it records is written as recorded, and a contract with nothing unread says no `unstated`', r.anatomy.root.layout.align === alignFromFigmaOf('MAX') && r.anatomy.root.layout.crossAlign === alignFromFigmaOf('CENTER') && !('unstated' in r), JSON.stringify([r.anatomy.root.layout, r.unstated]));
 }
 console.log(`${n}/${n} passed`);

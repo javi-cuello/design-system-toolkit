@@ -714,7 +714,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   // no prop it draws shares its words. Where it cannot be said (a choice by variant in PHP, words a pointer state
   // changes), a gap: the reading binds those by the design's word
   const tiedGap = (id) => { const g = `${partName(id)}'s words are one of two props of the same words, and the markup cannot say which here: a reading binds them by the design's word`; if (!gaps.includes(g)) gaps.push(g); return []; };
-  const tied = (y) => typeof y.p.default === 'string' && props.some((z) => z !== y && z.type === 'string' && z.p.default === y.p.default);
+  // (by the words each draws: its default, else its layer's own, else none, so two with no default stated, both drawing
+  // no words, are tied too)
+  const tied = (y) => typeof y.default === 'string' && props.some((z) => z !== y && z.type === 'string' && z.default === y.default);
   const wordsFrom = (id, e, words = []) => {
     const bound = boundOf(id, e, words);
     if (!bound) return [];

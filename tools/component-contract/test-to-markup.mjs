@@ -483,6 +483,15 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const kb = toSnippet(field, 'field', { naming: KIRBY, library: {} });
   ok('…in PHP a choice by variant is said a gap, the plain ones written',
     /Note's words are one of two props of the same words, and the markup cannot say which here/.test(kb) && /data-words-of="suffix"/.test(kb), kb); }
+// 2026-12-15: two text props with no default stated (derive no longer guesses one) both draw no words: the words alone
+// do not say which, so the markup says it, as for two props of the same words; a search field's value read as its
+// placeholder, and a label's text taken from the design (design-bound-text), before
+{ const field = { contract: 1, component: 'Field', props: { placeholder: { type: 'string', figma: 'Placeholder', sets: ['text'] }, value: { type: 'string', figma: 'Value', sets: ['text'] }, filled: { type: 'boolean', default: false, figma: 'Filled' } },
+    anatomy: { root: { kind: 'container' }, text: { kind: 'text', parent: 'root', order: 0, content: '{placeholder}' } },
+    variants: [{ when: { filled: true }, set: { 'text.content': '{value}' } }] };
+  const el = toElement(field, 'field', { naming: ELEMENT, library: {} });
+  ok('two text props with no default stated both draw no words: the text says which prop its words are (data-words-of), by variant',
+    /"data-part": "text", "data-words-of": filled \? "value" : "placeholder"/.test(el), el); }
 // 2026-12-11: a placed button's icon, swapped by the holder for Chevron--left, a layer the holder's design names
 // Chevron--left where the button names its part Add (its name unsaid, its id spelling it): the markup said only the
 // glyph, and the reading took the name from the design (design-name-inside-placed). The holder says its design's name
@@ -1073,8 +1082,13 @@ ok('one whose component the library does not hold is that component\'s, not read
   const { expand: rendered } = await import('../parity/project.mjs');
   // (`leaf`: Buttons with no layers inside, the reviewer's layout that read swapped: a label under each was refused instead)
   const btn = (t, index, leaf) => ({ name: 'Button', type: 'INSTANCE', instanceOf: `Button / Role=${t}`, index, layout: 'HORIZONTAL', w: 60, h: 24, children: leaf ? [] : [{ name: 'Label', type: 'TEXT', text: t, w: 40, h: 16 }] });
-  const v = (name, kids, leaf) => ({ name, type: 'COMPONENT', w: 200, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Buttons', type: 'FRAME', layout: 'HORIZONTAL', w: 200, h: 24, children: kids.map((t, i) => btn(t, i, leaf)) }] });
-  const bar = (props, variants, leaf = false) => ({ name: 'Toolbar', id: '9:1', key: 'k', props, links: { Extra: { kind: 'visible', layers: [['Buttons', 'Button']] } }, variants: variants.map(([n, kids]) => v(n, kids, leaf)) });
+  const v = (name, kids, leaf, all = kids) => ({ name, type: 'COMPONENT', w: 200, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Buttons', type: 'FRAME', layout: 'HORIZONTAL', w: 200, h: 24, children: kids.map((t) => btn(t, all.indexOf(t), leaf)) }] });
+  // (each Button's `index` its place among all the Buttons' children, the hidden one counted, as the walk records it
+  // (0.83.0): its place in the variant that shows them all, the one with Extra on)
+  const bar = (props, variants, leaf = false) => {
+    const all = new Map(variants.filter(([n]) => n.includes(', Extra=True')).map(([n, kids]) => [n.replace(', Extra=True', ''), kids]));
+    return { name: 'Toolbar', id: '9:1', key: 'k', props, links: { Extra: { kind: 'visible', layers: [['Buttons', 'Button']] } }, variants: variants.map(([n, kids]) => v(n, kids, leaf, all.get(n.replace(', Extra=True', '')))) };
+  };
   // the mapping to-markup writes for a stored set, and the governed reading of it: each element by its own selector
   // (byId, the writer's own), or a refusal; never one element read by another's selector
   // (`edit`: a change to the derived contract no Figma tree gives, as derive names a renamed or moved layer anew)

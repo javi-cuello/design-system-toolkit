@@ -3239,8 +3239,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const [n, e, id] of placeable) { try { if (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column) n.setGridChildPosition(e.cell.row, e.cell.column); } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); } }
   for (const [n, e, id] of placeable) {
     try {
-      const rs = e.cell.rowSpan || 1, cs = e.cell.columnSpan || 1, ax = e.cell.alignX || 'AUTO', ay = e.cell.alignY || 'AUTO';
-      if ((n.gridRowSpan || 1) !== rs) n.gridRowSpan = rs; if ((n.gridColumnSpan || 1) !== cs) n.gridColumnSpan = cs;
+      // (a span the walk did not record is left as drawn and counted as a gap, never taken as 1: the typings state no default)
+      const rs = e.cell.rowSpan, cs = e.cell.columnSpan, ax = e.cell.alignX || 'AUTO', ay = e.cell.alignY || 'AUTO';
+      for (const [k, v, f] of [['row', rs, 'gridRowSpan'], ['column', cs, 'gridColumnSpan']]) { if (typeof v !== 'number') missing.add(`${e.name || id}'s ${k} span in its grid (not recorded: left as drawn)`); else if (n[f] !== v) n[f] = v; }
       if ((n.gridChildHorizontalAlign || 'AUTO') !== ax) n.gridChildHorizontalAlign = ax; if ((n.gridChildVerticalAlign || 'AUTO') !== ay) n.gridChildVerticalAlign = ay;
     } catch (err) { missing.add(`${e.name || id}'s span or alignment in its grid (${String(err && err.message || err).split('\n')[0]})`); }
   }

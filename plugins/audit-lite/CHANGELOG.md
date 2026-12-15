@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.115] - 2026-12-14
+### Changed
+- The snapshot code it shares is regenerated for snapshot 0.137.3, the derive no-guess release (a text property's default and each slot's layers recorded; a grid span only as the API gives it); what the audit raises is unchanged.
+
 ## [0.25.114] - 2026-12-14
 ### Changed
 - The code it shares with the snapshot plugin (0.136.0) is regenerated: a bare icon's glyph record says whether it sits at its set's defaults.

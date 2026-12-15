@@ -706,6 +706,13 @@
       "status": "checked",
       "source": "probe through the Desktop Bridge and Figma's REST API on a copy of a screens file, 2026-12-14: a confetti instance 88x88 came back 320x320, the Modal 405 to 540 px tall; every other field of the 30 layers equal (REST at the version before vs after)",
       "on": "2026-12-14"
+    },
+    {
+      "id": "rest-gives-slot-content-id",
+      "fact": "Figma's REST API gives a SLOT layer's link to its slot property as componentPropertyReferences.slotContentId, as the plugin API does.",
+      "status": "checked",
+      "source": "REST GET /v1/files/<library>/nodes on three published components, read-only: a Dialog's slot layer {\"slotContentId\":\"Content slot#138:9\"}, a Side panel's {\"slotContentId\":\"Buttons slot#267:291\"}",
+      "on": "2026-12-13"
     }
   ]
 }

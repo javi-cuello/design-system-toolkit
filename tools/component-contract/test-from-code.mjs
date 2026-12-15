@@ -835,6 +835,11 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
     const filled = { ...sel, variants: [{ when: { state: 'hydrate' }, set: { 'ph.content': '{held}' } }] };
     ok('…and a variant that binds the text to another prop at those props binds it to that one', JSON.stringify(wordsOf(filled, ['12/18'], {}, {}, { state: 'hydrate' })) === '{"Held":"12/18"}' && JSON.stringify(wordsOf(filled, ['Pick'], {}, {}, { state: 'rest' })) === '{"Placeholder":"Pick"}'); }
   ok('words that do not count out one for one are not guessed', JSON.stringify(wordsOf(badge, ['New', 'Extra'])) === '{}' && JSON.stringify(wordsOf(badge, [])) === '{}');
+  // 2026-12-15: a label's own "*" beside its Label text, drawn with no words (no default stated): the "*" was read as
+  // the Label text, its words counted against the bound texts alone. The texts its main draws in words of its own count too
+  { const lab = { props: { labelText: { type: 'string', figma: 'Label text' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{labelText}' }, mark: { kind: 'text', parent: 'root', content: '*' } } };
+    ok('a text of its main\'s own words counts among the words: a bound text drawn with none is no other text\'s, and beside it the bound one is read',
+      JSON.stringify(wordsOf(lab, ['*'])) === '{}' && JSON.stringify(wordsOf(lab, ['Name', '*'])) === '{"Label text":"Name"}' && JSON.stringify(wordsOf(lab, ['Name', 'Other'])) === '{}', JSON.stringify([wordsOf(lab, ['*']), wordsOf(lab, ['Name', '*'])])); }
 }
 
 {
@@ -2401,6 +2406,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const flag = { name: 'hasValue', on: true, value: 'value', sample: 'Value' };
   const f = selfPlan({ hasValue: true, value: '' }, { c, own: own('Save'), flag, entry: { flag: 'Has value' } });
   ok('the has-value flag is folded into its input\'s value, its sample where none is given, and the design\'s combination keeps it', f.args.value === 'Value' && !('hasValue' in f.args) && f.combo['Has value'] === true);
+  // 2026-12-15: a text entry's value with no default stated (derive no longer guesses one): the story's control gave it
+  // no words, so the sample the has-value state fills it with read back as a literal, never its prop
+  { const { selfControl } = await import('./from-code.mjs');
+    ok('a text entry\'s value control has the has-value sample as its words, its default where one is stated; another text its own default',
+      selfControl({ name: 'value', type: 'value', default: '' }, flag).default === 'Value' && selfControl({ name: 'label', type: 'string' }, flag).default === '' && selfControl({ name: 'value', type: 'value', default: 'Ada' }, { ...flag, sample: 'Ada' }).default === 'Ada'); }
   ok('an arg left undefined is told from one not given', planLabel(plan({ x: undefined })) !== planLabel(plan({})));
   // the render through the cache: kept by its plan's label (never the combination asked), drawn from that same plan
   const { cachedRender } = await import('./from-code.mjs');
@@ -3540,11 +3550,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { roundTrip } = await import('./to-figma.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {} } = {}) => {
+  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {}, faces = false } = {}) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
     try {
-      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', ...(faces && { stylesheets: ['styles/fonts.css'] }), graphics: false } });
+      // (a face the project serves, for a text that draws words: Kit Sans, the fixture's)
+      if (faces) { put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), faces); }
       put(path.join(repo, 'styles', '_tokens.scss'), tokens);
       put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), snapTokens);
       put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
@@ -3618,6 +3630,30 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const wrong = selfRead(centredGroupSpec(), ':root { --x: 0; }\n[data-responsive="s-768"] { --breakpoint-xl-l-m--display: initial !important; }\n', { snapTokens: snap, patch: (c) => { c.anatomy['group/trail'].visible = flag; } });
     ok('…and one whose code shows it in a mode the variable hides it in is not read as bound: a row on visible',
       wrong.r.status === 0 && !!wrong.rows && wrong.rows.some((x) => x.at === 'group/trail.visible') && !wrong.got.anatomy['group/trail'].visible, JSON.stringify([wrong.r.status, wrong.rows, wrong.r.stderr.slice(-400)]));
+    // 2026-12-15: a text bound to a text property the walk records no default for (derive leaves its words unsaid, a
+    // text-default gap): the self markup draws its element empty, styled and sized as the design states, and the reader
+    // reads it as the text it is, its colour, alignment and sizing read off the empty element, never a container
+    const worded = centredGroupSpec({ textLead: true });
+    worded.props.Label = 'TEXT'; worded.links.Label = { kind: 'characters', layers: [['Group', 'Lead']] };
+    const paint = (n) => { if (n.name === 'Lead') Object.assign(n, { fills: ['#ff0000'], textAlign: 'CENTER', textAutoResize: 'WIDTH_AND_HEIGHT', sizing: 'HUG/HUG' }); (n.children || []).forEach(paint); };
+    worded.variants.forEach(paint);
+    const wl = selfRead(worded), wlLead = wl.got && wl.got.anatomy['group/lead'];
+    ok('…and a text whose property has no default is read as that text with no words: its kind, colour, alignment and sizing the design\'s, no row on them',
+      wl.r.status === 0 && !!wl.rows && !!wlLead && wlLead.kind === 'text' && /255, 0, 0/.test(wlLead.color) && wlLead.textAlign === 'center' && wlLead.autoResize === 'width_and_height'
+      && !wl.rows.some((x) => /^group\/lead\.(kind|color|textAlign|autoResize|width|height)$/.test(x.at)), JSON.stringify([wl.r.status, wl.rows, wlLead, wl.r.stderr.slice(-400)]));
+    // (2026-12-15: and one whose words a pointer state changes, a multiselect's "Search" at focus: the markup holds each
+    // state's words in a span of its own, the rest's empty; read as that text, never a container holding a span)
+    const focused = JSON.parse(JSON.stringify(worded));
+    focused.links.Label.variants = ['Size=md, State=Rest']; focused.props.State = ['Rest', 'Focus'];
+    const words = (n, t) => { if (n.name === 'Lead') n.text = t; (n.children || []).forEach((k) => words(k, t)); };
+    const atFocus = JSON.parse(JSON.stringify(focused.variants.filter((v) => !/Show lead/.test(v.name))));
+    focused.variants.forEach((v) => { v.name += ', State=Rest'; });
+    atFocus.forEach((v) => { v.name += ', State=Focus'; words(v, 'Search'); });
+    focused.variants.push(...atFocus);
+    const { face } = await import('./fixtures/face.mjs');
+    const fl = selfRead(focused, undefined, { faces: face('Kit Sans'), patch: (c) => { c.anatomy['group/lead'].typography = 'literal 20/26 regular Kit Sans'; } }), flLead = fl.got && fl.got.anatomy['group/lead'];
+    ok('…and so is one whose words a pointer state changes, its rest\'s words none: a text, no part inside it, no row on its kind',
+      fl.r.status === 0 && !!fl.rows && !!flLead && flLead.kind === 'text' && !fl.got.anatomy['group/lead/span'] && !fl.rows.some((x) => /^group\/lead(\.kind|\/)/.test(x.at)), JSON.stringify([fl.r.status, fl.rows, flLead, fl.r.stderr.slice(-400)]));
     // roundTrip holds a blur beside the shadows in any order: code keeps none between the two properties
     const { blursLast } = await import('./to-figma.mjs');
     ok('…a blur listed before a shadow is held to the same layers listed shadows first', JSON.stringify(blursLast([{ type: 'BACKGROUND_BLUR' }, { type: 'LAYER_BLUR' }, { type: 'DROP_SHADOW' }]).map((l) => l.type)) === '["DROP_SHADOW","LAYER_BLUR","BACKGROUND_BLUR"]');
