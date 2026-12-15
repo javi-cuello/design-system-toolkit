@@ -2076,6 +2076,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     dropOwnGlyph('chevron', noDefault, [], mains);
     ok('a mark that states no props is held to its set\'s defaults: that colour no override; the design\'s non-default props\' colour a row; no default recorded, a row',
       atDefault.background === undefined && designsProps.background === 'Icon/strong' && noDefault.background === 'Icon/strong');
+    // report 946f171c: a mark a design's instance prop swaps states no props by to-markup's rule (the caller's), and
+    // to-code colours it at the design's own placement there (ownGlyphOf at its `with`): the design's own glyph read
+    // back in that colour is no override, in the base and a variant, so the second leg draws no glyph back under it;
+    // another glyph (a caller's), another colour, or no swap driving it, held as before
+    const placed = sel.anatomy.chevron;
+    const swapRead = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' }, sv = [{ when: { x: true }, set: { 'chevron.background': 'Icon/strong' } }];
+    dropOwnGlyph('chevron', swapRead, sv, defs, placed);
+    const callers = { kind: 'instance', component: 'Icon/x', key: 'kx', background: 'Icon/strong' };
+    dropOwnGlyph('chevron', callers, [], defs, placed);
+    const otherColour = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Text/body' };
+    dropOwnGlyph('chevron', otherColour, [], defs, placed);
+    ok('a mark a prop swaps, at the design\'s own glyph, is held to the colour of the design\'s placement: no override there; a caller\'s glyph or another colour a row',
+      swapRead.background === undefined && !('chevron.background' in sv[0].set) && callers.background === 'Icon/strong' && otherColour.background === 'Text/body');
     const around = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', markWith: { Size: '20' }, background: 'Text/body' };
     dropAround('chevron', around, [], mains);
     ok('…and the colour around it is held to it there, never dropped for want of props', around.background === 'Text/body');
