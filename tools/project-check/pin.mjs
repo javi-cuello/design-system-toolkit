@@ -40,53 +40,64 @@ export function resolvePin(pin, toolkit = TOOLKIT) {
   return at() || (tryGit(toolkit, 'fetch', '-q', 'origin') !== null ? at() : null);
 }
 
-/* The toolkit at `sha`, made once: a shared clone checked out detached, its installs in place, moved into place whole
-   so a run that stops half way leaves no copy a later run would trust; under a lock, so two first runs of one pin
-   (a check while a push hook runs) make it once, and a copy already at the pin is never removed under a run using it.
-   An install that fails leaves no copy: the next run tries again. */
+/* The toolkit at `sha`: a shared clone checked out detached, moved into place whole so a run that stops half way
+   leaves no copy a later run would trust; under a lock, so two first runs of one pin (a check while a push hook runs)
+   make it once, and a copy already at the pin is never removed under a run using it. Its installs are the main
+   checkout's ignored ones, node_modules among them, given as a worktree gets them (worktree.mjs link: linked while
+   the lockfile is the same, installed from the pin's own where it differs) on every hand-off, not only the first, so
+   a lockfile main moves later gives the copy its own install, never main's new packages. An install that fails stops
+   the run and is tried again next time; a new copy whose install failed is never put in place. The lock waits an
+   hour: a first copy installs each differing folder in turn. Limit: an ignored executable (a built binary) is linked
+   to the main checkout's, as in a worktree, and follows its rebuilds. */
+const LOCK_WAIT = 60 * 60 * 1000;
 export function pinnedCopy(sha, toolkit = TOOLKIT) {
-  const dir = path.join(PINS(), sha);
-  if (tryGit(dir, 'rev-parse', 'HEAD') === sha) return dir;
+  const dir = path.join(PINS(), sha), main = path.dirname(git(toolkit, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  const installed = (at) => {
+    const said = link(main, at);
+    for (const l of said) console.error(`pin ${sha.slice(0, 10)}: ${l}`);
+    const failed = said.filter((l) => /left without node_modules$/.test(l));
+    if (failed.length) throw new Error(`the toolkit at ${sha.slice(0, 10)} could not be installed: ${failed.join('; ')}`);
+  };
   fs.mkdirSync(PINS(), { recursive: true });
   return locked(path.join(PINS(), `.${sha}.lock`), () => {
-    if (tryGit(dir, 'rev-parse', 'HEAD') === sha) return dir;
+    if (tryGit(dir, 'rev-parse', 'HEAD') === sha) { installed(dir); return dir; }
     const tmp = fs.mkdtempSync(path.join(PINS(), `.${sha.slice(0, 12)}-`));
     try {
       execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', toolkit, tmp], { stdio: ['ignore', 'pipe', 'pipe'] });
       git(tmp, 'checkout', '-q', '--detach', sha);
-      // (the main checkout's ignored installs, node_modules among them, as a worktree gets them: linked while the
-      // lockfile is the same, so they follow the main checkout's as a worktree's do, installed from the pin's own
-      // where it differs; the main checkout's, so no link points into a worktree that goes)
-      const main = path.dirname(git(toolkit, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
-      const said = link(main, tmp);
-      for (const l of said) console.error(`pin ${sha.slice(0, 10)}: ${l}`);
-      const failed = said.filter((l) => /left without node_modules$/.test(l));
-      if (failed.length) throw new Error(`the toolkit at ${sha.slice(0, 10)} could not be installed: ${failed.join('; ')}`);
+      installed(tmp);
       fs.rmSync(dir, { recursive: true, force: true }); // (not at the pin, checked under the lock: a copy left half way)
       fs.renameSync(tmp, dir);
     } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
     return dir;
-  });
+  }, LOCK_WAIT);
 }
+
+/* Whether this toolkit is the pin itself: at that commit with no tracked file changed (the main checkout's own
+   uncommitted edits are never a pinned project's gates). */
+const atPin = (sha) => tryGit(TOOLKIT, 'rev-parse', 'HEAD') === sha && tryGit(TOOLKIT, 'status', '--porcelain', '--untracked-files=no') === '';
 
 /* Run `entry` (a path inside the toolkit) from the project's pinned commit instead of here, and exit with it;
    returns where there is nothing to hand off: no pin, or this toolkit at the pin (so the pinned copy's own run, and
    anything it starts through the project's shims, the push hook's bin/check among them, stays at the pin). The
-   hook's GIT_* variables are set aside for the pin's own git calls (a hook run from a subfolder or a project's
-   worktree sets GIT_DIR, which would point them at the project) and given back to the entry it hands off to. */
+   variables that point git at a repository (`git rev-parse --local-env-vars`: GIT_DIR, GIT_WORK_TREE and the rest,
+   which a hook run from a subfolder or a project's worktree sets) are set aside for the pin's own git calls and given
+   back to the entry it hands off to; the rest (GIT_ASKPASS, GIT_SSH_COMMAND) stay for a fetch. */
 export function handOff(repo, entry) {
   const pin = repo && pinOf(repo);
   if (!pin) return;
-  const hook = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('GIT_')));
+  const local = new Set((tryGit(os.tmpdir(), 'rev-parse', '--local-env-vars') || 'GIT_DIR\nGIT_WORK_TREE\nGIT_INDEX_FILE\nGIT_COMMON_DIR\nGIT_PREFIX').split('\n'));
+  const hook = Object.fromEntries(Object.entries(process.env).filter(([k]) => local.has(k)));
   for (const k of Object.keys(hook)) delete process.env[k];
   let dir, sha;
   try {
     sha = resolvePin(pin);
     if (!sha) { console.error(`${path.basename(repo)} pins toolkit ${pin}, a commit this toolkit and its origin do not hold: set a landed one (node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} main)`); process.exit(2); }
-    if (tryGit(TOOLKIT, 'rev-parse', 'HEAD') !== sha) dir = pinnedCopy(sha);
-  } finally { Object.assign(process.env, hook); }
+    if (!atPin(sha)) dir = pinnedCopy(sha);
+  } catch (e) { console.error(`${path.basename(repo)}'s toolkit at ${pin}: ${e.message.split('\n')[0]}`); process.exit(2); }
+  finally { Object.assign(process.env, hook); }
   if (!dir) return;
-  const r = spawnSync(process.execPath, [path.join(dir, entry), ...process.argv.slice(2)], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [...process.execArgv, path.join(dir, entry), ...process.argv.slice(2)], { stdio: 'inherit' });
   process.exit(r.status === null ? 1 : r.status);
 }
 

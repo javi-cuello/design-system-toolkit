@@ -64,6 +64,10 @@ try {
   fs.rmSync(path.join(pins, A), { recursive: true, force: true });
   const here2 = run([]);
   ok('a toolkit already at the pin runs the entry itself, making no copy', here.status === 0 && here2.status === 0 && /ran at A/.test(here2.stdout) && !fs.existsSync(path.join(pins, A)), here2);
+  fs.writeFileSync(path.join(tk, 'VERSION'), 'edited, never committed\n');
+  const dirty = run([]);
+  ok('a toolkit at the pin with a tracked file edited is not the pin: the copy runs, never the edit', dirty.status === 0 && /ran at A/.test(dirty.stdout) && !/edited/.test(dirty.stdout), dirty);
+  git(tk, 'checkout', '-q', '--', 'VERSION');
   git(tk, 'checkout', '-q', 'main');
 
   git(tk, 'commit', '-q', '--allow-empty', '-m', 'local, never landed');
@@ -79,6 +83,13 @@ try {
   const pd = pin(proj, D); assert.equal(pd.status, 0, pd.stderr);
   const uninstalled = run([]);
   ok('a copy whose install failed is never put in place: the entry stops, saying so, and the next run tries again', uninstalled.status !== 0 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, D)), uninstalled);
+  // the main checkout's package.json back to the pin's: the copy is made, its node_modules linked to main's; then main
+  // moves its package.json, and the next hand-off sees the copy's no longer matches (no lockfile here to install from)
+  fs.writeFileSync(path.join(tk, 'pkg/package.json'), '{"v":1}\n');
+  const linked = run([]);
+  fs.writeFileSync(path.join(tk, 'pkg/package.json'), '{"v":3}\n');
+  const moved = run([]);
+  ok('installs are given on every hand-off: a package.json main moves after the copy was made is seen, never main\'s packages run at the pin', /ran at B/.test(linked.stdout) && fs.existsSync(path.join(pins, D)) && moved.status === 2 && /could not be installed/.test(moved.stderr), { linked, moved });
   fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'f'.repeat(40) }));
   const unknown = run([]);
   ok('a pin no toolkit holds stops the entry, saying how to set a landed one', unknown.status === 2 && /do not hold/.test(unknown.stderr), unknown);
