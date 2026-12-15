@@ -7,7 +7,7 @@
  * temporary worktree with the main checkout's installs linked (worktree.mjs temp), run as `bin/check --step`.
  *
  *   Red there too, with the same failure lines: the project's own red. Said, naming the
- *     project, the step and the project's commit, and never a block (exit 0).
+ *     project, the step and the project's commit, and never a block (exit 0; 3 when this tree is main's toolkit itself, so nothing ran beside it).
  *   Green there, a failure line main does not print, main skipping it, or main unable to run it: this change's, or not
  *     judged, so a block (exit 1), said why.
  *
@@ -100,9 +100,6 @@ export function record(repo, fn, args, outcome, detail = '', whole = '') {
   const head = tryGit(repo, 'rev-parse', 'HEAD');
   if (process.env.TOOLKIT_RECORD_HEAD && head !== process.env.TOOLKIT_RECORD_HEAD) return 'the tree moved during the step';
   const tree = tryGit(repo, 'rev-parse', 'HEAD^{tree}'), f = tree && recordFile(tree, fn, args);
-  // (a red on main's toolkit itself was warned by judge's early return, with nothing run beside it: seen once, never kept,
-  // the fifth review of PS3)
-  if (outcome === 'red' && tree === tryGit(repo, 'rev-parse', `${mergeBase(repo)}^{tree}`)) return 'a red seen once: this tree is main\'s toolkit itself';
   if (!f) return 'the frozen root has no commit';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}`;
@@ -197,7 +194,7 @@ export async function judge(repo, fn, args, detail, full = '') {
   const at = `main's toolkit at ${base.slice(0, 8)}`;
   // this tree is main's toolkit (main's own check, a branch with nothing of its own): its red is the project's, never re-run
   if (tryGit(repo, 'rev-parse', 'HEAD^{tree}') === tryGit(repo, 'rev-parse', `${base}^{tree}`) && !tryGit(repo, 'status', '--porcelain'))
-    return { warn: true, say: `${args[0]}'s own red, ${projectCommit(repo, args)}: this tree is ${at} itself, so not a change's (a warning, not a block; the project fixes it)` };
+    return { warn: true, once: true, say: `${args[0]}'s own red, ${projectCommit(repo, args)}: this tree is ${at} itself, so not a change's (a warning, not a block; the project fixes it)` };
   // the base's record of this step over this copy (a land's run left it): the same red there is the project's own, said
   // with no re-run. A record can only spare a re-run, never block: green, skipped or a different red in it is run again
   // on main, as before (the third review of PS3: a record kept 14 days does not hold the machine's Chrome, node or
@@ -252,7 +249,7 @@ export async function cli(argv) {
     // (an uncommitted tree said once a freeze: a land's tree is never one, so a later land would re-run unseen)
     const once = why === 'uncommitted changes' && process.env.TOOLKIT_PROJECTS_ROOT && path.join(process.env.TOOLKIT_PROJECTS_ROOT, '.git', 'toolkit-unrecorded');
     if (once) { try { fs.writeFileSync(once, '', { flag: 'wx' }); console.error(`  no result recorded for later lands over this freeze: ${repo} has uncommitted changes`); } catch { /* said already */ } }
-    else if (why && why !== 'not over a frozen root' && !why.startsWith('a red seen once')) console.error(`  ${fn}: its result not recorded for later lands (${why})`);
+    else if (why && why !== 'not over a frozen root') console.error(`  ${fn}: its result not recorded for later lands (${why})`);
     return 0;
   }
   const [repo, fn, ...args] = argv;
@@ -261,7 +258,8 @@ export async function cli(argv) {
   let full = ''; try { full = process.env.TOOLKIT_CHECK_WHOLE ? fs.readFileSync(process.env.TOOLKIT_CHECK_WHOLE, 'utf8') : ''; } catch { /* none */ }
   const v = await judge(path.resolve(repo), fn, args, detail, full);
   console.log(v.say);
-  return v.warn ? 0 : 1;
+  // (3: a warning with nothing run beside it, a red seen once, which bin/check-lib.sh project_bad never keeps for later lands)
+  return v.warn ? (v.once ? 3 : 0) : 1;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) process.exitCode = await cli(process.argv.slice(2));

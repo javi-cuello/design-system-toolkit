@@ -34,15 +34,17 @@ WARNED=""
 project_bad() {
   if [ -n "${TOOLKIT_CHECK_ON_BASE:-}" ] || [ -z "${STEP_FN:-}" ]; then
     [ -n "${TOOLKIT_CHECK_FULL:-}" ] && printf '%s' "${2:-}" > "$TOOLKIT_CHECK_FULL"
-    PB_REC=1; PB_DETAIL=${1:-}; PB_FULL=${2:-}
     bad "${1:-}"; return 0
   fi
-  PB_REC=1; PB_DETAIL=${1:-}; PB_FULL=${2:-}
+  PB_DETAIL=${1:-}; PB_FULL=${2:-}
   PB_WHOLE=$(mktemp); printf '%s' "${2:-}" > "$PB_WHOLE"
   # (the step's arguments one each, an empty one kept in its place: tab_run, never a split on IFS, which collapses it)
   J=$(export TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="$T_STEP"; printf '%s\n' "${1:-}" | tab_run pb_judge "$STEP_ARGS" 2>&1)
   PB=$?; rm -f "$PB_WHOLE"
-  if [ $PB -eq 0 ]; then
+  # (exit 0: the same red seen on a run beside this one, so kept for later lands, record_step; exit 3: warned with nothing
+  # run beside it, this tree being main's toolkit itself, so seen once and never kept)
+  [ $PB -eq 0 ] && PB_REC=1
+  if [ $PB -eq 0 ] || [ $PB -eq 3 ]; then
     echo "warn $(took)"; WARNED="${WARNED}${CUR}
 "; printf '%s\n' "$J" | sed 's/^/  /'; [ -n "${1:-}" ] && printf '%s\n' "$1"; return 0
   fi
@@ -61,7 +63,7 @@ call_step() { STEP_FN=$1; shift; STEP_N=$#; STEP_ARGS=; CS_SEP=; for a in "$@"; 
   PB_REC=; NO_RECORD=; CS_F=$FAILED; CS_S=$SKIPPED; CS_W=$WARNED; CS_HEAD=$(git -C "$REPO" rev-parse HEAD 2>/dev/null); "$STEP_FN" "$@"; record_step "$@"; STEP_FN=; }
 # A per-project step's result over a land's frozen root (its last argument the root judged_in exported) recorded for later
 # lands, which judge a red against their base's record, never a re-run (project-red.mjs --record, project-separation PS3).
-# A red is recorded only once seen twice: warned, the same red judged on this tree's own base (a flake seen once, or a
+# A red is recorded only once seen twice: warned after a run beside it (project_bad's PB_REC, the judge's exit 0) (a flake seen once, or a
 # plain bad, is never kept to spare a later land's re-run: the fourth review of PS3). A land pushes only a tree with no
 # failure, so what it leaves is green, skipped or warned.
 # A step whose result names a commit, not its tree alone, sets NO_RECORD (s_specs: its merge base).

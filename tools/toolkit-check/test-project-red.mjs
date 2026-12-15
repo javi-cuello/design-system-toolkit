@@ -260,6 +260,8 @@ function baseRun(repo, root, records) {
     fs.writeFileSync(path.join(wt, 'landed.txt'), `a land ${n}\n`);
     git(wt, 'add', '-A'); git(wt, 'commit', '-qm', 'a land');
     const r = frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records }, wt);
+    // (its warning from a real run of origin/main: never a record nor main's own tree, the sixth review)
+    assert.doesNotMatch(r.out, /no re-run|itself/, `the land's red was judged by running main\n${r.out}`);
     git(repo, 'update-ref', 'refs/remotes/origin/main', git(wt, 'rev-parse', 'HEAD'));
     git(repo, 'merge', '-q', '--no-edit', 'origin/main');
     return r;
