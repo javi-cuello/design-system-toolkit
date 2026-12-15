@@ -2162,19 +2162,27 @@ export function propSwapped(design, id, mainOf = () => null) {
   const el = (c, k) => (c.anatomy || {})[k] || (c.variants || []).map((v) => (v.add || {})[k]).find(Boolean);
   const up = (x) => (x && x.parent && x.parent !== 'root' ? x.parent : null), low = (x) => String(x).toLowerCase();
   const fe = el(design, id), segs = id.split('/');
+  // (every placement of the instance there, the base's and each variant's, as added or with its withKeys set: the
+  // variant placing the mark decides, never the first found; which colour then holds is designAt's, per combination)
+  const placements = (at) => {
+    const vs = design.variants || [], first = el(design, at);
+    const hs = [(design.anatomy || {})[at], ...vs.map((v) => (v.add || {})[at])].filter(Boolean);
+    for (const v of vs) if (first && `${at}.withKeys` in (v.set || {})) hs.push({ ...first, withKeys: setValue(v.set[`${at}.withKeys`]) });
+    return hs;
+  };
   for (let i = segs.length - 1; i > 0; i--) {
-    const h = el(design, segs.slice(0, i).join('/')), m = h && h.kind === 'instance' && mainOf(h.component, h.key);
+    const hs = placements(segs.slice(0, i).join('/')), h0 = hs[0], m = h0 && h0.kind === 'instance' && mainOf(h0.component, h0.key);
     if (!m) continue;
     const rel = segs.slice(i).join('/'), relUp = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null;
     if (swaps(m, rel)) return true;
     // (the one such layer there: two of that key under one parent, neither is said to be it)
     const all = { ...Object.assign({}, ...(design.variants || []).map((v) => v.add || {})), ...(design.anatomy || {}) };
     if (!fe || fe.kind !== 'instance' || !fe.key || Object.values(all).filter((x) => x && x.parent === fe.parent && x.key === fe.key).length !== 1) return false;
-    return Object.values(m.props || {}).some((p) => {
+    return hs.some((h) => Object.values(m.props || {}).some((p) => {
       if (!p || p.type !== 'instance') return false;
       const k = Object.keys(h.withKeys || {}).find((x) => low(bareProp(x)) === low(p.figma));
       return k != null && h.withKeys[k] === fe.key && (p.swaps || []).some((t) => { const x = el(m, t); return !!x && up(x) === relUp; });
-    });
+    }));
   }
   return false;
 }

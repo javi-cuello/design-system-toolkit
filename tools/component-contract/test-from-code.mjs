@@ -2139,6 +2139,17 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       propSwapped(real, arrow, ibOf) && ar.background === undefined);
     ok('…but no key recorded for that prop, another key, or a component the library holds no contract of: not found, nothing guessed',
       !propSwapped(section(null), arrow, ibOf) && !propSwapped(section({ 'Icon (16)': 'kz' }), arrow, ibOf) && !propSwapped(section({ 'Icon (16)': 'kz' }, 'kz'), `${ib}/content/elsewhere`, ibOf) && !propSwapped(real, arrow, () => null));
+    // (review of a3b74106, 1: the variant placing the mark decides, never the first placement found: two variants each
+    // add the icon button with their own Icon (16), or a variant sets its withKeys over the base's)
+    const left = `${ib}/content/arrowLeft`, ibAdd = (withKeys) => ({ kind: 'instance', parent: 'header/pagination', component: 'Icon button', key: 'kib', withKeys });
+    const markAt = (k, name) => ({ kind: 'instance', parent: `${ib}/content`, component: `Icon/${name}`, key: k, with: { Size: '16' } });
+    const twoAdds = { component: 'S', props: {}, anatomy: { root: { kind: 'container' }, header: { kind: 'container', parent: 'root' }, 'header/pagination': { kind: 'container', parent: 'header' } },
+      variants: [{ when: { type: 'media' }, add: { [ib]: ibAdd({ 'Icon (16)': 'ka' }), [`${ib}/content`]: { kind: 'container', parent: ib }, [arrow]: markAt('ka', 'arrow-right') } },
+        { when: { type: 'gallery' }, add: { [ib]: ibAdd({ 'Icon (16)': 'kl' }), [`${ib}/content`]: { kind: 'container', parent: ib }, [left]: markAt('kl', 'arrow-left') } }] };
+    const setOver = { component: 'S', props: {}, anatomy: { root: { kind: 'container' }, header: { kind: 'container', parent: 'root' }, 'header/pagination': { kind: 'container', parent: 'header' }, [ib]: ibAdd({ 'Icon (16)': 'ka' }), [`${ib}/content`]: { kind: 'container', parent: ib }, [arrow]: markAt('ka', 'arrow-right') },
+      variants: [{ when: { type: 'gallery' }, set: { [`${ib}.withKeys`]: { 'Icon (16)': 'kl' } }, add: { [left]: markAt('kl', 'arrow-left') } }] };
+    ok('…the variant placing the mark decides: each variant\'s own placement of the instance, added or its withKeys set, finds its own swapped-in icon',
+      propSwapped(twoAdds, arrow, ibOf) && propSwapped(twoAdds, left, ibOf) && propSwapped(setOver, arrow, ibOf) && propSwapped(setOver, left, ibOf));
     // (review of 57c051a6, 2: a mark a code variant adds is held at that variant's props, never the base's: (a) design
     // and code both add it only at open, Size 16, read in its colour there, no override; (b) the design's base at Size 20
     // and its open variant at 16, code adding it at open in the base's colour: a row, never deleted)
