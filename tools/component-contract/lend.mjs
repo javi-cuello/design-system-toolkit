@@ -23,9 +23,13 @@ const readJson = (at) => { try { const j = JSON.parse(fs.readFileSync(at, 'utf8'
 const writeJson = (at, j) => { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, JSON.stringify(j)); };
 
 /* The plugin code that answers which of `pairs` ([key, { id, style?, variable? }]) the file holds as lent: the node, style
-   or variable by its id, of that key. A node gone, or one whose key is another's, is not. */
+   or variable by its id, of that key. A node gone, or one whose key is another's, is not. A lookup still unanswered 5 s
+   before the run's deadline (globalThis.__toolkitDeadline, figma-audit server.mjs) ends the code with null, the file
+   silent, so the run never outlasts its call in Figma and holds the file from the caller's next call (report d4c0f1e1). */
 export const aliveCode = (pairs) => `const P = ${JSON.stringify(pairs)}; const out = [];
-for (const [k, x] of P) { const n = await (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).catch(() => null); if (n && n.key === k) out.push(k); }
+const END = globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - 5000 : Infinity, LATE = {};
+const bounded = async (p) => { const b = Math.max(0, END - Date.now()); if (b === Infinity) return p; let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(LATE), b); })]); } finally { clearTimeout(t); } };
+for (const [k, x] of P) { const n = await bounded((x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).catch(() => null)); if (n === LATE) return null; if (n && n.key === k) out.push(k); }
 return out;`;
 
 /* The plugin code that imports `list` ([{ key, style?, variable? }]) in the file it runs in and answers key → { id, style?,

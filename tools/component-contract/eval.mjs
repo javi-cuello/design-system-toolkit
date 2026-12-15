@@ -1869,9 +1869,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   try {
     for (const { folder, contract, file } of todo) {
       inFlight = null;
-      // the last run's reading goes first: a drawing that fails now must not be counted by the last one's rows
+      // the last run's reading, kept until this run has drawn the component: one that draws nothing (to-figma crashing
+      // before it draws, a page refused) removes no recorded drawing; it stays, with taken.json still describing it
+      // (report d4c0f1e1: a "drawRoute is not defined" crash, three in a row, deleted three components' readings)
       const last = fs.existsSync(reading(folder)) ? fs.readFileSync(reading(folder)) : null;
-      fs.rmSync(reading(folder), { force: true });
       inFlight = { folder, last };
       const step = (args) => run([file, ...args, '--project', label, '--into', into, '--library', file, '--folder', folder]);
       // a drawing still holding the file (one that failed lets go within a minute; the service's `held:`), or a connection that dropped, is waited
@@ -1912,8 +1913,12 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
         if (why) { fs.unlinkSync(file); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
+      // (not drawn: its last reading stays, marked kept as an unanswered one's is, so --keep-unchanged draws it again)
+      if (!d.ok && last) noteTaken(where.projectDir, 'figma', folder, contract, true);
       if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); console.log(`${folder}: not drawn — ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
+      // (drawn: the last reading goes now, so a read back that fails is never counted by the last drawing's rows)
+      fs.rmSync(reading(folder), { force: true });
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
       if (drew) console.log(drew);

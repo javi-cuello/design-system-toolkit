@@ -1876,14 +1876,15 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const stray = path.join(home, 'round-trip', 'aa.roundtrip.json.99999.tmp'); fs.writeFileSync(stray, '{"half');
     go({ keepUnchanged: true });
     ok('draw: a *.tmp left by a killed write is swept as a draw starts', !fs.existsSync(stray)); }
-  { // a plain failure's removed reading stays removed when a later throw comes in the retry pass
+  { // a plain failure draws nothing, so its reading stays (report d4c0f1e1), and a later throw in the retry pass leaves it so
     fs.mkdirSync(path.join(home, 'components', 'ee'), { recursive: true }); fs.mkdirSync(path.join(home, 'components', 'ff'), { recursive: true });
     for (const [f, n] of [['ee', 'Ee'], ['ff', 'Ff']]) fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: n, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
     fs.writeFileSync(reading('ff'), '{"old":1}\n');
     const was = fake, seen = {};
     const run = (args) => { const f = args[args.indexOf('--folder') + 1]; if (args.includes('--run') && f === 'ff') return { ok: false, out: 'ff: not drawn\n' }; if (args.includes('--run') && f === 'ee') { if (seen.ee) throw new Error('killed in the retry'); seen.ee = 1; return { ok: false, out: `ee: refused\n${UNANSWERED}["an icon"]\n` }; } return was(args); };
     let again = null; try { go({ keepUnchanged: false, run }); } catch (e) { again = e; }
-    ok('draw: a throw in the retry pass does not put back a reading a plain failure removed', again && /retry/.test(again.message) && !fs.existsSync(reading('ff')), { again: String(again), there: fs.existsSync(reading('ff')) }); }
+    const tf = (JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma || {}).ff;
+    ok('draw: a plain failure keeps its last reading, marked kept, and a throw in the retry pass leaves it as it was', again && /retry/.test(again.message) && fs.existsSync(reading('ff')) && fs.readFileSync(reading('ff'), 'utf8') === '{"old":1}\n', { again: String(again), there: fs.existsSync(reading('ff')), tf }); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }
@@ -2060,6 +2061,18 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const other = { ok: false, out: 'refused: the Tag page is locked\n' };
     said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), other) : fake(args)) }); process.exitCode = 0;
     ok('control: another refusal still counts three in a row and stops, with no page-holds line', said.includes('three failures in a row: stopped') && runs().length === 3 && !said.some((l) => /pages hold drawings/.test(l)), said);
+  }
+  { // a run that draws nothing removes no recorded drawing (report d4c0f1e1): to-figma crashing before it draws (a
+    // ReferenceError, three in a row stopping the run) or a page refused left every component's reading as it was
+    const rt = (f) => path.join(home, 'round-trip', `${f}.roundtrip.json`);
+    const folders = ['apple', 'chip', 'tag', 'zebra'];
+    for (const f of folders) fs.writeFileSync(rt(f), JSON.stringify({ old: f }) + '\n');
+    const crash = { ok: false, out: 'ReferenceError: drawRoute is not defined\n    at main (to-figma.mjs:1:1)\n' };
+    said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), crash) : fake(args)) }); process.exitCode = 0;
+    const kept = folders.filter((f) => fs.existsSync(rt(f)) && fs.readFileSync(rt(f), 'utf8') === JSON.stringify({ old: f }) + '\n');
+    ok('draw: a run whose every drawing crashed before drawing leaves every recorded drawing in place', said.includes('three failures in a row: stopped') && kept.length === folders.length, { kept, said });
+    said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), { ok: false, out: `refused: the Tag ${PAGE_HOLDS}: Frame 1\n` }) : fake(args)) }); process.exitCode = 0;
+    ok('…and so does a run whose every page was refused', folders.every((f) => fs.readFileSync(rt(f), 'utf8') === JSON.stringify({ old: f }) + '\n'), said);
   }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });

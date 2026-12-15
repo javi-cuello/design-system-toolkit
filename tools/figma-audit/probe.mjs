@@ -57,7 +57,12 @@ const OFFLINE = /unable to establish connection to figma/i;
 // READ_MS, when set, is the bound (the test's)
 const LATE = {};
 const BOUND = typeof READ_MS !== 'undefined' ? READ_MS : 11000;
-const bounded = async (p) => { let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(LATE), BOUND); })]); } finally { clearTimeout(t); } };
+// Every call is bounded by the run's deadline too (globalThis.__toolkitDeadline, set by the service, figma-audit
+// server.mjs), less 5 s to answer: a font load or an import that never answers (mode 3) held the check past its 65 s,
+// and its run went on in Figma after the probe gave up, so a retry met the file "busy with run 9" (report d4c0f1e1).
+// Past it, a call gives LATE, so the code ends within its time, its run mark cleared, and says what never answered
+const END = globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - 5000 : Infinity;
+const bounded = async (p, ms = BOUND) => { const b = Math.max(0, Math.min(ms, END - Date.now())); if (b === Infinity) return p; let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(LATE), b); })]); } finally { clearTimeout(t); } };
 let waits = 0, waited = null;
 const offline = (msg) => { if (!OFFLINE.test(msg)) return false; waits++; waited = waited || msg; return true; };
 await step('instances', async () => {
@@ -96,7 +101,7 @@ await step('instances', async () => {
   if (unreached) return { unreachable: waited, ...(!reads && { unread: true }), ...(hung && { unanswered: hung }) };
   return own ? "none of this file's own on this page" : 'none on this page';
 });
-await step('font', async () => { const t0 = Date.now(); await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); return Date.now() - t0; });
+await step('font', async () => { const t0 = Date.now(); if (await bounded(figma.loadFontAsync({ family: 'Inter', style: 'Regular' }), Infinity) === LATE) return { unanswered: 'the font load' }; return Date.now() - t0; });
 await step('library', async () => {
   // the library's own file: the drawing takes its components from the file itself, never asked of a library: to-figma's ownFile
   if (typeof OWN !== 'undefined' && OWN) return "not needed: this is the library's own file, whose components the drawing takes from it";
@@ -117,7 +122,7 @@ await step('library', async () => {
       const lent = typeof LENT !== 'undefined' && LENT[key];
       // (bounded as the instance reads are: one past it falls to the import)
       if (lent) { const n = await bounded(figma.getNodeByIdAsync(lent.id)); if (n !== LATE && n && n.key === key) return Date.now() - t1; }
-      try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return Date.now() - t1; }
+      try { if (await bounded(isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key), Infinity) === LATE) return { unanswered: [(isSet ? 'component set ' : 'component ') + key] }; return Date.now() - t1; }
       catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
     }
     if (failed) throw new Error("none of the library's own keys imported: " + failed);
@@ -133,11 +138,13 @@ await step('library', async () => {
     if (tried >= 5 || waits >= 3) break;
     let counted = false;
     try {
-      const m = await n.getMainComponentAsync();
+      const m = await bounded(n.getMainComponentAsync(), Infinity);
+      if (m === LATE) return { unanswered: ['the main of instance ' + n.id] };
       if (!m || !m.remote || seen.has(m.key)) continue;
       seen.add(m.key); keys.push([m.key, false]); tried++; counted = true;
       const t1 = Date.now();
-      await figma.importComponentByKeyAsync(m.key); return Date.now() - t1;
+      if (await bounded(figma.importComponentByKeyAsync(m.key), Infinity) === LATE) return { unanswered: ['component ' + m.key] };
+      return Date.now() - t1;
     } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { unreached = true; if (!counted) tried++; } else first = first || msg; }
   }
   if (first) throw new Error(tried + ' tried, none imported: ' + first);
@@ -188,8 +195,11 @@ return out;`;
    { offline } when every one met that error too; any other answer said as it is, which proves neither way. */
 export const ELSEWHERE = `
 let offline = null, other = null;
+// (each import bounded by the run's deadline less 5 s, as IN_FILE's: one that never answers ends the code, never its run)
+const END = globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - 5000 : Infinity, LATE = {};
+const bounded = async (p) => { const b = Math.max(0, END - Date.now()); if (b === Infinity) return p; let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(LATE), b); })]); } finally { clearTimeout(t); } };
 for (const [key, isSet] of KEYS) {
-  try { await (isSet === 'style' ? figma.importStyleByKeyAsync(key) : isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return 'imports'; }
+  try { if (await bounded(isSet === 'style' ? figma.importStyleByKeyAsync(key) : isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)) === LATE) return { error: 'an import never answered within its time' }; return 'imports'; }
   catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) offline = offline || msg; else other = other || msg; }
 }
 return other ? { error: other } : { offline };`;
@@ -266,6 +276,10 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // About page's samples while material3 drew 27 of 27, 2026-12-07)
   else if (io.own && r.instances === 'gone') say('instances', true, "mode 5?: a layer inside an instance on the page left open does not read back by its id; the library's own file draws from its components, not this page's instances, so the draw goes on and says any component that fails", true);
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
+  // (a font load or an import that never answered by the run's deadline, IN_FILE's bounded: the stalled library API, the
+  // bridge's own, said before the run could outlast its call)
+  const late = [r.font, r.library].map((x) => x && typeof x === 'object' && x.unanswered).filter(Boolean).flat();
+  if (late.length) { say('library', false, `mode 3: ${late.join(', ')} never answered within the check's time: a font load or a library import hangs; close and reopen the Desktop Bridge plugin in ${name}`); return out; }
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`, false, err(r.font) ? 'plugin' : 'library'); return out; }
   if (r.library && r.library.unreachable) return down('library', r.library.unreachable, r.library.keys);
   // (a fresh import past its bound is the bridge's: the draw's own imports of keys the file lacks would hang the same, and

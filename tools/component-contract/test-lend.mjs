@@ -31,6 +31,15 @@ const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
   const alive = await f.exec(aliveCode([['A', { id: '1:1' }], ['B', { id: 'S:2', style: true }], ['C', { id: 'V:3', variable: true }], ['D', { id: '1:4' }], ['E', { id: '9:9' }]]));
   ok(JSON.stringify(alive) === '["A","B","C"]', 'aliveCode: a node, style and variable of their key pass; another key\'s node or one gone does not', alive); }
 
+// aliveCode past its run's deadline (globalThis.__toolkitDeadline, figma-audit server.mjs): a lookup that never answers
+// ends the code 5 s before it, answering null (the file silent: every kept id checked as it is taken), so its run never
+// outlasts its call in Figma and holds the file (report d4c0f1e1)
+{ const figma = { getNodeByIdAsync: () => new Promise(() => {}) };
+  globalThis.__toolkitDeadline = Date.now() + 5300;
+  const t0 = Date.now();
+  let got; try { got = await new AsyncFunction('figma', aliveCode([['A', { id: '1:1' }]]))(figma); } finally { delete globalThis.__toolkitDeadline; }
+  ok(got === null && Date.now() - t0 < 2000, 'aliveCode: a lookup that never answers ends by the deadline, answering null', got); }
+
 // a kept id the file still holds is taken without asking; one whose node is another key's, or gone, is lent again
 { const at = lentFile('F1');
   put('F1', { A: { id: '1:1', at: NOW - DAY }, B: { id: '1:2', at: NOW - DAY }, C: { id: '1:3', at: NOW - DAY } });

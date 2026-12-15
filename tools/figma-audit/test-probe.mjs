@@ -346,4 +346,36 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   const lent = (await probe('lib', 'F', { ...world({}), service: async (f) => ({ port: 9301, pid: 7, data: '/elsewhere', borrowed: f === 'F' }) }))[0];
   assert.match(lent.said, /^port 9301, which F is connected to \(it serves \/elsewhere\)$/, 'a borrowed service is said as such, asked by the file');
 }
-console.log('probe: 109 passed');
+// a fitness check past its time stops its run (report d4c0f1e1): the service gives the run its deadline
+// (globalThis.__toolkitDeadline, server.mjs), and a font load or an import that never answers (the stalled library API,
+// mode 3) is given up 5 s before it, so the code ends in Figma within its call's time, its run mark cleared, and a retry
+// is never refused by the check's own run still going (the file "busy with run 9", 2026-12-15)
+{
+  const { IN_FILE } = await import('./probe.mjs');
+  const never = () => new Promise(() => {});
+  const inst = (key) => ({ children: [{ id: 'ok' }], getMainComponentAsync: async () => ({ remote: true, key }) });
+  const timed = async (pre, figma, insts = []) => {
+    globalThis.__toolkitDeadline = Date.now() + 5300;
+    const t0 = Date.now();
+    try { const r = await new (async () => {}).constructor('figma', 'const READ_MS = 30;\n' + pre + IN_FILE)({ currentPage: { findAllWithCriteria: () => insts }, getNodeByIdAsync: async () => ({}), root: { getSharedPluginData: () => '', setSharedPluginData: () => {} }, ...figma }); return { r, ms: Date.now() - t0 }; }
+    finally { delete globalThis.__toolkitDeadline; }
+  };
+  const font = await timed('', { loadFontAsync: never, importComponentByKeyAsync: async () => ({}) }, [inst('k')]);
+  assert.ok(font.ms < 2000 && font.r.font && font.r.font.unanswered, `a font load that never answers ends by the deadline: ${JSON.stringify(font)}`);
+  const keys = await timed('const KEYS = [["A", true], ["B", false]];\n', { loadFontAsync: async () => {}, importComponentSetByKeyAsync: never, importComponentByKeyAsync: never });
+  assert.ok(keys.ms < 2000 && keys.r.library && keys.r.library.unanswered, `the library's own keys whose imports never answer end by the deadline: ${JSON.stringify(keys)}`);
+  const page = await timed('', { loadFontAsync: async () => {}, importComponentByKeyAsync: never }, [inst('k')]);
+  assert.ok(page.ms < 2000 && page.r.library && page.r.library.unanswered, `a page's library import that never answers ends by the deadline: ${JSON.stringify(page)}`);
+  const main = await timed('', { loadFontAsync: async () => {}, importComponentByKeyAsync: async () => ({}) }, [{ children: [{ id: 'ok' }], getMainComponentAsync: never }]);
+  assert.ok(main.ms < 2000 && main.r.library && main.r.library.unanswered, `a page's main lookup that never answers ends by the deadline: ${JSON.stringify(main)}`);
+  { const { ELSEWHERE } = await import('./probe.mjs');
+    globalThis.__toolkitDeadline = Date.now() + 5300; const t0 = Date.now();
+    let r; try { r = await new (async () => {}).constructor('figma', 'const KEYS = [["A", true]];\n' + ELSEWHERE)({ importComponentSetByKeyAsync: never }); } finally { delete globalThis.__toolkitDeadline; }
+    assert.ok(Date.now() - t0 < 2000 && r && /never answered/.test(r.error), `another file's import that never answers ends by the deadline: ${JSON.stringify(r)}`); }
+  // read by the probe as the stalled library API it is: the bridge's own (cause 'plugin'), so the cloud draws instead
+  for (const r of [{ instances: 'ok', font: { unanswered: 'the font load' }, library: 'not asked' }, { instances: 'ok', font: 1, library: { unanswered: ['component A'] } }]) {
+    const said = (await probe('lib', 'F', world({ inFile: r }))).at(-1);
+    assert.ok(!said.ok && said.check === 'library' && said.cause === 'plugin' && /^mode 3: .*never answered/.test(said.said), `an unanswered font or import is mode 3: ${JSON.stringify(said)}`);
+  }
+}
+console.log('probe: 116 passed');
