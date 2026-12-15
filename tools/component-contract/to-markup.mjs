@@ -1377,7 +1377,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         // (neither said, and more than one given: none kept, never the first; no-guess row 81)
         const mine = given.filter(([k]) => k === x.name), keyOf = (g) => keyOfSwap(e.withKeys, figOf.get(g));
         // (by the key drawn there, else the one given for the prop that drives the layer, by its Figma name)
-        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => bareProp(figOf.get(g) || '') === bareProp(byFigma))) || (mine.length === 1 ? mine[0] : null);
+        // (or every one given the one component, by its key, and so one value: whichever drives the layer, that is it)
+        const one = mine.length > 1 && keyOf(mine[0]) && mine.every((g) => keyOf(g) === keyOf(mine[0]) && same(g[1].lit, mine[0][1].lit));
+        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => bareProp(figOf.get(g) || '') === bareProp(byFigma))) || (mine.length === 1 || one ? mine[0] : null);
         for (const g of mine) if (g !== keep) given.splice(given.indexOf(g), 1);
         // (one drawn there, and a value with no key to hold it to: why, as the walk says it)
         const unkeyedG = drawns.length ? mine.find((g) => !keyOf(g)) : null;
