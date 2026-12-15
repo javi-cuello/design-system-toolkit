@@ -434,6 +434,8 @@ s_judged_copies() {
 s_specs() {
     label=$1; d=$2
     judged_in "${3:-}"
+    # (its result names its merge base and origin/main, not its tree alone: never recorded for a later land, project-red.mjs)
+    NO_RECORD=1
     step "stored specs: $label"
     case "$d" in
         "layout not read: "*) project_bad "stored specs: $label: $d"; return 0 ;;

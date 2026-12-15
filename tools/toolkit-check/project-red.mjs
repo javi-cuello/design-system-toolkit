@@ -40,6 +40,7 @@ import { temp } from '../shared/worktree.mjs';
 // thirtieth of it (a minute of 30) is kept to stop main's run and clean up before the scheduler kills the step
 const CEILING = +process.env.TOOLKIT_CHECK_STEP_CEILING_MS || 1800000, MARGIN = CEILING / 30;
 const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }).trim(); } catch { return ''; } };
+const rawGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return ''; } };
 const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 
 /* The records (project-separation PS3): each per-project step's result over a frozen reference copy, kept by the run
@@ -65,18 +66,20 @@ function frozenRoot(args) {
    once made (a step per label asks it). null when the root has no commit. */
 export function rootKey(root) {
   const kept = path.join(root, '.git', 'toolkit-root-key');
-  try { return fs.readFileSync(kept, 'utf8').trim(); } catch { /* not made yet */ }
-  const ls = tryGit(root, 'ls-tree', '-r', '--full-tree', 'HEAD');
+  try { const k = fs.readFileSync(kept, 'utf8'); if (/^[0-9a-f]{40}$/.test(k)) return k; } catch { /* not made yet */ }
+  // (-z, never trimmed: a name git would quote, or a file's trailing space, read as it is)
+  const ls = rawGit(root, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD');
   if (!ls) return null;
   const forms = [...new Set([root, real(root)])].sort((x, y) => y.length - x.length);
   const out = (text) => { for (const f of forms) text = text.split(f).join('<root>'); return text; };
-  const naming = new Set(tryGit(root, 'grep', '-l', '-F', ...forms.flatMap((f) => ['-e', f]), 'HEAD').split('\n').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')));
+  const naming = new Set(rawGit(root, 'grep', '-l', '-z', '--full-name', '-F', ...forms.flatMap((f) => ['-e', f]), 'HEAD').split('\0').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')));
   let roots = ''; try { roots = out(fs.readFileSync(`${root}.roots`, 'utf8')); } catch { /* none beside it */ }
-  const key = sha1(ls.split('\n').map((l) => {
+  const key = sha1(ls.split('\0').filter(Boolean).map((l) => {
     const [meta, file] = l.split('\t');
-    return naming.has(file) ? `${meta.split(' ').slice(0, 2).join(' ')} ${sha1(out(tryGit(root, 'show', `HEAD:${file}`)))}\t${file}` : l;
-  }).join('\n') + `\nroots\t${sha1(roots)}`);
-  try { fs.writeFileSync(kept, key); } catch { /* read-only: made again next time */ }
+    return naming.has(file) ? `${meta.split(' ').slice(0, 2).join(' ')} ${sha1(out(rawGit(root, 'show', `HEAD:${file}`)))}\t${file}` : l;
+  }).join('\0') + `\0roots\t${sha1(roots)}`);
+  // (written whole, then moved in: a step beside it never reads half a key)
+  try { const tmp = `${kept}.${process.pid}`; fs.writeFileSync(tmp, key); fs.renameSync(tmp, kept); } catch { /* read-only: made again next time */ }
   return key;
 }
 /* The record's file for a toolkit tree, or null where none can be kept (no frozen root, no copy of the label). */
@@ -89,6 +92,8 @@ function recordFile(tree, fn, args) {
    later base can be, so it is not recorded. Returns why not, or ''. */
 export function record(repo, fn, args, outcome, detail = '', whole = '') {
   if (!frozenRoot(args)) return 'not over a frozen root';
+  // (a root a step wrote into reads apart from its commit, which the key names: neither recorded nor looked up)
+  if (tryGit(frozenRoot(args), 'status', '--porcelain')) return 'a step wrote into the frozen root, so it no longer reads as its commit';
   if (tryGit(repo, 'status', '--porcelain')) return 'uncommitted changes';
   // (the tree the step ran on: HEAD as call_step found it, never one a lander moved under the step, the review of PS3)
   const head = tryGit(repo, 'rev-parse', 'HEAD');
@@ -97,7 +102,7 @@ export function record(repo, fn, args, outcome, detail = '', whole = '') {
   if (!f) return 'the frozen root has no commit';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify({ at: new Date().toISOString(), outcome, detail, whole, dirs: [repo, process.env.TOOLKIT_PROJECTS_ROOT], base: mergeBase(repo) }));
+  fs.writeFileSync(tmp, JSON.stringify({ at: new Date().toISOString(), outcome, detail, whole, dirs: [repo, process.env.TOOLKIT_PROJECTS_ROOT, path.dirname(process.env.TOOLKIT_PROJECTS_ROOT)] }));
   fs.renameSync(tmp, f);
   const old = Date.now() - KEEP_DAYS * 86400000;
   for (const n of fs.readdirSync(path.dirname(f))) { const p = path.join(path.dirname(f), n); try { if (fs.statSync(p).mtimeMs < old) fs.rmSync(p, { force: true }); } catch { /* gone: another run pruned it */ } }
@@ -105,22 +110,22 @@ export function record(repo, fn, args, outcome, detail = '', whole = '') {
 }
 /* The base tree's record of this step over this copy, or null. */
 function recorded(repo, base, fn, args) {
+  const root = frozenRoot(args);
+  if (!root || tryGit(root, 'status', '--porcelain')) return null;
   const tree = tryGit(repo, 'rev-parse', `${base}^{tree}`), f = tree && recordFile(tree, fn, args);
   try { return f ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; } catch { return null; }
 }
 
 /* A step's failure lines as a set: folders and times out, blank lines and the step's own result line dropped. */
-export function lines(text, dirs = [], shas = []) {
-  return list(text, dirs, shas).reduce((m, l) => m.set(l, (m.get(l) || 0) + 1), new Map());
+export function lines(text, dirs = []) {
+  return list(text, dirs).reduce((m, l) => m.set(l, (m.get(l) || 0) + 1), new Map());
 }
 /* A folder where it stands as a whole path: not inside another name (a full stop ends a sentence, not a name, unless a name
    character follows it). Linux's temp folder is /tmp and mktemp's is
    /tmp/tmp.XXXX, so a plain substring swap made "<tmp><tmp>.XXXX", whose random name was then kept (CI, 2026-12-11). */
 const pathAt = (d) => new RegExp(String.raw`(?<![\w.~-])` + d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + String.raw`(?![\w~-]|\.[\w~-])`, 'g');
 /* The same lines, each as often as printed. */
-function list(text, dirs = [], shas = []) {
-  // a merge base a step prints (stored specs: --against <base>): each side's own, never a finding (the review of PS3)
-  const bases = shas.filter((x) => /^[0-9a-f]{7,}$/.test(x)).map((x) => new RegExp(`\\b${x.slice(0, 7)}[0-9a-f]*\\b`, 'g'));
+function list(text, dirs = []) {
   const subs = [...new Set(dirs.filter(Boolean).flatMap((d) => [d, real(d)]))].sort((a, b) => b.length - a.length);
   const tmp = [...new Set([os.tmpdir(), real(os.tmpdir())])].sort((a, b) => b.length - a.length);
   return String(text || '').split('\n')
@@ -132,7 +137,6 @@ function list(text, dirs = [], shas = []) {
     .filter((l) => !/^\s*docs build: another build holds the engine; waiting\s*$/.test(l) && !(/^\s*\d\d:\d\d:\d\d \[(build|vite)\] (Collecting build info|Building static entrypoints|mode:|[\w.:\/\s-]*\bbuilt in \d)/.test(l) && !/error|fail|✗|warn|unexpected|cannot|invalid|not found/i.test(l))).map((l) => {
       for (const d of subs) l = l.replace(pathAt(d), '<toolkit>');
       for (const d of tmp) l = l.replace(pathAt(d), '<tmp>');
-      for (const b of bases) l = l.replace(b, '<base>');
       // a temp folder's random name, a clock time, a duration in a build log's own forms ("(4s)", "in 74ms"): never a
       // value a step finds ("150ms, expected 200ms" stays)
       return l.replace(/<tmp>\/[^\s/]+/g, '<tmp>/…').replace(/\b\d{1,2}:\d{2}:\d{2}(\.\d+)?\b/g, '<time>')
@@ -170,8 +174,8 @@ function runGroup(cmd, argv, { cwd, env, timeout }) {
 }
 
 /* The two sides' failure lines compared: the same, each as often, is the project's own red (warn); anything else blocks. */
-function compare(repo, args, mineText, theirsText, dirs, at, short, shas = []) {
-  const mine = lines(mineText, dirs, shas), theirs = lines(theirsText, dirs, shas);
+function compare(repo, args, mineText, theirsText, dirs, at, short) {
+  const mine = lines(mineText, dirs), theirs = lines(theirsText, dirs);
   // nothing to compare is never the same red: a step failing silently on both sides could be anything
   if (!mine.size && !theirs.size) return { warn: false, say: `red on ${at} too, but neither side printed a failure line to compare: not judged, so this change's red until shown otherwise${short}` };
   const diff = (a, b) => [...a].flatMap(([l, k]) => Array(Math.max(0, k - (b.get(l) || 0))).fill(l));
@@ -197,7 +201,7 @@ export async function judge(repo, fn, args, detail, full = '') {
     if (rec.outcome === 'green') return { warn: false, say: `green on ${from}: this change's red` };
     if (rec.outcome !== 'red') return { warn: false, say: `not judged: ${from} skipped ${fn}, so there is nothing to compare: this change's red until shown otherwise` };
     const whole = full !== '' && rec.whole !== '';
-    return compare(repo, args, whole ? full : detail, whole ? rec.whole : rec.detail, [repo, process.env.TOOLKIT_PROJECTS_ROOT, ...rec.dirs], from, whole ? '' : ' (compared on the shortened detail)', [base, rec.base || '']);
+    return compare(repo, args, whole ? full : detail, whole ? rec.whole : rec.detail, [repo, process.env.TOOLKIT_PROJECTS_ROOT, path.dirname(process.env.TOOLKIT_PROJECTS_ROOT), ...rec.dirs], from, whole ? '' : ' (compared on the shortened detail)');
   }
   // what is left of the step's own 30 minutes (check-parallel.mjs kills the step, and this, past it), a minute kept to clean up
   const started = +process.env.TOOLKIT_STEP_STARTED || 0, budget = (started ? CEILING - (Date.now() - started * 1000) : CEILING) - MARGIN;
@@ -241,11 +245,14 @@ export async function cli(argv) {
     let detail = '', whole = '';
     if (outcome === 'red') { try { detail = fs.readFileSync(0, 'utf8'); } catch { /* none */ } try { whole = process.env.TOOLKIT_CHECK_WHOLE ? fs.readFileSync(process.env.TOOLKIT_CHECK_WHOLE, 'utf8') : ''; } catch { /* none */ } }
     let why; try { why = record(path.resolve(repo), fn, args, outcome, detail, whole); } catch (e) { why = String(e.message).split('\n')[0]; }
-    if (why && why !== 'not over a frozen root' && why !== 'uncommitted changes') console.error(`  ${fn}: its result not recorded for later lands (${why})`);
+    // (an uncommitted tree said once a freeze: a land's tree is never one, so a later land would re-run unseen)
+    const once = why === 'uncommitted changes' && process.env.TOOLKIT_PROJECTS_ROOT && path.join(process.env.TOOLKIT_PROJECTS_ROOT, '.git', 'toolkit-unrecorded');
+    if (once) { try { fs.writeFileSync(once, '', { flag: 'wx' }); console.error(`  no result recorded for later lands over this freeze: ${repo} has uncommitted changes`); } catch { /* said already */ } }
+    else if (why && why !== 'not over a frozen root') console.error(`  ${fn}: its result not recorded for later lands (${why})`);
     return 0;
   }
   const [repo, fn, ...args] = argv;
-  if (!repo || !fn) { console.error('usage: project-red.mjs <repo> <step function> [<argument>…]   < the failure detail'); return 2; }
+  if (!repo || !fn) { console.error('usage: project-red.mjs <repo> <step function> [<argument>…]   < the failure detail\n       project-red.mjs --record <repo> <step function> <green|skip|red> [<argument>…]   < its detail'); return 2; }
   let detail = ''; try { detail = fs.readFileSync(0, 'utf8'); } catch { /* no input */ }
   let full = ''; try { full = process.env.TOOLKIT_CHECK_WHOLE ? fs.readFileSync(process.env.TOOLKIT_CHECK_WHOLE, 'utf8') : ''; } catch { /* none */ }
   const v = await judge(path.resolve(repo), fn, args, detail, full);

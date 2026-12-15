@@ -305,10 +305,17 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'old' }, 'public'), k0, 'the same copies in another folder key the same');
   assert.notEqual(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'new' }, 'public'), k0, 'a code repo under _repos changed keys apart');
   assert.notEqual(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'old' }, 'another'), k0, 'the roots file changed keys apart');
-  // (the review of PS3) a merge base a step prints, each side its own: never a finding
-  { const { lines } = await import('./project-red.mjs');
-    const a = lines('stale against 1234567abcdef: x\n', [], ['1234567abcdef', 'fedcba7654321']), b = lines('stale against fedcba7654321: x\n', [], ['1234567abcdef', 'fedcba7654321']);
-    assert.deepEqual([...a.keys()], [...b.keys()], 'each side\'s merge base taken out'); }
+  // (the review of PS3, round two) a step that sets NO_RECORD (its result names a commit), and a root a step wrote into: not recorded
+  { const nx = fixture('rec-norecord', { head: { 'other.txt': 'b' } }), rn = path.join(tmp, 'records-norecord');
+    fs.writeFileSync(path.join(nx.repo, 'bin', 'check'), fs.readFileSync(path.join(nx.repo, 'bin', 'check'), 'utf8').replace('    label=$1; home=$2\n', '    label=$1; home=$2; NO_RECORD=1\n'));
+    git(nx.repo, 'commit', '-qam', 'no record');
+    frozenStep(nx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rn });
+    assert.equal(recordsIn(rn), 0, 'a step that sets NO_RECORD is not recorded');
+    const wx2 = fixture('rec-wrote', {}), rw2 = path.join(tmp, 'records-wrote'), dirtyRoot = frozenRoot({});
+    fs.writeFileSync(path.join(dirtyRoot, 'acme', 'written.txt'), 'a step wrote this\n');
+    const d = frozenStep(wx2.repo, dirtyRoot, { TOOLKIT_PROJECT_RED_RECORDS: rw2 });
+    assert.equal(recordsIn(rw2), 0, 'a root a step wrote into is not recorded');
+    assert.match(d.out, /a step wrote into the frozen root/, `said\n${d.out}`); }
   // (the review of PS3) a tree moved under the step (a lander in the integration worktree): not recorded
   { const mx = fixture('rec-moved', {}), rm = path.join(tmp, 'records-moved');
     frozenStep(mx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rm });
@@ -332,4 +339,4 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
 }
 
-console.log('test-project-red: 28 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base's record with no re-run: the same, a new line, green, another folder, a miss that records itself; the key over _repos and the roots file, each side's merge base; an uncommitted tree, a moved tree and a live root never recorded)');
+console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record with no re-run: the same, a new line, green, another folder, a miss that records itself; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');
