@@ -61,12 +61,15 @@ call_step() { STEP_FN=$1; shift; STEP_N=$#; STEP_ARGS=; CS_SEP=; for a in "$@"; 
   PB_REC=; NO_RECORD=; CS_F=$FAILED; CS_S=$SKIPPED; CS_W=$WARNED; CS_HEAD=$(git -C "$REPO" rev-parse HEAD 2>/dev/null); "$STEP_FN" "$@"; record_step "$@"; STEP_FN=; }
 # A per-project step's result over a land's frozen root (its last argument the root judged_in exported) recorded for later
 # lands, which judge a red against their base's record, never a re-run (project-red.mjs --record, project-separation PS3).
-# A red is recorded only where project_bad saw it (its detail and whole output); a plain bad is not judged, so not kept.
+# A red is recorded only once seen twice: warned, the same red judged on this tree's own base (a flake seen once, or a
+# plain bad, is never kept to spare a later land's re-run: the fourth review of PS3). A land pushes only a tree with no
+# failure, so what it leaves is green, skipped or warned.
 # A step whose result names a commit, not its tree alone, sets NO_RECORD (s_specs: its merge base).
 record_step() {
   [ -z "${NO_RECORD:-}" ] && [ $# -gt 0 ] && [ -n "${TOOLKIT_PROJECTS_ROOT:-}" ] && [ -f "$TOOLKIT_PROJECTS_ROOT/.git/toolkit-frozen.json" ] || return 0
   eval "RS_LAST=\${$#}"; [ "$RS_LAST" = "$TOOLKIT_PROJECTS_ROOT" ] || return 0
-  if [ "$FAILED" != "$CS_F" ] || [ "$WARNED" != "$CS_W" ]; then [ -n "$PB_REC" ] || return 0; RS_O=red
+  if [ "$FAILED" != "$CS_F" ]; then return 0
+  elif [ "$WARNED" != "$CS_W" ]; then [ -n "$PB_REC" ] || return 0; RS_O=red
   elif [ "$SKIPPED" != "$CS_S" ]; then RS_O=skip; else RS_O=green; fi
   RS_W=$(mktemp); printf '%s' "${PB_FULL:-}" > "$RS_W"
   printf '%s' "${PB_DETAIL:-}" | TOOLKIT_CHECK_WHOLE="$RS_W" TOOLKIT_RECORD_HEAD="$CS_HEAD" node "$REPO/tools/toolkit-check/project-red.mjs" --record "$REPO" "$STEP_FN" "$RS_O" "$@"

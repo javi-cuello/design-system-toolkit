@@ -213,7 +213,6 @@ export async function judge(repo, fn, args, detail, full = '') {
   try { t = temp(repo, base); } catch (e) { return { warn: false, say: `not judged: ${at} could not be checked out (${String(e.message).split('\n')[0]})` }; } finally { console.error = quiet; }
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'project-red-'));
   try {
-    let say0 = '';
     const r = await runGroup('sh', [path.join(t.dir, 'bin', 'check'), '--step', fn, ...args], { cwd: t.dir, timeout: budget,
       env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_CHECK_ON_BASE: '1', TOOLKIT_CHECK_FULL: path.join(st, 'full') } });
     const out = r.out, last = out.trim().split('\n').pop() || '';

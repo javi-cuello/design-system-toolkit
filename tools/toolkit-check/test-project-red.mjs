@@ -250,18 +250,19 @@ const frozenStep = (repo, root, env = {}, cwd = repo) => {
     env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '', TOOLKIT_PROJECTS_ROOT: root, ...env } });
   return { code: r.status, out: r.stdout + r.stderr };
 };
-/* The base tree's own run (a land's integration run, which becomes main): recorded where RECORDS points. */
+/* The base tree's own run (a land's integration run, which becomes main): its red judged against itself, so warned,
+   seen twice, and recorded where RECORDS points. */
 function baseRun(repo, root, records) {
   const wt = path.join(tmp, `base-wt-${n++}`);
   git(repo, 'worktree', 'add', '-q', '--detach', wt, 'origin/main');
-  try { return frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records, TOOLKIT_CHECK_ON_BASE: '1' }, wt); } finally { git(repo, 'worktree', 'remove', '--force', wt); }
+  try { return frozenStep(repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records }, wt); } finally { git(repo, 'worktree', 'remove', '--force', wt); }
 }
 const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { return 0; } };
 {
   // the same red, recorded by the base: judged against the record, said so, and no worktree of main made
   const fx = fixture('rec-same', {}), root = frozenRoot({ 'fail.txt': 'the project\'s own failure\n' }), records = path.join(tmp, 'records-same');
   const br = baseRun(fx.repo, root, records);
-  assert.equal(br.code, 1, `the base's run is red over the copy\n${br.out}`);
+  assert.equal(br.code, 0, `the base's run is red over the copy, warned as its own\n${br.out}`);
   assert.equal(recordsIn(records), 1, `the base's run recorded its result\n${br.out}`);
   const h = frozenStep(fx.repo, root, { TOOLKIT_PROJECT_RED_RECORDS: records });
   assert.equal(h.code, 0, `the same red as the base's record: a warning, with no re-run\n${h.out}`);
@@ -285,14 +286,15 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(g.code, 1, `green in the record: a block\n${g.out}`);
   assert.match(g.out, /green on main's toolkit at [0-9a-f]{8}: this change's red/, 'said why');
   assert.doesNotMatch(g.out, /no re-run/, 'a green record is never trusted to block: main is run again (the third review: a record does not hold the machine\'s Chrome or installs)');
-  // another copy's content (a commit of its own): no record, so main is run as before, and that run records itself
+  // another copy's content (a commit of its own): no record, so main is run as before; main's red there is seen once, so
+  // not recorded (the fourth review: a flake seen once must never spare a later re-run), the branch's warned one is
   const other = frozenRoot({ 'fail.txt': 'the project\'s own failure\n', 'more.txt': 'x\n' }), ro = path.join(tmp, 'records-miss');
   const m = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
   assert.equal(m.code, 0, `no record: main re-run, the same red\n${m.out}`);
   assert.doesNotMatch(m.out, /no re-run/, 'judged by a re-run');
-  assert.equal(recordsIn(ro), 2, 'main\'s re-run recorded its result (and the branch its own)');
+  assert.equal(recordsIn(ro), 1, 'the branch\'s warned red recorded, main\'s red seen once not');
   const m2 = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
-  assert.match(m2.out, /no re-run/, `the next judge reads what the re-run recorded\n${m2.out}`);
+  assert.doesNotMatch(m2.out, /no re-run/, `main\'s red seen once spares no re-run\n${m2.out}`);
   // (the review of PS3) a file of the copy outside the label's folder (its code repo under _repos) or the roots file
   // beside the root, changed: another key, so no record is read; the same content in another folder keys the same
   const { rootKey } = await import('./project-red.mjs');
@@ -341,4 +343,4 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
 }
 
-console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record of the same red with no re-run, another folder; a new line and a green record run main again; a miss that records itself; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');
+console.log('test-project-red: 29 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base\'s record of the same red with no re-run, another folder; a new line and a green record run main again; a miss whose main red, seen once, is not kept; the key over _repos and the roots file; an uncommitted tree, a moved tree, a NO_RECORD step, a written root and a live root never recorded)');
