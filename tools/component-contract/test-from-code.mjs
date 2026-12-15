@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -2120,6 +2120,47 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     dropOwnGlyph(deep, nb, nbv, defs, nested);
     ok('…and a prop-swapped mark nested two instances deep, by its whole path: no override at each variant\'s own `with`, the base\'s colour in a smaller variant a row',
       nb.background === undefined && !(`${deep}.background` in nbv[0].set) && nbv[1].set[`${deep}.background`] === 'Icon/strong');
+    // (review of 57c051a6, 1: a mark an instance prop of a component the design places swaps, never the design's own prop:
+    // a section's header > pagination > icon button, given Icon (16) arrow-right, whose own icon16 swaps content/icon;
+    // the swapped-in icon is walked under its own name, content/arrowRight, told by the key the instance records for
+    // that prop (withKeys): held to the design's `with` there, at the variant that adds it)
+    const ib = 'header/pagination/iconButton_2', arrow = `${ib}/content/arrowRight`;
+    const iconButton = { component: 'Icon button', props: { icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['content/icon'] }, size: { type: 'enum', values: ['lg', 'xs'], default: 'lg', figma: 'Size' } },
+      anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/plus', key: 'kp', with: { Size: '20' } } } };
+    const section = (withKeys, key = 'ka') => ({ component: 'Side panel section', props: { type: { type: 'enum', values: ['default', 'media'], default: 'default', figma: 'Type' } }, anatomy: { root: { kind: 'container' }, header: { kind: 'container', parent: 'root' }, 'header/pagination': { kind: 'container', parent: 'header' } },
+      variants: [{ when: { type: 'media' }, add: { [ib]: { kind: 'instance', parent: 'header/pagination', component: 'Icon button', key: 'kib', with: { 'Icon (16)': 'arrow-right', Size: 'xs' }, ...(withKeys && { withKeys }) },
+        [`${ib}/content`]: { kind: 'container', parent: ib }, [arrow]: { kind: 'instance', parent: `${ib}/content`, component: 'Icon/arrow-right', key, with: { Size: '16' }, name: 'arrow-right' } } }] });
+    const ibOf = (c) => (c === 'Icon button' ? iconButton : null);
+    const arrows = byComponentName([{ component: 'X', anatomy: {}, glyphs: [{ component: 'Icon/arrow-right', key: 'ka', with: { Size: '16' }, glyph: 'Colour/Icon/Neutral/strong' }, { component: 'Icon/arrow-right', key: 'ka', with: { Size: '20' }, glyph: 'Colour/Icon/Neutral/soft', atDefault: true }] }]);
+    const real = section({ 'Icon (16)': 'ka' });
+    const ar = { kind: 'instance', component: 'Icon/arrow-right', key: 'ka', background: 'Colour/Icon/Neutral/strong' };
+    dropOwnGlyph(arrow, ar, [], arrows, propSwapped(real, arrow, ibOf) ? real : null, { type: 'media' });
+    ok('a mark an instance prop of a placed component swaps (an icon button\'s icon16, its icon walked as content/arrowRight) is found by the key the instance records, and held to the design\'s `with` there: no override',
+      propSwapped(real, arrow, ibOf) && ar.background === undefined);
+    ok('…but no key recorded for that prop, another key, or a component the library holds no contract of: not found, nothing guessed',
+      !propSwapped(section(null), arrow, ibOf) && !propSwapped(section({ 'Icon (16)': 'kz' }), arrow, ibOf) && !propSwapped(section({ 'Icon (16)': 'kz' }, 'kz'), `${ib}/content/elsewhere`, ibOf) && !propSwapped(real, arrow, () => null));
+    // (review of 57c051a6, 2: a mark a code variant adds is held at that variant's props, never the base's: (a) design
+    // and code both add it only at open, Size 16, read in its colour there, no override; (b) the design's base at Size 20
+    // and its open variant at 16, code adding it at open in the base's colour: a row, never deleted)
+    const swapChev = { type: 'instance', figma: 'Chevron', swaps: ['chevron'] };
+    const addsAtOpen = { ...sel, props: { chev: swapChev }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { open: true }, add: { chevron: added('16') } }] };
+    const a2 = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/soft' };
+    dropOwnGlyph('chevron', a2, [], defs, addsAtOpen, { open: true });
+    const smallAtOpen = { ...sel, props: { chev: swapChev }, variants: [{ when: { open: true }, set: { 'chevron.with': { Size: '16' } } }] };
+    const b2 = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' };
+    dropOwnGlyph('chevron', b2, [], defs, smallAtOpen, { open: true });
+    ok('a prop-swapped mark a code variant adds is held at that variant\'s props: its colour there no override, the base\'s colour there a row',
+      a2.background === undefined && b2.background === 'Icon/strong');
+    // (review of 57c051a6, 3: design variants of one `when` are not merged upstream (derive's untaken places push their
+    // own entry beside a layer's): each is read, in the order expand applies them, the last saying the `with` winning)
+    const twoSame = { ...sel, props: { chev: swapChev }, variants: [{ when: { size: 'small' }, set: { 'chevron.width': 16 } }, { when: { size: 'small' }, set: { 'chevron.with': { Size: '16' } } }] };
+    const ts = [{ when: { size: 'small' }, set: { 'chevron.background': 'Icon/soft' } }];
+    dropOwnGlyph('chevron', { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' }, ts, defs, twoSame);
+    const lastWins = { ...sel, props: { chev: swapChev }, variants: [{ when: { size: 'small' }, set: { 'chevron.with': { Size: '20' } } }, { when: { size: 'small' }, set: { 'chevron.with': { Size: '16' } } }] };
+    const lw = [{ when: { size: 'small' }, set: { 'chevron.background': 'Icon/soft' } }];
+    dropOwnGlyph('chevron', { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' }, lw, defs, lastWins);
+    ok('a prop-swapped mark is held to every design variant of its variant\'s props, not the first: one saying the `with` after one that does not, and the last of two',
+      !('chevron.background' in ts[0].set) && !('chevron.background' in lw[0].set) && sameWhen({ a: 1, b: 2 }, { b: 2, a: 1 }) && !sameWhen({ a: 1 }, { a: 2 }));
     const around = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', markWith: { Size: '20' }, background: 'Text/body' };
     dropAround('chevron', around, [], mains);
     ok('…and the colour around it is held to it there, never dropped for want of props', around.background === 'Text/body');
