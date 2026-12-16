@@ -3041,7 +3041,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // the plugin again (2026-12-07); report 4067e459 R3)
     if (!svc) {
       const r = chooseRoute(process.env, [{ ok: false, check: 'connected', cause: 'plugin', said: `no Desktop Bridge of this checkout is connected to ${into}` }]);
-      if (r.refuse) { console.error(`refused: ${r.said}`); process.exit(2); }
+      if (r.refuse || r.route !== 'cloud') { console.error(`refused: ${r.said || `no Desktop Bridge of this checkout is connected to ${into}, and the route chosen is ${r.route}`}`); process.exit(2); }
       cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; console.log(r.said);
     }
     // (a bridge connected is probed as --draw probes it, and the route chosen by to-figma chooseRoute, the one owner: one

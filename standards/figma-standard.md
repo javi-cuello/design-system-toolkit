@@ -536,4 +536,4 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* 2026-12-11: every tool touching Figma chose its own route; only the draws had a rule (to-figma's chooseRoute). 2026-12-14: the rule moved to its own module, with a grep of the callers that still read the setting themselves.
 
-   *Checked:* `tools/shared/test-figma-route.mjs` "reading what is saved goes by REST, with no probe"; `tools/toolkit-check/test-route-callers.mjs` "a read outside the owner is the one hit"; `bin/check` "route-callers.mjs": the repo itself holds no such read.
+   *Checked:* `tools/shared/test-figma-route.mjs` "reading what is saved goes by REST, with no probe"; `tools/toolkit-check/test-route-callers.mjs` "a read outside the owner is the one hit"; `bin/check` "every route to Figma is asked of its one owner": the repo itself holds no such read.
