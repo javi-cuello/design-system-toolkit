@@ -18,6 +18,10 @@
  * hook run the merged code, so an edit to them is the reviewer's to catch: the reviewer is the one independent gate.
  * Anything else holds: the branch stays, its last commit says why, and the next run starts anyway with that reason
  * in its brief. One run at a time (a lock in git's common dir); one notification per run.
+ *
+ * Every daily start, owed or not, first runs `bin/status --machines` (PS6): a wip/* branch on a project's origin that
+ * the last run did not list is said and notified once (newWip; the branches seen kept in the state folder,
+ * machines-seen.json), since project work goes to main and such a branch is work another machine has not merged.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,6 +29,7 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cadence } from './closing.mjs';
+import { stateDir } from '../claude-hooks/state-dir.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
@@ -54,6 +59,16 @@ export const AGENT_DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git 
   'WebFetch', 'WebSearch'];
 
 /* The agent's brief: review.md is the one list of what is checked; this only says how a run goes. */
+/* The wip branches `bin/status --machines` lists ("<name> <ref>: …" lines), against those the last run saw: { fresh, keep,
+   unread }. keep is what to remember: this listing, or, when an origin was not read, this listing and the last one,
+   since a branch on an unread origin is not gone. */
+export function newWip(stdout, seen = []) {
+  const lines = String(stdout || '').split('\n');
+  const keys = lines.map((l) => /^(\S+) (wip\/\S+): /.exec(l)).filter(Boolean).map((m) => `${m[1]} ${m[2]}`);
+  const unread = lines.filter((l) => /^\S+: origin not read /.test(l));
+  return { fresh: keys.filter((k) => !seen.includes(k)), keep: unread.length ? [...new Set([...seen, ...keys])] : keys, unread };
+}
+
 export function brief({ reviewMd, queue, check, branch, budget, held = '' }) {
   return `You are running the toolkit's periodic independent review (toolkit-standard §D 11), alone: no one will answer a question during this run. You are in a worktree of the toolkit on the branch ${branch}; work only here.
 
@@ -221,6 +236,16 @@ export function takeLock(dir) {
 }
 
 if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
+  { // a wip branch new on a project's origin, flagged daily whether or not a review is owed (PS6)
+    const m = run(path.join(TOOLKIT, 'bin/status'), ['--machines'], TOOLKIT);
+    const file = path.join(stateDir(), 'machines-seen.json');
+    let seen = []; try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the first run: every branch is new */ }
+    const w = newWip(m.stdout, Array.isArray(seen) ? seen : []);
+    say(`bin/status --machines: exit ${m.status}; ${tail(m.stdout, 1) || tail(m.stderr, 1)}`);
+    for (const l of w.unread) say(l);
+    if (w.fresh.length) { say(`new wip branch(es) on project origins, merge each into main then delete it: ${w.fresh.join(', ')}`); if (!DRY) notify(`${w.fresh.length} new wip branch(es) on project origins: bin/status --machines`); }
+    if ([0, 1, 2].includes(m.status)) try { fs.writeFileSync(file, JSON.stringify(w.keep) + '\n'); } catch (e) { say(`machines-seen.json not written (${e.code}): the same branches are flagged next run`); }
+  }
   // owed is read on origin/main: a review landed while the local main lags is not paid for again
   if (IF_OWED) { run('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], TOOLKIT); if (!cadence(TOOLKIT, Date.now(), 'origin/main').length) { say('no review owed'); process.exit(0); } }
   const lock = takeLock(lockDir());

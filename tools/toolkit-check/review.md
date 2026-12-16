@@ -34,6 +34,8 @@ and is the main the merge was built on. A hold
 the branch's last commit says why, and the next owed run starts anyway with
 that reason in its brief. One macOS notification per run says which.
 
+Every daily start, owed or not, first runs `bin/status --machines`: a `wip/*` branch on a project's origin that the last run did not list is said and notified once. Project work goes to main, so such a branch is work another machine has not merged: merge it, then delete it.
+
 *Open:* a landed merge that CI then finds red is not reverted by anything; the
 next session's `bin/check` and CI's mail are what catch it. A run killed before
 its first commit leaves the next run no hold reason.

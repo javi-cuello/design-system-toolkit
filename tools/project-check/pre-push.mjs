@@ -11,9 +11,9 @@
  * with CHECK_BASE set to what the push lands on, so the browser gates can
  * tell whether a render could have moved. Lifted from one project's hook on
  * 2026-10-03, where the other project's ran the whole check on every push.
- * A gate that cannot compare two commits says the push carries code. A push
- * to refs/heads/wip/* is not checked: it is storage for work a red check would
- * otherwise strand on one machine (report 08622fea). A green push of the default branch (a check passed, this tree's
+ * A gate that cannot compare two commits says the push carries code. Every
+ * branch is checked alike: no branch is storage, since work goes to main (PS6,
+ * which retired report 08622fea's unchecked branch). A green push of the default branch (a check passed, this tree's
  * cached green, or only exempt paths changed) writes its commit to green-tags.cjs PENDING; it is tagged
  * `project-green/<UTC time>` only once origin's default branch has it, by tag-green.mjs, the reference-transaction hook
  * (PS5): git tells a pre-push hook nothing of a dry run (githooks(5): the remote's name and URL, and the refs on stdin),
@@ -50,14 +50,9 @@ const fingerprint = (sha) => git(['ls-tree', sha]).split('\n').filter((l) => l &
 const input = fs.readFileSync(0, 'utf8').split('\n').filter(Boolean);
 let fallback = '';
 try { fallback = git(['rev-parse', '--verify', '-q', 'origin/main']).trim(); } catch { /* a first push */ }
-/* A wip/* branch is storage, never landed as is: work a red check would strand on one machine goes there, so another
-   machine can see and merge it (report 08622fea: 97 commits sat unpushed a day while the other machine pushed main).
-   Main and every other ref stay checked; what reaches main from a wip branch is checked on that push. */
-const WIP = /^refs\/heads\/wip\//;
 for (const l of input) {
   const [, localSha, remoteRef, remoteSha] = l.split(/\s+/);
   if (ZERO.test(localSha)) continue;
-  if (WIP.test(remoteRef || '')) { console.log(`pre-push: ${remoteRef} is a wip branch, storage only — not checked; it reaches main through a checked push`); continue; }
   const base = ZERO.test(remoteSha) ? fallback : remoteSha;
   let code;
   try { code = git(['diff', '--name-only', base || `${localSha}~1`, localSha]).split('\n').filter((f) => f && !exempt.some((e) => f.startsWith(e))); } catch { code = [`(cannot compare ${base} with ${localSha})`]; }

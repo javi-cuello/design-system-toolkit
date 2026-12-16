@@ -903,6 +903,7 @@ tools/shared/test-knowledge.mjs                                  -
 tools/shared/test-land-contracts.mjs                             -
 tools/shared/test-land.mjs                                       -
 tools/shared/test-lock.mjs                                       -
+tools/shared/test-machines.mjs                                   -
 tools/shared/test-mode-description.mjs                           -
 tools/shared/test-model-routing.mjs                              -
 tools/shared/test-names.mjs                                      -
@@ -916,7 +917,6 @@ tools/shared/test-slug.mjs                                       -
 tools/shared/test-stale-self.mjs                                 -
 tools/shared/test-text-units.mjs                                 -
 tools/shared/test-trial.mjs                                      -
-tools/shared/test-wip.mjs                                        -
 tools/shared/test-worktree.mjs                                   -
 tools/shared/test-status.mjs                                     -
 tools/shared/test-work-metrics.mjs                               -

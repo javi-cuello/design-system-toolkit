@@ -16,6 +16,10 @@
  *                                            "not measured" (never a pass)
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
+ *   bin/status --machines                     each registered project's origin: its wip/* branches holding commits its main
+ *                                            lacks (machines.mjs), a private project named by its alias (offline-figma.mjs
+ *                                            aliasOf), never its label; exit 0 at none, 1 with any, 2 when an origin was
+ *                                            not read and none is listed
  *   bin/status --exit <stage> --sweep "<counts>" [--plan <file>]   runs that stage's exit command (the first
  *                                            `backticked` text in its Exit cell) from the toolkit's root and logs its
  *                                            exit code with the exit sweep's counts by kind (stages.mjs logExit; §D 28),
@@ -281,6 +285,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'), { staleNow: (p, legs) => staleNow(p, legs) });
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
     process.exit(r.ok ? 0 : 1);
+  }
+  if (a.includes('--machines')) {
+    const { machines, report } = await import('./machines.mjs');
+    const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    // (a private root's labels never leave this machine: the review that reads this commits what it says)
+    const shown = P.publicRoot(P.root()) ? (n) => n : (await import('../component-contract/offline-figma.mjs')).aliasOf;
+    const r = report(machines(P.repos(), shown, { toolkit: TOOLKIT }));
+    console.log(r.lines.join('\n'));
+    process.exit(r.code);
   }
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any

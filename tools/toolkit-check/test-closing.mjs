@@ -39,7 +39,8 @@ assert.deepEqual(upstreamLines(s), ['no upstream branch: nothing here is shipped
   assert.equal(fetchDue(laptop, { now: Date.now() + 11 * 60 * 1000 }), true, 'ten minutes on, a fetch is due');
   at(laptop)('commit', '-q', '--allow-empty', '-m', 'laptop'); // unpushed, its check red
   at(mini)('commit', '-q', '--allow-empty', '-m', 'mini'); at(mini)('push', '-q', 'origin', 'HEAD:main');
-  assert.match(upstreamLines(repoState(laptop))[0], /^1 unpushed commit\(s\).*wip\//, 'before a fetch, the laptop sees only its own commit, and is told of the wip path');
+  assert.match(upstreamLines(repoState(laptop))[0], /^1 unpushed commit\(s\).*fix the red, push main$/, 'before a fetch, the laptop sees only its own commit, and is told to fix the red and push main (PS6)');
+  assert.doesNotMatch(upstreamLines(repoState(laptop))[0], /wip/, 'never a wip branch (PS6)');
   at(laptop)('fetch', '-q');
   const lines = upstreamLines(repoState(laptop));
   assert.match(lines[0], /^diverged from origin\/main: 1 commit\(s\) here it lacks, 1 there/, 'after a fetch, ahead and behind is said as diverged');
@@ -55,9 +56,10 @@ assert.deepEqual(upstreamLines(s), ['no upstream branch: nothing here is shipped
   at(laptop)('fetch', '-q');
   assert.deepEqual(upstreamLines(repoState(laptop)), [], 'a commit touching only exempt content is not behind');
   at(laptop)('commit', '-q', '--allow-empty', '-m', 'laptop again');
-  assert.match(upstreamLines(repoState(laptop))[0], /^diverged.*1 there this lacks \(1 content only\)/, 'ahead of a content commit is diverged: the push would be refused');
-  assert.match(upstreamLines(repoState(laptop), { wip: false })[0], /bin\/land/, 'the toolkit is told bin/land, not the project hook\'s wip path');
-  assert.doesNotMatch(upstreamLines({ upstream: 'origin/main', unpushed: ['x'], behind: [], behindAll: 0 }, { wip: false })[0], /wip/, 'nor wip when only ahead');
+  assert.match(upstreamLines(repoState(laptop))[0], /^diverged.*1 there this lacks \(1 content only\).*git pull --rebase.*push main/, 'ahead of a content commit is diverged: the push would be refused; a project rebases and pushes main');
+  assert.doesNotMatch(upstreamLines(repoState(laptop))[0], /wip/, 'a diverged project is never told of a wip branch (PS6)');
+  assert.match(upstreamLines(repoState(laptop), { land: true })[0], /bin\/land/, 'the toolkit is told bin/land');
+  assert.doesNotMatch(upstreamLines({ upstream: 'origin/main', unpushed: ['x'], behind: [], behindAll: 0 }, { land: true })[0], /wip/, 'nor wip when only ahead');
   at(laptop)('worktree', 'add', '-q', path.join(top, 'wt'));
   at(path.join(top, 'wt'))('fetch', '-q');
   assert.equal(fetchDue(path.join(top, 'wt')), false, 'a worktree reads its own FETCH_HEAD: just fetched, not due');

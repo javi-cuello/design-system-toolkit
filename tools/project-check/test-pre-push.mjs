@@ -41,15 +41,13 @@ write('site/c.php', 'c'); const c = commit('c');
 g('-c', 'user.name=t', '-c', 'user.email=t@t', 'tag', '-a', 'v1', '-m', 'release');
 r = spawnSync('node', [HOOK, repo], { input: `refs/tags/v1 ${g('rev-parse', 'v1')} refs/tags/v1 ${'0'.repeat(40)}\n`, encoding: 'utf8' });
 ok('an annotated tag on HEAD is checked as the commit it points at', r.status === 0 && ran() === 2 && c === g('rev-parse', 'HEAD'));
-// report 08622fea: with the check red, work goes to a wip branch unchecked; main and other branches stay refused
+// PS6: no branch is storage any more: with the check red, a push to wip/* is checked and refused like main's
 write('bin/check', '#!/bin/sh\necho checked >> "$(dirname "$0")/../.git/ran"\nexit 1\n'); write('site/d.php', 'd'); const d = commit('d, check red');
 const before = ran();
 r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/wip/laptop ${'0'.repeat(40)}\n`, encoding: 'utf8' });
-ok('a push to wip/* passes unchecked while the check is red', r.status === 0 && ran() === before && /wip branch/.test(r.stdout));
+ok('a push to wip/* is checked like any branch, and refused while the check is red', r.status === 1 && ran() === before + 1 && !/wip branch/.test(r.stdout));
 r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/main ${c}\n`, encoding: 'utf8' });
-ok('the same commit pushed to main is checked and refused', r.status === 1 && ran() === before + 1);
-r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/feature-wip ${'0'.repeat(40)}\n`, encoding: 'utf8' });
-ok('a branch merely containing "wip" is checked', r.status === 1 && ran() === before + 2);
+ok('the same commit pushed to main is checked and refused', r.status === 1 && ran() === before + 2);
 fs.rmSync(repo, { recursive: true, force: true });
 
 
@@ -88,7 +86,7 @@ fs.rmSync(repo, { recursive: true, force: true });
   pr = pushOf('origin', 'main');
   ok('a red push is refused and tags nothing', pr.status !== 0 && tags().length === 1, { pr, tags: tags() });
   pr = pushOf('origin', 'HEAD:refs/heads/wip/laptop');
-  ok('a wip/* push passes unchecked and tags nothing', pr.status === 0 && tags().length === 1, { pr, tags: tags() });
+  ok('a red push to wip/* is refused as any branch\'s and tags nothing', pr.status !== 0 && tags().length === 1, { pr, tags: tags() });
   put('bin/check', '#!/bin/sh\nexit 0\n', 0o755); const c2 = commitAll('green again');
   pr = pushOf('origin', 'HEAD:refs/heads/feature');
   ok('a green push of another branch tags nothing: a copy is taken from the default branch alone', pr.status === 0 && tags().length === 1, { pr, tags: tags() });

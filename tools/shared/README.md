@@ -51,11 +51,11 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |
 | `land.mjs` | `bin/land`, the one way work reaches main |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 shows each stage's rank, blockers and what it unblocks. `--due` lists the reports a session still owes |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 shows each stage's rank, blockers and what it unblocks. `--due` lists the reports a session still owes. `--machines` lists stray `wip/*` branches |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) makes work better, in numbers per land and per branch |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
-| `wip.mjs` | keeps work off a single machine. At a stop, a project's commits unpushed for an hour go to origin's `wip/<host>`. Closing names another machine's. Off with `TOOLKIT_WIP=off`. |
+| `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks. Project work goes to main. |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |

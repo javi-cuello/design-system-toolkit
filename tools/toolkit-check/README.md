@@ -38,7 +38,7 @@ bin/closing                                            # what is open across the
 | `closing.mjs` | The end-of-work pass (§D 13). `--queue` prints, as JSON, what was left for later since the last periodic review. Its slow reads (each project's gate plan, main's CI) start together, for the hook's 20 s. |
 | `route-callers.mjs` | The places that read the route to Figma themselves instead of asking `tools/shared/figma-route.mjs` (report 4067e459's R3 measure); exit 1 while any is left. |
 | `multigrep.mjs` | Which tracked files name which fixed strings, all needles in one pass. It says what `git grep -l -F` says for each; `closing.mjs` asks it which deleted files are still named. |
-| `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. |
+| `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. Each daily start first runs `bin/status --machines` and flags a `wip/*` branch new since the last run. |
 | `route-probe.mjs` | Which skill a request reaches (`review.md` point 22). |
 | `test-separation.mjs` | Runs every gate path that reads a project's data on broken stand-in projects. With `--map` it prints what each path does today. With `--live` it checks that a land reads only the frozen copies. With `--privacy` it checks offline-figma's trailers, not its other lines, the reading gate's output and the freeze's line for private labels. Any other argument is refused. |
 | `test-*.mjs` | Each script's tests, and a few checks of their own, such as `test-missing-input.mjs`, `test-sandbox-paste.mjs`, `test-content-is-data.mjs`, `test-dependabot.mjs` and `test-paste-hash.mjs`. |

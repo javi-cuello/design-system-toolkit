@@ -35,7 +35,7 @@ import { rulesOf } from './rules.mjs';
 import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
-import { others as otherWip, parkProblem, quietEnv } from '../shared/wip.mjs';
+import { quietEnv } from '../shared/machines.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
@@ -101,19 +101,20 @@ export function fetchFailed(done) {
   const why = (done.stderr || done.err?.message || '').trim().split('\n').pop() || `exit ${done.status}`;
   return `origin not fetched (${why.slice(0, 160)}): behind and diverged are as of the last fetch; tried again in ten minutes`;
 }
-/* git that never prompts, one owner (tools/shared/wip.mjs quietEnv); the name kept for its readers. */
+/* git that never prompts, one owner (tools/shared/machines.mjs quietEnv); the name kept for its readers. */
 export const fetchEnv = quietEnv;
 
 /* The lines a repo's place against its upstream earns: behind is said always (work on a stale main is the
-   divergence starting); ahead and behind both is diverged, said with both counts and how to join them. */
-export function upstreamLines(s, { wip = true } = {}) {
+   divergence starting); ahead and behind both is diverged, said with both counts and how to join them. A project's
+   work goes to origin's main and nowhere else (PS6): a stranded main is said, never parked on a branch; `land`, the
+   toolkit, which lands through bin/land. */
+export function upstreamLines(s, { land = false } = {}) {
   if (!s.upstream) return ['no upstream branch: nothing here is shipped'];
   const a = s.unpushed.length, b = (s.behind || []).length, all = Math.max(b, s.behindAll || 0);
-  // the wip path is the project push hook's (pre-push.mjs); the toolkit lands through bin/land, which rebases
-  const park = wip ? 'push this side as a branch (git push origin HEAD:refs/heads/wip/<name>; wip/* skips the pre-push check), then merge' : 'land it with bin/land, which rebases onto';
-  if (a && all) return [`diverged from ${s.upstream}: ${a} commit(s) here it lacks, ${all} there this lacks${b < all ? ` (${all - b} content only)` : ''} — another machine or session pushed meanwhile; ${park} ${s.upstream}; never reset either side`];
+  const join = land ? `land it with bin/land, which rebases onto ${s.upstream}` : `rebase onto ${s.upstream} (git pull --rebase), fix the red, push main`;
+  if (a && all) return [`diverged from ${s.upstream}: ${a} commit(s) here it lacks, ${all} there this lacks${b < all ? ` (${all - b} content only)` : ''} — another machine or session pushed meanwhile; ${join}; never reset either side`];
   if (b) return [`${b} commit(s) behind ${s.upstream}: pull (git pull --ff-only) before working here, or the work diverges`];
-  if (a) return [`${a} unpushed commit(s) — finished means shipped; ${wip ? 'if a red check blocks the push, push it as a branch (git push origin HEAD:refs/heads/wip/<name>) so no other machine works without it' : 'land it with bin/land, or say what blocks it'}`];
+  if (a) return [`${a} unpushed commit(s) — finished means shipped; ${land ? 'land it with bin/land, or say what blocks it' : 'fix the red, push main'}`];
   return [];
 }
 
@@ -386,18 +387,12 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       const unfetched = fetchFailed(fetched);
       if (unfetched) flag(unfetched);
       if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
-      for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
+      for (const l of upstreamLines(s, { land: name === 'toolkit' })) flag(l);
       // the loose ends this checkout's branch adds (toolkit-standard §D 10; tools/claude-hooks/loose-ends.mjs, the one owner), as
       // bin/check refuses them: said here too, so a session ending sees them before a land does
       if (name === 'toolkit') {
         try { const { checkBranch } = await import('../claude-hooks/loose-ends.mjs'); for (const h of checkBranch(repo, { base: 'origin/main' }).refused) flag(`a loose end this branch adds: ${h.kind} at ${h.where === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}`}`); }
         catch (e) { flag(`its loose ends could not be read: ${String((e && e.message) || e).split('\n')[0]}`); }
-      }
-      // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
-      if (name !== 'toolkit') {
-        for (const w of otherWip(repo)) flag(`${w.ref} holds ${Number.isFinite(w.count) ? w.count : 'an unknown number of'} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
-        const p = parkProblem(repo);
-        if (p) flag(p);
       }
       if (s.facing.length) flag(`${s.facing.length} user-facing file(s) changed since ${s.upstream || 'nothing'}: look at the pages they draw before they ship — ${s.facing.slice(0, 6).join(', ')}${s.facing.length > 6 ? ' …' : ''}`);
       // a skill changed: did it make the agent better or worse? (§D 13; each task costs real tokens, so asked, not run)

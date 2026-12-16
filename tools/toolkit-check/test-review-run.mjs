@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock, unnamed } from './review-run.mjs';
+import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock, unnamed, newWip } from './review-run.mjs';
 import { execFileSync } from 'node:child_process';
 import { skillCalled, cost } from './route-probe.mjs';
 
@@ -160,4 +160,16 @@ ok(skillCalled(stream) === 'figma-components-audit' && Math.abs(cost(stream) - 0
 ok(skillCalled('{"type":"result","total_cost_usd":0.16}') === 'none', 'a turn that called no skill is none, never an empty line');
 ok(skillCalled('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"args":"x","skill":"humanizer"}}]}}') === 'humanizer', 'the skill is read by key, in whatever order the model wrote the input');
 ok(skillCalled('{"message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"ds-model-routing"}}]}}\n{"message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"figma-doc-generator"}}]}}') === 'ds-model-routing+figma-doc-generator', 'a skill that routes first is not the only one named');
+
+{ // PS6: the daily run reads bin/status --machines and flags a wip branch it has not seen before, once
+  const out = "p-1234abcd wip/laptop: 2 commit(s) origin's main lacks\np-1234abcd wip/mini: 1 commit(s) origin's main lacks\nmachines: 2 wip branch(es) with commits origin's main lacks, in 1 repo(s)\n";
+  const first = newWip(out, []);
+  ok(JSON.stringify(first.fresh) === JSON.stringify(['p-1234abcd wip/laptop', 'p-1234abcd wip/mini']) && first.keep.length === 2, 'every wip branch listed is new the first time, and kept as seen');
+  const again = newWip(out.replace('2 commit(s)', '5 commit(s)'), first.keep);
+  ok(again.fresh.length === 0, 'a branch seen before is not flagged again, however many commits it gains');
+  const one = newWip("p-1234abcd wip/laptop: 2 commit(s) origin's main lacks\np-9999eeee wip/desk: 1 commit(s) origin's main lacks\n", first.keep);
+  ok(JSON.stringify(one.fresh) === JSON.stringify(['p-9999eeee wip/desk']) && !one.keep.includes('p-1234abcd wip/mini'), 'a new branch is flagged; a branch gone from origin leaves the seen list, so its return is new');
+  const unread = newWip('p-9999eeee: origin not read (timed out after 20 s)\n', one.keep);
+  ok(unread.fresh.length === 0 && unread.keep.length === one.keep.length && unread.unread.length === 1, 'an origin not read keeps what was seen, flags nothing new, and is said');
+}
 console.log(`test-review-run: ${n} assertions passed`);
