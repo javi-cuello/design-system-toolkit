@@ -172,5 +172,16 @@ try {
   ok('…and the pin and the re-derived contracts go in one project commit with a Toolkit: trailer, nothing left uncommitted', /^Toolkit pinned at /.test(files) && /Toolkit: tools\/project-check\/pin\.mjs/.test(files) && ['snapshot.config.json', 'store/a/contract.json', 'store/b/contract.json'].every((f) => files.includes(f)) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1' && git(proj2, 'status', '--porcelain') === '', files);
   const again = bump();
   ok('a bump to the pin already set changes nothing', again.status === 0 && /already pinned/.test(again.stdout) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1', again);
+
+  // prunePins: the copies no one pins or judges go (upgrade-notices runs it after each run); one being made (its lock
+  // there), a half-made one (a dot folder) and anything not named as a commit are left
+  {
+    const dir = path.join(tmp, 'prune'), sha = (c) => c.repeat(40);
+    for (const d of [sha('a'), sha('b'), sha('c'), `.${sha('c')}.lock`, '.cccccccccccc-x1', 'notes']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    process.env.TOOLKIT_PINS = dir;
+    const { prunePins } = await import(path.join(REAL, 'tools/project-check/pin.mjs'));
+    const gone = prunePins([sha('a')]);
+    ok('prunePins removes a copy neither kept nor being made, and only that', JSON.stringify(gone) === JSON.stringify([sha('b')]) && fs.readdirSync(dir).sort().join(',') === [`.${sha('c')}.lock`, '.cccccccccccc-x1', sha('a'), sha('c'), 'notes'].sort().join(','), { gone, left: fs.readdirSync(dir) });
+  }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);

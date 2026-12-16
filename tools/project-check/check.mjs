@@ -181,7 +181,9 @@ const GATES = [
       for (const h of r.warned) console.log(`  warn (authored before the gate) ${said(h)}`);
       return r.refused.length ? `${r.refused.length} loose end(s) added since ${base.slice(0, 12)}\n${r.refused.map((h) => `  ${said(h)}`).join('\n')}\n  Close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)` : null;
     } },
+  // (a copy upgrade-notices.mjs judges, a clone or a frozen root, has no hook: the hook is the live checkout's fact)
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',
+    na: () => (process.env.TOOLKIT_JUDGED_COPY === '1' ? 'a copy upgrade-notices judges, which no push runs from' : null),
     needs: () => null, fn: () => pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)') },
   { id: 'validate', na: noDesign, name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
     needs: () => (!V.system ? 'no `check.validate.system`: the path prefixes of the design system\'s own code'

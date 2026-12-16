@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /* Tests for upgrade-notices.mjs (PS4): a stand-in toolkit whose green tags turn a stand-in project's copies red, then
    green again; each project copy judged at the newest tag, a red one filed one upgrade notice (bin/report's store), a
-   second run filing none, a pin past PIN_WEEKS nagged once, and no project file written.
+   second run filing none, a pin past PIN_WEEKS nagged once, nothing filed again once confirmed, a project red at its own
+   pin's tag left alone, a gate that cannot run not judged, two runs at once filing once, an unresolvable pin not nagged,
+   the pinned copies pruned, and no project file written.
    Run: node tools/project-check/test-upgrade-notices.mjs */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, standInToolkit } from './stand-in-toolkit.mjs';
 
@@ -20,7 +22,7 @@ try {
   const { tk, put, commit, green } = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag
-  put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s }) + '\\n');\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); process.exit(1); }\nconsole.log('ok');\n`);
+  put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s, copy: process.env.TOOLKIT_JUDGED_COPY }) + '\\n');\nif (v.endsWith('broken')) { console.error('the gate could not run'); process.exit(2); }\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); process.exit(1); }\nconsole.log('ok');\n`);
   // projects.cjs: homes and stores, of the projects root or, --judged, of the reference copies' root (STANDIN_JUDGED)
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path');\nconst root = process.argv[3] === '--judged' ? process.env.STANDIN_JUDGED : process.env.TOOLKIT_PROJECTS_ROOT;\nfor (const p of fs.readdirSync(root).sort()) { const home = path.join(root, p, 'figma-design-system'); if (!fs.existsSync(home)) continue; console.log(p + '\\t' + (process.argv[2] === 'stores' ? path.join(home, 'snapshot', 'components') : home)); }\n`);
   // trial.cjs freeze <base>: the reference copies at their commits into a root of their own (here, a plain copy)
@@ -58,7 +60,9 @@ try {
   const run = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/upgrade-notices.mjs'), ...a], { encoding: 'utf8', env });
   const events = () => { try { return fs.readFileSync(path.join(state, 'reports.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const opened = (project) => events().filter((e) => e.kind === 'open' && e.project === project);
-  const notes = (id) => events().filter((e) => e.kind === 'triage' && e.id === id).map((e) => e.note);
+  // (a notice's first note is in its open event, open's triage; each later one a triage event)
+  const notes = (id) => events().filter((e) => e.id === id && (e.kind === 'triage' || (e.kind === 'open' && e.triage))).map((e) => (e.kind === 'open' ? e.triage.note : e.note));
+  const confirmAll = (project) => { for (const e of opened(project)) fs.appendFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'confirm', id: e.id, project }) + '\n'); };
   const judgedLog = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
   green(A, 'green/20261001T000000Z');
@@ -66,6 +70,7 @@ try {
   ok('a green tag files nothing: every copy green at it', first.status === 0 && events().length === 0 && /alpha: green at green\/20261001T000000Z/.test(first.stdout) && /beta: green at green\/20261001T000000Z/.test(first.stdout), first);
   ok('…gamma, with no reference copy and nothing stored, is not judged, said', /gamma: no reference copy and no stored component: not judged/.test(first.stdout) && !judgedLog().some((j) => j.repo && j.repo.includes('gamma')), first.stdout);
   ok('…only copies are judged, never a live checkout, each under its copy\'s root', judgedLog().filter((j) => j.repo).every((j) => !j.repo.startsWith(projects) && !j.repo.startsWith(judged) && j.repo.startsWith(j.root)), judgedLog());
+  ok('…every copy judged as a copy (TOOLKIT_JUDGED_COPY: its hook gate not applicable, check.mjs)', judgedLog().filter((j) => j.repo).every((j) => j.copy === '1'), judgedLog());
   ok('…beta\'s copy is its project-green tag\'s, never its later commit, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
 
   put('VERSION', 'B red\n');
@@ -78,7 +83,7 @@ try {
   const betaRed = betaN.filter((e) => /upgrade notice/.test(notes(e.id).join(' ')));
   ok('a tag that turns a copy red files exactly one upgrade notice to that project', second.status === 0 && alphaN.length === 1 && betaRed.length === 1 && /red at green\/20261201T000001Z/.test(notes(betaRed[0].id)[0]), { out: second.stdout, err: second.stderr, ev: events() });
   ok('…beta\'s copy judged at the tag (its pin set to the tag in the copy) and at its own pin, green there', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.v === 'B red') && /green at its pin/.test(notes(betaRed[0].id)[0]), { log: judgedLog(), notes: notes(betaRed[0].id) });
-  ok('…routed to the project as a ruling for it: its session start lists it, and closing it is the project\'s confirm', events().filter((e) => e.kind === 'triage' && e.id === betaRed[0].id).every((e) => e.class === 'ruling'));
+  ok('…routed to the project as a ruling for it in its open event, one append: its session start lists it, and closing it is the project\'s confirm', events().filter((e) => e.id === betaRed[0].id).length === 1 && opened('beta').every((e) => e.triage && e.triage.class === 'ruling'), events());
   const nags = () => opened('beta').filter((e) => /pin nag/.test(notes(e.id).join(' ')));
   ok('a pin more than PIN_WEEKS behind the newest green tag is nagged', nags().length === 1 && /pinned at .* weeks behind/.test(notes(nags()[0].id)[0]), events());
 
@@ -100,6 +105,68 @@ try {
   ok('a tag that turns it green again says so on the notice, leaving it open for the project to close', fifth.status === 0 && opened('beta').length === 2 && /green again at green\/20261203T000000Z/.test(notes(betaRed[0].id).pop()) && /green again/.test(notes(alphaN[0].id).pop()), { out: fifth.stdout, notes: notes(betaRed[0].id) });
   const after = events().length;
   ok('…said once', run().status === 0 && events().length === after, events().slice(after));
+
+
+  // the project confirms each: a later run at the same tag files nothing again, the nag of an unmoved pin included
+  confirmAll('alpha'); confirmAll('beta');
+  const confirmed = events().length, sixth = run();
+  ok('once the project confirms, a run at the same tag files nothing: no nag again for a pin already nagged', sixth.status === 0 && events().length === confirmed, { out: sixth.stdout, ev: events().slice(confirmed) });
+
+  // E red: delta is pinned at E itself (its project-green tag says so) and red there: its own red, nothing filed
+  put('VERSION', 'E red\n');
+  const E = commit('E: red again');
+  green(E, 'green/20261204T000000Z');
+  const delta = project(projects, 'delta', { pin: E });
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'delta.git')]);
+  git(delta, 'remote', 'add', 'origin', path.join(tmp, 'delta.git')); git(delta, 'push', '-q', 'origin', 'main');
+  git(delta, 'tag', 'project-green/2026-12-04'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/2026-12-04');
+  const seventh = run();
+  ok('a project pinned at the newest tag and red there is its own red: said, nothing filed', seventh.status === 0 && opened('delta').length === 0 && /delta: red at green\/20261204T000000Z, the toolkit it pins: the project's own red, no notice/.test(seventh.stdout), { out: seventh.stdout, err: seventh.stderr });
+  const eNotices = opened('beta').filter((e) => notes(e.id).some((n) => n.includes('green/20261204T000000Z')));
+  ok('…beta, its last notice confirmed, gets a new one for E', eNotices.length === 1, events());
+  confirmAll('beta'); confirmAll('alpha');
+  const atE = events().length, eighth = run();
+  ok('a notice the project confirmed is never filed again for the same tag', eighth.status === 0 && events().length === atE, { out: eighth.stdout, ev: events().slice(atE) });
+
+  // F: a gate that cannot run (exit 2: a hand-off refused, a crash) is not judged, never red
+  put('VERSION', 'F broken\n');
+  const F = commit('F: a gate that cannot run');
+  green(F, 'green/20261205T000000Z');
+  const atF = events().length, ninth = run();
+  ok('a gate that exits other than 0 or 1 is not judged: said, nothing filed', ninth.status === 0 && events().length === atF && /beta: its gate at .* exited 2 .*not judged/.test(ninth.stdout) && /alpha: its gate at .* exited 2 .*not judged/.test(ninth.stdout), { out: ninth.stdout, ev: events().slice(atF) });
+
+  // G red, two runs at once: the run's filing is under a lock, so the second sees the first's notice. The lock held
+  // here first: neither files while it is held; released, one notice each, never two
+  put('VERSION', 'G red\n');
+  const G = commit('G: red, judged by two runs at once');
+  green(G, 'green/20261206T000000Z');
+  const lock = path.join(state, 'upgrade-notices.lock');
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+  const atG = events().length, judgedG = () => judgedLog().filter((j) => j.v === 'G red' && j.repo && j.repo.endsWith('/alpha')).length;
+  const go = () => new Promise((res) => { const c = spawn(process.execPath, [path.join(tk, 'tools/project-check/upgrade-notices.mjs')], { env }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); c.on('exit', (code) => res({ code, out })); });
+  const both = Promise.all([go(), go()]);
+  const until = Date.now() + 60000;
+  while (judgedG() < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 1500));
+  ok('…while the lock is held, neither run files', judgedG() === 2 && events().length === atG, { judged: judgedG(), ev: events().slice(atG) });
+  fs.rmSync(lock, { recursive: true, force: true });
+  const ran = await both;
+  const gNotices = (p) => opened(p).filter((e) => notes(e.id).some((n) => n.includes('green/20261206T000000Z')));
+  ok('…released, the two runs file one notice per project, never two', ran.every((r) => r.code === 0) && gNotices('alpha').length === 1 && gNotices('beta').length === 1, { ran, ev: events().slice(atG) });
+
+  // an unresolvable pin: its nag never reads "caught up" (weeks NaN)
+  const nagged = nags()[0];
+  const cfg = path.join(beta, 'snapshot.config.json'), was = fs.readFileSync(cfg, 'utf8');
+  fs.writeFileSync(cfg, JSON.stringify({ project: 'beta', toolkitPin: 'f'.repeat(40) }, null, 2) + '\n');
+  fs.appendFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'reopen', id: nagged.id, project: 'beta' }) + '\n');
+  fs.appendFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'triage', id: nagged.id, class: 'ruling', note: notes(nagged.id).pop() }) + '\n');
+  const atN = events().length, tenth = run();
+  ok('a pin no commit here names is said and not nagged: never "caught up"', tenth.status === 0 && !events().slice(atN).some((e) => /caught up/.test(e.note || '')) && /beta: its pin ffffffffff is no commit here: not nagged/.test(tenth.stdout), { out: tenth.stdout, ev: events().slice(atN) });
+  fs.writeFileSync(cfg, was);
+
+  // the pinned copies: only the newest tag's and each project's pin are kept
+  const pinsLeft = fs.readdirSync(env.TOOLKIT_PINS).filter((n) => /^[0-9a-f]{40}$/.test(n)).sort();
+  ok('after a run, the pinned copies kept are the newest tag\'s and each project\'s pin, the rest pruned', JSON.stringify(pinsLeft) === JSON.stringify([A, E, G].sort()), { pinsLeft, A, E, G });
 
   ok('no project file is written: beta\'s checkout as it was, its pin A, gamma and the reference copy untouched', git(beta, 'rev-parse', 'HEAD') === betaHead && git(beta, 'status', '--porcelain') === '' && JSON.parse(fs.readFileSync(path.join(beta, 'snapshot.config.json'), 'utf8')).toolkitPin === A && git(gamma, 'status', '--porcelain') === '' && git(path.join(judged, 'alpha'), 'status', '--porcelain') === '');
   ok('every frozen root and every copy the run took is removed once it is done', fs.readdirSync(path.join(tmp, 'frozen')).length === 0 && fs.readdirSync(env.TOOLKIT_UPGRADE_TMP).length === 0, [fs.readdirSync(path.join(tmp, 'frozen')), fs.readdirSync(env.TOOLKIT_UPGRADE_TMP)]);

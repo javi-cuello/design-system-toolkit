@@ -21,6 +21,19 @@ console.log('ok a default-layout project\'s stored specs are checked');
 // the validate gate cannot know which code is the system's own: it asks, rather than reading the system as a copy of itself
 assert.match(plan, /changed code uses the system's components and tokens\s+RED — not run: no `check.validate.system`/, plan);
 console.log('ok the validate gate asks where the system\'s own code is');
+// a copy upgrade-notices judges (TOOLKIT_JUDGED_COPY) has no pre-push hook, a fact of the live checkout: its hook gate
+// is not applicable there, never RED, or every copy reads red at every tag; a project's own run still holds it
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
+  fs.writeFileSync(path.join(dir, 'snapshot.config.json'), '{}');
+  spawnSync('git', ['-C', dir, 'init', '-q']);
+  const hook = (env) => (spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8', env: { ...process.env, ...env } }).stdout.split('\n').find((l) => l.startsWith('a push runs this check')) || '');
+  try {
+    assert.match(hook({}), /RED .*no pre-push hook/);
+    assert.match(hook({ TOOLKIT_JUDGED_COPY: '1' }), /not applicable: a copy upgrade-notices judges/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a judged copy\'s hook gate is not applicable, a project\'s own is held');
+}
 
 // the validate gate run: a finding is RED, a §6 ruling naming its file and value waives it, and a base
 // git cannot read is RED, never an empty push read as green (59ba678e)

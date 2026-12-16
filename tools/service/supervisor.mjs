@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
  * The toolkit's one login item (launch agent com.toolkit, written by install.sh): the snapshot router and the
- * figma-audit service as children, each started again when it exits, and with --review bin/review --if-owed daily
- * at 03:00. A child restarts itself onto changed files by exiting (stale-self.mjs: forked, it is supervised over
+ * figma-audit service as children, each started again when it exits, and with --review a daily job at 03:00: the
+ * upgrade notices (project-check/upgrade-notices.mjs), then bin/review --if-owed, whatever the notices' exit. A child restarts itself onto changed files by exiting (stale-self.mjs: forked, it is supervised over
  * its IPC channel); this file does the same for itself, launchd starting it again.
  *
  *   node tools/service/supervisor.mjs [--review]
@@ -78,6 +78,10 @@ export function supervise({ children, logs, review = null, hour = 3, every = 600
   };
 }
 
+/* The daily job of `toolkit`: the upgrade notices, then bin/review --if-owed, whatever the notices' exit, the review's
+   exit the job's. Only where --review is on, so one machine judges each tag. */
+export const daily = (toolkit) => ['/bin/sh', '-c', '"$1" "$2"; exec "$3" --if-owed', 'daily', process.execPath, path.join(toolkit, 'tools', 'project-check', 'upgrade-notices.mjs'), path.join(toolkit, 'bin', 'review')];
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const TOOLKIT = path.join(HERE, '..', '..');
@@ -87,7 +91,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       { name: 'figma-snapshot', script: path.join(TOOLKIT, 'tools', 'snapshot', 'router.mjs') },
       { name: 'figma-audit', script: path.join(TOOLKIT, 'tools', 'figma-audit', 'server.mjs'), args: ['--all'] },
     ],
-    review: process.argv.includes('--review') ? [path.join(TOOLKIT, 'bin', 'review'), '--if-owed'] : null,
+    review: process.argv.includes('--review') ? daily(TOOLKIT) : null,
   });
   const end = (code) => { service.stop(); process.exit(code); };
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => end(0));

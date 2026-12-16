@@ -278,6 +278,17 @@ test('the session start: a project hears the toolkit\'s upgrade notice to it, to
   assert.equal(R.due('s', { name: 'toolkit-general', toolkit: tk }).due.length, 0, 'never due for a toolkit session');
 });
 
+test('a report opened with its triage is one event: never an open report routed to a toolkit session between two appends', () => {
+  fresh();
+  const n = O({ where: R.NOTICES, tool: 'tools/project-check', repro: 'node pin.mjs <project> abc', expected: 'green at green/x', actual: 'red at green/x' }, { project: 'proj', head: 'h', isNew: true, triage: { class: 'ruling', note: 'upgrade notice: red at green/x' } }).id;
+  const evs = R.events();
+  assert.equal(evs.length, 1, JSON.stringify(evs));
+  const r = R.fold(evs).get(n);
+  assert.equal(r.status, 'routed'); assert.equal(r.triage.note, 'upgrade notice: red at green/x');
+  assert.throws(() => O({ where: R.NOTICES, tool: 'tools/project-check', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', isNew: true, triage: { class: 'bogus' } }), /triage takes one of/);
+  assert.equal(R.events().length, 1, 'a bad triage writes nothing');
+});
+
 test('the session start: a project hears, once, each accepted reading a land moved in it on purpose (Reading: by alias)', async () => {
   fresh();
   const { aliasOf } = await import('../component-contract/offline-figma.mjs');

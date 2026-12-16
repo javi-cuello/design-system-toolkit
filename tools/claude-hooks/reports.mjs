@@ -30,6 +30,10 @@
  * 2026-12-02, when gaps a project found reached the toolkit only as messages
  * to whichever session was open, and the maintainer asked for "a more
  * permanent workflow rather than send things to a session".
+ * The toolkit files reports too: upgrade notices and pin nags (NOTICES,
+ * project-check/upgrade-notices.mjs), each opened under the project and ruled
+ * back to it in one event (open's `triage`), so it is never an open report
+ * routed to a toolkit session, and only the project's confirm closes it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -203,6 +207,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
       let r = all.get(id);
       if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.v === 2 ? e.tool : oldTool(e, toolkit), where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
       if (e.project && !r.reporters.includes(e.project)) r.reporters.push(e.project);
+      if (e.triage) r.triage = { class: e.triage.class, note: e.triage.note || '' };
       continue;
     }
     // a report renamed once to an id of the current shape (bin/report migrate): its history moves with it
@@ -255,7 +260,8 @@ export const current = (id) => resolve(stored(), id);
    Where open or settled reports sit on the same tool and file, the reporter says which: `same` joins one (reopening
    it once settled, closed as wrong, or ruled and confirmed), `isNew` opens another. Nothing is guessed from wording. */
 const SCRUBBED = ['repro', 'expected', 'actual', 'fix'];
-export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main } = {}) {
+export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main, triage } = {}) {
+  if (triage && !CLASSES.includes(triage.class)) throw new Error(`triage takes one of ${CLASSES.join('|')}`);
   for (const k of ['where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
   if (same && isNew) throw new Error('--same and --new: one or the other');
   if (dir && underDir(raw.where, dir)) throw new Error(`--where names a place in this project (${raw.where}): name the toolkit file or row that is wrong`);
@@ -265,7 +271,7 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   if (String(raw.tool || '').trim() && toolOf(raw.tool, toolkit) !== f.tool) throw new Error(f.tool === '(root)' ? `--tool ${raw.tool}: ${f.where} is in no tool's folder (a root file, a README): leave --tool out` : `--tool ${raw.tool} is not the tool ${f.where} is in (${f.tool}): leave --tool out, or name that one`);
   main ??= readMain(toolkit);
   const all = stored(main.commits);
-  const entry = (id) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head });
+  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head, ...extra });
   if (same) {
     const r = need(all, same);
     same = r.id;
@@ -280,7 +286,9 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   const near = [...all.values()].filter((r) => (r.status === 'open' || r.status === 'settled') && keyOf(r) === keyOf(f));
   if (near.length && !isNew) return { id: null, near, session: route(f) };
   const id = nextId(all, f.tool, f.where);
-  entry(id);
+  // (a new report's triage in its own open event: two appends leave it, between them or if the run dies, an open report
+  // routed to a toolkit session)
+  entry(id, triage ? { triage: { class: triage.class, ...(triage.note ? { note: triage.note } : {}) } } : {});
   return { id, opened: true, near, session: route(f) };
 }
 const act = (kind, extra) => (id, ...a) => { const r = need(stored(), id); const ev = { at: Date.now(), kind, id: r.id, ...extra(...a) }; append(ev); return ev; };

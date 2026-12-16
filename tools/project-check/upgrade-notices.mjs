@@ -20,20 +20,28 @@
  * confirm closes it (reports.mjs NOTICES): one open notice per project, a later tag still red added to it, a tag that
  * turns it green again said on it, a tag already on it never said twice. Red at its own pin too: the project's own red,
  * said, no notice. A pinned project whose pin is more than PIN_WEEKS behind the newest tag is nagged the same way, once
- * per pin. Never a gate, never read by a land; it writes nothing in any project, only its own temp copies, removed when
- * done, and the store. --dry-run judges and says what it would file, filing nothing. Exit 2 where the toolkit's
- * origin cannot be asked for its tags. Tested by test-upgrade-notices.mjs.
+ * per pin. A project pinned at the tag and red there is its own red. A notice or nag the project confirmed is never filed
+ * again for the same tag or pin. A copy is judged with TOOLKIT_JUDGED_COPY set, so its gate leaves out the push hook (a
+ * live checkout's fact no copy holds); a gate exiting other than 0 or 1 judged nothing, said. Each project's reading of
+ * the store and its filing run under a lock in the state folder (two runs at once file once), and each notice is one
+ * append (reports.mjs open's triage). After a run, the pinned copies in ~/.toolkit/pins that neither the tag nor any
+ * project pins are pruned (pin.mjs prunePins). Never a gate, never read by a land; it writes nothing in any project, only
+ * its own temp copies, removed when done, the pins folder and the store. --dry-run judges and says what it would file,
+ * filing and pruning nothing. Exit 2 where the toolkit's origin cannot be asked for its tags. Run daily before the review
+ * where the review is on (tools/service/supervisor.mjs). Tested by test-upgrade-notices.mjs.
  *
- * Limits: --no-browser (a copy has no built pages or server to load); a pinned copy is made for each tag judged and kept
- * in ~/.toolkit/pins (pin.mjs), which nothing prunes yet.
+ * Limits: --no-browser (a copy has no built pages or server to load); a tag or pin older than TOOLKIT_JUDGED_COPY still
+ * holds its copy's hook gate, so a pinned project red at such a pin only there reads as its own red.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { greens, resolvePin, pinnedCopy, pinOf } from './pin.mjs';
+import { greens, resolvePin, pinnedCopy, pinOf, prunePins } from './pin.mjs';
 import { events, fold, open, triage, readMain, fileOf, NOTICES } from '../claude-hooks/reports.mjs';
+import { stateDir } from '../claude-hooks/state-dir.mjs';
+import { locked } from '../shared/worktree.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -129,8 +137,11 @@ async function judge(c, sha) {
   // (the copy's own pin set to the commit judged, in the copy alone: its gate then runs here, as after a bump)
   const cfg = path.join(c.repo, 'snapshot.config.json');
   try { const j = JSON.parse(fs.readFileSync(cfg, 'utf8')); if (j.toolkitPin) fs.writeFileSync(cfg, JSON.stringify({ ...j, toolkitPin: sha }, null, 2) + '\n'); } catch { /* no config: nothing pinned */ }
-  const r = node([path.join(dir, 'tools', 'project-check', 'check.mjs'), '--repo', c.repo, '--no-browser'], { TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_ROUND_TRIP_ROOTS: c.roots });
+  // (TOOLKIT_JUDGED_COPY: no push runs from a copy, so its hook gate is not applicable there, check.mjs)
+  const r = node([path.join(dir, 'tools', 'project-check', 'check.mjs'), '--repo', c.repo, '--no-browser'], { TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_ROUND_TRIP_ROOTS: c.roots, TOOLKIT_JUDGED_COPY: '1' });
   if (r.status === null) return { why: `its gate at ${short(sha)} was stopped (${r.error ? r.error.code : r.signal}): not judged` };
+  // (1 is a gate red; any other exit, a hand-off refused or a crash, judged nothing)
+  if (r.status !== 0 && r.status !== 1) return { why: `its gate at ${short(sha)} exited ${r.status} (${lastLine(r)}): not judged` };
   const lines = String(r.stdout || '').split('\n').filter((l) => /\bRED\b|\bFAIL|✗/.test(l)).slice(0, 5);
   return { red: r.status !== 0, lines: lines.length ? lines : [lastLine(r)] };
 }
@@ -156,14 +167,23 @@ function planOf() {
   return { refs, refLabels, others, live: [...live.values()] };
 }
 
-/* The open notice of one kind ('upgrade notice' or 'pin nag') filed under a project, from the store. */
-const noticeOf = (label, kind) => [...fold(events(), []).values()].find((r) => r.reporters.includes(label) && fileOf(r.where) === NOTICES && !r.done && String(r.triage?.note || '').startsWith(kind));
+/* The notices of one kind ('upgrade notice' or 'pin nag') filed under a project, from the store: { open, all }, `open`
+   the one not yet confirmed, `all` every one, confirmed included, so what a project confirmed is never said again. */
+const noticesOf = (label, kind) => {
+  const all = [...fold(events(), []).values()].filter((r) => r.reporters.includes(label) && fileOf(r.where) === NOTICES && String(r.triage?.note || '').startsWith(kind));
+  return { open: all.find((r) => !r.done), all };
+};
+/* Each project's reading of the store and what it files, one run at a time (two runs read before either wrote, and filed
+   twice): under a lock in the state folder. */
+const LOCK_WAIT = 10 * 60 * 1000;
+const filing = (fn) => (DRY ? fn() : locked(path.join(stateDir(), 'upgrade-notices.lock'), fn, LOCK_WAIT));
 let main = null;
 function file(label, dir, note, raw) {
   if (DRY) return say(`${label}: would file: ${note}`);
   main ||= readMain(TOOLKIT);
-  const r = open({ where: NOTICES, ...raw }, { project: label, dir, head: tryGit(TOOLKIT, 'rev-parse', '--short', 'HEAD'), isNew: true, main });
-  triage(r.id, 'ruling', note);
+  // (its ruling in the open event itself: two appends left it, between them or if the run died, an open report routed
+  // to a toolkit session)
+  const r = open({ where: NOTICES, ...raw }, { project: label, dir, head: tryGit(TOOLKIT, 'rev-parse', '--short', 'HEAD'), isNew: true, main, triage: { class: 'ruling', note } });
   say(`${label}: filed ${r.id}: ${note}`);
 }
 function add(label, r, more) {
@@ -174,8 +194,9 @@ function add(label, r, more) {
 
 /* One project's verdict at the tag, put on its notice. */
 function notice(label, dir, tag, sha, v) {
-  const r = noticeOf(label, 'upgrade notice'), note = String(r?.triage?.note || '');
-  if (r && note.includes(tag)) return say(`${label}: ${v.red ? 'red' : 'green'} at ${tag}, already on ${r.id}`);
+  const { open: r, all } = noticesOf(label, 'upgrade notice'), note = String(r?.triage?.note || '');
+  const said = all.find((n) => String(n.triage.note).includes(tag));
+  if (said) return say(`${label}: ${v.red ? 'red' : 'green'} at ${tag}, already on ${said.id}${said.done ? ' (confirmed)' : ''}`);
   const greenAgain = /green again at [^;]*$/.test(note);
   if (!v.red) return r && !greenAgain ? add(label, r, `green again at ${tag}: bump the pin to it (tools/project-check/pin.mjs), then bin/report confirm closes this`) : say(`${label}: green at ${tag}`);
   if (r) return add(label, r, `${greenAgain ? 'red again' : 'still red'} at ${tag} (${short(sha)})`);
@@ -193,14 +214,17 @@ function nag(p, all) {
   if (!pin) return;
   const newest = all[0], at = all.filter((t) => t.sha === pin).map((t) => timeOf(t.tag)).sort().pop()
     ?? Number(tryGit(TOOLKIT, 'show', '-s', '--format=%ct', pin) || NaN) * 1000;
+  // (a pin no commit here names has no age: a nag would read it as caught up)
+  if (Number.isNaN(at)) return say(`${p.label}: its pin ${short(pin)} is no commit here: not nagged`);
   const weeks = (timeOf(newest.tag) - at) / WEEK;
-  const behind = weeks > PIN_WEEKS, r = noticeOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
-  const where = `pinned at ${short(pin)}, ${Math.floor(weeks)} weeks behind the newest green tag ${newest.tag}`;
+  const { open: r, all: nags } = noticesOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
+  const behind = weeks > PIN_WEEKS, where = `pinned at ${short(pin)}, ${Math.floor(weeks)} weeks behind the newest green tag ${newest.tag}`;
   if (r) {
     if (last.includes(short(pin))) return;
     return add(p.label, r, behind ? `now ${where}` : `caught up: pinned at ${short(pin)}, within ${PIN_WEEKS} weeks of ${newest.tag}: bin/report confirm closes this`);
   }
-  if (!behind || Number.isNaN(weeks)) return;
+  // (once per pin: a nag the project confirmed is not filed again while its pin stays)
+  if (!behind || nags.some((n) => { const l = String(n.triage.note).split('; ').pop(); return l.includes(short(pin)) && !l.startsWith('caught up'); })) return;
   file(p.label, p.repo, `pin nag: ${where}`, {
     repro: 'node ~/Projects/toolkit/tools/project-check/pin.mjs <project> main',
     expected: `a pin within ${PIN_WEEKS} weeks of the newest green tag`,
@@ -217,21 +241,28 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   const newest = all[0], sha = resolvePin(newest.sha);
   if (!sha) { console.error(`${newest.tag} names ${short(newest.sha)}, which this toolkit cannot fetch`); process.exit(2); }
   let code = 0;
+  const keep = [sha];
   try {
     const plan = planOf(), at = copiesAt(sha, plan);
     for (const [label, c] of at) {
       if (c.why) { say(`${label}: ${c.why}`); continue; }
       // (the copy's own pin, as the project committed it: read before a judge sets it)
       const pin = pinOf(c.repo), v = await judge(c, sha);
+      if (pin) keep.push(resolvePin(pin));
       if (v.why) { say(`${label}: ${v.why}`); continue; }
-      if (v.red && pin && pin !== sha) {
+      if (v.red && pin && resolvePin(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
+      if (v.red && pin) {
         const base = resolvePin(pin), b = base && copiesAt(base, plan).get(label), bv = b && !b.why ? await judge(b, base) : { why: b ? b.why : `its pin ${short(pin)} is no commit here` };
         if (bv.why) { say(`${label}: red at ${newest.tag}; at its pin, ${bv.why}`); continue; }
         if (bv.red) { say(`${label}: red at ${newest.tag} and at its own pin ${short(pin)}: the project's own red, no notice`); continue; }
       }
-      notice(label, c.repo, newest.tag, sha, { ...v, pin: pin && pin !== sha ? pin : null });
+      filing(() => notice(label, c.repo, newest.tag, sha, { ...v, pin }));
     }
-    for (const p of plan.live) nag(p, all);
+    for (const p of plan.live) filing(() => nag(p, all));
+    // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged; the rest made again if needed)
+    keep.push(...plan.live.map((p) => pinOf(p.repo) && resolvePin(pinOf(p.repo))));
+    if (DRY) say('pinned copies: none pruned (--dry-run)');
+    else for (const g of prunePins(keep)) say(`pinned copy ${short(g)} pruned: neither the newest tag nor any project pins it`);
   } catch (e) { console.error(`upgrade notices: ${e.message.split('\n')[0]}`); code = 2; }
   finally {
     spawnSync(process.execPath, [tool('shared/trial.cjs'), 'release', String(process.pid)], { stdio: 'ignore' });

@@ -16,8 +16,8 @@
  * reach main unchecked alone, so only a tagged tip is pinned. Setting the pin re-derives the project's contracts with
  * the pinned copy's own tools and commits both in one project commit (bump below); bin/land's post-push re-derive
  * leaves a pinned project alone (land.mjs rederive). Each newest green tag is run over every project's copy by
- * upgrade-notices.mjs, which files a project an upgrade notice where the tag turns its copy red, and nags a pin
- * PIN_WEEKS behind. Left for a later piece of PS4: bin/land's re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
+ * upgrade-notices.mjs, which files a project an upgrade notice where the tag turns its copy red, nags a pin
+ * PIN_WEEKS behind, and then prunes the copies neither that tag nor any project pins (prunePins). Left for a later piece of PS4: bin/land's re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -94,6 +94,18 @@ export async function pinnedCopy(sha, toolkit = TOOLKIT) {
     } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
     return dir;
   }, LOCK_WAIT);
+}
+
+/* The copies in PINS no one needs removed: each folder named as a full commit not in `keep` (upgrade-notices.mjs keeps the
+   newest green tag's and every project's pin), save one a pinnedCopy is making now (its `.<sha>.lock` there); a half-made
+   one (a dot folder) is pinnedCopy's own. Returns the commits removed. Limit: a pin named only on a project's branch, or
+   a run from a copy whose project has since moved its pin, is not seen; the next run makes the copy again. */
+export function prunePins(keep) {
+  const held = new Set(keep.filter(Boolean));
+  let names = []; try { names = fs.readdirSync(PINS()); } catch { return []; }
+  const gone = names.filter((n) => /^[0-9a-f]{40}$/.test(n) && !held.has(n) && !fs.existsSync(path.join(PINS(), `.${n}.lock`)));
+  for (const n of gone) fs.rmSync(path.join(PINS(), n), { recursive: true, force: true });
+  return gone;
 }
 
 /* Whether this toolkit is the pin itself: at that commit with no tracked file changed (the main checkout's own

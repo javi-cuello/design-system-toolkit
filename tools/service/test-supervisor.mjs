@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { supervise, nextAt } from './supervisor.mjs';
+import { supervise, nextAt, daily } from './supervisor.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -110,6 +110,20 @@ test('install.sh: the review stays off over two runs without REVIEW, on once ask
   assert.ok(!fs.existsSync(path.join(agents, 'com.toolkit.figma-audit.plist')), 'an old agent is deleted');
   const calls = fs.readFileSync(path.join(dir, 'launchctl.log'), 'utf8');
   for (const old of ['figma-snapshot', 'figma-audit', 'review', 'maintain']) assert.match(calls, new RegExp(`bootout gui/\\d+/com\\.toolkit\\.${old}\n`), old);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the daily job runs the upgrade notices, then the review --if-owed, whose exit is the job\'s even when the notices fail', async () => {
+  const dir = tmp(), said = [], marks = path.join(dir, 'ran');
+  // (a stand-in toolkit: the two scripts the job names, each marking it ran)
+  fs.mkdirSync(path.join(dir, 'tools/project-check'), { recursive: true }); fs.mkdirSync(path.join(dir, 'bin'));
+  script(dir, 'tools/project-check/upgrade-notices.mjs', `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(marks)}, 'notices '); process.exit(2);\n`);
+  fs.chmodSync(script(dir, 'bin/review', `#!/bin/sh\nprintf 'review %s' "$1" >> ${JSON.stringify(marks)}\nexit 0\n`), 0o755);
+  const s = supervise({ logs: dir, children: [], review: daily(dir), every: 10, now: () => new Date(2026, 0, 5, 9, 0), log: (m) => said.push(m) });
+  await until(() => said.some((m) => m.startsWith('review: exited')));
+  s.stop();
+  assert.equal(fs.readFileSync(marks, 'utf8'), 'notices review --if-owed');
+  assert.ok(said.includes('review: exited (0)'), said.join('\n'));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
