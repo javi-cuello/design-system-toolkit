@@ -77,6 +77,18 @@ const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
   ok(JSON.stringify(r.lent) === '{"A":{"id":"1:1"}}' && JSON.stringify(r.missing) === '["B"]', 'a fresh id is given once the copy holds it; one it never holds is missing, not given', r);
   ok(polls === 3 && !('B' in read(at)) && read(at).A, 'asked again `tries` times in all, and a missing one never kept', { polls, kept: read(at) }); }
 
+// (report 59780263) the copy that never answers which it holds is not a copy that lacks them: the last check's error is
+// given as `unread`, for the refusal to say why, never "not yet in the Figma app's copy" (a service of another checkout
+// refused every check, and the drawing said the five keys had not arrived)
+{ const at = lentFile('F4u');
+  const f = file({}), c = cloudOf({ A: { id: '1:1' } });
+  file.silent = true;
+  const r = await lend([{ key: 'A' }], { at, exec: f.exec, cloud: c.cloud, now: NOW, tries: 2, sleep: async () => {} }).finally(() => { file.silent = false; });
+  ok(JSON.stringify(r.missing) === '["A"]' && r.unread === 'no answer', 'a copy that answered no check: its keys missing, and why given as unread', r);
+  const held = {}, g = file(held), d = cloudOf({ A: { id: '1:1' } });
+  const s = await lend([{ key: 'A' }], { at: lentFile('F4v'), exec: g.exec, cloud: d.cloud, now: NOW, tries: 2, sleep: async () => {} });
+  ok(JSON.stringify(s.missing) === '["A"]' && !s.unread, 'a copy that answered and lacks them: no unread', s); }
+
 // (2026-12-15) an id lent before the library's last version (`since`) is lent again and said, never taken: the file keeps
 // the copy it imported until it accepts the update, and a page header placed the Button lent before the publish, its 36
 // against the library's 32. One lent since is taken; one from a cache that kept no lentAt counts as before it

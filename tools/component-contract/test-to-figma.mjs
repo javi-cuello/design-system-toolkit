@@ -1351,6 +1351,11 @@ ok('a text style binding a variable hidden from publishing is never imported: it
   ok('lendable: a style, icon, swap or mode collection hidden from publishing by its name is left out', hidOut === 'k-m,k-w', hidOut);
   ok('lendable: every component, set, style and variable key the drawing may import, each once; none hidden from publishing, nor a preferred instance whose type is recorded',
     keysOf((x) => !x.style && !x.variable) === 'k-i,k-ic,k-s,k-set,k-sw,k-v1,k-v2' && keysOf((x) => x.style) === 'k-fx,k-st' && keysOf((x) => x.variable) === 'k-held,k-mode,k-tv,k-var', JSON.stringify(want));
+  // (report 59780263: a walked contract's swap is imported by the key its walk recorded (keys.records, the part's `rec.swaps`),
+  // not the set key derive gives swapKeys; left out of the lend, a project's sun, moon-star and menu were imported on the
+  // desktop app, which never answered, and Top navigation was never drawn on the bridge)
+  const recWant = lendable({}, { swapKeys: { p: { 'Icon swap': { sun: 'k-sun-set' } } }, records: { 'Size=md': { p: { id: '1:2', swaps: { 'Icon swap': { id: '3:4', key: 'k-sun', setKey: 'k-sun-set', variant: 'Size=20' } } }, q: null, r: { id: '5:6' } }, 'Size=lg': { p: { id: '1:9', swaps: { 'Icon swap': { id: '3:5', key: 'k-menu' }, Other: { id: '3:6' } } } } } }).map((x) => x.key).sort().join();
+  ok('lendable: each swap the walk recorded by key (keys.records) is lent, beside derive\'s swapKeys; a record with no key, or none, adds nothing', recWant === 'k-menu,k-sun,k-sun-set', recWant);
   const f = fakeFigma({ known: { 'k-set': { name: 'Set', key: 'k-set', variants: { 'a=1': 'k-v1' } } } });
   const was = globalThis.figma; globalThis.figma = f.figma;
   const lentNow = await new (Object.getPrototypeOf(async () => {}).constructor)(lendCode([{ key: 'k-set' }, { key: 'k-v1' }, { key: 'k-st', style: true }, { key: 'k-var', variable: true }]))().finally(() => { globalThis.figma = was; });

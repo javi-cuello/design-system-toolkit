@@ -57,6 +57,9 @@ return out;`;
 /* One cloud session per file for the run (cloud-draw.mjs's cloudExec, the machine's Figma token for its answers over
    REST), each turn's cost said on stderr. Refused, thrown, where the machine has no token. */
 const runners = new Map();
+/* The line each cloud turn's cost is said in (cloudRunner's `say`), for a reader of a run's output to pass over: eval.mjs
+   whyOf, where a cost line said after a refusal had stood for its reason. */
+export const COST_LINE = /^cloud: \d+ call\(s\), \d+ ms, \$/;
 export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey, keep = null } = {}) {
   // (`keep` false: nothing of the run is kept in the file, a production file a run only reads or writes as asked)
   const at = `${fileKey}\0${keep}`;
@@ -75,9 +78,10 @@ export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey
 
 /* `want` ([{ key, style?, variable? }]) lent into the file `at` keeps the cache of: each kept from an earlier run taken
    only where the file still holds it (aliveCode, through `exec`, the bridge); the rest imported by `cloud` and taken once
-   the desktop app's copy holds them, asked `tries` times `wait` ms apart. Answers { lent, asked, missing, said }: `lent`
+   the desktop app's copy holds them, asked `tries` times `wait` ms apart. Answers { lent, asked, missing, said, unread? }: `lent`
    key → { id, style?, variable? } for the drawing; `missing` the keys the cloud imported that the copy still did not hold,
-   which the caller says rather than import them where the import may never answer; `said` what else to say.
+   which the caller says rather than import them where the import may never answer; `said` what else to say; `unread`,
+   with some missing, why the copy's last check went unanswered (its error), which is no proof the copy lacks them.
    `since` (ms), the library's last version (its snapshot's _meta.version.at): an id lent before it is lent again, never
    taken. The file keeps the copy it imported until it accepts the library's update, and a key's import answers that
    copy's id no more once the library publishes (a fresh import gives the published one under a new id: Figma forum,
@@ -93,7 +97,9 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
   for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) { if (wanted.has(k) && (x.lentAt || 0) < (sinceOf(k) || 0)) older.push(k); else have[k] = x; }
   if (older.length) said.push(`${older.length} id(s) lent before the library's version of ${dates(older)} lent again: the file's older copy is never drawn`);
   const pairsOf = (ks, from) => ks.map((k) => { const { at: _, lentAt: __, ...x } = from[k]; return [k, x]; });
-  const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); return Array.isArray(a) ? new Set(a) : null; } catch { return null; } };
+  // (`unread`: why the last check went unanswered, its error or the file's silence; cleared by one that answers)
+  let unread = null;
+  const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); unread = Array.isArray(a) ? null : 'the file did not answer which it holds'; return Array.isArray(a) ? new Set(a) : null; } catch (e) { unread = String((e && e.message) || e).split('\n')[0]; return null; } };
   const earlier = want.map((x) => x.key).filter((k) => have[k]);
   if (earlier.length) {
     const alive = await aliveOf(earlier, have);
@@ -118,7 +124,7 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
   }
   writeJson(at, have);
   const lent = Object.fromEntries(want.filter((x) => have[x.key]).map((x) => [x.key, pairsOf([x.key], have)[0][1]]));
-  return { lent, asked: ask.length, missing, said };
+  return { lent, asked: ask.length, missing, said, ...(missing.length && unread && { unread }) };
 }
 
 /* The names of `keys` (a contract's preferred keys) for the library `libKey`'s walk, asked of `cloud` (nameCode) where the

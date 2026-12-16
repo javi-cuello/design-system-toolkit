@@ -2157,6 +2157,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said = go({ run: spent }); const code = process.exitCode; process.exitCode = 0;
     ok("draw: the Claude account's usage limit stops the run at its first component, exit ACCOUNT_RC, no retry pass", runs().length === 1 && code === ACCOUNT_RC && said.some((l) => l === `${ACCOUNT_SPENT}: stopped (run again after its reset)`) && !said.some((l) => /retry pass|three failures/.test(l)), { said, runs: runs(), code });
     ok('…and only our own refusal is taken for it, never a component whose output quotes the words', accountSpent(spentOut.out.trim()) && !accountSpent("tag: not drawn — the agent said: You've hit your 5-hour limit") && !accountSpent('')); }
+  { // (report 59780263, rule 63: a refusal says why) the child's stderr follows its stdout in what it answers, so a lend's
+    // cloud cost line, said on stderr, came last and a refusal said on stdout was dropped: "not drawn — cloud: 1 call(s), …"
+    const refusal = 'refused: Tag: 1 key(s) the cloud imported into F are not yet in the Figma app\'s copy of it after half a minute (k1): draw again once it has caught up';
+    const costOut = { ok: false, out: `${refusal}\ncloud: 1 call(s), 8926 ms, $0.0126, tokens in 59876, cached 56733, out 108\n` };
+    process.exitCode = 0;
+    said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), costOut) : fake(args)) }); process.exitCode = 0;
+    ok('draw: a refusal followed by the cloud\'s cost line is the reason said, never the cost line', said.some((l) => l.endsWith(`not drawn — ${refusal}`)) && !said.some((l) => /not drawn — cloud: /.test(l)), said); }
   { // a page holding what the tool did not record is that page's state: every page tried, exit 1, one closing line, never the three-in-a-row stop
     const holdOut = { ok: false, out: `refused: the Tag ${PAGE_HOLDS}: Frame 1, Notes\n` };
     const holds = (names) => (args) => (args.includes('--run') && names.includes(args[args.indexOf('--folder') + 1]) ? (calls.push(args), holdOut) : fake(args));

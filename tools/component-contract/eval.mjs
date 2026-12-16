@@ -68,6 +68,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
+import { COST_LINE } from './lend.mjs';
 import { warnings } from '../shared/figma-route.mjs';
 import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, chooseRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
@@ -1827,6 +1828,10 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
   return { into, reference, drawn: drawn.length, failed, results };
 }
 
+/* Why a to-figma run failed: its output's last line, past the cloud's cost lines (lend.mjs COST_LINE). The run's stderr
+   follows its stdout in `out`, so a lend's cost line, said on stderr, came after a refusal said on stdout, and the
+   refusal was dropped: "not drawn — cloud: 1 call(s), …" with no why (report 59780263; figma-standard rule 63). */
+export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'), why = ls.filter((l) => !COST_LINE.test(l)).pop(); return why === undefined ? ls.pop() : why; };
 const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
@@ -1854,10 +1859,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // a page that holds what this tool did not record (to-figma's PAGE_HOLDS refusal) is that page's state, not the draw's
   // failing: said, exit 1, never one of the three in a row; counted and named once at the end
   const holds = [];
-  const pageHolds = (out) => out.trim().split('\n').pop().startsWith('refused: the ') && out.trim().split('\n').pop().includes(` ${PAGE_HOLDS}: `);
+  const pageHolds = (out) => whyOf(out).startsWith('refused: the ') && whyOf(out).includes(` ${PAGE_HOLDS}: `);
   const undrawnAs = (folder, why) => { if (undrawn) undrawn.set(folder, why); };
-  const failed = (folder, what, out) => { deaf = 0; undrawnAs(folder, `${what}: ${out.trim().split('\n').pop()}`); console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1;
-    if (accountSpent(out.trim().split('\n').pop())) { console.log(`${ACCOUNT_SPENT}: stopped (run again after its reset)`); process.exitCode = ACCOUNT_RC; return true; }
+  const failed = (folder, what, out) => { deaf = 0; undrawnAs(folder, `${what}: ${whyOf(out)}`); console.log(`${folder}: ${what} — ${whyOf(out)}`); process.exitCode = 1;
+    if (accountSpent(whyOf(out))) { console.log(`${ACCOUNT_SPENT}: stopped (run again after its reset)`); process.exitCode = ACCOUNT_RC; return true; }
     if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
   // the components that place it: a modal drawn first placed its dialog as it was before this run
@@ -1914,7 +1919,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   let lookedHere = null;
   if (!looked && todo.length) {
     const file = path.join(dir, `.looked-${process.pid}.json`), l = run([...todo.map((x) => x.file), '--lookup', file, '--project', label, '--into', into]);
-    const said = l.out.trim().split('\n').pop();
+    const said = whyOf(l.out);
     if (l.ok && fs.existsSync(file)) { looked = lookedHere = file; console.log(said); runLookup = +((said.match(/ in ([\d.]+)s$/) || [])[1]) || null; } else console.log(`keys not looked up once for the run${said ? ` (${said})` : ''}: each drawing looks up its own`);
   }
   let inFlight = null;
@@ -1944,7 +1949,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       for (let i = 0; i < 8 && !d.ok && /still running in this file|held: the file is busy|Unable to establish connection/.test(d.out); i++) { execFileSync('sleep', ['15']); d = drawIt(); }
       // a scratch file another project claims refuses every drawing alike: a setup error, not a reading, so the last
       // reading goes back and the run stops at once
-      if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) writeKept(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
+      if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) writeKept(reading(folder), last); console.log(`${folder}: ${whyOf(d.out)}`); process.exitCode = 1; return; }
       // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
       // or a read of the file's own Figma, busy, left unanswered: the runner's `unanswered:` line, unansweredFrom; a font
       // that never loads is the machine's, and stays a row of the reading)
@@ -1984,7 +1989,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         if (why) { fs.unlinkSync(file); undrawnAs(folder, `not measured: ${why}`); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
       // (not drawn: its last reading stays, marked kept as an unanswered one's is, so --keep-unchanged draws it again)
       if (!d.ok && last) noteTaken(where.projectDir, 'figma', folder, contract, true);
-      if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); undrawnAs(folder, d.out.trim().split('\n').pop()); console.log(`${folder}: not drawn — ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; continue; }
+      if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); undrawnAs(folder, whyOf(d.out)); console.log(`${folder}: not drawn — ${whyOf(d.out)}`); process.exitCode = 1; continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // (drawn: the last reading goes now, so a read back that fails is never counted by the last drawing's rows)
       fs.rmSync(reading(folder), { force: true });

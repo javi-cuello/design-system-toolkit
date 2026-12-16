@@ -5322,6 +5322,11 @@ export function lendable(c, keys, hidden = new Set()) {
   for (const [n, k] of Object.entries(keys.sets || {})) if (!hiddenFromPublishing(n)) add(comps, k);
   for (const [n, vs] of Object.entries(keys.variants || {})) if (!hiddenFromPublishing(n)) for (const k of Object.values(vs || {})) add(comps, k);
   for (const props of Object.values(keys.swapKeys || {})) for (const vals of Object.values(props || {})) for (const [n, k] of Object.entries(vals && typeof vals === 'object' ? vals : {})) if (!hiddenFromPublishing(n)) add(comps, k);
+  // (and each swap a walked contract's records hold, by the key the walk recorded (keys.records, a part's `rec.swaps`):
+  // the drawing imports that one (importMain), not the set's key above. The record keeps no name, so one hidden from
+  // publishing is asked, and the cloud refuses it at once as the drawing's import would. Left out, a project's sun,
+  // moon-star and menu went to the desktop app, which never answered, and Top navigation was not drawn, report 59780263)
+  for (const parts of Object.values(keys.records || {})) for (const rec of Object.values(parts || {})) for (const sw of Object.values((rec && rec.swaps) || {})) add(comps, sw && sw.key);
   // (a slot's preferred instance whose type the walk recorded is never imported: RUNTIME writes it as given; the contract
   // keeps no name for one, so one hidden from publishing is asked, and the cloud's import of it fails as the drawing's would)
   for (const p of Object.values(c.props || {})) if (p && p.type === 'slot') for (const k of p.preferred || []) if (!/^COMPONENT(_SET)?$/.test((p.preferredTypes || {})[k] || '')) add(comps, k);
@@ -5825,7 +5830,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (a screen draws on: the few keys the app's copy has not caught up on are imported in the drawing itself, each
     // bounded, and said if one does not answer; a screen of hundreds of parts was refused whole for five)
     if (r.missing.length && screenAt) console.log(`note: ${r.missing.length} key(s) the cloud imported are not yet in the Figma app's copy: imported in the drawing instead`);
-    else if (r.missing.length) { console.log(`refused: ${p.name}: ${r.missing.length} key(s) the cloud imported into ${into} are not yet in the Figma app's copy of it after half a minute (${r.missing.slice(0, 3).join(', ')}${r.missing.length > 3 ? ', …' : ''}): draw again once it has caught up`); process.exit(1); }
+    // (a copy that never answered the check is said as that, with its error: no proof the keys have not arrived)
+    else if (r.missing.length) { const ks = `${r.missing.slice(0, 3).join(', ')}${r.missing.length > 3 ? ', …' : ''}`; console.log(r.unread ? `refused: ${p.name}: the Figma app's copy of ${into} did not answer whether it holds the ${r.missing.length} key(s) the cloud imported (${ks}): ${r.unread}` : `refused: ${p.name}: ${r.missing.length} key(s) the cloud imported into ${into} are not yet in the Figma app's copy of it after half a minute (${ks}): draw again once it has caught up`); process.exit(1); }
     keys.lent = r.lent;
     if (want.length) lentSaid = `${Object.keys(r.lent).length} of ${want.length} import(s) through the cloud (${r.asked} asked now), taken here by id${r.said.length ? ` (${r.said.join('; ')})` : ''}`;
   }
