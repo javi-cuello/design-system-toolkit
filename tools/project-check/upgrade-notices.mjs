@@ -47,7 +47,7 @@ import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url);
 const { PROJECT_GREEN, timeOf, onOrigin } = req('../shared/green-tags.cjs');
 const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
-const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
+const { pinOf, writePin } = req('../shared/toolkit-pin.cjs');
 const contract = req('../snapshot/projects.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -157,7 +157,7 @@ async function judge(c, sha) {
   let dir; try { dir = await pinnedCopy(sha); } catch (e) { return { why: `the toolkit at ${short(sha)} could not be made: ${e.message.split('\n')[0]}` }; }
   // (the copy's own pin set to the commit judged, in the copy alone: its gate then runs here, as after a bump)
   const cfg = path.join(c.repo, 'snapshot.config.json');
-  if (pinIn(c.repo)) writePin(cfg, sha);
+  if (pinOf(c.repo)) writePin(cfg, sha);
   // (TOOLKIT_JUDGED_COPY: no push runs from a copy, so its hook gate is not applicable there, check.mjs)
   const r = node([path.join(dir, 'tools', 'project-check', 'check.mjs'), '--repo', c.repo, '--no-browser'], { TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_ROUND_TRIP_ROOTS: c.roots, TOOLKIT_JUDGED_COPY: '1' });
   if (r.status === null) return { why: `its gate at ${short(sha)} was stopped (${r.error ? r.error.code : r.signal}): not judged` };
@@ -236,7 +236,9 @@ function notice(label, dir, tag, sha, v) {
 
 /* A pinned project more than PIN_WEEKS behind the newest green tag, nagged once per pin. */
 function nag(p, all) {
-  const pin = pinIn(p.repo);
+  const of = pinOf(p.repo);
+  if (of && of.why) return say(`${p.label}: ${of.why}: not nagged`);
+  const pin = of && of.sha;
   if (!pin) return;
   const newest = all[0], at = all.filter((t) => t.sha === pin).map((t) => timeOf(t.tag)).sort().pop()
     ?? Number(tryGit(TOOLKIT, 'show', '-s', '--format=%ct', pin) || NaN) * 1000;
@@ -278,7 +280,9 @@ if (run) {
       const c = copyAt(sha, label, plan);
       if (c.why) { say(`${label}: ${c.why}`); continue; }
       // (the copy's own pin, as the project committed it: read before a judge sets it)
-      const pin = pinIn(c.repo), v = await judge(c, sha);
+      const of = pinOf(c.repo);
+      if (of && of.why) { say(`${label}: ${of.why}: not judged`); continue; }
+      const pin = of && of.sha, v = await judge(c, sha);
       if (pin) keep.push(resolved(pin));
       if (v.why) { say(`${label}: ${v.why}`); continue; }
       if (v.red && pin && resolved(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
@@ -292,7 +296,7 @@ if (run) {
     for (const p of plan.live) filing(() => nag(p, all));
     // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged, an archived project's
     // included: the gates on its commits still run at its pin (snapshot-standard 18); the rest made again if needed)
-    keep.push(...plan.repos.map((r) => pinIn(r) && resolved(pinIn(r))));
+    keep.push(...plan.repos.map((r) => { const s = (pinOf(r) || {}).sha; return s && resolved(s); }));
     if (DRY) say('pinned copies: none pruned (--dry-run)');
     else for (const g of prunePins(keep)) say(`pinned copy ${short(g)} pruned: neither the newest tag nor any project pins it`);
   } catch (e) { console.error(`upgrade notices: ${e.message.split('\n')[0]}`); code = 2; }

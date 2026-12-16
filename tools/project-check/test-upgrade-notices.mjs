@@ -224,6 +224,15 @@ try {
     fs.writeFileSync(ocfg, owas);
     ok('an archived project\'s pinned copy is kept: the gates on its commits still hand off to it', kept.status === 0 && fs.existsSync(path.join(env.TOOLKIT_PINS, G)) && !/pinned copy .* pruned/.test(kept.stdout.split('\n').filter((l) => l.includes(G.slice(0, 10))).join('\n')), { out: kept.stdout, pins: fs.readdirSync(env.TOOLKIT_PINS) });
   }
+  // (S28's review: a pin that is not a full commit, refused by the project's own gate, was judged here as a commit)
+  {
+    const cfgD = path.join(delta, 'snapshot.config.json');
+    fs.writeFileSync(cfgD, JSON.stringify({ project: 'delta', toolkitPin: E.slice(0, 8) }, null, 2) + '\n');
+    git(delta, 'commit', '-qam', 'a short pin'); git(delta, 'push', '-q', 'origin', 'main');
+    git(delta, 'tag', 'project-green/20261207T000000Z'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/20261207T000000Z');
+    const atS = judgedLog().length, short = run();
+    ok('a pin that is not a full commit is said and not judged, nor nagged', short.status === 0 && new RegExp(`delta: pins toolkit "${E.slice(0, 8)}", not a full commit: not judged`).test(short.stdout) && /delta: pins toolkit "[0-9a-f]{8}", not a full commit: not nagged/.test(short.stdout) && !judgedLog().slice(atS).some((j) => j.repo && j.repo.endsWith('/delta')), { out: short.stdout, err: short.stderr, log: judgedLog().slice(atS) });
+  }
   // (review 2026-12-16: the scheduled run's fetch of the toolkit's origin never prompts and is bounded, its process group
   // killed past the bound: a hung ssh (an expired token, a passphrase) held the run without end)
   {

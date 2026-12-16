@@ -467,6 +467,10 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const pinnedP = project('p13');
   fs.writeFileSync(path.join(pinnedP.repo, 'snapshot.config.json'), JSON.stringify({ name: 'p13', toolkitPin: 'a'.repeat(40) }) + '\n');
   git(pinnedP.repo, 'add', '.'); git(pinnedP.repo, 'commit', '-qm', 'pinned'); git(pinnedP.repo, 'push', '-q', 'origin', 'main');
+  // p14 pins one that is not a full commit (S28's review): said as such, and still left alone, as it asked to be pinned
+  const shortP = project('p14');
+  fs.writeFileSync(path.join(shortP.repo, 'snapshot.config.json'), JSON.stringify({ name: 'p14', toolkitPin: 'abc1234' }) + '\n');
+  git(shortP.repo, 'add', '.'); git(shortP.repo, 'commit', '-qm', 'pinned short'); git(shortP.repo, 'push', '-q', 'origin', 'main');
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -504,6 +508,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p13: pinned: nothing written, nothing committed, said
   assert.equal(read(pinnedP, 'alpha'), was); assert.equal(count(pinnedP), '2');
   assert.match(r.out, /p13: pins the toolkit at aaaaaaaaaa: its contracts follow its pin, not re-derived here/, r.out);
+  assert.equal(read(shortP, 'alpha'), was); assert.equal(count(shortP), '2');
+  assert.match(r.out, /p14: pins toolkit "abc1234", not a full commit: its contracts left alone, not re-derived here; set one with tools\/project-check\/pin\.mjs/, r.out);
   // p5: not on its default branch: nothing written, said
   assert.equal(read(branch, 'alpha'), was);
   assert.equal(count(branch), '1');

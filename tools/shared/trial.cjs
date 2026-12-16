@@ -214,8 +214,8 @@ function projectWriteRefusal(where, opts = {}) {
   const s = standing();
   if (s.on && !s.pinned) return null;
   const allowed = process.env.TOOLKIT_WRITE_REPO;
-  // (a pinned copy writes only a project that pins it: its snapshot.config.json names this very commit)
-  const pinsThis = (of) => s.pinned && (of.paths || []).some((d) => require('./toolkit-pin.cjs').pinIn(d) === s.pinned);
+  // (a pinned copy writes only a project that pins it: its snapshot.config.json names this very commit, a full one)
+  const pinsThis = (of) => s.pinned && (of.paths || []).some((d) => (require('./toolkit-pin.cjs').pinOf(d) || {}).sha === s.pinned);
   const hits = pathsOf(where).map((p) => ({ p, of: projectOf(p, opts) })).filter((x) => x.of && !(allowed && inside(allowed, x.p)) && !pinsThis(x.of));
   if (!hits.length) return null;
   const { p, of } = hits[0];

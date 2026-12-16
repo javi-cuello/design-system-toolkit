@@ -1,22 +1,35 @@
 /*
  * tools/shared/toolkit-pin.cjs — the toolkit commit a project pins (`toolkitPin` in its snapshot.config.json, PS4): its
- * one reader and writer. pin.mjs sets it and hands off to it, land.mjs leaves a pinned project's contracts alone,
- * trial.cjs lets a pinned copy write only a project that pins it, upgrade-notices.mjs points a judged copy at the commit
- * it judges. Node's own modules alone, so pin.mjs may load it before its hand-off. Tested by project-check/test-pin.mjs.
+ * one reader and writer, and the one judge of what a pin is: a full commit, as pin.mjs writes it (a short one, a tag or
+ * a branch name would move or be read two ways). pin.mjs sets it and hands off to it, land.mjs leaves a pinned project's
+ * contracts alone, trial.cjs lets a pinned copy write only a project that pins it, upgrade-notices.mjs points a judged
+ * copy at the commit it judges; each reads it through pinOf, so a pin that is not a full commit is judged one way by all.
+ * Node's own modules alone, so pin.mjs may load it before its hand-off. Tested by project-check/test-pin.mjs.
  */
 const fs = require('fs');
 const path = require('path');
 
 const CONFIG = 'snapshot.config.json';
 
-/* The pin the repo or folder `dir` names, trimmed, or null (no config, none named, or a config that does not parse). */
-function pinIn(dir) {
-  try { const c = JSON.parse(fs.readFileSync(path.join(dir, CONFIG), 'utf8')); return c && typeof c.toolkitPin === 'string' && c.toolkitPin.trim() ? c.toolkitPin.trim() : null; } catch { return null; }
+const FULL = /^[0-9a-f]{40}$/;
+
+/* A config's pin, judged: null where none is named, { sha } for a full commit, or { pin, why } for one set but not a
+   full commit (`pin` trimmed, as written; `why` to say after the project's name). */
+function pinFrom(config) {
+  const pin = config && typeof config.toolkitPin === 'string' ? config.toolkitPin.trim() : '';
+  if (!pin) return null;
+  return FULL.test(pin) ? { sha: pin } : { pin, why: `pins toolkit "${pin}", not a full commit` };
 }
 
-/* The pin of the nearest folder at or above `dir` holding a config (a store lies inside its project), or null. */
+/* The pin the repo or folder `dir` names, as pinFrom judges it, or null (no config, none named, or a config that does
+   not parse). */
+function pinOf(dir) {
+  try { return pinFrom(JSON.parse(fs.readFileSync(path.join(dir, CONFIG), 'utf8'))); } catch { return null; }
+}
+
+/* The pin of the nearest folder at or above `dir` holding a config (a store lies inside its project), as pinOf, or null. */
 function pinAbove(dir) {
-  for (let d = dir; d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, CONFIG))) return pinIn(d);
+  for (let d = dir; d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, CONFIG))) return pinOf(d);
   return null;
 }
 
@@ -26,4 +39,4 @@ function writePin(file, sha) {
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(text), toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
 }
 
-module.exports = { CONFIG, pinIn, pinAbove, writePin };
+module.exports = { CONFIG, pinFrom, pinOf, pinAbove, writePin };

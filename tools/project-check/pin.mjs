@@ -31,7 +31,7 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 // that load nothing but node's own: toolkit-pin.cjs, the pin's one reader and writer, and quiet-git.cjs, git that never
 // prompts and its bound; every other helper is loaded when needed, after it)
 const req = createRequire(import.meta.url);
-const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
+const { pinOf, pinFrom, writePin } = req('../shared/toolkit-pin.cjs');
 const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const readRepoConfig = (repo) => req('../shared/repo-config.cjs').readRepoConfig(repo);
 export const PINS = () => process.env.TOOLKIT_PINS || path.join(os.homedir(), '.toolkit', 'pins');
@@ -129,15 +129,16 @@ const atPin = (sha) => tryGit(TOOLKIT, 'rev-parse', 'HEAD') === sha && tryGit(TO
    which a hook run from a subfolder or a project's worktree sets) are set aside for the pin's own git calls and given
    back to the entry it hands off to; the rest (GIT_ASKPASS, GIT_SSH_COMMAND) stay for a fetch. */
 export async function handOff(repo, entry) {
-  const pin = repo && pinIn(repo);
-  if (!pin) return;
+  const p = repo && pinOf(repo);
+  if (!p) return;
+  const pin = p.sha || p.pin;
   const local = new Set((tryGit(os.tmpdir(), 'rev-parse', '--local-env-vars') || 'GIT_DIR\nGIT_WORK_TREE\nGIT_INDEX_FILE\nGIT_COMMON_DIR\nGIT_PREFIX').split('\n'));
   const hook = Object.fromEntries(Object.entries(process.env).filter(([k]) => local.has(k)));
   for (const k of Object.keys(hook)) delete process.env[k];
   let dir, sha, root;
   try {
-    // (a pin is a full commit, as pin.mjs writes it: a short one, a tag or a branch name would move or be read two ways)
-    if (!/^[0-9a-f]{40}$/.test(pin)) { console.error(`${path.basename(repo)} pins toolkit "${pin}", not a full commit: set it with node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} <commit|main>`); process.exit(2); }
+    // (a pin is a full commit, toolkit-pin.cjs pinOf judging it for every reader)
+    if (p.why) { console.error(`${path.basename(repo)} ${p.why}: set it with node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} <commit|main>`); process.exit(2); }
     sha = resolvePin(pin);
     if (!sha) { console.error(`${path.basename(repo)} pins toolkit ${pin}, a commit this toolkit and its origin do not hold: set a landed one (node ${path.join(TOOLKIT, 'tools/project-check/pin.mjs')} ${repo} main)`); process.exit(2); }
     // (a pinned copy never hands off to itself: one edited since it was made is refused, never run again in a loop)
@@ -167,7 +168,7 @@ export async function handOff(repo, entry) {
    are written and said, not committed; anything failing after the first write puts every written file back.
    { code, said }. */
 export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
-  const was = config.toolkitPin || null, said = [];
+  const p = pinFrom(config), was = p && (p.sha || p.pin), said = [];
   const name = path.basename(repo), short = sha.slice(0, 10);
   const head = `${name}: toolkit pinned at ${short}${was ? ` (was ${String(was).slice(0, 10)})` : ''}`;
   if (was === sha) return { code: 0, said: [`${name}: toolkit already pinned at ${short}`] };

@@ -8,6 +8,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { git, standInToolkit } from './stand-in-toolkit.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REAL = path.resolve(HERE, '../..');
@@ -174,6 +175,21 @@ try {
   ok('…and the pin and the re-derived contracts go in one project commit with a Toolkit: trailer, nothing left uncommitted', /^Toolkit pinned at /.test(files) && /Toolkit: tools\/project-check\/pin\.mjs/.test(files) && ['snapshot.config.json', 'store/a/contract.json', 'store/b/contract.json'].every((f) => files.includes(f)) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1' && git(proj2, 'status', '--porcelain') === '', files);
   const again = bump();
   ok('a bump to the pin already set changes nothing', again.status === 0 && /already pinned/.test(again.stdout) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1', again);
+  // (S28's review: bump read the pin untrimmed, so the same commit with a space around it was bumped again)
+  fs.writeFileSync(path.join(proj2, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in2', toolkitPin: ` ${H2}\n` }, null, 2) + '\n');
+  git(proj2, 'commit', '-qam', 'the pin spaced'); const spacedHead = git(proj2, 'rev-parse', 'HEAD');
+  const spaced = bump();
+  ok('…nor does a bump to the pin set with spaces around it: the pin is read trimmed', spaced.status === 0 && /already pinned/.test(spaced.stdout) && git(proj2, 'rev-parse', 'HEAD') === spacedHead, spaced);
+
+  // pinOf, the pin's one judge (S28's review: four readers judged a pin four ways): a full commit, trimmed, or why not
+  {
+    const { pinOf, pinAbove } = createRequire(import.meta.url)(path.join(REAL, 'tools/shared/toolkit-pin.cjs'));
+    const dir = path.join(tmp, 'judge'), store = path.join(dir, 'store'), at = (v) => { fs.writeFileSync(path.join(dir, 'snapshot.config.json'), JSON.stringify(v === undefined ? { name: 'x' } : { toolkitPin: v })); return pinOf(dir); };
+    fs.mkdirSync(store, { recursive: true });
+    const full = 'a1'.repeat(20);
+    const got = { none: at(), empty: at('  '), full: at(` ${full}\n`), short: at('a1a1a1a'), tag: at('green/20261201T000000Z'), upper: at(full.toUpperCase()), above: pinAbove(store), missing: pinOf(path.join(tmp, 'no-such')) };
+    ok('pinOf: null where none is named, { sha } for a full commit read trimmed, { pin, why } for a short one, a tag or capitals', got.none === null && got.empty === null && got.missing === null && got.full.sha === full && !got.full.why && got.short.why === 'pins toolkit "a1a1a1a", not a full commit' && !got.short.sha && /^pins toolkit "green\/20261201T000000Z", not a full commit$/.test(got.tag.why) && got.upper.why && !got.upper.sha && got.above.why === got.upper.why, got);
+  }
 
   // prunePins: the copies no one pins or judges go (upgrade-notices runs it after each run); one being made (its lock
   // there), a half-made one (a dot folder) and anything not named as a commit are left

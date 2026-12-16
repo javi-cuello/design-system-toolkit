@@ -603,7 +603,8 @@ function rederive(dir, base, sha) {
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
   const { pinAbove } = createRequire(import.meta.url)('./toolkit-pin.cjs');
-  const unpinned = () => listedStores.filter((s) => { const p = pinAbove(s.comps); if (p) tell(`${s.label}: pins the toolkit at ${p.slice(0, 10)}: its contracts follow its pin, not re-derived here`); return !p; });
+  // (one set but not a full commit is said, its contracts still left alone: the project asked to be pinned)
+  const unpinned = () => listedStores.filter((s) => { const p = pinAbove(s.comps); if (p) tell(p.sha ? `${s.label}: pins the toolkit at ${p.sha.slice(0, 10)}: its contracts follow its pin, not re-derived here` : `${s.label}: ${p.why}: its contracts left alone, not re-derived here; set one with tools/project-check/pin.mjs`); return !p; });
   // a commit of re-derived contracts that a refused push left: pushed now, where nothing else waits beside it
   for (const { label, comps } of listedStores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;
