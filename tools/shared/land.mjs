@@ -548,7 +548,8 @@ async function quickCheck(main, sha) {
    commit a refused push left (its subject, and only contract.json files) is pushed, where nothing else waits with it.
    Every line said is returned, for the outcome a waiter reads. Best effort: said, never a failed landing.
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red. */
-const PROMPTLESS = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' };
+// (git that never prompts: quiet-git.cjs, its one owner)
+const { quietEnv } = createRequire(import.meta.url)('./quiet-git.cjs');
 const RE_DERIVED = 'Contracts re-derived after ';
 function rederive(dir, base, sha) {
   const said = [], tell = (l) => { said.push(l); say(l); };
@@ -573,7 +574,7 @@ function rederive(dir, base, sha) {
     // (the remote's HEAD as last fetched, else asked of the remote: a repo pushed from a `git init` has none recorded)
     let def = pg(cwd, 'symbolic-ref', '-q', '--short', `refs/remotes/${remote}/HEAD`);
     if (!def.ok) {
-      const asked = run(['git', 'ls-remote', '--symref', remote, 'HEAD'], { cwd, timeout: 30000, env: PROMPTLESS });
+      const asked = run(['git', 'ls-remote', '--symref', remote, 'HEAD'], { cwd, timeout: 30000, env: quietEnv(cwd) });
       const m = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(asked.out || '');
       def = m ? { ok: true, out: `${remote}/${m[1]}` } : def;
     }
@@ -594,18 +595,17 @@ function rederive(dir, base, sha) {
   };
   // (named, never the push default: HEAD to the default branch; a refused push says every line of why, a hook's reason
   // coming before git's own last line)
-  const push = (cwd, t) => { const p = run(['git', 'push', '-q', t.remote, `HEAD:refs/heads/${t.branch}`], { cwd, timeout: 120000, env: PROMPTLESS }); if (!p.ok) p.err = p.whole || p.err; return p; };
+  const push = (cwd, t) => { const p = run(['git', 'push', '-q', t.remote, `HEAD:refs/heads/${t.branch}`], { cwd, timeout: 120000, env: quietEnv(cwd) }); if (!p.ok) p.err = p.whole || p.err; return p; };
   // every registered store, where its layout puts it (projects.cjs stores: a repo's snapshot.config.json paths)
   const listed = node(tool('snapshot/projects.cjs'), 'stores');
   if (!listed.ok) { tell(`contracts not re-derived: the project list did not read (${listed.err})`); return said; }
   const listedStores = listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1) }; }).filter((s) => path.isAbsolute(s.comps) && fs.existsSync(s.comps)); // (a note, a store not read or not there, is bin/check's to say)
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
-  const pinOfStore = (comps) => { for (let d = comps; d !== path.dirname(d); d = path.dirname(d)) { const f = path.join(d, 'snapshot.config.json'); if (fs.existsSync(f)) { try { const p = JSON.parse(fs.readFileSync(f, 'utf8')).toolkitPin; return typeof p === 'string' && p.trim() ? p.trim() : null; } catch { return null; } } } return null; };
-  const stores = listedStores;
-  const unpinned = () => listedStores.filter((s) => { const p = pinOfStore(s.comps); if (p) tell(`${s.label}: pins the toolkit at ${p.slice(0, 10)}: its contracts follow its pin, not re-derived here`); return !p; });
+  const { pinAbove } = createRequire(import.meta.url)('./toolkit-pin.cjs');
+  const unpinned = () => listedStores.filter((s) => { const p = pinAbove(s.comps); if (p) tell(`${s.label}: pins the toolkit at ${p.slice(0, 10)}: its contracts follow its pin, not re-derived here`); return !p; });
   // a commit of re-derived contracts that a refused push left: pushed now, where nothing else waits beside it
-  for (const { label, comps } of stores) {
+  for (const { label, comps } of listedStores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;
     const t = target(comps);
     if (t.why) continue;
@@ -619,7 +619,7 @@ function rederive(dir, base, sha) {
   // only a landing that moved a file the derive reads re-derives
   const inputs = node(tool('snapshot/check-specs.cjs'), '--inputs');
   const moved = inputs.ok ? pg(dir, 'diff', '--name-only', base, sha, '--', ...inputs.out.split('\n').filter(Boolean)).out.split('\n').filter(Boolean) : ['tools', 'standards'];
-  if (!moved.length || !stores.length) return said;
+  if (!moved.length || !listedStores.length) return said;
   const derived = unpinned();
   if (!derived.length) return said;
   const c = node(tool('snapshot/check-specs.cjs'), ...derived.map((s) => s.comps), '--against', base, '--contracts', '--json');

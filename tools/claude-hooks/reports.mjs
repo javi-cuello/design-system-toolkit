@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir } from './state-dir.mjs';
 
@@ -417,7 +417,7 @@ export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to
 
 /* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:
    <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
-   names the project by its alias (offline-figma.mjs aliasOf), newest first, in the commits after `since` (the last
+   names the project by its alias (privacy.cjs aliasOf), newest first, in the commits after `since` (the last
    one the project heard), or within STALE where it never heard. { moved: [{ sha, components, why }], newest } */
 export function readingsMoved(toolkit, alias, { since = null, now = Date.now(), ref = 'origin/main' } = {}) {
   const out = git(toolkit, ['log', ref, '-E', '--grep=^Reading:', '--format=%x00%H%x01%ct%x01%(trailers:key=Reading,valueonly,unfold,separator=%x02)']);
@@ -438,13 +438,6 @@ export function readingsMoved(toolkit, alias, { since = null, now = Date.now(), 
 }
 // the newest Reading: commit each project heard, by alias, in the state folder: each is said at one start, then not again
 export const heardFile = () => path.join(stateDir(), 'readings-heard.json');
-/* A project's alias, as offline-figma.mjs aliasOf makes it, asked of a child: that module awaits at its top level, and
-   gates.mjs requires this one, which a static import of it would break. */
-const aliasFor = (label) => {
-  const of = pathToFileURL(path.join(TOOLKIT, 'tools', 'component-contract', 'offline-figma.mjs')).href;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { aliasOf } from ${JSON.stringify(of)}; process.stdout.write(aliasOf(process.argv[1]));`, label], { encoding: 'utf8', timeout: 10000 });
-  return r.status === 0 && /^p-[0-9a-f]{8}$/.test(r.stdout) ? r.stdout : null;
-};
 /* The labels of the projects a session's repo holds, as projects.cjs names them (the gate's aliases are of these):
    each home in the repo (`<repo>/figma-design-system/`, or one per system under it), else a project whose code repo
    it is. The repo is the main worktree's (rootOf reads the common git dir), so a session in a worktree hears it too. */
@@ -460,8 +453,8 @@ const projectLabels = (cwd) => {
 const readingLines = (toolkit, cwd, now) => {
   const out = [];
   for (const label of projectLabels(cwd)) {
-    const alias = aliasFor(label);
-    if (!alias) continue;
+    // (its alias, privacy.cjs aliasOf; none where this machine's alias key cannot be read or made)
+    let alias; try { alias = createRequire(import.meta.url)('../shared/privacy.cjs').aliasOf(label); } catch { continue; }
     let heard = {}; try { heard = JSON.parse(fs.readFileSync(heardFile(), 'utf8')); } catch { /* none heard */ }
     const { moved, newest } = readingsMoved(toolkit, alias, { since: heard[alias] || null, now });
     if (!moved.length) continue;
@@ -513,7 +506,7 @@ export function flags(args) {
 
 // before a reopen or a confirm: the toolkit's main as it is now, or a word that it may be stale
 // TOOLKIT_REPORTS_FETCH=off: the tests', which must not reach the network
-const fetchMain = (toolkit = TOOLKIT) => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', toolkit, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
+const fetchMain = (toolkit = TOOLKIT) => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', toolkit, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(toolkit) }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
 
 // the store is the one the machines share (linked into that repo by the shared-state tool): only then is there
 // anything to sync. That tool runs as a child, its path built, never imported or named whole: what this file names,

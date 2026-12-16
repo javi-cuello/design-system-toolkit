@@ -28,7 +28,7 @@ Each step prints how long it took. The full run is long because it runs every te
 `bin/status [--plan <file>]` prints a staged plan's three status tables ([tools/shared](../tools/shared/README.md) `status.mjs`).
 
 - The plan is the session's own unless `--plan` names one.
-- It reads stored files only: the plan, and each project's `round-trip/rounds.jsonl`. It measures nothing.
+- The tables read stored files only: the plan, and each project's `round-trip/rounds.jsonl`; they measure nothing (`--machines` alone reads origins, below).
 - Projects come from the default projects root, and from `TOOLKIT_PROJECTS_ROOT` where it names another.
 - `--machines` reads each registered project's origin instead (`git ls-remote`, bounded, prompts off): its `wip/*` branches holding commits its main lacks, named by the project's alias unless its root is public. Exit 0 at none, 1 with any, 2 when an origin was not read and none is listed.
 - `--exit <stage> --sweep "<counts>"` runs the stage's exit command and logs its code in the state folder, with the exit sweep's counts by kind (refused without them). An exit that passes while a tracked JSON line in the toolkit still names `stage <id>` (any case, a whole word) is logged 1, the lines named; a grep that fails logs 1 too.

@@ -12,7 +12,7 @@
  *   - a project with a reference copy (projects.cjs judgedHomes): the copies frozen as a land freezes them
  *     (trial.cjs freeze <commit>, released when done: each at its repo's newest project-green tag where it has one);
  *   - a project without one but with a stored component: its origin's newest `project-green/<UTC time>` tag on its default
- *     branch (its own push hooks write it once a green push of that branch reached origin, PS5; green-tags.cjs onDefault),
+ *     branch (its own push hooks write it once a green push of that branch reached origin, PS5), read from origin as a freeze reads it (green-tags.cjs onOrigin),
  *     cloned into a temp folder and re-derived there (check-specs.cjs
  *     --rederive-at); a project with neither, or whose routing names a repo outside its own (a copy of one repo cannot
  *     stand in for it), is said and not judged.
@@ -39,12 +39,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { greens, resolvePin, pinnedCopy, pinOf, prunePins } from './pin.mjs';
+import { greens, resolvePin, pinnedCopy, prunePins } from './pin.mjs';
 import { events, fold, open, triage, readMain, fileOf, NOTICES } from '../claude-hooks/reports.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { locked } from '../shared/worktree.mjs';
 import { createRequire } from 'node:module';
-const { PROJECT_GREEN, tagsOf, timeOf, onDefault } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+const req = createRequire(import.meta.url);
+const { PROJECT_GREEN, timeOf, onOrigin } = req('../shared/green-tags.cjs');
+const { quietGit } = req('../shared/quiet-git.cjs');
+const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -55,8 +58,10 @@ const WEEK = 7 * 24 * 3600 * 1000;
 const LIMIT = 60 * 60 * 1000;
 const DRY = process.argv.includes('--dry-run');
 const tmpRoot = () => process.env.TOOLKIT_UPGRADE_TMP || os.tmpdir();
-// (never a prompt: an origin that asks for credentials is a failure said, never a daily run left waiting)
-const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' } }).trim(); } catch { return null; } };
+const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { return null; } };
+// (a project's origin cloned: never a prompt, an origin that asks for credentials a failure said, never a daily run left
+// waiting; bounded at five minutes, its process group killed past it, as quiet-git.cjs runs every read of a remote)
+const CLONE_MS = 5 * 60 * 1000;
 const tool = (rel) => path.join(TOOLKIT, 'tools', ...rel.split('/'));
 const node = (args, env = {}) => spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, ...env }, timeout: LIMIT, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
 const lastLine = (r) => String(r.stderr || r.stdout || '').trim().split('\n').pop() || `exit ${r.status}`;
@@ -92,19 +97,18 @@ const ROUTING = /```json snapshot-routing\s*\n([\s\S]*?)\n```/;
 function greenCopy(p, sha) {
   const url = tryGit(p.repo, 'remote', 'get-url', 'origin');
   if (!url) return { why: 'no origin to take a project-green copy from: not judged' };
-  const out = tryGit(p.repo, 'ls-remote', '--tags', 'origin', `refs/tags/${PROJECT_GREEN}*`);
-  if (out === null) return { why: 'its origin could not be asked for its project-green tags: not judged' };
-  // (only names its push hooks make: a hand-pushed name is never taken, however it sorts; none at all, no clone made)
-  if (!tagsOf(out, PROJECT_GREEN).length) return { why: 'no reference copy and no project-green tag on its origin (its push hooks write one, PS5): not judged' };
   const root = fs.mkdtempSync(path.join(tmpRoot(), 'upgrade-')), repo = path.join(root, path.basename(p.repo)), roots = path.join(root, '.roots');
   made.push(root);
   fs.writeFileSync(roots, '');
-  // (its commits alone, trees and files fetched for the one checked out, so the newest tag origin's default branch holds is found there: a tag on a commit
-  // that branch never reached, a refused push's, is never taken; green-tags.cjs onDefault)
-  if (tryGit(root, 'clone', '-q', '--no-checkout', '--filter=tree:0', url, repo) === null) return { why: 'its origin could not be cloned: not judged' };
-  const g = onDefault(repo, PROJECT_GREEN);
+  // (the newest project-green tag whose commit origin's default branch holds, read from origin as a freeze reads it,
+  // nothing written into the project (green-tags.cjs onOrigin): a tag on a commit that branch never reached, a refused
+  // push's, or a hand-pushed name, is never taken; an origin not read judges nothing)
+  const g = onOrigin(p.repo, PROJECT_GREEN, { scratch: () => fs.mkdtempSync(path.join(root, '.origin-')) });
+  if (g && g.unread) return { why: `its origin could not be read for its project-green tags (${g.unread}): not judged` };
   if (!g) return { why: 'no reference copy and no project-green tag on its origin\'s default branch (its push hooks write one, PS5): not judged' };
   const tag = g.tag;
+  // (its commits alone, trees and files fetched for the one checked out)
+  if (quietGit(root, ['clone', '-q', '--no-checkout', '--filter=tree:0', url, repo], { ms: CLONE_MS }).status !== 0) return { why: 'its origin could not be cloned: not judged' };
   if (tryGit(repo, 'checkout', '-q', '--detach', g.sha) === null) return { why: `${tag} could not be checked out from its origin: not judged` };
   // (its routing pointed at the copy; a repo routed outside its own is a part the copy does not hold)
   for (const home of p.homes) {
@@ -144,7 +148,7 @@ async function judge(c, sha) {
   let dir; try { dir = await pinnedCopy(sha); } catch (e) { return { why: `the toolkit at ${short(sha)} could not be made: ${e.message.split('\n')[0]}` }; }
   // (the copy's own pin set to the commit judged, in the copy alone: its gate then runs here, as after a bump)
   const cfg = path.join(c.repo, 'snapshot.config.json');
-  try { const j = JSON.parse(fs.readFileSync(cfg, 'utf8')); if (j.toolkitPin) fs.writeFileSync(cfg, JSON.stringify({ ...j, toolkitPin: sha }, null, 2) + '\n'); } catch { /* no config: nothing pinned */ }
+  if (pinIn(c.repo)) writePin(cfg, sha);
   // (TOOLKIT_JUDGED_COPY: no push runs from a copy, so its hook gate is not applicable there, check.mjs)
   const r = node([path.join(dir, 'tools', 'project-check', 'check.mjs'), '--repo', c.repo, '--no-browser'], { TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_ROUND_TRIP_ROOTS: c.roots, TOOLKIT_JUDGED_COPY: '1' });
   if (r.status === null) return { why: `its gate at ${short(sha)} was stopped (${r.error ? r.error.code : r.signal}): not judged` };
@@ -218,7 +222,7 @@ function notice(label, dir, tag, sha, v) {
 
 /* A pinned project more than PIN_WEEKS behind the newest green tag, nagged once per pin. */
 function nag(p, all) {
-  const pin = pinOf(p.repo);
+  const pin = pinIn(p.repo);
   if (!pin) return;
   const newest = all[0], at = all.filter((t) => t.sha === pin).map((t) => timeOf(t.tag)).sort().pop()
     ?? Number(tryGit(TOOLKIT, 'show', '-s', '--format=%ct', pin) || NaN) * 1000;
@@ -256,7 +260,7 @@ if (run) {
     for (const [label, c] of at) {
       if (c.why) { say(`${label}: ${c.why}`); continue; }
       // (the copy's own pin, as the project committed it: read before a judge sets it)
-      const pin = pinOf(c.repo), v = await judge(c, sha);
+      const pin = pinIn(c.repo), v = await judge(c, sha);
       if (pin) keep.push(resolvePin(pin));
       if (v.why) { say(`${label}: ${v.why}`); continue; }
       if (v.red && pin && resolvePin(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
@@ -269,7 +273,7 @@ if (run) {
     }
     for (const p of plan.live) filing(() => nag(p, all));
     // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged; the rest made again if needed)
-    keep.push(...plan.live.map((p) => pinOf(p.repo) && resolvePin(pinOf(p.repo))));
+    keep.push(...plan.live.map((p) => pinIn(p.repo) && resolvePin(pinIn(p.repo))));
     if (DRY) say('pinned copies: none pruned (--dry-run)');
     else for (const g of prunePins(keep)) say(`pinned copy ${short(g)} pruned: neither the newest tag nor any project pins it`);
   } catch (e) { console.error(`upgrade notices: ${e.message.split('\n')[0]}`); code = 2; }

@@ -35,7 +35,9 @@ import { rulesOf } from './rules.mjs';
 import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
-import { quietEnv, readSeen, seenLine, SEEN } from '../shared/machines.mjs';
+import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
+// (git that never prompts: quiet-git.cjs, its one owner)
+const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
@@ -102,8 +104,6 @@ export function fetchFailed(done) {
   const why = (done.stderr || done.err?.message || '').trim().split('\n').pop() || `exit ${done.status}`;
   return `origin not fetched (${why.slice(0, 160)}): behind and diverged are as of the last fetch; tried again in ten minutes`;
 }
-/* git that never prompts, one owner (tools/shared/machines.mjs quietEnv); the name kept for its readers. */
-export const fetchEnv = quietEnv;
 
 /* The lines a repo's place against its upstream earns: behind is said always (work on a stale main is the
    divergence starting); ahead and behind both is diverged, said with both counts and how to join them. A project's
@@ -374,7 +374,7 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
   for (const [name, repo] of repos) if (name !== 'toolkit' && withRepo.has(name)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan'], { timeout: 10000 }));
   // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
   const fetches = new Map();
-  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
+  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: quietEnv(repo) })); }
   const ciRead = repos.some(([n]) => n === 'toolkit') ? later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 }) : null;
   for (const [name, repo] of repos) {
     say(`\n${name} — ${repo}`);

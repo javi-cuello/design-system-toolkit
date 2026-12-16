@@ -13,7 +13,7 @@
  * the props set on it). A by-hand run writes it to <home>/round-trip/<folder>.drawn-offline.json. The land's gate
  * (--check, bin/check's --check-registered) keeps no copy: it draws the panel under this change's base code and under
  * HEAD's, with the same library inputs, and is red only where this change moved a shape and no commit since the base
- * names it (`Figma-shape: <library>/<component>[, …]: <why>`; a private project's library by its alias, aliasOf). eval.mjs --projects … --offline-figma [--check] runs it.
+ * names it (`Figma-shape: <library>/<component>[, …]: <why>`; a private project's library by its alias, privacy.cjs aliasOf). eval.mjs --projects … --offline-figma [--check] runs it.
  *
  * What it cannot see, by construction: where Figma's auto layout puts and sizes things (a width it computes is never
  * written; a hugging auto layout is re-hugged round the sizes its flow's layers have, with no text measured, no fill
@@ -31,7 +31,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readDrawSet, readHeldOut } from './panel.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
@@ -863,31 +863,9 @@ export function baseOf(repo, mains = ['origin/main', 'main']) {
 const sha = (x) => createHash('sha1').update(x).digest('hex');
 export const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
 
-/* A library's name in a trailer, where its label must not be written: a private project's, since the repo is public
-   and its commits name no project. `p-` and the first 8 hex of the label's HMAC-SHA256 under this machine's secret key
-   (aliasKeyFile: created once, mode 600, never printed or committed), so the alias is stable here and cannot be
-   confirmed by hashing a guessed label, as a plain sha1 could; the gate prints it. With no key and none to be made,
-   it refuses: never a plain hash. TOOLKIT_ALIAS_KEY_FILE points the tests at a key of their own. */
-export const aliasKeyFile = () => process.env.TOOLKIT_ALIAS_KEY_FILE || path.join(os.homedir(), '.toolkit', 'alias-key');
-const aliasKeys = new Map();
-export function aliasKey(file = aliasKeyFile()) {
-  if (aliasKeys.has(file)) return aliasKeys.get(file);
-  let key = null;
-  try { key = fs.readFileSync(file, 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`the alias key ${file} could not be read (${e.code}): a library's alias needs it, and is never a plain hash`); }
-  if (!key) {
-    try {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(file, randomBytes(32).toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
-    } catch (e) { if (e.code !== 'EEXIST') throw new Error(`no alias key at ${file}, and none could be made there (${e.code}): a library's alias needs it, and is never a plain hash`); }
-    key = fs.readFileSync(file, 'utf8').trim();
-  }
-  // (a key another user can read can confirm a guess as a plain hash could)
-  if ((fs.statSync(file).mode & 0o077) !== 0) throw new Error(`the alias key ${file} can be read beyond its owner (mode ${(fs.statSync(file).mode & 0o777).toString(8)}): chmod 600 it, then run again`);
-  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error(`the alias key ${file} is not 64 hex characters: remove it to have a new one made (the aliases in older trailers then change)`);
-  aliasKeys.set(file, key);
-  return key;
-}
-export const aliasOf = (label) => `p-${createHmac('sha256', aliasKey()).update(label).digest('hex').slice(0, 8)}`;
+/* A library's name in a trailer, where its label must not be written: a private project's alias (privacy.cjs aliasOf,
+   its one owner). */
+const { aliasOf } = req('../shared/privacy.cjs');
 /* What a change says it moves on purpose: each `Figma-shape: <library>/<component>[, …]: <why>` trailer of a commit
    since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
    an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer

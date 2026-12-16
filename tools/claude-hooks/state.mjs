@@ -46,7 +46,7 @@ const ATTRS = [`${LOG} merge=union`, `${LIST} merge=union`];
 /* A git call; a sync's stops after a minute, so a hung network never holds the lock. A clone has no limit: a project's
    repo can take minutes (a 240 MB one was cut off at 60 s, its error empty). */
 const git = (args, cwd = repoDir(), timeout = 60000) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' } });
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(cwd) });
   return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() || (r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : '') };
 };
 const last = (out) => out.split('\n').filter(Boolean).pop() || '';

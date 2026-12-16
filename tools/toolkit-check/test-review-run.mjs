@@ -171,7 +171,11 @@ ok(skillCalled('{"message":{"content":[{"type":"tool_use","name":"Skill","input"
   const one = newWip("p-1234abcd wip/laptop: 2 commit(s) origin's main lacks\np-9999eeee wip/desk: 1 commit(s) origin's main lacks\n", first.keep);
   ok(JSON.stringify(one.fresh) === JSON.stringify(['p-9999eeee wip/desk']) && !one.keep.includes('p-1234abcd wip/mini'), 'a new branch is flagged; a branch gone from origin leaves the seen list, so its return is new');
   const unread = newWip('p-9999eeee: origin not read (timed out after 20 s)\n', one.keep);
-  ok(unread.fresh.length === 0 && unread.keep.length === one.keep.length && unread.unread.length === 1, 'an origin not read keeps what was seen, flags nothing new, and is said');
+  ok(unread.fresh.length === 0 && JSON.stringify(unread.keep) === JSON.stringify(['p-9999eeee wip/desk']) && unread.unread.length === 1, 'an origin not read keeps what was seen of it, flags nothing new, and is said');
+  // (review 2026-12-16: one origin not read keeps that repo's branches alone; another repo's branch gone from its origin,
+  // read, leaves the list, or closing counts it every session after)
+  const partly = newWip("p-9999eeee: origin not read (timed out after 20 s)\np-1234abcd wip/laptop: 2 commit(s) origin's main lacks\n", ['p-1234abcd wip/laptop', 'p-1234abcd wip/mini', 'p-9999eeee wip/desk']);
+  ok(JSON.stringify([...partly.keep].sort()) === JSON.stringify(['p-1234abcd wip/laptop', 'p-9999eeee wip/desk']), 'an origin not read keeps its own branches seen; a read repo\'s deleted branch leaves the list');
 }
 { // PS6 review: each daily run writes the whole current list (count, repos by alias, when) for closing to say every
   // session; only a new branch is notified. The read runs under the run's lock, its file replaced whole (tmp + rename).

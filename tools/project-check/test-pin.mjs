@@ -18,7 +18,7 @@ try {
   // the stand-in toolkit: the real pin.mjs and repo-config, and two entries that say which commit ran them
   const proj = path.join(tmp, 'project'), pins = path.join(tmp, 'pins');
   // (named from the call, not destructured: check-shares follows a name set from tmp, so the stand-in's writes read as temp)
-  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/shared/green-tags.cjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']);
+  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/shared/green-tags.cjs', 'tools/shared/quiet-git.cjs', 'tools/shared/toolkit-pin.cjs', 'tools/shared/privacy.cjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']);
   const tk = st.tk, put = st.put, tag = st.green;
   const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nawait handOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nif (process.argv[3] === '--root') console.log('root ' + process.env.TOOLKIT_PROJECTS_ROOT);\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
   put('tools/project-check/check.mjs', entry(0)); put('VERSION', 'A\n');
@@ -184,6 +184,31 @@ try {
     const { prunePins } = await import(path.join(REAL, 'tools/project-check/pin.mjs'));
     const gone = prunePins([sha('a')]);
     ok('prunePins removes a copy neither kept nor being made, and only that', JSON.stringify(gone) === JSON.stringify([sha('b')]) && fs.readdirSync(dir).sort().join(',') === [`.${sha('c')}.lock`, '.cccccccccccc-x1', sha('a'), sha('c'), 'notes'].sort().join(','), { gone, left: fs.readdirSync(dir) });
+    // (review 2026-12-16: a half-made copy whose maker is gone, closing's 10 s probe having killed it, or with no lock at
+    // all, is removed; it leaked a folder each session)
+    const dead = spawnSync('true').pid;
+    for (const d of ['.dddddddddddd-x2', `.${sha('e')}.lock`, '.eeeeeeeeeeee-x3']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    fs.writeFileSync(path.join(dir, `.${sha('e')}.lock`, 'pid'), String(dead));
+    prunePins([sha('a'), sha('c')]);
+    ok('…and a half-made copy whose maker is gone, or that no lock holds, removed; one being made kept', !fs.existsSync(path.join(dir, '.dddddddddddd-x2')) && !fs.existsSync(path.join(dir, '.eeeeeeeeeeee-x3')) && fs.existsSync(path.join(dir, '.cccccccccccc-x1')), fs.readdirSync(dir));
+  }
+  // (review 2026-12-16: closing's --plan probe, 10 s at most, never hands off: a first pin copy being made was killed
+  // there every session; the plan is the live toolkit's)
+  {
+    fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'abc' }));
+    const planned = spawnSync(process.execPath, [path.join(REAL, 'tools/project-check/check.mjs'), '--repo', proj, '--plan'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PINS: path.join(tmp, 'plan-pins') }, timeout: 60000 });
+    ok('check.mjs --plan never hands off to a pin', !/pins toolkit/.test(planned.stderr) && !fs.existsSync(path.join(tmp, 'plan-pins')), planned);
+  }
+  // (review 2026-12-16: pin.mjs reads and fetches the toolkit's origin never prompting and bounded, its process group
+  // killed past the bound: a hung ssh stopped, ssh's own child too, and said; it waited without end before)
+  {
+    const fake = path.join(tmp, 'hang-ssh'), spid = path.join(tmp, 'hang.pid'), was = git(tk, 'remote', 'get-url', 'origin');
+    fs.writeFileSync(fake, `#!/bin/sh\nsleep 30 & echo $! > '${spid}'\nwait\n`, { mode: 0o755 });
+    git(tk, 'remote', 'set-url', 'origin', 'ssh://fakehost/toolkit.git');
+    const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj, 'main'], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500' }, timeout: 30000 });
+    git(tk, 'remote', 'set-url', 'origin', was);
+    const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+    ok('an origin that hangs: pin.mjs stops past its bound and says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && Date.now() - t0 < 20000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0, sleeper });
   }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);

@@ -62,13 +62,14 @@ export const AGENT_DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git 
 
 /* The agent's brief: review.md is the one list of what is checked; this only says how a run goes. */
 /* The wip branches `bin/status --machines` lists ("<name> <ref>: …" lines), against those the last run saw: { fresh, keep,
-   unread }. keep is what to remember: this listing, or, when an origin was not read, this listing and the last one,
-   since a branch on an unread origin is not gone. */
+   unread }. keep is what to remember: this listing, and the last one's branches of each repo whose origin was not read
+   this time, since a branch on an unread origin is not gone; a read repo's branch gone from the listing leaves it. */
 export function newWip(stdout, seen = []) {
   const lines = String(stdout || '').split('\n');
   const keys = lines.map((l) => /^(\S+) (wip\/\S+): /.exec(l)).filter(Boolean).map((m) => `${m[1]} ${m[2]}`);
   const unread = lines.filter((l) => /^\S+: origin not read /.test(l));
-  return { fresh: keys.filter((k) => !seen.includes(k)), keep: unread.length ? [...new Set([...seen, ...keys])] : keys, unread };
+  const notRead = new Set(unread.map((l) => l.slice(0, l.indexOf(':'))));
+  return { fresh: keys.filter((k) => !seen.includes(k)), keep: [...new Set([...keys, ...seen.filter((k) => notRead.has(k.split(' ')[0]))])], unread };
 }
 
 /* The daily read of other machines' wip branches, bounded whole (`timeout`, 15 min; each origin's own read is bounded

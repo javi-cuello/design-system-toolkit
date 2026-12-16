@@ -17,7 +17,7 @@
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
  *   bin/status --machines                     each registered project's origin: its wip/* branches holding commits its main
- *                                            lacks (machines.mjs), a private project named by its alias (offline-figma.mjs
+ *                                            lacks (machines.mjs), a private project named by its alias (privacy.cjs
  *                                            aliasOf), never its label; exit 0 at none, 1 with any, 2 when an origin was
  *                                            not read and none is listed
  *   bin/status --exit <stage> --sweep "<counts>" [--plan <file>]   runs that stage's exit command (the first
@@ -290,7 +290,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { machines, report } = await import('./machines.mjs');
     const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
     // (a private root's labels never leave this machine: the review that reads this commits what it says)
-    const shown = P.publicRoot(P.root()) ? (n) => n : (await import('../component-contract/offline-figma.mjs')).aliasOf;
+    const shown = P.publicRoot(P.root()) ? (n) => n : createRequire(import.meta.url)('./privacy.cjs').aliasOf;
     const r = report(machines(P.repos(), shown, { toolkit: TOOLKIT }));
     console.log(r.lines.join('\n'));
     process.exit(r.code);

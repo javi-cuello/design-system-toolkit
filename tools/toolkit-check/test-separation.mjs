@@ -343,7 +343,7 @@ if (PRIVACY) {
   fs.writeFileSync(ROOTS, `${PROD}\n${PUB}\n`);
   const PRIVATE = [HOME_L, PROD_L, ...Object.keys(STANDINS)];
   process.env.TOOLKIT_ALIAS_KEY_FILE = ENV.TOOLKIT_ALIAS_KEY_FILE;
-  const { aliasOf } = await import('../component-contract/offline-figma.mjs');
+  const { aliasOf } = req('../shared/privacy.cjs');
   // (the worktree whose drawing moves every component, and whose self legs' code moved)
   const sha = git(REPO, 'rev-parse', 'HEAD');
   const quiet = console.error; console.error = () => {};
@@ -372,6 +372,12 @@ if (PRIVACY) {
   const frozen = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: PENV });
   const J = frozen.out.trim().split('\n').pop(), FENV = { ...PENV, TOOLKIT_PROJECTS_ROOT: J, TOOLKIT_ROUND_TRIP_ROOTS: `${J}.roots` };
   ok('the freeze takes the products root\'s copy, and its land line names no label', frozen.code === 0 && fs.existsSync(path.join(J, PROD_L)) && named(frozen.out.split('\n').slice(0, -1).join('\n')).length === 0 && /accepted readings kept in 1 home/.test(frozen.out), frozen.out);
+  // (review 2026-12-16: an https origin that cannot be reached: git's line carries its URL, and the URL the label; the
+  // freeze says origin was not read, every word of git's that names the project masked)
+  git(PROD, 'remote', 'add', 'origin', `https://${PROD_L}.invalid/owner/${PROD_L}.git`);
+  const unreached = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: PENV });
+  git(PROD, 'remote', 'remove', 'origin');
+  ok('an https origin that cannot be reached: the freeze\'s line says origin was not read, naming no label', unreached.code === 0 && /origin not read/.test(unreached.out) && named(unreached.out.split('\n').slice(0, -1).join('\n')).length === 0, unreached.out);
   const fz = await gate('offline-figma.mjs', FENV), fzT = trailers(fz.out);
   ok(`over the frozen root, the frozen private copy's trailer by its alias, the public library's by its label, no private label in any (${fz.secs.toFixed(1)} s)`, fzT.some((l) => l.includes(`${aliasOf(PROD_L)}/rule`)) && fzT.some((l) => l.includes(`Figma-shape: ${OPEN_L}/rule: <why>`)) && named(fzT.join('\n')).length === 0, fz.out.split('\n').slice(-30).join('\n'));
   const fr = await gate('reading-gate.mjs', FENV);

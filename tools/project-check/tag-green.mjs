@@ -34,7 +34,7 @@ fs.rmSync(pending, { force: true });
 let tag, t;
 for (let i = 0; i < 10; i++) { tag = tagAt(PROJECT_GREEN, new Date(Date.now() + i * 1000)); t = git('tag', tag, sha); if (t.status === 0) break; }
 if (t.status !== 0) { console.error(`tag-green: ${tag} could not be made (${(t.stderr || '').trim().split('\n').pop()}): copies stay at the last tag`); process.exit(0); }
-const r = spawnSync('git', ['-C', REPO, 'push', '-q', 'origin', `refs/tags/${tag}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS, killSignal: 'SIGKILL', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+const r = spawnSync('git', ['-C', REPO, 'push', '-q', 'origin', `refs/tags/${tag}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS, killSignal: 'SIGKILL', env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(REPO) });
 const why = r.error && r.error.code === 'ETIMEDOUT' ? `timed out after ${TIMEOUT_MS / 1000} s` : r.status === 0 ? '' : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`;
 console.error(why ? `tag-green: ${tag} made here, not pushed to origin (${why}): other clones' copies stay at origin's last tag; push it with git push origin refs/tags/${tag}` : `tag-green: green, tagged ${tag} here and on origin`);
 process.exit(0);

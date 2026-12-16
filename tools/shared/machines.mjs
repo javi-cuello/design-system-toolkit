@@ -14,17 +14,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
-const { runGroup } = createRequire(import.meta.url)('./trial.cjs');
-
-/** git that never prompts: no credential dialog, ssh in batch mode keeping the repo's own command; GIT_SSH left alone. */
-export function quietEnv(repo, env = process.env) {
-  const out = { ...env, GIT_TERMINAL_PROMPT: '0' };
-  if (!env.GIT_SSH) {
-    const own = (spawnSync('git', ['-C', repo, 'config', 'core.sshCommand'], { encoding: 'utf8' }).stdout || '').trim();
-    out.GIT_SSH_COMMAND = `${env.GIT_SSH_COMMAND || own || 'ssh'} -o BatchMode=yes`;
-  }
-  return out;
-}
+const req = createRequire(import.meta.url);
+// (git that never prompts, bounded, and the masking of its error line: quiet-git.cjs and privacy.cjs, their one owners)
+const { quietGit, originTimeoutMs } = req('./quiet-git.cjs');
+const { maskWhy } = req('./privacy.cjs');
 
 const git = (repo, ...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const has = (repo, sha) => git(repo, 'cat-file', '-e', `${sha}^{commit}`).status === 0;
@@ -40,31 +33,11 @@ export function lacking(repo, base, ref) {
   return m.status === 0 && m.stdout.split('\n')[0] === git(repo, 'rev-parse', `${base}^{tree}`).stdout.trim() ? 0 : n;
 }
 
-/** git's error line with nothing in it that names the project: every URL, scp address (user@host:path), absolute
-    path, host:port, *.git name, the origin's own URL and name, and the repo's folder and name, each said as <origin>.
-    An https origin's line carries its URL, and the URL a private project's label. */
-export function maskWhy(line, repo = '', url = '') {
-  const own = [url, repo, url && path.basename(url.replace(/\/+$/, '')).replace(/\.git$/, ''), repo && path.basename(repo)]
-    .filter((x) => x && x.length >= 3).sort((a, b) => b.length - a.length);
-  let out = String(line);
-  for (const x of own) out = out.split(x).join('<origin>');
-  return out
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"`]+/gi, '<origin>')
-    .replace(/\b[\w.-]+@[\w.-]+:[^\s'"`]*/g, '<origin>')
-    .replace(/(^|[\s'"`(])(?:~|\.{0,2})\/[^\s'"`]*/g, '$1<origin>')
-    .replace(/\b[\w.-]+\/[\w./-]*\.git\b\/?/g, '<origin>')
-    .replace(/\b[\w-]+(?:\.[\w-]+)+(?::\d+)?\b/g, (h) => (/^\d+(\.\d+)?$/.test(h) ? h : '<origin>'))
-    .replace(/(?:[\w.-]+\/)*(?:<origin>[/.:\w-]*)+/g, '<origin>');
-}
-
 /** One repo's origin: { branches: [{ ref, count }] (count null where unknown), unread, noOrigin } — unread, why origin
     was not read, '' when it was; noOrigin, true for a repo with no origin remote (no origin read, counted apart). Each
     read of origin is bounded by TOOLKIT_ORIGIN_TIMEOUT_MS (20 s), as green-tags.cjs's. */
-export function wipOf(repo, { ms = Number(process.env.TOOLKIT_ORIGIN_TIMEOUT_MS) || 20000 } = {}) {
-  const base = quietEnv(repo);
-  const env = { ...base, GIT_SSH_COMMAND: base.GIT_SSH_COMMAND && `${base.GIT_SSH_COMMAND} -o ConnectTimeout=10`, GCM_INTERACTIVE: 'never' };
-  if (!env.GIT_SSH_COMMAND) delete env.GIT_SSH_COMMAND;
-  const net = (...a) => runGroup('git', ['-C', repo, '-c', 'credential.interactive=never', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env });
+export function wipOf(repo, { ms = originTimeoutMs() } = {}) {
+  const net = (...a) => quietGit(repo, a, { ms });
   const url = git(repo, 'remote', 'get-url', 'origin');
   if (url.status !== 0) return { branches: [], unread: '', noOrigin: true };
   const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : maskWhy((r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`, repo, url.stdout.trim()));

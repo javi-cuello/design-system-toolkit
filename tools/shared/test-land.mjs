@@ -486,7 +486,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(p1('show', 'main:figma-design-system/snapshot/components/alpha/contract.json'), 'd1\ns2');
   assert.equal(execFileSync('git', ['-C', tracked.repo, 'status', '--porcelain'], { encoding: 'utf8' }), ' M notes.txt\nA  staged.txt\n', 'the other session\'s work stays as it was, uncommitted');
   assert.match(r.out, /p1: alpha, beta re-derived, committed and pushed/, r.out);
-  assert.equal(fs.readFileSync(pushEnv, 'utf8').trim(), '0|ssh -o BatchMode=yes', 'a push never waits on a prompt');
+  assert.equal(fs.readFileSync(pushEnv, 'utf8').trim(), '0|ssh -o BatchMode=yes -o ConnectTimeout=10', 'a push never waits on a prompt');
   // p2: written, its store untracked, nothing committed
   assert.equal(read(ignored, 'beta'), now);
   assert.equal(count(ignored), '1', 'nothing committed');

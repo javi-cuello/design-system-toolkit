@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, fetchEnv, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass } from './closing.mjs';
+import { createRequire } from 'node:module';
+import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
 import { seenLine } from '../shared/machines.mjs';
 
@@ -81,8 +82,10 @@ assert.deepEqual(upstreamLines(s), ['no upstream branch: nothing here is shipped
 }
 assert.equal(fetchFailed({ status: 0 }), null, 'a fetch that worked says nothing');
 assert.match(fetchFailed({ status: 128, stderr: 'fatal: unable to access\n' }), /^origin not fetched \(fatal: unable to access\): behind/, 'a failed fetch is an open item naming why');
-assert.equal(fetchEnv(repo, { GIT_SSH_COMMAND: 'ssh -i k' }).GIT_SSH_COMMAND, 'ssh -i k -o BatchMode=yes', 'the chosen ssh command keeps its key, never prompts');
-assert.equal(fetchEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, undefined, 'GIT_SSH set: left alone');
+const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
+assert.equal(quietEnv(repo, { GIT_SSH_COMMAND: 'ssh -i k' }).GIT_SSH_COMMAND, 'ssh -i k -o BatchMode=yes -o ConnectTimeout=10', 'the chosen ssh command keeps its key, never prompts');
+assert.equal(quietEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, undefined, 'GIT_SSH set: left alone');
+{ const q = quietEnv(repo, {}), again = quietEnv(repo, q); assert.ok(q.GIT_TERMINAL_PROMPT === '0' && q.GCM_INTERACTIVE === 'never' && q.GIT_CONFIG_KEY_0 === 'credential.interactive' && q.GIT_CONFIG_VALUE_0 === 'never' && JSON.stringify(again) === JSON.stringify(q), 'no prompt, no credential dialog, and quiet twice is quiet once'); }
 assert.deepEqual(s.dirty.map((l) => l.slice(3)), ['a.txt', 'b.css'], 'uncommitted files are listed by their whole path, the first line included');
 assert.deepEqual(tracedCases(repo, []), [], 'no changed cases, nothing traced');
 // a file deleted since the upstream that a workflow still names

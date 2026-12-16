@@ -5,8 +5,8 @@
 // pointing inside it, and a roots file beside it naming the public roots alone (project-separation PS2); every freeze a
 // fresh root in a run folder of its own, never one reused, named for its owner and removed by release or, its owner gone,
 // by the next freeze's sweep; a failed re-derive said; a re-derive past the budget stopped whole and nothing left; and its
-// re-derive writing nowhere but the frozen root; round-trip's accepted readings kept in each copy and read again after
-// each refresh, said in its line (PS5).
+// re-derive writing nowhere but the frozen root; round-trip's accepted readings kept in each copy as committed, counted in
+// its line (PS5).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -92,16 +92,17 @@ try {
     ok('…its line names the tag and that it came from origin', fo.line.includes(`${pushed.slice(0, 8)} (project-green/20261203T000000Z, newer on origin than this clone's tags)`), fo.line);
     ok('…the project repo\'s refs and objects byte-identical before and after the freeze, no FETCH_HEAD', JSON.stringify(seen()) === JSON.stringify(was), JSON.stringify([was, seen()]));
     ok('…and the objects it fetched kept outside the project, removed once the freeze ends', !fs.readdirSync(path.join(tmp, 'judged')).some((e) => e.startsWith('run-')), fs.readdirSync(path.join(tmp, 'judged')).join(' '));
-    // (origin-read review: the cache key reads no network, each repo's own tags alone, so it is the same whether origin
-    // answers or not; a run is recorded under the key the freeze judged, which it writes where TOOLKIT_JUDGED_KEY_FILE says)
+    // (a run is recorded under the key the freeze judged, which it writes where TOOLKIT_JUDGED_KEY_FILE says; and the key a
+    // run is looked up by reads origin as the freeze does (review 2026-12-16): read from this clone's tags alone, it stayed
+    // the same after another clone pushed a newer tag, so the green of the older copy was replayed)
     const kf = path.join(tmp, 'judged-key'), fk = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { encoding: 'utf8', env: { ...env, TOOLKIT_JUDGED_KEY_FILE: kf } });
     ok('a freeze writes the key it froze, its owner first, where TOOLKIT_JUDGED_KEY_FILE says', fk.status === 0 && readOr(kf) === `${process.pid} ${metaKey(fk.stdout.trim())}\n`, fs.existsSync(kf) ? fs.readFileSync(kf, 'utf8') : fk.stderr);
     const kOn = keyOf();
-    ok('…the cache key, read with no network, is not the origin-read freeze\'s', /^[0-9a-f]{16}$/.test(kOn) && kOn !== metaKey(fo.root), `${kOn} ${metaKey(fo.root)}`);
+    ok('…the cache key is the origin-read freeze\'s: a tag another clone pushed moves it, never a green of the older copy replayed', /^[0-9a-f]{16}$/.test(kOn) && kOn === metaKey(fo.root), `${kOn} ${metaKey(fo.root)}`);
     git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'gone.git'));
     const fu = freeze();
     ok('an origin that cannot be reached: the repo\'s own tags read, said', fu.status === 0 && fu.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main; origin not read, this clone's tags taken:`), fu.line);
-    ok('…and the cache key the same as with origin reachable: it never reads origin', keyOf() === kOn && metaKey(fu.root) === kOn, `${kOn} ${keyOf()} ${metaKey(fu.root)}`);
+    ok('…and with origin unreachable, the cache key is that freeze\'s, the clone\'s own tags', keyOf() === metaKey(fu.root) && metaKey(fu.root) !== kOn, `${kOn} ${keyOf()} ${metaKey(fu.root)}`);
     // (origin-read review: origin over ssh never prompts, batch mode and a connect timeout added to the ssh it would run, no
     // credential dialog; a read past the bound stopped with every process it started; the clone's tags then taken, said.
     // A stand-in ssh serving the bare repo itself, or hanging from its HANG_FROM-th call with a child of its own)
@@ -185,13 +186,13 @@ try {
   fs.mkdirSync(path.dirname(accA), { recursive: true }); fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 1 } } }));
   git(copies, 'add', '-A'); git(copies, 'commit', '-qm', 'a accepts');
   const r1 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('a copy\'s accepted readings are kept in the frozen copy as committed, and the line says they were read again', r1.status === 0 && accAt(r1.root) === readText(accA) && /; accepted readings kept in 1 home\(s\), read again after the refresh, none moved/.test(r1.line), JSON.stringify(r1));
+  ok('a copy\'s accepted readings are kept in the frozen copy as committed, and the line counts them', r1.status === 0 && accAt(r1.root) === readText(accA) && /; accepted readings kept in 1 home\(s\) as committed/.test(r1.line), JSON.stringify(r1));
   fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a accepts again');
   const r2 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('…a refresh to a newer commit carries its newer acceptance, said again', r2.status === 0 && accAt(r2.root) === readText(accA) && /accepted readings kept in 1 home\(s\), read again/.test(r2.line), JSON.stringify(r2));
+  ok('…a refresh to a newer commit carries its newer acceptance, said again', r2.status === 0 && accAt(r2.root) === readText(accA) && /accepted readings kept in 1 home\(s\) as committed/.test(r2.line), JSON.stringify(r2));
   fs.writeFileSync(accA, '{ not json'); git(copies, 'commit', '-qam', 'a breaks its acceptance');
   const r3 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('…one that does not parse once read again is said, never counted as kept', r3.status === 0 && /accepted readings kept in 0 home\(s\), read again after the refresh, none moved, 1 that does not parse/.test(r3.line), JSON.stringify(r3));
+  ok('…one that does not parse is said, never counted as kept', r3.status === 0 && /accepted readings kept in 0 home\(s\) as committed, 1 that does not parse/.test(r3.line), JSON.stringify(r3));
   fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a mends its acceptance');
   // (the sweep: a run folder whose owner is gone, a freeze's or a judged run's, goes at the next freeze; a live owner's
   // stays; a root left by the reusing freeze before it goes once two days old)
@@ -247,14 +248,6 @@ try {
   ok('a re-derive past the budget fails the freeze, said why, within its budget', hr.status === 2 && /ran over/.test(hr.stderr) && Date.now() - t0 < 60000, `${hr.status} ${hr.signal} ${hr.stderr} ${Date.now() - t0} ms`);
   ok('…every process it started stopped: the write.cjs\'s own child is gone', kid > 0 && !kidAlive, `child ${kid}`);
   ok('…and no root returned nor any folder left', !hr.stdout.trim() && fs.readdirSync(JD).every((e) => before.has(e)), fs.readdirSync(JD).join(' '));
-  // (PS5: a re-derive that rewrites a copy's accepted readings: they are put back as the copy's commit holds them, said)
-  // (review 2026-12-16: and one it makes in a copy whose commit holds none is removed, counted)
-  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "const p = require('path'), fs = require('fs'), f = p.join(process.argv[2], '..', 'figma-design-system', 'round-trip', 'accepted.json'), z = p.join(process.argv[2], '..', '..', 'z', 'figma-design-system', 'round-trip', 'accepted.json'); fs.writeFileSync(f, '{}'); fs.mkdirSync(p.dirname(z), { recursive: true }); fs.writeFileSync(z, '{}');\n");
-  git(tk, 'commit', '-qam', 'a write.cjs that rewrites accepted readings');
-  { const tamper = git(tk, 'rev-parse', 'HEAD').stdout.trim(), tr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', tamper], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
-    const troot = tr.stdout.trim(), kept = readText(path.join(troot, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
-    ok('accepted readings a re-derive rewrote are put back as committed, and the line says so', tr.status === 0 && kept === readText(path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json')) && /accepted readings kept in 1 home\(s\), read again after the refresh, 1 moved by its re-derive and put back/.test(tr.stderr), `${tr.stderr}\n${kept}`);
-    ok('…one it made in a home whose commit held none is removed, and the line counts it', tr.status === 0 && !fs.existsSync(path.join(troot, 'z', 'figma-design-system', 'round-trip', 'accepted.json')) && /1 moved by its re-derive and put back, 1 made by its re-derive where the commit held none and removed/.test(tr.stderr), tr.stderr); }
   // (PS5: a re-derive's failure said in the land line names no copy's folder, which carries its label: a private label is
   // never printed in a land's line)
   // (review 2026-12-16: a copy's folder followed by `.`, `]` or a backtick, and a multi-system stand-in, labelled

@@ -35,7 +35,7 @@
  *
  * Red (1) where an accepted count falls by eval.mjs's own rule (worseRows, which worse() says: the rows, left,
  * predicted and strict counts, the base's in the place of the accepted ones), and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
- * shapeExcuses, one grammar with Figma-shape), naming the project by its alias (offline-figma aliasOf), never its
+ * shapeExcuses, one grammar with Figma-shape), naming the project by its alias (privacy.cjs aliasOf), never its
  * label. A held-out component (panel.mjs readHeldOut) is never named, here or in a trailer: its fall passes by mechanism,
  * where every row it moved by is of a kind (eval.mjs rowKinds) a `Reading-cause: <kind>[, …]: <why>` trailer names, said as
  * counts per kind (judgeHeld; round-trip's ruling, 2026-12-15).
@@ -51,13 +51,14 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, aliasOf, PLACEHOLDER } from './offline-figma.mjs';
+import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS } from './eval.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
+const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (which roots are private: projects.cjs owns the rule)
 const { privateRoots } = req('../snapshot/projects.cjs');
@@ -168,12 +169,11 @@ export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
 }
 /* A held-out component (panel.mjs readHeldOut) is never named in a line the gate prints, a skip's or a stale one's too:
    gaps said by leg and component, the held-out ones counted; and any free text (a reader's error, a folder re-derived)
-   with each held-out name, whole, put as `a held-out component`. */
+   with each held-out name, whole, put as `a held-out component` (privacy.cjs maskHeld). */
 export const gapsSaid = (gaps, held = []) => {
   const h = new Set(held), n = gaps.filter((g) => h.has(g.component)).length;
   return [...gaps.filter((g) => !h.has(g.component)).map(gapText), ...(n ? [`${n} held-out reading(s)`] : [])].join(', ');
 };
-export const maskHeld = (line, held = []) => held.reduce((l, c) => l.replace(new RegExp(`(?<![\\w-])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), 'a held-out component'), line);
 /* The one line a project's stale gaps are said in, by leg, kind and components (the held-out ones counted). */
 export function staleLine(name, stale, baseRefusals, held = []) {
   const legs = [...new Set(stale.map((g) => legOf(g.key)))].sort(), by = {}, h = new Set(held);

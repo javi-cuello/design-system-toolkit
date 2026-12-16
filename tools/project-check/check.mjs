@@ -42,8 +42,9 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { handOff } from './pin.mjs';
-// a project's pinned toolkit runs its gates (PS4), before any other toolkit module of this checkout is loaded
-await handOff(process.argv.includes('--repo') ? path.resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/project-check/check.mjs');
+// a project's pinned toolkit runs its gates (PS4), before any other toolkit module of this checkout is loaded; --plan
+// runs none and is read by closing within 10 s, which killed a first pin copy being made every session: the live plan
+if (!process.argv.includes('--plan')) await handOff(process.argv.includes('--repo') ? path.resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/project-check/check.mjs');
 const { pushHookProblem } = await import('../shared/push-hook.mjs');
 const { freePort } = await import('../shared/free-port.mjs');
 const { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } = await import('./loop.mjs');

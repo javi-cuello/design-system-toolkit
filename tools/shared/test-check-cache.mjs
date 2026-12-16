@@ -131,7 +131,7 @@ check(); check();
 assert.equal(runs(), k0 + 5, 'copies whose key cannot be read are neither reused nor recorded');
 
 // A run is recorded under the key its own freeze judged (trial.cjs freeze writes it to TOOLKIT_JUDGED_KEY_FILE), never
-// the local key it looked up by: the freeze reads origin's newer tags, the key never does (origin-read review)
+// the key it looked up by: origin's tags may move between the two reads (origin-read review)
 fs.writeFileSync(keyFile, 'local-key\n');
 const k2 = runs();
 check([], { FROZE_KEY: 'frozen-key' }); check();

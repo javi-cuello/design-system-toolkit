@@ -20,7 +20,7 @@ const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? 
 try {
   const LOG = path.join(tmp, 'judged.log'), state = path.join(tmp, 'state'), projects = path.join(tmp, 'projects'), judged = path.join(tmp, 'judged');
   // (named from the call, not destructured: check-shares follows a name set from tmp, so the stand-in's writes read as temp)
-  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/green-tags.cjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
+  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/green-tags.cjs', 'tools/shared/quiet-git.cjs', 'tools/shared/toolkit-pin.cjs', 'tools/shared/privacy.cjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
   const tk = st.tk, put = st.put, commit = st.commit, green = st.green;
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag

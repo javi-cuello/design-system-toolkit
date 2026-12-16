@@ -27,33 +27,34 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// (no other toolkit module is loaded before a hand-off: what a pinned run passes through of the live checkout is
-// this file and node's own; the helpers below are loaded when needed)
-const readRepoConfig = (repo) => createRequire(import.meta.url)('../shared/repo-config.cjs').readRepoConfig(repo);
-// (the pin a project names, read here with node alone: the hand-off runs before any toolkit module of this checkout)
-const pinIn = (repo) => { try { const c = JSON.parse(fs.readFileSync(path.join(repo, 'snapshot.config.json'), 'utf8')); return c && typeof c.toolkitPin === 'string' && c.toolkitPin.trim() ? c.toolkitPin.trim() : null; } catch { return null; } };
+// (before a hand-off, what a pinned run passes through of the live checkout is this file, node's own and two modules
+// that load nothing but node's own: toolkit-pin.cjs, the pin's one reader and writer, and quiet-git.cjs, git that never
+// prompts and its bound; every other helper is loaded when needed, after it)
+const req = createRequire(import.meta.url);
+const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
+const { quietGit } = req('../shared/quiet-git.cjs');
+const readRepoConfig = (repo) => req('../shared/repo-config.cjs').readRepoConfig(repo);
 export const PINS = () => process.env.TOOLKIT_PINS || path.join(os.homedir(), '.toolkit', 'pins');
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
-
-/* The commit a project pins, as it writes it, or null. */
-export const pinOf = pinIn;
+// (origin read or fetched: never a prompt, bounded, its process group killed past the bound; null where it fails)
+const netGit = (dir, ...args) => { const r = quietGit(dir, args); return r.status === 0 ? r.stdout.trim() : null; };
 
 /* The tag bin/land pushes on the tip it checked whole, `green/` and the UTC time to the second (green-tags.cjs, its form's
    one owner, loaded only when called: never before a hand-off). */
-const tags = () => createRequire(import.meta.url)('../shared/green-tags.cjs');
+const tags = () => req('../shared/green-tags.cjs');
 export const greenTag = (at = new Date()) => tags().tagAt(tags().GREEN, at);
 /* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
    nothing); null where origin cannot be asked. Only names greenTag makes, so a hand-pushed `green/x` never sorts first. */
 export function greens(toolkit = TOOLKIT) {
-  const out = tryGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`);
+  const out = netGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`);
   return out === null ? null : tags().tagsOf(out, tags().GREEN);
 }
 
 /* A pin as a full commit of this repo: fetched once where it is not here yet; null where origin has none either. */
 export function resolvePin(pin, toolkit = TOOLKIT) {
   const at = () => tryGit(toolkit, 'rev-parse', '--verify', '-q', `${pin}^{commit}`);
-  return at() || (tryGit(toolkit, 'fetch', '-q', 'origin') !== null ? at() : null);
+  return at() || (netGit(toolkit, 'fetch', '-q', 'origin') !== null ? at() : null);
 }
 
 /* The toolkit at `sha`, made once and then left alone: a local clone checked out detached, its node_modules each
@@ -91,14 +92,25 @@ export async function pinnedCopy(sha, toolkit = TOOLKIT) {
 }
 
 /* The copies in PINS no one needs removed: each folder named as a full commit not in `keep` (upgrade-notices.mjs keeps the
-   newest green tag's and every project's pin), save one a pinnedCopy is making now (its `.<sha>.lock` there); a half-made
-   one (a dot folder) is pinnedCopy's own. Returns the commits removed. Limit: a pin named only on a project's branch, or
-   a run from a copy whose project has since moved its pin, is not seen; the next run makes the copy again. */
+   newest green tag's and every project's pin), save one a pinnedCopy is making now (its `.<sha>.lock` there); and a
+   half-made one (`.<first 12>-…`, pinnedCopy's) that no live maker's lock holds: one whose maker was killed (a 10 s probe
+   once did so every session) or that has no lock at all. A lock is live as worktree.mjs locked reads it: its pid alive,
+   or no pid written yet and made under 10 s ago. Returns the commits removed. Limit: a pin named only on a project's
+   branch, or a run from a copy whose project has since moved its pin, is not seen; the next run makes the copy again. */
 export function prunePins(keep) {
   const held = new Set(keep.filter(Boolean));
   let names = []; try { names = fs.readdirSync(PINS()); } catch { return []; }
   const gone = names.filter((n) => /^[0-9a-f]{40}$/.test(n) && !held.has(n) && !fs.existsSync(path.join(PINS(), `.${n}.lock`)));
   for (const n of gone) fs.rmSync(path.join(PINS(), n), { recursive: true, force: true });
+  const live = (lock) => {
+    let pid = 0; try { pid = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8')); } catch { /* not written yet */ }
+    if (pid) try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+    try { return Date.now() - fs.statSync(lock).mtimeMs < 10000; } catch { return false; }
+  };
+  for (const n of names) {
+    const m = /^\.([0-9a-f]{12})-/.exec(n);
+    if (m && !names.some((l) => l.startsWith(`.${m[1]}`) && l.endsWith('.lock') && live(path.join(PINS(), l)))) fs.rmSync(path.join(PINS(), n), { recursive: true, force: true });
+  }
   return gone;
 }
 
@@ -113,7 +125,7 @@ const atPin = (sha) => tryGit(TOOLKIT, 'rev-parse', 'HEAD') === sha && tryGit(TO
    which a hook run from a subfolder or a project's worktree sets) are set aside for the pin's own git calls and given
    back to the entry it hands off to; the rest (GIT_ASKPASS, GIT_SSH_COMMAND) stay for a fetch. */
 export async function handOff(repo, entry) {
-  const pin = repo && pinOf(repo);
+  const pin = repo && pinIn(repo);
   if (!pin) return;
   const local = new Set((tryGit(os.tmpdir(), 'rev-parse', '--local-env-vars') || 'GIT_DIR\nGIT_WORK_TREE\nGIT_INDEX_FILE\nGIT_COMMON_DIR\nGIT_PREFIX').split('\n'));
   const hook = Object.fromEntries(Object.entries(process.env).filter(([k]) => local.has(k)));
@@ -181,10 +193,10 @@ export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
     const dirty = (pg('diff', '--name-only', 'HEAD', '--', rel(file), ...stores.map(rel)) || '').split('\n').filter(Boolean);
     if (dirty.length) return { code: 2, said: [`${name}: not pinned: uncommitted changes to ${dirty.join(', ')}; commit or drop them, then run this again`] };
   }
-  const text = fs.readFileSync(file, 'utf8'), indent = (text.match(/\n([ \t]+)"/) || [, '  '])[1];
+  const text = fs.readFileSync(file, 'utf8');
   const written = new Map([[file, text]]);
   const undo = () => { for (const [f, t] of written) { if (t === null) fs.rmSync(f, { force: true }); else fs.writeFileSync(f, t); } };
-  fs.writeFileSync(file, JSON.stringify({ ...config, toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
+  writePin(file, sha);
   const done = [];
   if (!derives) said.push(`${name}: the toolkit at ${short} has no derive to run: contracts not re-derived`);
   else if (stores.length) {
@@ -226,7 +238,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (!repoArg || !want) { console.error('usage: pin.mjs <repo> <commit|main>'); process.exit(2); }
   const repo = path.resolve(repoArg), r = readRepoConfig(repo);
   if (r.error) { console.error(r.error); process.exit(2); }
-  tryGit(TOOLKIT, 'fetch', '-q', 'origin');
+  netGit(TOOLKIT, 'fetch', '-q', 'origin');
   const green = greens();
   if (!green) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
   if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${tags().GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }

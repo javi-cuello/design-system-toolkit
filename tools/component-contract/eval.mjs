@@ -3327,7 +3327,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const excusedOf = async (l, base) => {
         if (!base || !Array.isArray(base.sameSet)) return new Map();
         const O = await import('./offline-figma.mjs'), open = O.publicRoot(req('../snapshot/projects.cjs').root());
-        return O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === O.aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
+        return O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === req('../shared/privacy.cjs').aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
       };
       const r = await drawLedger(sets, { lineOf, baseOf: (set) => figmaBase(before, set, onMain), excusedOf, drawn: drawnNow, undrawn, rowsOf: (c) => figmaOf[c], append: (lines) => { fs.appendFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join('')); for (const l of lines) console.log(roundSaid(l, file)); } });
       for (const x of r.said) console.log(x);

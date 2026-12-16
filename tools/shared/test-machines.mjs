@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { maskWhy } from './machines.mjs';
+import { createRequire } from 'node:module';
+const { maskWhy } = createRequire(import.meta.url)('./privacy.cjs');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');

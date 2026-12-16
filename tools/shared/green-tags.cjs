@@ -49,14 +49,10 @@ function onDefault(dir, prefix) {
   return null;
 }
 
-/* How long one read of origin may take (TOOLKIT_ORIGIN_TIMEOUT_MS), each of onOrigin's two: a listing is a few lines and
-   a fetch the objects this clone lacks, so a read past it is waiting on a person (a prompt) or a dead link. */
-const ORIGIN_TIMEOUT_MS = () => Number(process.env.TOOLKIT_ORIGIN_TIMEOUT_MS) || 20000;
-
 /* onDefault read from origin itself, writing nothing into repo `dir` (project-separation decision 5): origin's tags of
    `prefix` and its default branch's tip listed (`git ls-remote`, bounded, prompts off: no terminal prompt, ssh in batch
    mode with a connect timeout, no credential manager dialog), the newest of those and this clone's own tags whose
-   commit that tip holds. Each read of origin runs through `run` (trial.cjs runGroup: its own process group, killed
+   commit that tip holds. Each read of origin runs through quiet-git.cjs runGroup (its own process group, killed
    whole once it ends or runs past the bound, so a hung ssh goes with git). Where this clone lacks the tip, it is fetched
    into `scratch()`, a fresh folder the caller owns and removes: a bare repo borrowing this clone's objects
    (objects/info/alternates, read only), so only what this clone lacks crosses the wire, and the ancestry is asked there;
@@ -66,18 +62,17 @@ const ORIGIN_TIMEOUT_MS = () => Number(process.env.TOOLKIT_ORIGIN_TIMEOUT_MS) ||
    (onDefault), or { unread } alone where this clone has none. A repo with no origin: onDefault. Limit: the fetch goes
    to origin's URL from the scratch repo, so a credential setting kept in this clone's own config alone is not used; it
    then fails, said. */
-function onOrigin(dir, prefix, { scratch, run }) {
+function onOrigin(dir, prefix, { scratch }) {
   const git = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const local = onDefault(dir, prefix);
   const url = git(dir, 'remote', 'get-url', 'origin');
   if (url.status !== 0) return local;
-  const ms = ORIGIN_TIMEOUT_MS();
-  // (ssh as this clone would run it, GIT_SSH_COMMAND else core.sshCommand else GIT_SSH else ssh, never asking: BatchMode)
-  const sshCfg = git(dir, 'config', 'core.sshCommand').stdout.trim();
-  const ssh = `${process.env.GIT_SSH_COMMAND || sshCfg || (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replace(/'/g, "'\\''")}'` : 'ssh')} -o BatchMode=yes -o ConnectTimeout=10`;
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: ssh, GCM_INTERACTIVE: 'never' };
-  const net = (cwd, ...a) => run('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env });
-  const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`);
+  // (never asking, bounded: quiet-git.cjs, their one owner; the ssh this clone would run kept)
+  const { quietEnv, originTimeoutMs, runGroup } = require('./quiet-git.cjs');
+  const ms = originTimeoutMs(), env = quietEnv(dir);
+  const net = (cwd, ...a) => runGroup('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env });
+  // (git's line masked, privacy.cjs maskWhy: an https origin's carries its URL, and the URL a private project's label)
+  const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : require('./privacy.cjs').maskWhy((r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`, dir, url.stdout.trim()));
   const unread = (w) => (local ? { ...local, unread: w } : { unread: w });
   const ls = net(dir, 'ls-remote', '--symref', 'origin', 'HEAD', 'refs/heads/*', `refs/tags/${prefix}*`);
   if (ls.status !== 0) return unread(why(ls));

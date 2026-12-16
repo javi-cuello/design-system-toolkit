@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // every store here is a temp one: never the real state folder
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-reports-')));
 process.env.TOOLKIT_STATE_DIR = TMP;
-// (the alias key a test's own, never this machine's: offline-figma.mjs aliasOf)
+// (the alias key a test's own, never this machine's: privacy.cjs aliasOf)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(TMP, 'alias-key');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -291,7 +291,7 @@ test('a report opened with its triage is one event: never an open report routed 
 
 test('the session start: a project hears, once, each accepted reading a land moved in it on purpose (Reading: by alias)', async () => {
   fresh();
-  const { aliasOf } = await import('../component-contract/offline-figma.mjs');
+  const { aliasOf } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
   const tk = repo('kit'), p = repo('proj');
   // (a project's label is projects.cjs's: its home in the repo, `proj`)
   fs.mkdirSync(path.join(p, 'figma-design-system')); fs.writeFileSync(path.join(p, 'figma-design-system', 'design-system-context.md'), '# proj\n');

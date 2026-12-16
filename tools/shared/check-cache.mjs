@@ -44,10 +44,12 @@ export function treeKey(repo) {
 const mode = (args) => (args.includes('--quick') ? 'quick' : 'full');
 const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
 const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
-/* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it from
-   each copy's own tags, never reading origin (the one TOOLKIT_JUDGED_ROOT was made for, where a land froze them first);
-   a run is recorded under the key its own freeze judged (run), which may read origin's newer tags. '' for a quick run, which judges none, and for a repo
-   with no trial.cjs; null where it cannot be read, so the run is neither reused nor recorded. */
+/* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it,
+   reading origin's tags as the freeze does (the one TOOLKIT_JUDGED_ROOT was made for, where a land froze them first): a
+   key from this clone's tags alone stayed put when another clone pushed a newer one, replaying the older copy's green
+   (review 2026-12-16). A run is recorded under the key its own freeze judged (run), origin may move in between. '' for
+   a quick run, which judges none, and for a repo with no trial.cjs; null where it cannot be read, so the run is neither
+   reused nor recorded. */
 export function judgedKey(repo, args) {
   if (mode(args) === 'quick') return '';
   const trial = path.join(repo, 'tools', 'shared', 'trial.cjs');
@@ -92,7 +94,7 @@ export async function run(repo, args, got = {}) {
   const result = await new Promise((resolve) => {
     let tail = '';
     // (the key of the copies its freeze judged, trial.cjs freeze writing `<owner pid> <key>` here: recorded under that,
-    // never the local key looked up by, which reads no origin)
+    // never the key looked up by, which origin may have moved past since)
     const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze } });
     pid = c.pid;
     c.stdout.setEncoding('utf8');
