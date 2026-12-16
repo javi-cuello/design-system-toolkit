@@ -130,6 +130,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
   // browser components given)
+  if (a.includes('--refusals') && process.env.EVAL_FAIL) process.exit(4); // (a failing eval: staleAccepted says it, never passes over it)
   if (a.includes('--refusals')) { const r = Object.fromEntries((process.env.REFUSE || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('='))), out = {}; for (const c of a.filter((x, i) => !x.startsWith('--') && !['--project', '--outcomes'].includes(a[i - 1]))) if (r[c] && acc.browser && c in acc.browser) out[c] = { kind: r[c], message: c + ': the mapping says no why' }; fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(out)); process.exit(0); }
   // (the components the run was given, eval's own arguments; each reading written where eval writes it: the browser
   // leg's in parity/from-code, the self leg's in round-trip/self/from-code, which --second goes round from)
@@ -205,11 +206,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(path.join(R, 's', 'figma-design-system', 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
   const stale = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--stale-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 60000 });
   const refused = stale({ REFUSE: 'bx=unsaid-why' }), notRefused = stale();
+  const tmpd = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-tmp-')), evalFailed = stale({ REFUSE: 'bx=unsaid-why', EVAL_FAIL: '1', TMPDIR: tmpd }), leaked = fs.readdirSync(tmpd);
   fs.writeFileSync(path.join(R, 's', 'figma-design-system', 'design-system-context.md'), '# s\n\n```json project\n{ "name": "S", "phase": "archived" }\n```\n');
   const archivedStale = stale({ REFUSE: 'bx=unsaid-why' });
   fs.rmSync(path.join(R, 's'), { recursive: true, force: true });
   ok('--stale-registered warns of an accepted browser reading that cannot be read now, by its alias, with the commands that re-accept it', refused.status === 0 && new RegExp(`^stale: ${aliasOf('s')}: accepted browser readings that cannot be read now \\(unsaid-why: bx\\): fix what refuses, read them again, then accept: node tools/component-contract/eval\\.mjs --project s --browser bx; node tools/component-contract/eval\\.mjs --project s --accept$`, 'm').test(refused.stdout) && !/^s:/m.test(refused.stdout), said(refused));
   ok('…none where the mapping refuses nothing', notRefused.status === 0 && notRefused.stdout.trim() === '', said(notRefused));
+  ok('…and an eval that fails is said as not checked, by its alias, its temp folder removed', evalFailed.status === 0 && new RegExp(`^not checked: ${aliasOf('s')}'s accepted browser readings: eval exited 4;`, 'm').test(evalFailed.stdout) && !leaked.length, said(evalFailed) + `\nleft in its temp folder: ${leaked.join(', ')}`);
   ok('…nor for an archived project', archivedStale.status === 0 && archivedStale.stdout.trim() === '', said(archivedStale));
   // (the gate's own runner changed, in the working tree: the counts it kept were measured by another)
   const gateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), gateWas = fs.readFileSync(gateFile, 'utf8');

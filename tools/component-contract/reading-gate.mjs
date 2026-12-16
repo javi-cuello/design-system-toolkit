@@ -735,9 +735,17 @@ export function staleAccepted({ say = console.log } = {}) {
         const acc = acceptedOf(h.home, { inPlace: true });
         const comps = acc && acc.legs.includes('browser') ? Object.keys(acc.accepted.browser || {}).sort() : [];
         if (!comps.length) continue;
-        const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stale-accepted-')), 'outcomes.json');
-        try { execFileSync(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', h.name, '--refusals', '--outcomes', out, ...comps], { stdio: 'ignore', timeout: 120000 }); } catch { continue; }
-        let r; try { r = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { continue; } finally { fs.rmSync(path.dirname(out), { recursive: true, force: true }); }
+        // (an eval that fails or writes nothing is said, never passed over silently, and its temp folder goes either way:
+        // S28's review found both)
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-accepted-')), out = path.join(tmp, 'outcomes.json');
+        let r;
+        try {
+          execFileSync(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', h.name, '--refusals', '--outcomes', out, ...comps], { stdio: 'ignore', timeout: 120000 });
+          r = JSON.parse(fs.readFileSync(out, 'utf8'));
+        } catch (e) {
+          say(`not checked: ${aliasOf(h.name)}'s accepted browser readings: ${e.signal ? `eval stopped (${e.signal})` : e.status != null ? `eval exited ${e.status}` : 'eval wrote no outcomes'}; run node tools/component-contract/eval.mjs --project <its label> --refusals to see why`);
+          continue;
+        } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
         const stale = comps.filter((c) => r[c]).map((c) => ({ key: 'browser', component: c }));
         if (!stale.length) continue;
         n++;
