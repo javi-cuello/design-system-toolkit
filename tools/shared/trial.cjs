@@ -280,21 +280,24 @@ function committedAt(dir) {
   if (t.status !== 0 || h.status !== 0) return null;
   return { top: real(t.stdout.trim()), sha: h.stdout.trim(), def: null, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
 }
-/* A repo at its newest project-green tag (green-tags.cjs: its project's pre-push gate tags each green push of its default
-   branch, PS5), as a freeze takes a reference copy: { top, sha, def, head, tag }; null where it carries none. Its local
-   tags, which a fetch of its origin brings: a freeze asks no network. */
+/* A repo at its newest project-green tag on origin's default branch (green-tags.cjs onDefault: its project's push hooks
+   tag each green push of that branch once origin has it, PS5), as a freeze takes a reference copy: { top, sha, def, head,
+   tag, behind }; null where it carries none. Its local refs, which its push hooks and a fetch of its origin keep: a
+   freeze asks no network. */
 function greenAt(dir) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
   const t = git(at, 'rev-parse', '--show-toplevel');
   if (t.status !== 0) return null;
-  const { PROJECT_GREEN, tagsOf } = require('./green-tags.cjs');
-  const [newest] = tagsOf(git(at, 'show-ref', '-d', '--tags').stdout, PROJECT_GREEN);
-  if (!newest) return null;
-  return { top: real(t.stdout.trim()), sha: newest.sha, def: newest.tag, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD', tag: newest.tag };
+  const { PROJECT_GREEN, onDefault } = require('./green-tags.cjs');
+  const g = onDefault(t.stdout.trim(), PROJECT_GREEN);
+  if (!g) return null;
+  return { top: real(t.stdout.trim()), sha: g.sha, def: g.def, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD', tag: g.tag, behind: g.behind };
 }
-/* A judged repo said in a line: which branch's tip was read, and which checkout was left alone. */
-const judgedNote = (j) => `judged at its default branch ${j.def} (${j.sha.slice(0, 8)}), not the checkout's ${j.head}`;
+/* Where a judged repo was read: its project-green tag, its default branch's tip, or its HEAD commit. */
+const readAt = (j) => `${j.tag ? `${j.tag} on its default branch ${j.def}${j.behind ? `, ${j.behind} commit(s) behind it` : ''}` : j.def ? `its default branch ${j.def}` : 'its commit'} (${j.sha.slice(0, 8)})`;
+/* A judged repo said in a line: where it was read, and which checkout was left alone. */
+const judgedNote = (j) => `judged at ${readAt(j)}, not the checkout's ${j.head}`;
 /* A file as a land judges it (judgedAt): its bytes on disk, or its default branch's where the checkout is off it; null
    where it is not there. */
 function judgedRead(file) {
@@ -368,10 +371,10 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
       const tar = `${to}.judged.tar`;
       fs.mkdirSync(to, { recursive: true });
       const a = spawnSync('git', ['-C', j.top, 'archive', `--output=${tar}`, sub ? `${j.sha}:${sub}` : `${j.sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
-      if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw new Error(`could not take ${top} at its default branch ${j.def} (${j.sha.slice(0, 8)}), its checkout being on ${j.head}: ${(a.stderr || '').trim().split('\n').pop() || `git exited ${a.status}`}`); }
+      if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw new Error(`could not take ${top} at ${readAt(j)}, its checkout being on ${j.head}: ${(a.stderr || '').trim().split('\n').pop() || `git exited ${a.status}`}`); }
       const x = spawnSync('tar', ['-xf', tar, '-C', to], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
       fs.rmSync(tar, { force: true });
-      if (x.status !== 0) throw new Error(`could not unpack ${top} at ${j.def}: ${(x.stderr || '').trim()}`);
+      if (x.status !== 0) throw new Error(`could not unpack ${top} at ${readAt(j)}: ${(x.stderr || '').trim()}`);
       taken.push(j);
       continue;
     }
@@ -527,7 +530,7 @@ function freezePlan(base = defaultBase()) {
     const timeOf = (j) => Number((git(j.top, 'show', '-s', '--format=%ct', j.sha).stdout || '').trim()) * 1000 || null;
     // (the copies left out are in it too: the root's account of what it judges is then its key's)
     const key = sha1(JSON.stringify([base, at.map((x) => [x.h.name, x.h.root, x.shas]), uncommitted])).slice(0, 16);
-    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
+    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, def: x.js[0].tag ? x.js[0].def : null, behind: x.js[0].behind || 0, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
   });
 }
 /* When `pid`'s process started, as ps says it ('' where it is gone or ps cannot say): a pid a later process reuses has another. */
@@ -585,10 +588,10 @@ function summaryOf(root, m) {
   return { root, roots: `${root}.roots`, key: m.key, commits: (m.commits || []).filter((c) => !out.has(c.label)), unjudged: m.unjudged || [], unfrozen, rederived: m.rederived || { written: [] } };
 }
 /* The frozen root said in a line, as a land says it: each copy's commit, never a label (a private one is never printed in
-   a land's line), with the project-green tag it was taken from, else its commit's age (PS5), and how many projects no
-   copy holds. */
+   a land's line), with the project-green tag it was taken from and how far it lags its default branch, else its commit's
+   age (PS5), and how many projects no copy holds. */
 const DAY = 24 * 3600 * 1000;
-const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
+const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
 const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
 /* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */

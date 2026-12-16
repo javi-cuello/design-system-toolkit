@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const INIT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'init.mjs');
@@ -19,7 +20,7 @@ fs.writeFileSync(doc, '# Demo\n\n```json snapshot-routing\n{ "files": { "library
 const g = (...a) => { try { return execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 g('init', '-q');
 const run = (...a) => spawnSync(process.execPath, [INIT, '--repo', repo, ...a], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
-const FILES = ['snapshot.config.json', 'bin/tokens', 'bin/check', '.githooks/pre-push'];
+const FILES = ['snapshot.config.json', 'bin/tokens', 'bin/check', '.githooks/pre-push', '.githooks/reference-transaction'];
 const docBefore = fs.readFileSync(doc, 'utf8');
 
 // with no --repo it refuses, run from inside the repo it would have taken (review of 2026-12-10: it wrote there)
@@ -30,7 +31,9 @@ ok('--dry-run writes nothing and sets nothing', r.status === 0 && FILES.every((f
 
 r = run();
 const out1 = r.stdout + r.stderr;
-ok('the first run writes every file, executable where it runs', r.status === 0 && FILES.every((f) => fs.existsSync(path.join(repo, f))) && ['bin/tokens', 'bin/check', '.githooks/pre-push'].every((f) => fs.statSync(path.join(repo, f)).mode & 0o100), out1);
+ok('the first run writes every file, executable where it runs', r.status === 0 && FILES.every((f) => fs.existsSync(path.join(repo, f))) && ['bin/tokens', 'bin/check', '.githooks/pre-push', '.githooks/reference-transaction'].every((f) => fs.statSync(path.join(repo, f)).mode & 0o100), out1);
+const rt = fs.readFileSync(path.join(repo, '.githooks/reference-transaction'), 'utf8');
+ok('the reference-transaction shim starts tag-green.mjs only past green-tags.cjs\'s filter: never node on every ref change (PS5)', rt.startsWith(`#!/bin/sh\n${createRequire(import.meta.url)('../shared/green-tags.cjs').RT_FILTER}`) && /tools\/project-check\/tag-green\.mjs" "\$REPO"\n$/.test(rt), rt);
 ok('it sets core.hooksPath', g('config', 'core.hooksPath') === '.githooks');
 const cfg = JSON.parse(fs.readFileSync(path.join(repo, 'snapshot.config.json'), 'utf8'));
 ok('the config names the project by its folder', cfg.project === 'demo' && cfg.toolkit && cfg.paths.components);

@@ -58,6 +58,8 @@ try {
   const betaHead = git(beta, 'rev-parse', 'HEAD');
   // (a name of another form on it, pushed by hand, sorting after the real one: never read as a project-green tag)
   git(beta, 'push', '-q', 'origin', `${betaHead}:refs/tags/project-green/zz-by-hand`);
+  // (and a newer tag of the right form on that commit, which origin's main never reached: a refused push leaves one)
+  git(beta, 'push', '-q', 'origin', `${betaHead}:refs/tags/project-green/20261202T000000Z`);
   fs.mkdirSync(path.join(tmp, 'frozen'));
 
   const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PINS: path.join(tmp, 'pins'), TOOLKIT_PROJECTS_ROOT: projects, STANDIN_JUDGED: judged, TMPROOT: path.join(tmp, 'frozen'), LOG, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_UPGRADE_TMP: path.join(tmp, 'copies') };
@@ -76,7 +78,7 @@ try {
   ok('…gamma, with no reference copy and nothing stored, is not judged, said', /gamma: no reference copy and no stored component: not judged/.test(first.stdout) && !judgedLog().some((j) => j.repo && j.repo.includes('gamma')), first.stdout);
   ok('…only copies are judged, never a live checkout, each under its copy\'s root', judgedLog().filter((j) => j.repo).every((j) => !j.repo.startsWith(projects) && !j.repo.startsWith(judged) && j.repo.startsWith(j.root)), judgedLog());
   ok('…every copy judged as a copy (TOOLKIT_JUDGED_COPY: its hook gate not applicable, check.mjs)', judgedLog().filter((j) => j.repo).every((j) => j.copy === '1'), judgedLog());
-  ok('…beta\'s copy is its project-green tag\'s, never its later commit nor a hand-named tag on it, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
+  ok('…beta\'s copy is its project-green tag\'s, never its later commit, a hand-named tag nor a tag off origin\'s main on it, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
 
   put('VERSION', 'B red\n');
   const B = commit('B: a change that turns the projects red');

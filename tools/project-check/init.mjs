@@ -9,7 +9,7 @@
  * kept apart from its project's home (the contract editor's Settings connects one) names it.
  *
  * Does every step that needs no decision: a snapshot.config.json skeleton,
- * bin/tokens, bin/check calling check.mjs, the .githooks/pre-push shim,
+ * bin/tokens, bin/check calling check.mjs, the .githooks/pre-push and reference-transaction shims,
  * core.hooksPath, and the repo named in the context document's
  * snapshot-routing block. Overwrites nothing: a file or setting already there
  * is kept and reported, with what it lacks. Then runs `check.mjs --plan`, so
@@ -88,7 +88,7 @@ const SKELETON = NODESIGN ? { toolkit: TK, project: LABEL } : {
 file('snapshot.config.json', JSON.stringify(SKELETON, null, 2) + '\n', { holds: /"toolkit"[\s\S]*"project"|"project"[\s\S]*"toolkit"/, why: 'names no "toolkit" and "project": add both' });
 if (!existing && !NODESIGN) later.push('snapshot.config.json: `paths.styles` is a default (src/styles/tokens); move it to where this repo keeps its token stylesheets');
 // each script finds the toolkit where snapshot.config.json says, the one place a repo names it
-const SHIM = (tool) => `#!/bin/sh\nREPO="$(cd "$(dirname "$0")/.." && pwd)"\nexec node "$(node -e "console.log(require('$REPO/snapshot.config.json').toolkit.replace(/^~/, require('os').homedir()))")/${tool}"`; // not-shared: the text of the shim it writes, which reads the home folder when a project runs it
+const SHIM = (tool, pre = '') => `#!/bin/sh\n${pre}REPO="$(cd "$(dirname "$0")/.." && pwd)"\nexec node "$(node -e "console.log(require('$REPO/snapshot.config.json').toolkit.replace(/^~/, require('os').homedir()))")/${tool}"`; // not-shared: the text of the shim it writes, which reads the home folder when a project runs it
 if (!NODESIGN) file('bin/tokens', `${SHIM('tools/tokens/build.mjs')} --repo "$REPO" "$@"\n`, { mode: 0o755 });
 file('bin/check', `${SHIM('tools/project-check/check.mjs')} --repo "$REPO" "$@"\n`, { mode: 0o755,
   holds: /tools\/project-check\/check\.mjs/, why: 'does not run tools/project-check/check.mjs: add the line tools/project-check/README.md step 4 shows beside its own steps' });
@@ -97,6 +97,10 @@ const hooks = git('config', 'core.hooksPath');
 const hookDir = hooks || '.githooks';
 file(path.join(hookDir, 'pre-push'), `${SHIM('tools/project-check/pre-push.mjs')} "$REPO"\n`, {
   mode: 0o755, holds: /tools\/project-check\/pre-push\.mjs/, why: 'does not hand the push to tools/project-check/pre-push.mjs' });
+// (a green push of the default branch tagged project-green once origin has it, PS5: the hook runs on every ref change, so
+// its shim starts node only past green-tags.cjs's filter)
+file(path.join(hookDir, 'reference-transaction'), `${SHIM('tools/project-check/tag-green.mjs', req('../shared/green-tags.cjs').RT_FILTER)} "$REPO"\n`, {
+  mode: 0o755, holds: /tools\/project-check\/tag-green\.mjs/, why: 'does not hand a pushed commit to tools/project-check/tag-green.mjs, so green pushes get no project-green tag' });
 // (the message's trailers held at commit, as the push gate holds them, while a bad one is fixed by editing the message: report dfd8ec88)
 file(path.join(hookDir, 'commit-msg'), `${SHIM('tools/project-check/commit-msg.mjs')} "$1" "$REPO"\n`, {
   mode: 0o755, holds: /tools\/project-check\/commit-msg\.mjs/, why: 'does not hand the commit message to tools/project-check/commit-msg.mjs' });

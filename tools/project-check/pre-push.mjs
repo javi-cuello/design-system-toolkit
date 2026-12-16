@@ -13,11 +13,11 @@
  * 2026-10-03, where the other project's ran the whole check on every push.
  * A gate that cannot compare two commits says the push carries code. A push
  * to refs/heads/wip/* is not checked: it is storage for work a red check would
- * otherwise strand on one machine (report 08622fea). A green push of the default branch (a check passed, or this
- * tree's cached green) tags the commit `project-green/<UTC time>` on origin (green-tags.cjs), pushed from here before
- * the push itself goes on (that tag push runs this hook again, which finds the tree's green cached and tags no tag): the commits a copy of the project is taken from (trial.cjs freeze,
- * upgrade-notices.mjs, PS5). A tag not pushed is said; the push stands. Limits: the tag goes to origin whatever remote
- * the push names (the shim passes the repo alone), and a push the server refuses after this hook leaves its tag.
+ * otherwise strand on one machine (report 08622fea). A green push of the default branch (a check passed, this tree's
+ * cached green, or only exempt paths changed) writes its commit to green-tags.cjs PENDING; it is tagged
+ * `project-green/<UTC time>` only once origin's default branch has it, by tag-green.mjs, the reference-transaction hook
+ * (PS5): git tells a pre-push hook nothing of a dry run (githooks(5): the remote's name and URL, and the refs on stdin),
+ * and the push it guards has not happened yet.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,15 +33,17 @@ const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoC
 const exempt = (config.check && config.check.exempt) || [];
 const ZERO = /^0+$/;
 const GREEN = path.join(REPO, git(['rev-parse', '--git-dir']).trim(), 'last-check-green');
-const { PROJECT_GREEN, tagAt } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+const { PENDING } = createRequire(import.meta.url)('../shared/green-tags.cjs');
 // (the default branch as origin names it, else main: only its green pushes are tagged, a copy being the project's main)
 let def = 'main';
 try { def = git(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '') || def; } catch { /* origin names none */ }
 const DEFAULT = `refs/heads/${def}`;
-const tagGreen = (sha, remoteRef) => {
+/* A green push of the default branch: its commit waits in PENDING for tag-green.mjs, which tags it once origin has it. */
+const markGreen = (sha, remoteRef) => {
   if (remoteRef !== DEFAULT) return;
-  const tag = tagAt(PROJECT_GREEN), r = spawnSync('git', ['-C', REPO, 'push', '-q', 'origin', `${git(['rev-parse', `${sha}^{commit}`]).trim()}:refs/tags/${tag}`], { encoding: 'utf8' });
-  console.log(r.status === 0 ? `pre-push: green, tagged ${tag} on origin` : `pre-push: green, but ${tag} was not pushed (${String(r.stderr || '').trim().split('\n').pop()}): copies stay at the last tag`);
+  fs.writeFileSync(path.join(path.dirname(GREEN), PENDING), `${git(['rev-parse', `${sha}^{commit}`]).trim()}\n`);
+  let hooks = ''; try { hooks = git(['rev-parse', '--path-format=absolute', '--git-path', 'hooks']).trim(); } catch { /* git cannot say: said below */ }
+  if (!hooks || !/tag-green\.mjs/.test((() => { try { return fs.readFileSync(path.join(hooks, 'reference-transaction'), 'utf8'); } catch { return ''; } })())) console.log('pre-push: green, but no reference-transaction hook hands a pushed commit to tools/project-check/tag-green.mjs, so it gets no project-green tag: run tools/project-check/init.mjs --repo <dir>, which writes it');
 };
 const fingerprint = (sha) => git(['ls-tree', sha]).split('\n').filter((l) => l && !exempt.some((e) => l.endsWith(`\t${e.replace(/\/$/, '')}`))).join('\n');
 
@@ -59,9 +61,9 @@ for (const l of input) {
   const base = ZERO.test(remoteSha) ? fallback : remoteSha;
   let code;
   try { code = git(['diff', '--name-only', base || `${localSha}~1`, localSha]).split('\n').filter((f) => f && !exempt.some((e) => f.startsWith(e))); } catch { code = [`(cannot compare ${base} with ${localSha})`]; }
-  if (!code.length) continue;
+  if (!code.length) { markGreen(localSha, remoteRef); continue; } // (nothing gated changed: green as its base)
   const fp = fingerprint(localSha);
-  if (fs.existsSync(GREEN) && fs.readFileSync(GREEN, 'utf8') === fp) { console.log('pre-push: this code already passed bin/check — not re-running'); tagGreen(localSha, remoteRef); continue; }
+  if (fs.existsSync(GREEN) && fs.readFileSync(GREEN, 'utf8') === fp) { console.log('pre-push: this code already passed bin/check — not re-running'); markGreen(localSha, remoteRef); continue; }
   /* bin/check reads the working tree, so it can vouch only for the commit
      checked out with nothing beside it: pushing another ref, or a tree with
      changes or untracked files the commit lacks, would check one thing and
@@ -81,6 +83,6 @@ for (const l of input) {
   const r = spawnSync(path.join(REPO, 'bin/check'), [], { stdio: 'inherit', env: { ...process.env, GIT_PUSHING: '1', CHECK_BASE: base || '' } });
   if (r.status !== 0) { console.log('pre-push: bin/check failed; push refused'); process.exit(1); }
   fs.writeFileSync(GREEN, fp);
-  tagGreen(localSha, remoteRef);
+  markGreen(localSha, remoteRef);
 }
 process.exit(0);

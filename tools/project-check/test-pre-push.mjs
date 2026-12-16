@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pre-push.mjs');
@@ -51,33 +52,61 @@ r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/fe
 ok('a branch merely containing "wip" is checked', r.status === 1 && ran() === before + 2);
 fs.rmSync(repo, { recursive: true, force: true });
 
-// PS5: a green push of the default branch tags its commit project-green/<UTC time> on origin, pushed with the push (real
-// pushes through the hook, as a project's shim runs it); a red push, a wip/* push or another branch tags nothing
+
+// PS5: a green push of the default branch is tagged project-green/<UTC time>, locally and on origin, once origin's default
+// branch has it: the reference-transaction hook (tag-green.mjs) does it when the push moves refs/remotes/origin/<default>,
+// never on a dry run, a refused push or a push to another remote (real pushes through both shims, as a project's run)
 {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-green-'))), p = path.join(tmp, 'p'), origin = path.join(tmp, 'origin.git');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-green-'))), p = path.join(tmp, 'p'), origin = path.join(tmp, 'origin.git'), other = path.join(tmp, 'other.git');
+  const { RT_FILTER } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+  const TAG_HOOK = path.join(path.dirname(HOOK), 'tag-green.mjs');
   const pg = (...a) => execFileSync('git', ['-C', p, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const put = (f, s, mode) => { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), s); if (mode) fs.chmodSync(path.join(p, f), mode); };
-  const pushOf = (...a) => spawnSync('git', ['-C', p, 'push', '-q', 'origin', ...a], { encoding: 'utf8' });
-  const tags = () => execFileSync('git', ['-C', origin, 'for-each-ref', '--format=%(refname:strip=2) %(*objectname)%(objectname)', 'refs/tags/'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((l) => l.split(' '));
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  const pushOf = (...a) => spawnSync('git', ['-C', p, 'push', '-q', ...a], { encoding: 'utf8', env: { ...process.env, TOOLKIT_TAG_PUSH_TIMEOUT_MS: '1500' } });
+  const tagsIn = (dir) => execFileSync('git', ['-C', dir, 'for-each-ref', '--format=%(refname:strip=2) %(*objectname)%(objectname)', 'refs/tags/'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((l) => l.split(' '));
+  const tags = () => tagsIn(origin);
+  const said = (r) => `${r.stdout}${r.stderr}`;
+  const commitAll = (m) => { pg('add', '-A'); pg('commit', '-qm', m); return pg('rev-parse', 'HEAD'); };
+  for (const b of [origin, other]) execFileSync('git', ['init', '-q', '--bare', '-b', 'main', b]);
+  // (origin refuses a push while `refuse` is there, and holds a tag push past the timeout while `slow` is: a pre-receive hook)
+  fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), `#!/bin/sh\nd="$(cd "$(dirname "$0")/.." && pwd)"\n[ -f "$d/refuse" ] && { echo refused >&2; exit 1; }\nif [ -f "$d/slow" ] && grep -q refs/tags/; then sleep 6; exit 1; fi\nexit 0\n`, { mode: 0o755 });
   execFileSync('git', ['init', '-q', '-b', 'main', p]);
-  pg('remote', 'add', 'origin', origin); pg('config', 'core.hooksPath', '.githooks');
+  pg('remote', 'add', 'origin', origin); pg('remote', 'add', 'other', other); pg('config', 'core.hooksPath', '.githooks');
   put('snapshot.config.json', JSON.stringify({ check: { exempt: ['content/'] } }));
   put('bin/check', '#!/bin/sh\nexit 0\n', 0o755);
   put('.githooks/pre-push', `#!/bin/sh\nexec node ${JSON.stringify(HOOK)} "$(git rev-parse --show-toplevel)"\n`, 0o755);
-  put('site/a.php', 'a'); pg('add', '-A'); pg('commit', '-qm', 'a');
-  const a1 = pg('rev-parse', 'HEAD');
-  let pr = pushOf('main');
+  put('.githooks/reference-transaction', `#!/bin/sh\n${RT_FILTER}exec node ${JSON.stringify(TAG_HOOK)} "$(git rev-parse --show-toplevel)"\n`, 0o755);
+  put('site/a.php', 'a');
+  const a1 = commitAll('a');
+  let pr = pushOf('--dry-run', 'origin', 'main');
+  ok('a dry run of a green main push tags nothing, on origin or here', pr.status === 0 && tags().length === 0 && tagsIn(p).length === 0, { pr, tags: tags() });
+  pr = pushOf('origin', 'main');
   const t1 = tags();
   ok('a green push of main leaves one project-green/<UTC time> tag on origin, on the commit pushed', pr.status === 0 && t1.length === 1 && /^project-green\/\d{8}T\d{6}Z$/.test(t1[0][0]) && t1[0][1] === a1, { pr, t1 });
-  put('bin/check', '#!/bin/sh\nexit 1\n', 0o755); put('site/b.php', 'b'); pg('add', '-A'); pg('commit', '-qm', 'b, red');
-  pr = pushOf('main');
+  ok('…and the same tag here, so a freeze of this clone takes it without a fetch', JSON.stringify(tagsIn(p)) === JSON.stringify(t1), tagsIn(p));
+  put('bin/check', '#!/bin/sh\nexit 1\n', 0o755); put('site/b.php', 'b'); commitAll('b, red');
+  pr = pushOf('origin', 'main');
   ok('a red push is refused and tags nothing', pr.status !== 0 && tags().length === 1, { pr, tags: tags() });
-  pr = pushOf('HEAD:refs/heads/wip/laptop');
+  pr = pushOf('origin', 'HEAD:refs/heads/wip/laptop');
   ok('a wip/* push passes unchecked and tags nothing', pr.status === 0 && tags().length === 1, { pr, tags: tags() });
-  put('bin/check', '#!/bin/sh\nexit 0\n', 0o755); pg('add', '-A'); pg('commit', '-qm', 'green again');
-  pr = pushOf('HEAD:refs/heads/feature');
+  put('bin/check', '#!/bin/sh\nexit 0\n', 0o755); const c2 = commitAll('green again');
+  pr = pushOf('origin', 'HEAD:refs/heads/feature');
   ok('a green push of another branch tags nothing: a copy is taken from the default branch alone', pr.status === 0 && tags().length === 1, { pr, tags: tags() });
+  pr = pushOf('other', 'main');
+  ok('a green main push to another remote tags nothing: origin\'s default branch does not have it', pr.status === 0 && tags().length === 1 && tagsIn(p).length === 1, { pr, tags: tagsIn(p) });
+  fs.writeFileSync(path.join(origin, 'refuse'), '');
+  pr = pushOf('origin', 'main');
+  ok('a green main push origin refuses tags nothing, on origin or here', pr.status !== 0 && tags().length === 1 && tagsIn(p).length === 1, { pr, tags: tagsIn(p) });
+  fs.rmSync(path.join(origin, 'refuse'));
+  pr = pushOf('origin', 'main');
+  ok('…pushed again and taken, it is tagged', pr.status === 0 && tags().length === 2 && tags().some((t) => t[1] === c2), { pr, tags: tags() });
+  put('content/post.txt', 'content only'); const c3 = commitAll('content');
+  pr = pushOf('origin', 'main');
+  ok('a main push changing only exempt paths is tagged: nothing gated changed', pr.status === 0 && tags().length === 3 && tags().some((t) => t[1] === c3), { pr, tags: tags() });
+  fs.writeFileSync(path.join(origin, 'slow'), ''); put('site/d.php', 'd'); const c4 = commitAll('d');
+  const t0 = Date.now();
+  pr = pushOf('origin', 'main');
+  ok('a tag push past its time is stopped and said, the push itself standing, the tag kept here', pr.status === 0 && Date.now() - t0 < 5000 && /timed out/.test(said(pr)) && tagsIn(p).some((t) => t[1] === c4), { pr, ms: Date.now() - t0, tags: tagsIn(p) });
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 console.log(`${n}/${n} passed`);

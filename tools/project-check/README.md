@@ -34,7 +34,8 @@ It redirects the one design system it found; in a repo with several, the others 
 |---|---|
 | `check.mjs` | every gate the toolkit holds a project to, in one entry |
 | `loop.mjs` | the helpers the gates share for trailers and renders |
-| `pre-push.mjs` | the push hook: runs `bin/check`, and tags a green main `project-green/` for copies. A `wip/*` branch goes unchecked; `tools/shared/wip.mjs` parks commits there. |
+| `pre-push.mjs` | the push hook: runs `bin/check`. A `wip/*` branch goes unchecked; `tools/shared/wip.mjs` parks commits there. |
+| `tag-green.mjs` | the reference-transaction hook: tags a green main `project-green/` for copies once origin has it |
 | `commit-msg.mjs` | the commit hook: the push gate's trailer checks, run on the message as it is made |
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |

@@ -11,8 +11,9 @@
  * its own pin set to it in the copy alone (what a pin bump would give the project). The copies:
  *   - a project with a reference copy (projects.cjs judgedHomes): the copies frozen as a land freezes them
  *     (trial.cjs freeze <commit>, released when done: each at its repo's newest project-green tag where it has one);
- *   - a project without one but with a stored component: its origin's newest `project-green/<UTC time>` tag (its own
- *     pre-push gate writes it on a green push of its default branch, PS5; green-tags.cjs), cloned into a temp folder and re-derived there (check-specs.cjs
+ *   - a project without one but with a stored component: its origin's newest `project-green/<UTC time>` tag on its default
+ *     branch (its own push hooks write it once a green push of that branch reached origin, PS5; green-tags.cjs onDefault),
+ *     cloned into a temp folder and re-derived there (check-specs.cjs
  *     --rederive-at); a project with neither, or whose routing names a repo outside its own (a copy of one repo cannot
  *     stand in for it), is said and not judged.
  * A copy red at the tag and green at the project's own pin (or not pinned) gets one upgrade notice in bin/report's store
@@ -43,7 +44,7 @@ import { events, fold, open, triage, readMain, fileOf, NOTICES } from '../claude
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { locked } from '../shared/worktree.mjs';
 import { createRequire } from 'node:module';
-const { PROJECT_GREEN, tagsOf, timeOf } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+const { PROJECT_GREEN, tagsOf, timeOf, onDefault } = createRequire(import.meta.url)('../shared/green-tags.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -93,13 +94,18 @@ function greenCopy(p, sha) {
   if (!url) return { why: 'no origin to take a project-green copy from: not judged' };
   const out = tryGit(p.repo, 'ls-remote', '--tags', 'origin', `refs/tags/${PROJECT_GREEN}*`);
   if (out === null) return { why: 'its origin could not be asked for its project-green tags: not judged' };
-  // (only names its pre-push gate makes, newest first: a hand-pushed name is never taken, however it sorts)
-  const tag = (tagsOf(out, PROJECT_GREEN)[0] || {}).tag;
-  if (!tag) return { why: 'no reference copy and no project-green tag on its origin (its pre-push gate writes one, PS5): not judged' };
+  // (only names its push hooks make: a hand-pushed name is never taken, however it sorts; none at all, no clone made)
+  if (!tagsOf(out, PROJECT_GREEN).length) return { why: 'no reference copy and no project-green tag on its origin (its push hooks write one, PS5): not judged' };
   const root = fs.mkdtempSync(path.join(tmpRoot(), 'upgrade-')), repo = path.join(root, path.basename(p.repo)), roots = path.join(root, '.roots');
   made.push(root);
   fs.writeFileSync(roots, '');
-  if (tryGit(root, 'clone', '-q', '--depth', '1', '--branch', tag, url, repo) === null) return { why: `${tag} could not be cloned from its origin: not judged` };
+  // (its commits alone, trees and files fetched for the one checked out, so the newest tag origin's default branch holds is found there: a tag on a commit
+  // that branch never reached, a refused push's, is never taken; green-tags.cjs onDefault)
+  if (tryGit(root, 'clone', '-q', '--no-checkout', '--filter=tree:0', url, repo) === null) return { why: 'its origin could not be cloned: not judged' };
+  const g = onDefault(repo, PROJECT_GREEN);
+  if (!g) return { why: 'no reference copy and no project-green tag on its origin\'s default branch (its push hooks write one, PS5): not judged' };
+  const tag = g.tag;
+  if (tryGit(repo, 'checkout', '-q', '--detach', g.sha) === null) return { why: `${tag} could not be checked out from its origin: not judged` };
   // (its routing pointed at the copy; a repo routed outside its own is a part the copy does not hold)
   for (const home of p.homes) {
     const doc = path.join(repo, path.relative(p.repo, home), 'context.md');
