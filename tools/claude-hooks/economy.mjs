@@ -245,7 +245,7 @@ export function clearPrep({ transcript, sessionId, mark, handoff, plan }) {
   return `This session's last request carried ${k} tokens of context, ${Math.round(g.added / 1000)}k of them added since its first request, past ${LONG_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
 1. Finish what is in flight if it closes in a step or two; otherwise park it at a clean point.
 2. Commit your own paths (git -C <repo> commit -- <paths>), unfinished work too, the message saying what is left.
-3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; this session's memory file gets the same as dated state (toolkit-standard §D 25: no rule).
+3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; in this session's memory file, rewrite the section of each thread it moved to where it stands now, dated, never a new entry for this /clear (toolkit-standard §D 25: no rule).
 4. In the same hand-off, name each background agent or task still running: what it is doing and where its result lands (a branch, a file, its transcript under this session's folder).
 5. End your reply with this, each Open item naming what blocks it, a worktree's commits not yet landed named as their land, "Open: nothing" when nothing is:
 ${CLEAR_ENDING}`;
@@ -264,7 +264,7 @@ export function dropHandoff({ dir, sessionId, prompt }) {
   fs.rmSync(p, { force: true });
   return true;
 }
-export function clearResume({ transcript, sessionId, dir, plan, toolkit }) {
+export function clearResume({ transcript, sessionId, dir, plan, toolkit, prev = '' }) {
   if (!transcript) return '';
   const project = path.dirname(transcript);
   let found = null;
@@ -279,8 +279,35 @@ export function clearResume({ transcript, sessionId, dir, plan, toolkit }) {
   if (!found) return '';
   fs.rmSync(found.p, { force: true });
   const { h } = found;
-  const take = h.plan && fs.existsSync(h.plan) ? `read the head of its plan (${h.plan}), name that plan to the user and ask before taking it up as this session's (${plan}), never moving it unasked, since the session may still be live; then ` : '';
-  return `This session follows a /clear that session ${String(h.session).slice(0, 8)} prepared for at ${Math.round(h.tokens / 1000)}k tokens of context (toolkit-standard §D 28, Tokens): its hand-off is the head of its plan and its memory file. With the user's first message, whatever it says, ${take}follow /checkin (${toolkit}/skills/checkin/SKILL.md) and carry on with the step it recommends, unless the message asks for something else. Agents it named as running report to that session, not this one: read their results where the hand-off says they land.`;
+  // (the same process: a /clear keeps it and gives a new id, so its plan is this session's own and its tasks report here)
+  const same = Boolean(prev) && h.session === prev;
+  const take = !(h.plan && fs.existsSync(h.plan)) ? ''
+    : same ? `take up its plan as this session's own (mv ${h.plan} ${plan}): it ran in this same process before the /clear; then `
+    : `read the head of its plan (${h.plan}), name that plan to the user and ask before taking it up as this session's (${plan}), never moving it unasked, since the session may still be live; then `;
+  const agents = same ? 'Agents and background tasks it named as running keep running in this process and report to this session when they finish: read their results where the hand-off says they land.'
+    : 'Agents it named as running report to that session, not this one: read their results where the hand-off says they land.';
+  return `This session follows a /clear that session ${String(h.session).slice(0, 8)} prepared for at ${Math.round(h.tokens / 1000)}k tokens of context (toolkit-standard §D 28, Tokens): its hand-off is the head of its plan and its memory file. With the user's first message, whatever it says, ${take}follow /checkin (${toolkit}/skills/checkin/SKILL.md) and carry on with the step it recommends, unless the message asks for something else. ${agents}`;
+}
+
+/* The Claude Code process this hook runs under: the nearest ancestor with a record in Claude Code's session registry
+   (~/.claude/sessions/<pid>.json, which keeps its pid across a /clear); 0 where none is found. */
+export function claudePid(registry = process.env.TOOLKIT_SESSIONS_DIR || path.join(os.homedir(), '.claude', 'sessions'), start = process.ppid) {
+  let pid = start;
+  for (let i = 0; i < 8 && pid > 1; i++) {
+    if (fs.existsSync(path.join(registry, `${pid}.json`))) return pid;
+    pid = Number((spawnSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf8' }).stdout || '').trim()) || 0;
+  }
+  return 0;
+}
+/* The session this process ran before this one, '' at its first: recorded at every start, so a start from /clear knows
+   the plan and tasks it inherits are its own, not another live session's (2026-12-16: a /clear's next session was told
+   to ask before taking up its own plan, and that its agents reported elsewhere, while their notices came to it). */
+export function predecessor({ dir, sessionId, pid }) {
+  if (!pid || !sessionId) return '';
+  const f = path.join(dir, `toolkit-proc-${pid}.json`);
+  let prev = ''; try { prev = JSON.parse(fs.readFileSync(f, 'utf8')).session || ''; } catch { /* its first start */ }
+  try { fs.writeFileSync(f, JSON.stringify({ session: sessionId, at: Date.now() }) + '\n'); } catch { /* said as unknown next time */ }
+  return prev === sessionId ? '' : prev;
 }
 
 /* SessionStart: the MCP servers this project's last MCP_SESSIONS sessions were offered and never called, the sessions'

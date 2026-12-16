@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stopCheck } from './loose-ends.mjs';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, contextGrowth, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, contextGrowth, clearPrep, clearResume, dropHandoff, predecessor, claudePid, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -343,4 +343,36 @@ test("check.sh budgets the user's always-loaded CLAUDE.md at 1,500 words, when i
   assert.equal(sweep(null), '', 'no file: nothing');
   assert.equal(sweep(1500), '');
   assert.match(sweep(1501), /\[CL\] ~\/\.claude\/CLAUDE\.md is 1501 words, over its 1500 budget/);
+});
+
+test('a start from /clear knows its own predecessor in the same process: its plan is taken up, its tasks report here', () => {
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-proc-'));
+  // the process's record: none at its first start, then the session it ran before; a repeat start of one id is not its own predecessor
+  assert.equal(predecessor({ dir: state, sessionId: 'first', pid: 4242 }), '');
+  assert.equal(predecessor({ dir: state, sessionId: 'second', pid: 4242 }), 'first');
+  assert.equal(predecessor({ dir: state, sessionId: 'second', pid: 4242 }), '');
+  assert.equal(predecessor({ dir: state, sessionId: 'other', pid: 5151 }), '', 'another process: its own record');
+  assert.equal(predecessor({ dir: state, sessionId: 'x', pid: 0 }), '', 'no process found: nothing claimed');
+  // the process is the nearest ancestor Claude Code's registry names
+  const reg = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-reg-'));
+  assert.equal(claudePid(reg, process.pid), 0, 'no registry record: none');
+  fs.writeFileSync(path.join(reg, `${process.pid}.json`), '{}');
+  assert.equal(claudePid(reg, process.pid), process.pid);
+  // the hand-off read back by its own process: the plan moved, the tasks said to report here
+  const t = mainSession(LONG_CONTEXT + 50000), plan = path.join(state, 'toolkit-plan-old.md'); fs.writeFileSync(plan, '# Plan\n');
+  const prep = clearPrep({ transcript: t, sessionId: 'old', mark: path.join(state, 'm'), handoff: path.join(state, 'toolkit-handoff-old.json'), plan });
+  assert.match(prep, /rewrite the section of each thread[\s\S]*never a new entry for this \/clear/, 'memory is rewritten, never logged per /clear');
+  const next = path.join(path.dirname(t), 'new.jsonl'), mine = path.join(state, 'toolkit-plan-new.md');
+  const back = clearResume({ transcript: next, sessionId: 'new', dir: state, plan: mine, toolkit: '/opt/toolkit', prev: 'old' });
+  assert.match(back, new RegExp(`mv ${plan.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${mine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(back, /report to this session when they finish/);
+  assert.doesNotMatch(back, /ask before taking it up|report to that session/);
+  // through the hook: a startup records the process, a /clear's start marks the predecessor's plan as its own
+  const env = { TOOLKIT_STATE_DIR: state, TOOLKIT_SESSIONS_DIR: reg };
+  fs.writeFileSync(path.join(state, 'toolkit-plan-p1.md'), '# P1 plan\n\nStatus: open\n');
+  run('start', { session_id: 'p1', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env);
+  const out = run('start', { session_id: 'p2', transcript_path: next, cwd: TOOLKIT, source: 'clear' }, env).stdout;
+  assert.match(out, /toolkit-plan-p1\.md \(this session's own, from before its \/clear in this process: take it up\)/);
+  run('start', { session_id: 'p3', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env);
+  assert.doesNotMatch(run('start', { session_id: 'p4', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env).stdout, /this session's own/, 'a plain start claims nothing');
 });

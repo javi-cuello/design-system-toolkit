@@ -457,7 +457,10 @@ if (mode === 'start') {
       } catch { /* said at the next start */ }
     }
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
-  plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
+  // a start from /clear: the session this process ran before (economy.mjs predecessor), whose plan is this one's own
+  let prev = '';
+  try { const e = await import('./economy.mjs'); const p = e.predecessor({ dir: stateDir(), sessionId: payload.session_id, pid: e.claudePid() }); if (payload.source === 'clear') prev = p; } catch { /* plans listed as any other session's */ }
+  plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${prev && p.path === planPath(prev) ? ' (this session\'s own, from before its /clear in this process: take it up)' : p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   // reports from projects (reports.mjs, §D 8): in the toolkit, the open ones, this session's first; in a project, what waits on it, and the readings a land moved there on purpose
   let reports = [];
   try {
@@ -469,7 +472,7 @@ if (mode === 'start') {
   // a start from /clear that a long-context session prepared for (economy.mjs clearResume): its hand-off, read back once
   let resume = '';
   if (payload.source === 'clear' && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
-    try { resume = (await import('./economy.mjs')).clearResume({ transcript: payload.transcript_path, sessionId: payload.session_id, dir: stateDir(), plan: planPath(payload.session_id), toolkit: SHOWN }); } catch { resume = ''; /* the plans list still names its plan */ }
+    try { resume = (await import('./economy.mjs')).clearResume({ transcript: payload.transcript_path, sessionId: payload.session_id, dir: stateDir(), plan: planPath(payload.session_id), toolkit: SHOWN, prev }); } catch { resume = ''; /* the plans list still names its plan */ }
   }
   console.log(`${resume ? `${resume}\n` : ''}The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went ("report <id>" for a gap filed with bin/report, which the toolkit fixes), or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${reports.length ? `\n${reports.join('\n')}` : ''}${hookGap ? `\n${hookGap}` : ''}`);
   process.exit(0);
