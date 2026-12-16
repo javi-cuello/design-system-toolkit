@@ -34,6 +34,25 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a judged copy\'s hook gate is not applicable, a project\'s own is held');
 }
+// a repo whose pushes run the check but whose green pushes get no project-green tag (no reference-transaction hook
+// handing them to tag-green.mjs) is warned by its own check, never RED: a missing tag skips no gate
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taghook-'));
+  fs.writeFileSync(path.join(dir, 'snapshot.config.json'), '{}');
+  spawnSync('git', ['-C', dir, 'init', '-q']);
+  spawnSync('git', ['-C', dir, 'config', 'core.hooksPath', '.githooks']);
+  fs.mkdirSync(path.join(dir, '.githooks'));
+  fs.writeFileSync(path.join(dir, '.githooks', 'pre-push'), '#!/bin/sh\nnode tools/project-check/pre-push.mjs "$REPO"\n', { mode: 0o755 });
+  const out = () => spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8' }).stdout;
+  try {
+    const before = out();
+    assert.match(before, /warn no reference-transaction hook[^\n]*tag-green\.mjs[^\n]*init\.mjs/);
+    assert.doesNotMatch(before.split('\n').find((l) => l.startsWith('a push runs this check')) || '', /RED/);
+    fs.writeFileSync(path.join(dir, '.githooks', 'reference-transaction'), '#!/bin/sh\nnode tools/project-check/tag-green.mjs "$REPO"\n', { mode: 0o755 });
+    assert.doesNotMatch(out(), /no reference-transaction hook/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a project whose green pushes get no project-green tag is warned by its own check, never RED');
+}
 
 // the validate gate run: a finding is RED, a §6 ruling naming its file and value waives it, and a base
 // git cannot read is RED, never an empty push read as green (59ba678e)

@@ -55,4 +55,15 @@ const PENDING = 'project-green-pending';
    too): node starts only once a transaction is committed that moved one of origin's branches, a green commit waiting. */
 const RT_FILTER = `[ "$1" = committed ] || exit 0\ncase "$(cat)" in *" refs/remotes/origin/"*) ;; *) exit 0 ;; esac\n[ -f "$(git rev-parse --git-dir)/${PENDING}" ] || exit 0\n`;
 
-module.exports = { GREEN, PROJECT_GREEN, tagAt, tagsOf, timeOf, onDefault, PENDING, RT_FILTER };
+/* What a repo lacks to tag its green pushes: its reference-transaction hook handing them to tag-green.mjs (init.mjs
+   writes it). '' when it has it. Said by the push gate on each green main push and by the project's check; a warning,
+   never red: a missing tag leaves copies on an older commit, said, and skips no gate. */
+const MISSING_TAG_HOOK = 'no reference-transaction hook hands a pushed commit to tools/project-check/tag-green.mjs, so green pushes get no project-green tag: run tools/project-check/init.mjs --repo <dir>, which writes it';
+function tagHookMissing(repo) {
+  const r = spawnSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks'], { encoding: 'utf8' });
+  const hooks = r.status === 0 ? r.stdout.trim() : '';
+  let text = ''; try { text = hooks ? require('fs').readFileSync(require('path').join(hooks, 'reference-transaction'), 'utf8') : ''; } catch { /* no hook file: said */ }
+  return /tag-green\.mjs/.test(text) ? '' : MISSING_TAG_HOOK;
+}
+
+module.exports = { GREEN, PROJECT_GREEN, tagAt, tagsOf, timeOf, onDefault, PENDING, RT_FILTER, tagHookMissing };

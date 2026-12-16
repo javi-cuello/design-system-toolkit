@@ -33,7 +33,7 @@ const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoC
 const exempt = (config.check && config.check.exempt) || [];
 const ZERO = /^0+$/;
 const GREEN = path.join(REPO, git(['rev-parse', '--git-dir']).trim(), 'last-check-green');
-const { PENDING } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+const { PENDING, tagHookMissing } = createRequire(import.meta.url)('../shared/green-tags.cjs');
 // (the default branch as origin names it, else main: only its green pushes are tagged, a copy being the project's main)
 let def = 'main';
 try { def = git(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '') || def; } catch { /* origin names none */ }
@@ -42,8 +42,8 @@ const DEFAULT = `refs/heads/${def}`;
 const markGreen = (sha, remoteRef) => {
   if (remoteRef !== DEFAULT) return;
   fs.writeFileSync(path.join(path.dirname(GREEN), PENDING), `${git(['rev-parse', `${sha}^{commit}`]).trim()}\n`);
-  let hooks = ''; try { hooks = git(['rev-parse', '--path-format=absolute', '--git-path', 'hooks']).trim(); } catch { /* git cannot say: said below */ }
-  if (!hooks || !/tag-green\.mjs/.test((() => { try { return fs.readFileSync(path.join(hooks, 'reference-transaction'), 'utf8'); } catch { return ''; } })())) console.log('pre-push: green, but no reference-transaction hook hands a pushed commit to tools/project-check/tag-green.mjs, so it gets no project-green tag: run tools/project-check/init.mjs --repo <dir>, which writes it');
+  const lacks = tagHookMissing(REPO);
+  if (lacks) console.log(`pre-push: green, but ${lacks}`);
 };
 const fingerprint = (sha) => git(['ls-tree', sha]).split('\n').filter((l) => l && !exempt.some((e) => l.endsWith(`\t${e.replace(/\/$/, '')}`))).join('\n');
 
