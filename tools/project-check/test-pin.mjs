@@ -8,20 +8,16 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { git, standInToolkit } from './stand-in-toolkit.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REAL = path.resolve(HERE, '../..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pin-')));
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 let passed = 0;
 const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? '' : `\n  got: ${JSON.stringify(got)}`}`); passed++; };
 try {
   // the stand-in toolkit: the real pin.mjs and repo-config, and two entries that say which commit ran them
-  const origin = path.join(tmp, 'origin.git'), tk = path.join(tmp, 'toolkit'), proj = path.join(tmp, 'project'), pins = path.join(tmp, 'pins');
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
-  execFileSync('git', ['clone', '-q', origin, tk], { stdio: 'ignore' });
-  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(tk, rel)), { recursive: true }); fs.writeFileSync(path.join(tk, rel), text); };
-  put('tools/project-check/pin.mjs', fs.readFileSync(path.join(REAL, 'tools/project-check/pin.mjs'), 'utf8'));
-  for (const f of ['tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']) put(f, fs.readFileSync(path.join(REAL, f), 'utf8'));
+  const proj = path.join(tmp, 'project'), pins = path.join(tmp, 'pins');
+  const { tk, put, green: tag } = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']);
   const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nawait handOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nif (process.argv[3] === '--root') console.log('root ' + process.env.TOOLKIT_PROJECTS_ROOT);\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
   put('tools/project-check/check.mjs', entry(0)); put('VERSION', 'A\n');
   git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'A: green'); git(tk, 'push', '-q', 'origin', 'main');
@@ -34,7 +30,7 @@ try {
   const run = (args, input) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj, ...args], { encoding: 'utf8', env, input });
   const pin = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), ...a], { encoding: 'utf8', env });
   // (a land's green tag on origin, as land.mjs pushes it: names that sort by time)
-  let gn = 0; const green = (sha) => git(tk, 'push', '-q', 'origin', `${sha}:refs/tags/green/20261201T0000${String(gn++).padStart(2, '0')}Z`);
+  const green = (sha) => { tag(sha); };
 
   const live = run([]);
   ok('unpinned, the project runs on the live toolkit: main\'s change turns it red', live.status === 1 && /ran at B/.test(live.stdout), live);
