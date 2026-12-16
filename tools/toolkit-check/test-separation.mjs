@@ -10,6 +10,13 @@
  *   node tools/toolkit-check/test-separation.mjs --live   PS2's exit: a land reads round-trip's reference copies alone,
  *                                                          frozen into one root, each label once; the live projects root a
  *                                                          sentinel whose every context document fails if read
+ *   node tools/toolkit-check/test-separation.mjs --privacy PS5's exit: a private copy under any root (the projects root,
+ *                                                          a registered root with no public mark, as round-trip-products
+ *                                                          is) is never named by its label in a trailer a toolkit tool
+ *                                                          writes for a public commit (Figma-shape, Reading,
+ *                                                          Reading-cause), nor in the freeze's land line or the reading
+ *                                                          gate's lines; a public root's library is, by its label
+ *   Any other argument is refused (exit 2): an unknown mode ran the default suite and passed for it.
  *
  * Nothing here reads or writes a live project: TOOLKIT_PROJECTS_ROOT and TOOLKIT_ROUND_TRIP_ROOTS name the stand-in
  * root and roots file, every cache a step keeps under ~/.toolkit is moved into the temp folder, and the stand-in root
@@ -32,7 +39,9 @@ import { temp } from '../shared/worktree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const req = createRequire(import.meta.url);
-const MAP = process.argv.includes('--map'), LIVE = process.argv.includes('--live');
+const MODES = ['--map', '--live', '--privacy'], unknown = process.argv.slice(2).filter((a) => !MODES.includes(a));
+if (unknown.length || process.argv.length > 3) { console.error(`usage: test-separation.mjs [${MODES.join(' | ')}]${unknown.length ? ` (${unknown.join(' ')} is no mode)` : ''}`); process.exit(2); }
+const MAP = process.argv.includes('--map'), LIVE = process.argv.includes('--live'), PRIVACY = process.argv.includes('--privacy');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'separation-')));
 const ROOT = path.join(tmp, 'projects'), ROOTS = path.join(tmp, 'round-trip-roots');
 const moved = [];
@@ -298,6 +307,75 @@ if (LIVE) {
     // (redlog's site does not build: the system MCP says so as a skip, the page structure step judging the build's red)
     if (c[1] === 's_mcp' && c[2] === 'redlog') ok('s_mcp builds the copy\'s site, and one that does not build is a skip naming why, never a second red', got.how === 'skip' && /its site does not build/.test(got.out), got.out.split('\n').slice(-25).join('\n'));
   }
+  console.log(`${k} passed`);
+  process.exit(0);
+}
+
+/* PS5's exit (--privacy): a private copy's label never in a trailer a toolkit tool writes for a public commit, under any
+   root. Three roots of stand-ins, each library one drawable component with accepted Figma and self readings: the
+   projects root (private), a registered root with no public mark holding its libraries in one repo (round-trip-products'
+   shape) and a registered public root. A temporary worktree of this commit whose drawing moves every component it
+   draws (compareLibrary reports each one moved), and whose self legs' code moved (a comment), so both gates read every
+   project and the offline one suggests its Figma-shape trailer for each library. Run as a land runs them, over the
+   live roots and over a frozen root (trial.cjs freeze, its roots file the public roots alone). Measured: the private
+   labels in a trailer line, the freeze's line or the reading gate's output, 0; the public label in its trailer, by name. */
+if (PRIVACY) {
+  const PROD = path.join(tmp, 'products'), PUB = path.join(tmp, 'public-libs'), JUDGED_DIR = path.join(tmp, 'judged');
+  const HOME_L = 'privhomezq', PROD_L = 'privprodzq', OPEN_L = 'pubopenzq';
+  const library = (dir, label) => {
+    const h = path.join(dir, label, 'figma-design-system');
+    write(path.join(h, 'design-system-context.md'), `# ${label}\n`);
+    write(path.join(dir, label, 'snapshot.config.json'), JSON.stringify({ toolkit: REPO, project: label }));
+    write(path.join(h, 'snapshot', 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] }));
+    write(path.join(h, 'snapshot', 'index.json'), JSON.stringify({ components: { rule: { name: 'Rule', page: 'Rules' } } }));
+    write(path.join(h, 'snapshot', 'components', 'rule', 'figma.json'), JSON.stringify({ name: 'Rule', id: '1:1', page: 'Rules', props: {}, key: 'a'.repeat(40),
+      default: { name: 'Rule', type: 'COMPONENT', w: 120, h: 20, layout: 'VERTICAL', pad: [0, 0, 0, 8], gap: 4, wrap: false, align: 'CENTER/MIN', sizing: 'FIXED/HUG', children: [
+        { name: 'Divider', type: 'LINE', w: 112, h: 0, x: 8, y: 0, index: 0, sizing: 'FILL/FIXED', strokes: ['#cccccc'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }, variants: [] }));
+    write(path.join(h, 'round-trip', 'panel.json'), JSON.stringify({ components: ['rule'] }));
+    write(path.join(h, 'round-trip', 'accepted.json'), JSON.stringify({ figma: { rule: 0 }, self: { rule: { rows: 1 } } }));
+  };
+  const commit = (dir) => { git(dir, 'init', '-q', '-b', 'main'); git(dir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A'); git(dir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'stand-in'); };
+  library(ROOT, HOME_L); commit(path.join(ROOT, HOME_L));
+  library(PROD, PROD_L); commit(PROD);
+  library(PUB, OPEN_L); write(path.join(PUB, '.round-trip-public'), ''); commit(PUB);
+  fs.writeFileSync(ROOTS, `${PROD}\n${PUB}\n`);
+  const PRIVATE = [HOME_L, PROD_L, ...Object.keys(STANDINS)];
+  process.env.TOOLKIT_ALIAS_KEY_FILE = ENV.TOOLKIT_ALIAS_KEY_FILE;
+  const { aliasOf } = await import('../component-contract/offline-figma.mjs');
+  // (the worktree whose drawing moves every component, and whose self legs' code moved)
+  const sha = git(REPO, 'rev-parse', 'HEAD');
+  const quiet = console.error; console.error = () => {};
+  let t; try { t = temp(REPO, sha); } finally { console.error = quiet; }
+  moved.push(t);
+  const of = path.join(t.dir, 'tools/component-contract/offline-figma.mjs'), src = fs.readFileSync(of, 'utf8');
+  const head = 'export function compareLibrary(base, now) {\n  const changed = {};\n';
+  if (!src.includes(head)) throw new Error('the separation map: compareLibrary\'s head moved; update --privacy');
+  fs.writeFileSync(of, src.replace(head, `${head}  for (const f of Object.keys(now)) if (f in base) changed[f] = [{ at: '', field: 'the separation map: a stand-in move', was: 0, now: 1 }];\n`));
+  fs.appendFileSync(path.join(t.dir, 'tools/component-contract/eval.mjs'), '\n// the separation map: a stand-in change to the self legs\' code\n');
+  const PENV = { ...ENV, TOOLKIT_JUDGED_DIR: JUDGED_DIR, TOOLKIT_FREEZE_OWNER: String(process.pid) };
+  const gate = (file, env) => run(process.execPath, [path.join(t.dir, 'tools', 'component-contract', file), '--check-registered'], { cwd: t.dir, env });
+  let k = 0;
+  const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
+  const TRAILER = /\b(Figma-shape|Reading|Reading-cause): /;
+  const named = (text) => PRIVATE.filter((l) => new RegExp(`(^|[^A-Za-z0-9_-])${l}($|[^A-Za-z0-9_-])`).test(text));
+  const trailers = (out) => out.split('\n').filter((l) => TRAILER.test(l));
+  // (as a land runs the gates over the live roots: the projects root and each registered one)
+  const live = await gate('offline-figma.mjs', PENV);
+  const liveT = trailers(live.out);
+  ok(`the offline Figma gate over the live roots suggests a trailer for each library, the public one by its label (${live.secs.toFixed(1)} s)`, liveT.some((l) => l.includes(`Figma-shape: ${OPEN_L}/rule: <why>`)) && liveT.some((l) => l.includes(`${aliasOf(HOME_L)}/rule`)) && liveT.some((l) => l.includes(`${aliasOf(PROD_L)}/rule`)), live.out.split('\n').slice(-30).join('\n'));
+  ok('…each private one, under the projects root and under a registered root with no public mark, by its alias: no private label in any trailer line', named(liveT.join('\n')).length === 0, liveT.filter((l) => named(l).length).join('\n'));
+  const reading = await gate('reading-gate.mjs', PENV);
+  ok(`the reading gate over the live roots names no private label in any line, a trailer or not (${reading.secs.toFixed(1)} s)`, reading.code !== null && named(reading.out).length === 0 && new RegExp(aliasOf(HOME_L)).test(reading.out), reading.out.split('\n').slice(-30).join('\n'));
+  // (as a land runs them over the frozen root: the products root's copy frozen, the public root read where it is)
+  const frozen = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: PENV });
+  const J = frozen.out.trim().split('\n').pop(), FENV = { ...PENV, TOOLKIT_PROJECTS_ROOT: J, TOOLKIT_ROUND_TRIP_ROOTS: `${J}.roots` };
+  ok('the freeze takes the products root\'s copy, and its land line names no label', frozen.code === 0 && fs.existsSync(path.join(J, PROD_L)) && named(frozen.out.split('\n').slice(0, -1).join('\n')).length === 0 && /accepted readings kept in 1 copy/.test(frozen.out), frozen.out);
+  const fz = await gate('offline-figma.mjs', FENV), fzT = trailers(fz.out);
+  ok(`over the frozen root, the frozen private copy's trailer by its alias, the public library's by its label, no private label in any (${fz.secs.toFixed(1)} s)`, fzT.some((l) => l.includes(`${aliasOf(PROD_L)}/rule`)) && fzT.some((l) => l.includes(`Figma-shape: ${OPEN_L}/rule: <why>`)) && named(fzT.join('\n')).length === 0, fz.out.split('\n').slice(-30).join('\n'));
+  const fr = await gate('reading-gate.mjs', FENV);
+  ok(`…and the reading gate there names no private label (${fr.secs.toFixed(1)} s)`, fr.code !== null && named(fr.out).length === 0 && new RegExp(aliasOf(PROD_L)).test(fr.out), fr.out.split('\n').slice(-30).join('\n'));
+  const lines = [...liveT, ...fzT, ...trailers(reading.out), ...trailers(fr.out)];
+  console.log(`private labels in a suggested trailer line: ${lines.filter((l) => named(l).length).length} of ${lines.length}`);
   console.log(`${k} passed`);
   process.exit(0);
 }

@@ -529,6 +529,14 @@ function makeFrozen(root, plan, under, base, deadline) {
     if (c.over) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget and was stopped, with every process it started`);
     if (c.signal) throw new Error(`its contracts' re-derive was stopped (${c.signal})`);
     try { rederived = JSON.parse(c.stdout); } catch { rederived = { why: (c.stderr || '').trim().split('\n').filter((l) => l.trim() && !/^\s/.test(l) && !/^(Node\.js v\d|\^|[{}])/.test(l)).pop() || `exit ${c.status}` }; }
+    // (its why said with each copy's folder (its own, and _repos/<label> for a repo routed outside it) masked, as `<a copy>`, and the root's as `<the frozen root>`: a copy's
+    // folder carries its label, and a private label is never printed in a land's line, PS5)
+    if (rederived.why) {
+      const at = [...new Set([root, root.replace(/^\/private(?=\/)/, '')])];
+      const re = (d) => new RegExp(`${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![^/\\s'"),;:])`, 'g');
+      for (const r of at) for (const { h } of plan.at) for (const d of [path.join(r, '_repos', h.name), path.join(r, h.name)]) rederived.why = rederived.why.replace(re(d), '<a copy>');
+      for (const r of at) rederived.why = rederived.why.split(r).join('<the frozen root>');
+    }
     // (check-specs stopped its own write.cjs at the end it was given: as over its budget)
     if (rederived.over) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget and was stopped (${rederived.why})`);
   }

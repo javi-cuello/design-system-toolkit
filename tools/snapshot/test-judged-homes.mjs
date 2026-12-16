@@ -253,6 +253,13 @@ try {
   { const tamper = git(tk, 'rev-parse', 'HEAD').stdout.trim(), tr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', tamper], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
     const troot = tr.stdout.trim(), kept = readText(path.join(troot, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
     ok('accepted readings a re-derive rewrote are put back as committed, and the line says so', tr.status === 0 && kept === readText(path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json')) && /accepted readings kept in 1 copy\(ies\), read again after the refresh, 1 moved by its re-derive and put back/.test(tr.stderr), `${tr.stderr}\n${kept}`); }
+  // (PS5: a re-derive's failure said in the land line names no copy's folder, which carries its label: a private label is
+  // never printed in a land's line)
+  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "console.error(`no project registers ${process.argv[2]}`); process.exit(2);\n");
+  git(tk, 'commit', '-qam', 'a write.cjs that fails naming its store');
+  { const fails = git(tk, 'rev-parse', 'HEAD').stdout.trim(), fr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', fails], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
+    const froot = fr.stdout.trim();
+    ok('a re-derive that fails naming a copy\'s folder is said with the folder masked: no copy\'s label, no frozen root path', fr.status === 0 && /not re-derived under the base \(.*no project registers <a copy>\/components/.test(fr.stderr) && !fr.stderr.includes(`${froot}${path.sep}a`) && !fr.stderr.includes(JD), fr.stderr); }
   // (review 2026-12-15, finding 1: a freeze out of time while copying says "ran over" too, the word bin/land reads, and stops copying)
   { const beforeCopy = new Set(fs.readdirSync(JD)), late = freezeAt(base, { TOOLKIT_FREEZE_BUDGET_S: '0.001' });
     ok('a freeze out of time while copying exits 2 saying "ran over", no root and no folder left', late.status === 2 && /ran over/.test(late.line) && !late.root && fs.readdirSync(JD).every((e) => beforeCopy.has(e)), JSON.stringify(late)); }
