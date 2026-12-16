@@ -103,10 +103,12 @@ try {
   green(B, 'green/20261201T000001Z');
   const dry = run('--dry-run');
   ok('--dry-run files nothing, saying what it would file', dry.status === 0 && events().length === 0 && /would file/.test(dry.stdout), dry);
-  const logAtB = judgedLog().length, second = run();
-  // (review 2026-12-16: judging beta at its pin built every project's copy there, alpha's reference copies frozen at A
-  // though alpha has no pin: the base is built for the one project judged at it)
-  ok('…beta judged at its own pin builds beta\'s copy there alone: nothing frozen at A for alpha, unpinned', !judgedLog().slice(logAtB).some((j) => j.froze === A) && judgedLog().slice(logAtB).some((j) => j.rederived === A), judgedLog().slice(logAtB));
+  const logAtB = judgedLog().length, trace = path.join(tmp, 'git-trace.log');
+  const second = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/upgrade-notices.mjs')], { encoding: 'utf8', env: { ...env, GIT_TRACE: trace } });
+  const sigmaClones = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => / clone .*sigma\.git/.test(l)).length;
+  // (a pin's base is built for the one project judged at it: no reference copy frozen there, no other project cloned;
+  // GIT_TRACE counts the clones of sigma's origin, which the second run takes once, for the new tag)
+  ok('…beta judged at its own pin builds beta\'s copy there alone: nothing frozen at A for alpha, unpinned, sigma cloned once', sigmaClones === 1 && !judgedLog().slice(logAtB).some((j) => j.froze === A) && judgedLog().slice(logAtB).some((j) => j.rederived === A), judgedLog().slice(logAtB));
   const alphaN = opened('alpha'), betaN = opened('beta');
   const betaRed = betaN.filter((e) => /upgrade notice/.test(notes(e.id).join(' ')));
   ok('a tag that turns a copy red files exactly one upgrade notice to that project', second.status === 0 && alphaN.length === 1 && betaRed.length === 1 && /red at green\/20261201T000001Z/.test(notes(betaRed[0].id)[0]), { out: second.stdout, err: second.stderr, ev: events() });
@@ -199,8 +201,7 @@ try {
 
   ok('no project file is written: beta\'s checkout as it was, its pin A, gamma and the reference copy untouched', git(beta, 'rev-parse', 'HEAD') === betaHead && git(beta, 'status', '--porcelain') === '' && JSON.parse(fs.readFileSync(path.join(beta, 'snapshot.config.json'), 'utf8')).toolkitPin === A && git(gamma, 'status', '--porcelain') === '' && git(path.join(judged, 'alpha'), 'status', '--porcelain') === '');
   ok('every frozen root and every copy the run took is removed once it is done', fs.readdirSync(path.join(tmp, 'frozen')).length === 0 && fs.readdirSync(env.TOOLKIT_UPGRADE_TMP).length === 0, [fs.readdirSync(path.join(tmp, 'frozen')), fs.readdirSync(env.TOOLKIT_UPGRADE_TMP)]);
-  // (review 2026-12-16: an open nag that said "caught up" was never said again once the same pin fell behind: its last
-  // note named the pin, which read as already said)
+  // (an open nag naming the pin is said again when the pin's standing changes, caught up or behind)
   {
     fs.writeFileSync(cfg, JSON.stringify({ project: 'beta', toolkitPin: G }, null, 2) + '\n');
     // (a nag's note grows by '; ': its last part is what the run said last)

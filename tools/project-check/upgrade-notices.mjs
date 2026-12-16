@@ -135,7 +135,7 @@ function greenCopy(p, sha) {
   return { repo, root, roots, tag };
 }
 
-/* One project's copy at `sha`, built for it alone and once: { repo, root } | { why }. A reference copy is the one freeze at
+/* One project's copy at `sha`, built once, alone save a reference copy: { repo, root } | { why }. A reference copy is the one freeze at
    `sha` (it freezes every reference copy: trial.cjs freeze takes no label); any other project, its own project-green
    copy, so a project judged at its pin builds no other project's copy there. */
 const frozenBy = new Map(), greenBy = new Map();
@@ -174,13 +174,13 @@ function planOf() {
   const refHomes = listed('homes', { judged: true }).filter((h) => !contract.archivedHome(h.at));
   const refs = new Set(refHomes.map((h) => h.name));
   const refLabels = [...new Set(refHomes.map((h) => path.basename(repoOf(h.at))))];
-  const live = new Map(), archived = new Map();
+  const live = new Map(), archived = new Set();
   const stores = new Map(listed('stores').map((s) => [s.name, s.at]));
   for (const h of listed('homes')) {
     const repo = tryGit(h.at, 'rev-parse', '--show-toplevel');
     if (!repo) continue;
     // an archived project (snapshot-standard 18) is no longer designed or built: no toolkit tag owes it a notice, nor its pin a nag
-    if (contract.archivedHome(h.at)) { archived.set(path.basename(repo), repo); continue; }
+    if (contract.archivedHome(h.at)) { archived.add(repo); continue; }
     const label = path.basename(repo), p = live.get(label) || { label, repo, homes: [], stores: [], names: [] };
     p.homes.push(h.at); p.names.push(h.name);
     const s = stores.get(h.name);
@@ -189,8 +189,8 @@ function planOf() {
   }
   const others = [...live.values()].filter((p) => !p.names.some((n) => refs.has(n)) && !refLabels.includes(p.label))
     .map((p) => (p.stores.length ? p : { label: p.label, why: 'no reference copy and no stored component: not judged' }));
-  for (const label of archived.keys()) if (!live.has(label) && !refLabels.includes(label)) others.push({ label, why: 'archived (its context document\'s phase): not judged, its pin not nagged' });
-  return { refs, refLabels, others, live: [...live.values()], repos: [...new Set([...[...live.values()].map((p) => p.repo), ...archived.values()])] };
+  for (const label of new Set([...archived].map((r) => path.basename(r)))) if (!live.has(label) && !refLabels.includes(label)) others.push({ label, why: 'archived (its context document\'s phase): not judged, its pin not nagged' });
+  return { refs, refLabels, others, live: [...live.values()], repos: [...new Set([...[...live.values()].map((p) => p.repo), ...archived])] };
 }
 
 /* The notices of one kind ('upgrade notice' or 'pin nag') filed under a project, from the store: { open, all }, `open`

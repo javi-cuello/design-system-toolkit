@@ -1,5 +1,6 @@
 # History — snapshot-standard
 
+- 2.30.3 (2026-12-16): rule 18 says an archived project's pinned toolkit copy is kept, since the gates on its commits still run; the case that holds it cited. No requirement changed.
 - 2.30.2 (2026-12-16): rule 25 cites its walk case by its current name, found when check-standards began reading every string of a cited list. No requirement changed.
 - 2.30.1 (2026-12-16): rule 18's stored-specs step says an archived project not applicable, never a skip, which CI fails; its case cited by its new name. No requirement changed.
 - 2.30.0 (2026-12-16): rule 18 adds the `archived` phase: every project gate reading Figma, a snapshot, a reading or code is not applicable, init.mjs writes no token build, and no re-derive, notice, nag, reading gate, breaking check or parity item lists it (the person).
