@@ -190,12 +190,15 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     };
     const broken = make('broken', { 'snapshot.config.json': '{ "parity": { "baseline": ' });
     const fine = make('fine', { 'a.txt': '1' }); fs.writeFileSync(path.join(fine, 'a.txt'), '2');
-    const contract = { projects: () => ({ list: [{ name: 'broken', repo: broken }, { name: 'fine', repo: fine }] }) };
+    // (shelf, archived, holds the same broken file: its parity facts are owed nothing, so never read)
+    const shelf = make('shelf', { 'snapshot.config.json': '{ "parity": { "baseline": ' });
+    const contract = { projects: () => ({ list: [{ name: 'broken', repo: broken }, { name: 'fine', repo: fine }, { name: 'shelf', repo: shelf, phase: 'archived' }] }) };
     const said = [];
-    const open = await pass([['broken', broken], ['fine', fine]], { brief: true, contract, out: (l) => said.push(l), err: () => {} });
+    const open = await pass([['broken', broken], ['fine', fine], ['shelf', shelf]], { brief: true, contract, out: (l) => said.push(l), err: () => {} });
+    assert.ok(!said.some((l) => /^shelf: parity/.test(l)), 'an archived project\'s parity facts are not read: ' + said.join(' | '));
     assert.ok(said.some((l) => /^broken: parity facts not read: snapshot\.config\.json is not readable JSON/.test(l)), 'the broken project\'s file is named, on a line of its own: ' + said.join(' | '));
     assert.ok(said.includes('fine: 1 uncommitted: a.txt'), 'the repo after it is still listed: ' + said.join(' | '));
-    assert.equal(open, said.filter((l) => /^(broken|fine): /.test(l) && !/: removed \d/.test(l)).length, 'every line said is counted open');
+    assert.equal(open, said.filter((l) => /^(broken|fine|shelf): /.test(l) && !/: removed \d/.test(l)).length, 'every line said is counted open');
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
 }
 { // PS6 review: other machines' wip branches are said every session while any exists, from the daily review's list,

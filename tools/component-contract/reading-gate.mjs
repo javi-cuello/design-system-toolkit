@@ -61,7 +61,9 @@ const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (which roots are private: projects.cjs owns the rule)
-const { privateRoots } = req('../snapshot/projects.cjs');
+const { privateRoots, project: projectFacts, CONTEXT } = req('../snapshot/projects.cjs');
+/* A home whose context document says its project is archived (snapshot-standard 18): no reading of it is judged. */
+const archivedHome = (home) => projectFacts(path.join(home, CONTEXT)).phase === 'archived';
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
    selfInputs reads by path, not import. Left out: offline-figma.mjs and this gate, and the Figma bridge
@@ -641,7 +643,10 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   for (const root of privateRoots()) {
     if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; skippedProjects++; continue; }
     underRoot(root, () => {
-      const all = projects.homes(), labels = all.filter((h) => acceptedOf(h.home)).map((h) => h.name);
+      // (an archived project, snapshot-standard 18, is no longer designed or built: what it accepted is owed nothing, said)
+      const all = projects.homes(), shelved = all.filter((h) => acceptedOf(h.home) && archivedHome(h.home));
+      for (const h of shelved) say(`archived: ${aliasOf(h.name)}: its accepted readings are not judged`);
+      const labels = all.filter((h) => acceptedOf(h.home) && !shelved.includes(h)).map((h) => h.name);
       if (!labels.length) return;
       // (every project under a private root is named by its alias, readings accepted or not)
       const privateLabels = new Set(all.map((h) => h.name));

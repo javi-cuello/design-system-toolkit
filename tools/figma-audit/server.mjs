@@ -1704,8 +1704,8 @@ if (!TRANSIENT) {
       let index = {};
       try { index = JSON.parse(await readFile(P.index, "utf8")).components || {}; } catch { index = {}; }
       const nameOf = (folder) => (index[folder] && index[folder].name) || folder;
-      // A project in design has no code to break (breaking.mjs `asRead`).
-      const code = where.phase !== "design";
+      // A project with no code worked on (design, archived) has none to break (breaking.mjs `asRead`, contract.coded).
+      const code = contract.coded(where.phase);
       // First the upkeep (breaking.mjs `upkeep`): rows filed under an old key
       // take the key's present form, and rows no live grade raises are
       // closed saying why, so the filing below finds what is already there.

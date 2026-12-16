@@ -23,9 +23,11 @@ export function compareProjects() {
   const out = { lines: [], problems: [], skips: [], read: 0, compared: 0, projects: list.length };
   // no project at all (a fresh clone, CI): nothing to compare, said as a skip, never a pass
   if (!list.length) { out.skips.push("no project is registered, so no filed rows were compared with stored grades"); return out; }
-  const noLog = [], noRecord = [];
+  const noLog = [], noRecord = [], archived = [];
   for (const p of list) {
     const where = contract.layout(null, p.name);
+    // an archived project (snapshot-standard 18) is no longer designed or built: a row it lacks is owed to nobody
+    if (where && where.phaseStated === "archived") { archived.push(p.name); continue; }
     // a layout that does not resolve is a problem; a project with no change log yet is said, and not counted
     if (!where || where.error || !where.paths) { out.problems.push(`${p.name}: its layout does not resolve${where && where.error ? ` (${where.error})` : ""}`); continue; }
     if (!existsSync(where.paths.changes)) { noLog.push(p.name); continue; }
@@ -41,7 +43,7 @@ export function compareProjects() {
     const log = JSON.parse(readFileSync(where.paths.changes, "utf8"));
     const lo = libOfFor(contract.entries(where.files && where.files.library), [...records.keys()].map((key) => ({ key })));
     const rows = [...records.values()].flatMap((r) => Object.values(r.rows || {}).filter((x) => x && x.owner === OWNER)).length;
-    const code = where.phase !== "design";
+    const code = contract.coded(where.phase);
     const raised = [...breakingFindings(log, { libOf: lo, code }).values()].flat().length;
     out.lines.push(`${p.name}: ${rows} router rows, ${raised} majors raised by live grades`);
     out.compared += rows + raised;
@@ -49,6 +51,7 @@ export function compareProjects() {
     out.read++;
   }
   if (out.read && !out.compared) out.problems.push(`${out.read} logs read and no row or raised major in any, so nothing was compared`);
+  if (archived.length) out.skips.push(`archived, so its rows were not compared: ${archived.join(", ")}`);
   if (noLog.length) out.skips.push(`no change log yet in ${noLog.join(", ")}, so its rows were not compared`);
   if (noRecord.length) out.skips.push(`no audit record on disk in ${noRecord.join(", ")}, so nothing filed was compared`);
   return out;

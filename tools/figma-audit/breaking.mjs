@@ -45,8 +45,8 @@ export const OWNER = "figma-snapshot-router";
 // docs site's Changes page say it the same way.
 const AUDIENCE = (c) => store.gradeOf([c]).audience;
 
-// A change as a project reads it: one with no code yet (phase "design",
-// snapshot/projects.cjs) has no code to break, so a code grade is dropped
+// A change as a project reads it: one with no code worked on (phase "design"
+// or "archived", snapshot/projects.cjs `coded`) has no code to break, so a code grade is dropped
 // before anything is filed. "Breaking for code" on a library with no code
 // was a question nobody could answer (maintainer, 15 November 2026).
 const asRead = (c, code) => (code === false ? { ...c, code: null } : c);

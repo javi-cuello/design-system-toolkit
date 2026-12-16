@@ -369,7 +369,10 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
      (a node process each, 10 s at most, so a project's hanging config never holds the hook past its own timeout) and
      main's CI (a network call), which in sequence cost 5 s of the hook's 20. */
   const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
-  const withRepo = new Set(contract.projects().list.filter((p) => p.repo).map((p) => p.name));
+  const listed = contract.projects().list, withRepo = new Set(listed.filter((p) => p.repo).map((p) => p.name));
+  // an archived project (snapshot-standard 18) is no longer designed or built: its parity run owes nothing, so its facts are
+  // not read; its repo's own state (uncommitted, unpushed, a gate its commits fail) is still said
+  const archived = new Set(listed.filter((p) => p.phase === 'archived').map((p) => p.name));
   const planned = new Map();
   for (const [name, repo] of repos) if (name !== 'toolkit' && withRepo.has(name)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan'], { timeout: 10000 }));
   // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
@@ -415,7 +418,7 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
         for (const l of (plan.stdout || '').split('\n').filter((x) => (/RED/.test(x) && !/^toolkit gates:/.test(x)) || /check\.without names/.test(x))) flag(`toolkit gate: ${l.replace(/\s{2,}/g, ' — ')}`);
         // a project's unreadable parity files are one line about that project, never the pass's end
         let p = null;
-        try { p = await parity(repo); } catch (e) { flag(`parity facts not read: ${String(e.message || e).split('\n')[0].slice(0, 200)}`); }
+        if (!archived.has(name)) try { p = await parity(repo); } catch (e) { flag(`parity facts not read: ${String(e.message || e).split('\n')[0].slice(0, 200)}`); }
         if (p && p.time) {
           if (p.time.warning) flag(`parity run: ${p.time.warning}`);
           else say(`  parity run ${(p.time.now / 1000).toFixed(1)}s${p.time.kept ? ` against the accepted ${(p.time.kept / 1000).toFixed(1)}s` : p.time.scope && p.time.scope !== 'all' ? ` (scoped to ${p.time.scope}; the full run is what the accepted time holds)` : ' (nothing accepted yet)'}`);

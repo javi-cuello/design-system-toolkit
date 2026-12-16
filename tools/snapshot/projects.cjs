@@ -440,12 +440,12 @@ function projects(projectsDir) {
     }
     if (!route.repo) {
       // Design-only: stored in its own folder here, at the canonical layout.
-      list.push({ name: entry.name, home: entry.home, repo: null, doc, files: route.files, design: project(doc).design || 'figma', store: path.join(entry.home, 'snapshot') });
+      list.push({ name: entry.name, home: entry.home, repo: null, doc, files: route.files, design: project(doc).design || 'figma', phase: project(doc).phase, store: path.join(entry.home, 'snapshot') });
       continue;
     }
     // `design` "none": a code-only project, listed like any other; its routing block claims no file
     const w = worktreeOf(entry.name), home = w ? homeOf(entry.name) : entry.home;
-    list.push({ name: entry.name, home, repo: w || route.repo, doc: path.join(home, CONTEXT), files: route.files, design: project(doc).design || 'figma' });
+    list.push({ name: entry.name, home, repo: w || route.repo, doc: path.join(home, CONTEXT), files: route.files, design: project(doc).design || 'figma', phase: project(doc).phase });
   }
   return { list, errors };
 }

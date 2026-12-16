@@ -182,8 +182,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(path.join(pub, '.round-trip-public'), '');
   fs.writeFileSync(env.TOOLKIT_ROUND_TRIP_ROOTS, `${pub}\n`);
   fs.appendFileSync(evalFile, '\n// a note the reader never runs\n'); git('commit', '-qam', 'a note');
+  // (w, a private project its context document says is archived, accepted on both legs: said, never read nor counted)
+  fs.cpSync(path.join(R, 'p'), path.join(R, 'w'), { recursive: true });
+  fs.writeFileSync(path.join(R, 'w', 'figma-design-system', 'design-system-context.md'), '# w\n\n```json project\n{ "name": "W", "phase": "archived" }\n```\n');
   const same = gate();
+  fs.rmSync(path.join(R, 'w'), { recursive: true, force: true });
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
+  ok('…nor an archived project\'s, said by its alias', new RegExp(`^archived: ${aliasOf('w')}: its accepted readings are not judged$`, 'm').test(same.stdout) && !/^w:/m.test(same.stdout), said(same));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
   // (S0 F6b: a project's push holds its readings to the toolkit commit they were read on, so the gate names each project

@@ -45,4 +45,20 @@ const s = spawnSync(process.execPath, [path.join(HERE, 'check-structure.mjs'), '
 const said = `${s.stdout}${s.stderr}`;
 ok('page structure names the project\'s commit it read', said.split('\n')[0] === `empty at ${head} with uncommitted changes, its site built from this tree`, said.slice(0, 400));
 ok('and never reads the stale live site', !/object Object/.test(said) && /clean: \d+ page types|structure finding/.test(said), said.slice(-600));
+
+// an archived project (snapshot-standard 18) builds as one no longer designed or built: its overview and Progress page
+// say Archived, and it has no Parity tab and no design progress
+{
+  const shelf = path.join(root, 'shelf', 'figma-design-system');
+  fs.mkdirSync(path.join(shelf, 'snapshot'), { recursive: true });
+  fs.writeFileSync(path.join(shelf, 'snapshot', 'tokens.json'), JSON.stringify(tokens));
+  fs.writeFileSync(path.join(shelf, 'design-system-context.md'), '# Shelf\n\n' + block('project', { name: 'Shelf', phase: 'archived' }) + '\n' + block('snapshot-routing', { files: { library: { key: 'SHELFKEY000000', id: 'fshelf', roles: ['components', 'tokens'] } } }));
+  const at = path.join(root, 'shelf-site');
+  const b = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { cwd: HERE, encoding: 'utf8', env: { ...process.env, DOCS_PROJECT: 'shelf', DOCS_OUT: at, TOOLKIT_PROJECTS_ROOT: root } }); // projects-path: the run's own root
+  ok('an archived project builds', b.status === 0, `${b.stdout}\n${b.stderr}`.split('\n').filter((l) => /error|Error/.test(l)).slice(0, 8).join('\n'));
+  const overview = fs.readFileSync(path.join(at, 'index.html'), 'utf8');
+  ok('…its overview says Archived, and it has no Parity tab', /Shelf · Archived/.test(overview) && !/href="[^"]*\/parity[^"]*"[^>]*>\s*Parity/.test(overview), overview.match(/eyebrow[^<]*/)?.[0]);
+  const progress = fs.readFileSync(path.join(at, 'overview', 'progress', 'index.html'), 'utf8');
+  ok('…and its Progress page says it is archived, its design progress not tracked', /This library is archived: design progress is no longer tracked/.test(progress));
+}
 console.log(`${n}/${n} passed`);

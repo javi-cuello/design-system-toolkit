@@ -307,7 +307,11 @@ project no longer designed or built: what is out of date in it owes nothing, so
 every project gate that reads Figma, a snapshot, a reading or code reports
 "not applicable: archived", init.mjs writes it no token build, and its docs site
 shows neither progress, handoff, parity nor a code grade; the gates on its
-commits still run. An optional
+commits still run. Nothing else lists it as owing: its store is listed as a
+note (`projects.cjs stores`), so no land re-derives it and no check reads it;
+no upgrade notice or pin nag is filed for it; no land's reading gate judges its
+readings; the breaking-change check and the closing pass leave its rows and
+parity facts unread, each said. An optional
 `markers` object is the page-marker legend in ladder order, where a project's
 markers say more than figma-standard rule 11's two (`🚧` in progress, `❖` finished); a
 component's status is read from its page name through it (`contract.status()`),
@@ -336,7 +340,7 @@ the router when a docs site was first built over two projects in different
 phases. 2026-11-11: a session parked a code preview feature as waiting for a
 design-only project's stories, a project that has no code to wait for.
 2026-11-20: a code-only project (Next.js on the toolkit's stock-ui, no Figma
-file) could not register without every snapshot gate going red. *Checked:* `tools/snapshot/test-router.mjs` "a project block naming an unknown phase is refused"; `tools/snapshot/test-router.mjs` "is listed and says so; another value, or phase design, is refused"; `tools/project-check/test-check.mjs` "a code-only project: the snapshot and Figma gates are not applicable"; `tools/project-check/test-check.mjs` "a project said to be in its design phase"; `tools/project-check/test-init.mjs` "a project in its design phase gets the gates and hooks"; `tools/snapshot/test-router.mjs` "a project block naming an unknown publish mode is refused"; `tools/snapshot/test-router.mjs` "a project block naming a port outside the bridge range is refused". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — that nothing a `design` project is listed as owing, or waiting for, reads its code.
+file) could not register without every snapshot gate going red. *Checked:* `tools/snapshot/test-router.mjs` "a project block naming an unknown phase is refused"; `tools/snapshot/test-router.mjs` "is listed and says so; another value, or phase design, is refused"; `tools/project-check/test-check.mjs` "a code-only project: the snapshot and Figma gates are not applicable"; `tools/project-check/test-check.mjs` "a project said to be in its design phase"; `tools/project-check/test-init.mjs` "a project in its design phase gets the gates and hooks"; `tools/snapshot/test-router.mjs` "a project block naming an unknown publish mode is refused"; `tools/snapshot/test-router.mjs` "a project block naming a port outside the bridge range is refused"; `tools/snapshot/test-router.mjs` "phase archived is accepted and stated"; `tools/snapshot/test-router.mjs` "code is worked on in build and maintenance only"; `tools/snapshot/test-router.mjs` "an archived project's store is listed as a note"; `tools/project-check/test-check.mjs` "an archived project"; `tools/project-check/test-init.mjs` "an archived project gets the gates and hooks"; `tools/project-check/test-upgrade-notices.mjs` "an archived project is said and never judged"; `tools/component-contract/test-reading-gate.mjs` "nor an archived project's"; `tools/figma-audit/test-breaking.mjs` "an archived project is said, not compared"; `tools/snapshot/test-check-specs.cjs` "skips an archived project's note"; `tools/toolkit-check/test-closing.mjs` "an archived project's parity facts are not read". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — that nothing a `design` project is listed as owing, or waiting for, reads its code.
 
 **19 · What a record stores per file is the identity; the name is resolved
 when it is read.**

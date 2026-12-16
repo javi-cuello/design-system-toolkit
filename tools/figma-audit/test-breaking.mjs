@@ -212,6 +212,12 @@ ok("a later log write closes nothing", r.closed === 0 && Object.values(record.ro
   fs.writeFileSync(path.join(home, "audit", "KEY1.json"), JSON.stringify({ rows: {}, libraries: {}, runs: {} }));
   const reset = run();
   ok("a record emptied by a reset is a mismatch the check names: the live major is not filed", reset.status === 1 && /sample: .*not filed/.test(reset.stdout));
+  // an archived project is no longer designed or built: its rows owe nobody a decision, so it is said and not compared
+  const codeOnly = [{ at, file: "KEY1", grade: { level: "BREAKING", changes: [change("option-renamed", "minor", "major", "button", "an option renamed")] } }];
+  fs.writeFileSync(path.join(home, "snapshot", "changes.json"), JSON.stringify(codeOnly));
+  fs.writeFileSync(path.join(home, "design-system-context.md"), "# Sample\n\n" + block("project", { name: "Sample", phase: "archived" }) + "\n" + block("snapshot-routing", { files: { library: { key: "KEY1", id: "doc1", roles: ["components"] } } }));
+  const shelved = run();
+  ok("an archived project is said, not compared, its unfiled major owed to nobody", shelved.status === 0 && /^skip: archived, so its rows were not compared: sample/m.test(shelved.stdout) && !/^sample:/m.test(shelved.stdout));
 }
 
 // A row the router closed as no longer raised, while a live grade raises it,
