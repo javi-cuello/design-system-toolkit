@@ -172,7 +172,12 @@ export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
   const name = path.basename(repo), short = sha.slice(0, 10);
   const head = `${name}: toolkit pinned at ${short}${was ? ` (was ${String(was).slice(0, 10)})` : ''}`;
   if (was === sha) return { code: 0, said: [`${name}: toolkit already pinned at ${short}`] };
-  const base = was || tryGit(toolkit, 'rev-parse', 'origin/main');
+  // (the old derive is the base: a pin set but not a full commit is read as the one commit git resolves it to here,
+  // never as text handed to check-specs; one that resolves to none is refused, since no derive is known to have made
+  // the contracts: S28's review)
+  const known = p && p.why ? tryGit(toolkit, 'rev-parse', '--verify', '-q', `${p.pin}^{commit}`) : was;
+  if (p && p.why && !known) return { code: 2, said: [`${name}: ${p.why} and no commit here: set it to the commit its contracts were derived by, or remove it, then bump`] };
+  const base = known || tryGit(toolkit, 'rev-parse', 'origin/main');
   const repoTop = tryGit(repo, 'rev-parse', '--show-toplevel'), hasHead = repoTop && tryGit(repo, 'rev-parse', '--verify', '-q', 'HEAD');
   // (every git call and every path from the repo's top, the config's folder being a subfolder of it in some projects)
   const pg = (...a) => tryGit(repoTop, ...a);

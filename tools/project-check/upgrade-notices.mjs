@@ -227,7 +227,7 @@ function notice(label, dir, tag, sha, v) {
   if (!v.red) return r && !greenAgain ? add(label, r, `green again at ${tag}: bump the pin to it (tools/project-check/pin.mjs), then bin/report confirm closes this`) : say(`${label}: green at ${tag}`);
   if (r) return add(label, r, `${greenAgain ? 'red again' : 'still red'} at ${tag} (${short(sha)})`);
   file(label, dir, `upgrade notice: red at ${tag} (${short(sha)}), ${v.pin ? `green at its pin ${short(v.pin)}` : 'not pinned, so judged against no pin'}`, {
-    repro: `node ~/Projects/toolkit/tools/project-check/pin.mjs <project> ${sha}, then the project's own check`,
+    repro: `node tools/project-check/pin.mjs <project> ${sha} in the toolkit's checkout, then the project's own check`,
     expected: `the project's gates green at ${tag}`,
     actual: `red at ${tag}: ${v.lines.join(' | ')}`,
     fix: 'fix the project for the change, or report the toolkit gap (bin/report open); bump the pin once it is green',
@@ -237,15 +237,18 @@ function notice(label, dir, tag, sha, v) {
 /* A pinned project more than PIN_WEEKS behind the newest green tag, nagged once per pin. */
 function nag(p, all) {
   const of = pinOf(p.repo);
-  if (of && of.why) return say(`${p.label}: ${of.why}: not nagged`);
+  const { open: r, all: nags } = noticesOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
+  // (a pin with no age, set but not a full commit or no commit here, is not nagged; an open nag says so once, never left
+  // naming the pin it was filed for: S28's review)
+  const unaged = (why) => (r && last !== `${why}: not nagged` ? add(p.label, r, `${why}: not nagged`) : say(`${p.label}: ${why}: not nagged`));
+  if (of && of.why) return unaged(of.why);
   const pin = of && of.sha;
   if (!pin) return;
   const newest = all[0], at = all.filter((t) => t.sha === pin).map((t) => timeOf(t.tag)).sort().pop()
     ?? Number(tryGit(TOOLKIT, 'show', '-s', '--format=%ct', pin) || NaN) * 1000;
   // (a pin no commit here names has no age: a nag would read it as caught up)
-  if (Number.isNaN(at)) return say(`${p.label}: its pin ${short(pin)} is no commit here: not nagged`);
+  if (Number.isNaN(at)) return unaged(`its pin ${short(pin)} is no commit here`);
   const weeks = (timeOf(newest.tag) - at) / WEEK;
-  const { open: r, all: nags } = noticesOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
   const behind = weeks > PIN_WEEKS, where = `pinned at ${short(pin)}, ${Math.floor(weeks)} weeks behind the newest green tag ${newest.tag}`;
   if (r) {
     // (said already: its last note names this pin and says what is true now, behind or caught up; a pin said caught up
@@ -256,7 +259,7 @@ function nag(p, all) {
   // (once per pin: a nag the project confirmed is not filed again while its pin stays)
   if (!behind || nags.some((n) => { const l = String(n.triage.note).split('; ').pop(); return l.includes(short(pin)) && !l.startsWith('caught up'); })) return;
   file(p.label, p.repo, `pin nag: ${where}`, {
-    repro: 'node ~/Projects/toolkit/tools/project-check/pin.mjs <project> main',
+    repro: 'node tools/project-check/pin.mjs <project> main in the toolkit\'s checkout',
     expected: `a pin within ${PIN_WEEKS} weeks of the newest green tag`,
     actual: where,
     fix: 'bump the pin (tools/project-check/pin.mjs <project> main) in the project\'s own commit',

@@ -180,6 +180,14 @@ try {
   git(proj2, 'commit', '-qam', 'the pin spaced'); const spacedHead = git(proj2, 'rev-parse', 'HEAD');
   const spaced = bump();
   ok('…nor does a bump to the pin set with spaces around it: the pin is read trimmed', spaced.status === 0 && /already pinned/.test(spaced.stdout) && git(proj2, 'rev-parse', 'HEAD') === spacedHead, spaced);
+  // (S28's review: a pin set but not a full commit was handed to check-specs as its --against base, as written)
+  const setPin = (v, m) => { fs.writeFileSync(path.join(proj2, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in2', toolkitPin: v }, null, 2) + '\n'); git(proj2, 'commit', '-qam', m); return git(proj2, 'rev-parse', 'HEAD'); };
+  const noneHead = setPin('not-a-commit', 'a pin naming no commit');
+  const noCommit = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H1], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG } });
+  ok('a bump from a pin that names no commit is refused, nothing written: no derive is known to have made the contracts', noCommit.status === 2 && /not a full commit and no commit here/.test(noCommit.stdout + noCommit.stderr) && git(proj2, "rev-parse", "HEAD") === noneHead && git(proj2, "status", "--porcelain") === "", noCommit);
+  setPin(H2.slice(0, 10), 'a short pin');
+  const fromShort = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H1], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG } });
+  ok('…one that is a short commit is held to the full commit it names, never the text', fromShort.status === 0 && pinned2() === H1 && fs.readFileSync(LOG, 'utf8').trim().split('\n').pop().endsWith(`--against ${H2} --contracts --json`), { fromShort, log: fs.readFileSync(LOG, 'utf8') });
 
   // pinOf, the pin's one judge (S28's review: four readers judged a pin four ways): a full commit, trimmed, or why not
   {

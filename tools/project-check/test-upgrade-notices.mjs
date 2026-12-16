@@ -192,7 +192,9 @@ try {
   fs.appendFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'reopen', id: nagged.id, project: 'beta' }) + '\n');
   fs.appendFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'triage', id: nagged.id, class: 'ruling', note: notes(nagged.id).pop() }) + '\n');
   const atN = events().length, tenth = run();
-  ok('a pin no commit here names is said and not nagged: never "caught up"', tenth.status === 0 && !events().slice(atN).some((e) => /caught up/.test(e.note || '')) && /beta: its pin ffffffffff is no commit here: not nagged/.test(tenth.stdout), { out: tenth.stdout, ev: events().slice(atN) });
+  ok('a pin no commit here names is said and not nagged: never "caught up"', tenth.status === 0 && !events().slice(atN).some((e) => /caught up/.test(e.note || '')) && /beta: added to .*: its pin ffffffffff is no commit here: not nagged/.test(tenth.stdout), { out: tenth.stdout, ev: events().slice(atN) });
+  // (S28's review: the open nag was left naming the pin it was filed for)
+  ok('…said on the open nag, once', notes(nagged.id).pop().split('; ').pop() === 'its pin ffffffffff is no commit here: not nagged' && (() => { const n = events().length; return run().status === 0 && events().length === n; })(), notes(nagged.id));
   fs.writeFileSync(cfg, was);
 
   // the pinned copies: only the newest tag's and each project's pin are kept
@@ -223,6 +225,11 @@ try {
     const kept = run();
     fs.writeFileSync(ocfg, owas);
     ok('an archived project\'s pinned copy is kept: the gates on its commits still hand off to it', kept.status === 0 && fs.existsSync(path.join(env.TOOLKIT_PINS, G)) && !/pinned copy .* pruned/.test(kept.stdout.split('\n').filter((l) => l.includes(G.slice(0, 10))).join('\n')), { out: kept.stdout, pins: fs.readdirSync(env.TOOLKIT_PINS) });
+    // (S28's review: a pin set but not a full commit returned before the open nag was read, leaving it naming the old pin)
+    fs.writeFileSync(cfg, JSON.stringify({ project: 'beta', toolkitPin: G.slice(0, 8) }, null, 2) + '\n');
+    const shortPin = run();
+    ok('…and a pin set but not a full commit is said on the open nag, not nagged', shortPin.status === 0 && lastSaid() === `pins toolkit "${G.slice(0, 8)}", not a full commit: not nagged`, { out: shortPin.stdout, notes: notes(nagged.id) });
+    fs.writeFileSync(cfg, was);
   }
   // (S28's review: a pin that is not a full commit, refused by the project's own gate, was judged here as a commit)
   {
@@ -231,7 +238,7 @@ try {
     git(delta, 'commit', '-qam', 'a short pin'); git(delta, 'push', '-q', 'origin', 'main');
     git(delta, 'tag', 'project-green/20261207T000000Z'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/20261207T000000Z');
     const atS = judgedLog().length, short = run();
-    ok('a pin that is not a full commit is said and not judged, nor nagged', short.status === 0 && new RegExp(`delta: pins toolkit "${E.slice(0, 8)}", not a full commit: not judged`).test(short.stdout) && /delta: pins toolkit "[0-9a-f]{8}", not a full commit: not nagged/.test(short.stdout) && !judgedLog().slice(atS).some((j) => j.repo && j.repo.endsWith('/delta')), { out: short.stdout, err: short.stderr, log: judgedLog().slice(atS) });
+    ok('a pin that is not a full commit is said and not judged, nor nagged', short.status === 0 && new RegExp(`delta: pins toolkit "${E.slice(0, 8)}", not a full commit: not judged`).test(short.stdout) && /delta: (added to \S+: )?pins toolkit "[0-9a-f]{8}", not a full commit: not nagged/.test(short.stdout) && !judgedLog().slice(atS).some((j) => j.repo && j.repo.endsWith('/delta')), { out: short.stdout, err: short.stderr, log: judgedLog().slice(atS) });
   }
   // (review 2026-12-16: the scheduled run's fetch of the toolkit's origin never prompts and is bounded, its process group
   // killed past the bound: a hung ssh (an expired token, a passphrase) held the run without end)
