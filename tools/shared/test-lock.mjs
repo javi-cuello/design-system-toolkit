@@ -139,4 +139,18 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   const a3 = holdIn('FILE-A', 'after the kill', 0), a3o = outOf(a3);
   await ended(a3);
   assert.match(a3o(), /held after/, 'a holder killed outright lets its file go'); }
-console.log('test-lock: 40 assertions passed');
+// a probe's moment on slot 1 (holder(), bin/check --who) never pushes a measure into slot 0 (CI, 2026-12-16: test-lock
+// failed with the measure in slot 0 while the test's own --who polls probed slot 1)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-probe-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '2' };
+  const probe = spawn('python3', ['-c', 'import fcntl,sys,time\nf=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); print("in",flush=True); time.sleep(30)', path.join(d, 'toolkit-measure.1.flock')], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((r) => probe.stdout.once('data', r));
+  const m = spawn('node', [LOCK, '--run', 'a measure', '--', 'sleep', '2'], { env: e });
+  // the probe lets go only once the measure's helper is trying the slots (its argv names slot 0's file; the probe's does not)
+  await until(() => spawnSync('pgrep', ['-f', path.join(d, 'toolkit-measure.flock')]).status === 0);
+  await new Promise((r) => setTimeout(r, 50)); probe.kill('SIGKILL'); await new Promise((r) => (probe.exitCode !== null || probe.signalCode ? r() : probe.on('close', r)));
+  await until(() => spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.1.flock')]).status === 1 || spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.flock')]).status === 1);
+  const zero = spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.flock')]).status;
+  assert.equal(zero, 0, 'a measure that met slot 1 busy for a moment takes slot 1 once free, leaving slot 0');
+  await new Promise((r) => (m.exitCode !== null ? r() : m.on('close', r))); }
+console.log('test-lock: 41 assertions passed');
