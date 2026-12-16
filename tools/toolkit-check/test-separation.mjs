@@ -15,7 +15,9 @@
  *                                                          is) is never named by its label in a trailer a toolkit tool
  *                                                          writes for a public commit (Figma-shape, Reading,
  *                                                          Reading-cause), nor in the freeze's land line or the reading
- *                                                          gate's lines; a public root's library is, by its label
+ *                                                          gate's lines; a public root's library is, by its label.
+ *                                                          Its scope is public commits and their trailers: offline-
+ *                                                          figma's other lines are land output, not checked
  *   Any other argument is refused (exit 2): an unknown mode ran the default suite and passed for it.
  *
  * Nothing here reads or writes a live project: TOOLKIT_PROJECTS_ROOT and TOOLKIT_ROUND_TRIP_ROOTS name the stand-in
@@ -369,7 +371,7 @@ if (PRIVACY) {
   // (as a land runs them over the frozen root: the products root's copy frozen, the public root read where it is)
   const frozen = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: PENV });
   const J = frozen.out.trim().split('\n').pop(), FENV = { ...PENV, TOOLKIT_PROJECTS_ROOT: J, TOOLKIT_ROUND_TRIP_ROOTS: `${J}.roots` };
-  ok('the freeze takes the products root\'s copy, and its land line names no label', frozen.code === 0 && fs.existsSync(path.join(J, PROD_L)) && named(frozen.out.split('\n').slice(0, -1).join('\n')).length === 0 && /accepted readings kept in 1 copy/.test(frozen.out), frozen.out);
+  ok('the freeze takes the products root\'s copy, and its land line names no label', frozen.code === 0 && fs.existsSync(path.join(J, PROD_L)) && named(frozen.out.split('\n').slice(0, -1).join('\n')).length === 0 && /accepted readings kept in 1 home/.test(frozen.out), frozen.out);
   const fz = await gate('offline-figma.mjs', FENV), fzT = trailers(fz.out);
   ok(`over the frozen root, the frozen private copy's trailer by its alias, the public library's by its label, no private label in any (${fz.secs.toFixed(1)} s)`, fzT.some((l) => l.includes(`${aliasOf(PROD_L)}/rule`)) && fzT.some((l) => l.includes(`Figma-shape: ${OPEN_L}/rule: <why>`)) && named(fzT.join('\n')).length === 0, fz.out.split('\n').slice(-30).join('\n'));
   const fr = await gate('reading-gate.mjs', FENV);

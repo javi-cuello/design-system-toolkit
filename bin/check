@@ -1106,7 +1106,9 @@ EOF
     suites | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] }
         $0 != ENVIRON["QUICK_SUITE"] && $0 != ENVIRON["QUICK_SHARES"] { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }
         # PS2 exit, at every land: a land reads the round trip reference copies alone, frozen, each label once; matched by a pattern, never a quoted path: bin/get takes a quoted path as code this needs
-        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--live" }'
+        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--live" }
+        # PS5 exit, beside it: no private label in a trailer a toolkit tool writes for a public commit (~6 s)
+        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--privacy" }'
 }
 
 case "$INNER" in

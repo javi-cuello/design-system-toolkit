@@ -185,13 +185,13 @@ try {
   fs.mkdirSync(path.dirname(accA), { recursive: true }); fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 1 } } }));
   git(copies, 'add', '-A'); git(copies, 'commit', '-qm', 'a accepts');
   const r1 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('a copy\'s accepted readings are kept in the frozen copy as committed, and the line says they were read again', r1.status === 0 && accAt(r1.root) === readText(accA) && /; accepted readings kept in 1 copy\(ies\), read again after the refresh, none moved/.test(r1.line), JSON.stringify(r1));
+  ok('a copy\'s accepted readings are kept in the frozen copy as committed, and the line says they were read again', r1.status === 0 && accAt(r1.root) === readText(accA) && /; accepted readings kept in 1 home\(s\), read again after the refresh, none moved/.test(r1.line), JSON.stringify(r1));
   fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a accepts again');
   const r2 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('…a refresh to a newer commit carries its newer acceptance, said again', r2.status === 0 && accAt(r2.root) === readText(accA) && /accepted readings kept in 1 copy\(ies\), read again/.test(r2.line), JSON.stringify(r2));
+  ok('…a refresh to a newer commit carries its newer acceptance, said again', r2.status === 0 && accAt(r2.root) === readText(accA) && /accepted readings kept in 1 home\(s\), read again/.test(r2.line), JSON.stringify(r2));
   fs.writeFileSync(accA, '{ not json'); git(copies, 'commit', '-qam', 'a breaks its acceptance');
   const r3 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
-  ok('…one that does not parse once read again is said, never counted as kept', r3.status === 0 && /accepted readings kept in 0 copy\(ies\), read again after the refresh, none moved, 1 that does not parse/.test(r3.line), JSON.stringify(r3));
+  ok('…one that does not parse once read again is said, never counted as kept', r3.status === 0 && /accepted readings kept in 0 home\(s\), read again after the refresh, none moved, 1 that does not parse/.test(r3.line), JSON.stringify(r3));
   fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a mends its acceptance');
   // (the sweep: a run folder whose owner is gone, a freeze's or a judged run's, goes at the next freeze; a live owner's
   // stays; a root left by the reusing freeze before it goes once two days old)
@@ -248,18 +248,28 @@ try {
   ok('…every process it started stopped: the write.cjs\'s own child is gone', kid > 0 && !kidAlive, `child ${kid}`);
   ok('…and no root returned nor any folder left', !hr.stdout.trim() && fs.readdirSync(JD).every((e) => before.has(e)), fs.readdirSync(JD).join(' '));
   // (PS5: a re-derive that rewrites a copy's accepted readings: they are put back as the copy's commit holds them, said)
-  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "const p = require('path'), f = p.join(process.argv[2], '..', 'figma-design-system', 'round-trip', 'accepted.json'); require('fs').writeFileSync(f, '{}');\n");
+  // (review 2026-12-16: and one it makes in a copy whose commit holds none is removed, counted)
+  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "const p = require('path'), fs = require('fs'), f = p.join(process.argv[2], '..', 'figma-design-system', 'round-trip', 'accepted.json'), z = p.join(process.argv[2], '..', '..', 'z', 'figma-design-system', 'round-trip', 'accepted.json'); fs.writeFileSync(f, '{}'); fs.mkdirSync(p.dirname(z), { recursive: true }); fs.writeFileSync(z, '{}');\n");
   git(tk, 'commit', '-qam', 'a write.cjs that rewrites accepted readings');
   { const tamper = git(tk, 'rev-parse', 'HEAD').stdout.trim(), tr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', tamper], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
     const troot = tr.stdout.trim(), kept = readText(path.join(troot, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
-    ok('accepted readings a re-derive rewrote are put back as committed, and the line says so', tr.status === 0 && kept === readText(path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json')) && /accepted readings kept in 1 copy\(ies\), read again after the refresh, 1 moved by its re-derive and put back/.test(tr.stderr), `${tr.stderr}\n${kept}`); }
+    ok('accepted readings a re-derive rewrote are put back as committed, and the line says so', tr.status === 0 && kept === readText(path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json')) && /accepted readings kept in 1 home\(s\), read again after the refresh, 1 moved by its re-derive and put back/.test(tr.stderr), `${tr.stderr}\n${kept}`);
+    ok('…one it made in a home whose commit held none is removed, and the line counts it', tr.status === 0 && !fs.existsSync(path.join(troot, 'z', 'figma-design-system', 'round-trip', 'accepted.json')) && /1 moved by its re-derive and put back, 1 made by its re-derive where the commit held none and removed/.test(tr.stderr), tr.stderr); }
   // (PS5: a re-derive's failure said in the land line names no copy's folder, which carries its label: a private label is
   // never printed in a land's line)
-  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "console.error(`no project registers ${process.argv[2]}`); process.exit(2);\n");
+  // (review 2026-12-16: a copy's folder followed by `.`, `]` or a backtick, and a multi-system stand-in, labelled
+  // `<repo>-<system>` while its copy's folder is `<repo>`, masked too; the punctuation kept)
+  { const m = path.join(copies, 'm', 'figma-design-system', 's1'); fs.mkdirSync(m, { recursive: true });
+    fs.writeFileSync(path.join(m, 'design-system-context.md'), `# m-s1\n\n\`\`\`json snapshot-routing\n{ "repo": "${path.join(copies, 'm')}", "files": { "library": { "key": "MsMsMsMsMs12", "roles": ["components"] } } }\n\`\`\`\n`);
+    fs.writeFileSync(path.join(copies, 'm', 'snapshot.config.json'), JSON.stringify({ toolkit: ROOT, project: 'm' }));
+    git(copies, 'add', '-A'); git(copies, 'commit', '-qm', 'a multi-system stand-in'); }
+  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "const s = process.argv[2], r = require('path').dirname(require('path').dirname(s)); console.error(`no project registers ${s}; see ${r}/a. [${r}/m] \\`${r}/m\\` ${r}/_repos/m-s1/x ${r}`); process.exit(2);\n");
   git(tk, 'commit', '-qam', 'a write.cjs that fails naming its store');
   { const fails = git(tk, 'rev-parse', 'HEAD').stdout.trim(), fr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', fails], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
     const froot = fr.stdout.trim();
-    ok('a re-derive that fails naming a copy\'s folder is said with the folder masked: no copy\'s label, no frozen root path', fr.status === 0 && /not re-derived under the base \(.*no project registers <a copy>\/components/.test(fr.stderr) && !fr.stderr.includes(`${froot}${path.sep}a`) && !fr.stderr.includes(JD), fr.stderr); }
+    ok('the multi-system stand-in is frozen under its repo\'s folder', fr.status === 0 && fs.existsSync(path.join(froot, 'm', 'figma-design-system', 's1', 'design-system-context.md')), `${froot}\n${fr.stderr}`);
+    ok('a re-derive that fails naming a copy\'s folder is said with the folder masked: no copy\'s label, no frozen root path', fr.status === 0 && /not re-derived under the base \(.*no project registers <a copy>\/components/.test(fr.stderr) && !fr.stderr.includes(`${froot}${path.sep}a`) && !fr.stderr.includes(JD), fr.stderr);
+    ok('…followed by `.`, `]` or a backtick, a multi-system copy\'s folder and a repo under _repos too, the punctuation kept', fr.stderr.includes('see <a copy>. [<a copy>] `<a copy>` <a copy>/x <the frozen root>') && !/\bm-s1\b|\/m\b|\/a\b/.test(fr.stderr), fr.stderr); }
   // (review 2026-12-15, finding 1: a freeze out of time while copying says "ran over" too, the word bin/land reads, and stops copying)
   { const beforeCopy = new Set(fs.readdirSync(JD)), late = freezeAt(base, { TOOLKIT_FREEZE_BUDGET_S: '0.001' });
     ok('a freeze out of time while copying exits 2 saying "ran over", no root and no folder left', late.status === 2 && /ran over/.test(late.line) && !late.root && fs.readdirSync(JD).every((e) => beforeCopy.has(e)), JSON.stringify(late)); }

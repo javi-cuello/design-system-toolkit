@@ -307,5 +307,9 @@ assert.ok(list.find((x) => x.args[0] === 'tools/contract-editor/test-serve.mjs')
 const sep = list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args[1] === '--live');
 assert.ok(sep, 'bin/check lists test-separation.mjs --live');
 assert.deepEqual(sep.shares, list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args.length === 1).shares, '…sharing what test-separation.mjs declares');
+// PS5's exit runs at every land beside it: test-separation --privacy, the same way.
+const priv = list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args[1] === '--privacy');
+assert.ok(priv, 'bin/check lists test-separation.mjs --privacy');
+assert.deepEqual(priv.shares, sep.shares, '…sharing what test-separation.mjs declares');
 
 console.log(`ok check shares: ${list.length} steps, every use declared`);
