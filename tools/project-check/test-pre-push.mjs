@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pre-push.mjs');
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, got) => { n++; assert.ok(cond, got === undefined ? name : `${name}\n  got: ${JSON.stringify(got).slice(0, 2000)}`); console.log('ok', name); };
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-'));
 const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const write = (f, s) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), s); };
@@ -50,4 +50,34 @@ ok('the same commit pushed to main is checked and refused', r.status === 1 && ra
 r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/feature-wip ${'0'.repeat(40)}\n`, encoding: 'utf8' });
 ok('a branch merely containing "wip" is checked', r.status === 1 && ran() === before + 2);
 fs.rmSync(repo, { recursive: true, force: true });
+
+// PS5: a green push of the default branch tags its commit project-green/<UTC time> on origin, pushed with the push (real
+// pushes through the hook, as a project's shim runs it); a red push, a wip/* push or another branch tags nothing
+{
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-green-'))), p = path.join(tmp, 'p'), origin = path.join(tmp, 'origin.git');
+  const pg = (...a) => execFileSync('git', ['-C', p, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const put = (f, s, mode) => { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), s); if (mode) fs.chmodSync(path.join(p, f), mode); };
+  const pushOf = (...a) => spawnSync('git', ['-C', p, 'push', '-q', 'origin', ...a], { encoding: 'utf8' });
+  const tags = () => execFileSync('git', ['-C', origin, 'for-each-ref', '--format=%(refname:strip=2) %(*objectname)%(objectname)', 'refs/tags/'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((l) => l.split(' '));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  execFileSync('git', ['init', '-q', '-b', 'main', p]);
+  pg('remote', 'add', 'origin', origin); pg('config', 'core.hooksPath', '.githooks');
+  put('snapshot.config.json', JSON.stringify({ check: { exempt: ['content/'] } }));
+  put('bin/check', '#!/bin/sh\nexit 0\n', 0o755);
+  put('.githooks/pre-push', `#!/bin/sh\nexec node ${JSON.stringify(HOOK)} "$(git rev-parse --show-toplevel)"\n`, 0o755);
+  put('site/a.php', 'a'); pg('add', '-A'); pg('commit', '-qm', 'a');
+  const a1 = pg('rev-parse', 'HEAD');
+  let pr = pushOf('main');
+  const t1 = tags();
+  ok('a green push of main leaves one project-green/<UTC time> tag on origin, on the commit pushed', pr.status === 0 && t1.length === 1 && /^project-green\/\d{8}T\d{6}Z$/.test(t1[0][0]) && t1[0][1] === a1, { pr, t1 });
+  put('bin/check', '#!/bin/sh\nexit 1\n', 0o755); put('site/b.php', 'b'); pg('add', '-A'); pg('commit', '-qm', 'b, red');
+  pr = pushOf('main');
+  ok('a red push is refused and tags nothing', pr.status !== 0 && tags().length === 1, { pr, tags: tags() });
+  pr = pushOf('HEAD:refs/heads/wip/laptop');
+  ok('a wip/* push passes unchecked and tags nothing', pr.status === 0 && tags().length === 1, { pr, tags: tags() });
+  put('bin/check', '#!/bin/sh\nexit 0\n', 0o755); pg('add', '-A'); pg('commit', '-qm', 'green again');
+  pr = pushOf('HEAD:refs/heads/feature');
+  ok('a green push of another branch tags nothing: a copy is taken from the default branch alone', pr.status === 0 && tags().length === 1, { pr, tags: tags() });
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
 console.log(`${n}/${n} passed`);

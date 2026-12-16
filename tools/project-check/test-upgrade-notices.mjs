@@ -20,7 +20,7 @@ const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? 
 try {
   const LOG = path.join(tmp, 'judged.log'), state = path.join(tmp, 'state'), projects = path.join(tmp, 'projects'), judged = path.join(tmp, 'judged');
   // (named from the call, not destructured: check-shares follows a name set from tmp, so the stand-in's writes read as temp)
-  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
+  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/green-tags.cjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
   const tk = st.tk, put = st.put, commit = st.commit, green = st.green;
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag
@@ -52,10 +52,12 @@ try {
   const beta = project('projects', 'beta', { pin: A }), gamma = project('projects', 'gamma', { store: false });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'beta.git')]);
   git(beta, 'remote', 'add', 'origin', path.join(tmp, 'beta.git')); git(beta, 'push', '-q', 'origin', 'main');
-  git(beta, 'tag', 'project-green/2026-12-01'); git(beta, 'push', '-q', 'origin', 'refs/tags/project-green/2026-12-01');
+  git(beta, 'tag', 'project-green/20261201T000000Z'); git(beta, 'push', '-q', 'origin', 'refs/tags/project-green/20261201T000000Z');
   // (beta's later work, never pushed green: the copy is the tag's, never the checkout's)
   fs.writeFileSync(path.join(beta, 'state'), 'live\n'); git(beta, 'commit', '-qam', 'not green yet');
   const betaHead = git(beta, 'rev-parse', 'HEAD');
+  // (a name of another form on it, pushed by hand, sorting after the real one: never read as a project-green tag)
+  git(beta, 'push', '-q', 'origin', `${betaHead}:refs/tags/project-green/zz-by-hand`);
   fs.mkdirSync(path.join(tmp, 'frozen'));
 
   const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PINS: path.join(tmp, 'pins'), TOOLKIT_PROJECTS_ROOT: projects, STANDIN_JUDGED: judged, TMPROOT: path.join(tmp, 'frozen'), LOG, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_UPGRADE_TMP: path.join(tmp, 'copies') };
@@ -74,7 +76,7 @@ try {
   ok('…gamma, with no reference copy and nothing stored, is not judged, said', /gamma: no reference copy and no stored component: not judged/.test(first.stdout) && !judgedLog().some((j) => j.repo && j.repo.includes('gamma')), first.stdout);
   ok('…only copies are judged, never a live checkout, each under its copy\'s root', judgedLog().filter((j) => j.repo).every((j) => !j.repo.startsWith(projects) && !j.repo.startsWith(judged) && j.repo.startsWith(j.root)), judgedLog());
   ok('…every copy judged as a copy (TOOLKIT_JUDGED_COPY: its hook gate not applicable, check.mjs)', judgedLog().filter((j) => j.repo).every((j) => j.copy === '1'), judgedLog());
-  ok('…beta\'s copy is its project-green tag\'s, never its later commit, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
+  ok('…beta\'s copy is its project-green tag\'s, never its later commit nor a hand-named tag on it, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
 
   put('VERSION', 'B red\n');
   const B = commit('B: a change that turns the projects red');
@@ -122,7 +124,7 @@ try {
   const delta = project('projects', 'delta', { pin: E });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'delta.git')]);
   git(delta, 'remote', 'add', 'origin', path.join(tmp, 'delta.git')); git(delta, 'push', '-q', 'origin', 'main');
-  git(delta, 'tag', 'project-green/2026-12-04'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/2026-12-04');
+  git(delta, 'tag', 'project-green/20261204T000000Z'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/20261204T000000Z');
   const seventh = run();
   ok('a project pinned at the newest tag and red there is its own red: said, nothing filed', seventh.status === 0 && opened('delta').length === 0 && /delta: red at green\/20261204T000000Z, the toolkit it pins: the project's own red, no notice/.test(seventh.stdout), { out: seventh.stdout, err: seventh.stderr });
   const eNotices = opened('beta').filter((e) => notes(e.id).some((n) => n.includes('green/20261204T000000Z')));

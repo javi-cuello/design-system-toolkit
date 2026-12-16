@@ -42,6 +42,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 |---|---|
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
+| `green-tags.cjs` | the form of the `green/` and `project-green/` tags that say a commit was checked green, and their reading |
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `dep-links.mjs` | whether the main checkout's installed packages are its own, none linked into a removed worktree |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |

@@ -10,9 +10,9 @@
  * run from the toolkit at that commit (pin.mjs pinnedCopy), over a copy whose contracts that commit's derive re-made,
  * its own pin set to it in the copy alone (what a pin bump would give the project). The copies:
  *   - a project with a reference copy (projects.cjs judgedHomes): the copies frozen as a land freezes them
- *     (trial.cjs freeze <commit>, released when done);
- *   - a project without one but with a stored component: its origin's newest `project-green/<date>` tag (its own
- *     pre-push gate writes it on a green push, PS5), cloned into a temp folder and re-derived there (check-specs.cjs
+ *     (trial.cjs freeze <commit>, released when done: each at its repo's newest project-green tag where it has one);
+ *   - a project without one but with a stored component: its origin's newest `project-green/<UTC time>` tag (its own
+ *     pre-push gate writes it on a green push of its default branch, PS5; green-tags.cjs), cloned into a temp folder and re-derived there (check-specs.cjs
  *     --rederive-at); a project with neither, or whose routing names a repo outside its own (a copy of one repo cannot
  *     stand in for it), is said and not judged.
  * A copy red at the tag and green at the project's own pin (or not pinned) gets one upgrade notice in bin/report's store
@@ -42,6 +42,8 @@ import { greens, resolvePin, pinnedCopy, pinOf, prunePins } from './pin.mjs';
 import { events, fold, open, triage, readMain, fileOf, NOTICES } from '../claude-hooks/reports.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { locked } from '../shared/worktree.mjs';
+import { createRequire } from 'node:module';
+const { PROJECT_GREEN, tagsOf, timeOf } = createRequire(import.meta.url)('../shared/green-tags.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -59,7 +61,6 @@ const node = (args, env = {}) => spawnSync(process.execPath, args, { encoding: '
 const lastLine = (r) => String(r.stderr || r.stdout || '').trim().split('\n').pop() || `exit ${r.status}`;
 const say = (l) => console.log(l);
 const short = (sha) => sha.slice(0, 10);
-const timeOf = (tag) => { const m = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(tag); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null; };
 
 /* projects.cjs's list (homes or stores), of a root given or the projects root, or --judged: [{ name, at }]. */
 function listed(cmd, { root = null, judged = false } = {}) {
@@ -90,9 +91,10 @@ const ROUTING = /```json snapshot-routing\s*\n([\s\S]*?)\n```/;
 function greenCopy(p, sha) {
   const url = tryGit(p.repo, 'remote', 'get-url', 'origin');
   if (!url) return { why: 'no origin to take a project-green copy from: not judged' };
-  const tags = tryGit(p.repo, 'ls-remote', '--tags', '--refs', 'origin', 'refs/tags/project-green/*');
-  if (tags === null) return { why: 'its origin could not be asked for its project-green tags: not judged' };
-  const tag = tags.split('\n').filter(Boolean).map((l) => l.split('\t')[1].slice('refs/tags/'.length)).sort().pop();
+  const out = tryGit(p.repo, 'ls-remote', '--tags', 'origin', `refs/tags/${PROJECT_GREEN}*`);
+  if (out === null) return { why: 'its origin could not be asked for its project-green tags: not judged' };
+  // (only names its pre-push gate makes, newest first: a hand-pushed name is never taken, however it sorts)
+  const tag = (tagsOf(out, PROJECT_GREEN)[0] || {}).tag;
   if (!tag) return { why: 'no reference copy and no project-green tag on its origin (its pre-push gate writes one, PS5): not judged' };
   const root = fs.mkdtempSync(path.join(tmpRoot(), 'upgrade-')), repo = path.join(root, path.basename(p.repo)), roots = path.join(root, '.roots');
   made.push(root);

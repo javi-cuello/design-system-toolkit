@@ -52,6 +52,17 @@ try {
   git(copies, 'commit', '-qam', 'the edit');
   const f3 = freeze();
   ok('a copy\'s new commit is in the next freeze', f3.root !== f1.root && fs.readFileSync(path.join(f3.root, 'a', 'figma-design-system', 'design-system-context.md'), 'utf8').includes('an uncommitted edit'));
+  ok('…a copy with no project-green tag is taken at its commit, its line saying so with the commit\'s age', /\b[0-9a-f]{8} \(no project-green tag: its commit, 0 day\(s\) old\)/.test(f3.line), f3.line);
+  // (PS5: a copy whose repo carries project-green tags, its project's pre-push gate's, is taken at the newest one, never
+  // at a newer commit no green push vouched for, nor at a tag of another form)
+  const tagged = git(copies, 'rev-parse', 'HEAD').stdout.trim();
+  git(copies, 'tag', 'project-green/20261201T000000Z'); git(copies, 'tag', 'project-green/20261130T000000Z', 'HEAD~1');
+  fs.appendFileSync(path.join(copies, 'a', 'figma-design-system', 'design-system-context.md'), 'after the tag\n'); git(copies, 'commit', '-qam', 'after the tag');
+  git(copies, 'tag', 'project-green/zz-by-hand');
+  const fg = freeze(), aG = fs.readFileSync(path.join(fg.root, 'a', 'figma-design-system', 'design-system-context.md'), 'utf8');
+  ok('a copy is taken from its repo\'s newest project-green tag, not a newer untagged commit nor a hand-named tag', fg.status === 0 && aG.includes('an uncommitted edit') && !aG.includes('after the tag'), JSON.stringify(fg));
+  ok('…its line names the commit and the tag', fg.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z)`), fg.line);
+  for (const t of ['project-green/20261201T000000Z', 'project-green/20261130T000000Z', 'project-green/zz-by-hand']) git(copies, 'tag', '-d', t);
   // (a copy whose routing does not parse is frozen as its folder alone: its own red is its steps' to say)
   fs.writeFileSync(path.join(copies, 'z', 'figma-design-system', 'design-system-context.md'), `# z\n\n\`\`\`json snapshot-routing\n{ "repo": "${path.join(copies, 'z')}", not json\n\`\`\`\n`); git(copies, 'commit', '-qam', 'z broken');
   const f4 = freeze();

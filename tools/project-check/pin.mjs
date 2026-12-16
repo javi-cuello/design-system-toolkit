@@ -39,21 +39,15 @@ const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { ret
 /* The commit a project pins, as it writes it, or null. */
 export const pinOf = pinIn;
 
-/* The tag bin/land pushes on the tip it checked whole: `green/` and the UTC time to the second, so names sort by time. */
-export const GREEN = 'green/';
-export const greenTag = (at = new Date()) => GREEN + at.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+/* The tag bin/land pushes on the tip it checked whole, `green/` and the UTC time to the second (green-tags.cjs, its form's
+   one owner, loaded only when called: never before a hand-off). */
+const tags = () => createRequire(import.meta.url)('../shared/green-tags.cjs');
+export const greenTag = (at = new Date()) => tags().tagAt(tags().GREEN, at);
 /* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
-   nothing); null where origin cannot be asked. */
+   nothing); null where origin cannot be asked. Only names greenTag makes, so a hand-pushed `green/x` never sorts first. */
 export function greens(toolkit = TOOLKIT) {
-  const out = tryGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${GREEN}*`);
-  if (out === null) return null;
-  // (only names greenTag makes, so a hand-pushed `green/x` never sorts first; an annotated tag's commit is its `^{}` line)
-  const at = new Map();
-  for (const l of out.split('\n').filter(Boolean)) {
-    const [sha, ref] = l.split('\t'), name = ref.slice('refs/tags/'.length), tag = name.replace(/\^\{\}$/, '');
-    if (/^green\/\d{8}T\d{6}Z$/.test(tag) && (name !== tag || !at.has(tag))) at.set(tag, sha);
-  }
-  return [...at].map(([tag, sha]) => ({ tag, sha })).sort((a, b) => b.tag.localeCompare(a.tag));
+  const out = tryGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`);
+  return out === null ? null : tags().tagsOf(out, tags().GREEN);
 }
 
 /* A pin as a full commit of this repo: fetched once where it is not here yet; null where origin has none either. */
@@ -235,11 +229,11 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   tryGit(TOOLKIT, 'fetch', '-q', 'origin');
   const green = greens();
   if (!green) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
-  if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }
+  if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${tags().GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }
   const sha = resolvePin(want === 'main' ? green[0].sha : want);
   if (!sha) { console.error(`no commit ${want} in the toolkit or its origin`); process.exit(2); }
   if (tryGit(TOOLKIT, 'merge-base', '--is-ancestor', sha, 'origin/main') === null) { console.error(`${sha.slice(0, 10)} is not on the toolkit's origin/main: pin a landed commit`); process.exit(2); }
-  if (!green.some((t) => t.sha === sha)) { console.error(`${sha.slice(0, 10)} is not a tip a land checked whole (no ${GREEN} tag on origin)${green.length ? `: pin one that is, the newest ${green[0].sha.slice(0, 10)} (${green[0].tag}), or main` : ''}`); process.exit(2); }
+  if (!green.some((t) => t.sha === sha)) { console.error(`${sha.slice(0, 10)} is not a tip a land checked whole (no ${tags().GREEN} tag on origin)${green.length ? `: pin one that is, the newest ${green[0].sha.slice(0, 10)} (${green[0].tag}), or main` : ''}`); process.exit(2); }
   const b = await bump(repo, r.file, r.config, sha);
   for (const l of b.said) (b.code ? console.error : console.log)(l);
   process.exit(b.code);

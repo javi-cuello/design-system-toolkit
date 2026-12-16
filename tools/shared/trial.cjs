@@ -280,6 +280,19 @@ function committedAt(dir) {
   if (t.status !== 0 || h.status !== 0) return null;
   return { top: real(t.stdout.trim()), sha: h.stdout.trim(), def: null, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
 }
+/* A repo at its newest project-green tag (green-tags.cjs: its project's pre-push gate tags each green push of its default
+   branch, PS5), as a freeze takes a reference copy: { top, sha, def, head, tag }; null where it carries none. Its local
+   tags, which a fetch of its origin brings: a freeze asks no network. */
+function greenAt(dir) {
+  let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
+  const t = git(at, 'rev-parse', '--show-toplevel');
+  if (t.status !== 0) return null;
+  const { PROJECT_GREEN, tagsOf } = require('./green-tags.cjs');
+  const [newest] = tagsOf(git(at, 'show-ref', '-d', '--tags').stdout, PROJECT_GREEN);
+  if (!newest) return null;
+  return { top: real(t.stdout.trim()), sha: newest.sha, def: newest.tag, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD', tag: newest.tag };
+}
 /* A judged repo said in a line: which branch's tip was read, and which checkout was left alone. */
 const judgedNote = (j) => `judged at its default branch ${j.def} (${j.sha.slice(0, 8)}), not the checkout's ${j.head}`;
 /* A file as a land judges it (judgedAt): its bytes on disk, or its default branch's where the checkout is off it; null
@@ -300,7 +313,8 @@ function judgedRead(file) {
    the repo) where its checkout is off that branch; a trial takes the working tree, whatever is checked out.
    { root, dest, judged, at }: root is the TOOLKIT_PROJECTS_ROOT to run under; judged, each repo taken at its default
    branch ({ top, sha, def, head }); at(p), where a real path of the project lies in the copy. `committed` (freeze): every repo
-   taken at a commit, its HEAD's where judgedAt does not move it, never its uncommitted edits; each in `judged` then. */
+   taken at a commit: its newest project-green tag's (greenAt), else its HEAD's where judgedAt does not move it, never its
+   uncommitted edits; each in `judged` then. */
 /* A project's repos, each as the folder a copy lists it from: its folder, a home that is its own repo, a code repo
    routed elsewhere, every "repo" the routing block names (code.repo nested too); a project folder inside a larger repo
    gives that repo's files under its own folder only. { where, src, froms, routedIn }; throws where a path lies in no repo. */
@@ -347,7 +361,7 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
   const taken = [];
   for (const [top, to] of tops) {
     if (to !== dest && !inside(dest, to)) fs.rmSync(to, { recursive: true, force: true });
-    const j = (judged && judgedAt(top)) || (committed && committedAt(top));
+    const j = (committed && greenAt(top)) || (judged && judgedAt(top)) || (committed && committedAt(top));
     if (j) {
       // (the folder's own tree at the default branch's tip: its files only, as ls-files lists them from it)
       const sub = path.relative(j.top, top).split(path.sep).join('/');
@@ -388,8 +402,8 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
 }
 
 /* The reference copies a land judges, frozen (project-separation PS2): each label projects.cjs judgedHomes names, taken at
-   its commit (copy() `committed`: a repo off its default branch at that branch's tip, judgedAt, else its HEAD; never a
-   copy's uncommitted edits) into a fresh root of this freeze's own, never one reused: every step of one land reads it,
+   its commit (copy() `committed`: a repo at its newest project-green tag, greenAt (PS5); else off its default branch at
+   that branch's tip, judgedAt; else its HEAD; never a copy's uncommitted edits) into a fresh root of this freeze's own, never one reused: every step of one land reads it,
    its base and head sides and main's re-run of a step alike. The root lies in a run folder under the frozen copies'
    folder (judgedDir), `frozen-<owner pid>-…`, its owner the land or bin/check that reads it (TOOLKIT_FREEZE_OWNER, else
    the parent): the owner removes it when done (release), and the next freeze's sweep removes any whose owner is gone. A
@@ -433,11 +447,12 @@ function makeFrozen(root, plan, under, base, deadline) {
   for (const { h } of plan.at) {
     // (every out-of-time exit here says "ran over": the one word bin/land reads to leave bin/check no second freeze)
     if (Date.now() >= deadline) throw new Error(`the freeze ran over its ${FREEZE_BUDGET_S()} s budget while copying its reference copies, and was stopped`);
-    // (as the key names it: a repo off its default branch at that branch's tip, judgedAt, else its HEAD)
+    // (as the key names it: a repo at its newest project-green tag, greenAt; else off its default branch at that branch's
+    // tip, judgedAt; else its HEAD)
     const no = under(h.root, () => { try { copy(h.name, { into: root, judged: true, committed: true }); return null; } catch (e) { return e; } });
     if (!no) continue;
     // (its layout does not read: its folder alone, at the commit the key names, for its steps to say why)
-    const c = judgedAt(path.dirname(h.home)) || committedAt(path.dirname(h.home));
+    const c = greenAt(path.dirname(h.home)) || judgedAt(path.dirname(h.home)) || committedAt(path.dirname(h.home));
     const sub = c && path.relative(c.top, real(path.dirname(h.home))).split(path.sep).join('/');
     const to = path.join(root, h.name), tar = `${to}.tar`;
     fs.rmSync(to, { recursive: true, force: true });
@@ -504,12 +519,15 @@ function freezePlan(base = defaultBase()) {
     const all = homes.map((h) => {
       const dir = path.dirname(h.home);
       const froms = under(h.root, () => { try { return reposOf(h.name).froms; } catch { return [dir]; } });
-      return { h, shas: froms.map((f) => { const j = judgedAt(f) || committedAt(f); return j ? j.sha : null; }) };
+      const js = froms.map((f) => greenAt(f) || judgedAt(f) || committedAt(f));
+      return { h, js, shas: js.map((j) => (j ? j.sha : null)) };
     });
     const at = all.filter((x) => x.shas.every(Boolean)), uncommitted = all.filter((x) => !x.shas.every(Boolean)).map((x) => x.h.name);
+    // (each copy's first repo: the tag it was taken from, else when its commit was made, for the land line)
+    const timeOf = (j) => Number((git(j.top, 'show', '-s', '--format=%ct', j.sha).stdout || '').trim()) * 1000 || null;
     // (the copies left out are in it too: the root's account of what it judges is then its key's)
     const key = sha1(JSON.stringify([base, at.map((x) => [x.h.name, x.h.root, x.shas]), uncommitted])).slice(0, 16);
-    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0] })), uncommitted, unjudged };
+    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
   });
 }
 /* When `pid`'s process started, as ps says it ('' where it is gone or ps cannot say): a pid a later process reuses has another. */
@@ -567,8 +585,11 @@ function summaryOf(root, m) {
   return { root, roots: `${root}.roots`, key: m.key, commits: (m.commits || []).filter((c) => !out.has(c.label)), unjudged: m.unjudged || [], unfrozen, rederived: m.rederived || { written: [] } };
 }
 /* The frozen root said in a line, as a land says it: each copy's commit, never a label (a private one is never printed in
-   a land's line), and how many projects no copy holds. */
-const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map((c) => c.sha.slice(0, 8)))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
+   a land's line), with the project-green tag it was taken from, else its commit's age (PS5), and how many projects no
+   copy holds. */
+const DAY = 24 * 3600 * 1000;
+const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
+const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
 /* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */
 const frozenShort = (f) => [!f.commits.length && 'no reference copy is judged: none is registered here, or none could be frozen', f.unfrozen.length && `${f.unfrozen.length} reference copy(ies) not frozen, so not judged`, f.rederived.why && 'the copies\' contracts were not re-derived under the base, so they are judged as committed'].filter(Boolean).join('; ') || null;
