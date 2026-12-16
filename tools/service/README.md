@@ -1,6 +1,6 @@
 # Service
 
-The toolkit's one login item. `supervisor.mjs` runs the snapshot router and the figma-audit service as its children, and starts a child again when it exits. The service starts each dashboard on demand ([figma-audit](../figma-audit/README.md)). A child that keeps dying waits longer each time, up to a minute. When the review is installed, it also runs a daily job at 03:00: the upgrade notices (`tools/project-check/upgrade-notices.mjs`), then `bin/review --if-owed`; a Mac asleep then runs it on waking.
+The toolkit's one login item. `supervisor.mjs` runs the snapshot router and the figma-audit service as its children, and starts a child again when it exits. The service starts each dashboard on demand ([figma-audit](../figma-audit/README.md)). A child that keeps dying waits longer each time, up to a minute. With the review installed, a daily job at 03:00 runs the upgrade notices (`tools/project-check/upgrade-notices.mjs`), then `bin/review --if-owed`; a Mac asleep runs it on waking.
 
 ## Run it
 

@@ -233,7 +233,8 @@ function nag(p, all) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
+if (run) {
   tryGit(TOOLKIT, 'fetch', '-q', 'origin');
   const all = greens();
   if (!all) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }

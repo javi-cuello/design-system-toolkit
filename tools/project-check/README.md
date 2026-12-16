@@ -1,6 +1,6 @@
 # Project check
 
-The two triggers a project repo fires: its check and its push. Toolkit-standard §D 13 says every change goes round one loop: standards, work, lesson, back to the toolkit. Each step of that loop has a trigger, and this folder holds the project's.
+The two triggers a project repo fires: its check and its push. Each step of toolkit-standard §D 13's loop has a trigger; this folder holds the project's.
 
 ## Use
 
@@ -27,7 +27,7 @@ It redirects the one design system it found; in a repo with several, the others 
 | Option | What it does |
 |---|---|
 | `--plan` | runs only the cheap gates and lists the rest. `bin/closing` reads it. |
-| `--quick` | skips the gates that measure: the browser gates and the round trip, which takes the measuring lock. Under a minute, for the check before work; the push runs them all. |
+| `--quick` | skips the measuring gates: the browser gates and the round trip. Under a minute; the push runs them all. |
 | `--no-browser` | skips the browser gates |
 
 | File | What it is |
@@ -39,8 +39,8 @@ It redirects the one design system it found; in a repo with several, the others 
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
 | `pin.mjs` | pins the toolkit commit a project's gates run at (`toolkitPin`), a tip bin/land tagged `green/` |
-| `upgrade-notices.mjs` | `[--dry-run]`: judges each project's copy at the newest `green/` tag and files a `bin/report` upgrade notice to a project it turns red, and nags a pin over four weeks behind, then prunes the pinned copies no project needs; never a gate. Run daily before the review where the review is on (`tools/service`) |
-| `stand-in-toolkit.mjs` | the tests' stand-in toolkit repo, its origin and its green tags |
+| `upgrade-notices.mjs` | `[--dry-run]`: files a `bin/report` upgrade notice to each project the newest `green/` tag turns red. It nags a pin over four weeks behind and prunes unneeded pinned copies. Never a gate; runs daily before the review (`tools/service`) |
+| `stand-in-toolkit.mjs` | the tests' stand-in toolkit |
 | `test-*.mjs` | the tests, each over a throwaway repo |
 
 [REFERENCE.md](REFERENCE.md#files) says what each file does in full, and lists the gates.
@@ -55,7 +55,7 @@ The repo is `~/Projects/<label>/`, with the project's design-system files in `fi
 node ~/Projects/toolkit/tools/project-check/init.mjs --repo ~/Projects/<label> [--project <label>] [--dry-run]
 ```
 
-It overwrites nothing. A file or setting already there is kept and reported, with what it lacks. `--dry-run` says what it would write and writes nothing. The project is the one the repo's `snapshot.config.json` names, else `--project`, else the repo's folder name. What it does:
+It overwrites nothing: a file or setting already there is kept, and what it lacks reported. `--dry-run` says what it would write and writes nothing. The project is the one the repo's `snapshot.config.json` names, else `--project`, else the repo's folder name. What it does:
 
 1. **Routes snapshots to the repo**, in the context document's `snapshot-routing` block.
 2. **Writes `snapshot.config.json`**, whose `after` runs `bin/tokens` after every library snapshot.
@@ -72,7 +72,7 @@ It overwrites nothing. A file or setting already there is kept and reported, wit
 - `styles`, the facts the stylesheet gates read ([tools/css-lint](../css-lint/README.md));
 - each gate the plan shows RED.
 
-A gate the project cannot feed yet is RED until it supplies the fact the line names. Or the project rules the gate out with a reason in `snapshot.config.json`:
+A RED gate clears with the fact it names, or a reason in `snapshot.config.json`:
 
 ```json
 "check": {

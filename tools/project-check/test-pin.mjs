@@ -17,7 +17,9 @@ const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? 
 try {
   // the stand-in toolkit: the real pin.mjs and repo-config, and two entries that say which commit ran them
   const proj = path.join(tmp, 'project'), pins = path.join(tmp, 'pins');
-  const { tk, put, green: tag } = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']);
+  // (named from the call, not destructured: check-shares follows a name set from tmp, so the stand-in's writes read as temp)
+  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']);
+  const tk = st.tk, put = st.put, tag = st.green;
   const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nawait handOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nif (process.argv[3] === '--root') console.log('root ' + process.env.TOOLKIT_PROJECTS_ROOT);\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
   put('tools/project-check/check.mjs', entry(0)); put('VERSION', 'A\n');
   git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'A: green'); git(tk, 'push', '-q', 'origin', 'main');

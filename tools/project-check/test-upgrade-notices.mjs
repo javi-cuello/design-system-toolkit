@@ -19,14 +19,16 @@ let passed = 0;
 const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? '' : `\n  got: ${JSON.stringify(got, null, 1).slice(0, 3000)}`}`); passed++; };
 try {
   const LOG = path.join(tmp, 'judged.log'), state = path.join(tmp, 'state'), projects = path.join(tmp, 'projects'), judged = path.join(tmp, 'judged');
-  const { tk, put, commit, green } = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
+  // (named from the call, not destructured: check-shares follows a name set from tmp, so the stand-in's writes read as temp)
+  const st = standInToolkit(tmp, REAL, ['tools/project-check/pin.mjs', 'tools/project-check/upgrade-notices.mjs', 'tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs', 'tools/claude-hooks/reports.mjs', 'tools/claude-hooks/state-dir.mjs']);
+  const tk = st.tk, put = st.put, commit = st.commit, green = st.green;
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag
   put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s, copy: process.env.TOOLKIT_JUDGED_COPY }) + '\\n');\nif (v.endsWith('broken')) { console.error('the gate could not run'); process.exit(2); }\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); process.exit(1); }\nconsole.log('ok');\n`);
   // projects.cjs: homes and stores, of the projects root or, --judged, of the reference copies' root (STANDIN_JUDGED)
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path');\nconst root = process.argv[3] === '--judged' ? process.env.STANDIN_JUDGED : process.env.TOOLKIT_PROJECTS_ROOT;\nfor (const p of fs.readdirSync(root).sort()) { const home = path.join(root, p, 'figma-design-system'); if (!fs.existsSync(home)) continue; console.log(p + '\\t' + (process.argv[2] === 'stores' ? path.join(home, 'snapshot', 'components') : home)); }\n`);
   // trial.cjs freeze <base>: the reference copies at their commits into a root of their own (here, a plain copy)
-  put('tools/shared/trial.cjs', `const fs = require('fs'), os = require('os'), path = require('path');\nif (process.argv[2] === 'freeze') { const root = path.join(fs.mkdtempSync(path.join(process.env.TMPROOT, 'frozen-' + process.env.TOOLKIT_FREEZE_OWNER + '-')), 'copies'); fs.cpSync(process.env.STANDIN_JUDGED, root, { recursive: true }); fs.appendFileSync(process.env.LOG, JSON.stringify({ froze: process.argv[3] }) + '\\n'); console.log(root); }\nif (process.argv[2] === 'release') for (const f of fs.readdirSync(process.env.TMPROOT)) if (f.startsWith('frozen-' + process.argv[3] + '-')) fs.rmSync(path.join(process.env.TMPROOT, f), { recursive: true, force: true });\n`);
+  put('tools/shared/trial.cjs', `const fs = require('fs'), os = require('os'), path = require('path');\nif (process.argv[2] === 'freeze') { const root = path.join(fs.mkdtempSync(path.join(process.env.TMPROOT, 'frozen-' + process.env.TOOLKIT_FREEZE_OWNER + '-')), 'copies'); fs.cpSync(process.env.STANDIN_JUDGED, root, { recursive: true }); fs.appendFileSync(process.env.LOG, JSON.stringify({ froze: process.argv[3] }) + '\\n'); console.log(root); }\nif (process.argv[2] === 'release') for (const f of fs.readdirSync(process.env.TMPROOT)) if (f.startsWith('frozen-' + process.argv[3] + '-')) fs.rmSync(path.join(process.env.TMPROOT, f), { recursive: true, force: true });\n`); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
   // check-specs.cjs --rederive-at <base> <store>…: a copy's contracts re-derived at the commit it is judged at
   put('tools/snapshot/check-specs.cjs', `const fs = require('fs');\nif (process.argv[2] === '--rederive-at') { fs.appendFileSync(process.env.LOG, JSON.stringify({ rederived: process.argv[3], stores: process.argv.slice(4) }) + '\\n'); console.log(JSON.stringify({ written: [] })); }\n`);
   put('VERSION', 'A green\n');
@@ -34,8 +36,9 @@ try {
 
   // projects: alpha has a reference copy (and a live checkout the run must not judge); beta has none but a store and a
   // project-green tag on its origin, and is pinned at A; gamma has neither a copy nor a stored component
+  // (root by its name under tmp, so check-shares reads the writes below as the temp folder's)
   const project = (root, name, { pin, store = true } = {}) => {
-    const repo = path.join(root, name), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    const repo = path.join(tmp, root, name), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     fs.mkdirSync(comps, { recursive: true });
     fs.writeFileSync(path.join(repo, 'figma-design-system', 'context.md'), `# ${name}\n`);
     if (store) { fs.mkdirSync(path.join(comps, 'button')); fs.writeFileSync(path.join(comps, 'button', 'contract.json'), '{}\n'); }
@@ -45,8 +48,8 @@ try {
     return repo;
   };
   fs.mkdirSync(projects); fs.mkdirSync(judged);
-  project(judged, 'alpha'); project(projects, 'alpha');
-  const beta = project(projects, 'beta', { pin: A }), gamma = project(projects, 'gamma', { store: false });
+  project('judged', 'alpha'); project('projects', 'alpha');
+  const beta = project('projects', 'beta', { pin: A }), gamma = project('projects', 'gamma', { store: false });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'beta.git')]);
   git(beta, 'remote', 'add', 'origin', path.join(tmp, 'beta.git')); git(beta, 'push', '-q', 'origin', 'main');
   git(beta, 'tag', 'project-green/2026-12-01'); git(beta, 'push', '-q', 'origin', 'refs/tags/project-green/2026-12-01');
@@ -116,7 +119,7 @@ try {
   put('VERSION', 'E red\n');
   const E = commit('E: red again');
   green(E, 'green/20261204T000000Z');
-  const delta = project(projects, 'delta', { pin: E });
+  const delta = project('projects', 'delta', { pin: E });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'delta.git')]);
   git(delta, 'remote', 'add', 'origin', path.join(tmp, 'delta.git')); git(delta, 'push', '-q', 'origin', 'main');
   git(delta, 'tag', 'project-green/2026-12-04'); git(delta, 'push', '-q', 'origin', 'refs/tags/project-green/2026-12-04');

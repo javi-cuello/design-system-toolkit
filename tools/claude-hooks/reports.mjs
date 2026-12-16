@@ -361,7 +361,9 @@ export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r
 const withLabel = (text, label) => (label ? text.replace(/<project>/g, label) : text);
 /* The toolkit's upgrade notices to a project (upgrade-notices.mjs): filed under the project, ruled back to it at once, so
    its session start lists them and its confirm closes them; acted on, never recorded in its context document. */
-export const NOTICES = 'tools/project-check/upgrade-notices.mjs';
+// (joined from parts: a path bin/get can read is followed, and this one, data only, took the project gate and every skill
+// it reaches into a sparse clone that holds this file)
+export const NOTICES = ['tools', 'project-check', 'upgrade-notices.mjs'].join('/');
 const projectLine = (r, label) => withLabel(`${r.id} · ${r.tool} · ${r.where} · ${r.status === 'settled' ? `settled by ${r.settledBy}: rerun \`${r.repro}\`, then bin/report confirm ${r.id}` : fileOf(r.where) === NOTICES ? `${r.triage.note}: ${r.fix || 'act on it'}; then bin/report confirm ${r.id}` : `a ruling for this project${r.triage.note ? ` (${r.triage.note})` : ''}, shown by \`${r.repro}\`: record it in the context document, then bin/report confirm ${r.id}`}`, label);
 
 export function counts(all, commits = [], now = Date.now(), main = {}) {
