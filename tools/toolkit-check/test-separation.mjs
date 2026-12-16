@@ -453,6 +453,18 @@ const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n$
   const got = P.create('unread', { library: 'ZqZqZqZqZq99', id: 'guard-1', toolkit: REPO });
   ok('s_no_project_named: its stand-in\'s label is refused where a project is made', /a word the toolkit's own files use/.test(got.error || ''), JSON.stringify(got));
 }
+// (an archived project, snapshot-standard 18, is read by no per-project step: its site, its system MCP and its editor say
+// "not applicable: archived", never built, judged or skipped; review of the archived phase, 2026-12-16)
+{
+  const AR = path.join(tmp, 'archived-root'), label = 'shelved';
+  write(path.join(AR, label, 'figma-design-system', 'design-system-context.md'), `# ${label}\n\n\`\`\`json project\n{ "name": "Shelved", "phase": "archived" }\n\`\`\`\n\n${routing({ files: LIB })}`);
+  write(path.join(AR, label, 'figma-design-system', 'snapshot', 'components', 'button', 'figma.json'), JSON.stringify({ name: 'Button', type: 'COMPONENT_SET', variants: [{ name: 'Size=md', type: 'COMPONENT' }] }));
+  for (const fn of ['s_structure', 's_mcp', 's_editor']) {
+    const st = path.join(tmp, 'state', `archived-${fn}`);
+    const r = await run('sh', [path.join(REPO, 'bin', 'check'), '--step', fn, label, ...(fn === 's_editor' ? [] : [path.join(AR, label, 'figma-design-system')]), AR], { env: { ...ENV, TOOLKIT_PROJECTS_ROOT: AR, TOOLKIT_CHECK_STATE: st } });
+    ok(`${fn}: an archived project is not applicable, said, nothing built or judged`, /not applicable: archived/.test(r.out) && !read(`${st}.failed`) && !read(`${st}.skipped`), r.out.split('\n').slice(-12).join('\n'));
+  }
+}
 for (const r of rows) {
   const tail = r.got.out.split('\n').slice(-15).join('\n');
   ok(`${r.step}: its stand-in ran (${r.got.secs.toFixed(1)} s)`, r.got.ran, tail);

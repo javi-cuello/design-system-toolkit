@@ -191,6 +191,13 @@ try {
   ok('a root whose re-derive failed is said so', b1.status === 0 && /not re-derived under the base/.test(b1.line), JSON.stringify(b1));
   const said = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'judged', b1.root], { encoding: 'utf8', env });
   ok('…and what it judges is a skip, said why', said.status === 77 && /^skip: .*not re-derived/m.test(said.stdout), said.stdout + said.stderr);
+  { // (an archived copy's store, snapshot-standard 18, is re-derived by no freeze: the same failing base re-derives nothing)
+    const docA = path.join(copies, 'a', 'figma-design-system', 'design-system-context.md'), docWas = fs.readFileSync(docA, 'utf8');
+    fs.writeFileSync(docA, `${docWas}\n\`\`\`json project\n{ "name": "A", "phase": "archived" }\n\`\`\`\n`); git(copies, 'commit', '-qam', 'a archived');
+    const shelved = freezeAt('f'.repeat(40));
+    fs.writeFileSync(docA, docWas); git(copies, 'commit', '-qam', 'a live again');
+    ok('an archived copy\'s store is not re-derived: a base that cannot derive leaves its root whole', shelved.status === 0 && !/not re-derived/.test(shelved.line), JSON.stringify(shelved));
+  }
   // (PS5: round-trip's accepted readings kept in the copy and read again after each refresh, said in the freeze's line)
   const accA = path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json'), accAt = (root) => readText(path.join(root, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
   fs.mkdirSync(path.dirname(accA), { recursive: true }); fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 1 } } }));

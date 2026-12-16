@@ -166,7 +166,8 @@ async function judge(c, sha) {
 
 /* What the run knows of the projects: { refs, refLabels, others: [{ label, repo, homes, stores } | { label, why }], live }. */
 function planOf() {
-  const refHomes = listed('homes', { judged: true });
+  // (an archived project's reference copy is judged by no gate either: snapshot-standard 18)
+  const refHomes = listed('homes', { judged: true }).filter((h) => !contract.archivedHome(h.at));
   const refs = new Set(refHomes.map((h) => h.name));
   const refLabels = [...new Set(refHomes.map((h) => path.basename(repoOf(h.at))))];
   const live = new Map(), archived = new Set();
@@ -175,7 +176,7 @@ function planOf() {
     const repo = tryGit(h.at, 'rev-parse', '--show-toplevel');
     if (!repo) continue;
     // an archived project (snapshot-standard 18) is no longer designed or built: no toolkit tag owes it a notice, nor its pin a nag
-    if (contract.project(path.join(h.at, contract.CONTEXT)).phase === 'archived') { archived.add(path.basename(repo)); continue; }
+    if (contract.archivedHome(h.at)) { archived.add(path.basename(repo)); continue; }
     const label = path.basename(repo), p = live.get(label) || { label, repo, homes: [], stores: [], names: [] };
     p.homes.push(h.at); p.names.push(h.name);
     const s = stores.get(h.name);

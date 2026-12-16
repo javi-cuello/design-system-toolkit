@@ -492,6 +492,13 @@ try {
   ok('…the base taken out once and drawn in one run for both libraries', (same.stdout.match(/the base \([0-9a-f]+\) drawn once for p, q/g) || []).length === 1, said(same));
   const twice = gate();
   ok('…and the next land over that base and those inputs reuses the base\'s drawing, drawing nothing of it', twice.status === 0 && /p: .*drawing reused/.test(twice.stdout) && !/drawn once for/.test(twice.stdout), said(twice));
+  { // an archived project (snapshot-standard 18) is drawn by no gate: said in a line, the rest judged as before
+    const qDoc = path.join(R, 'q', 'figma-design-system', 'design-system-context.md'), qWas = fs.readFileSync(qDoc, 'utf8');
+    fs.writeFileSync(qDoc, '# q\n\n```json project\n{ "name": "Q", "phase": "archived" }\n```\n');
+    const shelved = gate();
+    fs.writeFileSync(qDoc, qWas);
+    ok('an archived library is not drawn, said in a line; the others are judged', shelved.status === 0 && /^archived: q: not drawn$/m.test(shelved.stdout) && /p: .*as at the base/.test(shelved.stdout) && !/^q: /m.test(shelved.stdout), said(shelved));
+  }
 
   { // a library a session left on a side branch is drawn at its default branch's tip (trial.cjs judgedAt), said in a line;
     // 2026-12-11: one project left on a local branch refused every toolkit land for 2.5 h

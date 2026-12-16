@@ -53,6 +53,8 @@ try {
   const beta = project('projects', 'beta', { pin: A }), gamma = project('projects', 'gamma', { store: false });
   // omega is archived (snapshot-standard 18): stored, pinned at A and tagged green on its origin, yet never judged nor nagged
   const omega = project('projects', 'omega', { pin: A, phase: 'archived' });
+  // (and a reference copy of it, archived too: judged by no gate either, review of the archived phase, 2026-12-16)
+  project('judged', 'omega', { phase: 'archived' });
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'omega.git')]);
   git(omega, 'remote', 'add', 'origin', path.join(tmp, 'omega.git')); git(omega, 'push', '-q', 'origin', 'main');
   git(omega, 'tag', 'project-green/20261201T000000Z'); git(omega, 'push', '-q', 'origin', 'refs/tags/project-green/20261201T000000Z');

@@ -514,7 +514,8 @@ function makeFrozen(root, plan, under, base, deadline) {
     try { let md = fs.readFileSync(doc, 'utf8'); for (const d of [...new Set([real(path.dirname(h.home)), path.dirname(h.home)])].sort((a, b) => b.length - a.length)) md = md.split(d).join(to); fs.writeFileSync(doc, md); } catch { /* no document: its steps say so */ }
   }
   // (each copy's contracts as its base's derive makes them, as a land's push leaves a live project's: rederiveAt)
-  const stores = under(root, () => P.homes().map((h) => { const w = P.layout(null, h.name); return w && !w.error && w.paths && typeof w.paths.components === 'string' && fs.existsSync(w.paths.components) ? w.paths.components : null; }).filter(Boolean));
+  // (an archived project's store is a note, never re-derived: snapshot-standard 18, projects.cjs stores)
+  const stores = under(root, () => P.homes().filter((h) => !P.archivedHome(h.home)).map((h) => { const w = P.layout(null, h.name); return w && !w.error && w.paths && typeof w.paths.components === 'string' && fs.existsSync(w.paths.components) ? w.paths.components : null; }).filter(Boolean));
   // (a child, as land.mjs runs check-specs: a require would make freeze an input of the derive, check-specs --inputs)
   let rederived = { written: [] };
   if (stores.length) {

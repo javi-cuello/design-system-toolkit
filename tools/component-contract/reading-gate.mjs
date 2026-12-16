@@ -61,9 +61,7 @@ const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (which roots are private: projects.cjs owns the rule)
-const { privateRoots, project: projectFacts, CONTEXT } = req('../snapshot/projects.cjs');
-/* A home whose context document says its project is archived (snapshot-standard 18): no reading of it is judged. */
-const archivedHome = (home) => projectFacts(path.join(home, CONTEXT)).phase === 'archived';
+const { privateRoots, archivedHome } = req('../snapshot/projects.cjs');
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
    selfInputs reads by path, not import. Left out: offline-figma.mjs and this gate, and the Figma bridge
@@ -732,6 +730,8 @@ export function staleAccepted({ say = console.log } = {}) {
     if (!fs.existsSync(root)) continue;
     underRoot(root, () => {
       for (const h of projects.homes()) {
+        // (an archived project, snapshot-standard 18, owes no re-accept: checkRegistered says it once)
+        if (archivedHome(h.home)) continue;
         const acc = acceptedOf(h.home, { inPlace: true });
         const comps = acc && acc.legs.includes('browser') ? Object.keys(acc.accepted.browser || {}).sort() : [];
         if (!comps.length) continue;
