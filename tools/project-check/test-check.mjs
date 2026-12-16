@@ -110,6 +110,33 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a code-only project: the snapshot and Figma gates are not applicable, the code gates run; with a design, unchanged');
 }
+// a project its context document says is in its design phase (no code yet): the gates that read code say not
+// applicable, the snapshot and Figma gates still hold; a context document with no project block is held as before
+{
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nocode-')));
+  const code = path.join(dir, 'code'), home = path.join(dir, 'projects', 'studio', 'figma-design-system');
+  fs.mkdirSync(code); fs.mkdirSync(home, { recursive: true });
+  spawnSync('git', ['-C', code, 'init', '-q']);
+  fs.writeFileSync(path.join(code, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(HERE, '../..'), project: 'studio' }));
+  const context = (block) => fs.writeFileSync(path.join(home, 'design-system-context.md'), `# studio\n\n${block ? `\`\`\`json project\n${JSON.stringify(block)}\n\`\`\`\n\n` : ''}\`\`\`json snapshot-routing\n${JSON.stringify({ repo: code, files: {} })}\n\`\`\`\n`);
+  const plan = () => spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', code, '--plan'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(dir, 'projects') } }).stdout;
+  const CODE = [/the stylesheet rules/, /the front-end standard holds/, /each component's stylesheet is its contract/, /changed code uses/, /parity: every gate/, /the markup keeps its structural contract/, /axe: WCAG/, /nothing is drawn outside its box/];
+  const row = (out, g) => out.split('\n').find((l) => g.test(l)) || '';
+  try {
+    context({ name: 'Studio', phase: 'design' });
+    let out = plan();
+    for (const g of CODE) assert.match(row(out, g), /not applicable: no code yet/, out);
+    assert.doesNotMatch(row(out, /component specs resolve/), /not applicable/, out);
+    assert.doesNotMatch(row(out, /the snapshot is at the published library/), /not applicable/, out);
+    fs.mkdirSync(path.join(code, 'bin')); fs.writeFileSync(path.join(code, 'bin/tokens'), '#!/bin/sh\n');
+    assert.match(row(plan(), /the front-end standard holds/), /runs/, 'with a bin/tokens the tokens gate runs');
+    fs.rmSync(path.join(code, 'bin'), { recursive: true });
+    context(null);
+    out = plan();
+    for (const g of CODE) assert.doesNotMatch(row(out, g), /not applicable/, out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a project said to be in its design phase: the code gates are not applicable, the snapshot gates hold; no project block, held as before');
+}
 // a git worktree of a project is that project, measured in the worktree: its home, its repo and its
 // commits, never the main checkout's (22 Nov: a project's worktrees read "not a registered project")
 {

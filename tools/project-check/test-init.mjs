@@ -62,5 +62,16 @@ execFileSync('git', ['-C', apart, 'init', '-q']);
 r = spawnSync(process.execPath, [INIT, '--repo', apart, '--project', 'demo'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
 ok('a repo apart from its home is the project it names', r.status === 0 && JSON.parse(fs.readFileSync(path.join(apart, 'snapshot.config.json'), 'utf8')).project === 'demo', r.stdout + r.stderr);
 
+// a project its context document says is in its design phase has no code yet: no token build, no styles path, no
+// Style Dictionary or parity step asked for; the gates and hooks still written
+const studio = path.join(root, 'studio'), studioDoc = path.join(studio, 'figma-design-system/design-system-context.md');
+fs.mkdirSync(path.dirname(studioDoc), { recursive: true });
+fs.writeFileSync(studioDoc, '# Studio\n\n```json project\n{"name": "Studio", "phase": "design"}\n```\n\n```json snapshot-routing\n{ "files": { "library": { "key": "abc" } } }\n```\n');
+execFileSync('git', ['-C', studio, 'init', '-q']);
+r = spawnSync(process.execPath, [INIT, '--repo', studio], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+const studioConfig = JSON.parse(fs.readFileSync(path.join(studio, 'snapshot.config.json'), 'utf8'));
+ok('a project in its design phase gets the gates and hooks, no token build and no code steps asked for', r.status === 0 && !fs.existsSync(path.join(studio, 'bin/tokens')) && fs.existsSync(path.join(studio, 'bin/check')) && fs.existsSync(path.join(studio, '.githooks/pre-push'))
+  && !studioConfig.paths.styles && !studioConfig.after && studioConfig.paths.components && !/style-dictionary|design-code-parity|paths\.styles/.test(r.stdout + r.stderr), r.stdout + r.stderr);
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

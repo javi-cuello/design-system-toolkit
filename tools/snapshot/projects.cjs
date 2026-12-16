@@ -297,7 +297,7 @@ function project(contextDoc) {
   try { md = fs.readFileSync(contextDoc, 'utf8'); } catch { return { error: `cannot read ${contextDoc}` }; }
   const block = md.match(/```json project\s*\n([\s\S]*?)\n```/);
   const finished = (m) => Object.keys(m).filter((k) => m[k] === 'Finished');
-  if (!block) { const markers = legendOf(contextDoc); return { name: null, phase: 'design', design: 'figma', markers, done: finished(markers), editorPort: EDITOR_PORT }; }
+  if (!block) { const markers = legendOf(contextDoc); return { name: null, phase: 'design', phaseStated: null, design: 'figma', markers, done: finished(markers), editorPort: EDITOR_PORT }; }
   let parsed;
   try { parsed = JSON.parse(block[1]); } catch (e) {
     return { error: `the project block in ${contextDoc} is not valid JSON: ${e.message}` };
@@ -322,7 +322,7 @@ function project(contextDoc) {
   }
   const markers = parsed.markers || legendOf(contextDoc);
   const done = [].concat(parsed.done || (parsed.markers ? Object.keys(markers).at(-1) : finished(markers)));
-  return { name: parsed.name || null, phase: parsed.phase || 'design', design: parsed.design || 'figma', markers, done, publish: parsed.publish || null, port: parsed.port || null, editorPort: parsed.editorPort || EDITOR_PORT };
+  return { name: parsed.name || null, phase: parsed.phase || 'design', phaseStated: parsed.phase || null, design: parsed.design || 'figma', markers, done, publish: parsed.publish || null, port: parsed.port || null, editorPort: parsed.editorPort || EDITOR_PORT };
 }
 
 /** Every name a file answers to. */
@@ -1354,7 +1354,7 @@ function layout(projectsDir, label) {
   if (facts.error) return { error: facts.error };
   const route = routing(doc);
   const base = {
-    label, name: facts.name || label, phase: facts.phase, design: facts.design, markers: facts.markers, done: facts.done, publish: facts.publish, port: facts.port, editorPort: facts.editorPort, doc,
+    label, name: facts.name || label, phase: facts.phase, phaseStated: facts.phaseStated, design: facts.design, markers: facts.markers, done: facts.done, publish: facts.publish, port: facts.port, editorPort: facts.editorPort, doc,
     projectDir: home,
     // Audit records live with the project in the toolkit whatever the
     // project's layout: the dashboard and the audit skills write them there.
