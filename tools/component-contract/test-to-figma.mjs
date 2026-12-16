@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, lentSince, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
+import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -1322,6 +1322,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     !hidV.asked.includes('k-layer') && hidV.missing.some((m) => m === 'layer (hidden from publishing: no file can import it)') && pubV.asked.includes('k-layer') && !pubV.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hidV, pubV]));
   ok('…its key known from the tokens\' hidden names, among the keys the drawing wants',
     JSON.stringify(hiddenVarKeys({ collections: { S: { keys: { 'space/075': 'k-h', 'space/100': 'k-p' }, hidden: ['space/075'] }, T: { keys: { x: 'k-x' }, hidden: ['x'] } } }, ['k-h', 'k-p'])) === JSON.stringify(['k-h']));
+ok('a text style binding a variable hidden from publishing is never imported: its key is listed, one binding only published ones is not (report 74af6cbe)',
+  JSON.stringify(hiddenStyleKeys({ collections: { R: { keys: { 'Label/size': 'v-h', 'Label/weight': 'v-p' }, hidden: ['Label/size'] } }, textStyles: [{ key: 's-h', bound: { fontSize: { key: 'v-h' } } }, { key: 's-p', bound: { fontWeight: { key: 'v-p' } } }, { key: 's-n' }, { key: 's-other', bound: { fontSize: { key: 'v-h' } } }] }, ['s-h', 's-p', 's-n'])) === JSON.stringify(['s-h']));
   const svLent = await runSV({ 'k-body': { id: 'S:k-body', style: true }, 'k-layer': { id: 'V:k-layer', variable: true } });
   const svWrong = await runSV({ 'k-body': { id: 'S:other', style: true }, 'k-layer': { id: 'V:other', variable: true } });
   ok('a lent style and variable are taken by their ids, never imported here; an id that is another key\'s is imported as before',
@@ -3074,11 +3076,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
 { // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
   const { unansweredFrom } = await import('./to-figma.mjs');
-  const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp|importVar)\(|\bawait \w+\[\w+\]\(/;
+  const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp|importVar|importStyle)\(|\bawait \w+\[\w+\]\(/;
   const BOUND = /\b(answer|tried|read|answered|settle|listing)\(|Promise\.race\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar) = /.test(l)).map((l) => l.trim().slice(0, 100));
-  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the helpers that wrap an import (either, imp, lent, importVar) are only ever called under one", !loose.length, loose);
+  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar|importStyle) = /.test(l)).map((l) => l.trim().slice(0, 100));
+  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under one", !loose.length, loose);
   const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
   let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {
@@ -4767,9 +4769,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
 { // DELIBERATE (ownFile is off in the stand-in): a drawing made inside the library's own file, which is not published: every import by key is asked of the file's
   // own components, sets, styles and variables first, listed only when the runner says the file is the library's
   const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  // (importVar, the variable import's own wrapper, counted at its calls: the import inside it is the one it wraps)
-  const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(|(?<![\w.])importVar\(/g)].map((m) => m.index)
-    .filter((i) => !/const importVar = [^\n]*$/.test(code.slice(Math.max(0, i - 200), i)));
+  // (importVar and importStyle, the imports' own wrappers, counted at their calls: the import inside each is the one it wraps)
+  const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(|(?<![\w.])import(?:Var|Style)\(/g)].map((m) => m.index)
+    .filter((i) => !/const import(?:Var|Style) = [^\n]*$/.test(code.slice(Math.max(0, i - 200), i)));
   const unowned = at.filter((i) => !/own\([^\n]*$/.test(code.slice(Math.max(0, i - 160), i)));
   const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
   ok('DELIBERATE (ownFile is off in the stand-in, the own-file block runs only in the library\'s file): a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));

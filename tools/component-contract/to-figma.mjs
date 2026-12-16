@@ -1515,6 +1515,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // app that import never answers; one the file holds is taken from it, own, and any other is refused at once and said,
   // its token's own value drawn. atlassian's Banner waited on its spacing's space/075 until the drawing gave up, 2026-12-08)
   const importVar = (key) => ((K.hiddenVars || []).includes(key) ? Promise.reject(Object.assign(new Error('hidden from publishing: no file can import it'), { refused: true })) : figma.variables.importVariableByKeyAsync(key));
+  // (a text style that binds a variable hidden from publishing, K.hiddenStyles by its key, is refused the same way: its
+  // import never answered on desktop, Label/md-medium 55.9 s while variables before and after it answered in under a
+  // second, report 74af6cbe, 2026-12-16; one the file holds is taken from it, own, and the text keeps its drawn values)
+  const importStyle = (key) => ((K.hiddenStyles || []).includes(key) ? Promise.reject(Object.assign(new Error('binds a variable hidden from publishing: its import never answers'), { refused: true })) : figma.importStyleByKeyAsync(key));
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
   const either = (key) => own(key, () => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither a set nor a component by that key')); }); }));
@@ -2127,7 +2131,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const typos = [...new Set(els.map((e) => e.typography).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
-    ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
+    ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => importStyle(key))); }),
     // (an icon imported as a component, once per key in the drawing's cache of mains: one the library lacks is its one
     // row, never a refusal. The icons fill the cache first, so a set reaches here only from the library's own file
     // (own, ownKeys), a key it holds as a set's: its default variant placed, a defensive branch)
@@ -5245,6 +5249,12 @@ export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64'
    from publishing (`hidden`, the tokens' names) alike. */
 /* The keys among `wanted` of variables the tokens mark hidden from publishing (a collection's `hidden`, its names): no
    file can import one. Tested by test-to-figma.mjs. */
+/* The keys among `wanted` of text styles whose stored bindings (textStyles[].bound) name a variable hidden from
+   publishing: Figma's desktop app never answers their import (report 74af6cbe). Tested by test-to-figma.mjs. */
+export function hiddenStyleKeys(tokenFile, wanted) {
+  const want = new Set((wanted || []).filter(Boolean)), hidden = new Set(hiddenVarKeys(tokenFile, Object.values((tokenFile && tokenFile.collections) || {}).flatMap((c) => Object.values(c.keys || {}))));
+  return ((tokenFile && tokenFile.textStyles) || []).filter((t) => t && want.has(t.key) && Object.values(t.bound || {}).some((b) => b && hidden.has(b.key))).map((t) => t.key);
+}
 export function hiddenVarKeys(tokenFile, wanted) {
   const want = new Set(wanted.filter(Boolean)), out = new Set();
   for (const col of Object.values((tokenFile && tokenFile.collections) || {})) for (const n of col.hidden || []) { const k = (col.keys || {})[n]; if (k && want.has(k)) out.add(k); }
@@ -5406,6 +5416,8 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.textVars = textVarsOf(p, tokenFile);
   // the keys of the variables hidden from publishing, which the drawing never imports (importVar)
   keys.hiddenVars = hiddenVarKeys(tokenFile, [...Object.values(keys.vars || {}), ...Object.values(keys.held || {}), ...Object.values(keys.textVars || {}).map((t) => t && t.key)]);
+  // and the text styles that bind one, which it never imports either (importStyle)
+  keys.hiddenStyles = hiddenStyleKeys(tokenFile, Object.values(keys.styles || {}));
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
   // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys;
