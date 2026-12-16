@@ -27,7 +27,7 @@ export function compareProjects() {
   for (const p of list) {
     const where = contract.layout(null, p.name);
     // an archived project (snapshot-standard 18) is no longer designed or built: a row it lacks is owed to nobody
-    if (where && where.phaseStated === "archived") { archived.push(p.name); continue; }
+    if (contract.archived(where)) { archived.push(p.name); continue; }
     // a layout that does not resolve is a problem; a project with no change log yet is said, and not counted
     if (!where || where.error || !where.paths) { out.problems.push(`${p.name}: its layout does not resolve${where && where.error ? ` (${where.error})` : ""}`); continue; }
     if (!existsSync(where.paths.changes)) { noLog.push(p.name); continue; }

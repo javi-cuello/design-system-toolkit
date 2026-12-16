@@ -372,7 +372,7 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
   const listed = contract.projects().list, withRepo = new Set(listed.filter((p) => p.repo).map((p) => p.name));
   // an archived project (snapshot-standard 18) is no longer designed or built: its parity run owes nothing, so its facts are
   // not read; its repo's own state (uncommitted, unpushed, a gate its commits fail) is still said
-  const archived = new Set(listed.filter((p) => p.phase === 'archived').map((p) => p.name));
+  const archived = new Set(listed.filter(contract.archived).map((p) => p.name));
   const planned = new Map();
   for (const [name, repo] of repos) if (name !== 'toolkit' && withRepo.has(name)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan'], { timeout: 10000 }));
   // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most

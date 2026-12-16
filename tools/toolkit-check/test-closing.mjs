@@ -192,7 +192,7 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     const fine = make('fine', { 'a.txt': '1' }); fs.writeFileSync(path.join(fine, 'a.txt'), '2');
     // (shelf, archived, holds the same broken file: its parity facts are owed nothing, so never read)
     const shelf = make('shelf', { 'snapshot.config.json': '{ "parity": { "baseline": ' });
-    const contract = { projects: () => ({ list: [{ name: 'broken', repo: broken }, { name: 'fine', repo: fine }, { name: 'shelf', repo: shelf, phase: 'archived' }] }) };
+    const contract = { archived: createRequire(import.meta.url)('../snapshot/projects.cjs').archived, projects: () => ({ list: [{ name: 'broken', repo: broken }, { name: 'fine', repo: fine }, { name: 'shelf', repo: shelf, phase: 'archived' }] }) };
     const said = [];
     const open = await pass([['broken', broken], ['fine', fine], ['shelf', shelf]], { brief: true, contract, out: (l) => said.push(l), err: () => {} });
     assert.ok(!said.some((l) => /^shelf: parity/.test(l)), 'an archived project\'s parity facts are not read: ' + said.join(' | '));

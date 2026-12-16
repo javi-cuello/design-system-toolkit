@@ -143,7 +143,7 @@ const noDesignOrCode = () => noDesign() || noCode();
 // an archived project (no longer designed or built): what is out of date in it owes nothing, so every gate that reads
 // Figma, a snapshot, a reading or code is not applicable; the gates on its commits (owned, lessons, knowledge, looseEnds,
 // hook, verdicts) still run, a commit there being a commit like any other
-const archived = () => (label && contract.layout(null, label).phaseStated === 'archived' ? 'archived (its context document\'s phase)' : null);
+const archived = () => (label && contract.archived(contract.layout(null, label)) ? 'archived (its context document\'s phase)' : null);
 const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
 const changedCode = () => {
   // three dots: what this branch changed since it left its base, not what the base did since;
