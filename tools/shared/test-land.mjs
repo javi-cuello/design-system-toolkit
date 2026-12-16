@@ -87,8 +87,8 @@ const quiet = async (f) => { const log = console.log; const out = []; console.lo
 // (finding 2) a suite's own nested bin/check never reads the land's over-budget word
 { const chk = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'check'), 'utf8');
   // (one runner for every kind of suite, python, sh or node, which unsets them and gives the suite an empty projects root)
-  assert.match(chk, /OUT=\$\(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER; R=\$\(mktemp -d\); export TOOLKIT_PROJECTS_ROOT="\$R"; \$run /, "s_suite unsets TOOLKIT_FREEZE_RAN_OVER beside TOOLKIT_JUDGED_ROOT, under an empty projects root, for every suite");
-  assert.equal((chk.match(/unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER;/g) || []).length, 1, 'one runner, never a second that forgets them'); }
+  assert.match(chk, /OUT=\$\(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER TOOLKIT_ORIGIN_READS TOOLKIT_JUDGED_KEY_FILE; R=\$\(mktemp -d\); export TOOLKIT_PROJECTS_ROOT="\$R"; \$run /, "s_suite unsets TOOLKIT_FREEZE_RAN_OVER beside TOOLKIT_JUDGED_ROOT, and the run's shared origin reads and key file (2026-12-16: a suite's stand-in repo took an earlier case's read of origin), under an empty projects root, for every suite");
+  assert.equal((chk.match(/unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER TOOLKIT_ORIGIN_READS TOOLKIT_JUDGED_KEY_FILE;/g) || []).length, 1, 'one runner, never a second that forgets them'); }
 
 // (a freeze is made fresh for each land, owned by the land: its pid given to the freeze, and every root it owns removed
 // once its step is done, whatever the outcome)

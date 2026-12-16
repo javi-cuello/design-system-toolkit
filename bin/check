@@ -665,11 +665,13 @@ s_suite() {
     step "$(printf '%s' "$t" | sed -E 's#^(bin|tools|skills|plugins|standards)/##; s#/tests/#/#')${1:+ $*}"
     # (a suite's own nested checks never write into the record the land reads: its failures are the suite's; nor read
     # the land's frozen root, TOOLKIT_JUDGED_ROOT, nor its freeze's over-budget word, TOOLKIT_FREEZE_RAN_OVER: a nested bin/check freezes its own stand-ins, 2026-12-15: test-separation
-    # --live judged the land's real copies instead of its own)
+    # --live judged the land's real copies instead of its own; nor share the run's origin reads, TOOLKIT_ORIGIN_READS, nor
+    # append to its key file, TOOLKIT_JUDGED_KEY_FILE: a suite's stand-in repo took an earlier case's read of origin by its
+    # path, 2026-12-16: test-judged-homes and test-separation --privacy red in a land, green alone)
     # (and every suite runs under an empty projects root, as CI runs it: a suite that read the real ~/Projects passed here
     # and failed there, 2026-12-15: test-pin)
     case "$t" in *.py) run=python3 ;; *.sh) run=sh ;; *) run=node ;; esac
-    OUT=$(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER; R=$(mktemp -d); export TOOLKIT_PROJECTS_ROOT="$R"; $run "$t" "$@" 2>&1; rc=$?; rm -rf "$R"; exit $rc)
+    OUT=$(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER TOOLKIT_ORIGIN_READS TOOLKIT_JUDGED_KEY_FILE; R=$(mktemp -d); export TOOLKIT_PROJECTS_ROOT="$R"; $run "$t" "$@" 2>&1; rc=$?; rm -rf "$R"; exit $rc)
     RC=$?
     if [ $RC -eq 0 ]; then
         ok
