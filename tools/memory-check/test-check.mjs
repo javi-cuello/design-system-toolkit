@@ -36,6 +36,13 @@ try {
   assert.ok(got.some((m) => /not linked from MEMORY\.md/.test(m)), got.join('\n'));
   ok('the index links only files that exist, links every file, and holds only index lines');
 
+  const here = path.join(root, 'here.md'); fs.writeFileSync(here, '');
+  const paths = folder('paths', { 'MEMORY.md': '- [A](a.md) — a\n', 'a.md': `${fm('a')}## Plans (as of 2026-11-20)\n\nThe plan \`${path.join(root, 'gone', 'plan.md')}\`, the file \`${here}\`, the route \`/status\`, the pattern \`${root}/{a,b}\`.\n` });
+  const gone = checkFolder(paths, { today: new Date('2026-11-26T00:00:00') }).filter((x) => x.rule === 'gone');
+  assert.deepEqual(gone.map((x) => x.level), ['warning'], gone.map((x) => x.message).join('\n'));
+  assert.match(gone[0].message, /gone\/plan\.md, which does not exist/);
+  ok('a path memory names that does not exist is warned of; one that exists, a URL route and a pattern are not');
+
   const long = folder('long', { 'MEMORY.md': `${'x\n'.repeat(205)}- [A](a.md) — a\n`, 'a.md': fm('a') });
   assert.ok(rules(long).includes('index:error'));
   ok('an index past the 200 lines Claude Code loads is a finding');

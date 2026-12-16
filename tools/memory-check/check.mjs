@@ -83,6 +83,12 @@ export function checkFolder(dir, { today = new Date(), multi = false } = {}) {
       const age = Math.floor((today - new Date(`${d[1]}T00:00:00`)) / 864e5);
       if (age > LIMITS.staleDays) add(f, 'stale', `"${h.replace(/^#+ /, '').slice(0, 50)}" is ${age} days old: re-check it`, 'warning');
     }
+    // a file path in backticks, absolute or under ~/, at least two folders deep (a URL route such as /status is
+    // not one; nor a pattern with braces), that does not exist on this machine: memory points at what moved or went.
+    // A warning: the other machine may hold it.
+    for (const [, p] of text.matchAll(/`(~?\/[^`\s<>*…{}]*\/[^`\s<>*…{}]+)`/g)) {
+      if (!fs.existsSync(p.replace(/^~(?=\/)/, os.homedir()))) add(f, 'gone', `names ${p}, which does not exist: fix or drop the line`, 'warning');
+    }
   }
   return out;
 }

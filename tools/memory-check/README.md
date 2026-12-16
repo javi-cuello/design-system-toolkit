@@ -9,7 +9,7 @@ node tools/memory-check/check.mjs [--root <dir>] [--today YYYY-MM-DD]
 node tools/memory-check/sessions.mjs [--folder <dir>] [--keep <session id>] [--own] [--prune]
 ```
 
-`check.mjs` checks every memory folder and prints one line per finding. It exits 1 on any error. A dated section past its age is a warning: re-check it, nothing refuses it.
+`check.mjs` checks every memory folder and prints one line per finding. It exits 1 on any error. A dated section past its age is a warning: re-check it, nothing refuses it. So is a missing path: one in backticks, absolute or under `~/`, two folders deep. It names a plan or file that moved or went, or one only the other machine holds.
 
 `sessions.mjs` lists a project's sessions: named or not, live or not, and their age. With `--prune` it deletes the side sessions: unnamed, not live, older than a week. It also deletes older copies of a name, which a `/clear` leaves, so each main session needs a name of its own. It never deletes the current session, the newest of a name, a live one or a memory file.
 
