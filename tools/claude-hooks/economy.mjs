@@ -188,15 +188,36 @@ export function readRun({ transcript, sessionId, agent, tool, id }) {
   return count === READ_RUN ? `This turn has made ${READ_RUN} ${tool} calls. More of the same goes faster and cheaper as one script that reads, filters and prints only what the work needs, in one Bash call (toolkit-standard §D 28, Tokens).` : '';
 }
 
-/* UserPromptSubmit: the session's own last request carried LONG_CONTEXT tokens or more. Every request re-sends it, so
-   unrelated work started on it pays for it on every turn (code.claude.com/docs/en/costs: "Clear between tasks"). */
-export function contextAdvice(transcript) {
-  const n = transcript ? lastContext(transcript) : null;
-  if (n === null || n < LONG_CONTEXT) return '';
-  return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
+/* What a session added to its context: its last request's tokens less its first's. The first carries what every
+   session loads (system prompt, tools, CLAUDE.md, the start hook's lines): 24k at p50 on 2026-12-15, 56k on this
+   project on 2026-12-16, so a line on the whole context left a session started that day 44k of work. */
+export function contextGrowth(file) {
+  const last = lastContext(file);
+  if (last === null) return null;
+  let first = null;
+  try {
+    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(Math.min(fs.fstatSync(fd).size, 4 << 20));
+    fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd);
+    for (const l of buf.toString('utf8').split('\n')) {
+      if (!l.includes('"usage"')) continue;
+      let u; try { u = JSON.parse(l)?.message?.usage; } catch { continue; }
+      const n = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+      if (n) { first = n; break; }
+    }
+  } catch { /* unread: the whole context counts */ }
+  return { last, added: last - (first ?? 0) };
 }
 
-/* Stop: a session whose last request carried LONG_CONTEXT tokens or more is stopped once, at the end of a turn with
+/* UserPromptSubmit: the session's own last request carried LONG_CONTEXT tokens or more past its first (contextGrowth). Every request re-sends it, so
+   unrelated work started on it pays for it on every turn (code.claude.com/docs/en/costs: "Clear between tasks"). */
+export function contextAdvice(transcript) {
+  const g = transcript ? contextGrowth(transcript) : null;
+  if (g === null || g.added < LONG_CONTEXT) return '';
+  const n = g.last;
+  return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, ${Math.round(g.added / 1000)}k of them added since its first, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
+}
+
+/* Stop: a session whose last request carried LONG_CONTEXT tokens or more past its first is stopped once, at the end of a turn with
    nothing else to fix, and made to prepare for a /clear: the person's ruling of 2026-12-15, "Claude should stop when
    context is too big and prepare for a clear and resume without being prompted". Neither a hook nor the model can run
    /clear (code.claude.com/docs/en/commands: built-in commands are the user's; skills: "/compact aren't" available
@@ -205,14 +226,15 @@ export function contextAdvice(transcript) {
    beside the plans, is what a start from /clear reads back (clearResume). */
 export const CLEAR_ENDING = 'Open:\n- the land of <branch> — waits on <its blocker>\n- <any other item> — waits on <its blocker>\nNeeded from you:\n1. /clear\n2. /checkin';
 export function clearPrep({ transcript, sessionId, mark, handoff, plan }) {
-  const n = transcript ? lastContext(transcript) : null;
-  if (n === null) return '';
-  if (n < LONG_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
+  const g = transcript ? contextGrowth(transcript) : null;
+  if (g === null) return '';
+  const n = g.last;
+  if (g.added < LONG_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
   if (fs.existsSync(mark)) return '';
   fs.writeFileSync(mark, `${n}\n`);
   const k = `${Math.round(n / 1000)}k`;
   try { fs.writeFileSync(handoff, JSON.stringify({ session: sessionId, project: path.dirname(transcript), plan, tokens: n, at: Date.now() }) + '\n'); } catch { /* the plans list still names the plan at the next start */ }
-  return `This session's last request carried ${k} tokens of context, past ${LONG_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
+  return `This session's last request carried ${k} tokens of context, ${Math.round(g.added / 1000)}k of them added since its first request, past ${LONG_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
 1. Finish what is in flight if it closes in a step or two; otherwise park it at a clean point.
 2. Commit your own paths (git -C <repo> commit -- <paths>), unfinished work too, the message saying what is left.
 3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; this session's memory file gets the same as dated state (toolkit-standard §D 25: no rule).

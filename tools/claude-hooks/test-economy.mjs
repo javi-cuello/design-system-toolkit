@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stopCheck } from './loose-ends.mjs';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, contextGrowth, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -216,6 +216,18 @@ test('a session past the long context is stopped once per crossing to hand off f
 
 // a main transcript whose last request carried `tokens`
 const mainSession = (tokens) => { const t = session(tokens); fs.copyFileSync(path.join(path.dirname(t), 's1', 'subagents', 'agent-a1b2.jsonl'), t); return t; };
+
+test('the long-context line counts what a session added since its first request, not what every session loads', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-growth-'));
+  const f = path.join(d, 's.jsonl');
+  const req = (n) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 1, cache_read_input_tokens: n - 1 } } });
+  fs.writeFileSync(f, [req(56000), req(98000), req(137000)].join('\n') + '\n');
+  assert.deepEqual(contextGrowth(f), { last: 137000, added: 81000 });
+  assert.equal(contextAdvice(f), '', '81k added: under the line, though 137k carried');
+  assert.equal(clearPrep({ transcript: f, sessionId: 'g', mark: path.join(d, 'm'), handoff: path.join(d, 'h'), plan: '' }), '');
+  fs.appendFileSync(f, req(160000) + '\n');
+  assert.match(clearPrep({ transcript: f, sessionId: 'g', mark: path.join(d, 'm'), handoff: path.join(d, 'h'), plan: '' }), /160k tokens of context, 104k of them added since its first request/);
+});
 
 test('a hand-off is dropped when its session prompts again, and a plan is named, never moved', () => {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-drop-'));
