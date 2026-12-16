@@ -3,7 +3,8 @@
    green again; each project copy judged at the newest tag, a red one filed one upgrade notice (bin/report's store), a
    second run filing none, a pin past PIN_WEEKS nagged once, nothing filed again once confirmed, a project red at its own
    pin's tag left alone, a gate that cannot run not judged, two runs at once filing once, an unresolvable pin not nagged,
-   the pinned copies pruned, and no project file written.
+   the pinned copies pruned (an archived project's pin kept), a project judged at its pin building only its own copy
+   there, a pin said caught up and later behind said again, and no project file written.
    Run: node tools/project-check/test-upgrade-notices.mjs */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,7 +103,10 @@ try {
   green(B, 'green/20261201T000001Z');
   const dry = run('--dry-run');
   ok('--dry-run files nothing, saying what it would file', dry.status === 0 && events().length === 0 && /would file/.test(dry.stdout), dry);
-  const second = run();
+  const logAtB = judgedLog().length, second = run();
+  // (review 2026-12-16: judging beta at its pin built every project's copy there, alpha's reference copies frozen at A
+  // though alpha has no pin: the base is built for the one project judged at it)
+  ok('…beta judged at its own pin builds beta\'s copy there alone: nothing frozen at A for alpha, unpinned', !judgedLog().slice(logAtB).some((j) => j.froze === A) && judgedLog().slice(logAtB).some((j) => j.rederived === A), judgedLog().slice(logAtB));
   const alphaN = opened('alpha'), betaN = opened('beta');
   const betaRed = betaN.filter((e) => /upgrade notice/.test(notes(e.id).join(' ')));
   ok('a tag that turns a copy red files exactly one upgrade notice to that project', second.status === 0 && alphaN.length === 1 && betaRed.length === 1 && /red at green\/20261201T000001Z/.test(notes(betaRed[0].id)[0]), { out: second.stdout, err: second.stderr, ev: events() });
@@ -195,6 +199,30 @@ try {
 
   ok('no project file is written: beta\'s checkout as it was, its pin A, gamma and the reference copy untouched', git(beta, 'rev-parse', 'HEAD') === betaHead && git(beta, 'status', '--porcelain') === '' && JSON.parse(fs.readFileSync(path.join(beta, 'snapshot.config.json'), 'utf8')).toolkitPin === A && git(gamma, 'status', '--porcelain') === '' && git(path.join(judged, 'alpha'), 'status', '--porcelain') === '');
   ok('every frozen root and every copy the run took is removed once it is done', fs.readdirSync(path.join(tmp, 'frozen')).length === 0 && fs.readdirSync(env.TOOLKIT_UPGRADE_TMP).length === 0, [fs.readdirSync(path.join(tmp, 'frozen')), fs.readdirSync(env.TOOLKIT_UPGRADE_TMP)]);
+  // (review 2026-12-16: an open nag that said "caught up" was never said again once the same pin fell behind: its last
+  // note named the pin, which read as already said)
+  {
+    fs.writeFileSync(cfg, JSON.stringify({ project: 'beta', toolkitPin: G }, null, 2) + '\n');
+    // (a nag's note grows by '; ': its last part is what the run said last)
+    const lastSaid = () => notes(nagged.id).pop().split('; ').pop();
+    const caught = run();
+    ok('a nagged pin moved to the newest tag: the open nag says caught up', caught.status === 0 && /^caught up: pinned at /.test(lastSaid()) && lastSaid().includes(G.slice(0, 10)), { out: caught.stdout, notes: notes(nagged.id) });
+    put('VERSION', 'H green\n');
+    const H = commit('H: green, eight weeks on');
+    green(H, 'green/20270201T000000Z');
+    const behindAgain = run();
+    ok('…that same pin, fallen PIN_WEEKS behind a later tag, is said on the nag again', behindAgain.status === 0 && /^now pinned at .* weeks behind the newest green tag green\/20270201T000000Z/.test(lastSaid()) && lastSaid().includes(G.slice(0, 10)), { out: behindAgain.stdout, notes: notes(nagged.id) });
+    const again = events().length;
+    ok('…and said once', run().status === 0 && events().length === again, events().slice(again));
+    // an archived project still pins: the gates on its commits still run there (snapshot-standard 18), so its pinned
+    // copy is kept, never pruned as unused
+    fs.writeFileSync(cfg, was);
+    const ocfg = path.join(omega, 'snapshot.config.json'), owas = fs.readFileSync(ocfg, 'utf8');
+    fs.writeFileSync(ocfg, JSON.stringify({ project: 'omega', toolkitPin: G }, null, 2) + '\n');
+    const kept = run();
+    fs.writeFileSync(ocfg, owas);
+    ok('an archived project\'s pinned copy is kept: the gates on its commits still hand off to it', kept.status === 0 && fs.existsSync(path.join(env.TOOLKIT_PINS, G)) && !/pinned copy .* pruned/.test(kept.stdout.split('\n').filter((l) => l.includes(G.slice(0, 10))).join('\n')), { out: kept.stdout, pins: fs.readdirSync(env.TOOLKIT_PINS) });
+  }
   // (review 2026-12-16: the scheduled run's fetch of the toolkit's origin never prompts and is bounded, its process group
   // killed past the bound: a hung ssh (an expired token, a passphrase) held the run without end)
   {

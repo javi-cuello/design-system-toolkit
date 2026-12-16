@@ -135,18 +135,21 @@ function greenCopy(p, sha) {
   return { repo, root, roots, tag };
 }
 
-/* The projects and their copies at `sha`, each sha's taken once: Map(label → { repo, root } | { why }). */
-const copiesBy = new Map();
-function copiesAt(sha, plan) {
-  if (copiesBy.has(sha)) return copiesBy.get(sha);
-  const out = new Map();
-  if (plan.refs.size) {
-    const f = frozenAt(sha, plan.refs);
-    for (const label of plan.refLabels) out.set(label, f.copies ? f.copies.get(label) || { why: 'its reference copy was not frozen: not judged' } : { why: f.why });
+/* One project's copy at `sha`, built for it alone and once: { repo, root } | { why }. A reference copy is the one freeze at
+   `sha` (it freezes every reference copy: trial.cjs freeze takes no label); any other project, its own project-green
+   copy, so a project judged at its pin builds no other project's copy there. */
+const frozenBy = new Map(), greenBy = new Map();
+function copyAt(sha, label, plan) {
+  if (plan.refLabels.includes(label)) {
+    if (!frozenBy.has(sha)) frozenBy.set(sha, frozenAt(sha, plan.refs));
+    const f = frozenBy.get(sha);
+    return f.copies ? f.copies.get(label) || { why: 'its reference copy was not frozen: not judged' } : { why: f.why };
   }
-  for (const p of plan.others) out.set(p.label, p.why ? { why: p.why } : greenCopy(p, sha));
-  copiesBy.set(sha, out);
-  return out;
+  const p = plan.others.find((o) => o.label === label);
+  if (p.why) return { why: p.why };
+  const key = `${sha} ${label}`;
+  if (!greenBy.has(key)) greenBy.set(key, greenCopy(p, sha));
+  return greenBy.get(key);
 }
 
 /* The project's gate over a copy, run by the toolkit at `sha`: { red, lines } or { why }. */
@@ -164,19 +167,20 @@ async function judge(c, sha) {
   return { red: r.status !== 0, lines: lines.length ? lines : [lastLine(r)] };
 }
 
-/* What the run knows of the projects: { refs, refLabels, others: [{ label, repo, homes, stores } | { label, why }], live }. */
+/* What the run knows of the projects: { refs, refLabels, others: [{ label, repo, homes, stores } | { label, why }], live,
+   repos }, `repos` every project's checkout, an archived one's included: the pins a prune keeps. */
 function planOf() {
   // (an archived project's reference copy is judged by no gate either: snapshot-standard 18)
   const refHomes = listed('homes', { judged: true }).filter((h) => !contract.archivedHome(h.at));
   const refs = new Set(refHomes.map((h) => h.name));
   const refLabels = [...new Set(refHomes.map((h) => path.basename(repoOf(h.at))))];
-  const live = new Map(), archived = new Set();
+  const live = new Map(), archived = new Map();
   const stores = new Map(listed('stores').map((s) => [s.name, s.at]));
   for (const h of listed('homes')) {
     const repo = tryGit(h.at, 'rev-parse', '--show-toplevel');
     if (!repo) continue;
     // an archived project (snapshot-standard 18) is no longer designed or built: no toolkit tag owes it a notice, nor its pin a nag
-    if (contract.archivedHome(h.at)) { archived.add(path.basename(repo)); continue; }
+    if (contract.archivedHome(h.at)) { archived.set(path.basename(repo), repo); continue; }
     const label = path.basename(repo), p = live.get(label) || { label, repo, homes: [], stores: [], names: [] };
     p.homes.push(h.at); p.names.push(h.name);
     const s = stores.get(h.name);
@@ -185,8 +189,8 @@ function planOf() {
   }
   const others = [...live.values()].filter((p) => !p.names.some((n) => refs.has(n)) && !refLabels.includes(p.label))
     .map((p) => (p.stores.length ? p : { label: p.label, why: 'no reference copy and no stored component: not judged' }));
-  for (const label of archived) if (!live.has(label) && !refLabels.includes(label)) others.push({ label, why: 'archived (its context document\'s phase): not judged, its pin not nagged' });
-  return { refs, refLabels, others, live: [...live.values()] };
+  for (const label of archived.keys()) if (!live.has(label) && !refLabels.includes(label)) others.push({ label, why: 'archived (its context document\'s phase): not judged, its pin not nagged' });
+  return { refs, refLabels, others, live: [...live.values()], repos: [...new Set([...[...live.values()].map((p) => p.repo), ...archived.values()])] };
 }
 
 /* The notices of one kind ('upgrade notice' or 'pin nag') filed under a project, from the store: { open, all }, `open`
@@ -242,7 +246,9 @@ function nag(p, all) {
   const { open: r, all: nags } = noticesOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
   const behind = weeks > PIN_WEEKS, where = `pinned at ${short(pin)}, ${Math.floor(weeks)} weeks behind the newest green tag ${newest.tag}`;
   if (r) {
-    if (last.includes(short(pin))) return;
+    // (said already: its last note names this pin and says what is true now, behind or caught up; a pin said caught up
+    // that later falls behind is said again)
+    if (last.includes(short(pin)) && last.startsWith('caught up') === !behind) return;
     return add(p.label, r, behind ? `now ${where}` : `caught up: pinned at ${short(pin)}, within ${PIN_WEEKS} weeks of ${newest.tag}: bin/report confirm closes this`);
   }
   // (once per pin: a nag the project confirmed is not filed again while its pin stays)
@@ -267,8 +273,9 @@ if (run) {
   let code = 0;
   const keep = [sha];
   try {
-    const plan = planOf(), at = copiesAt(sha, plan);
-    for (const [label, c] of at) {
+    const plan = planOf();
+    for (const label of [...plan.refLabels, ...plan.others.map((p) => p.label)]) {
+      const c = copyAt(sha, label, plan);
       if (c.why) { say(`${label}: ${c.why}`); continue; }
       // (the copy's own pin, as the project committed it: read before a judge sets it)
       const pin = pinIn(c.repo), v = await judge(c, sha);
@@ -276,15 +283,16 @@ if (run) {
       if (v.why) { say(`${label}: ${v.why}`); continue; }
       if (v.red && pin && resolved(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
       if (v.red && pin) {
-        const base = resolved(pin), b = base && copiesAt(base, plan).get(label), bv = b && !b.why ? await judge(b, base) : { why: b ? b.why : `its pin ${short(pin)} is no commit here` };
+        const base = resolved(pin), b = base && copyAt(base, label, plan), bv = b && !b.why ? await judge(b, base) : { why: b ? b.why : `its pin ${short(pin)} is no commit here` };
         if (bv.why) { say(`${label}: red at ${newest.tag}; at its pin, ${bv.why}`); continue; }
         if (bv.red) { say(`${label}: red at ${newest.tag} and at its own pin ${short(pin)}: the project's own red, no notice`); continue; }
       }
       filing(() => notice(label, c.repo, newest.tag, sha, { ...v, pin }));
     }
     for (const p of plan.live) filing(() => nag(p, all));
-    // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged; the rest made again if needed)
-    keep.push(...plan.live.map((p) => pinIn(p.repo) && resolved(pinIn(p.repo))));
+    // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged, an archived project's
+    // included: the gates on its commits still run at its pin (snapshot-standard 18); the rest made again if needed)
+    keep.push(...plan.repos.map((r) => pinIn(r) && resolved(pinIn(r))));
     if (DRY) say('pinned copies: none pruned (--dry-run)');
     else for (const g of prunePins(keep)) say(`pinned copy ${short(g)} pruned: neither the newest tag nor any project pins it`);
   } catch (e) { console.error(`upgrade notices: ${e.message.split('\n')[0]}`); code = 2; }
