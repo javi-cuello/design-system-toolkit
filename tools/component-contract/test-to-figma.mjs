@@ -349,6 +349,15 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     ok('a set\'s stroke weight the library binds is drawn bound to that variable, on every side; the variable asked for as every binding\'s is',
       isDeepStrictEqual(boundSet.set.stroke.bound, ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1']) && needs(plan(ten, {}), () => true, null, boundSet.set).vars.includes('Stroke/1')
       && !!bshape && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => bshape.bound && /Stroke\/1$/.test(bshape.bound[f])), JSON.stringify(br.error || bshape && bshape.bound));
+    // (a set with no auto layout whose padding and gap the library binds all the same, as Figma keeps them: drawn bound.
+    // 2026-12-16: a project's Button set, no layout, its pad and gap bound to Spacing/24, drawn unbound, the Figma leg
+    // one row left, report 369a9c15)
+    { const flat = arrangementOf(radio(0, { layout: undefined, pad: undefined, gap: undefined, align: undefined, sizing: undefined, wrap: undefined, bindings: { pad: ['Spacing/24', 'Spacing/24', 'Spacing/24', 'Spacing/24'], gap: 'Spacing/24' } }), vn);
+      const fk = fakeFigma({ names: { 'k-sp-24': 'Spacing/24' } }), fr = await runOffline(pluginCode(ten, { vars: { 'Spacing/24': 'k-sp-24' }, values: { 'Spacing/24': 24 }, idsRecorded: true }, { arrangement: flat }), fk);
+      const fs = fk.nodes.find((n) => n.type === 'COMPONENT_SET'), fb = fs && fs.boundVariables || {};
+      ok('a set with no auto layout: its padding and gap the library binds are drawn bound to that variable, its variants where the library places them',
+        !fr.error && fs.layoutMode === 'NONE' && ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing'].every((f) => fb[f] && /k-sp-24/.test(JSON.stringify(fb[f]))) && fs.children[1].x === 72,
+        JSON.stringify(fr.error || [fs && fs.layoutMode, fb, fs && fs.children.map((k) => k.x)])); }
     // (what the places cannot say is said, never guessed: room a clamp may hold, unequal sides, no plausible stroke)
     const unread = (stored) => setStroke(stored.set, stored.variants.filter((v) => v.place && !v.absolute));
     const clamp = radio(2, { minWidth: 520, align: 'CENTER/CENTER' });

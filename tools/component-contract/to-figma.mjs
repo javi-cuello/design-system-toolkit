@@ -3513,8 +3513,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (each corner its variable where one binds it, else its recorded number, else 0, the walk's omission)
       const b = S.bindings || {}, at = (x, i) => (Array.isArray(x) ? x[i] : x);
       for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) await num(set, f, at(b.radius, i) ?? at(S.radius, i) ?? 0);
-      if (auto && Array.isArray(b.pad)) for (const [i, f] of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].entries()) if (typeof b.pad[i] === 'string') await num(set, f, b.pad[i]);
-      if (auto && typeof b.gap === 'string') await num(set, 'itemSpacing', b.gap);
+      // (padding and gap bound on a set with no auto layout too: Figma keeps both there, and a library's Button set binds
+      // them so; left unbound, its Figma leg counted a row, report 369a9c15)
+      if (Array.isArray(b.pad)) for (const [i, f] of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].entries()) if (typeof b.pad[i] === 'string') await num(set, f, b.pad[i]);
+      if (typeof b.gap === 'string') await num(set, 'itemSpacing', b.gap);
       if (auto && typeof b.crossGap === 'string' && set.layoutWrap === 'WRAP') await num(set, 'counterAxisSpacing', b.crossGap);
       // (a binding of the set's own the drawing does not write, said: its size, opacity or a grid's gaps)
       for (const k of ['w', 'h', 'opacity', 'gridRowGap', 'gridColumnGap', 'visible']) if (b[k] != null) missing.add(`${SET_LOOK} ${k} bound to ${[].concat(b[k]).filter(Boolean).join(', ')} (not drawn)`);
