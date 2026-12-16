@@ -165,6 +165,13 @@ test(`a Read of a text file past ${READ_LINES} lines with no range is told, once
   fs.writeFileSync(path.join(d, 'big.png'), lines(READ_LINES + 1));
   assert.equal(readAdvice({ file_path: path.join(d, 'big.png') }), '', 'an image is not lines');
   assert.equal(readAdvice({ file_path: path.join(d, 'none') }), '', 'a missing file says nothing');
+  fs.writeFileSync(path.join(d, 'blob.bin'), Buffer.concat([Buffer.from(lines(READ_LINES + 1)), Buffer.from([0])]));
+  assert.equal(readAdvice({ file_path: path.join(d, 'blob.bin') }), '', 'a file with a NUL is not lines');
+  assert.equal(readAdvice({ file_path: d }), '', 'a folder is not read');
+  spawnSync('mkfifo', [path.join(d, 'pipe')]);
+  assert.equal(readAdvice({ file_path: path.join(d, 'pipe') }), '', 'a pipe is never opened');
+  fs.writeFileSync(path.join(d, 'huge.log'), lines(300000));
+  assert.equal(readAdvice({ file_path: path.join(d, 'huge.log') }), '', 'past 2 MB: not read by the hook');
   const sid = `read-${process.pid}-${Date.now()}`;
   const first = JSON.parse(run('edit', { session_id: sid, cwd: TOOLKIT, tool_name: 'Read', tool_use_id: 'r1', tool_input: { file_path: big } }).stdout).hookSpecificOutput;
   assert.match(first.additionalContext, /offset and limit/);
@@ -275,6 +282,12 @@ test('mcp names map tool prefixes to display names, and mcp-off merges them into
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(j, { numStartups: 3, projects: { '/p': { allowedTools: ['x'], disabledMcpServers: ['a', 'claude.ai Claude Docs'] }, '/q': {} } }, 'nothing else changed');
   assert.deepEqual(mcpOff('/new', ['b'], file), ['b'], 'a project with no entry gets one');
+  fs.chmodSync(file, 0o600);
+  const link = path.join(d, 'link.json'); fs.symlinkSync(file, link);
+  mcpOff('/p', ['z'], link);
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'a linked config stays linked');
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'its mode kept');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).projects['/p'].disabledMcpServers, ['a', 'claude.ai Claude Docs', 'z']);
   const r = spawnSync('node', [path.join(HERE, 'economy.mjs'), 'mcp-off', '/q', 'c'], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: d } });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).projects['/q'].disabledMcpServers, ['c'], 'the command writes $CLAUDE_CONFIG_DIR/.claude.json');
@@ -301,7 +314,7 @@ test("the start names the MCP servers this project's last sessions offered and n
   fs.rmSync(unreadable);
   assert.match(line, /last 10 sessions[\s\S]*easel: not in `claude mcp list`[\s\S]*change nothing/, 'a server the list does not name is said, never switched off');
   const named = idleMcp(now, mcpNames('Checking MCP server health…\n\nclaude.ai Docs: https://x - ✔ Connected\neasel: npx easel - ✔ Connected\n'));
-  assert.match(named, /yes\/no[\s\S]*switch off easel for this project[\s\S]*mcp-off <project root> 'easel'/, 'a listed server is offered by its display name');
+  assert.match(named, /yes\/no[\s\S]*switch off easel for this project[\s\S]*mcp-off '<project root>' 'easel'/, 'a listed server is offered by its display name');
   assert.doesNotMatch(named, /not in `claude mcp list`/);
   // the start never waits: it reads yesterday's line, and a stale or missing one is recomputed in the background
   const cache = path.join(d, 'cache', 'mcp-idle-x');

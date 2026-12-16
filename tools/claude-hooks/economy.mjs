@@ -158,7 +158,14 @@ const NOT_TEXT = /\.(?:png|jpe?g|gif|webp|bmp|ico|pdf|ipynb)$/i;
 export function readAdvice({ file_path: file, limit, offset, pages } = {}) {
   if (!file || limit || offset || pages || NOT_TEXT.test(file)) return '';
   let n = 0;
-  try { const b = fs.readFileSync(file); for (let i = 0; i < b.length; i++) if (b[i] === 10) n++; } catch { return ''; }
+  // a regular file under 2 MB only (a pipe or a device would hang the hook), and no NUL (a binary is not lines)
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size > 2 << 20) return '';
+    const b = fs.readFileSync(file);
+    if (b.includes(0)) return '';
+    for (let i = 0; i < b.length; i++) if (b[i] === 10) n++;
+  } catch { return ''; }
   return n > READ_LINES ? `This Read took ${n} lines whole (toolkit-standard §D 28, Tokens: a big file is read by range). Past ${READ_LINES} lines, grep for the part the work needs, then Read it with offset and limit.` : '';
 }
 
@@ -196,7 +203,8 @@ export function contextGrowth(file) {
   if (last === null) return null;
   let first = null;
   try {
-    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(Math.min(fs.fstatSync(fd).size, 4 << 20));
+    // the first request sits after the start's rows: 1 MiB holds it in every transcript read on 2026-12-16
+    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(Math.min(fs.fstatSync(fd).size, 1 << 20));
     fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd);
     for (const l of buf.toString('utf8').split('\n')) {
       if (!l.includes('"usage"')) continue;
@@ -286,7 +294,7 @@ export function clearResume({ transcript, sessionId, dir, plan, toolkit }) {
    not name (built in, or a plugin's own tools) is said, not switched off. */
 export const MCP_SESSIONS = 10;
 
-export function idleMcp(transcript, names = new Map()) {
+export function idleMcp(transcript, names = new Map(), root = '<project root>') {
   if (!transcript) return '';
   const dir = path.dirname(transcript), self = path.basename(transcript);
   let sessions;
@@ -324,7 +332,7 @@ export function idleMcp(transcript, names = new Map()) {
   const idle = [...offered].filter((s) => !called.has(s)).sort();
   if (!idle.length) return '';
   const known = idle.filter((s) => names.has(s)).map((s) => names.get(s)), other = idle.filter((s) => !names.has(s));
-  const off = known.length ? ` Ask the user once, in one yes/no line naming them, whether to switch off ${known.join(', ')} for this project; on yes run \`node ${fileURLToPath(import.meta.url)} mcp-off <project root> ${known.map((n) => `'${n}'`).join(' ')}\`, which takes them out of the next session's context.` : '';
+  const off = known.length ? ` Ask the user once, in one yes/no line naming them, whether to switch off ${known.join(', ')} for this project; on yes run \`node ${fileURLToPath(import.meta.url)} mcp-off '${root}' ${known.map((n) => `'${n}'`).join(' ')}\`, which takes them out of the next session's context.` : '';
   const plugin = other.length ? ` ${other.join(', ')}: not in \`claude mcp list\` (built into Claude, or a plugin's own tools, which only turning the plugin off removes): name it to the user and change nothing.` : '';
   return `MCP servers this project's last ${MCP_SESSIONS} sessions were offered and never called: ${idle.join(', ')}. Each puts its tool names and instructions in every session's context (toolkit-standard §D 28, Tokens).${off}${plugin}`;
 }
@@ -344,13 +352,19 @@ export function mcpNames(listOutput) {
 /* mcp-off: adds `servers` to `project`'s disabledMcpServers in Claude's config ($CLAUDE_CONFIG_DIR/.claude.json, else
    ~/.claude.json), nothing else changed, written whole to a temporary file and renamed, then read back. */
 export function mcpOff(project, servers, file = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json')) {
-  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-  j.projects ??= {};
-  const p = (j.projects[project] ??= {});
-  p.disabledMcpServers = [...new Set([...(p.disabledMcpServers || []), ...servers])];
-  fs.writeFileSync(`${file}.toolkit-tmp`, JSON.stringify(j, null, 2));
-  fs.renameSync(`${file}.toolkit-tmp`, file);
-  return JSON.parse(fs.readFileSync(file, 'utf8')).projects[project].disabledMcpServers;
+  const real = fs.realpathSync(file), mode = fs.statSync(real).mode & 0o777, tmp = `${real}.toolkit-tmp`;
+  // Claude writes this file too: the merge is redone when it changed between the read and the rename
+  for (let tries = 0; tries < 5; tries++) {
+    const before = fs.readFileSync(real, 'utf8'), j = JSON.parse(before);
+    j.projects ??= {};
+    const p = (j.projects[project] ??= {});
+    p.disabledMcpServers = [...new Set([...(p.disabledMcpServers || []), ...servers])];
+    fs.writeFileSync(tmp, JSON.stringify(j, null, 2), { mode });
+    if (fs.readFileSync(real, 'utf8') !== before) { fs.rmSync(tmp, { force: true }); continue; }
+    fs.renameSync(tmp, real);
+    break;
+  }
+  return JSON.parse(fs.readFileSync(real, 'utf8')).projects?.[project]?.disabledMcpServers || [];
 }
 
 /* The start reads idleMcp's line from `cache` and never waits for it: grep over a project's agent transcripts took
@@ -369,10 +383,13 @@ export function idleMcpLine(cache, refresh) {
 // so it is fresh. node economy.mjs mcp-off <project root> <name>...: on the user's yes.
 const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
 if (run && process.argv[2] === 'idle-mcp') {
-  const root = process.argv[5];
-  // no list (no root, no claude on PATH, a timeout): every idle server is named without its switch
+  // Claude keys a project by its main checkout: a key under a worktree's path is ignored (probed 2026-12-16)
+  let root = process.argv[5];
+  if (root) try { root = fs.realpathSync(path.dirname(spawnSync('git', ['-C', root, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim())); } catch { /* not a repo: its own folder */ }
+  // no list (no root, no claude on PATH, a timeout): every idle server is named without its switch. A stdio server the
+  // list started can outlive a timeout; the list answered in 2 s here.
   const names = root ? mcpNames(spawnSync('claude', ['mcp', 'list'], { cwd: root, encoding: 'utf8', timeout: 60000 }).stdout) : new Map();
-  try { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], idleMcp(process.argv[3], names) + '\n'); } catch { /* the next start tries again */ }
+  try { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], idleMcp(process.argv[3], names, root || undefined) + '\n'); } catch { /* the next start tries again */ }
 }
 if (run && process.argv[2] === 'mcp-off') {
   const [project, ...servers] = process.argv.slice(3);
