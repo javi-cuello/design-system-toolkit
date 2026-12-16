@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.93.0 (2026-12-16): §D 28 Tokens: the /clear nudges (contextAdvice, clearPrep) fire at `CLEAR_CONTEXT`, 200k tokens added, once per crossing; was 100k (`LONG_CONTEXT`, which stays the agents' resume line). The maintainer's ruling: "Once, at 200k".
 - 2.92.2 (2026-12-16): rules 27 and 28 cite their cases by their current names; check-standards now reads every string of a cited list, which found them. No requirement changed.
 - 2.92.1 (2026-12-16): §D 0's *Checked* cites the wip-branch guard by its new name ("no toolkit path pushes a wip branch or advises one"): it walks every tracked file now, not bin/ and tools/ alone, and a push to `HEAD:wip/x` counts.
 - 2.92.0 (2026-12-16): §D 0 and §D 13's Push row: a project's push to `wip/*` is checked like any branch, a stranded main is said and never parked on `wip/<host>`, no toolkit path makes or advises a wip branch, and `bin/status --machines` lists one left on a project's origin (PS6).

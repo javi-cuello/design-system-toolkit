@@ -12,7 +12,7 @@
  * And five pieces of advice, said to the session, never refused: a searching agent on the session's model (Agent), a
  * long log read whole (Bash), the READ_RUN-th call of one read tool in a turn (Read, Grep, Glob), a long session context
  * at the next prompt (UserPromptSubmit), and MCP servers the project's last sessions never called (SessionStart).
- * And one stop: a session past LONG_CONTEXT is stopped once per crossing to hand off for a /clear (Stop, clearPrep),
+ * And one stop: a session past CLEAR_CONTEXT is stopped once per crossing to hand off for a /clear (Stop, clearPrep),
  * and the start from that /clear reads the hand-off back (SessionStart, clearResume).
  *
  * Written 2026-12-14, on the person's ruling to economise tokens toolkit-wide without losing speed or quality.
@@ -28,6 +28,9 @@ export const REPORT_LINES = 15;
 // a line longer than a terminal row counts as the rows it fills, so one long line is not a way round the cap
 export const ROW = 200;
 export const LONG_CONTEXT = 100000;
+// the /clear nudges' line (contextAdvice, clearPrep): the person's ruling of 2026-12-16, "Once, at 200k", after 100k
+// asked for a /clear too often
+export const CLEAR_CONTEXT = 200000;
 // verbs with their object, so a message that only mentions a rebase ("the rebase dropped the fix") is not refused
 export const MECHANICAL = /\b(?:rebase (?:onto|on|it|the|your|this)|re-?queue|(?:re-?)?run (?:the |its |your |all )?(?:suites?|tests?|land)|land log|bin\/land|retry the land)\b/i;
 
@@ -216,16 +219,16 @@ export function contextGrowth(file) {
   return { last, added: last - (first ?? 0) };
 }
 
-/* UserPromptSubmit: the session's own last request carried LONG_CONTEXT tokens or more past its first (contextGrowth). Every request re-sends it, so
+/* UserPromptSubmit: the session's own last request carried CLEAR_CONTEXT tokens or more past its first (contextGrowth). Every request re-sends it, so
    unrelated work started on it pays for it on every turn (code.claude.com/docs/en/costs: "Clear between tasks"). */
 export function contextAdvice(transcript) {
   const g = transcript ? contextGrowth(transcript) : null;
-  if (g === null || g.added < LONG_CONTEXT) return '';
+  if (g === null || g.added < CLEAR_CONTEXT) return '';
   const n = g.last;
   return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, ${Math.round(g.added / 1000)}k of them added since its first, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
 }
 
-/* Stop: a session whose last request carried LONG_CONTEXT tokens or more past its first is stopped once, at the end of a turn with
+/* Stop: a session whose last request carried CLEAR_CONTEXT tokens or more past its first is stopped once, at the end of a turn with
    nothing else to fix, and made to prepare for a /clear: the person's ruling of 2026-12-15, "Claude should stop when
    context is too big and prepare for a clear and resume without being prompted". Neither a hook nor the model can run
    /clear (code.claude.com/docs/en/commands: built-in commands are the user's; skills: "/compact aren't" available
@@ -237,12 +240,12 @@ export function clearPrep({ transcript, sessionId, mark, handoff, plan }) {
   const g = transcript ? contextGrowth(transcript) : null;
   if (g === null) return '';
   const n = g.last;
-  if (g.added < LONG_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
+  if (g.added < CLEAR_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
   if (fs.existsSync(mark)) return '';
   fs.writeFileSync(mark, `${n}\n`);
   const k = `${Math.round(n / 1000)}k`;
   try { fs.writeFileSync(handoff, JSON.stringify({ session: sessionId, project: path.dirname(transcript), plan, tokens: n, at: Date.now() }) + '\n'); } catch { /* the plans list still names the plan at the next start */ }
-  return `This session's last request carried ${k} tokens of context, ${Math.round(g.added / 1000)}k of them added since its first request, past ${LONG_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
+  return `This session's last request carried ${k} tokens of context, ${Math.round(g.added / 1000)}k of them added since its first request, past ${CLEAR_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
 1. Finish what is in flight if it closes in a step or two; otherwise park it at a clean point.
 2. Commit your own paths (git -C <repo> commit -- <paths>), unfinished work too, the message saying what is left.
 3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; in this session's memory file, rewrite the section of each thread it moved to where it stands now, dated, never a new entry for this /clear (toolkit-standard §D 25: no rule).
