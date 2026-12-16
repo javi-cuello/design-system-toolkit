@@ -25,8 +25,9 @@ try {
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag
   put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s, copy: process.env.TOOLKIT_JUDGED_COPY }) + '\\n');\nif (v.endsWith('broken')) { console.error('the gate could not run'); process.exit(2); }\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); process.exit(1); }\nconsole.log('ok');\n`);
-  // projects.cjs: homes and stores, of the projects root or, --judged, of the reference copies' root (STANDIN_JUDGED)
-  put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path');\nconst root = process.argv[3] === '--judged' ? process.env.STANDIN_JUDGED : process.env.TOOLKIT_PROJECTS_ROOT;\nfor (const p of fs.readdirSync(root).sort()) { const home = path.join(root, p, 'figma-design-system'); if (!fs.existsSync(home)) continue; console.log(p + '\\t' + (process.argv[2] === 'stores' ? path.join(home, 'snapshot', 'components') : home)); }\n`);
+  // projects.cjs: homes and stores, of the projects root or, --judged, of the reference copies' root (STANDIN_JUDGED);
+  // required, its context document's name and a project's phase, as its project block states it
+  put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path');\nconst CONTEXT = 'design-system-context.md';\nconst project = (doc) => { try { const m = fs.readFileSync(doc, 'utf8').match(/"phase": "(\\w+)"/); return { phase: m ? m[1] : 'design' }; } catch { return { error: 'cannot read ' + doc }; } };\nmodule.exports = { CONTEXT, project };\nif (require.main === module) { const root = process.argv[3] === '--judged' ? process.env.STANDIN_JUDGED : process.env.TOOLKIT_PROJECTS_ROOT;\nfor (const p of fs.readdirSync(root).sort()) { const home = path.join(root, p, 'figma-design-system'); if (!fs.existsSync(home)) continue; console.log(p + '\\t' + (process.argv[2] === 'stores' ? path.join(home, 'snapshot', 'components') : home)); } }\n`);
   // trial.cjs freeze <base>: the reference copies at their commits into a root of their own (here, a plain copy)
   put('tools/shared/trial.cjs', `const fs = require('fs'), os = require('os'), path = require('path');\nif (process.argv[2] === 'freeze') { const root = path.join(fs.mkdtempSync(path.join(process.env.TMPROOT, 'frozen-' + process.env.TOOLKIT_FREEZE_OWNER + '-')), 'copies'); fs.cpSync(process.env.STANDIN_JUDGED, root, { recursive: true }); fs.appendFileSync(process.env.LOG, JSON.stringify({ froze: process.argv[3] }) + '\\n'); console.log(root); }\nif (process.argv[2] === 'release') for (const f of fs.readdirSync(process.env.TMPROOT)) if (f.startsWith('frozen-' + process.argv[3] + '-')) fs.rmSync(path.join(process.env.TMPROOT, f), { recursive: true, force: true });\n`); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
   // check-specs.cjs --rederive-at <base> <store>…: a copy's contracts re-derived at the commit it is judged at
@@ -37,10 +38,10 @@ try {
   // projects: alpha has a reference copy (and a live checkout the run must not judge); beta has none but a store and a
   // project-green tag on its origin, and is pinned at A; gamma has neither a copy nor a stored component
   // (root by its name under tmp, so check-shares reads the writes below as the temp folder's)
-  const project = (root, name, { pin, store = true } = {}) => {
+  const project = (root, name, { pin, store = true, phase } = {}) => {
     const repo = path.join(tmp, root, name), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     fs.mkdirSync(comps, { recursive: true });
-    fs.writeFileSync(path.join(repo, 'figma-design-system', 'context.md'), `# ${name}\n`);
+    fs.writeFileSync(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# ${name}\n${phase ? `\n\`\`\`json project\n{ "name": "${name}", "phase": "${phase}" }\n\`\`\`\n` : ''}`);
     if (store) { fs.mkdirSync(path.join(comps, 'button')); fs.writeFileSync(path.join(comps, 'button', 'contract.json'), '{}\n'); }
     fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ project: name, ...(pin ? { toolkitPin: pin } : {}) }, null, 2) + '\n');
     fs.writeFileSync(path.join(repo, 'state'), 'tagged\n');
@@ -50,6 +51,19 @@ try {
   fs.mkdirSync(projects); fs.mkdirSync(judged);
   project('judged', 'alpha'); project('projects', 'alpha');
   const beta = project('projects', 'beta', { pin: A }), gamma = project('projects', 'gamma', { store: false });
+  // omega is archived (snapshot-standard 18): stored, pinned at A and tagged green on its origin, yet never judged nor nagged
+  const omega = project('projects', 'omega', { pin: A, phase: 'archived' });
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'omega.git')]);
+  git(omega, 'remote', 'add', 'origin', path.join(tmp, 'omega.git')); git(omega, 'push', '-q', 'origin', 'main');
+  git(omega, 'tag', 'project-green/20261201T000000Z'); git(omega, 'push', '-q', 'origin', 'refs/tags/project-green/20261201T000000Z');
+  // sigma's context document routes a library to a repo outside its own: its copy cannot stand in for it (the document
+  // read by its real name, design-system-context.md: under `context.md` it was never read, so never refused)
+  const sigma = project('projects', 'sigma');
+  fs.appendFileSync(path.join(sigma, 'figma-design-system', 'design-system-context.md'), `\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: path.join(tmp, 'elsewhere'), files: {} })}\n\`\`\`\n`);
+  git(sigma, 'commit', '-qam', 'routing');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'sigma.git')]);
+  git(sigma, 'remote', 'add', 'origin', path.join(tmp, 'sigma.git')); git(sigma, 'push', '-q', 'origin', 'main');
+  git(sigma, 'tag', 'project-green/20261201T000000Z'); git(sigma, 'push', '-q', 'origin', 'refs/tags/project-green/20261201T000000Z');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'beta.git')]);
   git(beta, 'remote', 'add', 'origin', path.join(tmp, 'beta.git')); git(beta, 'push', '-q', 'origin', 'main');
   git(beta, 'tag', 'project-green/20261201T000000Z'); git(beta, 'push', '-q', 'origin', 'refs/tags/project-green/20261201T000000Z');
@@ -75,6 +89,7 @@ try {
   green(A, 'green/20261001T000000Z');
   const first = run();
   ok('a green tag files nothing: every copy green at it', first.status === 0 && events().length === 0 && /alpha: green at green\/20261001T000000Z/.test(first.stdout) && /beta: green at green\/20261001T000000Z/.test(first.stdout), first);
+  ok('…sigma, routed to a repo outside its own, is not judged, said', /sigma: its routing names a repo outside its own/.test(first.stdout) && !judgedLog().some((j) => j.repo && j.repo.endsWith('/sigma')), first.stdout);
   ok('…gamma, with no reference copy and nothing stored, is not judged, said', /gamma: no reference copy and no stored component: not judged/.test(first.stdout) && !judgedLog().some((j) => j.repo && j.repo.includes('gamma')), first.stdout);
   ok('…only copies are judged, never a live checkout, each under its copy\'s root', judgedLog().filter((j) => j.repo).every((j) => !j.repo.startsWith(projects) && !j.repo.startsWith(judged) && j.repo.startsWith(j.root)), judgedLog());
   ok('…every copy judged as a copy (TOOLKIT_JUDGED_COPY: its hook gate not applicable, check.mjs)', judgedLog().filter((j) => j.repo).every((j) => j.copy === '1'), judgedLog());
@@ -92,6 +107,7 @@ try {
   ok('…beta\'s copy judged at the tag (its pin set to the tag in the copy) and at its own pin, green there', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.v === 'B red') && /green at its pin/.test(notes(betaRed[0].id)[0]), { log: judgedLog(), notes: notes(betaRed[0].id) });
   ok('…routed to the project as a ruling for it in its open event, one append: its session start lists it, and closing it is the project\'s confirm', events().filter((e) => e.id === betaRed[0].id).length === 1 && opened('beta').every((e) => e.triage && e.triage.class === 'ruling'), events());
   const nags = () => opened('beta').filter((e) => /pin nag/.test(notes(e.id).join(' ')));
+  ok('an archived project is said and never judged, its red tag filing it no notice and its old pin no nag', opened('omega').length === 0 && /omega: archived \(its context document's phase\): not judged, its pin not nagged/.test(second.stdout) && !judgedLog().some((j) => j.repo && j.repo.endsWith('/omega')), { out: second.stdout, ev: opened('omega') });
   ok('a pin more than PIN_WEEKS behind the newest green tag is nagged', nags().length === 1 && /pinned at .* weeks behind/.test(notes(nags()[0].id)[0]), events());
 
   const before = events().length;

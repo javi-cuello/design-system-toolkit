@@ -440,7 +440,7 @@ s_judged_copies() {
 # upstream (a re-derive whose push was refused) is named, never failed. A repo a session left off its default branch is
 # checked at that branch's tip, said (trial.cjs judgedAt, as the reading gate and the offline Figma step judge it).
 # $2 is the store, or projects.cjs stores' note for a project whose store cannot be checked: a layout not read fails
-# (a malformed routing never goes green), a store not there yet skips, said once.
+# (a malformed routing never goes green), a store not there yet skips, said once, and so does an archived project's.
 s_specs() {
     label=$1; d=$2
     judged_in "${3:-}"
@@ -449,7 +449,7 @@ s_specs() {
     step "stored specs: $label"
     case "$d" in
         "layout not read: "*) project_bad "stored specs: $label: $d"; return 0 ;;
-        "no store at "*) skip "$label: $d"; return 0 ;;
+        "no store at "*|"archived "*) skip "$label: $d"; return 0 ;;
     esac
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then

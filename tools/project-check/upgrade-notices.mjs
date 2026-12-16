@@ -48,6 +48,7 @@ const req = createRequire(import.meta.url);
 const { PROJECT_GREEN, timeOf, onOrigin } = req('../shared/green-tags.cjs');
 const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
+const contract = req('../snapshot/projects.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -117,7 +118,7 @@ function greenCopy(p, sha) {
   if (fetched(repo, 'checkout', '-q', '--detach', g.sha).status !== 0) return { why: `${tag} could not be checked out from its origin: not judged` };
   // (its routing pointed at the copy; a repo routed outside its own is a part the copy does not hold)
   for (const home of p.homes) {
-    const doc = path.join(repo, path.relative(p.repo, home), 'context.md');
+    const doc = path.join(repo, path.relative(p.repo, home), contract.CONTEXT);
     let md; try { md = fs.readFileSync(doc, 'utf8'); } catch { continue; }
     const m = ROUTING.exec(md), outside = [];
     let routing = null; try { routing = m && JSON.parse(m[1]); } catch { return { why: 'its snapshot-routing block is not valid JSON: not judged' }; }
@@ -168,11 +169,13 @@ function planOf() {
   const refHomes = listed('homes', { judged: true });
   const refs = new Set(refHomes.map((h) => h.name));
   const refLabels = [...new Set(refHomes.map((h) => path.basename(repoOf(h.at))))];
-  const live = new Map();
+  const live = new Map(), archived = new Set();
   const stores = new Map(listed('stores').map((s) => [s.name, s.at]));
   for (const h of listed('homes')) {
     const repo = tryGit(h.at, 'rev-parse', '--show-toplevel');
     if (!repo) continue;
+    // an archived project (snapshot-standard 18) is no longer designed or built: no toolkit tag owes it a notice, nor its pin a nag
+    if (contract.project(path.join(h.at, contract.CONTEXT)).phase === 'archived') { archived.add(path.basename(repo)); continue; }
     const label = path.basename(repo), p = live.get(label) || { label, repo, homes: [], stores: [], names: [] };
     p.homes.push(h.at); p.names.push(h.name);
     const s = stores.get(h.name);
@@ -181,6 +184,7 @@ function planOf() {
   }
   const others = [...live.values()].filter((p) => !p.names.some((n) => refs.has(n)) && !refLabels.includes(p.label))
     .map((p) => (p.stores.length ? p : { label: p.label, why: 'no reference copy and no stored component: not judged' }));
+  for (const label of archived) if (!live.has(label) && !refLabels.includes(label)) others.push({ label, why: 'archived (its context document\'s phase): not judged, its pin not nagged' });
   return { refs, refLabels, others, live: [...live.values()] };
 }
 

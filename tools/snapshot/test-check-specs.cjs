@@ -241,7 +241,9 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   const green = step(home('step-green'));
   ok('bin/check\'s stored-specs step passes a clean store: ok, no FAIL', /stored specs: p\s+ok/.test(green.stdout) && !/FAIL \(/.test(green.stdout) && /FAIL=0/.test(green.stdout), green.stdout + green.stderr);
   const red = step(home('step-red', (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' })));
-  ok('…and fails a red one', /stored specs: p\s+FAIL/.test(red.stdout) && /FAIL=1/.test(red.stdout), red.stdout + red.stderr); }
+  ok('…and fails a red one', /stored specs: p\s+FAIL/.test(red.stdout) && /FAIL=1/.test(red.stdout), red.stdout + red.stderr);
+  const shelved = step("archived (its context document's phase): not checked or re-derived");
+  ok('…and skips an archived project\'s note, said, never a FAIL', /archived/.test(shelved.stdout) && !/FAIL \(/.test(shelved.stdout) && /FAIL=0/.test(shelved.stdout), shelved.stdout + shelved.stderr); }
 
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });
