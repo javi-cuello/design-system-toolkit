@@ -88,6 +88,8 @@ export const project = {
   id: label,
   name: where.name,
   phase: where.phase,
+  // the phase as the overview's eyebrow says it, and the Progress page after "This library is"
+  phaseLabel: { design: 'In design', build: 'In build', maintenance: 'In maintenance', archived: 'Archived' }[where.phase],
   markers: where.markers,
   done: where.done,
   doc: where.doc,
@@ -115,11 +117,16 @@ export const project = {
 // What this phase shows. Design: a handoff spec and the design progress the
 // page markers carry. Build: stories and parity as well. Maintenance: progress
 // goes (a library in production is finished by definition), the rest stays.
+// Archived: no longer designed or built, so neither progress nor handoff nor
+// parity, and its changes are graded for the Figma files alone (contract.coded).
+const code = contract.coded(project.phase);
 export const shows = {
   // what the code renders, wherever a Storybook exists; the design's image stands in where none does
   stories: Boolean(project.storybook),
   // Parity once code exists, whatever renders it: Storybook or a project's own gallery.
-  parity: project.phase !== 'design',
+  parity: code,
+  // code is worked on (build, maintenance): a change is graded for it, and a component with nothing for development still has the tab
+  code,
   progress: project.phase === 'design',
   handoff: project.phase === 'design',
 };

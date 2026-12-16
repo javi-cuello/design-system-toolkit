@@ -73,5 +73,15 @@ const studioConfig = JSON.parse(fs.readFileSync(path.join(studio, 'snapshot.conf
 ok('a project in its design phase gets the gates and hooks, no token build and no code steps asked for', r.status === 0 && !fs.existsSync(path.join(studio, 'bin/tokens')) && fs.existsSync(path.join(studio, 'bin/check')) && fs.existsSync(path.join(studio, '.githooks/pre-push'))
   && !studioConfig.paths.styles && !studioConfig.after && studioConfig.paths.components && !/style-dictionary|design-code-parity|paths\.styles/.test(r.stdout + r.stderr), r.stdout + r.stderr);
 
+// an archived project (no longer designed or built) is written as one in its design phase: no token build, no code steps
+const shelf = path.join(root, 'shelf'), shelfDoc = path.join(shelf, 'figma-design-system/design-system-context.md');
+fs.mkdirSync(path.dirname(shelfDoc), { recursive: true });
+fs.writeFileSync(shelfDoc, '# Shelf\n\n```json project\n{"name": "Shelf", "phase": "archived"}\n```\n\n```json snapshot-routing\n{ "files": { "library": { "key": "abc" } } }\n```\n');
+execFileSync('git', ['-C', shelf, 'init', '-q']);
+r = spawnSync(process.execPath, [INIT, '--repo', shelf], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+const shelfConfig = JSON.parse(fs.readFileSync(path.join(shelf, 'snapshot.config.json'), 'utf8'));
+ok('an archived project gets the gates and hooks, no token build and no code steps asked for', r.status === 0 && !fs.existsSync(path.join(shelf, 'bin/tokens')) && fs.existsSync(path.join(shelf, 'bin/check'))
+  && !shelfConfig.paths.styles && !shelfConfig.after && !/style-dictionary|design-code-parity|paths\.styles/.test(r.stdout + r.stderr), r.stdout + r.stderr);
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

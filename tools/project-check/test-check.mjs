@@ -137,6 +137,29 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a project said to be in its design phase: the code gates are not applicable, the snapshot gates hold; no project block, held as before');
 }
+// an archived project (no longer designed or built): every gate that reads Figma, a snapshot, a reading or code says
+// not applicable, a bin/tokens or a parity config notwithstanding; the commit-hygiene gates still run
+{
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'archived-')));
+  const code = path.join(dir, 'code'), home = path.join(dir, 'projects', 'studio', 'figma-design-system');
+  fs.mkdirSync(path.join(code, 'bin'), { recursive: true }); fs.mkdirSync(home, { recursive: true });
+  spawnSync('git', ['-C', code, 'init', '-q']);
+  fs.writeFileSync(path.join(code, 'bin/tokens'), '#!/bin/sh\n');
+  fs.writeFileSync(path.join(code, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(HERE, '../..'), project: 'studio', styles: {}, parity: { pages: {} }, paths: { componentStyles: 'c' } }));
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), `# studio\n\n\`\`\`json project\n${JSON.stringify({ name: 'Studio', phase: 'archived' })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: code, files: {} })}\n\`\`\`\n`);
+  const out = spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', code, '--plan'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(dir, 'projects') } }).stdout;
+  const row = (g) => out.split('\n').find((l) => g.test(l)) || '';
+  try {
+    for (const g of [/the stylesheet rules/, /the front-end standard holds/, /each component's stylesheet is its contract/, /a component read back/, /component specs resolve/, /the snapshot is at the published library/, /changed code uses/, /parity: every gate/, /the markup keeps its structural contract/, /axe: WCAG/, /nothing is drawn outside its box/]) {
+      assert.match(row(g), /not applicable: archived/, out);
+    }
+    for (const g of [/no job the toolkit owns/, /every commit says where its lesson went/, /every interface commit names/, /no loose end added/, /a push runs this check/, /a check's verdict reaches/]) {
+      assert.doesNotMatch(row(g), /not applicable/, out);
+      assert.ok(row(g), `${g} is listed: ${out}`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok an archived project: the Figma, snapshot, reading and code gates are not applicable, the commit-hygiene gates run');
+}
 // a git worktree of a project is that project, measured in the worktree: its home, its repo and its
 // commits, never the main checkout's (22 Nov: a project's worktrees read "not a registered project")
 {

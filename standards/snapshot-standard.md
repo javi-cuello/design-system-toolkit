@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.29.9** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.30.0** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -297,12 +297,17 @@ tokens file's key. *Checked:* `tools/snapshot/test-router.mjs` "DESIGN-ONLY: a p
 ```json project
 { "name": "Display name", "phase": "design" }
 ```
-in the context document; `phase` is `design`, `build` or `maintenance`, and
+in the context document; `phase` is `design`, `build`, `maintenance` or `archived`, and
 every output reads it through `contract.project()` / `layout()`. `design` is a
 project with no code: a feature that reads code is not owed to it, and nothing
 is listed as waiting for its code (a phase the block states: the project gates that read code report
 "not applicable: no code yet", and init.mjs writes it no token build; a missing block is held as before); moving it to `build` is the project's
-decision, recorded in its rulings log (`decisions.md`). An optional
+decision, recorded in its rulings log (`decisions.md`). `archived` is a
+project no longer designed or built: what is out of date in it owes nothing, so
+every project gate that reads Figma, a snapshot, a reading or code reports
+"not applicable: archived", init.mjs writes it no token build, and its docs site
+shows neither progress, handoff, parity nor a code grade; the gates on its
+commits still run. An optional
 `markers` object is the page-marker legend in ladder order, where a project's
 markers say more than figma-standard rule 11's two (`🚧` in progress, `❖` finished); a
 component's status is read from its page name through it (`contract.status()`),
@@ -318,12 +323,14 @@ docs site and audit; the service started with `--all` serves every project
 that has one, each started on demand and stopped when idle (a project with `publish` kept on), so a new project needs no change to the service. An optional
 `design`, whose one value is `"none"`, is a project with no Figma design
 (code only): its routing block names its repo and `"files": {}`, its phase is
-`build` or `maintenance`, every gate and closing item that reads a snapshot or
+`build`, `maintenance` or `archived`, every gate and closing item that reads a snapshot or
 a Figma file reports itself "not applicable: no design" (never passed, never
 red), and no docs site or dashboard is built for it. *Why:* a
 design-only project needs a handoff spec and a tracker, a project being built
 needs parity, a project in maintenance needs neither tracker nor handoff; with
-no phase anywhere, every output showed the same thing to all three.
+no phase anywhere, every output showed the same thing to all three; an
+archived project's out-of-date snapshot and code held its own check red for
+work nobody would do.
 *Evidence:* no phase concept existed in the dashboard, the context template or
 the router when a docs site was first built over two projects in different
 phases. 2026-11-11: a session parked a code preview feature as waiting for a

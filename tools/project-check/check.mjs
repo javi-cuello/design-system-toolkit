@@ -140,6 +140,11 @@ const noDesign = () => (label && contract.layout(null, label).design === 'none' 
 // do not apply to it until its phase moves to build (said, never the default a missing block reads as: that stays held)
 const noCode = () => (label && contract.layout(null, label).phaseStated === 'design' ? 'no code yet (phase design in its context document)' : null);
 const noDesignOrCode = () => noDesign() || noCode();
+// an archived project (no longer designed or built): what is out of date in it owes nothing, so every gate that reads
+// Figma, a snapshot, a reading or code is not applicable; the gates on its commits (owned, lessons, knowledge, looseEnds,
+// hook, verdicts) still run, a commit there being a commit like any other
+const archived = () => (label && contract.layout(null, label).phaseStated === 'archived' ? 'archived (its context document\'s phase)' : null);
+const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
 const changedCode = () => {
   // three dots: what this branch changed since it left its base, not what the base did since;
   // a moved file counts (R), and -z keeps a path as git wrote it
@@ -151,25 +156,25 @@ const changedCode = () => {
 };
 
 const GATES = [
-  { id: 'styles', na: noCode, name: 'the stylesheet rules no measurement can see', rule: 'code-standard, as tools/css-lint/README.md lists',
+  { id: 'styles', na: or(archived, noCode), name: 'the stylesheet rules no measurement can see', rule: 'code-standard, as tools/css-lint/README.md lists',
     needs: () => (config.styles ? null : 'no `styles` in snapshot.config.json'), cmd: () => ['node', T('tools/css-lint/check.mjs'), '--repo', REPO] },
   { id: 'tokens', name: 'the front-end standard holds', rule: 'code-standard 51-55',
-    na: () => (!fs.existsSync(path.join(REPO, 'bin/tokens')) && (noDesign() ? 'no design and no bin/tokens' : noCode() ? `${noCode()} and no bin/tokens` : null)),
+    na: () => archived() || (!fs.existsSync(path.join(REPO, 'bin/tokens')) && (noDesign() ? 'no design and no bin/tokens' : noCode() ? `${noCode()} and no bin/tokens` : null)),
     needs: () => null, cmd: () => ['node', T('tools/tokens/check.mjs'), '--repo', REPO] },
-  { id: 'componentStyles', na: noDesignOrCode, name: 'each component\'s stylesheet is its contract, generated', rule: 'code-standard 23',
+  { id: 'componentStyles', na: or(archived, noDesignOrCode), name: 'each component\'s stylesheet is its contract, generated', rule: 'code-standard 23',
     needs: () => (config.paths && config.paths.componentStyles ? null : 'no `paths.componentStyles`: where tools/component-contract/to-code.mjs writes the component stylesheets'),
     cmd: () => ['node', T('tools/component-contract/to-code.mjs'), '--repo', REPO, '--check'] },
-  { id: 'roundTrip', na: noDesign, measures: true, name: 'a component read back from code or Figma is the contract it was, no worse than accepted', rule: '§D 23',
+  { id: 'roundTrip', na: or(archived, noDesign), measures: true, name: 'a component read back from code or Figma is the contract it was, no worse than accepted', rule: '§D 23',
     needs: () => (!label ? 'not a registered project (no figma-design-system/ context document)' : contract.layout(null, label).error ? `its layout: ${contract.layout(null, label).error}` : fs.existsSync(path.join(contract.layout(null, label).projectDir, 'round-trip', 'accepted.json')) ? null : 'no accepted round-trip counts: node tools/component-contract/eval.mjs --project <label> --accept, once'),
     // (a push, pre-push.mjs's GIT_PUSHING, holds each reading to the toolkit commit it was read on: only the project's own
     // inputs stale it, the toolkit moved since said as pinned; run by hand, today's toolkit judges them)
     cmd: () => ['node', T('tools/component-contract/eval.mjs'), '--project', label, '--check', ...(process.env.GIT_PUSHING === '1' ? ['--pinned'] : [])],
     show: /^ {2}\d+ pinned, the project's own inputs unchanged/ },
-  { id: 'specs', na: noDesign, name: 'component specs resolve and compact to themselves', rule: 'snapshot-standard',
+  { id: 'specs', na: or(archived, noDesign), name: 'component specs resolve and compact to themselves', rule: 'snapshot-standard',
     needs: () => (fs.existsSync(where.components) ? null : `no stored components at ${path.relative(REPO, where.components)}`), cmd: () => ['node', T('tools/snapshot/check-specs.cjs'), where.components] },
   { id: 'owned', name: 'no job the toolkit owns is written again here', rule: 'code-standard 59, §D 1',
     needs: () => null, cmd: () => ['node', T('tools/toolkit-check/owned-check.mjs'), '--repo', REPO] },
-  { id: 'pinned', na: noDesign, name: 'the snapshot is at the published library', rule: 'snapshot-standard',
+  { id: 'pinned', na: or(archived, noDesign), name: 'the snapshot is at the published library', rule: 'snapshot-standard',
     needs: () => (!label ? 'not a registered project (no figma-design-system/ context document)' : tokenFor(REPO, config) ? null : 'no Figma token: FIGMA_TOKEN, the project\'s `figmaToken` command, or the machine\'s ~/.config/figma/token (bin/set-key figma)'), cmd: () => ['node', T('tools/snapshot/deliver.cjs'), label, '--pinned'] },
   { id: 'lessons', name: 'every commit says where its lesson went', rule: '§D 8, §D 13',
     needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => {
@@ -191,7 +196,7 @@ const GATES = [
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',
     na: () => (process.env.TOOLKIT_JUDGED_COPY === '1' ? 'a copy upgrade-notices judges, which no push runs from' : null),
     needs: () => null, fn: () => { const lacks = tagHookMissing(REPO); if (lacks) console.log(`  warn ${lacks}`); return pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)'); } },
-  { id: 'validate', na: noDesignOrCode, name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
+  { id: 'validate', na: or(archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
     needs: () => (!V.system ? 'no `check.validate.system`: the path prefixes of the design system\'s own code'
       : !range ? 'no upstream branch to count commits from'
       : !site || !fs.existsSync(path.join(site, 'api/index.json')) ? 'no built docs site with its api (the docs service builds it after a snapshot)' : null),
@@ -216,14 +221,14 @@ const GATES = [
       const bad = files.flatMap((f) => pipedVerdicts(fs.readFileSync(f, 'utf8')).map((l) => `  ${path.relative(REPO, f)}:${l}`));
       return bad.length ? `${bad.length} check(s) piped on, whose status is then the pipe's:\n${bad.join('\n')}` : null;
     } },
-  { id: 'parity', na: noDesignOrCode, name: 'parity: every gate, components and screens against Figma', rule: 'design-code-parity', browser: true,
+  { id: 'parity', na: or(archived, noDesignOrCode), name: 'parity: every gate, components and screens against Figma', rule: 'design-code-parity', browser: true,
     needs: () => (config.parity ? null : 'no `parity`'), cmd: () => ['node', T('tools/parity/run.mjs'), '--repo', REPO],
     show: /assertions matched|^time:|warning: slower/ },
-  { id: 'structure', na: noCode, name: 'the markup keeps its structural contract', rule: 'code-standard 1', browser: true,
+  { id: 'structure', na: or(archived, noCode), name: 'the markup keeps its structural contract', rule: 'code-standard 1', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'structure'] },
-  { id: 'axe', na: noCode, name: 'axe: WCAG 2.2 A and AA on the pages', rule: 'design-standard (accessibility)', browser: true,
+  { id: 'axe', na: or(archived, noCode), name: 'axe: WCAG 2.2 A and AA on the pages', rule: 'design-standard (accessibility)', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'axe'] },
-  { id: 'overflow', na: noCode, name: 'nothing is drawn outside its box', rule: 'design-code-parity', browser: true,
+  { id: 'overflow', na: or(archived, noCode), name: 'nothing is drawn outside its box', rule: 'design-code-parity', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'overflow'] },
 ];
 

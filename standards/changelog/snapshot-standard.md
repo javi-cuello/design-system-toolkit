@@ -1,6 +1,7 @@
 # History — snapshot-standard
 
-- 2.29.9 (2026-12-16): rule 18 enforced for a project in its design phase: the project gates that read code (styles, tokens, component stylesheets, validate, parity, structure, axe, overflow) report not applicable where its project block states `"phase": "design"`, and init.mjs writes it no token build; two design-phase projects had every code gate RED when connected. A missing block is held as before. No requirement changed.
+- 2.30.0 (2026-12-16): rule 18 adds the `archived` phase: every project gate that reads Figma, a snapshot, a reading or code is not applicable, and init.mjs writes no token build (the person, 2026-12-16).
+- 2.29.9 (2026-12-16): rule 18 enforced for a project stating `"phase": "design"`: the project gates that read code report not applicable, and init.mjs writes it no token build; a missing block is held as before.
 - 2.29.8 (2026-12-11): rule 22 is checked on stand-ins; the stamp check over every project's stored log is a bin/check warning (check-stamps.cjs), since a log is the project's own state. No requirement changed.
 - 2.29.7 (2026-12-11): rule 26 says the walk of what the components bind runs in calls of about 15 seconds, and the store call goes in parts past 50,000 characters: carbon's one walk ran Figma's cloud out of memory, and material3's store call was 50,175 characters. No requirement changed.
 - 2.29.6 (2026-12-10): a run in parts walks what the components bind in a call of its own before the tokens call; parts hold about 500 walks, not 1,500.

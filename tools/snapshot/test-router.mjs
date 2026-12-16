@@ -2161,6 +2161,36 @@ test('snapshot-standard 18: a project block naming an unknown phase is refused, 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('snapshot-standard 18: phase archived is accepted and stated, with or without a design', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phase-'));
+  const doc = path.join(dir, 'design-system-context.md');
+  fs.writeFileSync(doc, '# x\n\n```json project\n{ "name": "X", "phase": "archived" }\n```\n');
+  const p = contract.project(doc);
+  assert.ok(!p.error && p.phase === 'archived' && p.phaseStated === 'archived', JSON.stringify(p));
+  fs.writeFileSync(doc, '# x\n\n```json project\n{ "name": "X", "phase": "archived", "design": "none" }\n```\n');
+  assert.ok(!contract.project(doc).error, 'an archived code-only project is accepted');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('snapshot-standard 18: an archived project\'s store is listed as a note, so no land re-derives it and no check reads it', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archived-stores-'));
+  for (const [label, phase] of [['live', 'build'], ['shelf', 'archived']]) {
+    const h = path.join(rootDir, label, contract.HOME);
+    fs.mkdirSync(path.join(h, 'snapshot', 'components'), { recursive: true });
+    fs.writeFileSync(path.join(h, 'design-system-context.md'), `# x\n\n\`\`\`json project\n${JSON.stringify({ name: label, phase })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: {} })}\n\`\`\`\n`);
+  }
+  try {
+    const out = execFileSync(process.execPath, [path.join(HERE, 'projects.cjs'), 'stores'], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: rootDir }, encoding: 'utf8' });
+    const line = (l) => out.split('\n').find((x) => x.startsWith(`${l}\t`)) || '';
+    assert.ok(path.isAbsolute(line('live').split('\t')[1]), out);
+    assert.match(line('shelf'), /^shelf\tarchived \(its context document's phase\): not checked or re-derived$/, out);
+  } finally { fs.rmSync(rootDir, { recursive: true, force: true }); }
+});
+
+test('snapshot-standard 18: code is worked on in build and maintenance only, never in design or archived', () => {
+  assert.deepEqual(contract.PHASES.filter(contract.coded), ['build', 'maintenance']);
+});
+
 test('snapshot-standard 18: a code-only project ("design": "none") is listed and says so; another value, or phase design, is refused', () => {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodesign-'));
   const doc = (label, block) => { const h = path.join(rootDir, label, contract.HOME); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), `# x\n\n\`\`\`json project\n${JSON.stringify(block)}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: path.join(rootDir, label), files: {} })}\n\`\`\`\n`); return path.join(h, 'design-system-context.md'); };
@@ -2174,7 +2204,7 @@ test('snapshot-standard 18: a code-only project ("design": "none") is listed and
     assert.equal(list.find((p) => p.name === 'tracker').design, 'none', 'a code-only project is listed');
     assert.equal(list.find((p) => p.name === 'acme').design, 'figma', 'a project with a design is unchanged');
     assert.ok(/names design "figma-ish"/.test(contract.project(doc('x', { name: 'X', phase: 'build', design: 'figma-ish' })).error || ''));
-    assert.ok(/phase is build or maintenance/.test(contract.project(doc('y', { name: 'Y', design: 'none' })).error || ''), 'no design and no code is refused');
+    assert.ok(/phase is build, maintenance or archived/.test(contract.project(doc('y', { name: 'Y', design: 'none' })).error || ''), 'no design and no code is refused');
   } finally {
     if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;
     fs.rmSync(rootDir, { recursive: true, force: true });

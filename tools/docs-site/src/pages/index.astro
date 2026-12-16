@@ -22,7 +22,6 @@ import { changeRows } from '../lib/changes.js';
 import { tokensPublished, tokensDescribed, tokenCollections, deprecated, deprecatedClear } from '../lib/readiness.js';
 import { base, day, plural } from '../lib/format.js';
 
-const PHASE = { design: 'In design', build: 'In build', maintenance: 'In maintenance' };
 
 // A library measure as a cell, from the skill's measures (lib/measures.js),
 // one per library where there are several. A measure the last audit did not
@@ -99,7 +98,7 @@ const QUESTIONS = [
 ].filter((q) => q && q[3].length);
 ---
 <Base title="Overview">
-  <p class="eyebrow">{project.name} · {PHASE[project.phase]}</p>
+  <p class="eyebrow">{project.name} · {project.phaseLabel}</p>
   <h1>Overview</h1>
   <UpdatedBy from={shows.parity && codeAudit ? ['snapshot', 'audit', 'code'] : ['snapshot', 'audit']} />
   <p class="lede">Where the library stands: how many components are Stable, then one card for each question an owner asks of it, each linked to the page that holds the detail.</p>

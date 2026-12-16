@@ -64,10 +64,10 @@ const hasA11y = g.accessibility.length > 0 || Boolean(apg);
 // What code builds differently from the drawing, as the component-validator
 // engine reads it: Figma, code, why.
 const hasImplementation = lead.implementation.length > 0;
-// A project in design, with nothing for development, has no Development tab: one
+// A project with no code worked on (design, archived), with nothing for development, has no Development tab: one
 // sentence repeated on every component said nothing (maintainer, 16 November 2026).
 const devEmpty = !hasImplementation && !(parity && lead.parity && lead.parity.status !== 'match');
-const showDev = !(devEmpty && project.phase === 'design');
+const showDev = !(devEmpty && !shows.code);
 
 const done = page.status && (project.done || []).includes(page.status.marker);
 // The audit's view of this page: its score and what is still open.

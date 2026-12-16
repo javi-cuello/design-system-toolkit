@@ -241,7 +241,9 @@ function routing(contextDoc) {
  *
  * `phase` is one of PHASES and switches outputs on and off: a design-only
  * project gets a handoff spec and a tracker, a project being built gets parity
- * as well, a project in maintenance loses the tracker. Every output reads the
+ * as well, a project in maintenance loses the tracker, and an archived one (no
+ * longer designed or built) owes nothing: no gate that reads Figma, a snapshot,
+ * a reading or code, and nothing listed as stale. Every output reads the
  * same field, so the phase is stated once. Absent, the name is the folder's
  * and the phase is `design`, the one that assumes nothing about code.
  *
@@ -256,7 +258,7 @@ function routing(contextDoc) {
  * `design` is `"none"` for a project with no Figma design (code only); absent,
  * `figma`. Every gate and output that reads a snapshot or a Figma file reports
  * itself not applicable to such a project, never passed and never red, and no
- * docs site is built for it. Its phase is `build` or `maintenance`: `design`
+ * docs site is built for it. Its phase is `build`, `maintenance` or `archived`: `design`
  * would be a project with neither design nor code.
  *
  * `publish` is who may read the published docs site: `password` or `public`
@@ -271,7 +273,10 @@ function routing(contextDoc) {
  * --port); absent, the editor's default, EDITOR_PORT. The docs site links each
  * component to it, and the editor each component back to the docs at `port`.
  */
-const PHASES = ['design', 'build', 'maintenance'];
+const PHASES = ['design', 'build', 'maintenance', 'archived'];
+// A phase in which the project's code is worked on: what reads code (parity, a code grade, a Development tab with
+// nothing in it) is owed to it. Design has none yet; archived has none worked on any more, whatever it once had.
+const coded = (phase) => phase === 'build' || phase === 'maintenance';
 const EDITOR_PORT = 9250; // the contract editor's default port: chosen, no source recorded (found 2026-12-05)
 const PUBLISH = ['password', 'public'];
 // The default legend is the settings' (figma-standard rule 11): the in-progress
@@ -309,7 +314,7 @@ function project(contextDoc) {
     return { error: `the project block in ${contextDoc} names design ${JSON.stringify(parsed.design)}; the one value is "none" (a project with no Figma design), and absent is a Figma project` };
   }
   if (parsed.design === 'none' && (parsed.phase || 'design') === 'design') {
-    return { error: `the project block in ${contextDoc} names design "none" with phase design: a project with no design is built from code, so its phase is build or maintenance` };
+    return { error: `the project block in ${contextDoc} names design "none" with phase design: a project with no design is built from code, so its phase is build, maintenance or archived` };
   }
   if (parsed.port !== undefined && !(Number.isInteger(parsed.port) && parsed.port >= 9223 && parsed.port <= 9232)) {
     return { error: `the project block in ${contextDoc} names port ${JSON.stringify(parsed.port)}; expected a whole number in 9223–9232 (the range the Desktop Bridge plugin scans)` };
@@ -1456,7 +1461,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
@@ -1478,13 +1483,15 @@ if (require.main === module && process.argv[2] === 'homes') {
 // else the canonical one: the resolver the store and check-specs read), for bin/check's stored-specs steps and bin/land's
 // re-derive. A project whose store cannot be checked is a line too, never left out (2026-12-01: one with a malformed
 // routing dropped out, said on stderr alone, and the check went green): its second field is then a note, never a path,
-// "layout not read: <why>" (bin/check's step fails) or "no store at <dir>" (its step skips):
+// "layout not read: <why>" (bin/check's step fails), "no store at <dir>" (its step skips) or, for a project its
+// context document says is archived (rule 18: no longer designed or built, so nothing owed to it), "archived (…): not
+// checked or re-derived" (its step skips, and bin/land's re-derive passes it over as it passes over every note):
 //   node tools/snapshot/projects.cjs stores [--judged]   → <label><TAB><components dir | note>
 if (require.main === module && process.argv[2] === 'stores') {
   listed((h) => {
     const w = layout(null, h.name);
     const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
-    const note = !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : fs.existsSync(dir) ? null : `no store at ${dir}`;
+    const note = !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : w.phase === 'archived' ? 'archived (its context document\'s phase): not checked or re-derived' : fs.existsSync(dir) ? null : `no store at ${dir}`;
     console.log(`${h.name}\t${note || dir}`);
   });
 }

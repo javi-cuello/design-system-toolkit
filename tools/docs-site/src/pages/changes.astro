@@ -19,9 +19,9 @@ import EmptyState from '../components/EmptyState.astro';
 import { changeRows as rows, title, link } from '../lib/changes.js';
 import Time from '../components/Time.astro';
 import { day } from '../lib/format.js';
-import { project } from '../lib/project.js';
-// A project in design has no code to break: its grades are for the Figma files alone.
-const withCode = project.phase !== 'design';
+import { shows } from '../lib/project.js';
+// A project in design, or archived, has no code worked on to break: its grades are for the Figma files alone.
+const withCode = shows.code;
 
 const shown = (v) => (v === undefined || v === null || v === '' ? 'None' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 // The files the log names, in name order (their numbers order them), each
