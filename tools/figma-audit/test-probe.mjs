@@ -295,9 +295,9 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-fresh-')), comps = path.join(d, 'components');
   fs.mkdirSync(comps);
   for (const [f, j] of [['a', { name: 'Avatar', key: 'k1' }], ['b', { name: 'Badge', key: 'k2', set: {} }], ['c', { name: '_Base', key: 'k3' }]]) { fs.mkdirSync(path.join(comps, f)); fs.writeFileSync(path.join(comps, f, 'figma.json'), JSON.stringify(j)); }
-  fs.writeFileSync(path.join(d, 'tokens.json'), JSON.stringify({ textStyles: [{ name: 'Body', key: 't1' }, { name: 'Head' }, { name: '_Hidden', key: 't0' }], paintStyles: [{ name: 'Fill', key: 'p1' }] }));
+  fs.writeFileSync(path.join(d, 'tokens.json'), JSON.stringify({ collections: { R: { keys: { 'Label/size': 'vh' }, hidden: ['Label/size'] } }, textStyles: [{ name: 'Body', key: 't1' }, { name: 'Head' }, { name: '_Hidden', key: 't0' }, { name: 'Label', key: 'tb', bound: { fontSize: { key: 'vh' } } }], paintStyles: [{ name: 'Fill', key: 'p1' }] }));
   const lent = path.join(d, 'lent.json'); fs.writeFileSync(lent, JSON.stringify({ k1: { id: '1:1', at: Date.now() } }));
-  assert.deepEqual(freshOf({ components: comps, tokens: path.join(d, 'tokens.json') }, lent), { styles: [['t1', 'style'], ['p1', 'style']], components: [['k2', true]] }, 'styles text then paint, none hidden from publishing, components from the snapshot, a lent one left out');
+  assert.deepEqual(freshOf({ components: comps, tokens: path.join(d, 'tokens.json') }, lent), { styles: [['t1', 'style'], ['p1', 'style']], components: [['k2', true]] }, 'styles text then paint, none hidden from publishing nor binding a hidden variable (report 74af6cbe), components from the snapshot, a lent one left out');
   assert.deepEqual(freshOf({ components: path.join(d, 'none'), tokens: path.join(d, 'none.json') }, lent), { styles: [], components: [] }, 'no snapshot: none');
   assert.deepEqual(keysOf(comps, 5), [['k1', false], ['k2', true]], 'keysOf takes a count');
   fs.rmSync(d, { recursive: true, force: true });

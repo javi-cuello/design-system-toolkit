@@ -40,6 +40,7 @@ import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedServ
 import { samePath } from '../shared/real-path.mjs';
 import { NS } from '../component-contract/cloud-draw.mjs';
 import { lentFile } from '../component-contract/lend.mjs';
+import { hiddenStyleKeys } from '../component-contract/to-figma.mjs';
 
 const req = createRequire(import.meta.url);
 
@@ -326,13 +327,17 @@ export const keysOf = (dir, n = 2) => {
   }
   return out;
 };
-/* The candidates for the fresh imports (IN_FILE's FRESH): up to six library text then paint styles from the stored tokens,
+/* The candidates for the fresh imports (IN_FILE's FRESH): up to six library text then paint styles from the stored tokens
+   (none binding a variable hidden from publishing),
    and up to six components from the stored snapshot (keysOf), none the cloud lent into this file (its cache, `lent`,
    lend.mjs lentFile): a lent key is in the file already. { styles: [[key, 'style']], components: [[key, isSet]] }. */
 export const freshOf = (paths, lent) => {
   let held = {}; try { held = JSON.parse(fs.readFileSync(lent, 'utf8')) || {}; } catch { held = {}; }
   let t = {}; try { t = JSON.parse(fs.readFileSync(paths.tokens, 'utf8')) || {}; } catch { t = {}; }
-  const styles = [...(t.textStyles || []), ...(t.paintStyles || [])].filter((x) => x && typeof x.key === 'string' && !/^[_.]/.test(String(x.name || '')) && !held[x.key]).slice(0, 6).map((x) => [x.key, 'style']);
+  // (a text style binding a variable hidden from publishing is left out: its import never answers on desktop, and the
+  // draw never makes it, report 74af6cbe)
+  const unimportable = new Set(hiddenStyleKeys(t, (t.textStyles || []).map((x) => x && x.key)));
+  const styles = [...(t.textStyles || []), ...(t.paintStyles || [])].filter((x) => x && typeof x.key === 'string' && !/^[_.]/.test(String(x.name || '')) && !held[x.key] && !unimportable.has(x.key)).slice(0, 6).map((x) => [x.key, 'style']);
   return { styles, components: keysOf(paths.components, 1e4).filter(([k]) => !held[k]).slice(0, 6) };
 };
 export const world = (where, own = false, fix = null, { borrow = true } = {}) => ({
