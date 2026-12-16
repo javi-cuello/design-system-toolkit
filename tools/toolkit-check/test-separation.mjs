@@ -406,19 +406,20 @@ const live = [];
   const s = await run(process.execPath, ['-e', `const P = require(${JSON.stringify(path.join(REPO, 'tools', 'snapshot', 'projects.cjs'))}); console.log(JSON.stringify(P.privateRoots().includes(P.defaultRoot())))`],
     { env: { ...ENV, TOOLKIT_PROJECTS_ROOT: path.join(path.dirname(P.defaultRoot()), 'separation-copy-root-not-there') } });
   const kept = s.out.trim() === 'true';
-  live.push({ reach: 'privateRoots() keeps the default root', paths: 's_no_project_named, s_reading_gate, s_stale_accepted', probe: kept ? 'yes, under a root outside the temp folder' : 'no', ok: s.code === 0, kept });
+  live.push({ reach: 'privateRoots() keeps the default root', paths: 's_no_project_named, s_reading_gate, s_stale_accepted', probe: s.code === 0 ? (kept ? 'yes, under a root outside the temp folder' : 'no') : `probe failed (exit ${s.code})`, failed: s.code !== 0, kept });
 }
 { // the roots file: ~/.toolkit/round-trip-roots unless TOOLKIT_ROUND_TRIP_ROOTS names another
   const s = await run(process.execPath, ['-e', `console.log(require(${JSON.stringify(path.join(REPO, 'tools', 'snapshot', 'projects.cjs'))}).rootsFile())`], { env: { ...ENV, TOOLKIT_ROUND_TRIP_ROOTS: '' } });
-  live.push({ reach: 'the round-trip roots file', paths: 's_offline_figma, s_reading_gate, outsidePrint', probe: s.out.trim().startsWith(os.homedir()) ? 'the home folder\'s, unless moved' : s.out.trim(), ok: s.code === 0 });
+  live.push({ reach: 'the round-trip roots file', paths: 's_offline_figma, s_reading_gate, outsidePrint', probe: s.code !== 0 ? `probe failed (exit ${s.code})` : s.out.trim().startsWith(os.homedir()) ? 'the home folder\'s, unless moved' : s.out.trim(), failed: s.code !== 0 });
 }
 { // trial.cjs roots(): the default root always, for judgedAt, offDefault and copy (judged-run, offline Figma, reading gate)
   const src = fs.readFileSync(path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'utf8');
   const always = /const all = \[DEFAULT_ROOT, \.\.\.env, \.\.\.listed\]/.test(src);
-  live.push({ reach: 'trial.cjs roots() keeps the default root', paths: 's_structure, s_mcp, s_editor (judged-run), s_offline_figma, s_reading_gate', probe: always ? 'yes, in its code' : 'no', ok: true, kept: always });
+  live.push({ reach: 'trial.cjs roots() keeps the default root', paths: 's_structure, s_mcp, s_editor (judged-run), s_offline_figma, s_reading_gate', probe: always ? 'yes, in its code' : 'no: its line moved, read trial.cjs roots() again', failed: !always, kept: always });
 }
 { // the re-derive pushes to each store repo's own remote: a copy's remote is its original's unless the copy drops it
-  live.push({ reach: 'rederive pushes to the store\'s remote', paths: 'rederive', probe: `writes and pushes, as ${at('tools/shared/land.mjs', /const push = \(cwd, t\)/)} does`, ok: true });
+  const where = at('tools/shared/land.mjs', /const push = \(cwd, t\)/);
+  live.push({ reach: 'rederive pushes to the store\'s remote', paths: 'rederive', probe: where.endsWith(':?') ? 'not found: land.mjs\'s push moved, read it again' : `writes and pushes, as ${where} does`, failed: where.endsWith(':?') });
 }
 
 if (MAP) {
@@ -434,7 +435,11 @@ if (MAP) {
   console.log('\nReaches a copy root alone does not cover:');
   for (const l of live) console.log(`- ${l.reach} (${l.paths}): ${l.probe}`);
   for (const r of rows.filter((x) => !x.got.ran)) console.log(`\n${r.step} did not run:\n${r.got.out.split('\n').slice(-12).join('\n')}`);
-  process.exit(ran === rows.length ? 0 : 1);
+  // (passes only when every path ran, none blocks today unguarded and every live probe answered: ran alone passed a
+  // map that still listed blocks, S28's review, 2026-12-16)
+  const failed = live.filter((l) => l.failed);
+  if (open.length || failed.length) console.log(`\nnot separated: ${[...open.map((r) => `${r.step} blocks today`), ...failed.map((l) => `${l.reach}: ${l.probe}`)].join('; ')}`);
+  process.exit(ran === rows.length && !open.length && !failed.length ? 0 : 1);
 }
 
 let k = 0;
@@ -477,6 +482,6 @@ for (const r of rows) {
   // a per-project step's red goes through project_bad: judged against main, never a plain red
   if (r.project) ok(`${r.step}: its red is judged against main (project_bad)`, /project_bad|warned|judged/.test(r.got.how), `${r.got.how}\n${tail}`);
 }
-for (const l of live) ok(`a reach outside a copy root probed: ${l.reach}`, l.ok, l.probe);
+for (const l of live) ok(`a reach outside a copy root probed: ${l.reach}`, !l.failed, l.probe);
 ok('privateRoots keeps the default root under a copy root outside the temp folder', live[1].kept === true, live[1].probe);
 console.log(`${k} passed`);
