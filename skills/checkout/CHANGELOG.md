@@ -1,5 +1,6 @@
 # Changelog — checkout
 
+- 2.6.0 (2026-12-16): step 2 keeps the memory file current: a section says where its thread stands now, never an entry per /clear; done and pointer-only threads are deleted; the user's and parked items each one section; newest first. C11 added.
 - 2.5.0 (2026-12-10): step 1 runs `bin/status --due` and handles each report it lists before closing (toolkit-standard §D 8 2.74.0): reports routed to a session sat 8 days after /clears. C10 added.
 - 2.4.0 (2026-12-04): step 2 folds into the memory file named for this session where the folder keeps one (toolkit-standard §D 25 2.63.0). C9 added.
 - 2.3.2 (2026-12-04): a ruling goes to the project's decisions.md, not the context document (report 76a11917).

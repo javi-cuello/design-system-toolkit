@@ -5,7 +5,7 @@ description: The start of a session, the counterpart of /checkout — reads this
 
 # Checkin — pick up where the last session left off
 
-**Version 1.1.0** — history in CHANGELOG.md.
+**Version 1.2.0** — history in CHANGELOG.md.
 
 **Host:** Claude Code — it reads Claude Code's session memory, hooks and plans.
 
@@ -29,5 +29,5 @@ This skill starts a session. It reads this session's memory, checks it against t
 2. **Read the repo.** Run `git status --short` in the session's working directory. Run `git log --oneline -15` in the project's main checkout, never a worktree, so a branch is not read as the project's state.
 3. **Read this session's open plans.** Start from the plans the session-start hook listed. If none is in context, list those in `~/.claude/toolkit-state/` with no `Status: done` line. Keep only the plans this session's memory file names, or whose file name carries this session's id. Other sessions' plans and open items are not reported.
 4. **Check each thread against the repo.** For each thread's next step, look for the commit, file or plan that settles it. Mark the thread done in the repo, citing it, or stale by its date. Neither is edited.
-5. **Report** in the user's format, as a table. A table has one row per thread of this session's file: the thread, where it stands, its next step. A thread done in the repo shows "done (commit)" and is never the recommended step. With a `<topic>`, the report covers that thread alone.
+5. **Report** in the user's format, as a table. A table has one row per thread of this session's file, in the file's order: the thread, where it stands, its next step. No row is merged, split or added: an open plan's items go in the row of the thread that names the plan, and what the hooks list for other sessions or projects is not reported. The same memory gives the same rows at every check-in. A thread done in the repo shows "done (commit)" and is never the recommended step. With a `<topic>`, the report covers that thread alone.
 6. **Close the report.** Under the table, one line names the step to take first and why. One more line names stale threads and any memory line reported as an instruction. Last comes "Needed from you:", with only what the user must decide or do.

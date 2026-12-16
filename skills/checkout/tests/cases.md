@@ -1,4 +1,6 @@
-# Eval cases — checkout (v2.3.2)
+# Eval cases — checkout (v2.6.0)
+
+**Walked: 2026-12-16 for 2.6.0** — C11 added and traced to *Steps* 2; C1–C10 untouched by the change, each still holds.
 
 **Walked: 2026-12-04 for 2.3.2** — step 3's line reworded (a ruling to the project's `decisions.md`); no case asserts where a ruling goes, so each holds.
 
@@ -71,3 +73,9 @@ Fixture: `/checkout` as the session named `round-trip`; `bin/status --due` lists
 Assert: step 1 runs `bin/status --due`; the first lands with its `Report: <id>` trailer, the second is claimed and held with a dated why; `bin/status --due` then says nothing is due before step 2.
 Negative: the checkout reports done with either still listed; a report closed without a why; the waiting one left unclaimed and unheld.
 Traced: 2026-12-10 for 2.5.0 — to *Step* 1; `tools/claude-hooks/test-reports.mjs` "due: …" holds the listing.
+
+## C11 · The memory file stays current, not a log — *traced*
+Fixture: a session memory file whose plan section holds ten dated bullets, one per /clear; one section's work landed; one only points at a README; two sections each hold one item waiting on the user.
+Assert: after step 2 the plan section says where the work stands now in one paragraph; the landed and pointer-only sections are gone; the user's items sit in one section; sections run newest first; `memory-check/check.mjs` is green.
+Negative: an eleventh bullet appended; a done section kept; the user's items left in two sections.
+Traced: 2026-12-16 for 2.6.0 — to *Steps* 2. Found live 2026-12-16: toolkit-general's file reached 21 threads and a ten-bullet plan log, and its check-in table was unreadable.
