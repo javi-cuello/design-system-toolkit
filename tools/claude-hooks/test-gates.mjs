@@ -1348,12 +1348,13 @@ test('plans and gate state live where a reboot leaves them; an older gate\'s fil
   for (const n of ['toolkit-plan-a.md', 'toolkit-gates-a.json', 'toolkit-pending-a', 'toolkit-rules-a', 'toolkit-plan-b.md']) fs.writeFileSync(path.join(from, n), 'old');
   fs.writeFileSync(path.join(to, 'toolkit-plan-b.md'), 'newer');
   const month = (n) => { fs.writeFileSync(path.join(to, n), 'x'); const t = new Date(Date.now() - 31 * 864e5); fs.utimesSync(path.join(to, n), t, t); };
-  ['toolkit-plan-c-' + (Date.now() - 31 * 864e5) + '.done.md', 'toolkit-gates-c.json', 'toolkit-pending-c', 'toolkit-plan-d.md', 'toolkit-gates-carry.json'].forEach(month);
+  ['toolkit-plan-c-' + (Date.now() - 31 * 864e5) + '.done.md', 'toolkit-gates-c.json', 'toolkit-pending-c', 'toolkit-proc-123.json', 'toolkit-plan-d.md', 'toolkit-gates-carry.json'].forEach(month);
+  fs.writeFileSync(path.join(to, 'toolkit-proc-456.json'), 'x'); // a process record written today: kept
   month('toolkit-plan-e-' + Date.now() + '.done.md'); // edited long ago, finished today: kept
   sweepState(from, to);
   assert.deepEqual(fs.readdirSync(from).sort(), ['toolkit-plan-b.md', 'toolkit-rules-a'], 'moved, never over a newer file; per-turn markers stay');
   assert.equal(fs.readFileSync(path.join(to, 'toolkit-plan-b.md'), 'utf8'), 'newer');
-  assert.deepEqual(fs.readdirSync(to).sort(), ['toolkit-gates-a.json', 'toolkit-gates-carry.json', 'toolkit-pending-a', 'toolkit-plan-a.md', 'toolkit-plan-b.md', 'toolkit-plan-d.md', 'toolkit-plan-e-' + fs.readdirSync(to).find((n) => n.startsWith('toolkit-plan-e-')).slice(15)].sort(), 'an open plan and the carry are never swept');
+  assert.deepEqual(fs.readdirSync(to).sort(), ['toolkit-gates-a.json', 'toolkit-gates-carry.json', 'toolkit-pending-a', 'toolkit-plan-a.md', 'toolkit-plan-b.md', 'toolkit-plan-d.md', 'toolkit-proc-456.json', 'toolkit-plan-e-' + fs.readdirSync(to).find((n) => n.startsWith('toolkit-plan-e-')).slice(15)].sort(), 'an open plan and the carry are never swept');
 });
 
 test('claim gate: a report this session holds refuses the stop, unless the stop follows a block', () => {
