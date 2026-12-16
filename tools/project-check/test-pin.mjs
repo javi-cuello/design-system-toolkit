@@ -205,10 +205,20 @@ try {
     const fake = path.join(tmp, 'hang-ssh'), spid = path.join(tmp, 'hang.pid'), was = git(tk, 'remote', 'get-url', 'origin');
     fs.writeFileSync(fake, `#!/bin/sh\nsleep 30 & echo $! > '${spid}'\nwait\n`, { mode: 0o755 });
     git(tk, 'remote', 'set-url', 'origin', 'ssh://fakehost/toolkit.git');
-    const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj, 'main'], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500' }, timeout: 30000 });
+    const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj, 'main'], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500', TOOLKIT_FETCH_TIMEOUT_MS: '1500' }, timeout: 30000 });
     git(tk, 'remote', 'set-url', 'origin', was);
     const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
     ok('an origin that hangs: pin.mjs stops past its bound and says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && Date.now() - t0 < 20000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0, sleeper });
+  }
+  // (review 2026-12-16: a pin's fetch has a bound of its own, larger than a read's, and a fetch cut by it says it timed
+  // out, never that origin does not hold the pin)
+  {
+    const fake = path.join(tmp, 'hang-ssh'), was = git(tk, 'remote', 'get-url', 'origin');
+    fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'e'.repeat(40) }));
+    git(tk, 'remote', 'set-url', 'origin', 'ssh://fakehost/toolkit.git');
+    const cut = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1000', TOOLKIT_FETCH_TIMEOUT_MS: '2500' }, timeout: 30000 });
+    git(tk, 'remote', 'set-url', 'origin', was);
+    ok('a pin\'s fetch cut at its own bound says it timed out, never that origin does not hold the pin', cut.status === 2 && /timed out after 2\.5 s/.test(cut.stderr) && !/do not hold/.test(cut.stderr), { status: cut.status, stderr: cut.stderr });
   }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);

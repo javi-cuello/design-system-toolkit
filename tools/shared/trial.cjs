@@ -308,6 +308,12 @@ function greenScratch() {
   scratches.push(d);
   return d;
 }
+/* A scratch for a read shared through TOOLKIT_ORIGIN_READS: never removed at this process's exit, since a later process of
+   the run reads it (check-cache.mjs removes it once the run ends; the sweep, by its age). */
+function sharedScratch() {
+  fs.mkdirSync(judgedDir(), { recursive: true });
+  return fs.mkdtempSync(path.join(judgedDir(), `run-${process.pid}-origin-`));
+}
 function greenAt(dir) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
@@ -316,7 +322,18 @@ function greenAt(dir) {
   const top = real(t.stdout.trim());
   const { PROJECT_GREEN, onOrigin } = require('./green-tags.cjs');
   const shape = (g) => g && { top, sha: g.sha || null, def: g.def, tag: g.tag, behind: g.behind, from: g.from || null, newer: !!g.newer, unread: g.unread || null };
-  if (!greens.has(top)) greens.set(top, shape(onOrigin(top, PROJECT_GREEN, { scratch: greenScratch })));
+  if (!greens.has(top)) {
+    // (one read of origin per run: under TOOLKIT_ORIGIN_READS, a file check-cache.mjs names for a full check, the read the
+    // key made is the freeze's too, its fetched objects kept for it (the run's to remove, else the sweep's by age); a read
+    // whose objects are gone is made again. Read before the lock's wait, so a queued run judges origin as it was then)
+    const file = process.env.TOOLKIT_ORIGIN_READS, shared = (file && readJSON(file)) || {};
+    let g = shared[top];
+    if (g === undefined || (g && g.from && !fs.existsSync(g.from))) {
+      g = shape(onOrigin(top, PROJECT_GREEN, { scratch: file ? sharedScratch : greenScratch })) || null;
+      if (file) { const now = readJSON(file) || {}; now[top] = g; const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify(now)); fs.renameSync(tmp, file); }
+    }
+    greens.set(top, g);
+  }
   const g = greens.get(top);
   return g && g.sha ? { ...g, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' } : null;
 }

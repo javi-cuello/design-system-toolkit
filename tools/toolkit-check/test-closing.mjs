@@ -84,7 +84,9 @@ assert.equal(fetchFailed({ status: 0 }), null, 'a fetch that worked says nothing
 assert.match(fetchFailed({ status: 128, stderr: 'fatal: unable to access\n' }), /^origin not fetched \(fatal: unable to access\): behind/, 'a failed fetch is an open item naming why');
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 assert.equal(quietEnv(repo, { GIT_SSH_COMMAND: 'ssh -i k' }).GIT_SSH_COMMAND, 'ssh -i k -o BatchMode=yes -o ConnectTimeout=10', 'the chosen ssh command keeps its key, never prompts');
-assert.equal(quietEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, undefined, 'GIT_SSH set: left alone');
+assert.equal(quietEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, "'/x/ssh' -o BatchMode=yes -o ConnectTimeout=10", 'GIT_SSH set: run in batch mode too (review 2026-12-16)');
+assert.equal(quietEnv(repo, { GIT_SSH: '/x/plink.exe' }).GIT_SSH_COMMAND, undefined, 'a plink-style GIT_SSH takes no ssh options: left alone');
+assert.equal(quietEnv(repo, { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }).GIT_SSH_COMMAND, 'ssh -o BatchMode=yes -o ConnectTimeout=10', 'each option added unless already there (review 2026-12-16)');
 { const q = quietEnv(repo, {}), again = quietEnv(repo, q); assert.ok(q.GIT_TERMINAL_PROMPT === '0' && q.GCM_INTERACTIVE === 'never' && q.GIT_CONFIG_KEY_0 === 'credential.interactive' && q.GIT_CONFIG_VALUE_0 === 'never' && JSON.stringify(again) === JSON.stringify(q), 'no prompt, no credential dialog, and quiet twice is quiet once'); }
 assert.deepEqual(s.dirty.map((l) => l.slice(3)), ['a.txt', 'b.css'], 'uncommitted files are listed by their whole path, the first line included');
 assert.deepEqual(tracedCases(repo, []), [], 'no changed cases, nothing traced');

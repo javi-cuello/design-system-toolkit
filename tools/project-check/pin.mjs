@@ -32,13 +32,11 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 // prompts and its bound; every other helper is loaded when needed, after it)
 const req = createRequire(import.meta.url);
 const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
-const { quietGit } = req('../shared/quiet-git.cjs');
+const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const readRepoConfig = (repo) => req('../shared/repo-config.cjs').readRepoConfig(repo);
 export const PINS = () => process.env.TOOLKIT_PINS || path.join(os.homedir(), '.toolkit', 'pins');
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
-// (origin read or fetched: never a prompt, bounded, its process group killed past the bound; null where it fails)
-const netGit = (dir, ...args) => { const r = quietGit(dir, args); return r.status === 0 ? r.stdout.trim() : null; };
 
 /* The tag bin/land pushes on the tip it checked whole, `green/` and the UTC time to the second (green-tags.cjs, its form's
    one owner, loaded only when called: never before a hand-off). */
@@ -47,14 +45,20 @@ export const greenTag = (at = new Date()) => tags().tagAt(tags().GREEN, at);
 /* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
    nothing); null where origin cannot be asked. Only names greenTag makes, so a hand-pushed `green/x` never sorts first. */
 export function greens(toolkit = TOOLKIT) {
-  const out = netGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`);
-  return out === null ? null : tags().tagsOf(out, tags().GREEN);
+  // (never a prompt, bounded, its process group killed past the bound: quiet-git.cjs)
+  const r = quietGit(toolkit, ['ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`]);
+  return r.status !== 0 ? null : tags().tagsOf(r.stdout, tags().GREEN);
 }
 
-/* A pin as a full commit of this repo: fetched once where it is not here yet; null where origin has none either. */
+/* A pin as a full commit of this repo: fetched once where it is not here yet, bounded by a transfer's bound (quiet-git.cjs
+   fetchTimeoutMs); null where origin has none either; thrown, saying why, where origin could not be fetched (a fetch cut
+   short is never said as a commit origin lacks). */
 export function resolvePin(pin, toolkit = TOOLKIT) {
   const at = () => tryGit(toolkit, 'rev-parse', '--verify', '-q', `${pin}^{commit}`);
-  return at() || (netGit(toolkit, 'fetch', '-q', 'origin') !== null ? at() : null);
+  if (at()) return at();
+  const f = quietGit(toolkit, ['fetch', '-q', 'origin'], { ms: fetchTimeoutMs() });
+  if (f.status !== 0) throw new Error(`the toolkit's origin could not be fetched (${f.why}): try again when it answers`);
+  return at();
 }
 
 /* The toolkit at `sha`, made once and then left alone: a local clone checked out detached, its node_modules each
@@ -238,11 +242,11 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (!repoArg || !want) { console.error('usage: pin.mjs <repo> <commit|main>'); process.exit(2); }
   const repo = path.resolve(repoArg), r = readRepoConfig(repo);
   if (r.error) { console.error(r.error); process.exit(2); }
-  netGit(TOOLKIT, 'fetch', '-q', 'origin');
+  quietGit(TOOLKIT, ['fetch', '-q', 'origin'], { ms: fetchTimeoutMs() });
   const green = greens();
   if (!green) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
   if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${tags().GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }
-  const sha = resolvePin(want === 'main' ? green[0].sha : want);
+  let sha; try { sha = resolvePin(want === 'main' ? green[0].sha : want); } catch (e) { console.error(e.message); process.exit(2); }
   if (!sha) { console.error(`no commit ${want} in the toolkit or its origin`); process.exit(2); }
   if (tryGit(TOOLKIT, 'merge-base', '--is-ancestor', sha, 'origin/main') === null) { console.error(`${sha.slice(0, 10)} is not on the toolkit's origin/main: pin a landed commit`); process.exit(2); }
   if (!green.some((t) => t.sha === sha)) { console.error(`${sha.slice(0, 10)} is not a tip a land checked whole (no ${tags().GREEN} tag on origin)${green.length ? `: pin one that is, the newest ${green[0].sha.slice(0, 10)} (${green[0].tag}), or main` : ''}`); process.exit(2); }

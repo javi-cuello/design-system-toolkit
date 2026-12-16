@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
 
@@ -47,15 +48,18 @@ const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'ut
 /* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it,
    reading origin's tags as the freeze does (the one TOOLKIT_JUDGED_ROOT was made for, where a land froze them first): a
    key from this clone's tags alone stayed put when another clone pushed a newer one, replaying the older copy's green
-   (review 2026-12-16). A run is recorded under the key its own freeze judged (run), origin may move in between. '' for
-   a quick run, which judges none, and for a repo with no trial.cjs; null where it cannot be read, so the run is neither
-   reused nor recorded. */
-export function judgedKey(repo, args) {
+   (review 2026-12-16). Origin is read once per run: `reads` (TOOLKIT_ORIGIN_READS) names the file the key's reads are
+   kept in, and the run's freeze takes them from it, asking origin nothing again. Bounded by the freeze's own budget
+   (trial.cjs FREEZE_BUDGET_S), which its reads count against. A run is recorded under the key its own freeze judged
+   (run). '' for a quick run, which judges none, and for a repo with no trial.cjs; null where it cannot be read, so the
+   run is neither reused nor recorded. */
+export function judgedKey(repo, args, reads = '') {
   if (mode(args) === 'quick') return '';
   const trial = path.join(repo, 'tools', 'shared', 'trial.cjs');
   if (!fs.existsSync(trial)) return '';
   let base = ''; try { base = execFileSync('git', ['-C', repo, 'merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* none: trial.cjs's own default */ }
-  const r = spawnSync(process.execPath, [trial, 'key', ...(base ? [base] : [])], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
+  const budget = createRequire(import.meta.url)('./trial.cjs').FREEZE_BUDGET_S() * 1000;
+  const r = spawnSync(process.execPath, [trial, 'key', ...(base ? [base] : [])], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: budget, env: reads ? { ...process.env, TOOLKIT_ORIGIN_READS: reads } : process.env });
   return (r.status === 0 && r.stdout.trim()) || null;
 }
 export function lookup(tree, args, now = Date.now(), judged = '') {
@@ -77,7 +81,13 @@ function replay(e) {
 // `got`, where a caller passes one, is given the run's last lines (got.tail): bin/land reads its closing summary
 export async function run(repo, args, got = {}) {
   const can = reusable(args);
-  let judged = can ? judgedKey(repo, args) : null;
+  // (the run's origin reads, shared by its key and its freeze; removed with the objects they fetched once it ends)
+  const reads = mode(args) === 'full' ? path.join(os.tmpdir(), `toolkit-origin-reads-${process.pid}-${Date.now()}.json`) : '';
+  const dropReads = () => { if (!reads) return; let all = {}; try { all = JSON.parse(fs.readFileSync(reads, 'utf8')); } catch { /* none read */ } for (const g of Object.values(all)) if (g && g.from) fs.rmSync(g.from, { recursive: true, force: true }); fs.rmSync(reads, { force: true }); };
+  try { return await runWith(repo, args, got, can, reads); } finally { dropReads(); }
+}
+async function runWith(repo, args, got, can, reads) {
+  let judged = can ? judgedKey(repo, args, reads) : null;
   let hit = can && lookup(treeKey(repo), args, Date.now(), judged);
   if (hit) { got.tail = hit.tail; return replay(hit); }
   // --quick (under a minute, no suites) takes no lock: it was waiting behind six-minute runs for nothing. Unlocked
@@ -95,7 +105,7 @@ export async function run(repo, args, got = {}) {
     let tail = '';
     // (the key of the copies its freeze judged, trial.cjs freeze writing `<owner pid> <key>` here: recorded under that,
     // never the key looked up by, which origin may have moved past since)
-    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze } });
+    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze, ...(reads ? { TOOLKIT_ORIGIN_READS: reads } : {}) } });
     pid = c.pid;
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (d) => { process.stdout.write(d); tail = (tail + d).split('\n').slice(-KEEP - 1).join('\n'); });

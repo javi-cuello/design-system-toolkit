@@ -7,25 +7,33 @@
  * Node's own modules alone, so pin.mjs may load it before its hand-off. Tested by shared/test-machines.mjs,
  * project-check/test-pin.mjs and snapshot/test-judged-homes.mjs.
  */
+const path = require('path');
 const { spawnSync } = require('child_process');
 
 /* How long one read of origin may take (TOOLKIT_ORIGIN_TIMEOUT_MS, 20 s): a listing is a few lines and a fetch the objects
    a clone lacks, so a read past it is waiting on a person (a prompt) or a dead link. */
 const originTimeoutMs = () => Number(process.env.TOOLKIT_ORIGIN_TIMEOUT_MS) || 20000;
+/* How long one transfer from a remote may take (TOOLKIT_FETCH_TIMEOUT_MS, 10 min, a chosen bound, not a measure): a fetch
+   of weeks of commits or a clone over a slow link is long, and cut at a read's 20 s it was said as a commit origin lacks
+   (review 2026-12-16); past ten minutes it is a person's prompt or a dead link. */
+const fetchTimeoutMs = () => Number(process.env.TOOLKIT_FETCH_TIMEOUT_MS) || 10 * 60 * 1000;
 
 /* `env` with git never prompting: no terminal prompt, no credential dialog (credential.interactive=never, added to the
    GIT_CONFIG_* list the environment holds; GCM_INTERACTIVE for the older manager), ssh in batch mode with a connect
-   timeout, keeping the ssh command git would run (GIT_SSH_COMMAND, else `repo`'s core.sshCommand, else ssh). GIT_SSH is
-   left alone: a program named there may take no ssh options. Calling it again on its own output adds nothing. */
+   timeout, keeping the ssh command git would run (GIT_SSH_COMMAND, else `repo`'s core.sshCommand, else GIT_SSH quoted,
+   else ssh). A plink-style program (git's own variants: plink, tortoiseplink, putty) takes no ssh options and is left
+   alone. Calling it again on its own output adds nothing. */
 function quietEnv(repo, env = process.env) {
   const out = { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
   const n = Number(env.GIT_CONFIG_COUNT) || 0;
   if (![...Array(n).keys()].some((i) => env[`GIT_CONFIG_KEY_${i}`] === 'credential.interactive')) Object.assign(out, { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'credential.interactive', [`GIT_CONFIG_VALUE_${n}`]: 'never' });
-  if (!env.GIT_SSH) {
-    const own = env.GIT_SSH_COMMAND ? '' : repo ? (spawnSync('git', ['-C', repo, 'config', 'core.sshCommand'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).stdout || '').trim() : '';
-    const ssh = env.GIT_SSH_COMMAND || own || 'ssh';
-    out.GIT_SSH_COMMAND = /-o BatchMode=yes/.test(ssh) ? ssh : `${ssh} -o BatchMode=yes -o ConnectTimeout=10`;
-  }
+  const own = env.GIT_SSH_COMMAND ? '' : repo ? (spawnSync('git', ['-C', repo, 'config', 'core.sshCommand'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).stdout || '').trim() : '';
+  const ssh = env.GIT_SSH_COMMAND || own || (env.GIT_SSH ? `'${env.GIT_SSH.replace(/'/g, "'\\''")}'` : 'ssh');
+  const program = path.basename(ssh.replace(/^'([^']*)'.*$/, '$1').split(/\s+/)[0]).replace(/\.exe$/i, '').toLowerCase();
+  if (/^(plink|tortoiseplink|putty)$/.test(program)) return out;
+  out.GIT_SSH_COMMAND = ssh;
+  if (!/-o ?BatchMode=yes\b/.test(out.GIT_SSH_COMMAND)) out.GIT_SSH_COMMAND += ' -o BatchMode=yes';
+  if (!/-o ?ConnectTimeout=\d+/.test(out.GIT_SSH_COMMAND)) out.GIT_SSH_COMMAND += ' -o ConnectTimeout=10';
   return out;
 }
 
@@ -39,8 +47,10 @@ function runGroup(file, args, opts) {
 }
 
 /* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
-   runGroup's result. */
-const quietGit = (dir, args, { ms = originTimeoutMs(), env = process.env } = {}) =>
-  runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
+   runGroup's result, with `why` where it failed: "timed out after N s", else git's last line. */
+function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
+  const r = runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
+  return r.status === 0 ? r : { ...r, why: r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}` };
+}
 
-module.exports = { originTimeoutMs, quietEnv, runGroup, quietGit };
+module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, runGroup, quietGit };

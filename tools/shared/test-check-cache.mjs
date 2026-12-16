@@ -18,6 +18,7 @@ fs.writeFileSync(path.join(repo, 'bin', 'check'), `#!/bin/sh
 echo run >> "${count}"
 [ -n "\${SLOW:-}" ] && sleep 2
 [ -n "\${FROZE_KEY:-}" ] && echo "$$ \${FROZE_KEY}" >> "\${TOOLKIT_JUDGED_KEY_FILE}"
+[ -n "\${READS_LOG:-}" ] && { echo "check \${TOOLKIT_ORIGIN_READS:-}" >> "\${READS_LOG}"; mkdir -p "\${READS_FROM}"; printf '{"/x":{"from":"%s"}}' "\${READS_FROM}" > "\${TOOLKIT_ORIGIN_READS}"; }
 [ -n "\${HEAL:-}" ] && echo healed >> "${repo}/a.txt"
 [ -n "\${FAILME_IF_STRAY:-}" ] && [ -f stray.txt ] && { echo "== 1 FAILED (stray)"; exit 1; }
 if [ -n "\${FAILME:-}" ]; then echo "== 1 FAILED (detail above each):"; exit 1; fi
@@ -115,7 +116,7 @@ await new Promise((res) => (slow.exitCode !== null ? res() : slow.on('close', re
 // they are the same; a quick run judges none, so their key never touches it (PS2 review, 2026-12-15)
 const keyFile = path.join(tmp, 'judged-key');
 fs.mkdirSync(path.join(repo, 'tools', 'shared'), { recursive: true });
-fs.writeFileSync(path.join(repo, 'tools', 'shared', 'trial.cjs'), `if (process.argv[2] !== 'key') process.exit(2); const fs = require('fs'); if (!fs.existsSync(${JSON.stringify(keyFile)})) process.exit(2); console.log(fs.readFileSync(${JSON.stringify(keyFile)}, 'utf8').trim());\n`);
+fs.writeFileSync(path.join(repo, 'tools', 'shared', 'trial.cjs'), `if (process.argv[2] !== 'key') process.exit(2); const fs = require('fs'); if (process.env.READS_LOG) fs.appendFileSync(process.env.READS_LOG, 'key ' + (process.env.TOOLKIT_ORIGIN_READS || '') + '\\n'); if (!fs.existsSync(${JSON.stringify(keyFile)})) process.exit(2); console.log(fs.readFileSync(${JSON.stringify(keyFile)}, 'utf8').trim());\n`);
 git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'eight');
 fs.writeFileSync(keyFile, 'copies-at-one\n');
 const k0 = runs();
@@ -138,6 +139,14 @@ check([], { FROZE_KEY: 'frozen-key' }); check();
 assert.equal(runs(), k2 + 2, "a run whose freeze judged other copies is recorded under the freeze's key, never replayed for the local one");
 fs.writeFileSync(keyFile, 'frozen-key\n'); check();
 assert.equal(runs(), k2 + 2, '…and answers a lookup by that key');
+
+// Origin read once per full run (review 2026-12-16): the key and the run's freeze are named one TOOLKIT_ORIGIN_READS
+// file, and it and the objects its reads fetched are removed once the run ends
+{ const readsLog = path.join(tmp, 'reads.log'), from = path.join(tmp, 'reads-from');
+  fs.writeFileSync(keyFile, 'reads-key\n');
+  check([], { READS_LOG: readsLog, READS_FROM: from });
+  const seen = fs.readFileSync(readsLog, 'utf8').trim().split('\n'), file = (seen[0] || '').slice(4);
+  assert.ok(seen.length === 2 && path.isAbsolute(file) && seen[1] === `check ${file}` && !fs.existsSync(file) && !fs.existsSync(from), `the key and the run share one origin reads file, removed after with what it fetched: ${seen.join(' | ')}`); }
 
 // --commit keys the copies by the commit's own freezing code, never the working tree's: a working tree's trial.cjs that
 // names a key already recorded for that commit's tree must not replay it when the commit's own names another (PS2 re-review)

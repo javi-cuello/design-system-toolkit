@@ -46,7 +46,7 @@ import { locked } from '../shared/worktree.mjs';
 import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url);
 const { PROJECT_GREEN, timeOf, onOrigin } = req('../shared/green-tags.cjs');
-const { quietGit } = req('../shared/quiet-git.cjs');
+const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const { pinIn, writePin } = req('../shared/toolkit-pin.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -59,9 +59,12 @@ const LIMIT = 60 * 60 * 1000;
 const DRY = process.argv.includes('--dry-run');
 const tmpRoot = () => process.env.TOOLKIT_UPGRADE_TMP || os.tmpdir();
 const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { return null; } };
-// (a project's origin cloned: never a prompt, an origin that asks for credentials a failure said, never a daily run left
-// waiting; bounded at five minutes, its process group killed past it, as quiet-git.cjs runs every read of a remote)
-const CLONE_MS = 5 * 60 * 1000;
+// (every transfer from a remote, the toolkit's fetch and a project's clone and its partial checkout: never a prompt, an
+// origin that asks for credentials a failure said, never a daily run left waiting; bounded, its process group killed
+// past the bound, quiet-git.cjs fetchTimeoutMs)
+const fetched = (dir, ...a) => quietGit(dir, a, { ms: fetchTimeoutMs() });
+// (a pin as a commit here, or null: one origin could not be fetched for is judged as none)
+const resolved = (pin) => { try { return resolvePin(pin); } catch { return null; } };
 const tool = (rel) => path.join(TOOLKIT, 'tools', ...rel.split('/'));
 const node = (args, env = {}) => spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, ...env }, timeout: LIMIT, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
 const lastLine = (r) => String(r.stderr || r.stdout || '').trim().split('\n').pop() || `exit ${r.status}`;
@@ -108,8 +111,10 @@ function greenCopy(p, sha) {
   if (!g) return { why: 'no reference copy and no project-green tag on its origin\'s default branch (its push hooks write one, PS5): not judged' };
   const tag = g.tag;
   // (its commits alone, trees and files fetched for the one checked out)
-  if (quietGit(root, ['clone', '-q', '--no-checkout', '--filter=tree:0', url, repo], { ms: CLONE_MS }).status !== 0) return { why: 'its origin could not be cloned: not judged' };
-  if (tryGit(repo, 'checkout', '-q', '--detach', g.sha) === null) return { why: `${tag} could not be checked out from its origin: not judged` };
+  const cl = fetched(root, 'clone', '-q', '--no-checkout', '--filter=tree:0', url, repo);
+  if (cl.status !== 0) return { why: `its origin could not be cloned (${cl.over ? cl.why : 'git failed'}): not judged` };
+  // (a partial clone's checkout fetches the files it lacks: a transfer, bounded)
+  if (fetched(repo, 'checkout', '-q', '--detach', g.sha).status !== 0) return { why: `${tag} could not be checked out from its origin: not judged` };
   // (its routing pointed at the copy; a repo routed outside its own is a part the copy does not hold)
   for (const home of p.homes) {
     const doc = path.join(repo, path.relative(p.repo, home), 'context.md');
@@ -247,11 +252,12 @@ function nag(p, all) {
 
 const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
 if (run) {
-  tryGit(TOOLKIT, 'fetch', '-q', 'origin');
+  fetched(TOOLKIT, 'fetch', '-q', 'origin');
   const all = greens();
   if (!all) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
   if (!all.length) { say('no land has tagged a tip green yet: nothing to judge'); process.exit(0); }
-  const newest = all[0], sha = resolvePin(newest.sha);
+  const newest = all[0];
+  let sha; try { sha = resolvePin(newest.sha); } catch (e) { console.error(e.message); process.exit(2); }
   if (!sha) { console.error(`${newest.tag} names ${short(newest.sha)}, which this toolkit cannot fetch`); process.exit(2); }
   let code = 0;
   const keep = [sha];
@@ -261,11 +267,11 @@ if (run) {
       if (c.why) { say(`${label}: ${c.why}`); continue; }
       // (the copy's own pin, as the project committed it: read before a judge sets it)
       const pin = pinIn(c.repo), v = await judge(c, sha);
-      if (pin) keep.push(resolvePin(pin));
+      if (pin) keep.push(resolved(pin));
       if (v.why) { say(`${label}: ${v.why}`); continue; }
-      if (v.red && pin && resolvePin(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
+      if (v.red && pin && resolved(pin) === sha) { say(`${label}: red at ${newest.tag}, the toolkit it pins: the project's own red, no notice`); continue; }
       if (v.red && pin) {
-        const base = resolvePin(pin), b = base && copiesAt(base, plan).get(label), bv = b && !b.why ? await judge(b, base) : { why: b ? b.why : `its pin ${short(pin)} is no commit here` };
+        const base = resolved(pin), b = base && copiesAt(base, plan).get(label), bv = b && !b.why ? await judge(b, base) : { why: b ? b.why : `its pin ${short(pin)} is no commit here` };
         if (bv.why) { say(`${label}: red at ${newest.tag}; at its pin, ${bv.why}`); continue; }
         if (bv.red) { say(`${label}: red at ${newest.tag} and at its own pin ${short(pin)}: the project's own red, no notice`); continue; }
       }
@@ -273,7 +279,7 @@ if (run) {
     }
     for (const p of plan.live) filing(() => nag(p, all));
     // (the pinned copies kept: this tag's and each project's pin, live or in the copy judged; the rest made again if needed)
-    keep.push(...plan.live.map((p) => pinIn(p.repo) && resolvePin(pinIn(p.repo))));
+    keep.push(...plan.live.map((p) => pinIn(p.repo) && resolved(pinIn(p.repo))));
     if (DRY) say('pinned copies: none pruned (--dry-run)');
     else for (const g of prunePins(keep)) say(`pinned copy ${short(g)} pruned: neither the newest tag nor any project pins it`);
   } catch (e) { console.error(`upgrade notices: ${e.message.split('\n')[0]}`); code = 2; }

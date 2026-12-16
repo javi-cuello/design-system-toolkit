@@ -177,5 +177,16 @@ try {
 
   ok('no project file is written: beta\'s checkout as it was, its pin A, gamma and the reference copy untouched', git(beta, 'rev-parse', 'HEAD') === betaHead && git(beta, 'status', '--porcelain') === '' && JSON.parse(fs.readFileSync(path.join(beta, 'snapshot.config.json'), 'utf8')).toolkitPin === A && git(gamma, 'status', '--porcelain') === '' && git(path.join(judged, 'alpha'), 'status', '--porcelain') === '');
   ok('every frozen root and every copy the run took is removed once it is done', fs.readdirSync(path.join(tmp, 'frozen')).length === 0 && fs.readdirSync(env.TOOLKIT_UPGRADE_TMP).length === 0, [fs.readdirSync(path.join(tmp, 'frozen')), fs.readdirSync(env.TOOLKIT_UPGRADE_TMP)]);
+  // (review 2026-12-16: the scheduled run's fetch of the toolkit's origin never prompts and is bounded, its process group
+  // killed past the bound: a hung ssh (an expired token, a passphrase) held the run without end)
+  {
+    const fake = path.join(tmp, 'hang-ssh'), spid = path.join(tmp, 'hang.pid'), was = git(tk, 'remote', 'get-url', 'origin');
+    fs.writeFileSync(fake, `#!/bin/sh\nsleep 30 & echo $! > '${spid}'\nwait\n`, { mode: 0o755 });
+    git(tk, 'remote', 'set-url', 'origin', 'ssh://fakehost/toolkit.git');
+    const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/upgrade-notices.mjs')], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500', TOOLKIT_FETCH_TIMEOUT_MS: '1500' }, timeout: 25000 });
+    git(tk, 'remote', 'set-url', 'origin', was);
+    const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0, alive = (q) => { try { process.kill(q, 0); return true; } catch { return false; } };
+    ok('a toolkit origin that hangs: the run stops past its bounds, says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && Date.now() - t0 < 15000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0 });
+  }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);

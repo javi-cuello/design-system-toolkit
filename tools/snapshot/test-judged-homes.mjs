@@ -126,6 +126,16 @@ try {
       const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0;
       ok('a freeze stopped by SIGTERM mid-fetch removes its scratch and dies by that signal', had === 1 && sig === 'SIGTERM' && !origins().length, JSON.stringify({ had, sig, left: origins() }));
       ok('…its fetch stopped with every process it started', sleeper > 0 && !alive(sleeper), `sleeper ${sleeper}`); }
+    // (review 2026-12-16: origin read once per run: the key a full check looks up by and the freeze after it share their
+    // reads through TOOLKIT_ORIGIN_READS (check-cache.mjs names the file), so the freeze asks origin nothing the key asked
+    // and judges what the key named)
+    { const reads = path.join(tmp, 'origin-reads.json'), e = { ...sshEnv(1000, 20000), TOOLKIT_ORIGIN_READS: reads };
+      const calls = () => (fs.existsSync(slog) ? fs.readFileSync(slog, 'utf8').split('\n').filter(Boolean).length : 0);
+      const k = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'key'], { encoding: 'utf8', env: e }).stdout.trim(), afterKey = calls();
+      const f = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { encoding: 'utf8', env: e });
+      ok('a freeze after the key in one run reads origin no second time, and judges what the key named', afterKey > 0 && calls() === afterKey && f.status === 0 && metaKey(f.stdout.trim()) === k, JSON.stringify({ afterKey, now: calls(), k, f: f.stderr }));
+      for (const g of Object.values(readOr(reads) ? JSON.parse(readOr(reads)) : {})) if (g && g.from) fs.rmSync(g.from, { recursive: true, force: true });
+      fs.rmSync(reads, { force: true }); }
     // (origin answers but lists no default branch: the clone's own tags taken, said why)
     spawnSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'empty.git')]);
     git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'empty.git'));
