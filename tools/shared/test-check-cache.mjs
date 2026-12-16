@@ -17,6 +17,7 @@ fs.mkdirSync(path.join(repo, 'bin'), { recursive: true });
 fs.writeFileSync(path.join(repo, 'bin', 'check'), `#!/bin/sh
 echo run >> "${count}"
 [ -n "\${SLOW:-}" ] && sleep 2
+[ -n "\${FROZE_KEY:-}" ] && echo "$$ \${FROZE_KEY}" >> "\${TOOLKIT_JUDGED_KEY_FILE}"
 [ -n "\${HEAL:-}" ] && echo healed >> "${repo}/a.txt"
 [ -n "\${FAILME_IF_STRAY:-}" ] && [ -f stray.txt ] && { echo "== 1 FAILED (stray)"; exit 1; }
 if [ -n "\${FAILME:-}" ]; then echo "== 1 FAILED (detail above each):"; exit 1; fi
@@ -128,6 +129,15 @@ assert.equal(runs(), k0 + 3, 'a quick run is keyed by the tree alone');
 fs.rmSync(keyFile);
 check(); check();
 assert.equal(runs(), k0 + 5, 'copies whose key cannot be read are neither reused nor recorded');
+
+// A run is recorded under the key its own freeze judged (trial.cjs freeze writes it to TOOLKIT_JUDGED_KEY_FILE), never
+// the local key it looked up by: the freeze reads origin's newer tags, the key never does (origin-read review)
+fs.writeFileSync(keyFile, 'local-key\n');
+const k2 = runs();
+check([], { FROZE_KEY: 'frozen-key' }); check();
+assert.equal(runs(), k2 + 2, "a run whose freeze judged other copies is recorded under the freeze's key, never replayed for the local one");
+fs.writeFileSync(keyFile, 'frozen-key\n'); check();
+assert.equal(runs(), k2 + 2, '…and answers a lookup by that key');
 
 // --commit keys the copies by the commit's own freezing code, never the working tree's: a working tree's trial.cjs that
 // names a key already recorded for that commit's tree must not replay it when the commit's own names another (PS2 re-review)

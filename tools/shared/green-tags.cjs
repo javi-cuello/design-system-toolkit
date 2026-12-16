@@ -54,29 +54,37 @@ function onDefault(dir, prefix) {
 const ORIGIN_TIMEOUT_MS = () => Number(process.env.TOOLKIT_ORIGIN_TIMEOUT_MS) || 20000;
 
 /* onDefault read from origin itself, writing nothing into repo `dir` (project-separation decision 5): origin's tags of
-   `prefix` and its default branch's tip listed (`git ls-remote`, bounded, prompts off), the newest of those and this
-   clone's own tags whose commit that tip holds. Where this clone lacks the tip, it is fetched into `scratch()`, a fresh
-   folder the caller owns and removes: a bare repo borrowing this clone's objects (objects/info/alternates, read only),
-   so only what this clone lacks crosses the wire, and the ancestry is asked there; a tag whose commit is not under the
-   tip is then absent, so refused. { tag, sha, def, behind, from, newer, unread }: from, the git dir holding the commit
-   where it is not `dir`; newer, the tag is newer than this clone's own refs alone give; unread, why origin was not read,
-   this clone's tags taken instead (onDefault). A repo with no origin: onDefault. Limit: the fetch goes to origin's URL
-   from the scratch repo, so a credential setting kept in this clone's own config alone is not used; it then fails, said. */
-function onOrigin(dir, prefix, scratch) {
+   `prefix` and its default branch's tip listed (`git ls-remote`, bounded, prompts off: no terminal prompt, ssh in batch
+   mode with a connect timeout, no credential manager dialog), the newest of those and this clone's own tags whose
+   commit that tip holds. Each read of origin runs through `run` (trial.cjs runGroup: its own process group, killed
+   whole once it ends or runs past the bound, so a hung ssh goes with git). Where this clone lacks the tip, it is fetched
+   into `scratch()`, a fresh folder the caller owns and removes: a bare repo borrowing this clone's objects
+   (objects/info/alternates, read only), so only what this clone lacks crosses the wire, and the ancestry is asked there;
+   a tag whose commit is not under the tip is then absent, so refused. { tag, sha, def, behind, from, newer, unread }:
+   from, the git dir holding the commit where it is not `dir`; newer, a tag origin lists that is newer than this clone's
+   own refs alone give; unread, why origin was not read (or lists no default branch), this clone's tags taken instead
+   (onDefault), or { unread } alone where this clone has none. A repo with no origin: onDefault. Limit: the fetch goes
+   to origin's URL from the scratch repo, so a credential setting kept in this clone's own config alone is not used; it
+   then fails, said. */
+function onOrigin(dir, prefix, { scratch, run }) {
   const git = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const local = onDefault(dir, prefix);
   const url = git(dir, 'remote', 'get-url', 'origin');
   if (url.status !== 0) return local;
   const ms = ORIGIN_TIMEOUT_MS();
-  const net = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-  const why = (r) => (r.error && r.error.code === 'ETIMEDOUT' ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`);
-  const unread = (w) => local && { ...local, unread: w };
+  // (ssh as this clone would run it, GIT_SSH_COMMAND else core.sshCommand else GIT_SSH else ssh, never asking: BatchMode)
+  const sshCfg = git(dir, 'config', 'core.sshCommand').stdout.trim();
+  const ssh = `${process.env.GIT_SSH_COMMAND || sshCfg || (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replace(/'/g, "'\\''")}'` : 'ssh')} -o BatchMode=yes -o ConnectTimeout=10`;
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: ssh, GCM_INTERACTIVE: 'never' };
+  const net = (cwd, ...a) => run('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env });
+  const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`);
+  const unread = (w) => (local ? { ...local, unread: w } : { unread: w });
   const ls = net(dir, 'ls-remote', '--symref', 'origin', 'HEAD', 'refs/heads/*', `refs/tags/${prefix}*`);
   if (ls.status !== 0) return unread(why(ls));
   const o = git(dir, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD');
   const def = (/^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(ls.stdout) || [])[1] || (o.status === 0 && o.stdout.trim().replace(/^origin\//, '')) || 'main';
   let tip = (ls.stdout.split('\n').find((l) => l.endsWith(`\trefs/heads/${def}`)) || '').split('\t')[0];
-  if (!tip) return null;
+  if (!tip) return unread(`origin lists no branch ${def}`);
   let at = dir, from = null;
   if (git(dir, 'cat-file', '-e', `${tip}^{commit}`).status !== 0) {
     // (this clone lacks origin's tip: fetched into the scratch repo, never here, a fetch here moving this clone's refs)
@@ -89,8 +97,10 @@ function onOrigin(dir, prefix, scratch) {
     tip = git(from, 'rev-parse', 'refs/origin-default').stdout.trim();
     at = from;
   }
+  // (newer: only a tag origin itself lists, never one of this clone's own that its stale origin refs left out)
+  const listed = new Set(tagsOf(ls.stdout, prefix).map((t) => `${t.tag} ${t.sha}`));
   for (const t of tagsOf(`${ls.stdout}\n${git(dir, 'show-ref', '-d', '--tags').stdout}`, prefix)) {
-    if (git(at, 'merge-base', '--is-ancestor', t.sha, tip).status === 0) return { ...t, def, behind: Number(git(at, 'rev-list', '--count', `${t.sha}..${tip}`).stdout.trim()) || 0, from, newer: !local || t.tag > local.tag };
+    if (git(at, 'merge-base', '--is-ancestor', t.sha, tip).status === 0) return { ...t, def, behind: Number(git(at, 'rev-list', '--count', `${t.sha}..${tip}`).stdout.trim()) || 0, from, newer: listed.has(`${t.tag} ${t.sha}`) && (!local || t.tag > local.tag) };
   }
   return null;
 }

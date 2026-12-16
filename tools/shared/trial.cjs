@@ -283,31 +283,52 @@ function committedAt(dir) {
 /* A repo at its newest project-green tag on origin's default branch, as a freeze takes a reference copy (green-tags.cjs
    onOrigin: its project's push hooks tag each green push of that branch once origin has it, PS5): origin's tags read
    from origin, so a tag another clone pushed counts before this clone fetches it, and nothing written into the repo (a
-   commit it lacks is fetched into a run folder under judgedDir, removed when this process exits, its sweep's once it is
-   gone); this clone's own tags where origin cannot be read, said. { top, sha, def, head, tag, behind, from, newer,
-   unread }; null where it carries none. Read once per repo per process, so a freeze's key and its copies agree. */
+   commit it lacks is fetched into a run folder under judgedDir, `run-<pid>-origin-…`, removed when this process exits
+   or is stopped by SIGINT or SIGTERM, which is then raised again; a folder a SIGKILL left, by the sweep once older than
+   twice the freeze's budget); this clone's own tags where origin cannot be read, said. { top, sha, def, head, tag,
+   behind, from, newer, unread }; null where it carries none. Read once per repo per process, so a freeze's key and its
+   copies agree. `local`: this clone's own tags alone (onDefault), no network: a cache key (`trial.cjs key`) never waits
+   on origin. Why origin was not read, where no tag was taken at all, is originUnread's. */
 const greens = new Map();
 let scratches = null;
 function greenScratch() {
-  if (!scratches) { scratches = []; process.on('exit', () => { for (const d of scratches) fs.rmSync(d, { recursive: true, force: true }); }); }
+  if (!scratches) {
+    scratches = [];
+    const clear = () => { for (const d of scratches.splice(0)) fs.rmSync(d, { recursive: true, force: true }); };
+    process.on('exit', clear);
+    // (stopped: the scratch removed, then the signal raised again, as if unhandled; another handler for it, the
+    // process's own way out, is left to act)
+    for (const sig of ['SIGINT', 'SIGTERM']) {
+      const on = () => { clear(); if (process.listenerCount(sig) === 1) { process.removeListener(sig, on); process.kill(process.pid, sig); } };
+      process.on(sig, on);
+    }
+  }
   fs.mkdirSync(judgedDir(), { recursive: true });
   const d = fs.mkdtempSync(path.join(judgedDir(), `run-${process.pid}-origin-`));
   scratches.push(d);
   return d;
 }
-function greenAt(dir) {
+function greenAt(dir, { local = false } = {}) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
   const t = git(at, 'rev-parse', '--show-toplevel');
   if (t.status !== 0) return null;
   const top = real(t.stdout.trim());
-  if (!greens.has(top)) {
-    const { PROJECT_GREEN, onOrigin } = require('./green-tags.cjs');
-    const g = onOrigin(top, PROJECT_GREEN, greenScratch);
-    greens.set(top, g && { top, sha: g.sha, def: g.def, tag: g.tag, behind: g.behind, from: g.from || null, newer: !!g.newer, unread: g.unread || null });
+  const { PROJECT_GREEN, onOrigin, onDefault } = require('./green-tags.cjs');
+  const shape = (g) => g && { top, sha: g.sha || null, def: g.def, tag: g.tag, behind: g.behind, from: g.from || null, newer: !!g.newer, unread: g.unread || null };
+  let g;
+  if (local) g = shape(onDefault(top, PROJECT_GREEN));
+  else {
+    if (!greens.has(top)) greens.set(top, shape(onOrigin(top, PROJECT_GREEN, { scratch: greenScratch, run: runGroup })));
+    g = greens.get(top);
   }
-  const g = greens.get(top);
-  return g && { ...g, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
+  return g && g.sha ? { ...g, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' } : null;
+}
+/* Why origin was not read for the repo holding `dir`, where greenAt read it and took no tag: '' else. */
+function originUnread(dir) {
+  const t = git(dir, 'rev-parse', '--show-toplevel');
+  const g = t.status === 0 && greens.get(real(t.stdout.trim()));
+  return (g && !g.sha && g.unread) || '';
 }
 /* Where a judged repo was read: its project-green tag, its default branch's tip, or its HEAD commit. */
 const readAt = (j) => `${j.tag ? `${j.tag} on its default branch ${j.def}${j.behind ? `, ${j.behind} commit(s) behind it` : ''}` : j.def ? `its default branch ${j.def}` : 'its commit'} (${j.sha.slice(0, 8)})`;
@@ -526,8 +547,9 @@ function under(r, f) {
     if (wt !== undefined) process.env.TOOLKIT_WORKTREE = wt;
   }
 }
-/* What a freeze over `base` would make, and its key, nothing written: { key, at, commits, uncommitted, unjudged }. */
-function freezePlan(base = defaultBase()) {
+/* What a freeze over `base` would make, and its key, nothing written: { key, at, commits, uncommitted, unjudged }.
+   `local`: each repo's own tags alone, no network (greenAt), as `trial.cjs key` asks. */
+function freezePlan(base = defaultBase(), { local = false } = {}) {
   const P = require('../snapshot/projects.cjs');
   return under(process.env.TOOLKIT_PROJECTS_ROOT || P.root(), () => {
     const homes = P.judgedHomes(), held = new Set(homes.map((h) => h.name));
@@ -537,7 +559,7 @@ function freezePlan(base = defaultBase()) {
     const all = homes.map((h) => {
       const dir = path.dirname(h.home);
       const froms = under(h.root, () => { try { return reposOf(h.name).froms; } catch { return [dir]; } });
-      const js = froms.map((f) => greenAt(f) || judgedAt(f) || committedAt(f));
+      const js = froms.map((f) => greenAt(f, { local }) || judgedAt(f) || committedAt(f));
       return { h, js, shas: js.map((j) => (j ? j.sha : null)) };
     });
     const at = all.filter((x) => x.shas.every(Boolean)), uncommitted = all.filter((x) => !x.shas.every(Boolean)).map((x) => x.h.name);
@@ -545,7 +567,7 @@ function freezePlan(base = defaultBase()) {
     const timeOf = (j) => Number((git(j.top, 'show', '-s', '--format=%ct', j.sha).stdout || '').trim()) * 1000 || null;
     // (the copies left out are in it too: the root's account of what it judges is then its key's)
     const key = sha1(JSON.stringify([base, at.map((x) => [x.h.name, x.h.root, x.shas]), uncommitted])).slice(0, 16);
-    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, def: x.js[0].tag ? x.js[0].def : null, behind: x.js[0].behind || 0, newer: !!x.js[0].newer, unread: x.js[0].unread || null, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
+    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, def: x.js[0].tag ? x.js[0].def : null, behind: x.js[0].behind || 0, newer: !!x.js[0].newer, unread: x.js[0].unread || (local ? null : originUnread(x.js[0].top)) || null, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
   });
 }
 /* When `pid`'s process started, as ps says it ('' where it is gone or ps cannot say): a pid a later process reuses has another. */
@@ -553,7 +575,8 @@ const startOf = (pid) => { try { return (spawnSync('ps', ['-o', 'lstart=', '-p',
 const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 /* The run folders under judgedDir whose owner is gone removed: a freeze's (frozen-<pid>-…, its .owner file naming the
    owner and when it started: a pid a live process reuses is not the owner; any older than two days goes whoever holds the
-   pid) and a judged run's (run-<pid>-…, judged-run.mjs: a step's ceiling SIGKILLs it before its exit handler). A folder
+   pid) and a judged run's (run-<pid>-…, judged-run.mjs: a step's ceiling SIGKILLs it before its exit handler); an origin
+   read's scratch (run-<pid>-origin-…, greenAt) by its age alone, once older than twice the freeze's budget. A folder
    whose re-derive's process group (.rederive-pgid) still runs is left until it ends. A root the reusing freeze left (a
    key, its .roots, .making and the rest, before 2026-12-15) goes once two days old. */
 function sweep(dir) {
@@ -561,6 +584,8 @@ function sweep(dir) {
   for (const e of names) {
     const p = path.join(dir, e), m = /^(?:frozen|run)-(\d+)-/.exec(e), frozen = e.startsWith('frozen-');
     try {
+      // (an origin read's scratch, greenAt's: by its age alone, past twice a freeze's budget, whoever holds the pid)
+      if (/^run-\d+-origin-/.test(e)) { if (Date.now() - fs.statSync(p).mtimeMs > 2 * FREEZE_BUDGET_S() * 1000) fs.rmSync(p, { recursive: true, force: true }); continue; }
       const g = frozen && readJSON(path.join(p, '.rederive-pgid'));
       if (g && alive(-g.pgid)) continue;
       const o = frozen && readJSON(path.join(p, '.owner')), began = o && o.start && m ? startOf(+m[1]) : '';
@@ -606,7 +631,7 @@ function summaryOf(root, m) {
    a land's line), with the project-green tag it was taken from and how far it lags its default branch, else its commit's
    age (PS5), and how many projects no copy holds. */
 const DAY = 24 * 3600 * 1000;
-const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''}${c.newer ? ', newer on origin than this clone\'s tags' : ''}${c.unread ? `; origin not read, this clone's tags taken: ${c.unread}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
+const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''}${c.newer ? ', newer on origin than this clone\'s tags' : ''}${c.unread ? `; origin not read, this clone's tags taken: ${c.unread}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old${c.unread ? `; origin not read: ${c.unread}` : ''})` : c.unread ? ` (origin not read: ${c.unread})` : ''}`;
 const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
 /* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */
@@ -617,8 +642,17 @@ module.exports = { sweep, FREEZE_BUDGET_S, runGroup, release, refuseProjectWrite
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);
   // (freeze: the root a land judges in on stdout, its line on stderr: bin/check's per-project steps and gates read it)
+  // (TOOLKIT_JUDGED_KEY_FILE: the key it froze, `<owner pid> <key>` appended, so check-cache.mjs records a run under the
+  // copies it judged, not the local key it looked up by; exitCode, not exit(), so a SIGINT or SIGTERM that came while it
+  // ran reaches greenScratch's handler and is raised again: the loop turned once more, a signal handle keeping none open)
   if (cmd === 'freeze') {
-    try { const f = label ? freeze(label) : freeze(); console.error(frozenLine(f)); console.log(f.root); process.exit(0); } catch (e) { console.error(e.message); process.exit(2); }
+    try {
+      const f = label ? freeze(label) : freeze();
+      if (process.env.TOOLKIT_JUDGED_KEY_FILE) fs.appendFileSync(process.env.TOOLKIT_JUDGED_KEY_FILE, `${Number(process.env.TOOLKIT_FREEZE_OWNER) || process.pid} ${f.key}\n`);
+      console.error(frozenLine(f)); console.log(f.root); process.exitCode = 0;
+    } catch (e) { console.error(e.message); process.exitCode = 2; }
+    setTimeout(() => {}, 20);
+    return;
   }
   // (release <owner pid>: every root that owner froze removed)
   if (cmd === 'release' && /^\d+$/.test(label || '')) { release(+label); process.exit(0); }
@@ -630,12 +664,13 @@ if (require.main === module) {
     console.log(frozenLine(f)); if (why) console.log(`skip: ${why}`);
     process.exit(why ? 77 : 0);
   }
-  // (key [<base>]: the key of what a freeze over this tree would make, nothing made: check-cache.mjs keys a run by it)
+  // (key [<base>]: the key of what a freeze over this tree would make from each repo's own tags, nothing made and origin
+  // never read: check-cache.mjs keys a run by it)
   // (under TOOLKIT_JUDGED_ROOT, the key that root was made for: a land froze the copies first)
   if (cmd === 'key') {
     const given = process.env.TOOLKIT_JUDGED_ROOT;
     if (given) { const m = metaOf(given); if (!m) { console.error(`no frozen reference copies at ${given}`); process.exit(2); } console.log(m.key); process.exit(0); }
-    try { console.log((label ? freezePlan(label) : freezePlan()).key); process.exit(0); } catch (e) { console.error(e.message); process.exit(2); }
+    try { console.log(freezePlan(label || defaultBase(), { local: true }).key); process.exit(0); } catch (e) { console.error(e.message); process.exit(2); }
   }
   if (cmd !== 'copy' || !label) { console.error('usage: node tools/shared/trial.cjs copy <label> | freeze [<base>] | release <owner pid> | judged <root> | key [<base>]'); process.exit(2); }
   try {

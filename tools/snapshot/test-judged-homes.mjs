@@ -56,7 +56,7 @@ try {
   // (PS5: a copy whose repo carries project-green tags, its project's push hooks', is taken at the newest one whose commit
   // origin's default branch holds, never at a newer commit no green push vouched for, a tag of another form, nor a tag on
   // a commit origin's default branch never reached: a refused push or one to another remote leaves such)
-  const tagged = git(copies, 'rev-parse', 'HEAD').stdout.trim();
+  const tagged = git(copies, 'rev-parse', 'HEAD').stdout.trim(), dead0 = spawnSync('true').pid;
   git(copies, 'tag', 'project-green/20261201T000000Z'); git(copies, 'tag', 'project-green/20261130T000000Z', 'HEAD~1');
   fs.appendFileSync(path.join(copies, 'a', 'figma-design-system', 'design-system-context.md'), 'after the tag\n'); git(copies, 'commit', '-qam', 'after the tag');
   git(copies, 'tag', 'project-green/zz-by-hand');
@@ -72,7 +72,13 @@ try {
   // (PS5, origin read: a tag another clone pushed, which this repo never fetched, is the copy's commit, read from origin
   // with nothing written into the project repo: its refs and objects as they were; a newer tag off origin's main, pushed
   // alone, refused; an origin that cannot be reached falls back to the repo's own tags, said)
-  { const other = path.join(tmp, 'other'), seen = () => [git(copies, 'for-each-ref').stdout, git(copies, 'count-objects', '-v').stdout, fs.existsSync(path.join(copies, '.git', 'FETCH_HEAD'))];
+  { const other = path.join(tmp, 'other'), gd = path.join(copies, '.git'), readOr = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+    const logs = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).sort().map((f) => [f, fs.statSync(path.join(d, f)).isFile() ? readOr(path.join(d, f)) : null]) : []);
+    const seen = () => [git(copies, 'for-each-ref').stdout, git(copies, 'count-objects', '-v').stdout, fs.existsSync(path.join(gd, 'FETCH_HEAD')), readOr(path.join(gd, 'config')), readOr(path.join(gd, 'packed-refs')), readOr(path.join(gd, 'HEAD')), logs(path.join(gd, 'logs'))];
+    const keyOf = () => spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'key'], { encoding: 'utf8', env }).stdout.trim();
+    const metaKey = (root) => JSON.parse(fs.readFileSync(path.join(root, '.git', 'toolkit-frozen.json'), 'utf8')).key;
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const origins = () => fs.readdirSync(path.join(tmp, 'judged')).filter((e) => /^run-\d+-origin-/.test(e));
     spawnSync('git', ['clone', '-q', path.join(tmp, 'copies.git'), other]);
     fs.appendFileSync(path.join(other, 'a', 'figma-design-system', 'design-system-context.md'), 'pushed from another clone\n'); git(other, 'commit', '-qam', 'another clone');
     git(other, 'push', '-q', 'origin', 'main'); git(other, 'tag', 'project-green/20261203T000000Z'); git(other, 'push', '-q', 'origin', 'refs/tags/project-green/20261203T000000Z');
@@ -84,12 +90,67 @@ try {
     ok('…its line names the tag and that it came from origin', fo.line.includes(`${pushed.slice(0, 8)} (project-green/20261203T000000Z, newer on origin than this clone's tags)`), fo.line);
     ok('…the project repo\'s refs and objects byte-identical before and after the freeze, no FETCH_HEAD', JSON.stringify(seen()) === JSON.stringify(was), JSON.stringify([was, seen()]));
     ok('…and the objects it fetched kept outside the project, removed once the freeze ends', !fs.readdirSync(path.join(tmp, 'judged')).some((e) => e.startsWith('run-')), fs.readdirSync(path.join(tmp, 'judged')).join(' '));
+    // (origin-read review: the cache key reads no network, each repo's own tags alone, so it is the same whether origin
+    // answers or not; a run is recorded under the key the freeze judged, which it writes where TOOLKIT_JUDGED_KEY_FILE says)
+    const kf = path.join(tmp, 'judged-key'), fk = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { encoding: 'utf8', env: { ...env, TOOLKIT_JUDGED_KEY_FILE: kf } });
+    ok('a freeze writes the key it froze, its owner first, where TOOLKIT_JUDGED_KEY_FILE says', fk.status === 0 && readOr(kf) === `${process.pid} ${metaKey(fk.stdout.trim())}\n`, fs.existsSync(kf) ? fs.readFileSync(kf, 'utf8') : fk.stderr);
+    const kOn = keyOf();
+    ok('…the cache key, read with no network, is not the origin-read freeze\'s', /^[0-9a-f]{16}$/.test(kOn) && kOn !== metaKey(fo.root), `${kOn} ${metaKey(fo.root)}`);
     git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'gone.git'));
     const fu = freeze();
     ok('an origin that cannot be reached: the repo\'s own tags read, said', fu.status === 0 && fu.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main; origin not read, this clone's tags taken:`), fu.line);
-    git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'copies.git')); }
+    ok('…and the cache key the same as with origin reachable: it never reads origin', keyOf() === kOn && metaKey(fu.root) === kOn, `${kOn} ${keyOf()} ${metaKey(fu.root)}`);
+    // (origin-read review: origin over ssh never prompts, batch mode and a connect timeout added to the ssh it would run, no
+    // credential dialog; a read past the bound stopped with every process it started; the clone's tags then taken, said.
+    // A stand-in ssh serving the bare repo itself, or hanging from its HANG_FROM-th call with a child of its own)
+    const fake = path.join(tmp, 'fake-ssh'), slog = path.join(tmp, 'ssh.log'), scount = path.join(tmp, 'ssh.count'), spid = path.join(tmp, 'ssh.pid');
+    fs.writeFileSync(fake, `#!/bin/sh\ncase " $* " in *" -G "*) exit 1 ;; esac\necho "$* GCM=$GCM_INTERACTIVE" >> '${slog}'\nn=$(cat '${scount}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${scount}'\nif [ "$n" -ge "$HANG_FROM" ]; then sleep 30 & echo $! > '${spid}'; wait; fi\nfor a; do last=$a; done\neval "exec $(echo "$last" | sed 's/^git-upload-pack/git upload-pack/')"\n`, { mode: 0o755 });
+    git(copies, 'remote', 'set-url', 'origin', `ssh://fakehost${path.join(tmp, 'copies.git')}`);
+    const sshEnv = (hang, ms) => { for (const f of [slog, scount, spid]) fs.rmSync(f, { force: true }); return { ...env, GIT_SSH_COMMAND: fake, HANG_FROM: String(hang), TOOLKIT_ORIGIN_TIMEOUT_MS: String(ms) }; };
+    { const t0 = Date.now(), r = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { encoding: 'utf8', env: sshEnv(1, 1500) });
+      await new Promise((res) => setTimeout(res, 300));
+      const logged = fs.existsSync(slog) ? fs.readFileSync(slog, 'utf8') : '', sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0;
+      ok('an ls-remote past its bound: stopped, the clone\'s tags taken, said', r.status === 0 && r.stderr.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main; origin not read, this clone's tags taken: timed out after 1.5 s)`) && Date.now() - t0 < 20000, r.stderr);
+      ok('…ssh run in batch mode with a connect timeout and no credential dialog', /-o BatchMode=yes -o ConnectTimeout=10 /.test(logged) && /GCM=never/.test(logged), logged);
+      ok('…and every process it started stopped, ssh\'s own child too', sleeper > 0 && !alive(sleeper), `sleeper ${sleeper}`); }
+    // (a freeze stopped by SIGTERM while it fetches origin's tip: the scratch removed, the signal raised again)
+    { const t = spawn(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { env: sshEnv(2, 4000), stdio: 'ignore' });
+      for (let i = 0; i < 200 && !(origins().length && fs.existsSync(spid)); i++) await new Promise((res) => setTimeout(res, 25));
+      const had = origins().length;
+      t.kill('SIGTERM');
+      const sig = await new Promise((res) => t.on('exit', (code, signal) => res(signal || code)));
+      await new Promise((res) => setTimeout(res, 300));
+      const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0;
+      ok('a freeze stopped by SIGTERM mid-fetch removes its scratch and dies by that signal', had === 1 && sig === 'SIGTERM' && !origins().length, JSON.stringify({ had, sig, left: origins() }));
+      ok('…its fetch stopped with every process it started', sleeper > 0 && !alive(sleeper), `sleeper ${sleeper}`); }
+    // (origin answers but lists no default branch: the clone's own tags taken, said why)
+    spawnSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'empty.git')]);
+    git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'empty.git'));
+    const fe = freeze();
+    ok('an origin with no default branch: the repo\'s own tags read, said', fe.status === 0 && fe.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main; origin not read, this clone's tags taken: origin lists no branch main)`), fe.line);
+    git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'copies.git'));
+    // ("newer on origin" said only of a tag origin lists: a tag of this clone's own, on a commit its stale origin refs lack
+    // but origin's tip holds, is taken and never called origin's)
+    git(copies, 'fetch', '-q', '--no-tags', 'origin', 'main'); git(copies, 'merge', '-q', '--ff-only', 'origin/main');
+    fs.appendFileSync(path.join(copies, 'a', 'figma-design-system', 'design-system-context.md'), 'local only\n'); git(copies, 'commit', '-qam', 'local only');
+    git(copies, 'push', '-q', path.join(tmp, 'copies.git'), 'main'); git(copies, 'update-ref', 'refs/remotes/origin/main', pushed);
+    git(copies, 'tag', 'project-green/20261205T000000Z');
+    const localOnly = git(copies, 'rev-parse', 'HEAD').stdout.trim(), fl = freeze();
+    ok('a tag of this clone\'s own that origin\'s tip holds is taken, never said to be newer on origin', fl.status === 0 && fl.line.includes(`${localOnly.slice(0, 8)} (project-green/20261205T000000Z)`), fl.line);
+    // (an origin read's scratch a SIGKILL left goes by its age, past twice the freeze's budget, whoever holds its pid)
+    const oldS = path.join(tmp, 'judged', `run-${process.pid}-origin-old`), newS = path.join(tmp, 'judged', `run-${dead0}-origin-new`);
+    for (const d of [oldS, newS]) fs.mkdirSync(d, { recursive: true });
+    const day = Date.now() / 1000 - 86400; fs.utimesSync(oldS, day, day);
+    freeze();
+    ok('the sweep takes an old origin scratch though its pid lives, and keeps a fresh one though its pid is gone', !fs.existsSync(oldS) && fs.existsSync(newS), fs.readdirSync(path.join(tmp, 'judged')).join(' '));
+    fs.rmSync(newS, { recursive: true, force: true }); }
   git(copies, 'branch', '-qD', 'side'); git(copies, 'remote', 'remove', 'origin');
-  for (const t of ['project-green/20261201T000000Z', 'project-green/20261130T000000Z', 'project-green/20261202T000000Z', 'project-green/zz-by-hand']) git(copies, 'tag', '-d', t);
+  for (const t of ['project-green/20261201T000000Z', 'project-green/20261130T000000Z', 'project-green/20261202T000000Z', 'project-green/20261205T000000Z', 'project-green/zz-by-hand']) git(copies, 'tag', '-d', t);
+  // (origin unread and no tag in the clone: the copy at its commit, and its line still says origin was not read)
+  git(copies, 'remote', 'add', 'origin', path.join(tmp, 'gone.git'));
+  { const fn = freeze();
+    ok('origin unread and no project-green tag here: the line still says origin was not read', fn.status === 0 && /\b[0-9a-f]{8} \(no project-green tag: its commit, 0 day\(s\) old; origin not read: /.test(fn.line), fn.line); }
+  git(copies, 'remote', 'remove', 'origin');
   // (a copy whose routing does not parse is frozen as its folder alone: its own red is its steps' to say)
   fs.writeFileSync(path.join(copies, 'z', 'figma-design-system', 'design-system-context.md'), `# z\n\n\`\`\`json snapshot-routing\n{ "repo": "${path.join(copies, 'z')}", not json\n\`\`\`\n`); git(copies, 'commit', '-qam', 'z broken');
   const f4 = freeze();

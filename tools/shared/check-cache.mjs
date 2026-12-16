@@ -21,6 +21,7 @@
  * own files, a running dashboard).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +44,9 @@ export function treeKey(repo) {
 const mode = (args) => (args.includes('--quick') ? 'quick' : 'full');
 const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
 const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
-/* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it (the one
-   TOOLKIT_JUDGED_ROOT was made for, where a land froze them first). '' for a quick run, which judges none, and for a repo
+/* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it from
+   each copy's own tags, never reading origin (the one TOOLKIT_JUDGED_ROOT was made for, where a land froze them first);
+   a run is recorded under the key its own freeze judged (run), which may read origin's newer tags. '' for a quick run, which judges none, and for a repo
    with no trial.cjs; null where it cannot be read, so the run is neither reused nor recorded. */
 export function judgedKey(repo, args) {
   if (mode(args) === 'quick') return '';
@@ -72,7 +74,8 @@ function replay(e) {
 
 // `got`, where a caller passes one, is given the run's last lines (got.tail): bin/land reads its closing summary
 export async function run(repo, args, got = {}) {
-  const can = reusable(args), judged = can ? judgedKey(repo, args) : null;
+  const can = reusable(args);
+  let judged = can ? judgedKey(repo, args) : null;
   let hit = can && lookup(treeKey(repo), args, Date.now(), judged);
   if (hit) { got.tail = hit.tail; return replay(hit); }
   // --quick (under a minute, no suites) takes no lock: it was waiting behind six-minute runs for nothing. Unlocked
@@ -84,14 +87,22 @@ export async function run(repo, args, got = {}) {
   const before = can ? treeKey(repo) : null;
   hit = before && lookup(before, args, Date.now(), judged);
   if (hit) { let_go(); got.tail = hit.tail; return replay(hit); }
+  const froze = path.join(os.tmpdir(), `toolkit-judged-key-${process.pid}-${Date.now()}`);
+  let pid = 0;
   const result = await new Promise((resolve) => {
     let tail = '';
-    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: process.env });
+    // (the key of the copies its freeze judged, trial.cjs freeze writing `<owner pid> <key>` here: recorded under that,
+    // never the local key looked up by, which reads no origin)
+    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze } });
+    pid = c.pid;
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (d) => { process.stdout.write(d); tail = (tail + d).split('\n').slice(-KEEP - 1).join('\n'); });
     c.on('error', () => resolve({ code: 1, tail }));
     c.on('close', (code, signal) => resolve({ code: code ?? 1, signal, tail }));
   });
+  let frozeKey = ''; try { frozeKey = (fs.readFileSync(froze, 'utf8').split('\n').map((l) => l.split(' ')).find(([o]) => +o === pid) || [])[1] || ''; } catch { /* no freeze ran: the key looked up by */ }
+  fs.rmSync(froze, { force: true });
+  if (frozeKey && judged !== null && mode(args) !== 'quick') judged = frozeKey;
   // only a green that ran to its end: a red may be a flake that a plain re-run should retry, and a killed run proves nothing
   if (before && judged !== null && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: result.code, tail: result.tail, at: Date.now() });
   let_go();
