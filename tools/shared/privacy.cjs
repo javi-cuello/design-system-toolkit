@@ -16,7 +16,9 @@ const { createHmac, randomBytes } = require('crypto');
    and its commits name no project. `p-` and the first 8 hex of the label's HMAC-SHA256 under this machine's secret key
    (aliasKeyFile: created once, mode 600, never printed or committed), so the alias is stable here and cannot be
    confirmed by hashing a guessed label, as a plain sha1 could; the gate prints it. With no key and none to be made,
-   it refuses: never a plain hash. TOOLKIT_ALIAS_KEY_FILE points the tests at a key of their own. */
+   it refuses: never a plain hash. The key is the person's, not the machine's: every machine they work on holds the main
+   machine's copy (copied once, scp <main>:.toolkit/alias-key ~/.toolkit/alias-key, mode 600), or a trailer written on
+   one never matches the alias another computes. TOOLKIT_ALIAS_KEY_FILE points the tests at a key of their own. */
 const aliasKeyFile = () => process.env.TOOLKIT_ALIAS_KEY_FILE || path.join(os.homedir(), '.toolkit', 'alias-key');
 const aliasKeys = new Map();
 function aliasKey(file = aliasKeyFile()) {
