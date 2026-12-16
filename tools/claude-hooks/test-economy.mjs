@@ -10,7 +10,7 @@ import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, e
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
-const run = (mode, payload, env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_SYNC: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '', ...env } });
+const run = (mode, payload, env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_SYNC: 'off', TOOLKIT_CLOSING: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '', ...env } });
 const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
 
 // a session folder with one agent whose last request carried `tokens`

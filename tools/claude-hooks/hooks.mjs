@@ -433,7 +433,8 @@ let prev = '';
 if (mode === 'start' && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
   try { const e = await import('./economy.mjs'); const p = e.predecessor({ dir: stateDir(), sessionId: payload.session_id, pid: e.claudePid() }); if (payload.source === 'clear') prev = p; } catch { /* plans listed as any other session's */ }
 }
-const r = spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, 28000 - (Date.now() - STARTED))) });
+// (TOOLKIT_CLOSING=off: the tests', which ask a start's or stop's own lines and spawned the real closing pass, up to 20 s, each run)
+const r = process.env.TOOLKIT_CLOSING === 'off' ? { status: 0, stdout: '' } : spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, 28000 - (Date.now() - STARTED))) });
 // a closing pass that failed or ran out of time has said nothing, which is not "nothing open"
 const items = r.status === 0 ? (r.stdout || '').trim() : `the closing pass did not finish (${r.error ? r.error.message : `exit ${r.status}`}): run bin/closing and read it`;
 const open = items && !/^nothing the script can see is open$/.test(items);
