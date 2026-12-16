@@ -44,12 +44,14 @@ try {
   // a cost record alone (Claude Code's at a process's exit, after a prune took the transcript) is stale at any age, with
   // --own too, unless open or kept
   const stub = (id) => { fs.writeFileSync(path.join(dir, `${id}.jsonl`), `{"type":"cost-state","sessionId":"${id}","totalCostUSD":1}\n`); };
-  stub('cost-new'); stub('cost-open');
+  stub('cost-new'); stub('cost-open'); stub('cost-now');
+  for (const id of ['cost-new', 'cost-open']) fs.utimesSync(path.join(dir, `${id}.jsonl`), (now - DAY) / 1000, (now - DAY) / 1000);
   const costs = sessions(dir, { now, keep: ['mine-now'], open: ['cost-open'] });
-  assert.ok(costs.find((s) => s.id === 'cost-new').stale && !costs.find((s) => s.id === 'cost-open').stale, 'a fresh cost-only stub is stale, an open one kept');
+  assert.ok(costs.find((s) => s.id === 'cost-new').stale && !costs.find((s) => s.id === 'cost-open').stale, 'a cost-only stub past the live window is stale, an open one kept');
   assert.ok(sessions(dir, { now, keep: ['mine-now'], open: [], own: true }).find((s) => s.id === 'cost-new').stale, '…and with --own');
   assert.ok(!costs.find((s) => s.id === 'new-side').stale, 'a fresh transcript with a conversation is not');
-  fs.rmSync(path.join(dir, 'cost-new.jsonl')); fs.rmSync(path.join(dir, 'cost-open.jsonl'));
+  assert.ok(!costs.find((s) => s.id === 'cost-now').stale, 'a stub written inside the live window is kept: a session just begun');
+  fs.rmSync(path.join(dir, 'cost-new.jsonl')); fs.rmSync(path.join(dir, 'cost-open.jsonl')); fs.rmSync(path.join(dir, 'cost-now.jsonl'));
   console.log('ok a transcript holding only a cost record is stale at any age unless open, with --own too');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');

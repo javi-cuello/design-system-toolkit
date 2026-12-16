@@ -17,7 +17,7 @@
  * --folder defaults to the current directory: the folder the session was launched in (a worktree with no
  * sessions of its own reads its main checkout's). Claude Code files sessions under that path with every character but a letter or digit made "-". A session open
  * now (~/.claude/sessions) counts as live however idle. Claude Code's own cleanupPeriodDays sweep deletes every
- * session past its age, named or not; this one deletes only side sessions, sooner.
+ * session past its age, named or not; this one deletes only side sessions and cost-only stubs, sooner.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -85,7 +85,8 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
     // (a transcript holding only Claude Code's cost record has no conversation: its process wrote it at exit, after
     // a prune had taken the transcript (2026-12-16: four such on two machines, listed as unnamed sessions to resume).
     // It goes at any age unless open)
-    s.empty = costOnly(file);
+    // (past the live window too: a session just begun is not yet in ~/.claude/sessions)
+    s.empty = now - mtime > LIMITS.liveMinutes * 6e4 && costOnly(file);
     s.stale = !s.kept && !open.includes(id) && (s.empty || (!s.name && !s.live && now - mtime > LIMITS.sessionDays * DAY));
     return s;
   }).sort((a, b) => b.mtime - a.mtime); // newest first, by the moment, not the day
