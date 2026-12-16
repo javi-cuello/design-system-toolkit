@@ -96,7 +96,7 @@ for (const f of standards) {
       const PAIR = /^\s*`([\w.-]+\/[\w./-]*[\w-]|[\w-]+\.\w+)`\s+(?:"([^"\n]+)"|`([^`\s/]+)`)/;
       let rest = c[1], pairs = 0;
       for (let m; (m = rest.match(PAIR)); ) {
-        const [, rel, str, sym] = m, lit = str || sym;
+        const [, rel, str, sym] = m; let lit = str || sym;
         pairs++;
         if (!TOP.has(rel.split("/")[0]) && rel.includes("/")) problems.push(`${at}: *Checked:* names ${rel}, which is not in this repo`);
         else if (!has(rel)) problems.push(`${at}: *Checked:* names ${rel}, which does not exist`);
@@ -107,13 +107,17 @@ for (const f of standards) {
           problems.push(`${at}: *Checked:* names ${rel}, a skill's script nothing runs on its own; cite the test that asserts it, give the file an \`@runs:\` header naming the file that loads it, or mark the rule *Reviewed:*`);
         else if (!executable(rel).includes(lit)) problems.push(`${at}: ${rel} holds "${lit}" in no code (a comment does not count)`);
         rest = rest.slice(m[0].length);
-        // A list of strings after one path, joined by "," or ";", each checked in that path: only the first was, and
-        // the rest passed unread (S28's review found a cited case name that no longer exists).
-        const readable = has(rel) && statSync(join(ROOT, rel)).isFile();
-        for (let more; (more = rest.match(/^\s*[,;]\s*"([^"\n]+)"/)); ) {
-          if (readable && !executable(rel).includes(more[1])) problems.push(`${at}: ${rel} holds "${more[1]}" in no code (a comment does not count)`);
-          rest = rest.slice(more[0].length);
+        // A list of strings after one path, joined by ",", ";", "and" or ", and", a parenthesised note allowed after any
+        // of them, each checked in that path: only the first was, and the rest passed unread (S28's review found a cited
+        // case name that no longer exists; a note or an "and" ended the checking, its review).
+        const readable = has(rel) && statSync(join(ROOT, rel)).isFile(), NOTE = /^\s*\([^()\n]*\)/;
+        for (let more; (more = rest.replace(NOTE, '').match(/^\s*(?:,\s*and|,|;|and)\s+"([^"\n]+)"|^\s*[,;]"([^"\n]+)"/)); ) {
+          lit = more[1] || more[2];
+          if (readable && !executable(rel).includes(lit)) problems.push(`${at}: ${rel} holds "${lit}" in no code (a comment does not count)`);
+          rest = rest.replace(NOTE, '').slice(more[0].length);
         }
+        // (a note then ";" and a pair carries on; a note then ";" and prose ends the pairs, as a note always did)
+        { const bare = rest.replace(NOTE, ''), semi = bare.match(/^\s*;/); if (semi && PAIR.test(bare.slice(semi[0].length))) rest = bare; }
         // A word straight after the closing quote means the name held a quote and was cut short there.
         // …or a tail that ends at a stray quote before the next ";" or the line's end ("a " b").
         if (/^\w/.test(rest) || /^\s+[^;\n"]*"\s*(;|\n|$)/.test(rest)) problems.push(`${at}: the string "${lit}" from ${rel} is followed by "${rest.split(/\s/)[0]}"; a name holding a double quote is cut at it, so quote a part without one`);
