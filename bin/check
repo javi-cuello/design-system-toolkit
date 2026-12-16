@@ -87,6 +87,14 @@ step "standards: rules enforced, citations resolve, settings registered"
 if OUT=$(node tools/toolkit-check/check-standards.mjs $FIX 2>&1); then ok; printf '%s\n' "$OUT" | grep -E "healed|clean|skipped" | sed 's/^/  /'; else bad "$OUT"; fi
 }
 
+# figma-standard rule 63: a tool never reads the route setting itself, it asks figma-route.mjs (report 4067e459 R3:
+# the last such read moved 2026-12-16; this keeps it at none).
+s_route_callers() {
+step "every route to Figma is asked of its one owner"
+OUT=$(node tools/toolkit-check/route-callers.mjs 2>&1)
+[ $? -eq 0 ] && ok || bad "$OUT"
+}
+
 # Advisory by design: the scanner cannot tell a real file key from a
 # plausible-looking placeholder, so it raises candidates and a person reads
 # them. Counted here, never failed — a gate that cries wolf is a gate nobody
@@ -1003,6 +1011,7 @@ steps_list() {
     # healing writes into the tree every other step reads
     l "$([ -n "$FIX" ] && echo alone || echo -)" s_standards
     l -        s_project_data
+    l -        s_route_callers
     l -        s_uncommitted
     # the sweep prunes and removes worktrees and deletes branches of this repo, which the steps cloning it read
     l alone    s_leftovers

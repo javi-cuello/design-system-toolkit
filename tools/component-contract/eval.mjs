@@ -3036,9 +3036,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // to the file: the user, 2026-12-11, "cloud is backup when bridge unavailable", as for components)
     let cloud = (() => { try { return drawRoute() === 'cloud'; } catch (e) { console.error(e.message); process.exit(2); } })();
     let svc = cloud ? { cloud: true } : await ours();
-    if (!svc && !process.env.TOOLKIT_DRAW_ROUTE) { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; console.log(`no Desktop Bridge is connected to ${into}: drawn through Figma's cloud, the backup`); }
-    // (the bridge asked for by name and none connected: refused, never a request to run the plugin again (2026-12-07))
-    if (!svc) { console.error(`refused: TOOLKIT_DRAW_ROUTE=bridge and no Desktop Bridge of this checkout is connected to ${into}; leave it unset for the cloud's backup`); process.exit(2); }
+    // (no bridge of this checkout connected: a bridge unfit for a cause of its own, so the route is the one owner's, chooseRoute:
+    // the cloud as the backup, or refused where TOOLKIT_DRAW_ROUTE=bridge asks for the bridge alone, never a request to run
+    // the plugin again (2026-12-07); report 4067e459 R3)
+    if (!svc) {
+      const r = chooseRoute(process.env, [{ ok: false, check: 'connected', cause: 'plugin', said: `no Desktop Bridge of this checkout is connected to ${into}` }]);
+      if (r.refuse) { console.error(`refused: ${r.said}`); process.exit(2); }
+      cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; console.log(r.said);
+    }
     // (a bridge connected is probed as --draw probes it, and the route chosen by to-figma chooseRoute, the one owner: one
     // unfit for a cause of its own (imports that do not answer, 2026-12-11) falls back to the cloud, said first)
     // (the measuring slot taken before the bridge is probed: the probe imports through the app the slot guards; let go

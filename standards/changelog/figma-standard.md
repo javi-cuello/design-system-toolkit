@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.39.1 (2026-12-16): rule 63 is checked on the repo itself (bin/check s_route_callers), its last own read of the route, eval.mjs's no-bridge fallback, moved onto chooseRoute (report 4067e459 R3).
 - 2.39.0 (2026-12-15): rule 19, no two components may share one name: the store now keeps both, apart by key, and figma-foundations-audit warns of the pair (1.35.0).
 - 2.38.0 (2026-12-14): rule 63, a tool reaches Figma by the route its one owner chooses (tools/shared/figma-route.mjs, report 4067e459).
 - 2.37.2 (2026-12-08): rule 62's Name line may name a nested part the set has (figma-component-descriptions 1.27.0).

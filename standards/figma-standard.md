@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.39.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.39.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -536,4 +536,4 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* 2026-12-11: every tool touching Figma chose its own route; only the draws had a rule (to-figma's chooseRoute). 2026-12-14: the rule moved to its own module, with a grep of the callers that still read the setting themselves.
 
-   *Checked:* `tools/shared/test-figma-route.mjs` "reading what is saved goes by REST, with no probe"; `tools/toolkit-check/test-route-callers.mjs` "a read outside the owner is the one hit".
+   *Checked:* `tools/shared/test-figma-route.mjs` "reading what is saved goes by REST, with no probe"; `tools/toolkit-check/test-route-callers.mjs` "a read outside the owner is the one hit"; `bin/check` "route-callers.mjs": the repo itself holds no such read.
