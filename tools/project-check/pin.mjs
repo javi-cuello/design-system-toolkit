@@ -13,9 +13,10 @@
  * a shared clone of this repo, never one of its worktrees), its arguments, input and exit code passed through, so
  * main's changes reach a project's gates only when the project moves its pin. No pin: the live toolkit, as before.
  * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, greenTag below): a batch's earlier commits
- * reach main unchecked alone, so only a tagged tip is pinned. Left for later pieces of PS4: the bump's re-derive in
- * the project's own commit, upgrade notices, and bin/land's re-derive removed once every project pins. Tested by
- * test-pin.mjs (the CLI) and test-land.mjs (the tag).
+ * reach main unchecked alone, so only a tagged tip is pinned. Setting the pin re-derives the project's contracts with
+ * the pinned copy's own tools and commits both in one project commit (bump below); bin/land's post-push re-derive
+ * leaves a pinned project alone (land.mjs rederive). Left for later pieces of PS4: upgrade notices, and bin/land's
+ * re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -134,6 +135,78 @@ export async function handOff(repo, entry) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
+/* The pin moved to `sha`: written to the project's snapshot.config.json, then its stores' contracts re-derived as the
+   land re-derives a live project's (land.mjs rederive), by the pinned copy's own tools, held to the derive that made
+   them (the old pin, else origin/main, which an unpinned project's contracts follow): check-specs.cjs --against lists
+   the folders that derive made, and write.cjs --only rewrites those; a contract neither derive makes is said and left.
+   Both go in one project commit, so the project moves to the new derive in a commit of its own (PS4). Refused, nothing
+   written, over uncommitted changes to the config or a store; a repo with no commit, or contracts it does not track,
+   are written and said, not committed; anything failing after the first write puts every written file back.
+   { code, said }. */
+export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
+  const was = config.toolkitPin || null, said = [];
+  const name = path.basename(repo), short = sha.slice(0, 10);
+  const head = `${name}: toolkit pinned at ${short}${was ? ` (was ${String(was).slice(0, 10)})` : ''}`;
+  if (was === sha) return { code: 0, said: [`${name}: toolkit already pinned at ${short}`] };
+  const base = was || tryGit(toolkit, 'rev-parse', 'origin/main');
+  const repoTop = tryGit(repo, 'rev-parse', '--show-toplevel'), hasHead = repoTop && tryGit(repo, 'rev-parse', '--verify', '-q', 'HEAD');
+  // (every git call and every path from the repo's top, the config's folder being a subfolder of it in some projects)
+  const pg = (...a) => tryGit(repoTop, ...a);
+  let dir;
+  try { dir = await pinnedCopy(sha, toolkit); } catch (e) { return { code: 2, said: [`${name}: the toolkit at ${short} could not be made: ${e.message.split('\n')[0]}`] }; }
+  const root = process.env.TOOLKIT_PROJECTS_ROOT || path.dirname(path.dirname(git(toolkit, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root };
+  const tool = (rel) => path.join(dir, 'tools', ...rel.split('/'));
+  const node = (...a) => spawnSync(process.execPath, a, { encoding: 'utf8', env, maxBuffer: 1 << 26, timeout: 900000 });
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  const inRepo = (p) => { const r = real(repo), q = real(p); return q === r || q.startsWith(r + path.sep); };
+  // (the project's stores, as the pinned copy's projects.cjs reads them: only those inside this repo)
+  const derives = ['snapshot/projects.cjs', 'snapshot/check-specs.cjs', 'component-contract/write.cjs'].every((t) => fs.existsSync(tool(t)));
+  let stores = [];
+  if (derives) {
+    const l = node(tool('snapshot/projects.cjs'), 'stores');
+    if (l.status !== 0) return { code: 2, said: [`${name}: not pinned: the project list did not read at ${short} (${String(l.stderr || '').trim().split('\n').pop()})`] };
+    stores = l.stdout.split('\n').filter(Boolean).map((x) => x.slice(x.indexOf('\t') + 1)).filter((d) => path.isAbsolute(d) && fs.existsSync(d) && inRepo(d));
+  }
+  // (never over uncommitted work: the config and every store as committed, checked before anything is written)
+  const rel = (p) => path.relative(repoTop ? real(repoTop) : real(repo), real(p)) || '.';
+  if (hasHead) {
+    const dirty = (pg('diff', '--name-only', 'HEAD', '--', rel(file), ...stores.map(rel)) || '').split('\n').filter(Boolean);
+    if (dirty.length) return { code: 2, said: [`${name}: not pinned: uncommitted changes to ${dirty.join(', ')}; commit or drop them, then run this again`] };
+  }
+  const text = fs.readFileSync(file, 'utf8'), indent = (text.match(/\n([ \t]+)"/) || [, '  '])[1];
+  const written = new Map([[file, text]]);
+  const undo = () => { for (const [f, t] of written) { if (t === null) fs.rmSync(f, { force: true }); else fs.writeFileSync(f, t); } };
+  fs.writeFileSync(file, JSON.stringify({ ...config, toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
+  const done = [];
+  if (!derives) said.push(`${name}: the toolkit at ${short} has no derive to run: contracts not re-derived`);
+  else if (stores.length) {
+    const c = node(tool('snapshot/check-specs.cjs'), ...stores, '--against', base, '--contracts', '--json');
+    let all; try { all = JSON.parse(c.stdout); } catch { undo(); return { code: 2, said: [`${name}: not pinned: the check at ${short} gave no answer (${String(c.stderr || '').trim().split('\n').pop() || `exit ${c.status}`})`] }; }
+    for (const s of stores) {
+      const r = all[path.resolve(s)] || all[real(s)];
+      if (!r) { undo(); return { code: 2, said: [`${name}: not pinned: the check at ${short} did not read ${s}`] }; }
+      const folders = r.rederive || [];
+      if ((r.bad || []).length) said.push(`${name}: left as it is, ${r.bad.length} contract(s) neither derive accounts for: ${r.bad.join('; ')}`);
+      if (!folders.length) continue;
+      for (const f of folders) { const p = path.join(s, f, 'contract.json'); if (!written.has(p)) written.set(p, fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null); }
+      const w = node(tool('component-contract/write.cjs'), s, '--only', ...folders);
+      if (w.status !== 0) { undo(); return { code: 2, said: [`${name}: not pinned, nothing kept: write.cjs at ${short} failed on ${folders.join(', ')} (${String(w.stderr || w.stdout || '').trim().split('\n').pop()})`] }; }
+      done.push(...folders.filter((f) => written.get(path.join(s, f, 'contract.json')) !== (() => { try { return fs.readFileSync(path.join(s, f, 'contract.json'), 'utf8'); } catch { return null; } })()).map((f) => path.join(s, f, 'contract.json')));
+    }
+  }
+  const what = done.length ? `; contracts re-derived: ${done.map((p) => path.basename(path.dirname(p))).join(', ')}` : '';
+  if (!hasHead) return { code: 0, said: [...said, `${head}${what}; ${repoTop ? 'the project has no commit yet' : 'not a git repo'}: written, nothing committed`] };
+  const tracked = (pg('ls-files', '--', rel(file), ...done.map(rel)) || '').split('\n').filter(Boolean);
+  const loose = done.filter((p) => !tracked.includes(rel(p)));
+  if (loose.length) said.push(`${name}: ${loose.map(rel).join(', ')} re-derived, not tracked in the project: written, not committed`);
+  const paths = [rel(file), ...done.map(rel)].filter((p) => tracked.includes(p));
+  if (!paths.length) return { code: 0, said: [...said, `${head}${what}; snapshot.config.json is not tracked: written, nothing committed`] };
+  const cm = spawnSync('git', ['-C', repoTop, 'commit', '-q', '-m', `Toolkit pinned at ${short}${was ? ` (was ${String(was).slice(0, 10)})` : ''}${done.length ? ', contracts re-derived at it' : ''}`, '-m', 'Toolkit: tools/project-check/pin.mjs', '--', ...paths], { encoding: 'utf8' });
+  if (cm.status !== 0) { undo(); return { code: 2, said: [...said, `${name}: not pinned, nothing kept: the project commit was refused (${String(cm.stderr || cm.stdout || '').trim().split('\n').pop()})`] }; }
+  return { code: 0, said: [...said, `${head}${what}; committed in the project (${pg('rev-parse', '--short', 'HEAD')}): push it`] };
+}
+
 /* `pin.mjs <repo> <commit|main>`: a tip a land checked whole only (its green tag on origin), so a project pins what a
    land vouched for; `main` is the newest. */
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
@@ -149,7 +222,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (!sha) { console.error(`no commit ${want} in the toolkit or its origin`); process.exit(2); }
   if (tryGit(TOOLKIT, 'merge-base', '--is-ancestor', sha, 'origin/main') === null) { console.error(`${sha.slice(0, 10)} is not on the toolkit's origin/main: pin a landed commit`); process.exit(2); }
   if (!green.some((t) => t.sha === sha)) { console.error(`${sha.slice(0, 10)} is not a tip a land checked whole (no ${GREEN} tag on origin)${green.length ? `: pin one that is, the newest ${green[0].sha.slice(0, 10)} (${green[0].tag}), or main` : ''}`); process.exit(2); }
-  const text = fs.readFileSync(r.file, 'utf8'), indent = (text.match(/\n([ \t]+)"/) || [, '  '])[1];
-  fs.writeFileSync(r.file, JSON.stringify({ ...r.config, toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
-  console.log(`${path.basename(repo)}: toolkit pinned at ${sha.slice(0, 10)}${r.config.toolkitPin ? ` (was ${String(r.config.toolkitPin).slice(0, 10)})` : ''}; commit snapshot.config.json in the project`);
+  const b = await bump(repo, r.file, r.config, sha);
+  for (const l of b.said) (b.code ? console.error : console.log)(l);
+  process.exit(b.code);
 }

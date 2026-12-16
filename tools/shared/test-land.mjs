@@ -463,6 +463,10 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p11's layout cannot be read and p12 has no store yet: their note lines are bin/check's to say, never a store here
   fs.mkdirSync(path.join(projects, 'p11'), { recursive: true }); fs.writeFileSync(path.join(projects, 'p11', 'layout-bad'), '');
   fs.mkdirSync(path.join(projects, 'p12', 'figma-design-system'), { recursive: true });
+  // p13 pins a toolkit commit: its contracts follow its pin (pin.mjs bump), never re-derived at another's land
+  const pinnedP = project('p13');
+  fs.writeFileSync(path.join(pinnedP.repo, 'snapshot.config.json'), JSON.stringify({ name: 'p13', toolkitPin: 'a'.repeat(40) }) + '\n');
+  git(pinnedP.repo, 'add', '.'); git(pinnedP.repo, 'commit', '-qm', 'pinned'); git(pinnedP.repo, 'push', '-q', 'origin', 'main');
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -497,6 +501,9 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(read(hand, 'alpha'), now);
   assert.deepEqual(git(hand.origin, 'show', '--name-only', '--format=', 'main').split('\n'), ['figma-design-system/snapshot/components/alpha/contract.json']);
   assert.match(r.out, /p4: left as it is, 1 contract\(s\) the landed derive cannot account for: beta: neither/, r.out);
+  // p13: pinned: nothing written, nothing committed, said
+  assert.equal(read(pinnedP, 'alpha'), was); assert.equal(count(pinnedP), '2');
+  assert.match(r.out, /p13: pins the toolkit at aaaaaaaaaa: its contracts follow its pin, not re-derived here/, r.out);
   // p5: not on its default branch: nothing written, said
   assert.equal(read(branch, 'alpha'), was);
   assert.equal(count(branch), '1');

@@ -119,16 +119,19 @@ try {
   green(D); green(F);
   put('pkg/pnpm-lock.yaml', 'L1\n'); git(tk, 'commit', '-qam', 'G'); git(tk, 'push', '-q', 'origin', 'main');
   fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), 'main\n');
-  pin(proj, D);
+  const pinI = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), ...a], { encoding: 'utf8', env: envI });
+  pinI(proj, D);
   const own = runI();
   const nm = path.join(pins, D, 'pkg/node_modules');
   ok('a pin\'s node_modules is installed from its own lockfile, never linked to the main checkout\'s, even where the lockfiles match', own.status === 1 && /ran at B/.test(own.stdout) && fs.existsSync(nm) && !fs.lstatSync(nm).isSymbolicLink() && fs.readFileSync(path.join(nm, 'marker'), 'utf8').trim() === 'installed', own);
   fs.writeFileSync(path.join(tk, 'pkg/pnpm-lock.yaml'), 'L2\n');
   const later = runI();
   ok('…and left alone after: main\'s later lockfile changes nothing under the pin', later.status === 1 && fs.readFileSync(path.join(nm, 'marker'), 'utf8').trim() === 'installed' && !/pin /.test(later.stderr), later);
-  pin(proj, F);
-  const uninstalled = runI();
-  ok('a copy whose install failed is never put in place: the entry stops, saying so', uninstalled.status === 2 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, F)), uninstalled);
+  const uninstalled = pinI(proj, F);
+  ok('a copy whose install failed is never put in place: setting that pin stops, saying so, the pin left as it was', uninstalled.status === 2 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, F)) && JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin === D, uninstalled);
+  fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: F }));
+  const atRun = runI();
+  ok('…and a pin set by hand whose install fails stops the entry, saying so', atRun.status === 2 && /could not be installed/.test(atRun.stderr) && !fs.existsSync(path.join(pins, F)), atRun);
 
   // nothing of the live checkout but pin.mjs is loaded before a hand-off: the real entries import only node and pin.mjs statically
   for (const f of ['tools/project-check/check.mjs', 'tools/project-check/pre-push.mjs', 'tools/project-check/commit-msg.mjs', 'tools/tokens/build.mjs']) {
@@ -139,5 +142,39 @@ try {
   fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'f'.repeat(40) }));
   const unknown = run([]);
   ok('a pin no toolkit holds stops the entry, saying how to set a landed one', unknown.status === 2 && /do not hold/.test(unknown.stderr), unknown);
+
+  // the bump (PS4): setting the pin re-derives the project's contracts with the pinned copy's own tools, held to the old
+  // pin, and commits both in one project commit; over uncommitted changes, or when the write fails, nothing is kept
+  const LOG = path.join(tmp, 'derive.log');
+  const fake = (ver) => {
+    put('tools/snapshot/projects.cjs', "if (process.argv[2] === 'stores') console.log('stand-in2\\t' + process.env.STORE);\n");
+    put('tools/snapshot/check-specs.cjs', "const fs = require('fs'), path = require('path'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, a.join(' ') + '\\n'); const dirs = a.slice(0, a.indexOf('--against')); console.log(JSON.stringify(Object.fromEntries(dirs.map((d) => [path.resolve(d), { rederive: fs.readdirSync(d).filter((f) => f !== 'hand'), bad: fs.existsSync(path.join(d, 'hand')) ? ['hand: contract.json is what neither derive makes'] : [] }]))));\n");
+    put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const [d, , ...only] = process.argv.slice(2); if (process.env.FAIL_WRITE) { fs.writeFileSync(path.join(d, only[0], 'contract.json'), 'half\\n'); process.exit(3); } for (const f of only) fs.writeFileSync(path.join(d, f, 'contract.json'), '${ver}\\n');\n`);
+    put('VERSION', ver + '\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', ver); git(tk, 'push', '-q', 'origin', 'main');
+    const sha = git(tk, 'rev-parse', 'HEAD'); green(sha); return sha;
+  };
+  const H1 = fake('H1'), H2 = fake('H2');
+  const proj2 = path.join(tmp, 'project2'), store = path.join(proj2, 'store');
+  for (const f of ['a', 'b', 'hand']) { fs.mkdirSync(path.join(store, f), { recursive: true }); fs.writeFileSync(path.join(store, f, 'contract.json'), f === 'hand' ? 'by hand\n' : 'H1\n'); }
+  fs.writeFileSync(path.join(proj2, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in2', toolkitPin: H1 }, null, 2) + '\n');
+  execFileSync('git', ['init', '-q', proj2]); git(proj2, 'add', '-A'); git(proj2, 'commit', '-qm', 'stand-in2');
+  const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const bump = (extra = {}) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H2], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG, ...extra } });
+  const pinned2 = () => JSON.parse(fs.readFileSync(path.join(proj2, 'snapshot.config.json'), 'utf8')).toolkitPin;
+  const contract = (f) => fs.readFileSync(path.join(store, f, 'contract.json'), 'utf8').trim();
+  const head0 = git(proj2, 'rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(store, 'a', 'contract.json'), 'edited\n');
+  const dirtyBump = bump();
+  ok('a bump over uncommitted changes to a store is refused, nothing written', dirtyBump.status === 2 && /uncommitted changes to store\/a\/contract.json/.test(dirtyBump.stderr) && pinned2() === H1 && contract('b') === 'H1' && git(proj2, 'rev-parse', 'HEAD') === head0, dirtyBump);
+  git(proj2, 'checkout', '-q', '--', 'store/a/contract.json');
+  const failed = bump({ FAIL_WRITE: '1' });
+  ok('a write that fails puts every written file back: the old pin, the contracts as committed, no commit', failed.status === 2 && /write\.cjs at .* failed/.test(failed.stderr) && pinned2() === H1 && contract('a') === 'H1' && git(proj2, 'status', '--porcelain') === '' && git(proj2, 'rev-parse', 'HEAD') === head0, failed);
+  const moved = bump();
+  const files = git(proj2, 'show', '--name-only', '--format=%s%n%b', 'HEAD');
+  ok('a bump re-derives with the new pin\'s write.cjs the contracts the old pin\'s derive made, held to the old pin', moved.status === 0 && pinned2() === H2 && contract('a') === 'H2' && contract('b') === 'H2' && fs.readFileSync(LOG, 'utf8').trim().split('\n').pop().endsWith(`--against ${H1} --contracts --json`), { moved, log: fs.readFileSync(LOG, 'utf8') });
+  ok('…a contract neither derive accounts for is said and left as it is', contract('hand') === 'by hand' && /left as it is, 1 contract\(s\).*hand/.test(moved.stdout), moved);
+  ok('…and the pin and the re-derived contracts go in one project commit with a Toolkit: trailer, nothing left uncommitted', /^Toolkit pinned at /.test(files) && /Toolkit: tools\/project-check\/pin\.mjs/.test(files) && ['snapshot.config.json', 'store/a/contract.json', 'store/b/contract.json'].every((f) => files.includes(f)) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1' && git(proj2, 'status', '--porcelain') === '', files);
+  const again = bump();
+  ok('a bump to the pin already set changes nothing', again.status === 0 && /already pinned/.test(again.stdout) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1', again);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);
