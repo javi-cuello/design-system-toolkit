@@ -505,6 +505,9 @@ function makeFrozen(root, plan, under, base, deadline) {
     const doc = path.join(to, path.relative(path.dirname(h.home), h.home), P.CONTEXT);
     try { let md = fs.readFileSync(doc, 'utf8'); for (const d of [...new Set([real(path.dirname(h.home)), path.dirname(h.home)])].sort((a, b) => b.length - a.length)) md = md.split(d).join(to); fs.writeFileSync(doc, md); } catch { /* no document: its steps say so */ }
   }
+  // (round-trip's accepted readings, each copy's round-trip/accepted.json (panel.mjs acceptedFile), as its commit holds
+  // them: kept through the re-derive and read again after it, below; PS5)
+  const accepted = under(root, () => P.homes().map((h) => path.join(h.home, 'round-trip', 'accepted.json')).filter((f) => fs.existsSync(f)).map((f) => ({ f, bytes: fs.readFileSync(f) })));
   // (each copy's contracts as its base's derive makes them, as a land's push leaves a live project's: rederiveAt)
   const stores = under(root, () => P.homes().map((h) => { const w = P.layout(null, h.name); return w && !w.error && w.paths && typeof w.paths.components === 'string' && fs.existsSync(w.paths.components) ? w.paths.components : null; }).filter(Boolean));
   // (a child, as land.mjs runs check-specs: a require would make freeze an input of the derive, check-specs --inputs)
@@ -529,10 +532,18 @@ function makeFrozen(root, plan, under, base, deadline) {
     // (check-specs stopped its own write.cjs at the end it was given: as over its budget)
     if (rederived.over) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget and was stopped (${rederived.why})`);
   }
+  // (the accepted readings read again after the refresh: one the re-derive rewrote or removed put back as the copy's
+  // commit holds it, counted; one that does not parse, counted apart, never as kept)
+  const kept = { kept: 0, moved: 0, unread: 0 };
+  for (const { f, bytes } of accepted) {
+    let now = null; try { now = fs.readFileSync(f); } catch { /* removed */ }
+    if (!now || !now.equals(bytes)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, bytes); kept.moved++; }
+    try { JSON.parse(bytes.toString('utf8')); kept.kept++; } catch { kept.unread++; }
+  }
   const g = (...a) => { const r = spawnSync('git', ['-C', root, '-c', 'user.name=toolkit', '-c', 'user.email=toolkit@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { stdio: 'ignore' }); if (r.status !== 0) throw new Error(`the frozen root could not be made (git ${a[0]})`); };
   g('init', '-q', '-b', 'main'); g('add', '-A', '-f'); g('commit', '-q', '--allow-empty', '-m', `frozen reference copies ${plan.key}`);
   // (written last, whole: a root is made once this is there)
-  const meta = { key: plan.key, base, commits: plan.commits, uncommitted: plan.uncommitted, unjudged: plan.unjudged, unfrozen, rederived };
+  const meta = { key: plan.key, base, commits: plan.commits, uncommitted: plan.uncommitted, unjudged: plan.unjudged, unfrozen, rederived, accepted: kept };
   const tmp = `${path.join(root, META)}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(meta)); fs.renameSync(tmp, path.join(root, META));
   return meta;
@@ -625,14 +636,15 @@ function freeze(base = defaultBase(), owner = Number(process.env.TOOLKIT_FREEZE_
 /* A made root's account, as freeze returns it. */
 function summaryOf(root, m) {
   const unfrozen = [...(m.uncommitted || []), ...(m.unfrozen || [])], out = new Set(unfrozen);
-  return { root, roots: `${root}.roots`, key: m.key, commits: (m.commits || []).filter((c) => !out.has(c.label)), unjudged: m.unjudged || [], unfrozen, rederived: m.rederived || { written: [] } };
+  return { root, roots: `${root}.roots`, key: m.key, commits: (m.commits || []).filter((c) => !out.has(c.label)), unjudged: m.unjudged || [], unfrozen, rederived: m.rederived || { written: [] }, accepted: m.accepted || null };
 }
 /* The frozen root said in a line, as a land says it: each copy's commit, never a label (a private one is never printed in
    a land's line), with the project-green tag it was taken from and how far it lags its default branch, else its commit's
-   age (PS5), and how many projects no copy holds. */
+   age (PS5), round-trip's accepted readings kept and read again after the refresh (how many copies hold them, how many
+   its re-derive moved and were put back, how many do not parse: PS5), and how many projects no copy holds. */
 const DAY = 24 * 3600 * 1000;
 const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''}${c.newer ? ', newer on origin than this clone\'s tags' : ''}${c.unread ? `; origin not read, this clone's tags taken: ${c.unread}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old${c.unread ? `; origin not read: ${c.unread}` : ''})` : c.unread ? ` (origin not read: ${c.unread})` : ''}`;
-const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
+const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.accepted && (f.accepted.kept || f.accepted.unread) ? `; accepted readings kept in ${f.accepted.kept} copy(ies), read again after the refresh, ${f.accepted.moved ? `${f.accepted.moved} moved by its re-derive and put back` : 'none moved'}${f.accepted.unread ? `, ${f.accepted.unread} that does not parse` : ''}` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
 /* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */
 const frozenShort = (f) => [!f.commits.length && 'no reference copy is judged: none is registered here, or none could be frozen', f.unfrozen.length && `${f.unfrozen.length} reference copy(ies) not frozen, so not judged`, f.rederived.why && 'the copies\' contracts were not re-derived under the base, so they are judged as committed'].filter(Boolean).join('; ') || null;

@@ -5,7 +5,8 @@
 // pointing inside it, and a roots file beside it naming the public roots alone (project-separation PS2); every freeze a
 // fresh root in a run folder of its own, never one reused, named for its owner and removed by release or, its owner gone,
 // by the next freeze's sweep; a failed re-derive said; a re-derive past the budget stopped whole and nothing left; and its
-// re-derive writing nowhere but the frozen root.
+// re-derive writing nowhere but the frozen root; round-trip's accepted readings kept in each copy and read again after
+// each refresh, said in its line (PS5).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'judged-homes-')));
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); };
+const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const git = (dir, ...a) => spawnSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
 const project = (root, label) => {
   const h = path.join(root, label, 'figma-design-system'); fs.mkdirSync(h, { recursive: true });
@@ -178,6 +180,19 @@ try {
   ok('a root whose re-derive failed is said so', b1.status === 0 && /not re-derived under the base/.test(b1.line), JSON.stringify(b1));
   const said = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'judged', b1.root], { encoding: 'utf8', env });
   ok('…and what it judges is a skip, said why', said.status === 77 && /^skip: .*not re-derived/m.test(said.stdout), said.stdout + said.stderr);
+  // (PS5: round-trip's accepted readings kept in the copy and read again after each refresh, said in the freeze's line)
+  const accA = path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json'), accAt = (root) => readText(path.join(root, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
+  fs.mkdirSync(path.dirname(accA), { recursive: true }); fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 1 } } }));
+  git(copies, 'add', '-A'); git(copies, 'commit', '-qm', 'a accepts');
+  const r1 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
+  ok('a copy\'s accepted readings are kept in the frozen copy as committed, and the line says they were read again', r1.status === 0 && accAt(r1.root) === readText(accA) && /; accepted readings kept in 1 copy\(ies\), read again after the refresh, none moved/.test(r1.line), JSON.stringify(r1));
+  fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a accepts again');
+  const r2 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
+  ok('…a refresh to a newer commit carries its newer acceptance, said again', r2.status === 0 && accAt(r2.root) === readText(accA) && /accepted readings kept in 1 copy\(ies\), read again/.test(r2.line), JSON.stringify(r2));
+  fs.writeFileSync(accA, '{ not json'); git(copies, 'commit', '-qam', 'a breaks its acceptance');
+  const r3 = freezeAt(git(ROOT, 'rev-parse', 'HEAD').stdout.trim());
+  ok('…one that does not parse once read again is said, never counted as kept', r3.status === 0 && /accepted readings kept in 0 copy\(ies\), read again after the refresh, none moved, 1 that does not parse/.test(r3.line), JSON.stringify(r3));
+  fs.writeFileSync(accA, JSON.stringify({ self: { X: { rows: 2 } } })); git(copies, 'commit', '-qam', 'a mends its acceptance');
   // (the sweep: a run folder whose owner is gone, a freeze's or a judged run's, goes at the next freeze; a live owner's
   // stays; a root left by the reusing freeze before it goes once two days old)
   const killed = path.join(JD, `frozen-${dead}-abc`), runDir = path.join(JD, `run-${dead}-abc`), legacy = path.join(JD, '0123456789abcdef');
@@ -232,6 +247,12 @@ try {
   ok('a re-derive past the budget fails the freeze, said why, within its budget', hr.status === 2 && /ran over/.test(hr.stderr) && Date.now() - t0 < 60000, `${hr.status} ${hr.signal} ${hr.stderr} ${Date.now() - t0} ms`);
   ok('…every process it started stopped: the write.cjs\'s own child is gone', kid > 0 && !kidAlive, `child ${kid}`);
   ok('…and no root returned nor any folder left', !hr.stdout.trim() && fs.readdirSync(JD).every((e) => before.has(e)), fs.readdirSync(JD).join(' '));
+  // (PS5: a re-derive that rewrites a copy's accepted readings: they are put back as the copy's commit holds them, said)
+  fs.writeFileSync(path.join(tk, 'tools/component-contract/write.cjs'), "const p = require('path'), f = p.join(process.argv[2], '..', 'figma-design-system', 'round-trip', 'accepted.json'); require('fs').writeFileSync(f, '{}');\n");
+  git(tk, 'commit', '-qam', 'a write.cjs that rewrites accepted readings');
+  { const tamper = git(tk, 'rev-parse', 'HEAD').stdout.trim(), tr = spawnSync(process.execPath, [path.join(tk, 'tools/shared/trial.cjs'), 'freeze', tamper], { encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'specs-cache') } });
+    const troot = tr.stdout.trim(), kept = readText(path.join(troot, 'a', 'figma-design-system', 'round-trip', 'accepted.json'));
+    ok('accepted readings a re-derive rewrote are put back as committed, and the line says so', tr.status === 0 && kept === readText(path.join(copies, 'a', 'figma-design-system', 'round-trip', 'accepted.json')) && /accepted readings kept in 1 copy\(ies\), read again after the refresh, 1 moved by its re-derive and put back/.test(tr.stderr), `${tr.stderr}\n${kept}`); }
   // (review 2026-12-15, finding 1: a freeze out of time while copying says "ran over" too, the word bin/land reads, and stops copying)
   { const beforeCopy = new Set(fs.readdirSync(JD)), late = freezeAt(base, { TOOLKIT_FREEZE_BUDGET_S: '0.001' });
     ok('a freeze out of time while copying exits 2 saying "ran over", no root and no folder left', late.status === 2 && /ran over/.test(late.line) && !late.root && fs.readdirSync(JD).every((e) => beforeCopy.has(e)), JSON.stringify(late)); }
