@@ -128,6 +128,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
+  // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
+  // browser components given)
+  if (a.includes('--refusals')) { const r = Object.fromEntries((process.env.REFUSE || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('='))), out = {}; for (const c of a.filter((x, i) => !x.startsWith('--') && !['--project', '--outcomes'].includes(a[i - 1]))) if (r[c] && acc.browser && c in acc.browser) out[c] = { kind: r[c], message: c + ': the mapping says no why' }; fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(out)); process.exit(0); }
   // (the components the run was given, eval's own arguments; each reading written where eval writes it: the browser
   // leg's in parity/from-code, the self leg's in round-trip/self/from-code, which --second goes round from)
   const comps = a.filter((x, i) => !x.startsWith('--') && !['--project', '--jobs', '--outcomes'].includes(a[i - 1]));
@@ -196,6 +199,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a land that moves the self legs\' code names each project it moves as owing a re-pin, by its alias', new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(same.stdout) && !/^re-pin owed: p:/m.test(same.stdout), said(same));
   ok('…and one that leaves that code as its base\'s owes none', !/re-pin owed/.test(unrelated.stdout), said(unrelated));
   ok('…and the project\'s own tree is untouched: every reading went into a copy', untouched(), pgit('status', '--porcelain').stdout);
+  // (--stale-registered, staleAccepted: s, a private project with an accepted browser reading its mapping now refuses with
+  // no browser, is warned by its alias with the commands that re-accept it; one not refused, and an archived one, are not)
+  fs.cpSync(path.join(R, 'p'), path.join(R, 's'), { recursive: true });
+  fs.writeFileSync(path.join(R, 's', 'figma-design-system', 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+  const stale = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--stale-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 60000 });
+  const refused = stale({ REFUSE: 'bx=unsaid-why' }), notRefused = stale();
+  fs.writeFileSync(path.join(R, 's', 'figma-design-system', 'design-system-context.md'), '# s\n\n```json project\n{ "name": "S", "phase": "archived" }\n```\n');
+  const archivedStale = stale({ REFUSE: 'bx=unsaid-why' });
+  fs.rmSync(path.join(R, 's'), { recursive: true, force: true });
+  ok('--stale-registered warns of an accepted browser reading that cannot be read now, by its alias, with the commands that re-accept it', refused.status === 0 && new RegExp(`^stale: ${aliasOf('s')}: accepted browser readings that cannot be read now \\(unsaid-why: bx\\): fix what refuses, read them again, then accept: node tools/component-contract/eval\\.mjs --project s --browser bx; node tools/component-contract/eval\\.mjs --project s --accept$`, 'm').test(refused.stdout) && !/^s:/m.test(refused.stdout), said(refused));
+  ok('…none where the mapping refuses nothing', notRefused.status === 0 && notRefused.stdout.trim() === '', said(notRefused));
+  ok('…nor for an archived project', archivedStale.status === 0 && archivedStale.stdout.trim() === '', said(archivedStale));
   // (the gate's own runner changed, in the working tree: the counts it kept were measured by another)
   const gateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), gateWas = fs.readFileSync(gateFile, 'utf8');
   fs.writeFileSync(gateFile, gateWas.replace("const names = only.split(',');", "const names = only.split(',');\n// a runner changed"));
