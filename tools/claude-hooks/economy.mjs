@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -255,10 +256,15 @@ export function clearResume({ transcript, sessionId, dir, plan, toolkit }) {
 /* SessionStart: the MCP servers this project's last MCP_SESSIONS sessions were offered and never called, the sessions'
    own agents included. Each loads its tool names and instructions into every session (code.claude.com/docs/en/costs:
    "Disable unused servers"). Offered is read from the latest earlier session; called, from tool_use rows. Fewer
-   earlier sessions than MCP_SESSIONS say nothing: too few to call a server idle. */
+   earlier sessions than MCP_SESSIONS say nothing: too few to call a server idle. The line offers to switch them off for
+   the project: `mcp-off` writes what /mcp's disable writes, the project's disabledMcpServers in Claude's config
+   (code.claude.com/docs/en/mcp, "Disable a server without removing it"), by the display names `claude mcp list` gives
+   (`names`, tool prefix to name). Measured 2026-12-16 on the Claude Docs connector: disabledMcpServers took its tool
+   names and its instructions out of a new session; a permissions.deny rule took the names only. A server the list does
+   not name (built in, or a plugin's own tools) is said, not switched off. */
 export const MCP_SESSIONS = 10;
 
-export function idleMcp(transcript) {
+export function idleMcp(transcript, names = new Map()) {
   if (!transcript) return '';
   const dir = path.dirname(transcript), self = path.basename(transcript);
   let sessions;
@@ -294,7 +300,35 @@ export function idleMcp(transcript) {
   if (!calls) return '';
   const called = new Set(calls.map((m) => server(m.slice(m.lastIndexOf('"mcp__') + 1))));
   const idle = [...offered].filter((s) => !called.has(s)).sort();
-  return idle.length ? `MCP servers this project's last ${MCP_SESSIONS} sessions were offered and never called: ${idle.join(', ')}. Each puts its tool names and instructions in every session's context; tell the user once, in a line, that /mcp disables one for this project (toolkit-standard §D 28, Tokens).` : '';
+  if (!idle.length) return '';
+  const known = idle.filter((s) => names.has(s)).map((s) => names.get(s)), other = idle.filter((s) => !names.has(s));
+  const off = known.length ? ` Ask the user once, in one yes/no line naming them, whether to switch off ${known.join(', ')} for this project; on yes run \`node ${fileURLToPath(import.meta.url)} mcp-off <project root> ${known.map((n) => `'${n}'`).join(' ')}\`, which takes them out of the next session's context.` : '';
+  const plugin = other.length ? ` ${other.join(', ')}: not in \`claude mcp list\` (built into Claude, or a plugin's own tools, which only turning the plugin off removes): name it to the user and change nothing.` : '';
+  return `MCP servers this project's last ${MCP_SESSIONS} sessions were offered and never called: ${idle.join(', ')}. Each puts its tool names and instructions in every session's context (toolkit-standard §D 28, Tokens).${off}${plugin}`;
+}
+
+/* `claude mcp list`'s display names by the tool prefix each makes (every character but letters, digits, _ and -
+   written as _: "claude.ai Claude Docs" is mcp__claude_ai_Claude_Docs__*). Read in the background refresh, never at
+   the start: the list connects to each server (2 s here, 2026-12-16). */
+export function mcpNames(listOutput) {
+  const names = new Map();
+  for (const l of String(listOutput || '').split('\n')) {
+    const m = /^(\S.*?): \S/.exec(l);
+    if (m && !/^Checking /.test(l)) names.set(m[1].replace(/[^A-Za-z0-9_-]/g, '_'), m[1]);
+  }
+  return names;
+}
+
+/* mcp-off: adds `servers` to `project`'s disabledMcpServers in Claude's config ($CLAUDE_CONFIG_DIR/.claude.json, else
+   ~/.claude.json), nothing else changed, written whole to a temporary file and renamed, then read back. */
+export function mcpOff(project, servers, file = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json')) {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  j.projects ??= {};
+  const p = (j.projects[project] ??= {});
+  p.disabledMcpServers = [...new Set([...(p.disabledMcpServers || []), ...servers])];
+  fs.writeFileSync(`${file}.toolkit-tmp`, JSON.stringify(j, null, 2));
+  fs.renameSync(`${file}.toolkit-tmp`, file);
+  return JSON.parse(fs.readFileSync(file, 'utf8')).projects[project].disabledMcpServers;
 }
 
 /* The start reads idleMcp's line from `cache` and never waits for it: grep over a project's agent transcripts took
@@ -309,10 +343,19 @@ export function idleMcpLine(cache, refresh) {
   return text;
 }
 
-// node economy.mjs idle-mcp <transcript> <cache>: the background refresh; an empty line is written too, so it is fresh
+// node economy.mjs idle-mcp <transcript> <cache> [<project root>]: the background refresh; an empty line is written too,
+// so it is fresh. node economy.mjs mcp-off <project root> <name>...: on the user's yes.
 const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
 if (run && process.argv[2] === 'idle-mcp') {
-  try { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], idleMcp(process.argv[3]) + '\n'); } catch { /* the next start tries again */ }
+  const root = process.argv[5];
+  // no list (no root, no claude on PATH, a timeout): every idle server is named without its switch
+  const names = root ? mcpNames(spawnSync('claude', ['mcp', 'list'], { cwd: root, encoding: 'utf8', timeout: 60000 }).stdout) : new Map();
+  try { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], idleMcp(process.argv[3], names) + '\n'); } catch { /* the next start tries again */ }
+}
+if (run && process.argv[2] === 'mcp-off') {
+  const [project, ...servers] = process.argv.slice(3);
+  if (!project || !servers.length) { console.error('usage: economy.mjs mcp-off <project root> <server name>...'); process.exit(2); }
+  console.log(`${project}: disabledMcpServers ${JSON.stringify(mcpOff(path.resolve(project), servers))}; the next session there starts without them (/mcp turns one back on).`);
 }
 
 /* For the start hook: says when no settings file wires the token rules, so they are not taken as running. */

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stopCheck } from './loose-ends.mjs';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -253,6 +253,22 @@ test("the hand-off's ending passes the loose-ends stop check", () => {
   assert.notEqual(stopCheck('Context is at 150k: run /clear, then /checkin.', { wrote: true, turn: 't', state }), null, 'the one-line ending was blocked');
 });
 
+test('mcp names map tool prefixes to display names, and mcp-off merges them into the project\'s disabledMcpServers', () => {
+  const names = mcpNames('Checking MCP server health…\n\nclaude.ai Claude Docs: https://api - ✔ Connected\nplugin:vercel:vercel: https://v (HTTP) - ! Needs authentication\nfigma-console: npx -y f - - Not checked\n');
+  assert.deepEqual([...names], [['claude_ai_Claude_Docs', 'claude.ai Claude Docs'], ['plugin_vercel_vercel', 'plugin:vercel:vercel'], ['figma-console', 'figma-console']]);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-mcpoff-'));
+  const file = path.join(d, '.claude.json');
+  fs.writeFileSync(file, JSON.stringify({ numStartups: 3, projects: { '/p': { allowedTools: ['x'], disabledMcpServers: ['a'] }, '/q': {} } }));
+  assert.deepEqual(mcpOff('/p', ['a', 'claude.ai Claude Docs'], file), ['a', 'claude.ai Claude Docs']);
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(j, { numStartups: 3, projects: { '/p': { allowedTools: ['x'], disabledMcpServers: ['a', 'claude.ai Claude Docs'] }, '/q': {} } }, 'nothing else changed');
+  assert.deepEqual(mcpOff('/new', ['b'], file), ['b'], 'a project with no entry gets one');
+  const r = spawnSync('node', [path.join(HERE, 'economy.mjs'), 'mcp-off', '/q', 'c'], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: d } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).projects['/q'].disabledMcpServers, ['c'], 'the command writes $CLAUDE_CONFIG_DIR/.claude.json');
+  assert.equal(spawnSync('node', [path.join(HERE, 'economy.mjs'), 'mcp-off', '/q'], { env: { ...process.env, CLAUDE_CONFIG_DIR: d } }).status, 2, 'no server named: refused');
+});
+
 test("the start names the MCP servers this project's last sessions offered and never called", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-mcp-'));
   const offer = { type: 'attachment', attachment: { type: 'deferred_tools_delta', addedNames: ['mcp__figma-console__figma_execute', 'mcp__easel__chart', 'mcp__claude_ai_Docs__read'] } };
@@ -271,7 +287,10 @@ test("the start names the MCP servers this project's last sessions offered and n
   fs.writeFileSync(unreadable, '{}\n'); fs.chmodSync(unreadable, 0);
   assert.equal(idleMcp(now), '', 'a transcript grep could not read: the calls are unknown, so nothing is called idle');
   fs.rmSync(unreadable);
-  assert.match(line, /last 10 sessions[\s\S]*\/mcp/);
+  assert.match(line, /last 10 sessions[\s\S]*easel: not in `claude mcp list`[\s\S]*change nothing/, 'a server the list does not name is said, never switched off');
+  const named = idleMcp(now, mcpNames('Checking MCP server health…\n\nclaude.ai Docs: https://x - ✔ Connected\neasel: npx easel - ✔ Connected\n'));
+  assert.match(named, /yes\/no[\s\S]*switch off easel for this project[\s\S]*mcp-off <project root> 'easel'/, 'a listed server is offered by its display name');
+  assert.doesNotMatch(named, /not in `claude mcp list`/);
   // the start never waits: it reads yesterday's line, and a stale or missing one is recomputed in the background
   const cache = path.join(d, 'cache', 'mcp-idle-x');
   let refreshed = 0;

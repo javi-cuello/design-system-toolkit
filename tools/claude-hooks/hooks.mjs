@@ -462,7 +462,7 @@ if (mode === 'start') {
     if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && payload.transcript_path) {
       try {
         const cache = path.join(stateDir(), `mcp-idle-${path.basename(path.dirname(payload.transcript_path))}`);
-        const refresh = () => spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'economy.mjs'), 'idle-mcp', payload.transcript_path, cache], { detached: true, stdio: 'ignore' }).unref();
+        const refresh = () => spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'economy.mjs'), 'idle-mcp', payload.transcript_path, cache, root], { detached: true, stdio: 'ignore' }).unref();
         hookGap = [hookGap, (await import('./economy.mjs')).idleMcpLine(cache, refresh)].filter(Boolean).join('\n');
       } catch { /* said at the next start */ }
     }
