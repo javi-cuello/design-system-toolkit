@@ -39,6 +39,8 @@ It redirects the one design system it found; in a repo with several, the others 
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
 | `pin.mjs` | pins the toolkit commit a project's gates run at (`toolkitPin`), a tip bin/land tagged `green/` |
+| `upgrade-notices.mjs` | `[--dry-run]`: judges each project's copy at the newest `green/` tag and files a `bin/report` upgrade notice to a project it turns red, and nags a pin over four weeks behind; never a gate. Nothing runs it on a schedule yet |
+| `stand-in-toolkit.mjs` | the tests' stand-in toolkit repo, its origin and its green tags |
 | `test-*.mjs` | the tests, each over a throwaway repo |
 
 [REFERENCE.md](REFERENCE.md#files) says what each file does in full, and lists the gates.

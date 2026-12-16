@@ -267,6 +267,17 @@ test('the session start: the toolkit sees open reports, a project its settled on
   assert.match(proj, new RegExp(`${done}.*node rerun\\.mjs`)); assert.doesNotMatch(proj, new RegExp(open));
 });
 
+test('the session start: a project hears the toolkit\'s upgrade notice to it, to act on and confirm, never to record as a ruling', () => {
+  fresh();
+  const tk = repo('kit'), p = repo('proj');
+  const n = O({ where: R.NOTICES, tool: 'tools/project-check', repro: 'node pin.mjs <project> abc', expected: 'green at green/x', actual: 'red at green/x', fix: 'bump the pin once green' }, { project: 'proj', head: 'h', isNew: true }).id;
+  R.triage(n, 'ruling', 'upgrade notice: red at green/x');
+  const proj = R.startLines(p, tk).join('\n');
+  assert.match(proj, new RegExp(`${n}.*upgrade notice: red at green/x: bump the pin once green; then bin/report confirm ${n}`));
+  assert.doesNotMatch(proj, /record it in the context document/);
+  assert.equal(R.due('s', { name: 'toolkit-general', toolkit: tk }).due.length, 0, 'never due for a toolkit session');
+});
+
 test('the session start: a project hears, once, each accepted reading a land moved in it on purpose (Reading: by alias)', async () => {
   fresh();
   const { aliasOf } = await import('../component-contract/offline-figma.mjs');

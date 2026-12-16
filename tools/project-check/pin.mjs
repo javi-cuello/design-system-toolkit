@@ -15,8 +15,9 @@
  * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, greenTag below): a batch's earlier commits
  * reach main unchecked alone, so only a tagged tip is pinned. Setting the pin re-derives the project's contracts with
  * the pinned copy's own tools and commits both in one project commit (bump below); bin/land's post-push re-derive
- * leaves a pinned project alone (land.mjs rederive). Left for later pieces of PS4: upgrade notices, and bin/land's
- * re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
+ * leaves a pinned project alone (land.mjs rederive). Each newest green tag is run over every project's copy by
+ * upgrade-notices.mjs, which files a project an upgrade notice where the tag turns its copy red, and nags a pin
+ * PIN_WEEKS behind. Left for a later piece of PS4: bin/land's re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,7 +44,7 @@ export const GREEN = 'green/';
 export const greenTag = (at = new Date()) => GREEN + at.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 /* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
    nothing); null where origin cannot be asked. */
-function greens(toolkit = TOOLKIT) {
+export function greens(toolkit = TOOLKIT) {
   const out = tryGit(toolkit, 'ls-remote', '--tags', 'origin', `refs/tags/${GREEN}*`);
   if (out === null) return null;
   // (only names greenTag makes, so a hand-pushed `green/x` never sorts first; an annotated tag's commit is its `^{}` line)
