@@ -1494,7 +1494,7 @@ if (require.main === module && process.argv[2] === 'stores') {
   listed((h) => {
     const w = layout(null, h.name);
     const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
-    const note = !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : w.phase === 'archived' ? 'archived (its context document\'s phase): not checked or re-derived' : fs.existsSync(dir) ? null : `no store at ${dir}`;
+    const note = w && w.phase === 'archived' ? 'archived (its context document\'s phase): not checked or re-derived' : !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : fs.existsSync(dir) ? null : `no store at ${dir}`;
     console.log(`${h.name}\t${note || dir}`);
   });
 }

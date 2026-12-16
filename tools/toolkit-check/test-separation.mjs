@@ -459,10 +459,14 @@ const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n$
   const AR = path.join(tmp, 'archived-root'), label = 'shelved';
   write(path.join(AR, label, 'figma-design-system', 'design-system-context.md'), `# ${label}\n\n\`\`\`json project\n{ "name": "Shelved", "phase": "archived" }\n\`\`\`\n\n${routing({ files: LIB })}`);
   write(path.join(AR, label, 'figma-design-system', 'snapshot', 'components', 'button', 'figma.json'), JSON.stringify({ name: 'Button', type: 'COMPONENT_SET', variants: [{ name: 'Size=md', type: 'COMPONENT' }] }));
-  for (const fn of ['s_structure', 's_mcp', 's_editor']) {
-    const st = path.join(tmp, 'state', `archived-${fn}`);
+  // (and one whose routing names a code repo that is gone: archived is read before the layout's error, never a red)
+  write(path.join(AR, 'shelvedgone', 'figma-design-system', 'design-system-context.md'), `# shelvedgone\n\n\`\`\`json project\n{ "name": "Gone", "phase": "archived" }\n\`\`\`\n\n${routing({ repo: path.join(AR, 'shelvedgone-code'), files: LIB })}`);
+  const stores = await run(process.execPath, [path.join(REPO, 'tools', 'snapshot', 'projects.cjs'), 'stores'], { env: { ...ENV, TOOLKIT_PROJECTS_ROOT: AR } });
+  ok('projects.cjs stores lists an archived project as a note, its layout\'s error unread', /^shelvedgone\tarchived \(its context document's phase\)/m.test(stores.out) && /^shelved\tarchived/m.test(stores.out), stores.out);
+  for (const [fn, label] of [['s_structure', 'shelved'], ['s_mcp', 'shelved'], ['s_editor', 'shelved'], ['s_structure', 'shelvedgone'], ['s_mcp', 'shelvedgone']]) {
+    const st = path.join(tmp, 'state', `archived-${fn}-${label}`);
     const r = await run('sh', [path.join(REPO, 'bin', 'check'), '--step', fn, label, ...(fn === 's_editor' ? [] : [path.join(AR, label, 'figma-design-system')]), AR], { env: { ...ENV, TOOLKIT_PROJECTS_ROOT: AR, TOOLKIT_CHECK_STATE: st } });
-    ok(`${fn}: an archived project is not applicable, said, nothing built or judged`, /not applicable: archived/.test(r.out) && !read(`${st}.failed`) && !read(`${st}.skipped`), r.out.split('\n').slice(-12).join('\n'));
+    ok(`${fn}: an archived project${label === 'shelvedgone' ? ' whose layout does not read' : ''} is not applicable, said, nothing built or judged`, /not applicable: archived/.test(r.out) && !read(`${st}.failed`) && !read(`${st}.skipped`), r.out.split('\n').slice(-12).join('\n'));
   }
 }
 for (const r of rows) {

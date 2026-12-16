@@ -497,7 +497,7 @@ try {
     fs.writeFileSync(qDoc, '# q\n\n```json project\n{ "name": "Q", "phase": "archived" }\n```\n');
     const shelved = gate();
     fs.writeFileSync(qDoc, qWas);
-    ok('an archived library is not drawn, said in a line; the others are judged', shelved.status === 0 && /^archived: q: not drawn$/m.test(shelved.stdout) && /p: .*as at the base/.test(shelved.stdout) && !/^q: /m.test(shelved.stdout), said(shelved));
+    ok('an archived library is not drawn, said in a line by its alias; the others are judged', shelved.status === 0 && new RegExp(`^archived: ${aliasOf('q')}: not drawn$`, 'm').test(shelved.stdout) && /p: .*as at the base/.test(shelved.stdout) && !/^q: /m.test(shelved.stdout), said(shelved));
   }
 
   { // a library a session left on a side branch is drawn at its default branch's tip (trial.cjs judgedAt), said in a line;

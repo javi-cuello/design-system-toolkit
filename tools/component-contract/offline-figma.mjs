@@ -1170,8 +1170,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (root) env.TOOLKIT_PROJECTS_ROOT = root; else delete env.TOOLKIT_PROJECTS_ROOT;
     const h = spawnSync(process.execPath, [path.join(HERE, '..', 'snapshot', 'projects.cjs'), 'homes'], { encoding: 'utf8', env });
     const P = req('../snapshot/projects.cjs');
-    // (an archived project, snapshot-standard 18, is drawn by no gate: said, never judged)
-    const libs = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([label, home]) => { if (home && P.archivedHome(home)) { console.log(`archived: ${label}: not drawn`); return false; } return true; }).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } });
+    // (an archived project, snapshot-standard 18, is drawn by no gate: said by its alias unless its root is public, never judged)
+    const libs = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([label, home]) => { if (home && P.archivedHome(home)) { console.log(`archived: ${publicRoot(root || P.root()) ? label : aliasOf(label)}: not drawn`); return false; } return true; }).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } });
     if (!libs.length) continue;
     seen += libs.length;
     // (a library is off where any of its repos is: its home, its store's, a routed code repo)

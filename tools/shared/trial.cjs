@@ -572,8 +572,9 @@ function under(r, f) {
 function freezePlan(base = defaultBase()) {
   const P = require('../snapshot/projects.cjs');
   return under(process.env.TOOLKIT_PROJECTS_ROOT || P.root(), () => {
-    const homes = P.judgedHomes(), held = new Set(homes.map((h) => h.name));
-    const unjudged = P.homes().map((h) => h.name).filter((n) => !held.has(n));
+    // (an archived copy, snapshot-standard 18, is judged by no gate: neither frozen nor counted as unjudged)
+    const homes = P.judgedHomes().filter((h) => !P.archivedHome(h.home)), held = new Set(homes.map((h) => h.name));
+    const unjudged = P.homes().filter((h) => !P.archivedHome(h.home)).map((h) => h.name).filter((n) => !held.has(n));
     // (each label's repos at their commits: the root's name; a copy in no repo with a commit has none to freeze at: left
     // out, counted)
     const all = homes.map((h) => {

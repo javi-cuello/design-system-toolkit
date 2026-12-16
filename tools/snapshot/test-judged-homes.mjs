@@ -174,6 +174,13 @@ try {
   ok('a copy checked out on another branch is frozen at its default branch\'s tip, and its line names that commit', f5.status === 0 && !fs.readFileSync(path.join(f5.root, 'y', 'figma-design-system', 'design-system-context.md'), 'utf8').includes('side work') && f5.line.includes(mainSha.slice(0, 8)), JSON.stringify(f5));
   // (a copy root that is no repo has no commit to freeze at: left out and counted, never a failed freeze)
   const bare = path.join(tmp, 'bare'); project(bare, 'w'); fs.appendFileSync(rf, `${bare}\n`);
+  { // (an archived copy, snapshot-standard 18, is neither frozen nor counted: even one with no commit)
+    const docW = path.join(bare, 'w', 'figma-design-system', 'design-system-context.md'), wWas = fs.readFileSync(docW, 'utf8');
+    fs.writeFileSync(docW, `${wWas}\n\`\`\`json project\n{ "name": "W", "phase": "archived" }\n\`\`\`\n`);
+    const fa = freeze();
+    fs.writeFileSync(docW, wWas);
+    ok('an archived copy with no commit is neither frozen nor counted as not frozen', fa.status === 0 && !fs.existsSync(path.join(fa.root, 'w')) && !/not frozen/.test(fa.line), JSON.stringify(fa));
+  }
   const f6 = freeze();
   ok('a copy with no commit is left out and counted, the rest frozen', f6.status === 0 && !fs.existsSync(path.join(f6.root, 'w')) && /1 reference copy\(ies\) not frozen/.test(f6.line) && fs.existsSync(path.join(f6.root, 'a')), JSON.stringify(f6));
   const base = git(ROOT, 'rev-parse', 'HEAD').stdout.trim(), JD = path.join(tmp, 'judged'), dead = spawnSync('true').pid;
