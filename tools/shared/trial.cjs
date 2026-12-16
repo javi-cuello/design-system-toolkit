@@ -280,19 +280,34 @@ function committedAt(dir) {
   if (t.status !== 0 || h.status !== 0) return null;
   return { top: real(t.stdout.trim()), sha: h.stdout.trim(), def: null, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
 }
-/* A repo at its newest project-green tag on origin's default branch (green-tags.cjs onDefault: its project's push hooks
-   tag each green push of that branch once origin has it, PS5), as a freeze takes a reference copy: { top, sha, def, head,
-   tag, behind }; null where it carries none. Its local refs, which its push hooks and a fetch of its origin keep: a
-   freeze asks no network. */
+/* A repo at its newest project-green tag on origin's default branch, as a freeze takes a reference copy (green-tags.cjs
+   onOrigin: its project's push hooks tag each green push of that branch once origin has it, PS5): origin's tags read
+   from origin, so a tag another clone pushed counts before this clone fetches it, and nothing written into the repo (a
+   commit it lacks is fetched into a run folder under judgedDir, removed when this process exits, its sweep's once it is
+   gone); this clone's own tags where origin cannot be read, said. { top, sha, def, head, tag, behind, from, newer,
+   unread }; null where it carries none. Read once per repo per process, so a freeze's key and its copies agree. */
+const greens = new Map();
+let scratches = null;
+function greenScratch() {
+  if (!scratches) { scratches = []; process.on('exit', () => { for (const d of scratches) fs.rmSync(d, { recursive: true, force: true }); }); }
+  fs.mkdirSync(judgedDir(), { recursive: true });
+  const d = fs.mkdtempSync(path.join(judgedDir(), `run-${process.pid}-origin-`));
+  scratches.push(d);
+  return d;
+}
 function greenAt(dir) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
   const t = git(at, 'rev-parse', '--show-toplevel');
   if (t.status !== 0) return null;
-  const { PROJECT_GREEN, onDefault } = require('./green-tags.cjs');
-  const g = onDefault(t.stdout.trim(), PROJECT_GREEN);
-  if (!g) return null;
-  return { top: real(t.stdout.trim()), sha: g.sha, def: g.def, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD', tag: g.tag, behind: g.behind };
+  const top = real(t.stdout.trim());
+  if (!greens.has(top)) {
+    const { PROJECT_GREEN, onOrigin } = require('./green-tags.cjs');
+    const g = onOrigin(top, PROJECT_GREEN, greenScratch);
+    greens.set(top, g && { top, sha: g.sha, def: g.def, tag: g.tag, behind: g.behind, from: g.from || null, newer: !!g.newer, unread: g.unread || null });
+  }
+  const g = greens.get(top);
+  return g && { ...g, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
 }
 /* Where a judged repo was read: its project-green tag, its default branch's tip, or its HEAD commit. */
 const readAt = (j) => `${j.tag ? `${j.tag} on its default branch ${j.def}${j.behind ? `, ${j.behind} commit(s) behind it` : ''}` : j.def ? `its default branch ${j.def}` : 'its commit'} (${j.sha.slice(0, 8)})`;
@@ -370,7 +385,7 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
       const sub = path.relative(j.top, top).split(path.sep).join('/');
       const tar = `${to}.judged.tar`;
       fs.mkdirSync(to, { recursive: true });
-      const a = spawnSync('git', ['-C', j.top, 'archive', `--output=${tar}`, sub ? `${j.sha}:${sub}` : `${j.sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+      const a = spawnSync('git', ['-C', j.from || j.top, 'archive', `--output=${tar}`, sub ? `${j.sha}:${sub}` : `${j.sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
       if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw new Error(`could not take ${top} at ${readAt(j)}, its checkout being on ${j.head}: ${(a.stderr || '').trim().split('\n').pop() || `git exited ${a.status}`}`); }
       const x = spawnSync('tar', ['-xf', tar, '-C', to], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
       fs.rmSync(tar, { force: true });
@@ -460,7 +475,7 @@ function makeFrozen(root, plan, under, base, deadline) {
     const to = path.join(root, h.name), tar = `${to}.tar`;
     fs.rmSync(to, { recursive: true, force: true });
     fs.mkdirSync(to, { recursive: true });
-    const a = c && spawnSync('git', ['-C', c.top, 'archive', `--output=${tar}`, sub ? `${c.sha}:${sub}` : `${c.sha}^{tree}`], { stdio: 'ignore' });
+    const a = c && spawnSync('git', ['-C', c.from || c.top, 'archive', `--output=${tar}`, sub ? `${c.sha}:${sub}` : `${c.sha}^{tree}`], { stdio: 'ignore' });
     const x = a && a.status === 0 && spawnSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
     fs.rmSync(tar, { force: true });
     // (one copy that cannot be taken at all is left out and counted, never a freeze that fails every land)
@@ -530,7 +545,7 @@ function freezePlan(base = defaultBase()) {
     const timeOf = (j) => Number((git(j.top, 'show', '-s', '--format=%ct', j.sha).stdout || '').trim()) * 1000 || null;
     // (the copies left out are in it too: the root's account of what it judges is then its key's)
     const key = sha1(JSON.stringify([base, at.map((x) => [x.h.name, x.h.root, x.shas]), uncommitted])).slice(0, 16);
-    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, def: x.js[0].tag ? x.js[0].def : null, behind: x.js[0].behind || 0, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
+    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0], tag: x.js[0].tag || null, def: x.js[0].tag ? x.js[0].def : null, behind: x.js[0].behind || 0, newer: !!x.js[0].newer, unread: x.js[0].unread || null, time: x.js[0].tag ? null : timeOf(x.js[0]) })), uncommitted, unjudged };
   });
 }
 /* When `pid`'s process started, as ps says it ('' where it is gone or ps cannot say): a pid a later process reuses has another. */
@@ -591,7 +606,7 @@ function summaryOf(root, m) {
    a land's line), with the project-green tag it was taken from and how far it lags its default branch, else its commit's
    age (PS5), and how many projects no copy holds. */
 const DAY = 24 * 3600 * 1000;
-const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
+const takenAt = (c) => `${c.sha.slice(0, 8)}${c.tag ? ` (${c.tag}${c.behind ? `, ${c.behind} commit(s) behind ${c.def}` : ''}${c.newer ? ', newer on origin than this clone\'s tags' : ''}${c.unread ? `; origin not read, this clone's tags taken: ${c.unread}` : ''})` : c.time ? ` (no project-green tag: its commit, ${Math.max(0, Math.floor((Date.now() - c.time) / DAY))} day(s) old)` : ''}`;
 const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map(takenAt))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
 /* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */

@@ -69,6 +69,25 @@ try {
   ok('…its line names the commit, the tag and how far it lags the default branch', fg.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main)`), fg.line);
   const note = spawnSync(process.execPath, ['-e', `const T = require(${JSON.stringify(path.join(ROOT, 'tools/shared/trial.cjs'))}); console.log(T.judgedNote({ sha: '${tagged}', def: 'main', tag: 'project-green/20261201T000000Z', behind: 1, head: 'side' }))`], { encoding: 'utf8', env }).stdout.trim();
   ok('…and a judged repo\'s note names its default branch and its tag apart', note.includes('project-green/20261201T000000Z') && /\bmain\b/.test(note) && !/branch project-green/.test(note), note);
+  // (PS5, origin read: a tag another clone pushed, which this repo never fetched, is the copy's commit, read from origin
+  // with nothing written into the project repo: its refs and objects as they were; a newer tag off origin's main, pushed
+  // alone, refused; an origin that cannot be reached falls back to the repo's own tags, said)
+  { const other = path.join(tmp, 'other'), seen = () => [git(copies, 'for-each-ref').stdout, git(copies, 'count-objects', '-v').stdout, fs.existsSync(path.join(copies, '.git', 'FETCH_HEAD'))];
+    spawnSync('git', ['clone', '-q', path.join(tmp, 'copies.git'), other]);
+    fs.appendFileSync(path.join(other, 'a', 'figma-design-system', 'design-system-context.md'), 'pushed from another clone\n'); git(other, 'commit', '-qam', 'another clone');
+    git(other, 'push', '-q', 'origin', 'main'); git(other, 'tag', 'project-green/20261203T000000Z'); git(other, 'push', '-q', 'origin', 'refs/tags/project-green/20261203T000000Z');
+    const pushed = git(other, 'rev-parse', 'HEAD').stdout.trim();
+    git(other, 'checkout', '-qb', 'off'); fs.appendFileSync(path.join(other, 'a', 'figma-design-system', 'design-system-context.md'), 'off origin main\n'); git(other, 'commit', '-qam', 'off');
+    git(other, 'tag', 'project-green/20261204T000000Z'); git(other, 'push', '-q', 'origin', 'refs/tags/project-green/20261204T000000Z');
+    const was = seen(), fo = freeze(), aO = fs.readFileSync(path.join(fo.root, 'a', 'figma-design-system', 'design-system-context.md'), 'utf8');
+    ok('a tag pushed to origin and never fetched here is the copy\'s commit, a newer tag off origin\'s main refused', fo.status === 0 && aO.includes('pushed from another clone') && !aO.includes('off origin main'), JSON.stringify(fo));
+    ok('…its line names the tag and that it came from origin', fo.line.includes(`${pushed.slice(0, 8)} (project-green/20261203T000000Z, newer on origin than this clone's tags)`), fo.line);
+    ok('…the project repo\'s refs and objects byte-identical before and after the freeze, no FETCH_HEAD', JSON.stringify(seen()) === JSON.stringify(was), JSON.stringify([was, seen()]));
+    ok('…and the objects it fetched kept outside the project, removed once the freeze ends', !fs.readdirSync(path.join(tmp, 'judged')).some((e) => e.startsWith('run-')), fs.readdirSync(path.join(tmp, 'judged')).join(' '));
+    git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'gone.git'));
+    const fu = freeze();
+    ok('an origin that cannot be reached: the repo\'s own tags read, said', fu.status === 0 && fu.line.includes(`${tagged.slice(0, 8)} (project-green/20261201T000000Z, 1 commit(s) behind main; origin not read, this clone's tags taken:`), fu.line);
+    git(copies, 'remote', 'set-url', 'origin', path.join(tmp, 'copies.git')); }
   git(copies, 'branch', '-qD', 'side'); git(copies, 'remote', 'remove', 'origin');
   for (const t of ['project-green/20261201T000000Z', 'project-green/20261130T000000Z', 'project-green/20261202T000000Z', 'project-green/zz-by-hand']) git(copies, 'tag', '-d', t);
   // (a copy whose routing does not parse is frozen as its folder alone: its own red is its steps' to say)
