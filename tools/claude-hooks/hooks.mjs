@@ -427,6 +427,12 @@ async function clearPrep() {
 if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a stop that follows a block keeps nothing the closing pass finds (below), so it is not run inside the hook's 30 s
 if (mode === 'stop' && payload.stop_hook_active) { if (!(await looseEnds())) await clearPrep(); process.exit(0); }
+// a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout
+// leaves no older record for the next /clear to read as its own; an eval copy's or gates-off start records nothing
+let prev = '';
+if (mode === 'start' && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
+  try { const e = await import('./economy.mjs'); const p = e.predecessor({ dir: stateDir(), sessionId: payload.session_id, pid: e.claudePid() }); if (payload.source === 'clear') prev = p; } catch { /* plans listed as any other session's */ }
+}
 const r = spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, 28000 - (Date.now() - STARTED))) });
 // a closing pass that failed or ran out of time has said nothing, which is not "nothing open"
 const items = r.status === 0 ? (r.stdout || '').trim() : `the closing pass did not finish (${r.error ? r.error.message : `exit ${r.status}`}): run bin/closing and read it`;
@@ -457,9 +463,7 @@ if (mode === 'start') {
       } catch { /* said at the next start */ }
     }
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
-  // a start from /clear: the session this process ran before (economy.mjs predecessor), whose plan is this one's own
-  let prev = '';
-  try { const e = await import('./economy.mjs'); const p = e.predecessor({ dir: stateDir(), sessionId: payload.session_id, pid: e.claudePid() }); if (payload.source === 'clear') prev = p; } catch { /* plans listed as any other session's */ }
+  // a start from /clear: `prev`, the session this process ran before (recorded above), whose plan is this one's own
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${prev && p.path === planPath(prev) ? ' (this session\'s own, from before its /clear in this process: take it up)' : p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   // reports from projects (reports.mjs, §D 8): in the toolkit, the open ones, this session's first; in a project, what waits on it, and the readings a land moved there on purpose
   let reports = [];

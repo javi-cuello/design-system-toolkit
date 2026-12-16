@@ -375,4 +375,8 @@ test('a start from /clear knows its own predecessor in the same process: its pla
   assert.match(out, /toolkit-plan-p1\.md \(this session's own, from before its \/clear in this process: take it up\)/);
   run('start', { session_id: 'p3', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env);
   assert.doesNotMatch(run('start', { session_id: 'p4', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env).stdout, /this session's own/, 'a plain start claims nothing');
+  // an eval copy's start (a claude -p child) never overwrites its parent process's record
+  const rec = path.join(state, `toolkit-proc-${process.pid}.json`), before = fs.readFileSync(rec, 'utf8');
+  run('start', { session_id: 'evalchild', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, { ...env, TOOLKIT_EVAL_COPY: '1' });
+  assert.equal(fs.readFileSync(rec, 'utf8'), before, 'an eval copy records nothing');
 });

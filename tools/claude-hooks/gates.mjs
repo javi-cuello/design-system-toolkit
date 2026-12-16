@@ -104,7 +104,7 @@ export function sweepState(from = os.tmpdir(), to = stateDir(), days = 30) {
   const cut = Date.now() - days * 864e5;
   for (const n of list(to)) {
     const done = n.match(/^toolkit-plan-.+-(\d{12,})\.done\.md$/);
-    if (!done && !/^toolkit-gates-(?!carry).+\.json$|^toolkit-pending-/.test(n)) continue;
+    if (!done && !/^toolkit-gates-(?!carry).+\.json$|^toolkit-pending-|^toolkit-proc-/.test(n)) continue;
     try { if ((done ? Number(done[1]) : fs.statSync(path.join(to, n)).mtimeMs) < cut) fs.rmSync(path.join(to, n)); } catch { /* gone already */ }
   }
 }
