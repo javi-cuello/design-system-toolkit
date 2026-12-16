@@ -2186,6 +2186,17 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     dropOwnGlyph('chevron', { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', background: 'Icon/strong' }, lw, defs, lastWins);
     ok('a prop-swapped mark is held to every design variant of its variant\'s props, not the first: one saying the `with` after one that does not, and the last of two',
       !('chevron.background' in ts[0].set) && !('chevron.background' in lw[0].set) && sameWhen({ a: 1, b: 2 }, { b: 2, a: 1 }) && !sameWhen({ a: 1 }, { a: 2 }));
+    // (report 2be94cd8: a design that sets its glyph's colour itself at a combination (a selected row's icon/icon to
+    // Icon/strong) says that colour there as its own override, compared as one: the colour read there is kept, never
+    // dropped to the icon's own because another contract placing that icon records the same colour)
+    const navItem = { component: 'Nav item', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } },
+      anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/house', key: 'kh', with: { Size: '20' } }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'Icon/medium' } },
+      variants: [{ when: { selected: true }, set: { 'icon/icon.background': 'Icon/strong' } }] };
+    const houses = byComponentName([{ component: 'Bar', anatomy: {}, glyphs: [{ component: 'Icon/house', key: 'kh', with: { Size: '20' }, glyph: 'Icon/strong' }] }]);
+    const hv = [{ when: { selected: true }, set: { 'icon.background': 'Icon/strong' } }, { when: { open: true }, set: { 'icon.background': 'Icon/strong' } }];
+    dropOwnGlyph('icon', { kind: 'instance', component: 'Icon/house', key: 'kh', background: 'Icon/medium' }, hv, houses, navItem);
+    ok('a prop-swapped mark where the design sets its glyph\'s colour at that combination keeps the colour read there; a combination the design does not set it at is held as before',
+      hv[0].set['icon.background'] === 'Icon/strong' && hv[1].set['icon.background'] === null);
     const around = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', markWith: { Size: '20' }, background: 'Text/body' };
     dropAround('chevron', around, [], mains);
     ok('…and the colour around it is held to it there, never dropped for want of props', around.background === 'Text/body');

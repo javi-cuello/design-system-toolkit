@@ -2244,6 +2244,9 @@ export function dropOwnGlyph(id, e, variants, mains, design = null, when = null)
       if (`${id}.with` in s) { said = true; w = layer.with; }
     }
     const out = { component: layer.component, key: layer.key };
+    // (a combination where the design sets a colour inside the mark itself (its glyph, `<id>/….background`) is the
+    // design's own override there, compared as one: no colour of the icon's own is held to it, report 2be94cd8)
+    if (same.some((v) => Object.keys(v.set || {}).some((k) => k.startsWith(`${id}/`) && k.endsWith('.background')))) out.overridden = true;
     if (said) out.with = w;
     else if (base && (!at || !vs.some(states))) out.with = base.with;
     return out;
@@ -2251,7 +2254,7 @@ export function dropOwnGlyph(id, e, variants, mains, design = null, when = null)
   const own = (component, key, w, at) => {
     let props = w;
     const d = !w && design ? designAt(at) : null;
-    if (d && component === d.component && key === d.key) { if (!('with' in d)) return undefined; props = d.with; }
+    if (d && component === d.component && key === d.key) { if (d.overridden || !('with' in d)) return undefined; props = d.with; }
     const g = props ? ownGlyphOf(mains, component, key, props) : mains && mains(component, key) ? ownGlyphOf(mains, component, key, undefined) : mains && typeof mains.glyphDefault === 'function' ? mains.glyphDefault(component, key) : null;
     return g ? g.token : undefined;
   };
