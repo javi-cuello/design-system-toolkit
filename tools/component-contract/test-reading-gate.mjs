@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, maskHeld, NOT_READ } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, maskHeld, NOT_READ, pruneKept, KEEP_DAYS } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -509,6 +509,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('…the browser leg\'s miss said as the reader file that moved since it was kept', new RegExp(`^${aliasOf('p')}: the base's browser counts not kept: the nearest kept differs in code \\(1 file\\(s\\): tools/component-contract/eval\\.mjs\\)$`, 'm').test(browserAgain.stdout), said(browserAgain));
   } else console.log('no Chrome here: the browser leg\'s reads were not run');
   fs.rmSync(R, { recursive: true, force: true });
+}
+// the cache pruned as it is written: an entry unused for KEEP_DAYS and one in the format before leg-by-leg keeping go,
+// a recent leg-kept entry stays
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-prune-')), now = Date.now();
+  const put = (f, body, ageDays) => { const p = path.join(d, f); fs.writeFileSync(p, JSON.stringify(body)); const t = new Date(now - ageDays * 86400000); fs.utimesSync(p, t, t); };
+  put('fresh.json', { parts: { leg: 'self' }, counts: {} }, 1);
+  put('old.json', { parts: { leg: 'self' }, counts: {} }, KEEP_DAYS + 1);
+  put('legacy.json', { counts: {} }, 1);
+  const n = pruneKept(d, now);
+  ok('pruneKept: a leg-kept entry used within KEEP_DAYS stays; one older and one without parts are removed', n === 2 && fs.readdirSync(d).join() === 'fresh.json', fs.readdirSync(d));
+  fs.rmSync(d, { recursive: true, force: true });
 }
 console.log(`${n} passed`);
 // (S0 F5's rule: a suite that could not run all of itself here exits 77, the skip code)

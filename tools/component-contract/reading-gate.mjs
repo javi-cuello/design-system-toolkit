@@ -324,7 +324,24 @@ const legComponents = (acc, leg) => [...new Set(Object.values(legAccepted(acc, l
 export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = chromeMajor()) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort() });
 export const countsKey = (parts) => path.join(cacheDir(), `${sha(JSON.stringify(parts))}.json`);
 /* A leg as kept: { counts, refusals, held }, or null. */
-const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); return k.parts && k.counts ? { counts: k.counts, refusals: k.refusals || {}, held: k.held || {} } : null; } catch { return null; } };
+// (a leg read from the cache is touched, so pruneKept ages out only what no land has used for KEEP_DAYS)
+const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {} }; } catch { return null; } };
+/* The cache is pruned as it is written: an entry no land has read or written for KEEP_DAYS, and one in the format before
+   leg-by-leg keeping (no parts: no key matches it again), removed. Unpruned it grew 9 MB in a week (2026-12-16). */
+export const KEEP_DAYS = 30;
+export function pruneKept(dir = cacheDir(), now = Date.now()) {
+  let files = []; try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return 0; }
+  let n = 0;
+  for (const f of files) {
+    const p = path.join(dir, f);
+    try {
+      const old = now - fs.statSync(p).mtimeMs > KEEP_DAYS * 86400000;
+      const legacy = !old && !JSON.parse(fs.readFileSync(p, 'utf8')).parts;
+      if (old || legacy) { fs.rmSync(p, { force: true }); n++; }
+    } catch { /* another land's, mid-write or gone */ }
+  }
+  return n;
+}
 /* Whole legs only are kept: one missing an accepted component it did not refuse would pass its fall on every land after.
    A refusal is read at once and is the same every time, so it is kept beside the counts, and a leg whose only gaps are
    refusals is whole: a stale project is not read cold at each land. */
@@ -337,7 +354,7 @@ function legOfSide(side, acc, leg) {
   return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {} };
 }
 /* Each leg read, kept apart where it is whole, its key's parts beside it. `keys`: leg → { parts, file }. */
-const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } };
+const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
 /* Legs kept, merged into one side. */
 const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held } }), { counts: {}, refusals: {}, held: {} });
 /* Why a leg's counts were not kept for these parts: the part(s) the nearest kept entry of this project and leg differs in
