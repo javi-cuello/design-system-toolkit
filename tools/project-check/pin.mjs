@@ -181,12 +181,17 @@ export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
   const done = [];
   if (!derives) said.push(`${name}: the toolkit at ${short} has no derive to run: contracts not re-derived`);
   else if (stores.length) {
+    // (the base into the copy first: a copy made before the base was landed lacks it, and a base it cannot read
+    // re-derives nothing, leaving contracts of the old derive under the new pin)
+    if (base) tryGit(dir, 'fetch', '-q', toolkit, base);
     const c = node(tool('snapshot/check-specs.cjs'), ...stores, '--against', base, '--contracts', '--json');
     let all; try { all = JSON.parse(c.stdout); } catch { undo(); return { code: 2, said: [`${name}: not pinned: the check at ${short} gave no answer (${String(c.stderr || '').trim().split('\n').pop() || `exit ${c.status}`})`] }; }
     for (const s of stores) {
       const r = all[path.resolve(s)] || all[real(s)];
       if (!r) { undo(); return { code: 2, said: [`${name}: not pinned: the check at ${short} did not read ${s}`] }; }
       const folders = r.rederive || [];
+      const unread = (r.bad || []).find((l) => /^the base .* could not be read/.test(l));
+      if (unread) { undo(); return { code: 2, said: [`${name}: not pinned, nothing kept: ${unread}`] }; }
       if ((r.bad || []).length) said.push(`${name}: left as it is, ${r.bad.length} contract(s) neither derive accounts for: ${r.bad.join('; ')}`);
       if (!folders.length) continue;
       for (const f of folders) { const p = path.join(s, f, 'contract.json'); if (!written.has(p)) written.set(p, fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null); }

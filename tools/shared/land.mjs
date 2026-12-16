@@ -602,7 +602,8 @@ function rederive(dir, base, sha) {
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
   const pinOfStore = (comps) => { for (let d = comps; d !== path.dirname(d); d = path.dirname(d)) { const f = path.join(d, 'snapshot.config.json'); if (fs.existsSync(f)) { try { const p = JSON.parse(fs.readFileSync(f, 'utf8')).toolkitPin; return typeof p === 'string' && p.trim() ? p.trim() : null; } catch { return null; } } } return null; };
-  const stores = listedStores.filter((s) => { const p = pinOfStore(s.comps); if (p) tell(`${s.label}: pins the toolkit at ${p.slice(0, 10)}: its contracts follow its pin, not re-derived here`); return !p; });
+  const stores = listedStores;
+  const unpinned = () => listedStores.filter((s) => { const p = pinOfStore(s.comps); if (p) tell(`${s.label}: pins the toolkit at ${p.slice(0, 10)}: its contracts follow its pin, not re-derived here`); return !p; });
   // a commit of re-derived contracts that a refused push left: pushed now, where nothing else waits beside it
   for (const { label, comps } of stores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;
@@ -619,10 +620,12 @@ function rederive(dir, base, sha) {
   const inputs = node(tool('snapshot/check-specs.cjs'), '--inputs');
   const moved = inputs.ok ? pg(dir, 'diff', '--name-only', base, sha, '--', ...inputs.out.split('\n').filter(Boolean)).out.split('\n').filter(Boolean) : ['tools', 'standards'];
   if (!moved.length || !stores.length) return said;
-  const c = node(tool('snapshot/check-specs.cjs'), ...stores.map((s) => s.comps), '--against', base, '--contracts', '--json');
+  const derived = unpinned();
+  if (!derived.length) return said;
+  const c = node(tool('snapshot/check-specs.cjs'), ...derived.map((s) => s.comps), '--against', base, '--contracts', '--json');
   let all = null; try { all = JSON.parse(c.out); } catch { tell(`contracts not re-derived: the check gave no answer (${c.err || 'no output'})`); return said; }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
-  for (const { label, comps } of stores) {
+  for (const { label, comps } of derived) {
     const r = all[path.resolve(comps)] || all[fs.realpathSync(comps)];
     if (!r) { tell(`${label}: contracts not re-derived: the check did not read its store`); continue; }
     const folders = r.rederive || [];
