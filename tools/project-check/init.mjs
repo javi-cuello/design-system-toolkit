@@ -60,7 +60,7 @@ const FACTS = contract.project(path.join(contract.homeOf(LABEL), 'design-system-
 const NODESIGN = FACTS.design === 'none';
 // said to be in its design phase (no code yet) or archived (no longer built): no token build, and check.mjs leaves the
 // code gates out (noCode and archived there)
-const NOCODE = !NODESIGN && ['design', 'archived'].includes(FACTS.phaseStated);
+const NOCODE = !NODESIGN && (FACTS.phaseStated === 'design' || contract.archived(FACTS));
 
 /* A file is written only where none is; one already there is checked for the line that matters. */
 function file(rel, content, { mode, holds, why } = {}) {
