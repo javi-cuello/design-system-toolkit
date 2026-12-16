@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, fetchEnv, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
+import { seenLine } from '../shared/machines.mjs';
 
 assert.deepEqual(facing(['site/templates/home.php', 'assets/design-system/base/_layout.sass', 'public/fonts/Inter.woff2', 'src/design-system/button/button.scss',
   'tests/parity/screens.json', 'src/design-system/button/button.stories.tsx', 'content/jobs/1.txt', 'tools/parity/run.mjs', 'kirby/src/x.php', 'README.md']),
@@ -192,4 +193,16 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     assert.equal(open, said.filter((l) => /^(broken|fine): /.test(l) && !/: removed \d/.test(l)).length, 'every line said is counted open');
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
 }
-console.log('test-closing: 22 groups of assertions passed');
+{ // PS6 review: other machines' wip branches are said every session while any exists, from the daily review's list,
+  // with its age; never their names, never a line once the list is empty
+  const now = Date.parse('2026-12-16T12:00:00Z');
+  const rec = { at: '2026-12-14T09:00:00Z', branches: 2, repos: ['p-1234abcd'], unread: 0, keys: ['p-1234abcd wip/a', 'p-1234abcd wip/b'] };
+  assert.equal(seenLine(rec, now), "2 wip branch(es) on project origins: merge into main; bin/status --machines (the daily review's list, read 2 day(s) ago)", 'the count, what to do and the list\'s age');
+  assert.match(seenLine({ ...rec, at: '2026-12-16T03:00:00Z' }, now), /read today\)$/, 'a list read today says so');
+  assert.equal(seenLine({ ...rec, branches: 0, keys: [] }, now), '', 'no branch, no line');
+  assert.equal(seenLine(null, now), '', 'no list yet (the review never ran), no line');
+  assert.match(seenLine({ keys: ['p-1 wip/a'] }, now), /^1 wip branch\(es\).*age unknown\)$/, 'the old shape, a bare list, is said with its age unknown');
+  const src = fs.readFileSync(new URL('./closing.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(name === 'toolkit'\) \{ const w = seenLine\(readSeen\(path\.join\(stateDir\(\), SEEN\)\)\); if \(w\) flag\(w\); \}/, 'the pass flags it under the toolkit, every session');
+}
+console.log('test-closing: 23 groups of assertions passed');

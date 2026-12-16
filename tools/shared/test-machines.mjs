@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { maskWhy } from './machines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -67,7 +68,19 @@ try {
   at(b.repo)('remote', 'set-url', 'origin', path.join(top, 'gone.git'));
   r = machines();
   ok(r.status === 2 && /origin not read/.test(r.stdout) && /p-[0-9a-f]{8}/.test(r.stdout) && !/lib-beta/.test(r.stdout + r.stderr), 'an unreadable origin is said by alias, exit 2 when nothing else is found', r);
-  at(b.repo)('remote', 'set-url', 'origin', b.origin);
+  // an https origin's error line carries its URL, so the project's label: never said (fails fast on a closed port)
+  at(b.repo)('remote', 'set-url', 'origin', 'https://127.0.0.1:1/owner/lib-beta.git');
+  r = machines();
+  ok(r.status === 2 && /p-[0-9a-f]{8}: origin not read \(/.test(r.stdout) && !/lib-beta|127\.0\.0\.1|https?:/.test(r.stdout + r.stderr), 'an unreadable https origin is said without its URL, so without the label in it', r);
+  ok(maskWhy("remote: Permission to owner/lib-beta.git denied to x.", '/p/lib-beta', 'git@host:owner/lib-beta.git') === 'remote: Permission to <origin> denied to x.'
+    && maskWhy("fatal: unable to access 'https://h.example/o/lib-beta.git/': Could not resolve host: h.example", '/p/lib-beta', 'https://h.example/o/lib-beta.git') === "fatal: unable to access '<origin>': Could not resolve host: <origin>"
+    && maskWhy("fatal: '/p/x/lib-beta.git' does not appear to be a git repository", '/p/lib-beta', '/p/x/lib-beta.git') === "fatal: '<origin>' does not appear to be a git repository"
+    && !/lib-beta/.test(maskWhy('ERROR: Repository lib-beta not found', '/p/lib-beta', 'ssh://h/lib-beta')), 'every URL, scp address, path, .git name and the repo\'s own name in an error line is <origin>');
+  // a repo with no origin is no origin read: counted apart
+  at(b.repo)('remote', 'remove', 'origin');
+  r = machines();
+  ok(r.status === 0 && /none — no wip branch on 1 project origin\(s\) read, 1 with no origin/.test(r.stdout), 'a repo with no origin is counted apart, never as read', r);
+  at(b.repo)('remote', 'add', 'origin', b.origin);
 
   // a public root names its projects by label
   fs.writeFileSync(path.join(root, '.round-trip-public'), '');
@@ -80,20 +93,17 @@ try {
   fs.rmSync(top, { recursive: true, force: true });
 }
 
-{ // no toolkit path pushes a wip branch or advises one (PS6): every text file under bin/ and tools/, tests aside, read
-  // for a wip branch's name being made (wip/<name>, wip/${…}) or a push naming refs/heads/wip/
+{ // no toolkit path pushes a wip branch or advises one (PS6): every tracked text file, tests and history aside, read
+  // for a wip branch's name being made (wip/<name>, wip/${…}) or a push naming one (refs/heads/wip/, HEAD:wip/x; `wip/*`, the pattern
+  // the push hook's prose names, aside)
   const hits = [];
-  const walk = (d) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) { if (!['node_modules', 'tests', 'fixtures', '.git'].includes(e.name)) walk(f); continue; }
-      if (/^test-|\.test\.|\.spec\./.test(e.name) || !/\.(mjs|cjs|js|sh|md|json)$|^[^.]+$/.test(e.name)) continue;
-      let text; try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
-      if (text.includes('\0')) continue;
-      text.split('\n').forEach((l, i) => { if (/\bwip\/(\$\{|<)/.test(l) || /\bpush\b.*\brefs\/heads\/wip\//.test(l)) hits.push(`${path.relative(TOOLKIT, f)}:${i + 1}`); });
-    }
-  };
-  walk(path.join(TOOLKIT, 'bin')); walk(path.join(TOOLKIT, 'tools'));
-  ok(hits.length === 0, `no toolkit path pushes refs/heads/wip/ or advises it: ${hits.join(', ')}`);
+  const files = execFileSync('git', ['-C', TOOLKIT, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0').filter(Boolean)
+    .filter((f) => !/(^|\/)(tests?|fixtures|node_modules|changelog)\//.test(f) && !/(^|\/)(test-[^/]*|[^/]*\.(test|spec)\.[^/]*|CHANGELOG\.md)$/.test(f));
+  for (const f of files) {
+    let text; try { text = fs.readFileSync(path.join(TOOLKIT, f), 'utf8'); } catch { continue; }
+    if (text.includes('\0')) continue;
+    text.split('\n').forEach((l, i) => { if (/\bwip\/(\$\{|<)/.test(l) || /\bpush\b.*\bwip\/(?!\*)/.test(l)) hits.push(`${f}:${i + 1}`); });
+  }
+  ok(files.length > 100 && hits.length === 0, `no toolkit path pushes a wip branch or advises one: ${hits.join(', ')}`);
 }
 console.log(`test-machines: ${n}/${n} passed`);

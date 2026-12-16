@@ -19,9 +19,10 @@
  * Anything else holds: the branch stays, its last commit says why, and the next run starts anyway with that reason
  * in its brief. One run at a time (a lock in git's common dir); one notification per run.
  *
- * Every daily start, owed or not, first runs `bin/status --machines` (PS6): a wip/* branch on a project's origin that
- * the last run did not list is said and notified once (newWip; the branches seen kept in the state folder,
- * machines-seen.json), since project work goes to main and such a branch is work another machine has not merged.
+ * Every daily start, owed or not, first takes the lock, then runs `bin/status --machines` (PS6, readMachines): the whole
+ * list it finds is written to the state folder (machines-seen.json: count, repos by alias, when), which closing says
+ * every session while any branch is listed; a branch the last run did not list is notified once (newWip), since project
+ * work goes to main and such a branch is work another machine has not merged.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,6 +31,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cadence } from './closing.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
+import { readSeen, writeSeen, SEEN } from '../shared/machines.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
@@ -67,6 +69,17 @@ export function newWip(stdout, seen = []) {
   const keys = lines.map((l) => /^(\S+) (wip\/\S+): /.exec(l)).filter(Boolean).map((m) => `${m[1]} ${m[2]}`);
   const unread = lines.filter((l) => /^\S+: origin not read /.test(l));
   return { fresh: keys.filter((k) => !seen.includes(k)), keep: unread.length ? [...new Set([...seen, ...keys])] : keys, unread };
+}
+
+/* The daily read of other machines' wip branches, bounded whole (`timeout`, 15 min; each origin's own read is bounded
+   by machines.mjs): { m, w, written, error } — m the run, w newWip against the last list, written the list written,
+   null when the run did not finish (the last list stays), error why a write failed. */
+export function readMachines({ status = path.join(TOOLKIT, 'bin/status'), file = path.join(stateDir(), SEEN), timeout = 15 * 60_000 } = {}) {
+  const m = spawnSync(status, ['--machines'], { cwd: TOOLKIT, encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 });
+  const w = newWip(m.stdout, (readSeen(file) || { keys: [] }).keys);
+  let written = null, error = '';
+  if ([0, 1, 2].includes(m.status)) try { written = writeSeen(file, w.keep, { unread: w.unread.length }); } catch (e) { error = e.code || e.message; }
+  return { m, w, written, error };
 }
 
 export function brief({ reviewMd, queue, check, branch, budget, held = '' }) {
@@ -236,20 +249,20 @@ export function takeLock(dir) {
 }
 
 if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
-  { // a wip branch new on a project's origin, flagged daily whether or not a review is owed (PS6)
-    const m = run(path.join(TOOLKIT, 'bin/status'), ['--machines'], TOOLKIT);
-    const file = path.join(stateDir(), 'machines-seen.json');
-    let seen = []; try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the first run: every branch is new */ }
-    const w = newWip(m.stdout, Array.isArray(seen) ? seen : []);
-    say(`bin/status --machines: exit ${m.status}; ${tail(m.stdout, 1) || tail(m.stderr, 1)}`);
-    for (const l of w.unread) say(l);
-    if (w.fresh.length) { say(`new wip branch(es) on project origins, merge each into main then delete it: ${w.fresh.join(', ')}`); if (!DRY) notify(`${w.fresh.length} new wip branch(es) on project origins: bin/status --machines`); }
-    if ([0, 1, 2].includes(m.status)) try { fs.writeFileSync(file, JSON.stringify(w.keep) + '\n'); } catch (e) { say(`machines-seen.json not written (${e.code}): the same branches are flagged next run`); }
-  }
-  // owed is read on origin/main: a review landed while the local main lags is not paid for again
-  if (IF_OWED) { run('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], TOOLKIT); if (!cadence(TOOLKIT, Date.now(), 'origin/main').length) { say('no review owed'); process.exit(0); } }
+  // one run at a time, the machines read included: two starts never read origins or write the list at once
   const lock = takeLock(lockDir());
   if (!lock) { say('not started: another review is running'); process.exit(0); }
+  { // other machines' wip branches, read daily whether or not a review is owed (PS6): the list written for closing, a
+    // branch new since the last run notified once
+    const { m, w, written, error } = readMachines();
+    say(`bin/status --machines: ${m.status === null ? `stopped (${m.error ? m.error.code || m.error.message : m.signal}): the last list stays` : `exit ${m.status}; ${tail(m.stdout, 1) || tail(m.stderr, 1)}`}`);
+    for (const l of w.unread) say(l);
+    if (w.fresh.length) { say(`new wip branch(es) on project origins, merge each into main then delete it: ${w.fresh.join(', ')}`); if (!DRY) notify(`${w.fresh.length} new wip branch(es) on project origins: bin/status --machines`); }
+    if (error) say(`${SEEN} not written (${error}): closing says the last list, and the same branches are notified next run`);
+    else if (written) say(`${SEEN}: ${written.branches} wip branch(es) listed for closing`);
+  }
+  // owed is read on origin/main: a review landed while the local main lags is not paid for again
+  if (IF_OWED) { run('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], TOOLKIT); if (!cadence(TOOLKIT, Date.now(), 'origin/main').length) { say('no review owed'); fs.rmSync(lock, { recursive: true, force: true }); process.exit(0); } }
   // an earlier run held: its reason goes into this run's brief, and its branch goes, since this run redoes the review
   const d = new Date(); // the local day, as launchd's 03:00 is local
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -35,7 +35,8 @@ import { rulesOf } from './rules.mjs';
 import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
-import { quietEnv } from '../shared/machines.mjs';
+import { quietEnv, readSeen, seenLine, SEEN } from '../shared/machines.mjs';
+import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
@@ -429,6 +430,9 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       for (const l of so.items) flag(l);
       if (so.unread) say(`  (sessions not read: ${so.unread})`);
       if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
+      // other machines' wip branches on project origins (PS6), as the daily review last read them: said every session
+      // while any is listed, with the list's age, never by reading origin here
+      if (name === 'toolkit') { const w = seenLine(readSeen(path.join(stateDir(), SEEN))); if (w) flag(w); }
       // the report loop's own measure (§D 8): counted, never a gate
       if (name === 'toolkit') { try { const m = readMain(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), m.commits), m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
       // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent

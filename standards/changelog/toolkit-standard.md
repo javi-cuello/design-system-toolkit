@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.92.1 (2026-12-16): §D 0's *Checked* cites the wip-branch guard by its new name ("no toolkit path pushes a wip branch or advises one"): it walks every tracked file now, not bin/ and tools/ alone, and a push to `HEAD:wip/x` counts.
 - 2.92.0 (2026-12-16): §D 0 and §D 13's Push row: a project's push to `wip/*` is checked like any branch, a stranded main is said and never parked on `wip/<host>`, no toolkit path makes or advises a wip branch, and `bin/status --machines` lists one left on a project's origin (PS6).
 - 2.91.0 (2026-12-16): §D 28 a stage's exit checks the state now, never a time window; a watch over days goes to the periodic review.
 - 2.90.0 (2026-12-16): §D 28 Tokens: LONG_CONTEXT counts what a session added since its first request (contextGrowth), not the whole context; a whole Read past READ_LINES advised once a session (readAdvice); idle MCP servers offered to be switched off for the project (mcpOff).

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock, unnamed, newWip } from './review-run.mjs';
+import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock, unnamed, newWip, readMachines } from './review-run.mjs';
+import { readSeen } from '../shared/machines.mjs';
 import { execFileSync } from 'node:child_process';
 import { skillCalled, cost } from './route-probe.mjs';
 
@@ -171,5 +172,31 @@ ok(skillCalled('{"message":{"content":[{"type":"tool_use","name":"Skill","input"
   ok(JSON.stringify(one.fresh) === JSON.stringify(['p-9999eeee wip/desk']) && !one.keep.includes('p-1234abcd wip/mini'), 'a new branch is flagged; a branch gone from origin leaves the seen list, so its return is new');
   const unread = newWip('p-9999eeee: origin not read (timed out after 20 s)\n', one.keep);
   ok(unread.fresh.length === 0 && unread.keep.length === one.keep.length && unread.unread.length === 1, 'an origin not read keeps what was seen, flags nothing new, and is said');
+}
+{ // PS6 review: each daily run writes the whole current list (count, repos by alias, when) for closing to say every
+  // session; only a new branch is notified. The read runs under the run's lock, its file replaced whole (tmp + rename).
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'review-machines-'));
+  try {
+    const file = path.join(top, 'machines-seen.json'), stub = path.join(top, 'status');
+    const as = (body) => { fs.writeFileSync(stub, `#!/bin/sh\n${body}\n`); fs.chmodSync(stub, 0o755); };
+    as(`printf "p-1234abcd wip/laptop: 2 commit(s) origin's main lacks\\np-9999eeee wip/desk: 1 commit(s) origin's main lacks\\nmachines: 2 wip branch(es)\\n"; exit 1`);
+    fs.writeFileSync(file, JSON.stringify(['p-1234abcd wip/laptop']) + '\n'); // the last run's, in the old shape
+    const ino = fs.statSync(file).ino;
+    let r = readMachines({ status: stub, file });
+    const rec = readSeen(file);
+    ok(JSON.stringify(r.w.fresh) === JSON.stringify(['p-9999eeee wip/desk']), 'the old shape is read: only the branch new since it is fresh');
+    ok(rec && rec.branches === 2 && JSON.stringify(rec.repos) === JSON.stringify(['p-1234abcd', 'p-9999eeee']) && Math.abs(Date.parse(rec.at) - Date.now()) < 60_000, 'the whole current list is written, the count and each repo by alias, dated');
+    ok(fs.statSync(file).ino !== ino && fs.readdirSync(top).every((f) => !/tmp/.test(f)), 'the file is replaced whole (a new file renamed over it), no temporary left');
+    r = readMachines({ status: stub, file });
+    ok(r.w.fresh.length === 0 && readSeen(file).branches === 2, 'a second run notifies nothing new, and still writes the list');
+    as('sleep 5');
+    const before = fs.readFileSync(file, 'utf8');
+    r = readMachines({ status: stub, file, timeout: 300 });
+    ok(r.m.status === null && !r.written && fs.readFileSync(file, 'utf8') === before, 'a read past its bound is stopped and writes nothing');
+    const src = fs.readFileSync(new URL('./review-run.mjs', import.meta.url), 'utf8');
+    const main = src.slice(src.indexOf('if ((() => { try { return fs.realpathSync(process.argv[1])'));
+    const at = (re) => main.search(re);
+    ok(at(/const lock = takeLock\(/) > 0 && at(/const lock = takeLock\(/) < at(/readMachines\(/) && at(/readMachines\(/) < at(/if \(IF_OWED\)/), "the read runs under the run's lock, before --if-owed's exit, so two starts never read at once");
+  } finally { fs.rmSync(top, { recursive: true, force: true }); }
 }
 console.log(`test-review-run: ${n} assertions passed`);
