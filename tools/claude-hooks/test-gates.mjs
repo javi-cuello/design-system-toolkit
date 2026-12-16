@@ -244,6 +244,13 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a 0 from another command is not the stage\'s exit');
   fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: '/elsewhere/plan.md' }) + '\n');
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a 0 logged for another plan is not this plan\'s');
+  // (a plan the session-start hook had moved to the next session's path keeps its exits by its title; another title does not)
+  const titleOfPlan = (fs.readFileSync(planPath(s.id), 'utf8').match(/^# +(.+?)\s*$/m) || [])[1];
+  fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: '/moved/from/plan.md', title: 'another plan' }) + '\n');
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a 0 logged under another plan\'s title is not this plan\'s');
+  fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: '/moved/from/plan.md', title: titleOfPlan }) + '\n');
+  assert.ok(titleOfPlan && !/logged exit 0 for S0/.test(String(planGate(s.id, s.file, REPOS, next, TOOLKIT))), 'a 0 logged at the plan\'s earlier path, under its title, is this plan\'s');
+  fs.writeFileSync(exits, fs.readFileSync(exits, 'utf8').split('\n').filter((l) => !l.includes('/moved/from/')).join('\n'));
   const passedPlan = fs.readFileSync(planPath(s.id), 'utf8');
   fs.writeFileSync(planPath(s.id), passedPlan.replace('Stage: S1', 'Stage: S1\nDeviation (2026-12-04): S1 first, S0 left'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a piece\'s Deviation naming a stage never waives its exit');

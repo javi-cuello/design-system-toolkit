@@ -87,8 +87,11 @@ export function loggedExits(file = exitsFile()) {
   try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
 }
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify(entry) + '\n');
-/* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan). */
-const passed = (row, exits, plan) => exits.some((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')));
+/* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
+   path, or under its title (its first `# ` line), which a plan keeps when the session-start hook has it moved to the next
+   session's path. Two plans sharing a title would share their exits. */
+export const planTitle = (text) => (String(text || '').match(/^# +(.+?)\s*$/m) || [])[1] || null;
+const passed = (row, exits, plan, title) => exits.some((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && (path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title)));
 // a stage's exit waived in its own form, "Deviation (YYYY-MM-DD): exit Sx: <why>"
 const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
 
@@ -158,7 +161,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
     const impact = IMPACT[String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0]];
     const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
-    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), impact, size: SIZES.includes(size) ? size : undefined };
+    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), impact, size: SIZES.includes(size) ? size : undefined };
   };
   const stages = rows.map((r) => read(r, false));
   const backlog = later.flat().filter((r) => !stages.some((s) => s.id === r.id)).map((r) => read(r, true));
@@ -321,7 +324,7 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   gaps.push(...order.gaps);
   const orderWaived = new RegExp(`^\\W*Deviation ${DATED}:\\s*order ${now}\\s*:\\s*\\S`, 'm').test(text);
   const doneCell = (r) => /^\W*done\b/i.test(cellOf(r, 'Today') || '');
-  const owed = rows.filter((r, i) => ((!order.shaped && i < at) || doneCell(r)) && !passed(r, exits, plan) && !waived(text, r.id)).map((r) => r.id);
+  const owed = rows.filter((r, i) => ((!order.shaped && i < at) || doneCell(r)) && !passed(r, exits, plan, planTitle(text)) && !waived(text, r.id)).map((r) => r.id);
   // a top stage the plan calls done is owed its exit, not the current stage: the exit's gap below says so
   if (order.top && order.top !== now && at >= 0 && !orderWaived && !owed.includes(order.top)) {
     const t = order.stages.find((s) => s.id === order.top), c = order.stages.find((s) => s.id === now);

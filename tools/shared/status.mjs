@@ -40,7 +40,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -332,7 +332,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // TOOLKIT_STATUS_WAIVERS_ROOT moves where the waivers are read, for the tests only
     try { left = code === 0 ? waiversNaming(stage, process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
-    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), sweep });
+    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
     process.exit(code);
   }

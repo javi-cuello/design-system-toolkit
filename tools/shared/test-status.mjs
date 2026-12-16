@@ -140,7 +140,7 @@ const exits = path.join(state, 'toolkit-stage-exits.jsonl');
 ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { const r = run('--exit', 'S0'); return r.status === 2 && /--sweep/.test(r.stderr) && !fs.existsSync(exits); })());
 const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
-ok('an exit that passes: 0, logged with its command and plan', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan) && logged.sweep === '2 hacks, 1 loose end', pass.stderr);
+ok('an exit that passes: 0, logged with its command, plan and the plan\'s title', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan) && typeof logged.title === 'string' && logged.title === (fs.readFileSync(plan, 'utf8').match(/^# +(.+?)\s*$/m) || [])[1] && logged.sweep === '2 hacks, 1 loose end', pass.stderr);
 const fail = run('--exit', 'S1', '--sweep', 'none found');
 const last = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === 'S1' && last.code === 3 && last.command === 'exit 3');
