@@ -242,8 +242,10 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   ok('bin/check\'s stored-specs step passes a clean store: ok, no FAIL', /stored specs: p\s+ok/.test(green.stdout) && !/FAIL \(/.test(green.stdout) && /FAIL=0/.test(green.stdout), green.stdout + green.stderr);
   const red = step(home('step-red', (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' })));
   ok('…and fails a red one', /stored specs: p\s+FAIL/.test(red.stdout) && /FAIL=1/.test(red.stdout), red.stdout + red.stderr);
-  const shelved = step("archived (its context document's phase): not checked or re-derived");
-  ok('…and skips an archived project\'s note, said, never a FAIL', /archived/.test(shelved.stdout) && !/FAIL \(/.test(shelved.stdout) && /FAIL=0/.test(shelved.stdout), shelved.stdout + shelved.stderr); }
+  // (with CI set too, where a skip is a failure: the archived note was a skip, red on main's CI only, 2026-12-16)
+  for (const ci of ['', '1']) {
+    const shelved = spawnSync('sh', ['-c', `. bin/check-lib.sh\nFAIL=0\n${fn}\ns_specs p "$1"\necho "FAIL=$FAIL"`, 'sh', "archived (its context document's phase): not checked or re-derived"], { cwd: top, encoding: 'utf8', env: { ...process.env, CI: ci } });
+    ok(`…and says an archived project's note not applicable, never a FAIL${ci ? ', in CI too' : ''}`, /not applicable: archived/.test(shelved.stdout) && !/FAIL \(/.test(shelved.stdout) && /FAIL=0/.test(shelved.stdout), shelved.stdout + shelved.stderr); } }
 
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });

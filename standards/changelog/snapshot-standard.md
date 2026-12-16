@@ -1,5 +1,6 @@
 # History — snapshot-standard
 
+- 2.30.1 (2026-12-16): rule 18's stored-specs step says an archived project not applicable, never a skip, which CI fails; its case cited by its new name. No requirement changed.
 - 2.30.0 (2026-12-16): rule 18 adds the `archived` phase: every project gate reading Figma, a snapshot, a reading or code is not applicable, init.mjs writes no token build, and no re-derive, notice, nag, reading gate, breaking check or parity item lists it (the person).
 - 2.29.9 (2026-12-16): rule 18 enforced for a project stating `"phase": "design"`: the project gates that read code report not applicable, and init.mjs writes it no token build; a missing block is held as before.
 - 2.29.8 (2026-12-11): rule 22 is checked on stand-ins; the stamp check over every project's stored log is a bin/check warning (check-stamps.cjs), since a log is the project's own state. No requirement changed.

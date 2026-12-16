@@ -450,7 +450,9 @@ s_specs() {
     step "stored specs: $label"
     case "$d" in
         "layout not read: "*) project_bad "stored specs: $label: $d"; return 0 ;;
-        "no store at "*|"archived "*) skip "$label: $d"; return 0 ;;
+        "no store at "*) skip "$label: $d"; return 0 ;;
+        # (an archived project is not applicable, never a skip: in CI a skip fails, as its sibling steps say it)
+        "archived "*) echo "not applicable: $d"; return 0 ;;
     esac
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
