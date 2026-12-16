@@ -338,8 +338,10 @@ const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\
    blocked asking it to commit them.) */
 const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|stat|du|df|which|date|cut|tr|diff|cmp|basename|dirname|realpath|readlink|column|nl|fold|tac)$/;
 const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|ls-files|ls-tree|cat-file|blame|describe|shortlog|for-each-ref|show-ref|name-rev)$/;
-/* A word the shell takes as it is: plain characters, or a quoted literal holding nothing the shell expands. */
-const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]+|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
+/* A word the shell takes as it is: plain characters, or a quoted literal holding nothing the shell expands. One character
+   a step, never a run inside the repeat: a nested `+` backtracked exponentially on a long word with a `$` (27 characters
+   took 453 ms, each one more doubling it), and every Bash, Edit and Stop hook waited on it. */
+const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
    { raw, text } (text: its quotes taken off). Null where a quote is left open. */
 function shellParts(cmd) {

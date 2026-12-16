@@ -1553,6 +1553,10 @@ test('plan gate: a call that writes no repo never asks git for the open work', (
 });
 
 test('readOnlyShell: a call that only reads, and one that may write (report 42e49d14)', () => {
+  // a long word with a `$` is refused at once: the word pattern backtracked exponentially on it (27 characters, 453 ms)
+  const t0 = Date.now();
+  assert.equal(readOnlyShell('ls ' + 'a'.repeat(28) + '$'), false);
+  assert.ok(Date.now() - t0 < 50, `a 29-character word took ${Date.now() - t0} ms`);
   for (const c of ['git status --porcelain && git log --oneline -3', 'cd /x && git -C /y diff HEAD | head -5', 'ls ~/a; grep -n foo bar.js 2>/dev/null', 'sed -n 1,20p f.js', 'find . -name "*.md" | wc -l'])
     assert.equal(readOnlyShell(c), true, c);
   for (const c of ['sed -i "" s/a/b/ f.js', 'echo hi > f.txt', 'node script.mjs', 'git commit -m x', 'find . -name x -delete', 'cat a | tee b', 'git branch -D x', 'python3 - <<EOF\nprint(1)\nEOF', 'ls $(pwd)', 'git config user.name x', 'bin/land', 'grep x f >> log',
