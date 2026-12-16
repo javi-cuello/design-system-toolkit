@@ -146,6 +146,21 @@ export function bashAdvice({ command, background } = {}) {
   return { note: `This command prints a long log into context (toolkit-standard §D 28, Tokens). Read it trimmed: \`2>&1 | tail -n 40\` keeps the closing lines, which name every failure (bin/check's summary, a suite's pass and fail counts); then read a failure's own detail with grep. When a commit depends on the result, keep its exit code: \`set -o pipefail\`, or redirect to a file and echo $?.` };
 }
 
+/* Read of a text file past READ_LINES lines with no limit or offset: advised once a session to grep or read a range
+   (§D 28 Tokens: "a big file is read by range"). READ_LINES sits at the 95th percentile of such reads in this machine's
+   transcripts (2026-12-16: 91 whole-file reads, p50 48, p90 142, p95 295 lines; the 4 past 300 carried 24% of their
+   lines). A long `sed -n` range is not judged: 0 of 109 ranges passed 80 lines. The note reaches context beside the
+   result, so it shapes the next read. */
+export const READ_LINES = 300;
+const NOT_TEXT = /\.(?:png|jpe?g|gif|webp|bmp|ico|pdf|ipynb)$/i;
+
+export function readAdvice({ file_path: file, limit, offset, pages } = {}) {
+  if (!file || limit || offset || pages || NOT_TEXT.test(file)) return '';
+  let n = 0;
+  try { const b = fs.readFileSync(file); for (let i = 0; i < b.length; i++) if (b[i] === 10) n++; } catch { return ''; }
+  return n > READ_LINES ? `This Read took ${n} lines whole (toolkit-standard §D 28, Tokens: a big file is read by range). Past ${READ_LINES} lines, grep for the part the work needs, then Read it with offset and limit.` : '';
+}
+
 /* Read, Grep, Glob: a turn that makes READ_RUN calls of one read tool is told, at the READ_RUN-th, that one script
    would do them in one call. Anthropic's programmatic tool calling pays from three dependent calls
    (anthropic.com/engineering/advanced-tool-use), but reading three files is ordinary here: READ_RUN sits past the

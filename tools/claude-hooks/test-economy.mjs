@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stopCheck } from './loose-ends.mjs';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readRun, contextAdvice, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, REPORT_LINES, READ_RUN, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, clearPrep, clearResume, dropHandoff, CLEAR_ENDING, idleMcp, idleMcpLine, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -152,6 +152,25 @@ test(`the ${READ_RUN}th call of one read tool in a turn is told to write one scr
   fs.mkdirSync(path.join(path.dirname(t), 's1', 'subagents'), { recursive: true });
   fs.copyFileSync(readTurn(READ_RUN - 2, 'Read', 1), path.join(path.dirname(t), 's1', 'subagents', 'agent-a9.jsonl'));
   assert.match(readRun({ transcript: t, sessionId: 's1', agent: 'a9', tool: 'Read', id: 'new' }), /10 Read calls/);
+});
+
+test(`a Read of a text file past ${READ_LINES} lines with no range is told, once a session, to grep and read a range`, () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-whole-'));
+  const big = path.join(d, 'big.mjs'), small = path.join(d, 'small.mjs');
+  fs.writeFileSync(big, lines(READ_LINES + 1) + '\n');
+  fs.writeFileSync(small, lines(READ_LINES - 1) + '\n');
+  assert.match(readAdvice({ file_path: big }), new RegExp(`${READ_LINES + 1} lines whole[\\s\\S]*offset and limit`));
+  assert.equal(readAdvice({ file_path: small }), '', 'a file at the threshold is read whole');
+  for (const extra of [{ limit: 40 }, { offset: 10 }, { pages: '1-2' }]) assert.equal(readAdvice({ file_path: big, ...extra }), '', JSON.stringify(extra));
+  fs.writeFileSync(path.join(d, 'big.png'), lines(READ_LINES + 1));
+  assert.equal(readAdvice({ file_path: path.join(d, 'big.png') }), '', 'an image is not lines');
+  assert.equal(readAdvice({ file_path: path.join(d, 'none') }), '', 'a missing file says nothing');
+  const sid = `read-${process.pid}-${Date.now()}`;
+  const first = JSON.parse(run('edit', { session_id: sid, cwd: TOOLKIT, tool_name: 'Read', tool_use_id: 'r1', tool_input: { file_path: big } }).stdout).hookSpecificOutput;
+  assert.match(first.additionalContext, /offset and limit/);
+  assert.equal(first.permissionDecision, undefined, 'never refused');
+  assert.doesNotMatch(run('edit', { session_id: sid, cwd: TOOLKIT, tool_name: 'Read', tool_use_id: 'r2', tool_input: { file_path: big } }).stdout, /offset and limit/, 'said once a session');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-economy-read-${sid}`), { force: true });
 });
 
 test('a session whose last request carried a long context is told, once, to clear or compact between unrelated work', () => {

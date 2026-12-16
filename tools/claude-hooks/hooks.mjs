@@ -151,7 +151,14 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
 if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
   let note = '';
-  try { note = (await import('./economy.mjs')).readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id }); } catch { /* advice only */ }
+  try {
+    const e = await import('./economy.mjs');
+    note = e.readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id });
+    // a whole long file read: said once a session, its mark beside the Bash advice's
+    const said = path.join(os.tmpdir(), `toolkit-economy-read-${payload.session_id || 'none'}`);
+    const whole = payload.tool_name === 'Read' && !fs.existsSync(said) && e.readAdvice(payload.tool_input || {});
+    if (whole) { note = [note, whole].filter(Boolean).join('\n\n'); try { fs.writeFileSync(said, 'read\n'); } catch { /* said again next call */ } }
+  } catch { /* advice only */ }
   if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
   process.exit(0);
 }
