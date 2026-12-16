@@ -16,7 +16,9 @@
  *              desktop app's stalled lookup, not checked, the library step deciding)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
  *              reopen the plugin in that file; an import that only met that connection error is asked again in the
- *              other open files: one importing there puts it in this file's plugin, every one failing is an outage),
+ *              other open files: one importing there puts it in this file's plugin, every one failing is an outage;
+ *              the font load and each import bounded apart: a font that never answers refuses, an import that never
+ *              answers passes with a warning as a fresh one does, report f3468c9b),
  *              and a library style and component not yet in the file import too, each bounded (FRESH). One of
  *              those never answering while the keys the file holds answer PASSES WITH A WARNING (`warn: true`), never a
  *              refusal (report 5977a55f): the bridge draws, and the cloud is no longer chosen at the probe. Every
@@ -106,7 +108,9 @@ await step('instances', async () => {
   if (unreached) return { unreachable: waited, ...(!reads && { unread: true }), ...(hung && { unanswered: hung }) };
   return own ? "none of this file's own on this page" : 'none on this page';
 });
-await step('font', async () => { const t0 = Date.now(); if (await bounded(figma.loadFontAsync({ family: 'Inter', style: 'Regular' }), Infinity) === LATE) return { unanswered: 'the font load' }; return Date.now() - t0; });
+// The font load and each library import below are bounded apart (BOUND, 11 s): a hang says which call hung, and an
+// import's alone passes with a warning (probe()), where one bound over the whole check refused it as mode 3 (report f3468c9b)
+await step('font', async () => { const t0 = Date.now(); if (await bounded(figma.loadFontAsync({ family: 'Inter', style: 'Regular' })) === LATE) return { unanswered: 'the font load' }; return Date.now() - t0; });
 await step('library', async () => {
   // the library's own file: the drawing takes its components from the file itself, never asked of a library: to-figma's ownFile
   if (typeof OWN !== 'undefined' && OWN) return "not needed: this is the library's own file, whose components the drawing takes from it";
@@ -127,7 +131,7 @@ await step('library', async () => {
       const lent = typeof LENT !== 'undefined' && LENT[key];
       // (bounded as the instance reads are: one past it falls to the import)
       if (lent) { const n = await bounded(figma.getNodeByIdAsync(lent.id)); if (n !== LATE && n && n.key === key) return Date.now() - t1; }
-      try { if (await bounded(isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key), Infinity) === LATE) return { unanswered: [(isSet ? 'component set ' : 'component ') + key] }; return Date.now() - t1; }
+      try { if (await bounded(isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)) === LATE) return { unanswered: [(isSet ? 'component set ' : 'component ') + key] }; return Date.now() - t1; }
       catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
     }
     if (failed) throw new Error("none of the library's own keys imported: " + failed);
@@ -143,12 +147,12 @@ await step('library', async () => {
     if (tried >= 5 || waits >= 3) break;
     let counted = false;
     try {
-      const m = await bounded(n.getMainComponentAsync(), Infinity);
+      const m = await bounded(n.getMainComponentAsync());
       if (m === LATE) return { unanswered: ['the main of instance ' + n.id] };
       if (!m || !m.remote || seen.has(m.key)) continue;
       seen.add(m.key); keys.push([m.key, false]); tried++; counted = true;
       const t1 = Date.now();
-      if (await bounded(figma.importComponentByKeyAsync(m.key), Infinity) === LATE) return { unanswered: ['component ' + m.key] };
+      if (await bounded(figma.importComponentByKeyAsync(m.key)) === LATE) return { unanswered: ['component ' + m.key] };
       return Date.now() - t1;
     } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { unreached = true; if (!counted) tried++; } else first = first || msg; }
   }
@@ -283,8 +287,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   // (a font load or an import that never answered by the run's deadline, IN_FILE's bounded: the stalled library API, the
   // bridge's own, said before the run could outlast its call)
-  const late = [r.font, r.library].map((x) => x && typeof x === 'object' && x.unanswered).filter(Boolean).flat();
-  if (late.length) { say('library', false, `mode 3: ${late.join(', ')} never answered within the check's time: a font load or a library import hangs; close and reopen the Desktop Bridge plugin in ${name}`); return out; }
+  // A font load that never answered refuses: no text draws without it. A library import (or the lookup before it) that
+  // never answered, the font loaded, passes with a warning, as a fresh one does below: the draw retries each import
+  // that hangs after the rest, on the cloud where it reaches the file (b4383023, 208d31ac; report f3468c9b)
+  if (r.font && typeof r.font === 'object' && r.font.unanswered) { say('library', false, `mode 3: ${r.font.unanswered} never answered in 11 s: the font loads hang; close and reopen the Desktop Bridge plugin in ${name}`); return out; }
+  if (r.library && typeof r.library === 'object' && r.library.unanswered) { out.push({ check: 'library', ok: true, warn: true, said: `font in ${r.font} ms; ${r.library.unanswered.join(', ')} never answered in 11 s: drawn on the bridge; a drawing whose import never answers is drawn again after the rest, on Figma's cloud where it reaches the file, else on the bridge, and named. If many are, close and reopen the Desktop Bridge plugin in ${name}` }); return out; }
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`, false, err(r.font) ? 'plugin' : 'library'); return out; }
   if (r.library && r.library.unreachable) return down('library', r.library.unreachable, r.library.keys);
   // (a fresh import past its bound is the bridge's: the draw's own imports of keys the file lacks would hang the same, and

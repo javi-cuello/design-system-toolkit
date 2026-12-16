@@ -376,11 +376,19 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
     globalThis.__toolkitDeadline = Date.now() + 5300; const t0 = Date.now();
     let r; try { r = await new (async () => {}).constructor('figma', 'const KEYS = [["A", true]];\n' + ELSEWHERE)({ importComponentSetByKeyAsync: never }); } finally { delete globalThis.__toolkitDeadline; }
     assert.ok(Date.now() - t0 < 2000 && r && /never answered/.test(r.error), `another file's import that never answers ends by the deadline: ${JSON.stringify(r)}`); }
-  // read by the probe as the stalled library API it is: the bridge's own (cause 'plugin'), so the cloud draws instead
-  for (const r of [{ instances: 'ok', font: { unanswered: 'the font load' }, library: 'not asked' }, { instances: 'ok', font: 1, library: { unanswered: ['component A'] } }]) {
-    const said = (await probe('lib', 'F', world({ inFile: r }))).at(-1);
-    assert.ok(!said.ok && said.check === 'library' && said.cause === 'plugin' && /^mode 3: .*never answered/.test(said.said), `an unanswered font or import is mode 3: ${JSON.stringify(said)}`);
-  }
+  // read by the probe: a font that never answered is the stalled library API, the bridge's own (cause 'plugin'), refused;
+  // an import that never answered, the font loaded, passes with a warning, the draw retrying it (report f3468c9b)
+  { const said = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: { unanswered: 'the font load' }, library: 'not asked' } }))).at(-1);
+    assert.ok(!said.ok && said.check === 'library' && said.cause === 'plugin' && /^mode 3: the font load never answered/.test(said.said), `an unanswered font is mode 3: ${JSON.stringify(said)}`); }
+  { const said = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unanswered: ['component A'] } } }))).at(-1);
+    assert.ok(said.ok && said.warn && !said.cause && /component A never answered in 11 s: drawn on the bridge/.test(said.said), `an unanswered import alone passes with a warning: ${JSON.stringify(said)}`); }
+  // (no deadline: each call has its own bound, so an import that never answers ends at its bound, the font said loaded,
+  // never the whole check held to the service's 70 s)
+  { const t0 = Date.now();
+    const r = await new (async () => {}).constructor('figma', 'const READ_MS = 30;\nconst KEYS = [["A", true]];\n' + IN_FILE)({ currentPage: { findAllWithCriteria: () => [] }, getNodeByIdAsync: async () => ({}), root: { getSharedPluginData: () => '', setSharedPluginData: () => {} }, loadFontAsync: async () => {}, importComponentSetByKeyAsync: never });
+    assert.ok(Date.now() - t0 < 2000 && typeof r.font === 'number' && r.library && r.library.unanswered, `an import that never answers ends at its own bound, the font loaded: ${JSON.stringify(r)}`);
+    const f = await new (async () => {}).constructor('figma', 'const READ_MS = 30;\n' + IN_FILE)({ currentPage: { findAllWithCriteria: () => [] }, loadFontAsync: never });
+    assert.deepEqual(f.font, { unanswered: 'the font load' }, 'a font load that never answers ends at its own bound'); }
 }
 // (report 5977a55f, review: a check passed with a warning is said by every consumer of the probe, never passed silently:
 // each file that runs probe() says figma-route.mjs warnings of what it returned)
