@@ -1517,7 +1517,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const importVar = (key) => ((K.hiddenVars || []).includes(key) ? Promise.reject(Object.assign(new Error('hidden from publishing: no file can import it'), { refused: true })) : figma.variables.importVariableByKeyAsync(key));
   // (a text style that binds a variable hidden from publishing, K.hiddenStyles by its key, is refused the same way: its
   // import never answered on desktop, Label/md-medium 55.9 s while variables before and after it answered in under a
-  // second, report 74af6cbe, 2026-12-16; one the file holds is taken from it, own, and the text keeps its drawn values)
+  // second, report 74af6cbe, 2026-12-16; one the file holds is taken from it, own, and a text whose style is refused is
+  // drawn in the style's recorded values, K.styleValues)
   const importStyle = (key) => ((K.hiddenStyles || []).includes(key) ? Promise.reject(Object.assign(new Error('binds a variable hidden from publishing: its import never answers'), { refused: true })) : figma.importStyleByKeyAsync(key));
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
@@ -2153,6 +2154,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // family's face for that weight, as Figma lists the faces it has (listAvailableFontsAsync, faceFor); none listed, or
   // none that loads, is the text's typography not drawn
   const literals = {}, parsed = new Set();
+  // a text whose style was refused (importStyle) is drawn in that style's recorded values, said (styleValuesOf)
+  for (const t of typos) {
+    const key = K.styles && K.styles[t], v = key && !styles[key] && K.styleValues && K.styleValues[key];
+    if (!v) continue;
+    if (await loadFont(v.fontName)) { literals[t] = v; missing.add(`${t} (its style binds a variable hidden from publishing: drawn in its recorded values, unlinked)`); }
+    else missing.add(`${t} (its style binds a variable hidden from publishing, and its face ${v.fontName.family} ${v.fontName.style} does not load: not written)`);
+  }
   let listed = null;
   for (const t of typos) {
     const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
@@ -5251,6 +5259,16 @@ export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64'
    file can import one. Tested by test-to-figma.mjs. */
 /* The keys among `wanted` of text styles whose stored bindings (textStyles[].bound) name a variable hidden from
    publishing: Figma's desktop app never answers their import (report 74af6cbe). Tested by test-to-figma.mjs. */
+/* What a text style records, by key, for a text drawn without it: its face ({ family, style: its weight as Figma names
+   it }), size and line height in pixels (a ratio below 4 is of its size, as oracle-dom reads it; none recorded: auto). */
+export function styleValuesOf(tokenFile, keys) {
+  const want = new Set(keys || []), out = {};
+  for (const t of (tokenFile && tokenFile.textStyles) || []) if (t && want.has(t.key) && t.family && t.weight && t.size) {
+    const lh = typeof t.lineHeight === 'number' ? (t.lineHeight < 4 ? Math.round(t.lineHeight * t.size * 100) / 100 : t.lineHeight) : null;
+    out[t.key] = { fontName: { family: t.family, style: t.weight }, size: t.size, lineHeight: lh };
+  }
+  return out;
+}
 export function hiddenStyleKeys(tokenFile, wanted) {
   const want = new Set((wanted || []).filter(Boolean)), hidden = new Set(hiddenVarKeys(tokenFile, Object.values((tokenFile && tokenFile.collections) || {}).flatMap((c) => Object.values(c.keys || {}))));
   return ((tokenFile && tokenFile.textStyles) || []).filter((t) => t && want.has(t.key) && Object.values(t.bound || {}).some((b) => b && hidden.has(b.key))).map((t) => t.key);
@@ -5416,8 +5434,6 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.textVars = textVarsOf(p, tokenFile);
   // the keys of the variables hidden from publishing, which the drawing never imports (importVar)
   keys.hiddenVars = hiddenVarKeys(tokenFile, [...Object.values(keys.vars || {}), ...Object.values(keys.held || {}), ...Object.values(keys.textVars || {}).map((t) => t && t.key)]);
-  // and the text styles that bind one, which it never imports either (importStyle)
-  keys.hiddenStyles = hiddenStyleKeys(tokenFile, Object.values(keys.styles || {}));
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
   // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys;
@@ -5780,6 +5796,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
   const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
   const looked = ((Date.now() - tl) / 1000).toFixed(1);
+  // the text styles that bind a variable hidden from publishing, which the bridge never imports (importStyle), each with
+  // its recorded values to draw instead; the cloud answers their import, so it is given none (after mergeFound, so a
+  // style the lookup found is held to it too)
+  keys.hiddenStyles = cloud ? [] : hiddenStyleKeys(tokenFile, Object.values(keys.styles || {}));
+  keys.styleValues = styleValuesOf(tokenFile, keys.hiddenStyles);
   if (process.env.DEBUG) console.error('keys', JSON.stringify(keys));
   // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
   // (drawingOf; an update in place keeps the set's own)
