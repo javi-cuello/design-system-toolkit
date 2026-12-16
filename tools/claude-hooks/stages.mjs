@@ -90,7 +90,8 @@ export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JS
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
    path, or under its title (its first `# ` line), which a plan keeps when the session-start hook has it moved to the next
    session's path. Two plans sharing a title would share their exits. */
-export const planTitle = (text) => (String(text || '').match(/^# +(.+?)\s*$/m) || [])[1] || null;
+// (the head's own title line, fence-aware: a fenced "# " in an untitled plan is no title, S28's review)
+export const planTitle = (text) => { const { title } = headRange(text); return title < 0 ? null : String(text).split('\n')[title].replace(/^# +/, '').trim() || null; };
 const passed = (row, exits, plan, title) => exits.some((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && (path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title)));
 // a stage's exit waived in its own form, "Deviation (YYYY-MM-DD): exit Sx: <why>"
 const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);

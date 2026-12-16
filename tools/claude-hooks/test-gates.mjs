@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -251,6 +251,9 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: '/moved/from/plan.md', title: titleOfPlan }) + '\n');
   assert.ok(titleOfPlan && !/logged exit 0 for S0/.test(String(planGate(s.id, s.file, REPOS, next, TOOLKIT))), 'a 0 logged at the plan\'s earlier path, under its title, is this plan\'s');
   fs.writeFileSync(exits, fs.readFileSync(exits, 'utf8').split('\n').filter((l) => !l.includes('/moved/from/')).join('\n'));
+  // (a plan's title is its head's "# " line, never one inside a fence: an untitled plan has none)
+  assert.equal(planTitle('Status: open\n```sh\n# a comment\n```\n# Log\n'), '# Log'.slice(2), 'an untitled plan\'s title is its first unfenced "# " line');
+  assert.equal(planTitle('Status: open\n```sh\n# a comment\n```\n'), null, 'a fenced "# " line is no title');
   const passedPlan = fs.readFileSync(planPath(s.id), 'utf8');
   fs.writeFileSync(planPath(s.id), passedPlan.replace('Stage: S1', 'Stage: S1\nDeviation (2026-12-04): S1 first, S0 left'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a piece\'s Deviation naming a stage never waives its exit');
