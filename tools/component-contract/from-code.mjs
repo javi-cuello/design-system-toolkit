@@ -80,9 +80,9 @@ import { propAttr } from '../shared/prop-attr.mjs';
    ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
    read by other code than today's stale, as it says a self reading's (where to-markup and to-code are skipped: their
    output is hashed instead). */
-// what decides whether a run may go ahead (the measuring lock, the write guard, the closure walk itself), never what a
-// reading holds, so a change to one re-reads nothing
-export const NOT_READING = ['shared/lock.mjs', 'shared/trial.cjs', 'shared/import-closure.mjs'];
+// what decides whether a run may go ahead (the measuring lock, the write guard and the green tags it takes copies at, the
+// closure walk itself), never what a reading holds, so a change to one re-reads nothing
+export const NOT_READING = ['shared/lock.mjs', 'shared/trial.cjs', 'shared/green-tags.cjs', 'shared/import-closure.mjs'];
 export function readerCode(skip = []) {
   const here = path.dirname(fileURLToPath(import.meta.url)), tools = path.join(here, '..'), h = createHash('sha1');
   for (const f of importClosure([path.join(here, 'from-code.mjs')], new Set([...skip.map((x) => path.join(here, x)), ...NOT_READING.map((x) => path.join(tools, x))]))) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');

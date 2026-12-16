@@ -248,7 +248,7 @@ ok('a component measured since the accept is held until accepted; one that came 
     const whole = importClosure(entry), less = importClosure(entry, new Set(NOT_READING.map((x) => path.join(tools, x))));
     ok('the reader hash leaves out exactly the run gates, each one from-code reaches, and nothing reached only through them', JSON.stringify(whole.filter((f) => !less.includes(f)).map((f) => path.relative(tools, f)).sort()) === JSON.stringify([...NOT_READING].sort()));
     const files = NOT_READING.map((x) => path.join(tools, x)), was = files.map((f) => fs.readFileSync(f)), before = readerCode();
-    try { files.forEach((f, i) => fs.writeFileSync(f, Buffer.concat([was[i], Buffer.from('\n// changed\n')]))); ok('a change to the lock, the write guard or the closure walk leaves the reader hash as it was', NOT_READING.length === 3 && readerCode() === before); }
+    try { files.forEach((f, i) => fs.writeFileSync(f, Buffer.concat([was[i], Buffer.from('\n// changed\n')]))); ok('a change to the lock, the write guard, its green tags or the closure walk leaves the reader hash as it was', NOT_READING.length === 4 && readerCode() === before); }
     finally { files.forEach((f, i) => fs.writeFileSync(f, was[i])); }
     const v = path.join(tools, 'parity', 'values.mjs'), vw = fs.readFileSync(v);
     try { fs.writeFileSync(v, Buffer.concat([vw, Buffer.from('\n// changed\n')])); ok('a change to code a reading runs through still moves the reader hash', readerCode() !== before); }

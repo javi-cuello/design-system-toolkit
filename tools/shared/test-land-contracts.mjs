@@ -133,7 +133,7 @@ exit $FAIL
   const r2 = await quiet(() => land(wt2));
   assert.equal(r2.code, 0, r2.out);
   assert.match(r2.out, /landed worktree-next/, r2.out);
-  assert.match(r2.out, /reference copies judged at \w+; 2 contract\(s\) re-derived under the base's derive/, r2.out);
+  assert.match(r2.out, /reference copies judged at [0-9a-f]{8} \(no project-green tag: its commit, 0 day\(s\) old\); 2 contract\(s\) re-derived under the base's derive/, r2.out);
   assert.equal(git(RT, 'rev-parse', 'HEAD'), rtAt, 'the land committed nothing to the reference copies');
   assert.equal(git(RT, 'status', '--porcelain'), '', 'the land wrote nothing into the reference copies');
   assert.equal(fs.readFileSync(path.join(canonical.copy, 'button', 'contract.json'), 'utf8'), rtBody);
