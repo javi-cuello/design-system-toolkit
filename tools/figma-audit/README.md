@@ -10,6 +10,8 @@ The audits belong to the skills, not to this service. It runs their scanners and
 - Figma's desktop app with the [Desktop Bridge plugin](https://github.com/southleft/figma-console-mcp), for audits.
 - An Anthropic key in `~/.figma-dashboard-key`, or an OpenAI key in `~/.figma-dashboard-openai-key`, for the chat and the audit's judgement pass. Without one the page still measures and tracks.
 
+*Open:* the OpenAI route has met only stubbed responses in its tests, never OpenAI's live API. Running it needs an OpenAI key, set with `bin/set-key audit-openai`.
+
 The key rules are under [Running it](REFERENCE.md#running-it).
 
 ## Run it

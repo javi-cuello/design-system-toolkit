@@ -70,6 +70,8 @@ FIGMA_WS_HOST = "::1"
 
 The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Copilot CLI reads both skills folders, so it meets each skill twice, as two links to one folder. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
 
+*Open:* Copilot, Codex and Gemini CLI have not been tried with these steps on a real machine. None is installed on the maintainer's machines (2026-12-16), so the folders and entries above follow each vendor's pages only.
+
 ## A second machine
 
 The repos carry the toolkit and every project. The reports log and each project's Claude Code memory live outside them, so `bin/state` shares them through one private git repo, `~/Projects/toolkit-state`. Both machines can then work: each session pulls it at its start and pushes what it changed at its end, in the background. Plans and gates stay on the machine whose session made them.
