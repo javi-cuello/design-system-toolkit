@@ -43,6 +43,7 @@ const PROMPTS = {
 /* Every file that reaches a model (the API, the dashboard's /claude proxy, a `claude` run) is a prompt above or names
    here why it builds none from file text, so a new caller is held to the rule until it is read. */
 const CALLERS = {
+  'tools/claude-hooks/economy.mjs': 'runs claude mcp list for server names; sends no prompt',
   'bin/set-key': 'stores a key; sends no prompt',
   'bin/keys.conf.example': 'its OpenAI test lists models with the key; sends no prompt',
   'tools/docs-site/src/dashboard/api.js': 'the transport; ask.js, queue.js and audit.js build the prompts',
