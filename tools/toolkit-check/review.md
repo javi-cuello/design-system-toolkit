@@ -142,3 +142,8 @@ scripts it, once a run has found a real instance.
 24. **The Figma pipeline**, read-only on a real project, when the Desktop
     Bridge is open; when it is not, one line asks the maintainer to open it,
     and nothing else waits on it.
+25. **The work method holds** (toolkit-standard §D 28). `node
+    tools/shared/work-metrics.mjs --since <the last review's date>` is read
+    against the method's baseline: 1.6 review fixes, 0.7 hours and 0.29
+    reds a land. A number worse than the baseline is a finding: it names
+    the checks landed in the window and the one to revert, or why none is.
