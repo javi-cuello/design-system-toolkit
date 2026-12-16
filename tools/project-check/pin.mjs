@@ -175,8 +175,10 @@ export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
   // (the old derive is the base: a pin set but not a full commit is read as the one commit git resolves it to here,
   // never as text handed to check-specs; one that resolves to none is refused, since no derive is known to have made
   // the contracts: S28's review)
-  const known = p && p.why ? tryGit(toolkit, 'rev-parse', '--verify', '-q', `${p.pin}^{commit}`) : was;
-  if (p && p.why && !known) return { code: 2, said: [`${name}: ${p.why} and no commit here: set it to the commit its contracts were derived by, or remove it, then bump`] };
+  // (only an abbreviated commit is resolved: a branch or tag name moves, so reading it now would be a guess)
+  const abbrev = p && p.why && /^[0-9a-f]{7,39}$/i.test(p.pin) && tryGit(toolkit, 'rev-parse', '--verify', '-q', `${p.pin}^{commit}`);
+  const known = p && p.why ? (abbrev && abbrev.startsWith(p.pin.toLowerCase()) ? abbrev : '') : was;
+  if (p && p.why && !known) return { code: 2, said: [`${name}: ${p.why} and names no single commit here: set it to the commit its contracts were derived by, or remove it, then bump`] };
   const base = known || tryGit(toolkit, 'rev-parse', 'origin/main');
   const repoTop = tryGit(repo, 'rev-parse', '--show-toplevel'), hasHead = repoTop && tryGit(repo, 'rev-parse', '--verify', '-q', 'HEAD');
   // (every git call and every path from the repo's top, the config's folder being a subfolder of it in some projects)

@@ -240,7 +240,7 @@ function nag(p, all) {
   const { open: r, all: nags } = noticesOf(p.label, 'pin nag'), last = String(r?.triage?.note || '').split('; ').pop();
   // (a pin with no age, set but not a full commit or no commit here, is not nagged; an open nag says so once, never left
   // naming the pin it was filed for: S28's review)
-  const unaged = (why) => (r && last !== `${why}: not nagged` ? add(p.label, r, `${why}: not nagged`) : say(`${p.label}: ${why}: not nagged`));
+  const unaged = (why) => (r && !String(r.triage?.note || '').endsWith(`${why}: not nagged`) ? add(p.label, r, `${why}: not nagged`) : say(`${p.label}: ${why}: not nagged`));
   if (of && of.why) return unaged(of.why);
   const pin = of && of.sha;
   if (!pin) return;

@@ -184,7 +184,11 @@ try {
   const setPin = (v, m) => { fs.writeFileSync(path.join(proj2, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in2', toolkitPin: v }, null, 2) + '\n'); git(proj2, 'commit', '-qam', m); return git(proj2, 'rev-parse', 'HEAD'); };
   const noneHead = setPin('not-a-commit', 'a pin naming no commit');
   const noCommit = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H1], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG } });
-  ok('a bump from a pin that names no commit is refused, nothing written: no derive is known to have made the contracts', noCommit.status === 2 && /not a full commit and no commit here/.test(noCommit.stdout + noCommit.stderr) && git(proj2, "rev-parse", "HEAD") === noneHead && git(proj2, "status", "--porcelain") === "", noCommit);
+  ok('a bump from a pin that names no commit is refused, nothing written: no derive is known to have made the contracts', noCommit.status === 2 && /not a full commit and names no single commit here/.test(noCommit.stdout + noCommit.stderr) && git(proj2, "rev-parse", "HEAD") === noneHead && git(proj2, "status", "--porcelain") === "", noCommit);
+  // (review: a branch name resolves to wherever it points now, so it is refused as naming no single commit)
+  const branchHead = setPin('main', 'a branch for a pin');
+  const branch = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H1], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG } });
+  ok('…and so is one naming a branch, which moves: never read as where it points now', branch.status === 2 && /names no single commit here/.test(branch.stdout + branch.stderr) && git(proj2, 'rev-parse', 'HEAD') === branchHead, branch);
   setPin(H2.slice(0, 10), 'a short pin');
   const fromShort = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj2, H1], { encoding: 'utf8', env: { ...envI, ...who, STORE: store, LOG } });
   ok('…one that is a short commit is held to the full commit it names, never the text', fromShort.status === 0 && pinned2() === H1 && fs.readFileSync(LOG, 'utf8').trim().split('\n').pop().endsWith(`--against ${H2} --contracts --json`), { fromShort, log: fs.readFileSync(LOG, 'utf8') });
