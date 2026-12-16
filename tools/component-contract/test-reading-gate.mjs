@@ -188,6 +188,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(gateFile, gateWas);
   ok('each side read says its time per leg, so a slow land is read from the line', new RegExp(`^${aliasOf('p')}: read times: base self [0-9.]+s, second [0-9.]+s; this change self [0-9.]+s, second [0-9.]+s$`, 'm').test(same.stdout), said(same));
   ok('a change to the gate\'s own runner reads the base again, never serves counts another runner made', runnerMoved.status === 0 && /the base's read/.test(runnerMoved.stdout), said(runnerMoved));
+  // (each base leg read says why it was not kept, by the part of its key that moved, never a value: a cold base is read
+  // from the land's line, 2026-12-16)
+  ok('a base leg never kept says so', new RegExp(`^${aliasOf('p')}: the base's self counts not kept: none kept for it$`, 'm').test(same.stdout), said(same));
+  ok('…and one kept under another runner names the runner as what moved, nothing else', new RegExp(`^${aliasOf('p')}: the base's self counts not kept: the nearest kept differs in runner$`, 'm').test(runnerMoved.stdout) && new RegExp(`^${aliasOf('p')}: the base's second counts not kept: the nearest kept differs in runner$`, 'm').test(runnerMoved.stdout), said(runnerMoved));
   const twice = gate();
   ok('the next land over that base and those inputs reuses the base\'s counts, reading only its own', twice.status === 0 && /the base's counts reused/.test(twice.stdout), said(twice));
   ok('…and a base kept is read on no leg: no base time is said', twice.status === 0 && !/read times: base/.test(twice.stdout), said(twice));
@@ -321,6 +325,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const predicted = gate();
   ok('a land whose reader raises an accepted predicted count while the rows fall is refused (every accepted count judged)', predicted.status === 1 && /self predicted cell: 0 → 1/.test(predicted.stdout) && !/ self cell:/.test(predicted.stdout) && /1 not named/.test(predicted.stdout), said(predicted));
   ok('…the project\'s accepted.json moved, so the base was read again, not served counts kept for the old one', /the base's read/.test(predicted.stdout), said(predicted));
+  ok('…said as the accepted counts that moved, and on the self leg the components it accepted', new RegExp(`^${aliasOf('p')}: the base's second counts not kept: the nearest kept differs in accepted$`, 'm').test(predicted.stdout) && new RegExp(`^${aliasOf('p')}: the base's self counts not kept: the nearest kept differs in components, accepted$`, 'm').test(predicted.stdout), said(predicted));
   // (a cache of its own: the base's counts kept above are whole)
   // (the base gives it no count, this change does: a moved reading, never passed unsaid)
   const miss = { MISS_BASE: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
@@ -332,7 +337,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const missing = gate(miss);
   ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout) && /^skip: not judged, each said above: 1 component\(s\); the rest as at the base/m.test(missing.stdout), said(missing));
   // (this change's side, whole, is kept where the next land's base looks it up: only the base's partial one is not)
-  ok('…and the base\'s partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout));
+  const missAgain = gate(miss);
+  ok('…and the base\'s partial leg is not kept: the next land reads it again, its whole leg reused', /the base's second counts reused, self read\b/.test(missAgain.stdout), said(missAgain));
   // (PS3b, round-trip's ruling: neither side gives it a count, neither refusing it: unmoved, said stale, and the gate passes)
   const neither = gate({ MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-neither') });
   // (PS3b's review: a component each side tried to read and failed on is not unmoved: its failure is no reading, so a gap)
@@ -487,6 +493,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     git('commit', '-q', '--amend', '-m', `every browser count one higher\n\nReading: ${aliasOf('p')}/bx, ${aliasOf('p')}/br: the browser reader reads one more row`);
     const bmeant = gate(bcache('fell'));
     ok('…and with each moved component named in a Reading trailer it passes, the falls printed', bmeant.status === 0 && /browser br: 2 → 3, as the change says/.test(bmeant.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}`, 'm').test(bmeant.stdout), said(bmeant));
+    // (2026-12-08 to 12-15: 30 of 36 base reads that missed followed a land reading the other set of legs, the browser leg
+    // read only where its own code moves. Each leg is kept apart, so a land finds the legs it shares with the last)
+    const lcache = bcache('legs');
+    const withBrowser = gate(lcache);
+    ok('a land reading the self and browser legs reads both sides', withBrowser.status === 0 && /the base's read\)/.test(withBrowser.stdout) && /read times: base self [0-9.]+s, browser [0-9.]+s;/.test(withBrowser.stdout), said(withBrowser));
+    git('branch', '-f', 'main', 'work');
+    fs.appendFileSync(evalFile, '\n// the measure, touched once more\n'); git('commit', '-qam', 'eval touched again');
+    const selfOnly = gate(lcache);
+    ok('…once landed, the next land reading the self leg alone finds its base\'s self counts: none read at the base', selfOnly.status === 0 && /every accepted self reading as at the base \(1 of 1, .*the base's counts reused\)/.test(selfOnly.stdout) && !/read times: base/.test(selfOnly.stdout), said(selfOnly));
+    git('branch', '-f', 'main', 'work');
+    fs.appendFileSync(fcFile, '\n// the browser read, touched once more\n'); git('commit', '-qam', 'from-code touched again');
+    const browserAgain = gate(lcache);
+    ok('…and once that landed, a land reading the browser leg again reads only the base\'s browser leg, its self leg reused', browserAgain.status === 0 && /every accepted self and browser reading as at the base \(3 of 3, .*the base's self counts reused, browser read\)/.test(browserAgain.stdout) && /read times: base browser [0-9.]+s;/.test(browserAgain.stdout), said(browserAgain));
+    ok('…the browser leg\'s miss said as the reader file that moved since it was kept', new RegExp(`^${aliasOf('p')}: the base's browser counts not kept: the nearest kept differs in code \\(1 file\\(s\\): tools/component-contract/eval\\.mjs\\)$`, 'm').test(browserAgain.stdout), said(browserAgain));
   } else console.log('no Chrome here: the browser leg\'s reads were not run');
   fs.rmSync(R, { recursive: true, force: true });
 }
