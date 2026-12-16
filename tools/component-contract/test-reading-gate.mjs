@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, maskHeld, NOT_READ, pruneKept, KEEP_DAYS } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, maskHeld, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -105,6 +105,9 @@ export function measure(where) {
   for (const [leg, cs] of Object.entries(rows)) for (const [c, rs] of Object.entries(cs)) if (legs[leg] && c in legs[leg]) legs[leg][c] = { n: legs[leg][c], rows: rs.filter((r) => !r.unsaid), unsaid: rs.filter((r) => r.unsaid).map((r) => ({ at: r.at, kind: r.unsaid })) };
   // (FAILED_READ: a component each side reads and fails on, said as eval says it (skipped, its read failed): no count, no refusal)
   for (const c of (process.env.FAILED_READ || '').split(',').filter(Boolean)) for (const leg of Object.keys(legs)) if (!leg.includes(' ')) legs[leg][c] = { skipped: 'its read failed (a stand-in)' + ((process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') ? process.env.FAILED_READ_WORDS_HEAD || '' : '') };
+  // (PLACED: \`component:placed\`s, a placed component's browser reading taken from the copy as eval.mjs ownRowsOf takes it:
+  // where none is there, the rows it would own stay the placing component's, one more)
+  for (const pair of (process.env.PLACED || '').split(',').filter(Boolean)) { const [c, p] = pair.split(':'); if (legs.browser && typeof legs.browser[c] === 'number' && !fs.existsSync(path.join(where.projectDir, 'parity', 'from-code', p + '.json'))) legs.browser[c] += 1; }
   return { legs };
 }
 export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k, cs]) => [k, Object.fromEntries(Object.entries(cs).map(([c, x]) => [c, x && typeof x === 'object' ? x.n : x]))]));
@@ -125,6 +128,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
+  // (the components the run was given, eval's own arguments; each reading written where eval writes it: the browser
+  // leg's in parity/from-code, the self leg's in round-trip/self/from-code, which --second goes round from)
+  const comps = a.filter((x, i) => !x.startsWith('--') && !['--project', '--jobs', '--outcomes'].includes(a[i - 1]));
+  const readings = leg === 'browser' ? path.join(where.projectDir, 'parity', 'from-code') : leg === 'self' ? path.join(where.projectDir, 'round-trip', 'self', 'from-code') : null;
+  if (readings) { fs.mkdirSync(readings, { recursive: true }); for (const c of comps) fs.writeFileSync(path.join(readings, c + '.json'), '{}'); }
+  // (SECOND_NEEDS_SELF: a second reading goes round from the copy's self reading, none where it is not there)
+  const noFirst = (c) => !!process.env.SECOND_NEEDS_SELF && leg === 'second' && !fs.existsSync(path.join(where.projectDir, 'round-trip', 'self', 'from-code', c + '.json'));
   let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no counts kept yet: this project's first read */ }
   // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts; MISS_BASE: one
   // only the base gives no count for, which this change counts)
@@ -138,7 +148,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const said = {};
   for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
   if (a.includes('--outcomes')) fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(said));
-  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(!head && c === process.env.MISS_BASE) && !(c in refuse)).map(([c, k]) => [c, k + biasOf(key)]));
+  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(!head && c === process.env.MISS_BASE) && !(c in refuse) && !noFirst(c)).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
   const given = head ? process.env.ROWS_HEAD : process.env.ROWS_BASE;
   if (given) fs.writeFileSync(rowsFile(where), given);
@@ -376,6 +386,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('branch', '-f', 'main', 'work');
   const fcFile = path.join(repo, 'tools', 'component-contract', 'from-code.mjs');
   const bcache = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-browser-${k}`) });
+  // (a leg's kept counts removed from a cache, as a land that read the other set of legs leaves it)
+  const dropLeg = (dir, leg) => { for (const f of fs.readdirSync(dir)) { try { if (JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).parts.leg === leg) fs.rmSync(path.join(dir, f)); } catch { /* not a kept leg */ } } };
   // (only the self legs' code moved: the browser leg is not read, so a land without Chrome is not held by it)
   fs.appendFileSync(evalFile, '\n// the measure, touched\n'); git('commit', '-qam', 'eval touched, reading the same');
   const bnot = gate({ ...bcache('not'), CHROME: path.join(R, 'no-such-chrome') });
@@ -507,7 +519,53 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const browserAgain = gate(lcache);
     ok('…and once that landed, a land reading the browser leg again reads only the base\'s browser leg, its self leg reused', browserAgain.status === 0 && /every accepted self and browser reading as at the base \(3 of 3, .*the base's self counts reused, browser read\)/.test(browserAgain.stdout) && /read times: base browser [0-9.]+s;/.test(browserAgain.stdout), said(browserAgain));
     ok('…the browser leg\'s miss said as the reader file that moved since it was kept', new RegExp(`^${aliasOf('p')}: the base's browser counts not kept: the nearest kept differs in code \\(1 file\\(s\\): tools/component-contract/eval\\.mjs\\)$`, 'm').test(browserAgain.stdout), said(browserAgain));
+    { // (review 2026-12-16, finding 1: a placed component's browser reading is taken from the copy (eval.mjs ownRowsOf), so a
+      // leg read with another leg's components counted otherwise, and a rise was cancelled under one key)
+      const at = git('rev-parse', 'HEAD').stdout.trim();
+      fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0, pp: 0 }, browser: { bx: 1 } })); pgit('commit', '-qam', 'pp placed in bx');
+      fs.writeFileSync(evalFile, stub(0)); fs.appendFileSync(fcFile, '\n// placed: base\n'); git('commit', '-qam', 'placed: base'); git('branch', '-f', 'main', 'work');
+      fs.appendFileSync(fcFile, '\n// placed: a change\n'); git('commit', '-qam', 'placed: a change');
+      const changeAt = git('rev-parse', 'HEAD').stdout.trim();
+      const pc = { ...bcache('placed'), PLACED: 'bx:pp' };
+      const p1 = gate(pc);
+      ok('a placing component and the one it places, accepted on other legs: read and judged', p1.status === 0, said(p1));
+      dropLeg(pc.TOOLKIT_READING_GATE_CACHE, 'browser');
+      fs.writeFileSync(evalFile, stub({ browser: 1, default: 0 })); fs.appendFileSync(fcFile, '\n// placed: a rise\n'); git('commit', '-qam', 'placed: every browser count one higher');
+      const rise = gate(pc);
+      ok('a browser leg is read with its own components alone, whichever legs share the run: a rise is never cancelled by a placed component another leg had read', rise.status === 1 && /browser bx: 2 → 3/.test(rise.stdout), said(rise));
+      git('reset', '-q', '--hard', changeAt);
+      // (and the placed component's reading as stored, which the leg does not read, keys it: one the project read since moves it)
+      fs.mkdirSync(path.join(home, 'parity', 'from-code'), { recursive: true }); fs.writeFileSync(path.join(home, 'parity', 'from-code', 'pp.json'), '{}'); pgit('add', '.'); pgit('commit', '-qm', 'pp read');
+      const stored = gate(pc);
+      ok('…a placed component\'s stored browser reading keys the leg: the base\'s browser leg read again, said by that part', stored.status === 0 && new RegExp(`^${aliasOf('p')}: the base's browser counts not kept: the nearest kept differs in readings$`, 'm').test(stored.stdout) && /the base's self counts reused, browser read/.test(stored.stdout), said(stored));
+      fs.rmSync(path.join(home, 'parity'), { recursive: true, force: true }); pgit('add', '-A'); pgit('commit', '-qm', 'pp unread');
+      // (review finding 3: a kept leg's refusals merged with a freshly read leg's)
+      fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0 }, browser: { bx: 1 } })); pgit('commit', '-qam', 'box and bx');
+      const rc = { ...bcache('refusals'), REFUSE: 'box=unsaid-why,bx=unsaid-why' };
+      gate(rc); dropLeg(rc.TOOLKIT_READING_GATE_CACHE, 'browser');
+      const merged = gate(rc);
+      ok('a kept leg\'s refusals merged with a freshly read leg\'s: both said stale in one line, and the gate passes', merged.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted browser/self readings the base cannot read \\(unsaid-why: box, bx\\)`, 'm').test(merged.stdout) && /the base's self counts reused, browser read/.test(merged.stdout) && !/^skip:/m.test(merged.stdout), said(merged));
+      // (keptAt: a leg read from the cache is touched, so pruneKept ages out only what no land used)
+      const old = new Date(Date.now() - (KEEP_DAYS - 1) * 86400000);
+      for (const f of fs.readdirSync(rc.TOOLKIT_READING_GATE_CACHE)) fs.utimesSync(path.join(rc.TOOLKIT_READING_GATE_CACHE, f), old, old);
+      const reused = gate(rc);
+      const ages = fs.readdirSync(rc.TOOLKIT_READING_GATE_CACHE).map((f) => Date.now() - fs.statSync(path.join(rc.TOOLKIT_READING_GATE_CACHE, f)).mtimeMs);
+      ok('a kept leg read again is touched: no entry a land just used is near its KEEP_DAYS', /the base's counts reused, this change's counts reused/.test(reused.stdout) && ages.length >= 4 && ages.every((t) => t < 3600000), `${ages}\n${said(reused)}`);
+      git('reset', '-q', '--hard', at);
+    }
   } else console.log('no Chrome here: the browser leg\'s reads were not run');
+  { // (review 2026-12-16, finding 2: eval --second goes round from the copy's self reading, so a second leg read without its
+    // self leg found none, and every second component was not read on every land)
+    fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0 }, second: { box: 0 } })); pgit('commit', '-qam', 'self and second accepted');
+    fs.writeFileSync(evalFile, stub(0)); git('commit', '-qam', 'the reader as accepted'); git('branch', '-f', 'main', 'work');
+    fs.appendFileSync(evalFile, '\n// a change the second leg reads\n'); git('commit', '-qam', 'eval touched for second');
+    const sc = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-second'), SECOND_NEEDS_SELF: '1' };
+    const first = gate(sc);
+    ok('a self and second reading, the second going round from the self one: judged', first.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(1 of 1`, 'm').test(first.stdout), said(first));
+    fs.readdirSync(sc.TOOLKIT_READING_GATE_CACHE).forEach((f) => { try { if (JSON.parse(fs.readFileSync(path.join(sc.TOOLKIT_READING_GATE_CACHE, f), 'utf8')).parts.leg === 'second') fs.rmSync(path.join(sc.TOOLKIT_READING_GATE_CACHE, f)); } catch { /* not a kept leg */ } });
+    const alone = gate(sc);
+    ok('…and with the self leg kept and the second not, the self leg is read with it: judged, never not read', alone.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(1 of 1`, 'm').test(alone.stdout) && !/^stale:|^skip:/m.test(alone.stdout) && /read times: base self [0-9.]+s, second/.test(alone.stdout), said(alone));
+  }
   fs.rmSync(R, { recursive: true, force: true });
 }
 // the cache pruned as it is written: an entry unused for KEEP_DAYS and one in the format before leg-by-leg keeping go,
@@ -515,11 +573,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-prune-')), now = Date.now();
   const put = (f, body, ageDays) => { const p = path.join(d, f); fs.writeFileSync(p, JSON.stringify(body)); const t = new Date(now - ageDays * 86400000); fs.utimesSync(p, t, t); };
-  put('fresh.json', { parts: { leg: 'self' }, counts: {} }, 1);
-  put('old.json', { parts: { leg: 'self' }, counts: {} }, KEEP_DAYS + 1);
+  process.env.TOOLKIT_READING_GATE_CACHE = d;
+  const parts = (more = {}) => ({ code: { 'tools/a.mjs': '1' }, label: 'secret-label', inputs: 'i', chrome: 1, leg: 'self', components: ['hx', 'a'], accepted: 'h', runner: 'r', held: ['hx'], ...more });
+  const fresh = path.basename(countsKey(parts())), old = path.basename(countsKey(parts({ inputs: 'j' })));
+  put(fresh, { parts: parts(), counts: {} }, 1);
+  put(old, { parts: parts({ inputs: 'j' }), counts: {} }, KEEP_DAYS + 1);
   put('legacy.json', { counts: {} }, 1);
+  // (one kept before its name carried its project and leg: no key names it again)
+  put('0123456789abcdef0123456789abcdef01234567.json', { parts: parts(), counts: {} }, 1);
   const n = pruneKept(d, now);
-  ok('pruneKept: a leg-kept entry used within KEEP_DAYS stays; one older and one without parts are removed', n === 2 && fs.readdirSync(d).join() === 'fresh.json', fs.readdirSync(d));
+  ok('pruneKept: a leg-kept entry used within KEEP_DAYS stays; one older, one without parts and one named before its project and leg prefixed it are removed', n === 3 && fs.readdirSync(d).join() === fresh, fs.readdirSync(d));
+  // (missSaid: part names only, never the label or a held-out name; and only the project's and leg's own entries read)
+  const miss = missSaid(parts({ code: { 'tools/a.mjs': '2' }, components: ['hx', 'hy', 'a'], held: ['hx', 'hy'] }));
+  ok('missSaid names the parts that moved, the code by its files, never the label or a held-out component', miss === 'the nearest kept differs in code (1 file(s): tools/a.mjs), components, held-out set' && !/secret-label|hx|hy/.test(miss), miss);
+  put('0123456789abcdef0123456789abcdef01234567.json', { parts: parts({ leg: 'second' }), counts: {} }, 1);
+  ok('…and reads only entries named for that project and leg: one under no such name is none kept', missSaid(parts({ leg: 'second' })) === 'none kept for it' && missSaid(parts({ label: 'other' })) === 'none kept for it');
+  delete process.env.TOOLKIT_READING_GATE_CACHE;
   fs.rmSync(d, { recursive: true, force: true });
 }
 console.log(`${n} passed`);
