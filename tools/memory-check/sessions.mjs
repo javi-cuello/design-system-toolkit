@@ -6,7 +6,8 @@
  * it is older than limits.json's sessionDays and not live, --prune deletes its transcript and its folder.
  * An older copy of a name (a /clear keeps the name) is a side session at any age: the newest of each name
  * is the main one, so each main session needs a name of its own. The newest named session, a live one, one named by --keep and the memory folder are
- * never touched.
+ * never touched. A transcript holding only Claude Code's cost record (its process wrote it at exit, after a prune) is
+ * stale at any age unless open, with --own too.
  *
  *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--own] [--prune]
  *
@@ -66,13 +67,26 @@ export function sessionDir(dir, root = ROOT) {
   return own;
 }
 
+/* Whether a transcript holds nothing but Claude Code's cost record ("type":"cost-state" lines): read only when small. */
+export function costOnly(file) {
+  try {
+    if (fs.statSync(file).size > 65536) return false;
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
+    return lines.length > 0 && lines.every((l) => /^\{"type":"cost-state"/.test(l));
+  } catch { return false; }
+}
+
 export function sessions(dir, { now = Date.now(), keep = [], open = running(), own = false } = {}) {
   if (!fs.existsSync(dir)) return [];
   const list = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => {
     const file = path.join(dir, f), id = f.replace(/\.jsonl$/, '');
     const mtime = fs.statSync(file).mtimeMs;
     const s = { id, file, mtime, name: title(file), days: Math.floor((now - mtime) / DAY), live: now - mtime < LIMITS.liveMinutes * 6e4 || open.includes(id), kept: keep.includes(id) };
-    s.stale = !s.name && !s.live && !s.kept && now - mtime > LIMITS.sessionDays * DAY;
+    // (a transcript holding only Claude Code's cost record has no conversation: its process wrote it at exit, after
+    // a prune had taken the transcript (2026-12-16: four such on two machines, listed as unnamed sessions to resume).
+    // It goes at any age unless open)
+    s.empty = costOnly(file);
+    s.stale = !s.kept && !open.includes(id) && (s.empty || (!s.name && !s.live && now - mtime > LIMITS.sessionDays * DAY));
     return s;
   }).sort((a, b) => b.mtime - a.mtime); // newest first, by the moment, not the day
   // newest first: a later session under a name already seen is an older copy of it
@@ -86,7 +100,7 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
   if (own) {
     const me = list.find((s) => s.kept);
     // a recent write is no shield here: the copy was last written at the /clear itself; only an open one stays
-    for (const s of list) { s.stale = !!me?.name && !s.kept && s.name === me.name && s.mtime < me.mtime && !open.includes(s.id); s.copy = s.stale; }
+    for (const s of list) { s.copy = !!me?.name && !s.kept && s.name === me.name && s.mtime < me.mtime && !open.includes(s.id); s.stale = s.copy || (s.empty && !s.kept && !open.includes(s.id)); }
   }
   return list;
 }
@@ -113,7 +127,7 @@ if (isMain()) {
   const me = list.find((s) => s.kept);
   if (argv.includes('--own') && !me) console.log(`sessions: --own: no session ${arg('--keep')} in ${dir}`);
   else if (argv.includes('--own') && !me.name) console.log('sessions: --own: this session has no name, so nothing is its copy');
-  for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);
+  for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : s.empty ? '  stale (cost record only)' : '  stale') : ''}`);
   const named = list.filter((s) => s.name && !s.stale).length;
   const copies = list.filter((s) => s.stale && s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
   if (argv.includes('--prune')) { prune(list); console.log(`sessions: ${side} stale side session(s) and ${copies} older copies deleted; ${named} named kept`); }

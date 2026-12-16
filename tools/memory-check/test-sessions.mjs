@@ -41,6 +41,16 @@ try {
   assert.deepEqual(prune(own), ['mine-justnow', 'mine-copy']);
   assert.ok(fs.existsSync(path.join(dir, 'mine-newer.jsonl')) && fs.existsSync(path.join(dir, 'other-copy.jsonl')));
   console.log('ok --own marks and prunes only the kept session\'s older copies of its own name');
+  // a cost record alone (Claude Code's at a process's exit, after a prune took the transcript) is stale at any age, with
+  // --own too, unless open or kept
+  const stub = (id) => { fs.writeFileSync(path.join(dir, `${id}.jsonl`), `{"type":"cost-state","sessionId":"${id}","totalCostUSD":1}\n`); };
+  stub('cost-new'); stub('cost-open');
+  const costs = sessions(dir, { now, keep: ['mine-now'], open: ['cost-open'] });
+  assert.ok(costs.find((s) => s.id === 'cost-new').stale && !costs.find((s) => s.id === 'cost-open').stale, 'a fresh cost-only stub is stale, an open one kept');
+  assert.ok(sessions(dir, { now, keep: ['mine-now'], open: [], own: true }).find((s) => s.id === 'cost-new').stale, '…and with --own');
+  assert.ok(!costs.find((s) => s.id === 'new-side').stale, 'a fresh transcript with a conversation is not');
+  fs.rmSync(path.join(dir, 'cost-new.jsonl')); fs.rmSync(path.join(dir, 'cost-open.jsonl'));
+  console.log('ok a transcript holding only a cost record is stale at any age unless open, with --own too');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
