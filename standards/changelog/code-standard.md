@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.45.1 (2026-12-16): rule 55 lists `toolkitPin`, the pin a project names (PS4); `tools/tokens/check.mjs` refused it, so a pinned project's front-end gate went red on its own pin (seen on a project's first pin push).
 - 1.45.0 (2026-12-09): rule 62: the dim matches an attribute assistive technology reads; a component that is no control keeps its text's contrast (a parity run, report a5e287bd).
 - 1.44.0 (2026-12-09): rule 70: corner smoothing is written to CSS as nothing; `corner-shape: superellipse` or `squircle` standing in for it is refused by `tools/css-lint` (measured, figma-fact:smoothing-drawn-closest-by-radius).
 - 1.43.0 (2026-12-05): rule 69: an absent `library.source` is the contract, not Figma; Figma is the source only where the project's own ruling records it (toolkit-standard §D 27). Maintainer-decreed.

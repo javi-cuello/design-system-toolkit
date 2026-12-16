@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, existsSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -90,6 +90,15 @@ test('the parity engine\'s tolerances are a project fact the config may state', 
   const root = repo();
   const c = JSON.parse(readFileSync(join(root, 'snapshot.config.json'), 'utf8'));
   c.parity = { tolerances: { length: 1 } };
+  writeFileSync(join(root, 'snapshot.config.json'), JSON.stringify(c));
+  const r = check(root);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('a pinned project passes: toolkitPin is the pin a project names (pin.mjs), not a CSS setting', () => {
+  const root = repo();
+  const c = JSON.parse(readFileSync(join(root, 'snapshot.config.json'), 'utf8'));
+  c.toolkitPin = execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   writeFileSync(join(root, 'snapshot.config.json'), JSON.stringify(c));
   const r = check(root);
   assert.equal(r.status, 0, r.stdout + r.stderr);
