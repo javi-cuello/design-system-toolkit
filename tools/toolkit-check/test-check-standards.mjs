@@ -64,6 +64,11 @@ d = tree({ figma: FIGMA("1. **One.** Text about `*Why:*`.\n\n   *Reviewed:* `s/r
 d = tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\" and \"gone *Why:* x\".\n") });
 d = tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\";\n   `s/scan.js` \"GONE\" — then prose.\n") });
 ok("every pair joined by ; is checked, across a wrapped line", /s\/scan\.js holds "GONE" in no code/.test(run(d).stdout));
+// 2026-12-16: after one path, a list of strings joined by "," or ";" had only its first checked (S28's review).
+for (const j of [",", ";"]) {
+  const out = run(tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\"" + j + " \"GONE\".\n") })).stdout;
+  ok(`a list of strings after one path, joined by "${j}", has each checked in that path`, /s\/rule\.js holds "GONE" in no code/.test(out));
+}
 // 2026-10-30: a ";" promised a pair the loop never checked, so these passed in silence.
 const pairOf = (tail) => run(tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\"; " + tail + "\n") })).stdout;
 ok("a second pair with no test name is refused, not passed", /after ";" comes "`s\/gone\.js`, its one case\.", not a `path` "string" pair/.test(pairOf("`s/gone.js`, its one case.")));

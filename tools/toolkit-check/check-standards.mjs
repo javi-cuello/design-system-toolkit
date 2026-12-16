@@ -107,6 +107,13 @@ for (const f of standards) {
           problems.push(`${at}: *Checked:* names ${rel}, a skill's script nothing runs on its own; cite the test that asserts it, give the file an \`@runs:\` header naming the file that loads it, or mark the rule *Reviewed:*`);
         else if (!executable(rel).includes(lit)) problems.push(`${at}: ${rel} holds "${lit}" in no code (a comment does not count)`);
         rest = rest.slice(m[0].length);
+        // A list of strings after one path, joined by "," or ";", each checked in that path: only the first was, and
+        // the rest passed unread (S28's review found a cited case name that no longer exists).
+        const readable = has(rel) && statSync(join(ROOT, rel)).isFile();
+        for (let more; (more = rest.match(/^\s*[,;]\s*"([^"\n]+)"/)); ) {
+          if (readable && !executable(rel).includes(more[1])) problems.push(`${at}: ${rel} holds "${more[1]}" in no code (a comment does not count)`);
+          rest = rest.slice(more[0].length);
+        }
         // A word straight after the closing quote means the name held a quote and was cut short there.
         // …or a tail that ends at a stray quote before the next ";" or the line's end ("a " b").
         if (/^\w/.test(rest) || /^\s+[^;\n"]*"\s*(;|\n|$)/.test(rest)) problems.push(`${at}: the string "${lit}" from ${rel} is followed by "${rest.split(/\s/)[0]}"; a name holding a double quote is cut at it, so quote a part without one`);

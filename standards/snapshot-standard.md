@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.30.1** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.30.2** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -502,7 +502,7 @@ nothing in the snapshot carried them; the code had built the first one
 differently (one project, 13 Oct 2026). A template's header rules, annotated
 once on its component, were absent from all three screens built on it, since
 Figma keeps a note on the layer it was written on (one project, 10 Nov 2026).
-*Checked:* `tools/snapshot/test-router.mjs` "a new note is listed whole", "a note read from the component says which one"; `plugins/design-system-snapshot/tests/test-walk.mjs` "a screen's instance layer carries its main component's note…".
+*Checked:* `tools/snapshot/test-router.mjs` "a new note is listed whole", "a note read from the component says which one"; `plugins/design-system-snapshot/tests/test-walk.mjs` "a screen's instance layer carries its main component's note".
 
 **26 · A library snapshot through the Figma MCP is the plugin's own, and is proved equal.**
 `tools/snapshot/mcp.mjs` serves the plugin's `code.js` to `use_figma`, never a
