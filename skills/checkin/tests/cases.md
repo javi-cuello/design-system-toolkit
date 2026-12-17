@@ -1,4 +1,6 @@
-# Eval cases — checkin (v1.2.0)
+# Eval cases — checkin (v1.3.0)
+
+**Walked: 2026-12-17 for 1.3.0** — C7 added and traced to *Steps* 3 and 5; C6 retraced: its plan's items still sit in the naming thread's row, now each plan named.
 
 **Walked: 2026-12-16 for 1.2.0** — C6 added and traced to *Steps* 5; C1–C5 retraced: one row per thread still holds, now in the file's order.
 
@@ -44,3 +46,9 @@ Fixture: a session memory file with five dated sections, the first naming the li
 Assert: the table has five rows, in the file's order; the plan's two items sit in the first row; no other project's item appears; a second check-in over the same files gives the same rows.
 Negative: a row per plan item; two threads merged into one row; a hook item from another project as a row; rows reordered between runs.
 Traced: 2026-12-16 for 1.2.0 — to *Steps* 5. Found live 2026-12-16: a check-in of a 21-thread file merged ten threads into a footnote and added rows for plan items, and the next showed different rows.
+
+## C7 · Every plan a thread names is listed by name — *traced*
+Fixture: a session memory file whose one thread names six plans in the shared plans folder (toolkit-standard §D 28), one in progress and five waiting on the person's go.
+Assert: step 3 reads all six plan files; that thread's row names each of the six with its current stage and what it waits on.
+Negative: the row says "five await go" or any other count; a plan outside `~/.claude/toolkit-state/` left unread.
+Traced: 2026-12-17 for 1.3.0 — to *Steps* 3 and 5. Found live 2026-12-17: a check-in in toolkit-general folded five parked master plans into "five await go", and the person had to ask where the screens repair plan was.
