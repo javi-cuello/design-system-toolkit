@@ -85,6 +85,14 @@ test('the start says when the token rules are not wired', () => {
   assert.match(economyHookGap([put('f.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 'auto' } } })]), /modelSettings' autoCompactWindow to 200000 \(or remove it\) for claude-opus-5-5/, "a model's own window beats the top-level key");
   assert.match(economyHookGap([put('g.json', all, true, undefined, false)]), /register hooks\.mjs precompact under PreCompact/);
   assert.equal(economyHookGap([put('h.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: COMPACT_WINDOW } } })]), '');
+  // the review of 7601c5f8: the later file wins, the variable beats both keys
+  const lone = (name, j) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify(j)); return f; };
+  assert.match(economyHookGap([put('i.json', all), lone('i-local.json', { autoCompactWindow: 'auto' })], {}), /set "autoCompactWindow": 200000/, 'a local file overrides the user one');
+  assert.equal(economyHookGap([put('j.json', all, true, {}), lone('j-local.json', { autoCompactWindow: COMPACT_WINDOW })], {}), '');
+  assert.equal(economyHookGap([put('k.json', all, true, { modelSettings: { m: { autoCompactWindow: 'auto' } } }), lone('k-local.json', { autoCompactWindow: COMPACT_WINDOW, modelSettings: { m: { autoCompactWindow: COMPACT_WINDOW } } })], {}), '', 'a higher file sets the model right');
+  assert.equal(economyHookGap([put('l.json', all, true, {})], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }), '', 'the variable decides');
+  assert.match(economyHookGap([put('m.json', all)], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }), /CLAUDE_CODE_AUTO_COMPACT_WINDOW to 200000 \(it is 400000/);
+  assert.match(economyHookGap([put('n.json', all, true, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' } })], {}), /it is 300000/, "a file's env sets it too");
   assert.equal(economyHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
 });
 
@@ -291,11 +299,16 @@ test('a full context compacts and carries on: the summary keeps the work in flig
   assert.ok(said.length < 10000, "under PreCompact's 10,000 characters");
   // through the hook: PreCompact prints it for any folder; SessionStart with source compact says to carry on
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-compact-'));
-  const pre = run('precompact', { session_id: 'cx', cwd: os.tmpdir(), trigger: 'auto' }, { TOOLKIT_STATE_DIR: state });
+  const pre = run('precompact', { session_id: 'cx', cwd: TOOLKIT, trigger: 'auto' }, { TOOLKIT_STATE_DIR: state });
   assert.equal(pre.status, 0);
   assert.match(pre.stdout, new RegExp(`toolkit-plan-cx\\.md[\\s\\S]*not done twice`));
+  assert.equal(run('precompact', { session_id: 'cx', cwd: os.tmpdir(), trigger: 'auto' }, { TOOLKIT_STATE_DIR: state }).stdout, '', 'outside the toolkit and its projects: Claude Code\'s own summary');
+  assert.equal(run('precompact', { session_id: 'cx', cwd: TOOLKIT, trigger: 'auto' }, { TOOLKIT_STATE_DIR: state, TOOLKIT_EVAL_COPY: '1' }).stdout, '', 'an eval copy: none');
   const start = run('start', { session_id: 'cx', transcript_path: path.join(state, 'cx.jsonl'), cwd: TOOLKIT, source: 'compact' }, { TOOLKIT_STATE_DIR: state }).stdout;
   assert.match(start, /compacted just now[\s\S]*carry on with the step in flight[\s\S]*never start it again/);
-  assert.equal(compactResume({ plan: 'p' }).includes('p'), true);
+  assert.match(start, /unless the person's last message asks for something else/, 'a /compact typed before other work is not overruled');
+  assert.doesNotMatch(compactResume({ plan: path.join(state, 'none.md') }), /none\.md/, 'a plan that does not exist is not named');
+  fs.writeFileSync(path.join(state, 'p.md'), '# P\n');
+  assert.match(compactResume({ plan: path.join(state, 'p.md') }), /p\.md\) and git status/);
   assert.doesNotMatch(run('start', { session_id: 'cy', transcript_path: path.join(state, 'cy.jsonl'), cwd: TOOLKIT, source: 'startup' }, { TOOLKIT_STATE_DIR: state }).stdout, /compacted just now/, 'a plain start says nothing of it');
 });

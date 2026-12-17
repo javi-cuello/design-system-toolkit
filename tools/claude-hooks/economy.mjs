@@ -209,7 +209,8 @@ export function compactInstructions({ plan }) {
 
 /* SessionStart with source "compact": the session goes on with the step in flight, as the summary names it. */
 export function compactResume({ plan }) {
-  return `This session was compacted just now (toolkit-standard §D 28, Tokens): carry on with the step in flight the summary names, at once, without asking. Before the next edit, re-read this session's plan (${plan}) and git status in each worktree the summary names; a background task it names reports here when it finishes, so never start it again.`;
+  const read = plan && fs.existsSync(plan) ? `this session's plan (${plan}) and ` : '';
+  return `This session was compacted just now (toolkit-standard §D 28, Tokens): carry on with the step in flight the summary names, at once, without asking, unless the person's last message asks for something else. Before the next edit, re-read ${read}git status in each worktree the summary names; a background task it names reports here when it finishes, so never start it again.`;
 }
 
 /* The Claude Code process this hook runs under: the nearest ancestor with a record in Claude Code's session registry
@@ -350,8 +351,9 @@ if (run && process.argv[2] === 'mcp-off') {
 /* For the start hook: says when no settings file wires the token rules, so they are not taken as running. */
 export const WIRED = ['Agent', 'Read', 'Grep', 'Glob', 'SubagentHandback', 'SendMessage'];
 
-export function economyHookGap(files) {
-  let missing = null, stop = false, any = false, pre = false, windowSet = false, windowOff = [];
+export function economyHookGap(files, env = process.env) {
+  let missing = null, stop = false, any = false, pre = false, top, envWindow = env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+  const models = {};
   for (const f of files) {
     let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
     for (const e of j?.hooks?.PreToolUse || []) {
@@ -363,13 +365,18 @@ export function economyHookGap(files) {
     }
     for (const e of j?.hooks?.SubagentStop || []) if ((e.hooks || []).some((h) => /hooks\.mjs"?\s+subagent-stop\b/.test(h.command || ''))) stop = true;
     for (const e of j?.hooks?.PreCompact || []) if ((e.hooks || []).some((h) => /hooks\.mjs"?\s+precompact\b/.test(h.command || ''))) pre = true;
-    if (j?.autoCompactWindow === COMPACT_WINDOW) windowSet = true;
+    // files come user, project, local: a later one that holds a key overrides an earlier one
+    if (j && 'autoCompactWindow' in j) top = j.autoCompactWindow;
     // a model's own window (what /autocompact saves) beats the top-level key for that model
-    for (const [m, v] of Object.entries(j?.modelSettings || {})) if (v && 'autoCompactWindow' in v && v.autoCompactWindow !== COMPACT_WINDOW) windowOff.push(m);
+    for (const [m, v] of Object.entries(j?.modelSettings || {})) if (v && 'autoCompactWindow' in v) models[m] = v.autoCompactWindow;
+    if (!env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && j?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW) envWindow = j.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   }
+  // the variable beats the command, the flag and both keys (code.claude.com/docs/en/model-config)
+  const windowSet = envWindow ? Number(envWindow) === COMPACT_WINDOW : top === COMPACT_WINDOW;
+  const windowOff = envWindow ? [] : Object.entries(models).filter(([, v]) => v !== COMPACT_WINDOW).map(([m]) => m);
   if (!any) return '';
   const lack = [missing.length && `add ${missing.join('|')} to the edit hook's PreToolUse matcher`, !stop && 'register hooks.mjs subagent-stop under SubagentStop',
-    !pre && 'register hooks.mjs precompact under PreCompact', !windowSet && `set "autoCompactWindow": ${COMPACT_WINDOW}`,
+    !pre && 'register hooks.mjs precompact under PreCompact', !windowSet && (envWindow ? `set CLAUDE_CODE_AUTO_COMPACT_WINDOW to ${COMPACT_WINDOW} (it is ${envWindow}, and beats the settings)` : `set "autoCompactWindow": ${COMPACT_WINDOW}`),
     windowOff.length && `set modelSettings' autoCompactWindow to ${COMPACT_WINDOW} (or remove it) for ${windowOff.join(', ')}`].filter(Boolean);
   if (!lack.length) return '';
   return `The token rules (toolkit-standard §D 28, Tokens) are not all wired: ${lack.join(', and ')}, as tools/claude-hooks/README.md (Install) shows.`;

@@ -403,9 +403,10 @@ async function looseEnds() {
   return !!found;
 }
 
-/* precompact (PreCompact): its stdout is instructions for the compaction summary (economy.mjs compactInstructions), in
-   any folder, before anything slow: the compaction waits on it. */
+/* precompact (PreCompact): its stdout is instructions for the compaction summary (economy.mjs compactInstructions),
+   before anything slow: the compaction waits on it. Where the toolkit acts, as the start after it. */
 if (mode === 'precompact') {
+  if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
   try { const { planPath } = await import('./state-dir.mjs'); console.log((await import('./economy.mjs')).compactInstructions({ plan: planPath(payload.session_id) })); } catch { /* compacted with Claude Code's own summary */ }
   process.exit(0);
 }
