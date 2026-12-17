@@ -930,6 +930,12 @@ try {
   const [s, m] = set.children;
   ok('an instance of a known main its walk recorded unclipped does not clip, one recorded clipped does', s.createInstance().clipsContent === false && m.createInstance().clipsContent === true);
   ok('…and a main the store records nothing of keeps the stand-in\'s default', (await f.figma.importComponentByKeyAsync('k-lone')).createInstance().clipsContent === true);
+  const lone = { name: 'Dot', key: 'k-dot2', default: { name: 'Default', type: 'COMPONENT' }, variants: [] };
+  ok('a lone component whose spec records no clip reads unclipped under its own name and its variant\'s', JSON.stringify(clipsOf(lone)) === '{"Default":false,"Dot":false}');
+  const g = fakeFigma({ known: { 'k-dot2': { name: 'Dot', clips: clipsOf(lone) } } });
+  ok('…and an instance of it does not clip', (await g.figma.importComponentByKeyAsync('k-dot2')).createInstance().clipsContent === false);
+  let threw = null; try { clipsOf({ name: 'Bad', default: { name: 'a' }, variants: 7 }); } catch (e) { threw = e.message; }
+  ok('a malformed spec throws with its name, never read as recording no clip', /^clipsOf: Bad: /.test(threw || ''));
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

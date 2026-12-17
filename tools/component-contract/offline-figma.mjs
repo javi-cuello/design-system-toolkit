@@ -619,7 +619,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   const parented = (n) => { remember(n); figma.currentPage.appendChild(n); return n; };
   // the components and sets a drawing imports, each made once per key: a set with a variant per key it holds
   const imported = new Map();
-  // (a main clips as its `known` entry's `clips` says by its name, as the walk recorded it; one it says nothing of keeps true)
+  // (a main clips as its `known` entry's `clips` says by its name, as the walk recorded it; one it says nothing of keeps true, the stand-in's own default:
+  // no probe has shown what Figma does there, so it is a gap of the stand-in's, never a Figma fact)
   const comp = (name, key, props = {}, own = null, clips = null) => remember(mk('COMPONENT', { name, key, clipsContent: clips && typeof clips[name] === 'boolean' ? clips[name] : true, __defs: props, ...(own && { __own: own }) }));
   // (`of`: a key of `known`, the layer an instance of that component)
   // (an instance a `known` main holds takes the id its entry gives, as its copies inside an instance of that main address it)
@@ -752,7 +753,8 @@ export async function runOffline(code, fake) {
    { [variant name]: boolean }, a lone component's under its own name. What an imported main holds, so an instance of
    it clips as Figma's does: a placer's icon held as another file's component drew clipped where Figma's is not. */
 export function clipsOf(spec) {
-  let full; try { full = req('../snapshot/spec.cjs').resolve(spec); } catch { return {}; }
+  // (a malformed spec throws here, said with its name: never read as one that records no clip)
+  let full; try { full = req('../snapshot/spec.cjs').resolve(spec); } catch (e) { throw new Error(`clipsOf: ${spec && spec.name}: ${e.message}`); }
   const vs = (Array.isArray(full.variants) ? full.variants : []).filter((v) => v && v.name);
   // (a lone component is imported by its stored name, which its one variant's need not be)
   return { ...Object.fromEntries(vs.map((v) => [v.name, v.clips === true])), ...(vs.length === 1 && full.name && { [full.name]: vs[0].clips === true }) };
