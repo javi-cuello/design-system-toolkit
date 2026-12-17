@@ -869,7 +869,26 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const { overlaps } = await import('./land.mjs');
   const said = overlaps(main, { branch: 'worktree-ov-t', sha: git(T, 'rev-parse', 'HEAD') }, [{ branch: 'worktree-ov-s', sha: git(S2, 'rev-parse', 'HEAD') }]);
   assert.ok(said.length === 1 && /to land after it, bin\/land --after [0-9a-f]{10}$/.test(said[0]) && /ov3\.txt/.test(said[0]), JSON.stringify(said));
-  assert.doesNotMatch(o.out, /ov2\.txt/, o.out); }
+  assert.doesNotMatch(o.out, /ov2\.txt/, o.out);
+  // a queued branch already in the one queued now as other commits (amended, rebased: a stopped land's entry left
+  // behind) is said, with how to withdraw it; one stacked on it, sharing its commits, is not (report 283f1542)
+  assert.doesNotMatch(os2.out, /worktree-ov-p, queued too, is already in/, os2.out);
+  const A2 = wt('ov-a'); git(A2, 'reset', '-q', '--hard', 'origin/main');
+  fs.writeFileSync(path.join(A2, 'ov.txt'), 'p\n'); git(A2, 'add', 'ov.txt'); git(A2, 'commit', '-qm', 'ov p, amended');
+  fs.writeFileSync(path.join(A2, 'ov4.txt'), 'a\n'); git(A2, 'add', 'ov4.txt'); git(A2, 'commit', '-qm', 'ov a');
+  const oa = overlaps(main, { branch: 'worktree-ov-a', sha: git(A2, 'rev-parse', 'HEAD') }, [{ branch: 'worktree-ov-p', sha: git(P, 'rev-parse', 'HEAD') }]);
+  assert.ok(oa.length === 1 && /^worktree-ov-p, queued too, is already in worktree-ov-a as other commits: .*bin\/land --withdraw worktree-ov-p$/.test(oa[0]), JSON.stringify(oa));
+  // and withdrawn, it is off the queue, unlanded, its outcome kept for a run still waiting on it; the flag reads anywhere
+  const { withdraw } = await import('./land.mjs');
+  const pSha = git(P, 'rev-parse', 'HEAD');
+  let w = spawnSync(process.execPath, [path.join(HERE, 'land.mjs'), 'worktree-ov-p', '--withdraw'], { cwd: P, encoding: 'utf8' });
+  assert.equal(w.status, 0, w.stdout + w.stderr);
+  assert.match(w.stdout, /worktree-ov-p withdrawn from the queue/, w.stdout);
+  assert.ok(!queued(main).some((q) => q.branch === 'worktree-ov-p'), 'off the queue');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(main, '.git', 'land-queue', '.outcomes', `${encodeURIComponent('worktree-ov-p')}@${pSha}`), 'utf8')).outcome, 'withdrawn');
+  assert.throws(() => remoteHas('ov.txt'), 'not landed');
+  const ow = await quiet(() => withdraw(P)); assert.equal(ow.code, 0, ow.out);
+  assert.match(ow.out, /worktree-ov-p is not queued: nothing to withdraw/, ow.out); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

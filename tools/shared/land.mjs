@@ -13,6 +13,10 @@
  *   bin/land [<branch or worktree folder>]     default: the branch checked out where it is run
  *   bin/land --again [<branch or folder>]       a commit red before, checked once more: a red a rerun passes (a flake)
  *                                              cost an empty rebase or a dummy commit to land (2026-12-09)
+ *   bin/land --withdraw [<branch or folder>]    off the queue, unlanded: an entry outlives its run on purpose (a later
+ *                                              holder lands it), so a land stopped by hand leaves it to ride with the
+ *                                              next batch until withdrawn (report 283f1542: three stopped lands rode
+ *                                              ahead of the batch that held their work, which then did not apply)
  *   bin/land --after <sha|subject> [<branch>]   queued now, landed once that commit is on origin/main: the queue holds
  *                                              it back, and the batch that carries that commit lands it after it,
  *                                              at the commit it was queued at, even if this run is gone (report
@@ -186,7 +190,7 @@ function settled(main, me, state = {}) {
   const o = readJSON(path.join(outcomes(main), `${encodeURIComponent(me.branch)}@${me.sha}`));
   // what the landing that took it said of the projects' contracts, unless this run was that landing and said it already
   if (o?.said && !state.said) { for (const l of o.said) say(l); state.said = true; }
-  if (o) { if (o.outcome !== 'landed') say(`${me.branch} at ${me.sha.slice(0, 8)}: ${o.outcome} (told above, in the run that held the lock)`); return o.outcome; }
+  if (o) { if (o.outcome !== 'landed') say(o.outcome === 'withdrawn' ? `${me.branch} at ${me.sha.slice(0, 8)}: withdrawn from the queue (bin/land --withdraw), unlanded` : `${me.branch} at ${me.sha.slice(0, 8)}: ${o.outcome} (told above, in the run that held the lock)`); return o.outcome; }
   if (fresh(main, me.sha)?.length === 0) return 'landed';
   if (q) { say(`${me.branch} was queued again at ${q.sha.slice(0, 8)} by a later bin/land, which lands it`); return 'landed'; }
   say(`${me.branch} left the queue unlanded and no outcome was kept: run bin/land again`); return 'lost';
@@ -700,7 +704,12 @@ export function overlaps(main, me, q) {
   const mine = commits(me.sha), out = [];
   if (!mine.length) return [];
   for (const x of others) {
-    const theirs = commits(x.sha), ours = files(mine.filter((c) => !theirs.includes(c)));
+    const theirs = commits(x.sha);
+    // (its work already in this branch by content, amended or rebased, a stopped land's entry left behind: replayed
+    // first, this branch's copy of those commits then conflicts with it; a commit both share by sha replays as a no-op)
+    const cherry = tryGit(main, 'cherry', me.sha, x.sha), stale = cherry.ok ? cherry.out.split('\n').filter(Boolean) : [];
+    if (stale.length && stale.every((l) => l.startsWith('-'))) { out.push(`${x.branch}, queued too, is already in ${me.branch} as other commits: replayed first, it can leave ${me.branch} not applying; if its land was stopped, bin/land --withdraw ${x.branch}`); continue; }
+    const ours = files(mine.filter((c) => !theirs.includes(c)));
     const both = [...files(theirs.filter((c) => !mine.includes(c)))].filter((f) => ours.has(f));
     if (!both.length) continue;
     const said = `${both.slice(0, 3).join(', ')}${both.length > 3 ? ` and ${both.length - 3} more` : ''}`;
@@ -731,6 +740,18 @@ function holdsIn(main, batch, held) {
   return out;
 }
 const AFTER_POLL = +process.env.TOOLKIT_LAND_AFTER_POLL || 60000, AFTER_MAX = +process.env.TOOLKIT_LAND_AFTER_MAX || 6 * 3600000;
+/* Off the queue, unlanded, said; a batch already replaying it under the lock is not stopped by this. */
+export function withdraw(from, target) {
+  const main = mainOf(from);
+  const asDir = target && fs.existsSync(target) ? path.resolve(target) : null;
+  const branch = target && !asDir ? target : git(asDir || from, 'rev-parse', '--abbrev-ref', 'HEAD');
+  const q = readJSON(qfile(main, branch));
+  if (!q) { say(`${branch} is not queued: nothing to withdraw`); return 0; }
+  unqueue(main, q, 'withdrawn'); // (its outcome kept, so a run still waiting on it says so rather than "run bin/land again")
+  say(`${branch} withdrawn from the queue: a batch already replaying it under the lock still lands it`);
+  return 0;
+}
+
 export async function land(from, target, { again = false, after = null } = {}) {
   const main = mainOf(from);
   const asDir = target && fs.existsSync(target) ? path.resolve(target) : null;
@@ -830,7 +851,9 @@ export async function land(from, target, { again = false, after = null } = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}${q.after ? ` after ${q.after}` : ''}`); }
+  const wi = process.argv.indexOf('--withdraw');
+  if (wi >= 2) process.exitCode = withdraw(process.cwd(), process.argv.slice(2).find((a, k) => k + 2 !== wi && !a.startsWith('--')));
+  else if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}${q.after ? ` after ${q.after}` : ''}`); }
   else {
     const args = process.argv.slice(2), ai = args.indexOf('--after'), after = ai >= 0 ? args[ai + 1] : null;
     if (ai >= 0 && (!after || after.startsWith('--'))) { say('--after takes a commit: its sha, or the start of its subject'); process.exit(2); }
