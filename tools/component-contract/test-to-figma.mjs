@@ -534,6 +534,12 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       ok('…a placed instance\'s children counted as its component draws them at its props: one, no row; two, a row; a slot is still a row',
         top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([main(1)]) }) === 0 && top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([main(2)]) }) === 1
         && top(slot(true), slot(false), { layoutUnit: true }) === 1);
+      // (and a placed instance whose layout only its stacking set apart from its component's: that stacking gone, the
+      // layout is its component's own, so a side stating none, as derive cuts it, is no row; one laid out otherwise is)
+      { const bare = () => { const x = placed(false); delete x.anatomy.pill.layout; return x; }, other = () => { const x = placed(true); x.anatomy.pill.layout.direction = 'column'; return x; };
+        const rows = (a, b) => roundTrip(a, b, { layoutUnit: true, mains: D.byComponentName([main(1)]) }).rows.filter((r) => /^pill\.layout/.test(r.at)).length;
+        ok('…a placed instance\'s layout its stacking alone set apart is its component\'s own once that stacking orders nothing: no row against none; laid out otherwise, a row',
+          rows(placed(true), bare()) === 0 && rows(bare(), placed(true)) === 0 && rows(other(), bare()) === 1, [rows(placed(true), bare()), rows(bare(), placed(true)), rows(other(), bare())]); }
       // (a slot on the design's side against a container on the code's keeps the row; an instance listing an inside of
       // its own beside its component's other layer counts both, once each)
       const asBox = (top) => { const x = slot(top); x.anatomy.s = { kind: 'container', parent: 'root', layout: lay(top) }; return x; };

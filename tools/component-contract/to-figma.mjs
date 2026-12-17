@@ -1004,12 +1004,17 @@ function spread(x) {
    in at run time. Both sides at once, on every leg: Figma stores the flag on such a box as well. Tested by
    test-to-figma.mjs. */
 function unstacked(a, b, mains) {
-  const { drawnChildren } = req('./derive.cjs');
+  const { drawnChildren, atProps } = req('./derive.cjs');
   for (const id of Object.keys(a)) {
     const ea = a[id], eb = b[id];
     if (!ea || !eb || ea.kind === 'slot' || eb.kind === 'slot' || !((ea.layout || {}).firstOnTop || (eb.layout || {}).firstOnTop)) continue;
     if (drawnChildren(a, id, mains).size > 1 || drawnChildren(b, id, mains).size > 1) continue;
     for (const x of [a, b]) if (x[id].layout && 'firstOnTop' in x[id].layout) { const { firstOnTop: _, ...l } = x[id].layout; x[id] = { ...x[id], layout: l }; }
+    // (a placed instance's layout left then as its component's root lays out at its props is that component's own, as
+    // derive cuts it, so the side whose stacking alone kept it states none: a toggletip's, read from code as its own)
+    const m = mains && ea.kind === 'instance' && eb.kind === 'instance' && ea.component && mains(ea.component, ea.key), R = m && atProps(m, ea.with || {}).root;
+    const bare = (l) => l && JSON.stringify(Object.entries({ padding: { top: 0, end: 0, bottom: 0, start: 0 }, ...l }).filter(([k]) => k !== 'firstOnTop').map(([k, v]) => [k, v && typeof v === 'object' ? Object.entries(v).sort(([p], [q]) => (p < q ? -1 : 1)) : v]).sort(([p], [q]) => (p < q ? -1 : 1)));
+    if (R && R.layout && !!a[id].layout !== !!b[id].layout) for (const x of [a, b]) if (x[id].layout && bare(x[id].layout) === bare(R.layout)) { const { layout: _, ...rest } = x[id]; x[id] = rest; }
   }
 }
 /* A focus ring's place among its box's children where code draws it as the box's outline (to-code ringOf, at this
