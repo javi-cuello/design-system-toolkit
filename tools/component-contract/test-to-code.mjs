@@ -6,11 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
-import { declarations, outlineOf } from './css.mjs';
+import { declarations, outlineOf, borderBox } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
-import { fillCss, fillsFromCss, throughHooks, hookFrom } from './rules.mjs';
+import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
 
 /* This suite reads no project: its root is a stand-in whose one project stores a contract that does not parse, so a read
    of the projects slipped back in goes red at once (each project's store is its own state, bin/check's s_rebuild). */
@@ -428,7 +428,25 @@ ok('one inside edge is one inset shadow shifted from that edge, beside the effec
     !('outline' in edge) && !('outline' in decl({ shadow: 'Elevation/Raised' })) && decl({ border: { color: 'C/line', width: 2, align: 'outside' } }).outline === '2px solid var(--c-line)'); }
 const centred = decl({ position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'center', vertical: 'center' } });
 // covers to-code: constraint-center
-ok('a part centred out of the flow is pinned at the middle and moved back by half its size', centred['inset-inline-start'] === '50%' && centred.translate === '-50% -50%');
+ok('a part centred out of the flow is pinned at the middle and moved back by half its size', centred['inset-inline-start'] === '50%' && centred.translate === 'calc(-50% * var(--inline-sign, 1)) -50%');
+// right to left (report a2920d15): the inline inset is logical and translate physical, so the shift back on the inline axis
+// is -50% by the direction's sign, which the base sets by :dir(); the block axis's stays -50%, and none where neither is centred
+{ const { BASE, centresAcross } = await import('./to-code.mjs'), { INLINE_SIGNS } = await import('./rules.mjs');
+  // (the sign in the component's own sheet, as a project includes that and nothing else of the toolkit's; where the
+  // contract centres a layer across, in its anatomy, added or set by a variant, never elsewhere)
+  const k = (anatomy, variants = []) => ({ contract: 1, component: 'Sg', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 }, ...anatomy }, variants });
+  const dot = (h) => ({ dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, position: 'absolute', absolute: { x: 16, y: 16 }, constraints: { horizontal: h, vertical: 'center' } } });
+  const sheet = (x) => toCss(x, 'sg', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  // covers to-code: constraint-center
+  ok('…the component\'s sheet sets the sign by :dir() where it centres a layer across, by its anatomy, a variant\'s add or set; the base and other sheets never',
+    sheet(k(dot('center'))).includes(INLINE_SIGNS) && !sheet(k(dot('min'))).includes(INLINE_SIGNS) && !BASE.includes('--inline-sign')
+    && centresAcross(k({}, [{ when: {}, add: dot('center') }])) && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.horizontal': 'center' } }]))
+    && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints': { horizontal: 'center', vertical: 'min' } } }])) && !centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.vertical': 'center' } }])));
+  const across = decl({ position: 'absolute', absolute: { x: 0, y: 4 }, constraints: { horizontal: 'center', vertical: 'min' } }), down = decl({ position: 'absolute', absolute: { x: 4, y: 0 }, constraints: { horizontal: 'min', vertical: 'center' } });
+  // covers to-code: constraint-center
+  ok('…on the inline axis by the direction\'s sign the base sets (1 left to right, -1 right to left), on the block axis -50% as it is',
+    across.translate === 'calc(-50% * var(--inline-sign, 1)) 0' && down.translate === '0 -50%' && !('translate' in decl({ position: 'absolute', absolute: { x: 4, y: 4 } }))
+    && INLINE_SIGNS.includes(':dir(ltr) { --inline-sign: 1; }') && INLINE_SIGNS.includes(':dir(rtl) { --inline-sign: -1; }'), JSON.stringify([across, down])); }
 ok('smoothing is written to CSS as nothing, and is not unread either: a design-only finish (figma-fact:smoothing-drawn-closest-by-radius)', !('corner-shape' in decl({ radius: 8, smoothing: 0.6 })) && !('corner-shape' in decl({ smoothing: 0.6 })) && !declarations({ radius: 8, smoothing: 0.6 }, {}, names).unread.some((f) => /smoothing/.test(f)) && decl({ radius: 8, smoothing: 0.6 })['border-radius'] === decl({ radius: 8 })['border-radius']);
 // covers to-code: absolute-in-auto-layout
 ok('a box holding a part out of the flow is its containing block', decl({}, { anchors: true }).position === 'relative');
@@ -460,7 +478,7 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   // covers to-code: rotation
   ok('a part turned a quarter is drawn in a wrapper that takes its place, sized on the parent\'s axes (its own width down a column), the part inside at its own size, centred and turned; unturned the wrapper is no box',
     base.display === 'contents' && wrap.display === 'block' && wrap['container-type'] === 'size' && wrap.flex === '1 1 0' && wrap['inline-size'] === '1rem'
-    && part.position === 'absolute' && part['inline-size'] === '100cqh' && part.rotate === '-90deg' && part.translate === '-50% -50%'
+    && part.position === 'absolute' && part['inline-size'] === '100cqh' && part.rotate === '-90deg' && part.translate === 'calc(-50% * var(--inline-sign, 1)) -50%'
     && selfCheck(upright).length === 0);
   // its own minimum goes to the wrapper on the swapped axis (its own width, down the column), where the zero minimum a fill
   // takes (bc39d74c) does not overwrite it; and a pointer state that takes the part away takes its wrapper too
@@ -475,6 +493,58 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       has(t2, /:hover.*> \[data-turn="track"\]$/, { display: 'none' }) && selfCheck(hover).length === 0); }
   const slant = { ...upright, variants: [{ when: { orientation: 'vertical' }, set: { 'track.rotation': 45 } }] };
   ok('any other turn is turned in place, as before: no wrapper', !sheetRules(toCss(slant, 'upright')).some((r) => /data-turn/.test(r.sel))); }
+// 2026-12-17 (report 143b6516): a part placed out of the flow, turned a quarter and stretched between its parent's edges
+// (a vertical slider's row of stops, 354 by 4 turned 90, centred across and stretched top to bottom in a 44 by 354 box):
+// Figma stretches it on its parent's axes, so its length grows with the parent (figma-fact:turned-stretch-grows-length),
+// where both insets on the unturned box grew its thickness (a transform lays out nothing, css-transforms-1 §3). Its
+// wrapper is placed instead, its box the one Figma measures (the walk's x and y, its far edges by its turned sizes),
+// a size container, and the part inside sized by it, centred and turned; the same part placed but stretched nowhere, or
+// unturned, is placed itself, as before
+{ const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 'fill', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 20 }, constraints: { horizontal: 'stretch', vertical: 'center' }, background: 'C/x' };
+  const rail = { contract: 1, component: 'Rail', props: { orientation: { type: 'enum', values: ['horizontal', 'vertical'], default: 'horizontal', figma: 'Orientation' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 354, height: 44 }, stops },
+    variants: [{ when: { orientation: 'vertical' }, set: { 'root.layout': { direction: 'column' }, 'root.width': 44, 'root.height': 354, 'stops.rotation': 90, 'stops.width': 354, 'stops.height': 4, 'stops.absolute': { x: 20, y: 0, end: -330, bottom: 350 }, 'stops.constraints': { horizontal: 'center', vertical: 'stretch' } } }] };
+  const t = toCss(rail, 'rail', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  const base = ruleAt(t, '.ds-rail > [data-turn="stops"]'), wrap = ruleAt(t, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"]'), part = ruleAt(t, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"] > .ds-rail__stops');
+  ok('a placed part turned a quarter and stretched is drawn in a wrapper placed as Figma measures it (its far edge its turned length\'s), a size container, the part inside at the wrapper\'s swapped sizes, centred and turned; unturned the wrapper is no box',
+    base.display === 'contents' && wrap.display === 'block' && wrap['container-type'] === 'size' && wrap.position === 'absolute'
+    && wrap['inset-block-start'] === '0' && wrap['inset-block-end'] === '0' && !('block-size' in wrap) && wrap['inline-size'] === '0.25rem' && wrap['inset-inline-start'] === 'round(50%, 1px)' && wrap.translate === '-50% 0'
+    && ruleAt(t, '.ds-rail > [data-turn="stops"] > .ds-rail__stops').position === 'absolute' && !('position' in part) && part['inline-size'] === '100cqh' && part['block-size'] === '100cqw' && part.rotate === '-90deg' && part.translate === '-50% -50%'
+    && part['inset-inline-start'] === '50%' && part['inset-block-start'] === '50%' && part['inset-inline-end'] === 'unset' && !('inset-block-end' in part)
+    && selfCheck(rail).length === 0, JSON.stringify([base, wrap, part]));
+  // (its own minimum goes to the wrapper on the swapped axis, as the flow's wrapper takes it, never dropped)
+  const least = { ...rail, variants: [{ when: { orientation: 'vertical' }, set: { ...rail.variants[0].set, 'stops.minWidth': 300 } }] };
+  ok('…its own minimum is its wrapper\'s on the swapped axis', ruleAt(toCss(least, 'rail', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"]')['min-block-size'] === '18.75rem');
+  const unstretched = { ...rail, variants: [{ when: { orientation: 'vertical' }, set: { ...rail.variants[0].set, 'stops.constraints': { horizontal: 'center', vertical: 'center' } } }] };
+  ok('…placed and turned but stretched nowhere, it is placed itself, as before: no wrapper', !sheetRules(toCss(unstretched, 'rail')).some((r) => /data-turn/.test(r.sel))); }
+// 2026-12-17 (report c0995e3f): every constraint of a layer turned a quarter acts on its turned box on its parent's axes
+// (figma-fact:turned-constraints-on-parent-axes): scaled, the turned box's share of the parent, so its wrapper takes
+// the shares, the part inside sized by it; and turned by one variant (an orientation) and stretched or scaled by
+// another (a fit), the combination holding both draws the wrapper, the part alone placed itself in each other one
+{ const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 'fill', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 20 }, constraints: { horizontal: 'stretch', vertical: 'center' }, background: 'C/x' };
+  const props = { orientation: { type: 'enum', values: ['horizontal', 'vertical'], default: 'horizontal', figma: 'Orientation' }, fit: { type: 'enum', values: ['hug', 'fill'], default: 'hug', figma: 'Fit' } };
+  const turn = { when: { orientation: 'vertical' }, set: { 'root.layout': { direction: 'column' }, 'root.width': 44, 'root.height': 354, 'stops.rotation': 90, 'stops.width': 300, 'stops.height': 4, 'stops.absolute': { x: 20, y: 27, end: -276, bottom: 323 }, 'stops.constraints': { horizontal: 'center', vertical: 'min' } } };
+  const rail = (vertical, split = true) => ({ contract: 1, component: 'Rail', props, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 354, height: 44 }, stops },
+    variants: split ? [turn, { when: { fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical } } }] : [{ ...turn, set: { ...turn.set, 'stops.constraints': { horizontal: 'center', vertical } } }] });
+  const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' } }, both = '.ds-rail:where([data-orientation="vertical"]):where([data-fit="fill"]) > [data-turn="stops"]';
+  const scaled = toCss(rail('scale', false), 'rail', N), wrap = ruleAt(scaled, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"]');
+  ok('a placed part turned a quarter and scaled is drawn in a wrapper that takes the turned box\'s shares of the parent (27 and 300 of 354), the part inside at its swapped sizes',
+    wrap.display === 'block' && wrap['container-type'] === 'size' && wrap.position === 'absolute' && wrap['inset-block-start'] === '7.627119%' && wrap['block-size'] === '84.745763%' && wrap['inline-size'] === '0.25rem'
+    && ruleAt(scaled, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"] > .ds-rail__stops')['inline-size'] === '100cqh' && selfCheck(rail('scale', false)).length === 0, JSON.stringify(wrap));
+  for (const v of ['stretch', 'scale']) {
+    const c = rail(v), t = toCss(c, 'rail', N), w = ruleAt(t, both), part = ruleAt(t, `${both} > .ds-rail__stops`);
+    ok(`…turned by one variant and ${v === 'stretch' ? 'stretched' : 'scaled'} by another: the combination holding both draws the wrapper, placed, the part inside; the turned one alone stays placed itself`,
+      w.display === 'block' && w.position === 'absolute' && (v === 'stretch' ? w['inset-block-end'] === '1.6875rem' : w['block-size'] === '84.745763%') && part['block-size'] === '100cqw'
+      && ruleAt(t, '.ds-rail > [data-turn="stops"]').display === 'contents' && !sheetRules(t).some((r) => /data-orientation="vertical"\]\) > \[data-turn="stops"\]$/.test(r.sel) && r.d.display === 'block') && selfCheck(c).length === 0, JSON.stringify([w, part]));
+  }
+  // (two variants whose props never meet, one turning it and one stretching it at another value of the same prop: no
+  // combination holds both, so no wrapper)
+  const apart = { ...rail('stretch'), variants: [turn, { when: { orientation: 'horizontal' }, set: { 'stops.constraints': { horizontal: 'center', vertical: 'stretch' } } }] };
+  ok('…turned at one value of a prop and stretched at another: never both, no wrapper', !sheetRules(toCss(apart, 'rail')).some((r) => /data-turn/.test(r.sel)));
+  // (and where a third variant, holding at both, undoes the stretch, the combination drawn whole is not stretched: no
+  // wrapper, the part's rules where markup with none reaches them; review of 2026-12-17)
+  const undone = { ...rail('stretch'), variants: [...rail('stretch').variants, { when: { orientation: 'vertical', fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical: 'min' } } }] };
+  ok('…a third variant undoing the stretch where both hold: no wrapper', !sheetRules(toCss(undone, 'rail')).some((r) => /data-turn/.test(r.sel))); }
 // an overlapping group (a gap below 0) the design stacks first on top: each child says its place by z-index, the first
 // highest, the box isolated; the same group stacked last on top writes none
 // 2026-12-10: and a group apart (a gap of 0 or more) stacked first on top says it the same way, so the reading reads its
@@ -940,7 +1010,10 @@ const rcss = toCss(ringed, 'chip', { naming: { kind: 'class', prefix: 'ds-', par
 // covers to-code: state-focus css-outline-focus
 ok('a ring layer is an outline on what it rings, offset 4 less 2, read through the ring knob, and no element of its own', has(rcss, /\.ds-chip:where\(:is\(:focus-visible, :has\(:focus-visible\)\)\)$/, { 'outline': 'var(--ds-ring, 2px solid var(--focus-colour))', 'outline-offset': '2px' }) && !sheetRules(rcss).some((r) => /__ring/.test(r.sel)));
 // the ring's corners: a box that paints nothing takes them less the clearance while focused; one that paints keeps its own
-const cornered = (root, painted = false) => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; if (painted) r.variants.unshift({ when: { size: 'sm' }, set: { 'root.background': 'C/x' } }); r.anatomy.root = { ...r.anatomy.root, ...root }; delete r.anatomy.root.background; Object.assign(r.anatomy.root, root); r.variants.at(-1).add.ring.radius = 'Corner/16'; return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }); };
+const cornered = (root, painted = false) => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; if (painted) r.variants.unshift({ when: { size: 'sm' }, set: { 'root.background': 'C/x' } }); r.anatomy.root = { ...r.anatomy.root, ...root }; delete r.anatomy.root.background; Object.assign(r.anatomy.root, root); r.variants.at(-1).add.ring.radius = 'Corner/16'; return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: RANGED }); };
+// (the corner token's least known over the clearance, the settings' tokenRange: else its corner less the clearance may be
+// below 0, and the ring takes a box at its own edge, report 6b692eed)
+const RANGED = { ...HOUSE, tokenRange: { 'Corner/16': [16, 16] } };
 // a painted one keeps its own, and the ring is a box of its own over it (::after) with the ring's corners; one that
 // clips, with the ring outside it, would cut that box off: it keeps the outline and says so
 const painted = cornered({ background: 'C/x' }), clipped = cornered({ overflow: 'hidden' });
@@ -970,13 +1043,83 @@ ok('a bare box takes the ring\'s corners less its clearance while focused; a pai
 const bordered = cornered({ border: { color: 'C/x', width: [1, 1, 2, 1], inLayout: true } });
 ok('a ring\'s own box stands over a border in the layout, its border box', has(bordered, /::after$/, { 'inset': '-1px -1px -2px -1px' }));
 // a box that clips at rest and not while focused is bare where its ring is drawn: it takes the ring's corners
-const unclipped = (() => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; delete r.anatomy.root.background; r.anatomy.root.overflow = 'hidden'; r.variants.at(-1).add.ring.radius = 'Corner/16'; r.variants.push({ when: { state: 'focus' }, set: { 'root.overflow': null } }); return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }); })();
+const unclipped = (() => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; delete r.anatomy.root.background; r.anatomy.root.overflow = 'hidden'; r.variants.at(-1).add.ring.radius = 'Corner/16'; r.variants.push({ when: { state: 'focus' }, set: { 'root.overflow': null } }); return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: RANGED }); })();
 ok('a box that stops clipping when focused takes the ring\'s corners there, no box of its own', has(unclipped, /^\.ds-chip:where\(:is\(:focus-visible/, { 'border-radius': /^calc\(var\(--corner-16\) - 4px\)/ }) && !has(unclipped, /::after$/, { outline: /./ }));
 // a box bare at one size and painted at another: its own box at the second, its outline at the first and no box beside
 // it there, which the ::after rule would otherwise double; the ring knob kept in every rule
 const once = cornered({}, true);
 ok('a box painted in one combination is ringed by a box of its own there, and draws none where its outline rings it', has(once, /::after$/, { 'outline': /^var\(--ds-ring/ }) && has(once, /::after$/, { 'content': 'none' }) && !sheetRules(once).some((r) => /^2px solid/.test(r.d.outline || '')));
 ok('a bare box that clips what it holds keeps its corners at focus', !/calc\(var\(--corner-16\)/.test(cornered({ overflow: 'hidden' })));
+// (report 6b692eed, 2026-12-17: a ring whose corner is no more than its clearance, ring 4 clear 4 about a square box, was
+// the box's outline, square, the design 4; an outline's corner is its box's grown by the clearance, and a square one stays
+// square (knowledge/code/figma-handoff.md, Focus rings, Corners). Where no corner on a box at the ringed box's edge draws
+// the ring's, it is drawn on a box at the ring layer's own edge with its own corner, the outline inside that edge)
+{ const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const box = (root, ring, settings = undefined) => toCss({ component: 'Sq', props: { state }, anatomy: { root: { kind: 'container', width: 80, height: 40, ...root } },
+    variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', ...ring } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, ...(settings && { settings: { ...HOUSE, ...settings } }) });
+  const after = (css, d) => has(css, /::after$/, { content: '""', position: 'absolute', 'pointer-events': 'none', outline: /^var\(--ds-ring/, ...d });
+  const square = box({}, { radius: 4 });
+  ok('a ring of corner 4, 4 clear of a square box, is drawn on a box at its own edge with its corner: inset -4, corner 4, the outline inside that edge; the box\'s own outline off',
+    after(square, { inset: '-4px', 'border-radius': '4px', 'outline-offset': '-2px' }) && has(square, /:focus-visible/, { position: 'relative', outline: '0' }) && !holds(square, 'border-radius', /^0px$|calc/), square);
+  ok('…a corner under its clearance, on a painted box too, the same; a square ring about a rounded box is drawn square',
+    after(box({}, { radius: 2 }), { inset: '-4px', 'border-radius': '2px' }) && after(box({ background: 'Bg' }, { radius: 3 }), { 'border-radius': '3px', 'outline-offset': '-2px' })
+    && after(box({ background: 'Bg', radius: 8 }, {}), { inset: '-4px', 'border-radius': '0', 'outline-offset': '-2px' }));
+  ok('…a ring of the box\'s own corner standing clear of it is the box\'s corner less the clearance, not the box\'s grown by it',
+    after(box({ background: 'Bg', radius: 8 }, { radius: 8 }), { inset: '0', 'border-radius': '4px', 'outline-offset': '2px' }));
+  ok('…its outline across the layer\'s edge or outside it starts there: minus half the width, or 0',
+    after(box({}, { radius: 4, border: { color: 'Focus', width: 2, align: 'center' } }), { 'outline-offset': '-1px', 'border-radius': '4px' }) && after(box({}, { radius: 4, border: { color: 'Focus', width: 2, align: 'outside' } }), { 'outline-offset': '0', inset: '-4px' }));
+  ok('…over a border in the layout, past it by the clearance',
+    after(box({ border: { color: 'Line', width: [1, 1, 2, 1], inLayout: true } }, { radius: 4 }), { inset: '-5px -5px -6px -5px' }));
+  const clips = box({ overflow: 'hidden' }, { radius: 4 });
+  ok('…a box that clips, the ring outside it, would cut that box off: it keeps the outline and says so', !has(clips, /::after$/, { outline: /./ }) && /focus ring's corners \(4\)/.test(clips), clips);
+  ok('…a ring rounder than its clearance about a bare box, or square about a square box, stays the box\'s outline',
+    !has(box({}, { radius: 8 }), /::after$/, { outline: /./ }) && has(box({}, { radius: 8 }), /:focus-visible/, { 'border-radius': '4px' }) && !has(box({}, {}), /::after$/, { outline: /./ }) && !has(box({ background: 'Bg' }, {}), /::after$/, { outline: /./ }));
+  // (review: a corner token is less its clearance only where the least it takes is known over it; else, or at no more, a box
+  // at the ring's own edge with the token; an explicit square corner is square, as an unsaid one)
+  ok('a ring\'s corner token, its least unknown or no more than its clearance, is drawn on a box at its own edge with the token; known over it, the box\'s corner less the clearance',
+    after(box({}, { radius: 'Corner/4' }), { inset: '-4px', 'border-radius': 'var(--corner-4)', 'outline-offset': '-2px' }) && after(box({}, { radius: 'Corner/4' }, { tokenRange: { 'Corner/4': [4, 8] } }), { 'border-radius': 'var(--corner-4)' })
+    && has(box({}, { radius: 'Corner/8' }, { tokenRange: { 'Corner/8': [6, 8] } }), /:focus-visible/, { 'border-radius': 'calc(var(--corner-8) - 4px)' }) && !has(box({}, { radius: 'Corner/8' }, { tokenRange: { 'Corner/8': [6, 8] } }), /::after$/, { outline: /./ }));
+  ok('…a square ring said 0 about a box said 0 is the box\'s outline', !has(box({ radius: 0 }, { radius: 0 }), /::after$/, { outline: /./ }) && !has(box({ background: 'Bg', radius: 0 }, { radius: 0 }), /::after$/, { outline: /./ }));
+  { // a bare box ringed at its own edge at one size and by its outline at another: the second draws no box beside its outline
+    const two = toCss({ component: 'Sq', props: { state, size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container', width: 80, height: 40 } },
+      variants: [{ when: { state: 'focus', size: 'sm' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', radius: 4 } } },
+        { when: { state: 'focus', size: 'lg' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', radius: 12 } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+    ok('…a box ringed at its own edge in one combination and by its outline in another is never ringed twice: no box of its own beside the outline', after(two, { 'border-radius': '4px' }) && has(two, /::after$/, { content: 'none' }) && has(two, /:focus-visible/, { 'border-radius': '8px' }), two); }
+  // in Chrome, the ring the sheet draws at focus is pixel for pixel the ring layer the design draws: a border of the ring's
+  // width and corner on a box at the layer's own edge (markup as a project writes it by hand: one element, no ring part)
+  const { findChrome, launch, pageTarget, attach, navigate, viewport, screenshot, forceState } = await import('../shared/cdp.mjs');
+  const { png } = await import('../parity/shots.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw the ring in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await pageTarget(browser.endpoint));
+      await viewport(tab, 160, 120);
+      const pixels = async (css, focus, ref = '') => {
+        await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>:root{--focus:#000;--bg:#ccc;--corner-4:4px}body{margin:0;background:#fff}.ds-sq{position:absolute;left:40px;top:40px}${css}${ref}</style><div class="ds-sq" tabindex="0"></div><i class="ref"></i>`)}`);
+        if (focus) await forceState(tab, [{ selector: '.ds-sq', pseudo: 'focus-visible' }]);
+        return png(Buffer.from(await screenshot(tab), 'base64')).data;
+      };
+      // [box, ring, the layer as the design draws it: its border's alignment, the stroke's outer edge and corner]
+      // (a stroke across the layer's edge or outside it: Figma's outer corner is the layer's grown by the stroke's reach,
+      // its inner the layer's less what reaches in, never below 0, and a square one stays square (figma-fact:ring-stroke-corner-grows,
+      // probed in Figma 126.13.5): a 2px border at the outer edge with that corner draws both)
+      const centre = { color: 'Focus', width: 2, align: 'center' }, outside = { color: 'Focus', width: 2, align: 'outside' };
+      const cases = [[{}, { radius: 4 }, 4, 4], [{}, { radius: 2 }, 4, 2], [{ background: 'Bg' }, { radius: 4 }, 4, 4], [{ background: 'Bg', radius: 8 }, {}, 4, 0],
+        [{ background: 'Bg', radius: 8 }, { radius: 8 }, 4, 8], [{}, { radius: 'Corner/4' }, 4, 4], [{}, { radius: 4, border: centre }, 5, 5], [{}, { radius: 4, border: outside }, 6, 6],
+        [{}, { radius: 1, border: centre }, 5, 2], [{}, { radius: 1, border: outside }, 6, 3], [{}, { border: centre }, 5, 0], [{}, { border: outside }, 6, 0],
+        [{}, { radius: 8, border: centre }, 5, 9], [{}, { radius: 8, border: outside }, 6, 10], [{ background: 'Bg', radius: 8 }, { border: outside }, 6, 0]];
+      const off = [];
+      for (const [root, ring, edge, corner] of cases) {
+        const css = box(root, ring);
+        const ref = `.ref{position:absolute;left:${40 - edge}px;top:${40 - edge}px;width:${80 + 2 * edge}px;height:${40 + 2 * edge}px;box-sizing:border-box;border:2px solid #000;border-radius:${corner}px}`;
+        const [got, want] = [await pixels(css, true), await pixels(css, false, ref)];
+        const diff = got.reduce((t, v, i) => t + (Math.abs(v - want[i]) > 8 ? 1 : 0), 0);
+        if (diff) off.push(`${JSON.stringify([root, ring])}: ${diff} channels off`);
+      }
+      ok('in Chrome the ring drawn at focus is the design\'s layer pixel for pixel: corner 4 or 2 clear 4 of a square box, bare or painted; square about a rounded box; the box\'s own corner 4 clear; across or outside its edge, a border at the stroke\'s outer edge grown by its reach', !off.length, off.join('; '));
+    } finally { await browser.close(); }
+  } }
 // (2026-12-11, S2 NG-b, no-guess row 91: a ring stroked at a weight per side, all one, and no one width said was drawn
 // 1px, a width taken; its sides' weight is the ring's, and a ring no weight is recorded for is no outline)
 const bySides = JSON.parse(JSON.stringify(ringed)); Object.assign(bySides.variants.at(-1).add.ring.border, { width: undefined, sides: { top: 3, end: 3, bottom: 3, start: 3 } });
@@ -1597,7 +1740,17 @@ const require = createRequire(import.meta.url);
 }
 
 // a text field draws none of the browser's own face: the contract states its border, padding and background
-{ const { BASE } = await import('./to-code.mjs');
+{ const { BASE, centresAcross } = await import('./to-code.mjs'), { INLINE_SIGNS } = await import('./rules.mjs');
+  // (the sign in the component's own sheet, as a project includes that and nothing else of the toolkit's; where the
+  // contract centres a layer across, in its anatomy, added or set by a variant, never elsewhere)
+  const k = (anatomy, variants = []) => ({ contract: 1, component: 'Sg', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 }, ...anatomy }, variants });
+  const dot = (h) => ({ dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, position: 'absolute', absolute: { x: 16, y: 16 }, constraints: { horizontal: h, vertical: 'center' } } });
+  const sheet = (x) => toCss(x, 'sg', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  // covers to-code: constraint-center
+  ok('…the component\'s sheet sets the sign by :dir() where it centres a layer across, by its anatomy, a variant\'s add or set; the base and other sheets never',
+    sheet(k(dot('center'))).includes(INLINE_SIGNS) && !sheet(k(dot('min'))).includes(INLINE_SIGNS) && !BASE.includes('--inline-sign')
+    && centresAcross(k({}, [{ when: {}, add: dot('center') }])) && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.horizontal': 'center' } }]))
+    && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints': { horizontal: 'center', vertical: 'min' } } }])) && !centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.vertical': 'center' } }])));
   const rule = ruleAt(BASE, 'textarea'), inputs = ruleAt(BASE, 'input:not([type=checkbox], [type=radio])');
   ok('the base sheet takes a text field\'s own border, padding and background away, leaves a checkbox or radio its mark, and keeps the focus outline', [rule, inputs].every((r) => r.border === '0' && r.padding === '0' && r.background === 'none' && !('outline' in r))); }
 { const { placeFromCss } = await import('./rules.mjs');
@@ -1661,7 +1814,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     anatomy: { root: { kind: 'container', radius: 8, border: { color: 'C/s', width: 1, dash: [2, 2] } } },
     variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', shape: 'rectangle', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'C/f', width: 2, align: 'inside' }, radius: 8 } } }] };
   const css = toCss(dc, 'drop', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  ok('a ring on a box with a dashed stroke is drawn by a box of its own; the box keeps its dash and its own outline', has(css, /::after$/, { 'border-radius': 'inherit', outline: /./ }) && !has(css, /:focus-visible/, { outline: 'none' }) && sheetRules(css).some((r) => /^1px dashed/.test(r.d.outline || ''))); }
+  // (its corner the ring's less its clearance, 6: `inherit` drew the box's 8 grown by the 2 clear, 10, where the design says 8;
+  // report 6b692eed)
+  ok('a ring on a box with a dashed stroke is drawn by a box of its own; the box keeps its dash and its own outline', has(css, /::after$/, { 'border-radius': '6px', outline: /./ }) && !has(css, /:focus-visible/, { outline: 'none' }) && sheetRules(css).some((r) => /^1px dashed/.test(r.d.outline || '')));
+  // (review, report 6b692eed: a ring of mixed corners there takes the box's own, and says so)
+  const mixed = JSON.parse(JSON.stringify(dc)); mixed.variants[0].add.focusRing.radius = 'mixed';
+  const mcss = toCss(mixed, 'drop', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  ok('…a ring of mixed corners there takes the box\'s own, and says so', has(mcss, /::after$/, { 'border-radius': 'inherit' }) && /focus ring's corners \(mixed\): its box takes the box's own/.test(mcss), mcss); }
 { const c = { contract: 1, component: 'Pick', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'] } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, down: { kind: 'container', parent: 'root', width: 20, height: 20, order: 0 }, 'down/dot': { kind: 'container', parent: 'down', width: 4, height: 4 } },
     variants: [{ when: { state: 'focus' }, remove: ['down', 'down/dot'], add: { up: { kind: 'container', parent: 'root', width: 20, height: 20, order: 0 } } }] };
@@ -1990,6 +2149,63 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // covers to-code: constraint-center
   ok('a part centred in a stretched parent keeps its centre\'s distance from that parent\'s middle rounded to whole px (its size the grandparent\'s less both offsets)',
     rule['inset-inline-start'] === 'calc(round(50%, 1px) - 4rem)' && rule['inset-block-start'] === 'round(50%, 1px)', rule);
+}
+// a part placed out of the flow in a parent whose stroke is a border (inside, in the layout): CSS places it inside that
+// border, the padding box (CSS 2.2 §10.1), Figma from the frame's outer edge, so each inset takes its side's border off
+// (report 90c0015b: a modal's header at 0, 0 sat 1px in; a part centred between uneven borders sat half their difference off)
+{
+  const bordered = (border, extra = {}) => ({ contract: 1, component: 'Brd', props: { open: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', width: 81, height: 40, border },
+    head: { kind: 'container', parent: 'root', height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
+    foot: { kind: 'container', parent: 'root', height: 8, position: 'absolute', absolute: { x: 0, y: 32, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'max' } },
+    dot: { kind: 'graphic', parent: 'root', background: 'C/strong', width: 10, height: 10, position: 'absolute', absolute: { x: 40, y: 15, end: 31, bottom: 15 }, constraints: { horizontal: 'center', vertical: 'center' } } }, variants: [], ...extra });
+  const rules = (c) => { const css = toCss(c, 'brd', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }); return [Object.fromEntries(['head', 'foot', 'dot'].map((k) => [k, ruleAt(css, new RegExp(`\\.ds-brd__${k}$`))])), css]; };
+  const uneven = { color: 'C/line', width: [1, 2, 1, 1], sides: { top: 1, end: 2, bottom: 1, start: 1 }, inLayout: true };
+  const [u, cu] = rules(bordered(uneven));
+  // covers to-code: constraint-stretch
+  ok('a part pinned in a bordered parent takes each side\'s border off its inset: at the outer edge, it stands out over the border',
+    u.head['inset-inline-start'] === '-0.0625rem' && u.head['inset-block-start'] === '-0.0625rem' && u.head['inset-inline-end'] === '-0.125rem'
+    && u.foot['inset-block-end'] === '-0.0625rem' && !/not taken off/.test(cu), JSON.stringify(u));
+  // covers to-code: constraint-center
+  ok('…and a part centred between uneven borders keeps its centre off the outer box\'s rounded middle: the padding box\'s half and half both borders, less the near one',
+    u.dot['inset-inline-start'] === 'calc(round(50% + 0.09375rem, 1px) + 0.1875rem)' && u.dot['inset-block-start'] === 'round(50%, 1px)'
+    && centreInset(1, (v) => `${v}px`, 1, 2) === 'round(50% + 1.5px, 1px)' && centredInset(centreInset(1, (v) => `${v}px`, 1, 2)), JSON.stringify(u.dot));
+  const [e] = rules(bordered({ color: 'C/line', width: 1, inLayout: true }));
+  ok('…between even whole-px borders, the middle as without them (the same box), its edges still taken off',
+    e.dot['inset-inline-start'] === 'calc(round(50%, 1px) + 0.25rem)' && e.head['inset-inline-start'] === '-0.0625rem', JSON.stringify(e));
+  const [n, cn] = rules(bordered({ color: 'C/line', width: 1 }));
+  ok('…a stroke not in the layout takes no room, and nothing is taken off', n.head['inset-inline-start'] === '0' && n.head['inset-inline-end'] === '0' && !/not taken off/.test(cn), JSON.stringify(n));
+  const [t, ct] = rules(bordered({ color: 'C/line', width: 'Stroke/1', inLayout: true }));
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): …a border whose width is a token leaves the inset as Figma states it, said not taken off',
+    t.head['inset-inline-start'] === '0' && /border on the inline axis is a token or not whole px: not taken off/.test(ct), JSON.stringify(t));
+  // (a parent bordered in one state only: the part's insets follow it there, and the sheet rebuilds every combination)
+  const some = bordered({ color: 'C/line', width: 1 }, { variants: [{ when: { open: true }, set: { 'root.border': { color: 'C/line', width: 1, inLayout: true } } }] });
+  const css = toCss(some, 'brd', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  ok('…a parent bordered in one state only moves its part\'s insets there alone, and the sheet rebuilds every combination',
+    has(css, /data-open.*\.ds-brd__head$/, { 'inset-inline-start': '-0.0625rem', 'inset-inline-end': '-0.0625rem' }) && has(css, '.ds-brd > .ds-brd__head', { 'inset-inline-start': '0' }) && selfCheck(some).length === 0, css);
+  // (report 511854bd: the insets are logical and the borders were physical, so right to left the inline-start inset took
+  // the left border off while it measured from the right; the start and end borders are logical too, so each flips with
+  // its inset: the Chrome case in test-from-code.mjs places them)
+  // covers to-code: constraint-stretch
+  ok('a border\'s start and end are written as the inline axis\'s, as the insets measured inside them are; top and bottom as they are',
+    has(cu, /\.ds-brd$/, { 'border-inline-end': '2px solid var(--c-line)', 'border-inline-start': '1px solid var(--c-line)', 'border-top': '1px solid var(--c-line)', 'border-bottom': '1px solid var(--c-line)' }) && !/border-(left|right)\b/.test(cu), cu);
+  // (report 6bf3810f: a gradient stroke declarations says unread draws no border, so takes no room, and nothing is taken
+  // off a part's insets, scaled ones included; one it draws as border-image is a border, taken off)
+  const grad = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: 'rgb(255 0 0)' }, { position: 1, color: 'rgb(0 0 255)' }] };
+  const [gr, cgr] = rules(bordered({ color: grad, width: 2, inLayout: true }, {}));
+  const roundAnat = bordered({ color: grad, width: 2, inLayout: true }); roundAnat.anatomy.root.radius = 4;
+  const [gu, cgu] = rules(roundAnat);
+  const scaled = { kind: 'container', width: 20, height: 8, position: 'absolute', absolute: { x: 10, y: 0, end: 70, bottom: 32 }, constraints: { horizontal: 'scale', vertical: 'min' } };
+  const scaleIn = (P) => decl(scaled, { box: { width: 100, height: 40, border: borderBox(P) } });
+  // covers to-code: stroke-gradient
+  ok('a gradient stroke the sheet draws as border-image is a border its parts are placed inside; one said unread (round corners) draws none and takes nothing off, a scaled part\'s share included',
+    /border-image:/.test(cgr) && gr.head['inset-inline-start'] === '-0.125rem' && !/border-image:/.test(cgu) && gu.head['inset-inline-start'] === '0' && gu.head['inset-inline-end'] === '0' && gu.foot['inset-block-end'] === '0'
+    && JSON.stringify(borderBox({ radius: 4, border: { color: grad, width: 2, inLayout: true } })) === JSON.stringify({ start: 0, end: 0, top: 0, bottom: 0 })
+    && JSON.stringify(borderBox({ border: { color: 'GRADIENT_ANGULAR', width: 1, inLayout: true } })) === JSON.stringify({ start: 0, end: 0, top: 0, bottom: 0 })
+    && borderBox({ border: { color: grad, width: 2, inLayout: true } }).start === 2
+    // (a caller resolving a stop's name as declarations will, the editor's sketch by a token's value: one it leaves no colour draws no border)
+    && borderBox({ border: { color: { ...grad, stops: [{ position: 0, color: 'C/gone' }, { position: 1, color: 'rgb(0 0 255)' }] }, width: 2, inLayout: true } }, { token: () => undefined }).start === 0
+    && borderBox({ border: { color: { ...grad, stops: [{ position: 0, color: 'C/here' }, { position: 1, color: 'rgb(0 0 255)' }] }, width: 2, inLayout: true } }, { token: () => 'red' }).start === 2
+    && scaleIn({ width: 100, radius: 4, border: { color: grad, width: 2, inLayout: true } })['inset-inline-start'] === '10%' && scaleIn({ width: 100, border: { color: grad, width: 2, inLayout: true } })['inset-inline-start'] !== '10%', JSON.stringify([gu, scaleIn({ width: 100, radius: 4, border: { color: grad, width: 2, inLayout: true } })]));
 }
 {
   // 2026-11-23: a colour style is the colour beside it, which the sheet already writes: nothing more, nothing unread
@@ -2502,7 +2718,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…and a mode the token build declares otherwise is a sheet that differs, which the generated-sheet check sees', toCss(c, 'lnk', { naming: ELEMENT, settings: moved }) !== css);
 }
 // the layers in the order code-standard rule 4 gives them, declared before any rule, so the tokens lose to a component
-{ const { BASE } = await import('./to-code.mjs');
+{ const { BASE, centresAcross } = await import('./to-code.mjs'), { INLINE_SIGNS } = await import('./rules.mjs');
+  // (the sign in the component's own sheet, as a project includes that and nothing else of the toolkit's; where the
+  // contract centres a layer across, in its anatomy, added or set by a variant, never elsewhere)
+  const k = (anatomy, variants = []) => ({ contract: 1, component: 'Sg', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 }, ...anatomy }, variants });
+  const dot = (h) => ({ dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, position: 'absolute', absolute: { x: 16, y: 16 }, constraints: { horizontal: h, vertical: 'center' } } });
+  const sheet = (x) => toCss(x, 'sg', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  // covers to-code: constraint-center
+  ok('…the component\'s sheet sets the sign by :dir() where it centres a layer across, by its anatomy, a variant\'s add or set; the base and other sheets never',
+    sheet(k(dot('center'))).includes(INLINE_SIGNS) && !sheet(k(dot('min'))).includes(INLINE_SIGNS) && !BASE.includes('--inline-sign')
+    && centresAcross(k({}, [{ when: {}, add: dot('center') }])) && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.horizontal': 'center' } }]))
+    && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints': { horizontal: 'center', vertical: 'min' } } }])) && !centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.vertical': 'center' } }])));
   ok('the base every sheet assumes declares the tokens layer first, then base, then components', /^@layer tokens, base, components;/.test(BASE)); }
 { // a name the token build writes per collection, named layer by layer by the collection the contract records; the
   // build's own names, from a real build of a snapshot (tools/tokens names.mjs prefixedIn)

@@ -187,14 +187,41 @@ export const centreOffset = (near, far) => +((near - far) / 2).toFixed(2);
    centre kept off it: figma-fact:centre-follows-rounded-middle); CSS round()'s default, nearest, takes a tie up, as
    Figma does (css-values-4 §10.3, https://drafts.csswg.org/css-values-4/#funcdef-round), and round() is Baseline widely
    available since 2026-11-17 (web-features round-mod-rem; browser-compat-data css.types.round), so no feature test
-   (code-standard rule 68). `len` writes a length. */
-export const centreInset = (c, len) => (c ? `calc(round(50%, 1px) ${c < 0 ? '-' : '+'} ${len(Math.abs(c))})` : 'round(50%, 1px)');
+   (code-standard rule 68). `len` writes a length. In a parent drawing a border (`b0` near, `b1` far, whole px), whose
+   padding box CSS measures from (CSS 2.2 §10.1), the outer box's half is the padding box's and half both borders, and
+   the inset is less the near one: the same as without where both are one whole width, so written so only where they differ. */
+export const centreInset = (c, len, b0 = 0, b1 = 0) => {
+  if (b0 === b1) return c ? `calc(round(50%, 1px) ${c < 0 ? '-' : '+'} ${len(Math.abs(c))})` : 'round(50%, 1px)';
+  const d = +(c - b0).toFixed(2), h = (b0 + b1) / 2;
+  return d ? `calc(round(50% + ${len(h)}, 1px) ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : `round(50% + ${len(h)}, 1px)`;
+};
 /* Whether a near inset is a centre's, with a translate of -50%: the middle (50%, or rounded to whole px as centreInset
-   writes it, round(50%, 1px)) alone, or kept off it by one length, either side, as written or as Chrome serializes a
-   calc() (its length first: calc(-1.5px + round(50%, 1px))). */
-const HALF = String.raw`(?:50%|round\(\s*(?:nearest\s*,\s*)?50%\s*,\s*1px\s*\))`;
+   writes it, round(50%, 1px), or round(50% + h, 1px) in a parent of uneven borders) alone, or kept off it by one length,
+   either side, as written or as Chrome serializes a calc() (its length first: calc(-1.5px + round(50%, 1px))). */
+const HALF = String.raw`(?:50%|round\(\s*(?:nearest\s*,\s*)?50%(?:\s+\+\s+[^%,()]+)?\s*,\s*1px\s*\))`;
 const CENTRED = new RegExp(String.raw`^(?:${HALF}|calc\(\s*${HALF}\s*[-+]\s*[^%]+\)|calc\(\s*[^%]+?\s+\+\s+${HALF}\s*\))$`);
 export const centredInset = (v) => CENTRED.test(String(v ?? '').trim());
+/* A centred part's shift back on the inline axis. Its inset is logical (inset-inline-start: the right edge right to left)
+   and `translate` is physical (css-transforms-2, https://drafts.csswg.org/css-transforms-2/#individual-transforms: its x
+   runs right whatever the direction), so a plain -50% pulls a part right to left the other way than its inset runs, its
+   own width off. The shift is -50% times the inline axis's sign, 1 left to right and -1 right to left, which the
+   component's sheet (to-code sheetOf, INLINE_SIGNS) sets on every element by its direction, `:dir()` (Selectors 4,
+   https://drafts.csswg.org/selectors-4/#the-dir-pseudo; Baseline widely available since 2026-06-07, web-features
+   `dir-pseudo`, so no feature test, code-standard rule 68), the same element whose own writing mode maps its insets
+   (css-position-3 §3.1, https://drafts.csswg.org/css-position-3/#insets). Its limit: :dir() follows the document's
+   directionality (the dir attribute), never the CSS property: "the CSS direction property does not affect whether it
+   matches" (Selectors 4, as above), so a page turned right to left by `direction: rtl` alone still takes 1, as HTML
+   asks it never to be ("Authors should not use direction in HTML documents", css-writing-modes-3 §2.1,
+   https://drafts.csswg.org/css-writing-modes-3/#direction). The block axis has no direction to follow: its shift stays -50%. */
+export const INLINE_SIGN = '--inline-sign';
+export const INLINE_SIGNS = `:dir(ltr) { ${INLINE_SIGN}: 1; }\n  :dir(rtl) { ${INLINE_SIGN}: -1; }`;
+export const CENTRE_SHIFT = `calc(-50% * var(${INLINE_SIGN}, 1))`;
+const SIGNED = /^calc\(\s*-50%\s*\*\s*var\(\s*--inline-sign\s*(?:,\s*1\s*)?\)\s*\)$/;
+/* Whether a translate's value on an axis is a centre's shift back: -50%, or on the inline axis (`inline`) CENTRE_SHIFT as
+   written or as Chrome serializes it. */
+export const centredShift = (v, inline) => { const s = String(v ?? '').trim(); return s === '-50%' || (!!inline && SIGNED.test(s)); };
+// a value's words split at its top level, never inside a calc()'s or var()'s parentheses
+export const topWords = (v) => { const out = []; let depth = 0, cur = ''; for (const ch of String(v ?? '').trim()) { if (ch === '(') depth++; if (ch === ')') depth--; if (/\s/.test(ch) && !depth) { if (cur) out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; };
 export const SIZE_ROWS = [['hug', 'HUG'], ['fill', 'FILL']];
 export const sizeFromFigma = (v) => (SIZE_ROWS.find((r) => r[1] === v) || [])[0];
 export const sizeToFigma = (w) => (SIZE_ROWS.find((r) => r[0] === w) || [])[1];
@@ -653,13 +680,13 @@ export function placeFromCss(own) {
   const sizes = [word(own['inline-size'] ?? own.width), word(own['block-size'] ?? own.height)];
   // the shift back: translate, or a transform's translate(), translate3d(), translateX() or translateY()
   const tf = word(own.transform), one = (f) => (tf.match(new RegExp(`${f}\\(([^)]*)\\)`)) || [])[1];
-  const shift = word(own.translate) && word(own.translate) !== 'none' ? word(own.translate).split(/\s+/)
+  const shift = word(own.translate) && word(own.translate) !== 'none' ? topWords(own.translate)
     : (one('translate') || one('translate3d') || '').split(/[\s,]+/).filter(Boolean).length ? (one('translate') || one('translate3d')).split(/[\s,]+/)
       : [one('translateX') || '', one('translateY') || ''];
   const axis = (near, far, i) => {
     const n = near ?? null, f = far ?? null;
     // (at the middle, or kept off it, rounded or not: css.mjs's centre either way, centredInset)
-    if (centredInset(n) && /^-50%$/.test(shift[i] || '')) return { to: 'center' };
+    if (centredInset(n) && centredShift(shift[i], i === 0)) return { to: 'center' };
     if (n != null && /%$/.test(n) && /%$/.test(sizes[i])) return { to: 'scale', near: n };
     // both edges and a size of its own is over-constrained: the far inset gives way (css2 §10.3.7, §10.6.4), unless
     // auto margins centre it, which the caller measures

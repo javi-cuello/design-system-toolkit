@@ -625,6 +625,32 @@
       }
     },
     {
+      "id": "turned-stretch-grows-length",
+      "fact": "A layer turned a quarter (90 or -90) and STRETCH-constrained is stretched on its parent's axes, not its own: in an instance made 100 taller, a 354 by 4 layer turned 90 or -90 and stretched top to bottom is 454 by 4 (its own width, standing on screen, grows; its own height, its thickness, stays), and a 4 by 100 layer turned 90 and stretched left to right, in an instance made 80 wider, is 4 by 180. So code that stretches the unturned box between both insets (a transform lays out nothing, css-transforms-1 §3) grows the wrong side: to-code places a turned, stretched part's wrapper instead (placedTurn).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-17; seen first on one library's vertical slider, whose row of stops (354 by 4 turned 90, centred across, stretched top to bottom in a 44 by 354 box) code stretched across its thickness. Figma's help (Apply constraints) and the Plugin API's Constraints page say nothing of a turned layer",
+      "on": "2026-12-17",
+      "probe": "tools/component-contract/probes/turned-stretch-grows-length.mjs",
+      "probed": {
+        "result": "holds: made 100 taller: turned 90 {\"w\":354,\"h\":4,\"r\":90,\"x\":20,\"y\":354} -> {\"w\":454,\"h\":4,\"r\":90,\"x\":20,\"y\":454}; turned -90 {\"w\":354,\"h\":4,\"r\":-90,\"x\":24,\"y\":0} -> {\"w\":454,\"h\":4,\"r\":-90,\"x\":24,\"y\":0}; made 80 wider: {\"w\":4,\"h\":100,\"r\":90,\"x\":40,\"y\":24} -> {\"w\":4,\"h\":180,\"r\":90,\"x\":40,\"y\":24}",
+        "figma": "126.13.5",
+        "on": "2026-12-17"
+      }
+    },
+    {
+      "id": "turned-constraints-on-parent-axes",
+      "fact": "Every constraint of a layer turned a quarter (90 or -90) acts on its turned box, the box the eye sees, on its parent's axes, as it acts on an unturned layer's box: in an instance made 150 by 300 from a 100 by 200 main, a 60 by 10 rectangle turned 90 or -90, its turned box 10 by 60 at 30, 50, keeps that box where MIN pins it, moves it by the growth at MAX, by the move of the parent's rounded middle at CENTER, grows it at STRETCH and scales its point and size at SCALE (30 to 45, 10 to 15 across; 50 to 75, 60 to 90 down), each axis by its own constraint; its own width is the turned box's height and its own height the turned box's width. So code places a turned, stretched or scaled part's wrapper at the turned box (to-code placedTurn, turnedBox), and oracle-figma predicts a turned layer's place in a resized instance on that box (constrained). Generalises turned-stretch-grows-length.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-17, 16 cases (both turns, every constraint on each axis, mixed pairs); Figma's help (Apply constraints) and the Plugin API's Constraints page say nothing of a turned layer",
+      "on": "2026-12-17",
+      "probe": "tools/component-contract/probes/turned-constraints-on-parent-axes.mjs",
+      "probed": {
+        "result": "holds: 90 MIN/MIN: 30,50 10x60 (own 60x10); 90 MAX/MAX: 80,150 10x60 (own 60x10); 90 CENTER/CENTER: 55,100 10x60 (own 60x10); 90 STRETCH/STRETCH: 30,50 60x160 (own 160x60); 90 SCALE/SCALE: 45,75 15x90 (own 90x15); 90 CENTER/STRETCH: 55,50 10x160 (own 160x10); 90 STRETCH/SCALE: 30,75 60x90 (own 90x60); 90 SCALE/MAX: 45,150 15x60 (own 60x15); -90 MIN/MIN: 30,50 10x60 (own 60x10); -90 MAX/MAX: 80,150 10x60 (own 60x10); -90 CENTER/CENTER: 55,100 10x60 (own 60x10); -90 STRETCH/STRETCH: 30,50 60x160 (own 160x60); -90 SCALE/SCALE: 45,75 15x90 (own 90x15); -90 CENTER/STRETCH: 55,50 10x160 (own 160x10); -90 STRETCH/SCALE: 30,75 60x90 (own 90x60); -90 SCALE/MAX: 45,150 15x60 (own 60x15)",
+        "figma": "126.13.5",
+        "on": "2026-12-17"
+      }
+    },
+    {
       "id": "auto-width-text-rounds-up",
       "fact": "An auto-width text (textAutoResize WIDTH_AND_HEIGHT) is as wide as its words' advance rounded up to a whole px, never to the nearest: 20.637 is 21, 66.375 is 67, 13.178 is 14 (Inter, 12 to 16 px, letter spacing 0 to 0.5). Probed on Figma's side alone, in Inter Regular; Figma's width leaves out a last letter's spacing (M at 0.5 spacing as wide as at 0), which the browser adds, so code can be wider there, never narrower by it. Where the browser lays the same words out at Figma's fractional advance, a box hugging such texts is wider in the design than in code by less than 1 px for each text along it; that difference is Figma's rounding, a named gap no CSS states without measuring (the person, 2026-12-17: no calc-size).",
       "status": "checked",
@@ -778,6 +804,19 @@
         "on": "2026-12-14"
       },
       "on": "2026-12-14"
+    },
+    {
+      "id": "ring-stroke-corner-grows",
+      "fact": "A rectangle's stroke centred on its edge or outside it follows the corner's offset curve: its outer corner is the layer's radius grown by how far the stroke reaches out (half the weight centred, the whole weight outside), its inner corner the radius less how far the stroke reaches in, never below 0. So a ring layer of radius 4 stroked 2 px draws an outer corner of 5 centred and 6 outside (inner 3 and 4); radius 1 draws 2 and 3 (inner 0 and 1). A square corner stays square under a MITER join, Figma's default; only a ROUND join rounds it (a quarter circle of the reach) and a BEVEL join cuts it. The join is not recorded in a contract (oracle-figma, derive.cjs), so a square ring stroked centred or outside with a ROUND or BEVEL join is drawn square in code: an open gap, report 469ef619. So code draws such a ring as an outline that starts where the stroke does (outline-offset minus half the width, or 0) on a box at the layer's edge with the layer's own radius, the outline's corner growing by its reach as Chrome draws it (to-code ringBox, test-to-code.mjs), and the reader takes it as a stroke inside its outer edge at the grown corner (from-code ringRadius), the same drawing.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-17: Figma's own outline of each stroke (outlineStroke), radius 0, 1, 4 and 8, INSIDE, CENTER and OUTSIDE, MITER, ROUND and BEVEL, weight 2 and 4, a new rectangle's own join read; the arc's end points read, not its shape, at cornerSmoothing 0; developers.figma.com/docs/plugins/api/properties/nodes-outlinestroke, developers.figma.com/docs/plugins/api/properties/nodes-strokealign, developers.figma.com/docs/plugins/api/properties/nodes-strokejoin",
+      "on": "2026-12-17",
+      "probe": "tools/component-contract/probes/ring-stroke-corner-grows.mjs",
+      "probed": {
+        "result": "holds: a new rectangle's join is MITER; a 40 px rectangle stroked 2 px (4 px where said), outer/inner corner by radius (MITER): center r0: 0/0, outside r0: 0/0, center r1: 2/0, outside r1: 3/1, center r4: 5/3, outside r4: 6/4, center r8: 9/7, outside r8: 10/8, center r4 w4: 6/2, center r1 w4: 3/0, outside r4 w4: 8/4, outside r1 w4: 5/1; the ROUND and BEVEL joins as claimed (the arc's end points read, not its shape; cornerSmoothing 0)",
+        "figma": "126.13.5",
+        "on": "2026-12-17"
+      }
     }
   ]
 }

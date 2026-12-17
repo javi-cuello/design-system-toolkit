@@ -135,6 +135,18 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
     && placeFromCss({ position: 'absolute', top: '50%', transform: 'translate3d(0, -50%, 0)' }).constraints.vertical === 'center'
     && placeFromCss({ position: 'absolute', left: '0', right: '0', width: '24px' }).constraints.horizontal === 'min'
     && placeFromCss({ position: 'absolute', top: '50%', translate: 'none', transform: 'translateY(-50%)' }).constraints.vertical === 'center');
+  // right to left (report a2920d15): the inline shift back is -50% by the direction's sign (CENTRE_SHIFT), read as centred
+  // as written and with its spaces as Chrome keeps them; only on the inline axis, which alone has a direction
+  {
+    const { CENTRE_SHIFT, centredShift, topWords } = await import('./rules.mjs');
+    const p = (translate, at = { 'inset-inline-start': 'round(50%, 1px)', 'inset-block-start': 'round(50%, 1px)' }) => placeFromCss({ position: 'absolute', ...at, translate }).constraints;
+    // covers from-code: constraint-center
+    ok('a centre\'s inline shift by the direction\'s sign reads back as centred; the same on the block axis, or any other sign, does not',
+      p(`${CENTRE_SHIFT} -50%`).horizontal === 'center' && p(`${CENTRE_SHIFT} -50%`).vertical === 'center' && p(`${CENTRE_SHIFT} 0`).vertical === 'min'
+      && p('calc(-50%*var(--inline-sign,1)) 0').horizontal === 'center' && p(`0 ${CENTRE_SHIFT}`).vertical !== 'center' && p('calc(50% * var(--inline-sign, 1)) 0').horizontal !== 'center'
+      && p('calc(-50% * var(--other, 1)) 0').horizontal !== 'center' && !centredShift(CENTRE_SHIFT, false) && centredShift('-50%', false)
+      && JSON.stringify(topWords(`${CENTRE_SHIFT} -50% 2px`)) === JSON.stringify([CENTRE_SHIFT, '-50%', '2px']));
+  }
   // Figma's scale has no CSS constraint: its synonym is a share of the parent, written where the parent's size is a number
   const sc = Object.fromEntries(declarations({ kind: 'container', position: 'absolute', constraints: { horizontal: 'scale', vertical: 'min' }, absolute: { x: 25, y: 4 }, width: 50, height: 10 }, { holds: false, row: true, box: { width: 200, height: 40 } }, names).decls.map(([p, v]) => [p, v]));
   // covers to-code,from-code: constraint-scale

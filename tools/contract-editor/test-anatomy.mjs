@@ -255,6 +255,13 @@ ok('a border on one side is drawn on that side only; an absolute layer sits over
   assert.deepEqual([pv.children[0].style.position, pv.style.position], ['absolute', 'relative']);
 });
 
+ok('an absolute layer in a parent whose stroke is a border is pinned from its outer edge, as the sheet places it (report 90c0015b)', () => {
+  const anatomy = { root: { kind: 'container', layout: { direction: 'row' }, width: 81, height: 40, border: { color: '#000000', width: [1, 2, 1, 1], sides: { top: 1, end: 2, bottom: 1, start: 1 }, inLayout: true } },
+    head: { kind: 'container', parent: 'root', order: 0, height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } } };
+  const [head] = preview(fromAnatomy(anatomy, [], {}), [], {}).children.map((c) => c.style);
+  assert.deepEqual([head.left, head.right, head.top], ['-1px', '-2px', '-1px']);
+});
+
 ok('an absolute layer is pinned as its constraints say, at its offset; one filled across and capped sits where its parent aligns it', () => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'column', crossAlign: 'center' }, width: 800 },
     panel: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'column' }, width: 'fill', maxWidth: 556 },

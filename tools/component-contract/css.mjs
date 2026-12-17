@@ -23,7 +23,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, centreInset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -54,12 +54,32 @@ export const strokeWidths = (b) => (Array.isArray(b.width) ? b.width : SIDES.map
 /* The widths a part's stroke takes as a CSS border, by side (start, end, top, bottom): only an inside stroke in the
    layout is one (declarations' border), else 0 all round; a side whose width is a token, null (no number to take off).
    A child placed in it is offset from inside that border (CSS's padding box), Figma's from the outer edge. */
-export function borderBox(P) {
+export function borderBox(P, names = null) {
   const b = P && P.border, none = { start: 0, end: 0, top: 0, bottom: 0 };
   if (!b || b.color === undefined || (b.align || 'inside') !== 'inside' || !b.inLayout) return none;
+  // (a gradient stroke is a border only where declarations draws it as one, border-image over it; one said unread draws
+  // none, so takes no room in CSS)
+  // (`names`, where the caller resolves a stop's colour as declarations will, the contract editor's sketch by a token's
+  // value, which may be none: a stop it leaves with no colour draws no border either)
+  if (strokeChannel(P) === 'gradient' && !gradientBorder(P, names ? (f) => (raw(f) ? f : names.token(f)) : () => 'c')) return none;
   const widths = strokeWidths(b);
   return Object.fromEntries(SIDES.map((x, i) => [x, (b.sides ? !b.sides[x] : widths[i] === 0) ? 0 : typeof widths[i] === 'number' ? widths[i] : null]));
 }
+/* A gradient stroke as gradientCss paints it, each stop's colour by `colour` (a stop naming none, none). */
+const gradientStroke = (e, colour) => {
+  const b = e.border;
+  return typeof b.color === 'object' ? gradientCss(b.color, { w: e.width, h: e.height }, (f) => (f == null ? undefined : colour(f))) : { unread: [`border (a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops)`] };
+};
+/* Whether a gradient stroke has the one shape border-image draws (CSS Backgrounds 3 §6, https://www.w3.org/TR/css-backgrounds-3/#border-images:
+   it paints the border's room and clips no rounded corner): inside, in the layout, all round at one width, square, undashed. */
+const gradientShape = (e) => {
+  const b = e.border, W = Array.isArray(b.width) ? b.width : [b.width ?? null];
+  const square = !e.radius || (Array.isArray(e.radius) ? e.radius.every((r) => !r) : false);
+  return (b.align || 'inside') === 'inside' && !!b.inLayout && (!b.sides || SIDES.every((k) => b.sides[k])) && W[0] != null && W.every((x) => x === W[0]) && square && !b.dash;
+};
+/* Whether declarations draws a part's gradient stroke as a border: its shape border-image draws, and every stop a
+   colour, as `colour` resolves a stop's name or value. One owner for declarations and borderBox. */
+const gradientBorder = (e, colour) => gradientShape(e) && !!gradientStroke(e, colour).value;
 /* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke: no
    colour given), 'gradient' (border-image, or said unread), 'dashed' (an outline dashed), 'line' (a 0-wide or 0-tall layer's
    one edge, a border), 'border' (an inside stroke in the layout), 'inset', 'split' or 'shadow' (a ring drawn as a
@@ -303,13 +323,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   }
   const ch = vector ? null : strokeChannel(e);
   if (ch === 'gradient') {
-    const W = Array.isArray(b.width) ? b.width : [b.width ?? null];
-    const g = typeof b.color === 'object' ? gradientCss(b.color, { w: e.width, h: e.height }, (f) => (f == null ? undefined : raw(f) ? f : names.token(f))) : { unread: [`border (a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops)`] };
-    const square = !e.radius || (Array.isArray(e.radius) ? e.radius.every((r) => !r) : false);
-    const allRound = !b.sides || SIDES.every((k) => b.sides[k]);
+    const g = gradientStroke(e, (f) => (raw(f) ? f : names.token(f)));
     // (a stop whose colour names no token leaves gradientCss saying nothing: said here, the border never dropped silently)
     if (!g.value) unread.push(...(g.unread.length ? g.unread.map((u) => u.replace(/^background/, 'border')) : ['border (a gradient stroke a stop of which names no colour)']));
-    else if ((b.align || 'inside') === 'inside' && b.inLayout && allRound && W[0] != null && W.every((x) => x === W[0]) && square && !b.dash) { put('border', `${len(W[0], true)} solid transparent`); put('border-image', `${g.value} 1`); }
+    else if (gradientShape(e)) { put('border', `${len(Array.isArray(b.width) ? b.width[0] : b.width, true)} solid transparent`); put('border-image', `${g.value} 1`); }
     else unread.push('border (a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner)');
   }
   // (a side drawn whose weight nothing records: said, never drawn at a width taken for it)
@@ -337,7 +354,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (b.cap === 'round' && !dash) unread.push('border.cap (round: no border draws a round end)');
     }
     else if (ch === 'border') {
-      SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'right', bottom: 'bottom', start: 'left' }[s]}`, `${w(i)} ${dash ? 'dashed' : 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); });
+      // (start and end as the inline axis's, border-inline-start and -end (CSS Logical 1 §6.3, https://drafts.csswg.org/css-logical-1/#border-width;
+      // Baseline widely available since 2024-03-20, web-features logical-properties), as a placed part's insets and the
+      // padding are written: in a right-to-left box each flips with the others, so the border every inset is measured
+      // inside is the one on its own side (borderBox); left to right, the same as border-left and border-right)
+      SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'inline-end', bottom: 'bottom', start: 'inline-start' }[s]}`, `${w(i)} ${dash ? 'dashed' : 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); });
     } else if (ch !== 'sides') {
       // all round, one width: one ring, inward, outward or across the edge
       // (a ring drawn as a box-shadow has a transparent outline of its width beside it, where the shadow lands: forced
@@ -426,27 +447,38 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
     const c = cons || { horizontal: 'min', vertical: 'min' };
     const shift = [];
-    for (const [to, near, far, o, f, size, k] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width'], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height']]) {
-      const off = len(o ?? 0), offFar = f !== undefined ? len(f) : null;
-      shift.push(to === 'center' ? '-50%' : '0');
+    // the parent's border on each side, where its stroke is one (css.mjs borderBox): CSS places the part from inside it, its
+    // padding box (CSS 2.2 §10.1, https://www.w3.org/TR/CSS22/visudet.html#containing-block-details: "the containing block
+    // is formed by the padding edge of the ancestor"), Figma from the frame's outer edge (its x and y the node's
+    // relativeTransform in its parent, https://developers.figma.com/docs/plugins/api/properties/nodes-relativetransform/;
+    // an inside stroke is drawn within the frame's bounds and moves no child out of an auto layout, figma-fact:stroke-room-own-inside-only),
+    // so each inset takes its side's border off. A side whose width is a token, or not whole px, which Chrome snaps as a
+    // border width to the device's pixels (css-values-4, https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width),
+    // has no number to take off: nothing is, and that is said
+    const bd = (box && box.border) || {}, edge = (x) => (x in bd ? bd[x] : 0), wholePx = (v) => typeof v === 'number' && v % 1 === 0;
+    for (const [to, near, far, o, f, size, k, sides] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width', ['start', 'end']], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height', ['top', 'bottom']]]) {
+      let [b0, b1] = sides.map(edge);
+      if (to !== 'scale' && !(wholePx(b0) && wholePx(b1))) { unread.push(`absolute (its parent's border on the ${k === 'width' ? 'inline' : 'block'} axis is a token or not whole px: not taken off the insets here, which CSS measures inside it)`); b0 = b1 = 0; }
+      const off = len((o ?? 0) - b0), offFar = f !== undefined ? len(f - b1) : null;
+      // (on the inline axis by its direction's sign, as its inset is logical and translate physical: rules.mjs CENTRE_SHIFT)
+      shift.push(to === 'center' ? (k === 'width' ? CENTRE_SHIFT : '-50%') : '0');
       // centred keeps the distance of its centre from the parent's middle rounded to whole px, as Figma moves it when the
       // parent takes another size (figma-fact:centre-follows-rounded-middle; a card's text 112 tall at 134 in a 379 main,
       // -16 in an 80 instance, where calc(50% + 0.5px) put it at -15.5): centreInset, its distance from its near offset,
       // its own size and the parent's, that of its edges (derive.cjs writes both) else the parent's number, its own size
       // where it states none the parent's less both edges. Where neither size is known, its distance from the exact
       // middle as its edges say it (a value indicator 52 off the track's middle): `calc(50% ± d)`, d half the near offset
-      // less the far; else at the middle. (Measured from the parent's outer edge, as Figma measures, where CSS measures
-      // from inside a border the parent's stroke takes room as: an uneven or half-px pair of such borders is not taken
-      // off, as the other insets here do not take it off either)
+      // less the far; else at the middle. (Both of the parent's outer box, as Figma measures: its middle, inside a border
+      // the parent draws, is the padding box's half and half the two borders, less the near one; centreInset)
       if (to === 'center') {
         const edges = typeof o === 'number' && typeof f === 'number', given = typeof e[k] === 'number' ? e[k] : null;
         const whole = edges && given !== null ? o + given + f : box && typeof box[k] === 'number' ? box[k] : null, own = given ?? (edges && whole !== null ? whole - o - f : null);
-        if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len));
-        else { const d = typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0; put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
+        if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len, b0, b1));
+        else { const d = +((typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0) + (b1 - b0) / 2).toFixed(2); put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
       }
-      else if (to === 'max') put(far, offFar ?? '0');
+      else if (to === 'max') put(far, offFar ?? len(-b1));
       // pinned to both edges, it takes its size from them
-      else if (to === 'stretch') { put(near, off); put(far, offFar ?? off); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
+      else if (to === 'stretch') { put(near, off); put(far, offFar ?? len((o ?? 0) - b1)); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
       // scaled with its parent: CSS has no such constraint, and its synonym (rules.mjs SCALE) is a share of the parent,
       // its offset and its size each a percentage of the parent's size
       else if (to === 'scale') {
@@ -466,7 +498,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       }
       else put(near, off);
     }
-    if (shift.includes('-50%')) put('translate', shift.join(' '));
+    if (shift.some((x) => x !== '0')) put('translate', shift.join(' '));
   } else if (anchors) put('position', 'relative');
 
   const ts = take('typography'), own = typeOfValue(ts);

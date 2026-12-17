@@ -171,6 +171,8 @@ ok('a value takes the token its field offers that holds it: a background among t
     JSON.stringify(strokeProps({ color: 'x', width: [0, 0, 0, 3], sides: {} }, 'colour')) === '["box-shadow:colour"]'
     && JSON.stringify(strokeProps({ color: 'x', width: 3, align: 'outside' }, 'width')) === '["box-shadow:width-out"]'
     && strokeProps({ color: 'x', width: 1, inLayout: true }, 'colour')[0] === 'border-top-color' && strokeProps({ color: 'x', width: 1, inLayout: true }, 'colour').at(-1) === 'box-shadow:colour'
+    // (a stroke on its start or end side alone is written there as css.mjs writes it, border-inline-start or -end: its colour read there)
+    && ['border-inline-start', 'border-inline-end'].every((p) => strokeProps({ color: 'x', width: [0, 1, 0, 1], inLayout: true }, 'colour').includes(p))
     && JSON.stringify(strokeProps({ color: 'x', width: [0, 1, 0, 0], inLayout: true }, 'width', 'right')) === '["border-right-width","box-shadow:width"]'); }
 { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
@@ -237,6 +239,9 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   // length or another transform that happens to land it there is no centre)
   ok('a box is centred on an axis only where CSS states it: 50% and -50% there, or auto margins between two insets; never by sitting there',
     statedCentre({ left: '50%', translate: '-50% 0' }, 'horizontal') && !statedCentre({ left: '50%', top: '4px', translate: '-50% 0' }, 'vertical')
+    // (right to left, report a2920d15: the inline shift by the direction's sign, rules.mjs CENTRE_SHIFT; never on the block axis)
+    && statedCentre({ 'inset-inline-start': 'round(50%, 1px)', translate: 'calc(-50% * var(--inline-sign, 1)) 0' }, 'horizontal')
+    && !statedCentre({ 'inset-block-start': 'round(50%, 1px)', translate: '0 calc(-50% * var(--inline-sign, 1))' }, 'vertical')
     && statedCentre({ top: 'calc(50% + 4px)', transform: 'translateY(-50%)' }, 'vertical') && !statedCentre({ top: '50%', transform: 'translateX(-50%)' }, 'vertical')
     && statedCentre({ inset: '0', margin: 'auto' }, 'horizontal') && statedCentre({ left: '0', right: '0', 'margin-inline': 'auto' }, 'horizontal') && !statedCentre({ inset: '0', margin: '0 auto' }, 'vertical')
     && !statedCentre({ left: '0', right: '0', margin: '0' }, 'horizontal') && !statedCentre({ left: '12px', translate: '-20px 0' }, 'horizontal') && !statedCentre({ left: '12px', transform: 'rotate(45deg)' }, 'horizontal')
@@ -686,7 +691,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // 4 §3.1): the box's own var names it where it holds that number. `tok` stands in for from-code's: a var the box's corner
 // css writes, named where it holds the value asked, else the value)
 { const { ringRadius } = await import('./from-code.mjs');
-  const table = { '--corner-radius-12': ['Corner radius/12', 12], '--corner-radius-16': ['Corner radius/16', 16], '--corner-radius-full': ['Corner radius/full', 999] };
+  const table = { '--corner-radius-4': ['Corner radius/4', 4], '--corner-radius-12': ['Corner radius/12', 12], '--corner-radius-16': ['Corner radius/16', 16], '--corner-radius-full': ['Corner radius/full', 999] };
   const tokOf = (vars, asked = []) => async (v, css) => { asked.push(css); const hit = css.length && vars.map((n) => table[n]).find((t) => t && t[1] === v); return hit ? hit[0] : v; };
   const asked = [];
   ok('a ring\'s corner is the box\'s grown by its clear, named by the box\'s own var where it holds that number (calc(var(--corner-radius-16) - 4px) at 12 under a 4px clear: Corner radius/16)',
@@ -701,6 +706,45 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   { const a = []; await ringRadius({ radius: 8, after: true }, 2, tokOf([], a));
     ok('a ring drawn by the box\'s ::after reads that box\'s own corner css', a[0].join() === 'border-top-left-radius::after,border-radius::after'); }
   ok('a square box\'s ring is square: a zero radius does not grow by the clear', await ringRadius({ radius: 0 }, 4, tokOf([])) === 0 && await ringRadius({}, 4, tokOf(['--corner-radius-4'])) === 0);
+  // (report 6b692eed, 2026-12-17: to-code draws a ring whose corner is no more than its clearance on a box at the ring's
+  // own edge, its outline inside it: that box's corner grows by how far its outline stands past its own edge, 0, never by
+  // the ring's clearance from the ringed box, which read a ring of 4 back as 8)
+  ok('a ring drawn by an ::after at its own edge is that box\'s corner grown by its own outline\'s reach, not the ring\'s clearance',
+    await ringRadius({ radius: 4, after: true, grow: 0 }, 4, tokOf([])) === 4 && await ringRadius({ radius: 4, after: true, grow: 1 }, 5, tokOf([])) === 5
+    && await ringRadius({ radius: 12, after: true, grow: 4 }, 4, tokOf(['--corner-radius-16'])) === 'Corner radius/16'
+    && await ringRadius({ radius: 999, full: true, after: true, grow: 0 }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full' && await ringRadius({ radius: 995, full: true, after: true, grow: 0 }, 4, tokOf([])) === 995);
+  // and in Chrome: the sheet to-code writes for such a ring, focused, read by the walk's own ::after rule (afterRing), gives
+  // the ring back as the contract states it: its clearance, width and corner
+  { const fs = await import('node:fs');
+    const { findChrome, launch, pageTarget, attach, navigate, viewport, forceState, call } = await import('../shared/cdp.mjs');
+    const { toCss } = await import('./to-code.mjs'), { afterRing, outlineDrawn, cornerOf } = await import('./from-code.mjs');
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read the ring in (none found: install Chrome, the one browser these tests use)', false);
+    else {
+      const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
+      const browser = await launch({});
+      try {
+        const tab = await attach(await pageTarget(browser.endpoint));
+        await viewport(tab, 160, 120);
+        const got = [];
+        // [box, ring, its clearance]
+        // (a stroke across the layer's edge or outside it reads back as one inside at its outer edge, its corner the layer's
+        // grown by the stroke's reach, as Figma draws it: figma-fact:ring-stroke-corner-grows)
+        const centre = { color: 'Focus', width: 2, align: 'center' }, outside = { color: 'Focus', width: 2, align: 'outside' };
+        for (const [root, ring, clear, corner = ring.radius] of [[{}, { radius: 4 }, 4], [{}, { radius: 2 }, 4], [{ background: 'Bg', radius: 8 }, {}, 4], [{ background: 'Bg', radius: 8 }, { radius: 8 }, 4], [{}, { radius: 4, border: centre }, 5, 5], [{ border: { color: 'Line', width: 1, inLayout: true } }, { radius: 3 }, 4], [{}, { radius: 'Corner radius/4' }, 4],
+          [{}, { radius: 4, border: outside }, 6, 6], [{}, { radius: 1, border: centre }, 5, 2], [{}, { radius: 1, border: outside }, 6, 3]]) {
+          const at = clear - (ring.border ? { center: 1, outside: 2 }[ring.border.align] : 0);
+          const css = toCss({ component: 'Sq', props: { state }, anatomy: { root: { kind: 'container', width: 80, height: 40, ...root } },
+            variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -at, y: -at, end: -at, bottom: -at }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', ...ring } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+          await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>:root{--focus:#000;--bg:#ccc;--line:#888;--corner-radius-4:4px}body{margin:0}.ds-sq{position:absolute;left:40px;top:40px}${css}</style><div class="ds-sq" tabindex="0"></div>`)}`);
+          await forceState(tab, [{ selector: '.ds-sq', pseudo: 'focus-visible' }]);
+          const o = await call(tab, ([a, d, k]) => { const n = document.querySelector('.ds-sq'); return new Function(`return ${a}`)()(getComputedStyle(n), getComputedStyle(n, '::after'), n.getBoundingClientRect(), new Function(`return ${k}`)(), new Function(`return ${d}`)()); }, [afterRing.toString(), outlineDrawn.toString(), cornerOf.toString()]);
+          const c = o && +(o.offset + o.width).toFixed(2), r = o && (o.radius > 0 ? await ringRadius(o, c, tokOf(typeof ring.radius === 'string' ? ['--corner-radius-4'] : [])) : undefined);
+          got.push([c, o && o.width, r, clear, corner]);
+        }
+        ok('in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance, width and corner: 4, 2, 0 (none), 8; centred or outside, at its outer edge, its corner grown by its reach (5, 6; 1 to 2 and 3); over a border too; a corner token\'s by its token',
+          got.every(([c, w, r, clear, corner]) => c === clear && w === 2 && r === corner), JSON.stringify(got));
+      } finally { await browser.close(); }
+    } }
   // (a guard, not this change's test: zeroTokens is unchanged, and this held before ringRadius too)
   ok('a ring read at a number the design\'s zero token does not hold is not filled with it (design-zero-token)',
     zeroTokens({ kind: 'graphic', radius: 16 }, { kind: 'graphic', radius: 'Corner radius/0' }, (t) => ({ 'Corner radius/0': 0 })[t]).radius === 16); }
@@ -2340,6 +2384,105 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     outlineIsRing(true, false, ['var(--ds-ring, 2px solid blue)']) && !outlineIsRing(true, true, ['2px solid blue'])
     && outlineIsRing(false, true, ['var(--focus-outline, 2px solid blue)']) && !outlineIsRing(false, false, ['var(--ds-ring, 2px solid blue)']));
 }
+// a part placed in a parent whose stroke is a border (inside, in the layout): the sheet writes its insets from inside that
+// border (CSS 2.2 §10.1) less the border, so read back each far edge as the inset and the border, Figma's from the outer
+// edge; a border no whole px, which Chrome snaps, or no number: the edge as measured (report 90c0015b)
+{
+  const { farEdge, statedCentre } = await import('./from-code.mjs');
+  const sides = { color: 'x', width: [1, 2, 3, 1], sides: { top: 1, end: 2, bottom: 3, start: 1 }, inLayout: true };
+  // covers from-code: constraint-stretch
+  ok('a far inset written inside a parent\'s border reads as the inset and that side\'s border; in a parent drawing none, the inset',
+    farEdge(-2, sides, 'end') === 0 && farEdge(-3, sides, 'bottom') === 0 && farEdge(-1, { color: 'x', width: 1, inLayout: true }, 'end') === 0
+    && farEdge(4, { color: 'x', width: 1 }, 'end') === 4 && farEdge(4, null, 'bottom') === 4
+    && farEdge(0, { color: 'x', width: 1.5, inLayout: true }, 'end') === null && farEdge(null, sides, 'end') === null);
+  ok('a part centred between uneven borders reads as centred, as written and as Chrome serializes it',
+    statedCentre({ 'inset-inline-start': 'calc(round(50% + 0.09375rem, 1px) + 0.1875rem)', translate: '-50% 0' }, 'horizontal')
+    && statedCentre({ 'inset-inline-start': 'calc(0.1875rem + round(50% + 0.09375rem, 1px))', translate: '-50% 0' }, 'horizontal')
+    && statedCentre({ 'inset-inline-start': 'round(50% + 0.09375rem, 1px)', translate: '-50% 0' }, 'horizontal')
+    && !statedCentre({ 'inset-inline-start': 'round(50% + 10%, 1px)', translate: '-50% 0' }, 'horizontal'));
+  // in Chrome: the parts css.mjs writes, in a parent of uneven borders drawn at the design's width and at another, stand
+  // where Figma puts them, measured from the outer edge (a centred part off the outer box's rounded middle), and read back
+  const { declarations, borderBox } = await import('./css.mjs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to place parts in a bordered parent (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const P = { kind: 'container', width: 81, height: 40, border: sides };
+    const parts = { head: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
+      foot: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 32, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'max' } },
+      dot: { kind: 'graphic', width: 10, height: 10, position: 'absolute', absolute: { x: 40, y: 15, end: 31, bottom: 15 }, constraints: { horizontal: 'center', vertical: 'center' } } };
+    const names = { token: (t) => `var(--${t})`, textStyle: () => [] };
+    const style = (d) => d.map(([p, v]) => `${p}:${v}`).join(';');
+    const html = [81, 100].map((w) => `<div id="p${w}" style="position:relative;box-sizing:border-box;width:${w}px;height:40px;border-style:solid;border-width:1px 2px 3px 1px">${Object.entries(parts).map(([id, e]) => `<div id="${id}${w}" style="${style(declarations(e, { box: { width: 81, height: 40, border: borderBox(P) } }, names).decls)}"></div>`).join('')}</div>`).join('');
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://border.test/', { html: `<!doctype html><body style="margin:0">${html}` });
+      const got = await call(tab, () => Object.fromEntries([81, 100].flatMap((w) => ['head', 'foot', 'dot'].map((id) => { const p = document.getElementById(`p${w}`).getBoundingClientRect(), r = document.getElementById(`${id}${w}`).getBoundingClientRect(), s = document.getElementById(`${id}${w}`).style;
+        return [`${id}${w}`, { x: r.left - p.left, y: r.top - p.top, end: p.right - r.right, bottom: p.bottom - r.bottom, near: s.getPropertyValue('inset-inline-start'), translate: s.translate }]; }))));
+      // (Figma moves a centred part keeping its centre off the frame's half rounded: its centre 4 past the half at 81, 40 + 5 - round(40.5); at 100, round(50) + 4 - 5 = 49)
+      ok('in Chrome, parts written in a parent of uneven borders stand where Figma puts them from its outer edge, at the design\'s width and another',
+        [81, 100].every((w) => got[`head${w}`].x === 0 && got[`head${w}`].y === 0 && got[`head${w}`].end === 0 && got[`foot${w}`].bottom === 0 && got[`foot${w}`].x === 0)
+        && got.dot81.x === 40 && got.dot100.x === 49 && got.dot81.y === 15 && got.dot100.y === 15
+        && statedCentre({ 'inset-inline-start': got.dot100.near, translate: got.dot100.translate }, 'horizontal'), JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
+// right to left (report 511854bd): the insets are logical, so the parent's start and end borders are written logically too
+// (css.mjs, border-inline-start and -end) and each inset takes off the border on its own side, whichever that is; left to
+// right the sheet's borders compute as before, so markup written by hand under it is drawn the same. A gradient stroke the
+// sheet says unread draws no border, so nothing is taken off (report 6bf3810f). Read back by the box's direction: borderSides
+{
+  const { borderSides, farEdge } = await import('./from-code.mjs');
+  const { declarations, borderBox } = await import('./css.mjs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  ok('a border read right to left takes the right as its start and the left as its end; left to right as they are; one width where all four are one',
+    JSON.stringify(borderSides([1, 2, 3, 4], true)) === JSON.stringify({ width: [1, 4, 3, 2], sides: { top: 1, end: 4, bottom: 3, start: 2 } })
+    && JSON.stringify(borderSides([1, 2, 3, 4])) === JSON.stringify({ width: [1, 2, 3, 4], sides: { top: 1, end: 2, bottom: 3, start: 4 } })
+    && JSON.stringify(borderSides([2, 2, 2, 2], true)) === JSON.stringify({ width: 2 })
+    && farEdge(-1, { inLayout: true, ...borderSides([0, 1, 0, 3], true) }, 'end') === 2);
+  // (the walk runs in the page, so borderSides goes in as source, as paddingOf does; and the width tokens ask each side
+  // by the box's direction: right to left, Figma's end is the left)
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('the page\'s walk is handed borderSides and reads a border with it; each width\'s token is asked of its side by direction',
+    src.includes('[paddingOf, borderSides] = new Function(`return ${paddingSrc}`)()') && src.includes('`[${paddingOf.toString()}, ${borderSides.toString()}]`')
+    && /e\.border = \{ color, \.\.\.borderSides\(bw, s\.direction === 'rtl'\)/.test(src) && src.includes("(boxRtl ? ['top', 'left', 'bottom', 'right'] : ['top', 'right', 'bottom', 'left'])[i]")
+    && /if \(s\.direction === 'rtl'\) e\.rtl = true;/.test(src));
+  const { INLINE_SIGNS } = await import('./rules.mjs');
+  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to place parts in a right-to-left bordered parent (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const names = { token: (t) => `var(--${t})`, textStyle: () => [] };
+    const style = (d) => d.map(([p, v]) => `${p}:${v}`).join(';');
+    const grad = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: 'rgb(255 0 0)' }, { position: 1, color: 'rgb(0 0 255)' }] };
+    // Figma's start 1, end 4: a parent and a rounded one whose gradient stroke the sheet does not draw
+    const parents = { uneven: { kind: 'container', width: 81, height: 40, border: { color: 'rgb(0 0 0)', width: [1, 4, 3, 1], sides: { top: 1, end: 4, bottom: 3, start: 1 }, inLayout: true } },
+      graded: { kind: 'container', width: 81, height: 40, radius: 4, border: { color: grad, width: 2, inLayout: true } } };
+    const parts = { head: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
+      pin: { kind: 'container', width: 10, height: 8, position: 'absolute', absolute: { x: 5, y: 10 }, constraints: { horizontal: 'min', vertical: 'min' } },
+      tail: { kind: 'container', width: 10, height: 8, position: 'absolute', absolute: { x: 60, y: 20, end: 11 }, constraints: { horizontal: 'max', vertical: 'min' } },
+      dot: { kind: 'graphic', width: 10, height: 10, position: 'absolute', absolute: { x: 40, y: 15, end: 31, bottom: 15 }, constraints: { horizontal: 'center', vertical: 'center' } } };
+    const box = (P, dir, key) => `<div id="${key}" dir="${dir}" style="position:relative;box-sizing:border-box;width:81px;height:40px;${style(declarations(P, { anchors: true, holds: true }, names).decls)}">${Object.entries(parts).map(([id, e]) => `<div id="${key}-${id}" style="${style(declarations(e, { box: { width: 81, height: 40, border: borderBox(P) } }, names).decls)}"></div>`).join('')}</div>`;
+    const html = [['uneven', 'rtl'], ['uneven', 'ltr'], ['graded', 'rtl'], ['graded', 'ltr']].map(([k, d]) => box(parents[k], d, `${k}-${d}`)).join('')
+      // (markup written by hand: its own border-left and border-right, left to right, as the sheet's computed before)
+      + `<div id="hand" style="box-sizing:border-box;width:81px;border-style:solid;border-width:1px 4px 3px 1px"></div>`;
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      // (the inline axis's sign, as the component's sheet sets it where it centres a layer across: to-code sheetOf)
+      await navigate(tab, 'http://border-rtl.test/', { html: `<!doctype html><style>${INLINE_SIGNS}</style><body style="margin:0">${html}` });
+      const got = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[id]')].filter((n) => n.id.split('-').length === 3).map((n) => { const p = n.parentElement.getBoundingClientRect(), r = n.getBoundingClientRect(), rtl = n.parentElement.dir === 'rtl';
+        // (Figma's x from the start edge, its end from the end edge: right to left, mirrored)
+        return [n.id, { x: rtl ? p.right - r.right : r.left - p.left, end: rtl ? r.left - p.left : p.right - r.right, y: r.top - p.top }]; }).concat(['uneven-ltr', 'hand'].map((id) => { const s = getComputedStyle(document.getElementById(id)); return [id, [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' ')]; }))));
+      const at = (k, x, end) => got[k].x === x && (end == null || got[k].end === end);
+      // (the dot's centre 4 past the frame's rounded middle, 40 + 5 - round(40.5), from the start edge either way: right to
+      // left its shift back follows the direction's sign the base sets, report a2920d15)
+      ok('in Chrome, right to left, parts in a parent of uneven start and end borders stand where Figma puts them from the start and end edges: each inset takes off its own side\'s border',
+        ['rtl', 'ltr'].every((d) => at(`uneven-${d}-head`, 0, 0) && at(`uneven-${d}-pin`, 5) && got[`uneven-${d}-tail`].end === 11 && at(`uneven-${d}-dot`, 40, 31)), JSON.stringify(got));
+      ok('…left to right, the sheet\'s border computes as markup written with border-left and border-right does', got['uneven-ltr'] === got.hand && got.hand === '1px 4px 3px 1px', JSON.stringify([got['uneven-ltr'], got.hand]));
+      ok('…and in a parent whose gradient stroke the sheet does not draw (round corners), nothing is taken off: its parts stand at Figma\'s places',
+        ['rtl', 'ltr'].every((d) => at(`graded-${d}-head`, 0, 0) && at(`graded-${d}-pin`, 5) && got[`graded-${d}-tail`].end === 11 && at(`graded-${d}-dot`, 40, 31)), JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
 { // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
   const { centredEdges } = await import('./from-code.mjs');
   const at = centredEdges({ x: 8.3, y: 9.75 }, { horizontal: 'center', vertical: 'center' }, { x: 8.3, y: 9.75, end: 7.7, bottom: 10.25 });
@@ -2806,7 +2949,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // guard: at the design's size it is where the sheet drew it before, 134), read back as centred
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { placeFromCss } = await import('./rules.mjs'), { statedCentre } = await import('./from-code.mjs'), { BASE } = await import('./to-code.mjs');
+  const { placeFromCss, INLINE_SIGNS } = await import('./rules.mjs'), { statedCentre } = await import('./from-code.mjs'), { BASE } = await import('./to-code.mjs');
   const c = { contract: 1, component: 'Ctr', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 379, layout: { direction: 'column', gap: 0, align: 'center', crossAlign: 'center', padding: { top: 16, end: 16, bottom: 16, start: 16 } } },
     text: { kind: 'container', parent: 'root', width: 40, height: 112, position: 'absolute', absolute: { x: 160, y: 134, end: 160, bottom: 133 }, constraints: { horizontal: 'center', vertical: 'center' } } }, variants: [] };
   const css = toCss(c, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
@@ -2817,8 +2960,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      const draw = async (sheet) => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${sheet}</style><div class="ds-ctr"><div class="ds-ctr__text"></div></div>`)}`);
-        return call(tab, ([ys, xs]) => { const p = document.querySelector('.ds-ctr'), t = document.querySelector('.ds-ctr__text'), at = () => [t.getBoundingClientRect().left - p.getBoundingClientRect().left, t.getBoundingClientRect().top - p.getBoundingClientRect().top];
+      // (`dir`: the page's direction; right to left, x from the start edge, the right, as the design's start is the reading edge)
+      const draw = async (sheet, dir = 'ltr') => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${sheet}</style><div class="ds-ctr"><div class="ds-ctr__text"></div></div>`)}`);
+        return call(tab, ([ys, xs]) => { const p = document.querySelector('.ds-ctr'), t = document.querySelector('.ds-ctr__text'), rtl = document.documentElement.dir === 'rtl', P = () => p.getBoundingClientRect(), T = () => t.getBoundingClientRect(), at = () => [rtl ? P().right - T().right : T().left - P().left, T().top - P().top];
           const out = { y: [], x: [] };
           for (const [H] of ys) { p.style.blockSize = `${H}px`; out.y.push(at()[1]); }
           p.style.blockSize = '';
@@ -2836,7 +2980,30 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         now.y[0] === before.y[0] && now.y[0] === 134 && now.x[0] === before.x[0] && before.y[1] === -15.5 && before.y[4] === 134.5, JSON.stringify(before));
       const back = placeFromCss(now.decl);
       // covers from-code: constraint-center
-      ok('…and its declarations, as Chrome serializes them, read back as centred on both axes', back.constraints.horizontal === 'center' && back.constraints.vertical === 'center' && statedCentre(now.decl, 'vertical'), JSON.stringify(now.decl));
+      ok('…and its declarations, as Chrome serializes them, read back as centred on both axes', back.constraints.horizontal === 'center' && back.constraints.vertical === 'center' && statedCentre(now.decl, 'vertical') && statedCentre(now.decl, 'horizontal'), JSON.stringify(now.decl));
+      // right to left (report a2920d15): the inline inset runs from the right and the shift back follows the direction's
+      // sign the component's own sheet sets (the base sets none), so the part is where it is left to right, mirrored, at every width; without the sign (a plain
+      // -50%, as written before) it stood its own width off
+      const rtl = await draw(css, 'rtl'), plain = await draw(css.replace(/calc\(-50% \* var\(--inline-sign, 1\)\)/, '-50%'), 'rtl');
+      // covers to-code: constraint-center
+      ok('…right to left, the part stands where Figma puts it from the start edge, mirrored, at the design\'s width and others; a plain -50% stood its own width off',
+        JSON.stringify(rtl) === JSON.stringify(now) && xs.every(([, x], i) => Math.abs(plain.x[i] - (x + 40)) < 0.02), JSON.stringify([rtl, plain.x]));
+      // a part wider than its parent (60 in 40, x -10) stays centred both ways, as the translate keeps it at any size; and
+      // a part inside a box set left to right in a right-to-left page takes that box's sign, not the page's
+      const wide = toCss({ ...c, anatomy: { root: { ...c.anatomy.root, width: 40, height: 20 }, text: { ...c.anatomy.text, width: 60, height: 10, absolute: { x: -10, y: 5, end: -10, bottom: 5 } } } }, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+      const placed = async (dir, inner = '') => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${wide}</style><div class="ds-ctr"${inner}><div class="ds-ctr__text"></div></div>`)}`);
+        return call(tab, () => { const p = document.querySelector('.ds-ctr').getBoundingClientRect(), t = document.querySelector('.ds-ctr__text').getBoundingClientRect(); return [t.left - p.left, p.right - t.right]; }); };
+      const wl = await placed('ltr'), wr = await placed('rtl'), nested = await placed('rtl', ' dir="ltr"');
+      ok('…a part wider than its parent stays centred left to right and right to left; one in a box set left to right inside a right-to-left page is placed left to right',
+        wl[0] === -10 && wr[1] === -10 && nested[0] === -10, JSON.stringify([wl, wr, nested]));
+      // the hand-written markup guard: the sheet's sign is a custom property no hand-written rule reads, so markup centred
+      // by hand (left 50% and a physical -50%; a logical inset and a physical -50%) stands where it stood without it, both ways
+      const hand = async (sheet, dir) => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${sheet}.p{position:relative;width:81px;height:20px}.a{position:absolute;left:50%;top:0;width:10px;height:4px;transform:translateX(-50%)}.b{position:absolute;inset-inline-start:50%;top:8px;width:10px;height:4px;translate:-50%}</style><div class="p"><div class="a"></div><div class="b"></div></div>`)}`);
+        return call(tab, () => ['.a', '.b'].map((q) => document.querySelector(q).getBoundingClientRect().left)); };
+      const unsigned = css.replace(INLINE_SIGNS, '');
+      const guard = [];
+      for (const d of ['ltr', 'rtl']) for (const b of [css, unsigned]) guard.push(await hand(b, d));
+      ok('…markup written by hand is drawn as it was without the sheet\'s sign, left to right and right to left', css.includes(INLINE_SIGNS) && unsigned !== css && JSON.stringify(guard[0]) === JSON.stringify(guard[1]) && JSON.stringify(guard[2]) === JSON.stringify(guard[3]), JSON.stringify(guard));
     } finally { await browser.close(); }
   }
 }
@@ -3101,8 +3268,111 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && a.turned && a.turned.height === 4 && a.turned.width === 354 && a.turned.constraints && a.turned.constraints.vertical === 'stretch' && a.flat && a.flat.width === undefined && a.flat.height === 4 && a.across && a.across.width === 30 && a.across.height === 4 && a.across.constraints && a.across.constraints.horizontal === 'stretch'
         && !(j.assisted || {})['design-hug'] && !(j.assisted || {})['design-size'],
         JSON.stringify([r.status, a.turned, a.flat, a.across, j && j.assisted, r.stderr.slice(-400)]));
+      // 2026-12-17 (report 143b6516): drawn in a placed wrapper now (to-code placedTurn), its point and far edges read
+      // back as derive writes them, by its own sizes (turnedBack), and its sizes from the wrapper's, swapped
+      ok('…a placed part turned in its wrapper reads back its point and far edges as the contract states them, by its own sizes',
+        r.status === 0 && (await import('node:util')).isDeepStrictEqual(a.turned.absolute, turned.absolute) && (await import('node:util')).isDeepStrictEqual(a.across.absolute, across.absolute),
+        JSON.stringify([a.turned.absolute, a.across.absolute, a.across.constraints]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// 2026-12-17 (report c0995e3f): a placed part turned a quarter and scaled is drawn in its placed wrapper, the wrapper's
+// insets and size shares of the parent: read back, its own sizes from the wrapper's, swapped (its length the share of
+// the parent's written length, shareOf), its point and far edge as the contract states them (and the far edge a scaled
+// part's reading adds, centredEdges, by its own height as derive writes one: 354 - 27 - 4). And one turned in every
+// combination but scaled only in one (On=True), whose wrapper is no box elsewhere (display: contents): there it places
+// itself and reads back as the contract states it, its constraints in each
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-scale-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const scaled = { kind: 'container', parent: 'root', order: 0, position: 'absolute', rotation: 90, width: 300, height: 4, absolute: { x: 20, y: 27, end: -276 }, constraints: { horizontal: 'center', vertical: 'scale' }, background: '#ff0000' };
+    const late = { kind: 'container', parent: 'root', order: 1, position: 'absolute', rotation: 90, width: 100, height: 4, absolute: { x: 4, y: 20, end: -60 }, constraints: { horizontal: 'max', vertical: 'min' }, background: '#0000ff' };
+    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 354, background: '#ffffff' }, scaled, late }, variants: [{ when: { on: true }, set: { 'late.constraints': { horizontal: 'max', vertical: 'scale' } } }] });
+    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 354, sizing: 'FIXED/FIXED', children: [{ name: 'Scaled', type: 'RECTANGLE', w: 300, h: 4, rotation: 90 }, { name: 'Late', type: 'RECTANGLE', w: 100, h: 4, rotation: 90 }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a turned, scaled part in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, vs = j ? j.contract.variants || [] : [];
+      ok('a placed part turned a quarter and scaled reads back from its wrapper its own sizes, its point and far edge, and its constraints, as the contract states them',
+        r.status === 0 && a.scaled && a.scaled.width === 300 && a.scaled.height === 4 && isDeepStrictEqual(a.scaled.absolute, { ...scaled.absolute, bottom: 323 }) && isDeepStrictEqual(a.scaled.constraints, scaled.constraints),
+        JSON.stringify([r.status, a.scaled, r.stderr.slice(-400)]));
+      ok('…one whose wrapper this combination does not draw places itself and is read so; scaled in the other, its constraints read there',
+        a.late && isDeepStrictEqual(a.late.absolute, late.absolute) && a.late.width === 100 && a.late.height === 4 && isDeepStrictEqual(a.late.constraints, late.constraints)
+        && vs.some((v) => v.when && v.when.on === true && isDeepStrictEqual((v.set || {})['late.constraints'], { horizontal: 'max', vertical: 'scale' })),
+        JSON.stringify([a.late, vs]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// 2026-12-17 (report 143b6516): a part placed out of the flow, turned a quarter and stretched top to bottom (a vertical
+// slider's row of stops, 354 by 4 turned 90 in a 44 by 354 box) is stretched by Figma on its parent's axes: made 100
+// taller, its length grows to 454 and its thickness stays 4 (figma-fact:turned-stretch-grows-length). Drawn in Chrome
+// from the sheet and the markup to-code and to-markup write, made taller and wider, it stands where Figma's box does: 4
+// wide at 20, from the top to the bottom, its length the parent's. Insets on the unturned box (the sheet before) grew
+// its thickness instead, as a transform lays out nothing (css-transforms-1 §3, https://www.w3.org/TR/css-transforms-1/).
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { BASE } = await import('./to-code.mjs');
+  const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', rotation: 90, width: 354, height: 4, absolute: { x: 20, y: 0, end: -330, bottom: 350 }, constraints: { horizontal: 'center', vertical: 'stretch' }, background: '#ff0000' };
+  // (and one turned the other way, stretched across: its thickness then the wrapper's width, 4 between 10 and 30 in 44)
+  const across = { kind: 'container', parent: 'root', order: 1, position: 'absolute', rotation: -90, width: 30, height: 4, absolute: { x: 10, y: 100, end: 4 }, constraints: { horizontal: 'stretch', vertical: 'min' }, background: '#0000ff' };
+  const c = { contract: 1, component: 'Rail', props: {}, anatomy: { root: { kind: 'container', width: 44, height: 354, layout: { direction: 'column', gap: 0 } }, stops, across }, variants: [] };
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' }, css = toCss(c, 'rail', { naming });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a turned, stretched part in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      // (the markup as to-markup draws it, each turned part in its wrapper: the self-read case above reads it so)
+      await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${css}</style><div class="ds-rail"><div data-turn="stops"><div class="ds-rail__stops"></div></div><div data-turn="across"><div class="ds-rail__across"></div></div></div>`)}`);
+      const got = await call(tab, () => { const p = document.querySelector('.ds-rail'), box = (q) => { const r = document.querySelector(q).getBoundingClientRect(), o = p.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map((v) => Math.round(v * 100) / 100); };
+        const out = { design: [box('.ds-rail__stops'), box('.ds-rail__across')] };
+        p.style.blockSize = '454px'; p.style.inlineSize = '64px'; out.resized = [box('.ds-rail__stops'), box('.ds-rail__across')];
+        return out; });
+      // covers to-code: constraint-stretch
+      ok('a placed part turned a quarter and stretched stands where Figma\'s box does, and grows its length with the parent, never its thickness',
+        JSON.stringify(got.design) === JSON.stringify([[20, 0, 4, 354], [10, 100, 4, 30]]) && JSON.stringify(got.resized) === JSON.stringify([[30, 0, 4, 454], [10, 100, 24, 30]]), JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
+// 2026-12-17 (report c0995e3f): every constraint of a layer turned a quarter acts on its turned box on its parent's axes
+// (figma-fact:turned-constraints-on-parent-axes): a row of stops 300 by 4 turned 90 at 20, 27 in a 44 by 354 box, centred
+// across and scaled top to bottom, in an instance made 64 by 454 stands at 30, 34.63, 4 by 384.75 (27 and 300 scaled by
+// 454/354); stretched instead, 4 by 400 at 30, 27. Turned by one variant (an orientation) and scaled or stretched by
+// another (a fit), Chrome draws the combination's sheet so, within the 1/64 px it lays out in
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { BASE } = await import('./to-code.mjs');
+  const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 'fill', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 20 }, constraints: { horizontal: 'stretch', vertical: 'center' }, background: '#ff0000' };
+  const props = { orientation: { type: 'enum', values: ['horizontal', 'vertical'], default: 'horizontal', figma: 'Orientation' }, fit: { type: 'enum', values: ['hug', 'fill'], default: 'hug', figma: 'Fit' } };
+  const rail = (vertical) => ({ contract: 1, component: 'Rail', props, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 354, height: 44 }, stops },
+    variants: [{ when: { orientation: 'vertical' }, set: { 'root.layout': { direction: 'column' }, 'root.width': 44, 'root.height': 354, 'stops.rotation': 90, 'stops.width': 300, 'stops.height': 4, 'stops.absolute': { x: 20, y: 27, end: -276, bottom: 323 }, 'stops.constraints': { horizontal: 'center', vertical: 'min' } } },
+      { when: { fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical } } }] });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a turned, scaled part in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const drawnAt = async (vertical) => {
+        const css = toCss(rail(vertical), 'rail', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+        await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${css}</style><div class="ds-rail" data-orientation="vertical" data-fit="fill"><div data-turn="stops"><div class="ds-rail__stops"></div></div></div>`)}`);
+        return call(tab, () => { const p = document.querySelector('.ds-rail'), box = () => { const r = document.querySelector('.ds-rail__stops').getBoundingClientRect(), o = p.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height]; };
+          const design = box(); p.style.blockSize = '454px'; p.style.inlineSize = '64px'; return { design, resized: box() }; });
+      };
+      const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1 / 64 + 0.005);
+      const sc = await drawnAt('scale'), st = await drawnAt('stretch'), f = 454 / 354;
+      // covers to-code: constraint-scale
+      ok('a placed part turned by one variant and scaled by another stands where Figma\'s turned box does, and scales its length with the parent, never its thickness',
+        near(sc.design, [20, 27, 4, 300]) && near(sc.resized, [30, 27 * f, 4, 300 * f]), JSON.stringify(sc));
+      ok('…stretched by the other, it grows its length by the parent\'s growth', near(st.design, [20, 27, 4, 300]) && near(st.resized, [30, 27, 4, 400]), JSON.stringify(st));
+    } finally { await browser.close(); }
+  }
 }
 // 2026-11-29: on the self leg a drawing is read from the page's own markup (drawnShape): an ellipse and a rectangle drawn
 // as empty aria-hidden boxes come back graphics with no assist, the rectangle named by its structure; a fixed root, which to-code
@@ -3925,6 +4195,16 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // covers from-code: stroke-inside stroke-solid
     ok('…and a stroke drawn as an inset ring beside its transparent outline reads back as that stroke alone: no row',
       st.r.status === 0 && !!st.rows && !st.rows.length && /0, 0, 255/.test((st.got.anatomy['group/lead'].border || {}).color) && !st.got.anatomy['group/lead'].border.align, JSON.stringify([st.r.status, st.rows, st.got && st.got.anatomy['group/lead'], st.r.stderr.slice(-400)]));
+    // (reports 90c0015b, 511854bd: a root and a part whose strokes take room, uneven on start and end, written as
+    // border-inline-start and -end; the group centred in the root between them; read back through the page's walk,
+    // borderSides, and each side's width token by direction)
+    const bordered = centredGroupSpec();
+    const edge = (n) => { if (n.type === 'COMPONENT' || n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], strokeAlign: 'INSIDE', strokeSides: [1, 3, 1, 2], strokesInLayout: true }); (n.children || []).forEach(edge); };
+    bordered.variants.forEach(edge);
+    const bd = selfRead(bordered);
+    ok('…and uneven borders that take room, on the root and a part, read back side by side through the page\'s walk, the part centred between them in place: no row',
+      bd.r.status === 0 && !!bd.rows && !bd.rows.length && JSON.stringify((bd.got.anatomy['group/lead'].border || {}).sides) === '{"top":1,"end":3,"bottom":1,"start":2}' && (bd.got.anatomy.root.border || {}).inLayout === true,
+      JSON.stringify([bd.r.status, bd.rows, bd.got && bd.got.anatomy['group/lead'], bd.got && bd.got.anatomy.root && bd.got.anatomy.root.border, bd.r.stderr.slice(-600)]));
     // (S2 F28, 2026-12-11: and beside it an inner shadow with no offset or blur, a ring of its own (a slider's thumb at
     // focus, its stroke and a white ring inside it): the stroke is its own rings alone, read before the effect's (css.mjs
     // lists a stroke's first), the ring after them the effect, never dropped as a second stroke; inside, outside, on one

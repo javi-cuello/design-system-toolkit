@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, nameKeyOf } from './to-markup.mjs';
-import { lengthPx, centredInset, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -514,14 +514,30 @@ export const ringCorner = (named, radius, clear) => (typeof named === 'string' ?
    writes the box's corner with names, where that var holds that number (`tok(value, css)`, from-code's tok: a box
    written `calc(var(--corner-radius-16) - 4px)` under a 4px clear, as to-code's ringBox writes it, draws the ring at
    that token's 16); else the number. A full corner keeps its old reading where nothing names the grown one (ringCorner).
+   An ::after's outline grows by how far it stands past that box's own edge (`o.grow`), not past the ringed box's: a box at
+   the ring layer's own edge, its outline inside it, draws its corner as written (to-code's ringBox `layer`).
    Tested by test-from-code.mjs. */
 export async function ringRadius(o, clear, tok) {
   // (a square box's ring stays square: a zero radius does not grow under an outline (figma-handoff, Corners, Chrome 159))
   if (!o.radius) return 0;
   const css = o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'];
-  const grown = await tok(o.radius + clear, css);
+  const by = o.grow ?? clear;
+  const grown = await tok(o.radius + by, css);
   if (typeof grown === 'string' || !o.full) return grown;
-  return ringCorner(await tok(o.radius, css), o.radius, clear);
+  return ringCorner(await tok(o.radius, css), o.radius, by);
+}
+/* The ring a box's `::after` draws as its outline (to-code's ringBox: a box of its own over the ringed one), from the box's
+   computed style `s`, the ::after's `f` and the box's rect `r`: its colour and width, its offset from the ringed box's edge
+   (that box stands `d` inside it: the box's border less the ::after's inset), its own corner (`corner`, the walk's
+   cornerOf, at its own size) and how far its outline stands past its own edge, which that corner grows by (`grow`,
+   ringRadius). Null where it draws no outline (`drawn`, shared/outline.mjs outlineDrawn). Runs in the page: passed as
+   source, it uses nothing from here. Tested by test-from-code.mjs (in Chrome). */
+export function afterRing(s, f, r, corner, drawn) {
+  const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
+  const fo = f.content && f.content !== 'none' && f.position === 'absolute' && drawn(f);
+  if (!fo) return null;
+  const d = px(s.borderTopWidth) + px(f.top), c = corner(f.borderTopLeftRadius, r.width - 2 * d, r.height - 2 * d);
+  return { color: f.outlineColor, width: fo.width, offset: fo.offset - d, radius: c.radius, full: !!c.full, after: true, grow: +(fo.offset + fo.width).toFixed(2) };
 }
 export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
@@ -648,6 +664,28 @@ export function centredEdges(at, constraints, inset) {
   if (far(constraints.horizontal) && out.end == null && inset.end != null) out.end = inset.end;
   if (far(constraints.vertical) && out.bottom == null && inset.bottom != null) out.bottom = inset.bottom;
   return out;
+}
+
+/* A placed part's far edge (`side` end or bottom) as Figma measures it, from its parent's outer edge: the inset the sheet
+   writes (`px`), which CSS measures from the parent's padding edge (CSS 2.2 §10.1, https://www.w3.org/TR/CSS22/visudet.html#containing-block-details),
+   and the border the parent draws in its layout on that side (`border`, as read: its width, or its four `sides`). The
+   inset alone where the parent draws none; null where either is no number, or the border no whole px, which Chrome
+   snaps to the device's pixels as it lays it out (css-values-4, https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width):
+   the caller then takes the edge as measured. Tested by test-from-code.mjs. */
+export function farEdge(px, border, side) {
+  if (typeof px !== 'number') return null;
+  if (!border || !border.inLayout) return px;
+  const w = border.sides ? border.sides[side] : Array.isArray(border.width) ? border.width[{ top: 0, end: 1, bottom: 2, start: 3 }[side]] : border.width;
+  return Number.isInteger(w) ? +(px + w).toPrecision(12) : null;
+}
+
+/* A border's widths as Figma's sides (top, end, bottom, start) from the four Chrome computes (`bw`: top, right, bottom,
+   left): start and end by the box's direction, as css.mjs writes them (border-inline-start and -end, CSS Logical 1 §6.3,
+   https://drafts.csswg.org/css-logical-1/#border-width): right to left, the start is the right, as paddingOf reads a
+   padding. One width where all four are one, else each side's. Tested by test-from-code.mjs. */
+export function borderSides(bw, rtl = false) {
+  const fw = rtl ? [bw[0], bw[3], bw[2], bw[1]] : bw;
+  return fw.every((v) => v === fw[0]) ? { width: fw[0] } : { width: fw, sides: { top: fw[0], end: fw[1], bottom: fw[2], start: fw[3] } };
 }
 
 /* The design's name for each layer the mapping places (none where its id spells it), for nameInside: from the contract
@@ -1393,7 +1431,7 @@ export function heldOn(id, x, heldAt) {
 export function strokeProps(border, field, side = null) {
   const shadow = `box-shadow:${field}${border && border.align === 'outside' ? '-out' : ''}`;
   if (!border || !border.inLayout) return [shadow];
-  const own = field === 'width' ? [side ? `border-${side}-width` : 'border-top-width'] : ['border-top-color', 'border-color', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left'];
+  const own = field === 'width' ? [side ? `border-${side}-width` : 'border-top-width'] : ['border-top-color', 'border-color', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-inline-start', 'border-inline-end', 'border-inline'];
   return [...own, shadow];
 }
 
@@ -2540,6 +2578,16 @@ export function shareOf(written, room, { positioned = false, border = false, box
    half hundredth a reading rounds the box to: a margin or a padding the sum leaves out shows there); else null, never the
    box alone. Read for a part turned a quarter, whose own length derive keeps on an axis it stretches. Tested by
    test-from-code.mjs. */
+/* A turned part's far edges as derive writes them (derive.cjs place: the parent's size less its point less its own width
+   or height), from those of the box Figma measures, its wrapper's (to-code.mjs turnedBox): on the parent's axes its
+   width is its own height, so each far edge moves back by the difference. Where either own size is no number, the
+   far edges are not known so and are left out, never kept as the wrapper's. Tested by test-from-code.mjs. */
+export function turnedBack(at, width, height) {
+  const out = { ...at }, d = width - height, known = typeof width === 'number' && typeof height === 'number';
+  for (const [k, s] of [['end', -1], ['bottom', 1]]) if (k in out) { if (known && typeof out[k] === 'number') out[k] = +(out[k] + s * d).toFixed(6); else delete out[k]; }
+  return out;
+}
+
 export function stretchedLength(room, near, far, { positioned = false, border = false, box = null } = {}) {
   if (!positioned || border || ![room, near, far, box].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const length = room - near - far;
@@ -4297,7 +4345,8 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
   const rectOf = (n) => laidRect(n, getComputedStyle, laid);
   try {
     return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
-      const r = rectOf(n), p = rectOf(turnOf(n, getComputedStyle).up), q = (v) => +v.toFixed(2);
+      // (a part turned in a wrapper that is a box: the wrapper's, the box its parent lays out or places, to-code turnedParts)
+      const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.up), q = (v) => +v.toFixed(2);
       return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
     }));
   } finally { restore(); }
@@ -4309,7 +4358,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
 export const autoSized = (v) => !String(v ?? '').trim() || /^(auto|fit-content|max-content|min-content|unset|initial|revert|revert-layer)$/.test(String(v).trim());
 
 /* Whether the declarations (`pos`, as declared) centre an absolutely placed box on `axis` (horizontal or vertical), as
-   CSS states it: its near inset at 50% or round(50%, 1px), or kept off it by a length (rules.mjs centredInset), with a translate of -50% on that axis (the `translate`
+   CSS states it: its near inset at 50% or round(50%, 1px), or kept off it by a length (rules.mjs centredInset), with a translate of -50% on that axis, on the inline one -50% by the direction's sign (rules.mjs CENTRE_SHIFT) too (the `translate`
    property, or a transform that is one translate), whose centre stays at the parent's middle at any size; or both insets
    set with both margins on that axis auto, which CSS centres between them (CSS 2.1 §10.3.7, https://www.w3.org/TR/CSS21/visudet.html#abs-non-replaced-width:
    "solve the equation under the extra constraint that the two margins get equal values, unless this would make them
@@ -4333,10 +4382,10 @@ export function statedCentre(pos, axis) {
   // (the translate on the axis: the property's x or y, its y 0 where unsaid; else a transform that is one translate)
   let shift = null;
   const tr = sv(pos.translate);
-  if (tr && tr !== 'none') { const [x, y = '0'] = words(tr); shift = h ? x : y; }
+  if (tr && tr !== 'none') { const [x, y = '0'] = topWords(tr); shift = h ? x : y; }
   else { const one = /^translate(X|Y)?\(([^)]*)\)$/i.exec(sv(pos.transform)); if (one) { const [x, y = '0'] = one[1] ? (one[1].toUpperCase() === 'X' ? [one[2], '0'] : ['0', one[2]]) : one[2].split(/\s*,\s*/); shift = h ? x : y; } }
   if (near === undefined || far === undefined) return false;
-  if (near && centredInset(near) && /^-50%$/.test(sv(shift))) return true;
+  if (near && centredInset(near) && centredShift(shift, h)) return true;
   // (the margins on the axis: each longhand, physical or logical, else the axis's shorthand, else margin's own)
   const mw = words(pos.margin), mside = (i) => (mw.length ? mw[[[0, 0, 0, 0], [0, 1, 0, 1], [0, 1, 2, 1], [0, 1, 2, 3]][mw.length - 1][i]] : null);
   const ax = words(h ? pos['margin-inline'] : pos['margin-block']);
@@ -4778,12 +4827,12 @@ async function main() {
       // each element two layers of the design share, by what it draws (namedAt): its icon's name, else the first inside it
       const twice = [...new Set(named.map((x) => x[0]).filter((sl, i, a) => a.indexOf(sl) !== i))];
       const glyphs = twice.length ? await call(L.tab, (sels) => Object.fromEntries(sels.map((sl) => { const n = document.querySelector(sl), g = n && (n.getAttribute('data-icon') || (n.querySelector('[data-icon]') || { getAttribute: () => null }).getAttribute('data-icon')); return [sl, g || null]; })), twice) : {};
-      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc]]) => {
+      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc]]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
         const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
-        const sideStrokes = new Function(`return ${sidesSrc}`)(), paddingOf = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
+        const sideStrokes = new Function(`return ${sidesSrc}`)(), [paddingOf, borderSides] = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
         // a colour that paints nothing: fully transparent, whatever its channels
         const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
         let root = document.querySelector(sel); if (!root) return null;
@@ -4795,7 +4844,7 @@ async function main() {
         const opensPlaced = new Function(`return ${opensPlacedSrc}`)();
         // (the name a sheet states for a part at the forced pointer state, its own custom property: statedName)
         const nameProperty = new Function(`return ${figmaNamePropertySrc}`)(), statedNameOf = new Function(`return ${statedNameSrc}`)();
-        const nameInside = new Function(`return ${nameInsideSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
+        const nameInside = new Function(`return ${nameInsideSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(), afterRing = new Function(`return ${afterRingSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
         for (const [s, id, kind] of named) { const [n, words] = elementOfLayer(document.querySelector(s), id, kind, rootRe, others); if (!n) continue; if (words) { if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); continue; } if (!n.hasAttribute('data-figma-id')) n.setAttribute('data-figma-id', id); else if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); }
         const out = [], seen = {};
         // (an id taken: read already, or a layer the mapping places, so a repeat's number never lands on it: repeatId)
@@ -5027,7 +5076,9 @@ async function main() {
             }
             // (start and end by its direction: right to left, the start is the right, paddingOf)
             const pad = paddingOf(s, px);
-            if (Object.values(pad).some(Boolean)) { (e.layout = e.layout || {}).padding = pad; if (s.direction === 'rtl') e.rtl = true; }
+            if (Object.values(pad).some(Boolean)) (e.layout = e.layout || {}).padding = pad;
+            // (its direction, which side is its start: its padding's and its border's, read below and at the tokens)
+            if (s.direction === 'rtl') e.rtl = true;
             if (!clear(s.backgroundColor)) e.background = s.backgroundColor;
             // its background's layers above the colour (a gradient, a colour laid over another): read back as Figma's fills below
             if (s.backgroundImage && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.paint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; }
@@ -5048,9 +5099,11 @@ async function main() {
             // the browser's own, style auto, is painted too, at any width (outlineDrawn), so it is read as the ring it draws
             { const o = outlineDrawn(s, n); if (o) e[o.dashed ? 'ownOutline' : 'outline'] = { color: s.outlineColor, ...o, ...(() => { const r = n.getBoundingClientRect(), c = corner(s.borderTopLeftRadius, r.width, r.height); return { radius: c.radius, full: !!c.full }; })() }; }
             // or as the outline of a box of its own over this one (::after, to-code's ring where this box keeps its corners):
-            // read the same way, its corners that box's, its offset from this box's edge (that box stands `d` inside it)
+            // read the same way, its corners that box's, its offset from this box's edge (that box stands `d` inside it), and how
+            // far the outline stands past that box's own edge, which its corner grows by (`grow`: to-code's ringBox draws a ring
+            // whose corner is no more than its clearance on a box at the ring's own edge, the outline inside it)
             // (beside its own outline too: then that outline is the box's own stroke, as css.mjs draws one outside, centred or dashed)
-            { const f = getComputedStyle(n, '::after'), fo = f.content && f.content !== 'none' && f.position === 'absolute' && outlineDrawn(f); if (fo) { const r = n.getBoundingClientRect(), d = px(s.borderTopWidth) + px(f.top), c = corner(f.borderTopLeftRadius, r.width - 2 * d, r.height - 2 * d); if (e.outline) e.ownOutline = e.outline; e.outline = { color: f.outlineColor, width: fo.width, offset: fo.offset - d, radius: c.radius, full: !!c.full, after: true }; } }
+            { const o = afterRing(s, getComputedStyle(n, '::after'), n.getBoundingClientRect(), corner, outlineDrawn); if (o) { if (e.outline) e.ownOutline = e.outline; e.outline = o; } }
             // a css border takes room, as a Figma stroke in the layout does: each side's width, one where all are alike
             const EDGES = ['Top', 'Right', 'Bottom', 'Left'];
             const bw = EDGES.map((k) => (s[`border${k}Style`] !== 'none' ? px(s[`border${k}Width`]) || 0 : 0));
@@ -5067,7 +5120,7 @@ async function main() {
             const outside = bw.some(Boolean) || ss || centred ? null : outsideRing(layers, { style: s.outlineStyle, width: s.outlineWidth, colour: s.outlineColor, offset: s.outlineOffset });
             if (bw.some(Boolean)) {
               const color = s[`border${EDGES[bw.findIndex(Boolean)]}Color`];
-              e.border = bw.every((v) => v === bw[0]) ? { color, width: bw[0], inLayout: true } : { color, width: bw, sides: { top: bw[0], end: bw[1], bottom: bw[2], start: bw[3] }, inLayout: true };
+              e.border = { color, ...borderSides(bw, s.direction === 'rtl'), inLayout: true };
               // (dashed, as css.mjs writes a dashed stroke that takes room)
               if (EDGES.some((k, i) => bw[i] && s[`border${k}Style`] === 'dashed')) e.border.dash = 'dashed';
               // (a gradient over it, as css.mjs paints a gradient stroke: its image and the box, for fillsFromCss to read)
@@ -5154,7 +5207,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString()]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString()]]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -5348,10 +5401,13 @@ async function main() {
         // placed out of the flow: its constraints and far offsets as written, through the table; its point as Figma
         // records x and y, where it sits
         // (the root is placed by whatever shows it, never by Figma: its size is read below)
-        if (e.id in shown && e.parent != null && !turnedIds.has(e.id)) {
+        // (a part turned in a wrapper that is a box, placed out of the flow: the wrapper is placed, at the box Figma
+        // measures, and read so; its own sizes and far edges turned back below, turnedBack)
+        const wrapped = turnedIds.has(e.id);
+        if (e.id in shown && e.parent != null && (!wrapped || /absolute/.test(String(await authoredWidth(L.tab, `[data-contract-turn="${e.id}"]`, 'position', { raw: true, cache: styles }) || '')))) {
           const pos = {};
           // (a host that draws no box, display: contents, is placed on its control, as to-code writes it: boxSelector)
-          for (const p of PLACE_CSS) pos[p] = await authoredWidth(L.tab, boxSelector(e.id, shown[e.id][0]), p, { raw: true, cache: styles });
+          for (const p of PLACE_CSS) pos[p] = await authoredWidth(L.tab, wrapped ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, shown[e.id][0]), p, { raw: true, cache: styles });
           const place = placeFromCss(pos);
           // (fixed is placed against the viewport, not the parent Figma measures from: left to the walk)
           if (place && !/fixed/.test(String(pos.position || ''))) {
@@ -5376,18 +5432,29 @@ async function main() {
               const s = /%\s*$/.test(String(o[k] ?? '')) ? shareOf(o[k], await writtenRoom(up, dim), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: at[k] }) : null;
               if (s != null) at[k] = s;
             }
-            if (o.end != null) at.end = lengthOf(o.end) ?? insets[e.id].end;
-            if (o.bottom != null) at.bottom = lengthOf(o.bottom) ?? insets[e.id].bottom;
+            // (a far inset as written, from inside the border the parent draws, as Figma's from its outer edge: farEdge)
+            if (o.end != null) at.end = farEdge(lengthOf(o.end), up && up.border, 'end') ?? insets[e.id].end;
+            if (o.bottom != null) at.bottom = farEdge(lengthOf(o.bottom), up && up.border, 'bottom') ?? insets[e.id].bottom;
             Object.assign(at, centredEdges(at, place.constraints, insets[e.id]));
             if (!unplaced) e.absolute = at;
             // pinned to both edges, its size is theirs; on an axis it is not, its own or what it holds
             // (but turned a quarter, derive keeps its own length there too (QUARTER): the one its insets leave in the parent's
-            // written length, stretchedLength, a vertical slider's row of stops 4 between 0 and 350 in 354; not known so, none)
+            // written length, stretchedLength, a vertical slider's row of stops 354 between 0 and 0 in 354, its wrapper's
+            // height; not known so, none. In its wrapper, each of the parent's axes is its own other one: `own`, and its box's)
             for (const [axis, to, i] of [['width', place.constraints.horizontal, 0], ['height', place.constraints.vertical, 1]]) {
+              const own = wrapped ? (axis === 'width' ? 'height' : 'width') : axis, j = wrapped ? 1 - i : i;
               if (to === 'stretch') {
                 const [n, f] = axis === 'width' ? [o.x, o.end] : [o.y, o.bottom];
-                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
-                if (said != null) e[axis] = said; else delete e[axis];
+                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : null;
+                if (said != null) e[own] = said; else delete e[own];
+                continue;
+              }
+              // (its wrapper's other side is a length to-code writes, its own other size: read as written; scaled, the
+              // wrapper's share of the parent's length, shareOf, as for an unturned part below; else none)
+              if (wrapped) {
+                const w = String(pos[axis === 'width' ? 'inline-size' : 'block-size'] ?? '').trim();
+                const v = /%$/.test(w) && up ? shareOf(w, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : lengthOf(w);
+                if (v != null) e[own] = v; else delete e[own];
                 continue;
               }
               // (an icon mark is a box the sheet sizes, as in the flow below; an svg draws at its own size)
@@ -5405,6 +5472,8 @@ async function main() {
               e[axis] = autoSized(v) && (e.layout || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
               if (designHugs && !e.layout && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
             }
+            // (and its far edges as derive writes them, by its own sizes: turnedBack, to-code's turnedBox inverse)
+            if (wrapped && e.absolute) e.absolute = turnedBack(e.absolute, e.width, e.height);
             if (e.kind === 'text') await readCut(e, !(e.id in shown));
             continue;
           }
@@ -5598,6 +5667,8 @@ async function main() {
           // (a grid's gaps, each by its longhand as css.mjs writes it)
           if (x.layout.grid) for (const [k, p] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (k in x.layout.grid) x.layout.grid[k] = await tok('space', x.layout.grid[k], `${id}.${k}`, [p, 'gap']);
         }
+        // (its direction, for the border's sides below: right to left, Figma's end is the left)
+        const boxRtl = !!x.rtl;
         delete x.rtl;
         // a gradient stroke (css.mjs's border-image): its paint as fillsFromCss reads a gradient layer, every stop named by
         // its token where the code names one; one no Figma paint reads is said
@@ -5697,7 +5768,7 @@ async function main() {
           // a width per side where the sides differ: each side's token, 0 where it draws none. The token is the one the code
           // wrote, in a border or in the inset shadow to-code draws a stroke inside the box with (Figma's inside stroke); a
           // side's from whichever of its longhands and border shorthands wins the cascade (sideWinner), never one that lost
-          const width = Array.isArray(x.border.width) ? await Promise.all(x.border.width.map((v, i) => (v ? tok('width', v, `${id}.border-width`, strokeProps(x.border, 'width', ['top', 'right', 'bottom', 'left'][i])) : 0))) : await tok('width', x.border.width, `${id}.border-width`, strokeProps(x.border, 'width'));
+          const width = Array.isArray(x.border.width) ? await Promise.all(x.border.width.map((v, i) => (v ? tok('width', v, `${id}.border-width`, strokeProps(x.border, 'width', (boxRtl ? ['top', 'left', 'bottom', 'right'] : ['top', 'right', 'bottom', 'left'])[i])) : 0))) : await tok('width', x.border.width, `${id}.border-width`, strokeProps(x.border, 'width'));
           x.border = { color: await tok('stroke', x.border.color, `${id}.border`, strokeProps(x.border, 'colour')), width, ...(x.border.sides && { sides: x.border.sides }), ...(x.border.align && { align: x.border.align }), ...(x.border.inLayout && { inLayout: true }), ...(x.border.dash && { dash: x.border.dash }), ...(x.border.cap && { cap: x.border.cap }) };
           // (a clear side ring is a stroke only where the code names its colour, a Transparent token as to-code writes
           // one; a raw transparent ring is a placeholder a transition starts from, drawing nothing: no border)

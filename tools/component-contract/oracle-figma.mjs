@@ -734,7 +734,10 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     // edge, which is the box the eye sees where it is turned too, else its matrix origin less its size
     const bb = n.absoluteBoundingBox, pb = parent.absoluteBoundingBox;
     const near = (axis, size) => (p.turned && bb && pb ? r2(bb[axis] - pb[axis]) : r2(p[axis] - size));
-    const box = { x: p.flip === 'x' ? near('x', w) : p.x, y: p.flip === 'y' ? near('y', h) : p.y, w, h };
+    // (turned, the turned box's corner on both axes, as derive's boxAt takes the walk's visual box, never the matrix's
+    // origin; with no bounding box here, the origin as before)
+    const seen = p.turned && bb && pb;
+    const box = { x: seen || p.flip === 'x' ? near('x', w) : p.x, y: seen || p.flip === 'y' ? near('y', h) : p.y, w, h };
     // inside a group, placed in the frame that holds it (as the plugin API places it); `frame` is that frame
     if (frame && frame !== parent && frame.absoluteBoundingBox && pb) { box.x = r2(box.x + pb.x - frame.absoluteBoundingBox.x); box.y = r2(box.y + pb.y - frame.absoluteBoundingBox.y); }
     const ps = sizeOf(parent);
@@ -1211,8 +1214,10 @@ export function compareContract(component, rawNode, contract, ctx) {
    (figma-fact:centre-follows-rounded-middle); stretched, its size grows; scaled, its place and size scale (Figma's constraints). The main's
    numbers (its part's x, end, width, and the y axis alike) are moved so where the host leaves them to the main, and
    compared within the place's tolerance; a size Figma lists as overridden on the layer is a stated value, held as said.
-   Where the main's parent size is not known (a root or a part that fills, a hug the instance does not keep), or the
-   layer is turned, those
+   A layer turned a quarter is moved so on its turned box, on the parent's axes (figma-fact:turned-constraints-on-parent-axes):
+   its own height is that box's width and its own width its height, its far edges the turned box's less the difference
+   (to-code turnedBox, from-code turnedBack); one turned any other way is skipped, counted, as its box is not probed.
+   Where the main's parent size is not known (a root or a part that fills, a hug the instance does not keep), those
    fields are skipped, counted. `geo`: the innermost instance whose main says the layer, and its expansion. */
 const MOVED = "absolute: the main's, moved by its constraints in a resized instance";
 export function constrained(n, parent, geo, part) {
@@ -1223,29 +1228,47 @@ export function constrained(n, parent, geo, part) {
   if (!e) return null;
   const listed = geo.listed || new Set();
   const at = {}, skip = [];
+  // (turned a quarter: its own sizes on the parent's axes swapped, its far edges the turned box's (turnedBox); turned any
+  // other way, its box not probed: skipped)
+  const turn = placeOf(n).rotation, quarter = turn != null && Math.abs(Math.abs(turn) - 90) < 0.01, odd = turn != null && !quarter;
+  const sizeOn = { width: quarter ? 'height' : 'width', height: quarter ? 'width' : 'height' };
+  const dw = quarter && typeof e.width === 'number' && typeof e.height === 'number' ? e.width - e.height : quarter ? null : 0;
+  const seen = { ...(e.absolute || {}) };
+  if (dw != null) { if (typeof seen.end === 'number') seen.end = r2(seen.end + dw); if (typeof seen.bottom === 'number') seen.bottom = r2(seen.bottom - dw); }
   for (const [axis, from, far, size, C, own] of [['horizontal', 'x', 'end', 'width', H, 'w'], ['vertical', 'y', 'bottom', 'height', V, 'h']]) {
     const c = C[n.constraints[axis]] || 'MIN';
-    if (c === 'MIN') continue;
-    const moves = { STRETCH: [size], MAX: [from], CENTER: [from, far], SCALE: [from, far, size] }[c] || [];
+    const ownSize = sizeOn[size];
+    // (pinned at the near edge, its far edge, where the main states one, moves by the whole growth)
+    const moves = { MIN: [far], STRETCH: [ownSize], MAX: [from], CENTER: [from, far], SCALE: [from, far, ownSize] }[c] || [];
+    if (c === 'MIN' && typeof seen[far] !== 'number') continue;
     // (what the host states, and a size Figma lists as overridden, are held as said)
-    const free = moves.filter((f) => (f === size ? !(size in part) && !listed.has(size) : !('absolute' in part)));
+    const free = moves.filter((f) => (f === ownSize ? !(ownSize in part) && !listed.has(ownSize) : !('absolute' in part)));
     if (!free.length) continue;
-    // (a turned layer's place is its turned box's, which the constraints move about its own axes: not predicted)
-    const was = placeOf(n).rotation ? null : mainSize(x.flat, pid, axis, q), now = sizeOf(parent)[own];
-    if (was == null || now == null) { for (const f of free) skip.push(f === size ? size : `absolute.${f}`); continue; }
+    const was = odd || dw == null ? null : mainSize(x.flat, pid, axis, q), now = sizeOf(parent)[own];
+    if (was == null || now == null) { for (const f of free) skip.push(f === ownSize ? ownSize : `absolute.${f}`); continue; }
     const d = now - was, r = was ? now / was : 1;
     if (Math.abs(d) < 0.01) continue;
     // (CENTER: its near edge by the frame's middle's move, each middle rounded to whole px half up, its far edge by the rest
     // of the change: figma-fact:centre-follows-rounded-middle)
     const mid = Math.round(now / 2) - Math.round(was / 2);
-    const abs = e.absolute || {};
-    const move = (f, v) => (typeof v !== 'number' ? v : c === 'SCALE' ? r2(v * r) : c === 'CENTER' ? r2(v + (f === from ? mid : d - mid)) : f === from && c === 'MAX' ? r2(v + d) : f === size && c === 'STRETCH' ? r2(v + d) : v);
+    const abs = seen;
+    const move = (f, v) => (typeof v !== 'number' ? v : c === 'SCALE' ? r2(v * r) : c === 'CENTER' ? r2(v + (f === from ? mid : d - mid)) : f === from && c === 'MAX' ? r2(v + d) : f === far && c === 'MIN' ? r2(v + d) : f === ownSize && c === 'STRETCH' ? r2(v + d) : v);
     for (const f of free) {
-      if (f === size) { if (typeof e[size] === 'number') at[size] = move(size, e[size]); continue; }
+      if (f === ownSize) { if (typeof e[ownSize] === 'number') at[ownSize] = move(ownSize, e[ownSize]); continue; }
       if (typeof abs[f] === 'number') at.absolute = { ...(at.absolute || abs), [f]: move(f, abs[f]) };
     }
   }
-  if (at.absolute) at.absolute = { ...e.absolute, ...at.absolute };
+  if (at.absolute) at.absolute = { ...seen, ...at.absolute };
+  // (turned a quarter, its far edges back on its own sizes as they now stand, derive's: the turned box's less the
+  // difference; one the constraints left but a size they changed moves too)
+  // (its own sizes as they now stand: predicted, else the host's, else the main's; one Figma lists as overridden, its
+  // value not stated here, leaves the far edges unknown: skipped, counted)
+  if (quarter && dw != null && !('absolute' in part) && (at.absolute || 'width' in at || 'height' in at)) {
+    const sz = (k) => (k in at ? at[k] : k in part ? part[k] : listed.has(k) ? null : e[k]), w = sz('width'), h = sz('height');
+    const d2 = typeof w === 'number' && typeof h === 'number' ? w - h : null, back = { ...(at.absolute || seen) };
+    for (const [k, sign] of [['end', -1], ['bottom', 1]]) if (typeof back[k] === 'number') { if (d2 != null) back[k] = r2(back[k] + sign * d2); else { delete back[k]; skip.push(`absolute.${k}`); } }
+    at.absolute = back;
+  } else if (at.absolute) at.absolute = { ...e.absolute, ...at.absolute };
   return { at, skip };
 }
 /* A part's size on an axis as its main draws it: its number; stretched with both edges said, its parent's less both;

@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
-import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
+import { CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -1056,21 +1056,39 @@ function ringShape(c, when, id, e, a, t) {
   const edge = -out[0], clear = edge;
   const offset = b.align === 'outside' ? `${edge}px` : typeof width === 'number' && b.align !== 'center' ? `${edge - width}px` : `calc(${edge}px - ${b.align === 'center' ? `${w} / 2` : w})`;
   // the outline reads the ring knob first, which a component sets to 0 on a part it rings itself (the scaffold's focus.ring)
-  return { parent: e.parent, clear, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, undefined, 'ring'], ['outline-offset', offset, clear ? 'no token in the design' : undefined]] };
+  // (and where it is drawn on a box at the layer's own edge, ringBox's `layer`: its stroke inside that edge, across it or
+  // outside it, the offset from there)
+  const own = b.align === 'outside' ? '0' : typeof width === 'number' ? `${b.align === 'center' ? -width / 2 : -width}px` : b.align === 'center' ? `calc(${w} / -2)` : `calc(-1 * ${w})`;
+  return { parent: e.parent, clear, own, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, undefined, 'ring'], ['outline-offset', offset, clear ? 'no token in the design' : undefined]] };
 }
 
 /* How a ring is drawn on its box `P`: `corners` an outline takes where the box paints nothing (a bare frame around what
    it holds takes the ring's corners less its clearance while focused, which shows only as the ring); `box`, where the
    ring is drawn by a box of its own, the parent's `::after`, its corners: a box that paints or clips keeps its corners and
    the ring, rounder, is drawn over it so; and a box whose own stroke is drawn as its outline, a dashed one among them,
-   keeps it, the ring taking a box of its own there too, its corners the box's own where no others are said. One source
-   for the sheet (drawn) and for where the ring paints (ringCovered). */
-function ringBox(e, P, ring) {
+   keeps it, the ring taking a box of its own there too, its corners the box's own where no others are said. `layer`, where
+   no corner on a box at the ringed box's edge draws the ring's: an outline's corner is its box's grown by the clearance,
+   and a square one stays square (knowledge/code/figma-handoff.md, Focus rings, Corners: Chrome 159), so a ring whose
+   corner is no more than its clearance, the clearance's own about a square box among them, or a square ring about a
+   rounded box, is drawn on a box at the ring layer's own edge with its own corner written (an outline inside that edge
+   draws a border's corner there: Chrome 159, 2026-12-17, test-to-code.mjs). One source for the sheet (drawn) and for
+   where the ring paints (ringCovered). */
+function ringBox(e, P, ring, t = HOUSE) {
   const bare = !P.background && !P.border && !P.shadow && P.overflow !== 'hidden' && !P.shape && !P.mask, clips = P.overflow === 'hidden';
-  const rounder = e.radius !== undefined && e.radius !== P.radius && (typeof e.radius === 'number' ? (e.radius > ring.clear ? `${e.radius - ring.clear}px` : null) : typeof e.radius === 'string' && e.radius !== 'mixed' ? (ring.clear ? `calc(${tokenNames.token(e.radius)} - ${ring.clear}px)` : tokenNames.token(e.radius)) : null);
-  const corners = bare ? rounder : null;
-  const own = !corners && !bare && !(clips && ring.clear > 0) && rounder;
-  return { corners: corners || false, box: own || (strokeOutline(P) ? corners || 'inherit' : null) };
+  const c = ring.clear, R = e.radius ?? 0, B = P.radius ?? 0;
+  // (the outline draws the ring's corner where the ring's is the box's grown by the clearance, or both are square: a
+  // ring of the box's own corner standing clear of it, or a square one about a rounded box, draws another)
+  // (an unsaid corner is square: the walk records a radius only where it is not 0, derive.cjs)
+  const differs = R !== B || (c > 0 && R !== 0);
+  // (a token's corner less the clearance only where the least it takes in any mode is known to be over it (the settings'
+  // tokenRange): a calc below 0 draws square, so where it is not known, the ring takes a box at its own edge)
+  const token = typeof R === 'string' && R !== 'mixed', over = isNum(R) ? R > c : token && (!c || lengthOf(R, t, false) > c);
+  const rounder = differs && over && (isNum(R) ? `${R - c}px` : c ? `calc(${tokenNames.token(R)} - ${c}px)` : tokenNames.token(R));
+  // (a box that clips with the ring outside it would cut that box off: it keeps the outline and the note)
+  const layer = differs && (isNum(R) || token) && !over && !(clips && c > 0) ? (isNum(R) ? (R ? `${R}px` : '0') : tokenNames.token(R)) : null;
+  const corners = bare && !layer ? rounder : null;
+  const own = !corners && !bare && !(clips && c > 0) && rounder;
+  return { corners: corners || false, box: layer || own || (strokeOutline(P) ? corners || 'inherit' : null), layer: layer !== null, differs };
 }
 
 /* The ring layers (ringShape) the code's outline would draw in another place among their box's children than the design
@@ -1115,7 +1133,7 @@ export function ringCovered(c, t = HOUSE) {
         const design = ringOver(A, A, id, t, ring), sure = restacks.get(e.parent);
         // (drawn as the box's ::after, ringBox: a part placed last, over its box's children in the flow and those out of it
         // that stack by no z-index, under those of a box restacked)
-        const after = !!ringBox(e, A[e.parent] || {}, ringShape(c, when, id, e, A, t)).box;
+        const after = !!ringBox(e, A[e.parent] || {}, ringShape(c, when, id, e, A, t), t).box;
         // (in code: any child of a box surely restacked over the ring; a part out of the flow, or a lifted one, over an
         // outline whatever the box; else, under an ::after or in the flow, under the ring in a plain box and not known in
         // one that may be restacked; a placed component or slot, which its own sheet or caller may position, not known)
@@ -1395,24 +1413,26 @@ export function strokesCovered(c) {
   STROKES_COVERED.set(c, out);
   return out;
 }
-function overBorder(P) {
+function overBorder(P, edge = 0) {
   const b = P.border;
+  const out = edge ? `-${edge}px` : '0';
   // (css.mjs's own reading: no paint draws nothing, an unsaid width is 1, a side its weight where no width says it)
-  if (!b || b.color === undefined || (b.align || 'inside') !== 'inside' || !b.inLayout) return '0';
+  // (`edge`: that far past it, a ring layer's own edge, ringBox's layer)
+  if (!b || b.color === undefined || (b.align || 'inside') !== 'inside' || !b.inLayout) return out;
   const W = Array.isArray(b.width) ? b.width : OVER.map(() => b.width ?? 1);
   const at = W.map((x, i) => {
-    if ((b.sides ? !b.sides[OVER[i]] : x === 0) || x === 0) return '0';
+    if ((b.sides ? !b.sides[OVER[i]] : x === 0) || x === 0) return out;
     const v = x ?? (b.sides && typeof b.sides[OVER[i]] === 'number' ? b.sides[OVER[i]] : null);
-    return v == null ? '0' : typeof v === 'number' ? `-${v}px` : `calc(-1 * ${tokenNames.token(v)})`;
+    return v == null ? out : typeof v === 'number' ? `-${v + edge}px` : `calc(-1 * ${tokenNames.token(v)}${edge ? ` - ${edge}px` : ''})`;
   });
-  return at.every((x) => x === '0') ? '0' : at.join(' ');
+  return at.every((x) => x === out) ? out : at.join(' ');
 }
 
 // whether a box paints (a fill, a stroke, a shadow, a clip, a shape, a mask) in the base or any variant
 const PAINTS = ['background', 'border', 'shadow', 'shape', 'mask', 'overflow'];
 // whether a box can be ringed by a box of its own in some combination: it paints somewhere, and a ring over it has
 // corners somewhere that its own differ from
-function ownable(c, id) {
+function ownable(c, id, t = HOUSE) {
   const vs = c.variants || [], adds = vs.flatMap((v) => Object.entries(v.add || {}));
   // (any part a variant adds under it, or moves there: a set can make one a ring after the add, as ringOf reads it
   // expanded; too many only writes a box that draws nothing)
@@ -1423,7 +1443,12 @@ function ownable(c, id) {
   const Q = [(c.anatomy[id] || {}).radius, ...adds.filter(([j]) => j === id).map(([, e]) => e.radius), ...sets(id)];
   // (or where its own stroke can be drawn as its outline, whose ring then takes a box of its own)
   const strokes = [(c.anatomy[id] || {}).border, ...adds.filter(([j]) => j === id).map(([, e]) => e.border), ...vs.map((v) => (v.set || {})[`${id}.border`])].filter(Boolean);
-  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b })));
+  // (or, painted or not, where a ring there takes a box at its own edge against some corner of the box's, ringBox's layer)
+  const layered = [...rings].some((k) => [...adds.filter(([j]) => j === k).map(([, e]) => e), ...sets(k).map((r) => ({ radius: r }))].some((e) => {
+    const x = (adds.find(([j, f]) => j === k && f && f.absolute) || [])[1], clear = x && typeof x.absolute.x === 'number' ? -x.absolute.x : null;
+    return clear !== null && [...Q, undefined].some((q) => ringBox({ radius: e.radius }, { radius: q }, { clear }, t).layer);
+  }));
+  return layered || (paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b }))));
 }
 // (a stroke or style an instance clears, `none` (rules.mjs CLEARED), paints nothing; nor does a clip it stops, UNCLIPPED)
 const paints = (v) => !!v && v !== CLEARED && v !== UNCLIPPED;
@@ -1480,13 +1505,38 @@ const allOf = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map(
    the flow, on the parent's axes, as a size container (css-contain-3 §4.1), and the part inside is drawn at its own
    size (cqw, cqh: css-contain-3 §6), centred and turned. Where a combination does not turn it a quarter, or one of its
    own sizes hugs (a box sized by what it holds cannot be a size container's), the wrapper is display: contents and the
-   part turns in place as before. Read back by from-code.mjs (the wrapper's sizes, the part's own box). */
+   part turns in place as before. Read back by from-code.mjs (the wrapper's sizes, the part's own box).
+   So too a part placed out of the flow, turned a quarter and stretched between its parent's edges on an axis: Figma
+   applies its constraints on its parent's axes, so the parent's change grows its length there
+   (figma-fact:turned-stretch-grows-length), where insets on the unturned box would grow its thickness. Its wrapper is
+   placed instead (placedTurn), at the box Figma measures, and the part drawn inside it. */
 export const quarter = (r) => typeof r === 'number' && Math.abs(Math.abs(r) - 90) < 0.01;
 const TURNED = new WeakMap();
+const placedPart = (e) => !!e && (e.position === 'absolute' || !!e.absolute);
 /* Whether a turned part's wrapper is a box where the part is `e` in a parent `up` (drawn writes it so; restacked stacks it
-   as the child): turned a quarter in the parent's auto layout, neither own size hugging. */
+   as the child): turned a quarter in the parent's auto layout, neither own size hugging; or placed so (placedTurn). */
 const sizedTurn = (v) => v === 'fill' || typeof v === 'number' || (typeof v === 'string' && v !== 'hug');
-export const turnBoxed = (e, up) => quarter(e.rotation) && !!(up && up.layout && up.layout.direction) && sizedTurn(e.width) && sizedTurn(e.height);
+export const turnBoxed = (e, up) => quarter(e.rotation) && (placedPart(e) ? placedTurn(e) : !!(up && up.layout && up.layout.direction) && sizedTurn(e.width) && sizedTurn(e.height));
+/* Whether a part placed out of the flow is drawn in its turn's wrapper, placed: turned a quarter, stretched between its
+   parent's edges or scaled with it on an axis (Figma applies every constraint to the turned box on the parent's axes,
+   figma-fact:turned-constraints-on-parent-axes: a share of the parent is the turned box's too), both own sizes numbers
+   (its far edges are restated by them) and its point recorded. Where not, it is placed itself, as before (pinned or
+   centred, its size never changes with the parent's). */
+const GROWS = ['stretch', 'scale'];
+export const placedTurn = (e) => quarter(e.rotation) && placedPart(e) && !!e.absolute && !!e.constraints && typeof e.width === 'number' && typeof e.height === 'number'
+  && [e.constraints.horizontal, e.constraints.vertical].some((k) => GROWS.includes(k));
+/* The box Figma measures for a part turned a quarter, as its wrapper is placed: the walk records its point as the turned
+   box's corner (the snapshot's visual box) and derive its far edges by its own sizes (derive.cjs place: the parent's
+   size less the point less its own width or height), so on the parent's axes its width is its own height and its far
+   edges move by the difference. Inverse of from-code.mjs's turnedBack. */
+export const turnedBox = (e) => {
+  const d = e.width - e.height, at = { ...e.absolute };
+  if (typeof at.end === 'number') at.end = +(at.end + d).toFixed(6);
+  if (typeof at.bottom === 'number') at.bottom = +(at.bottom - d).toFixed(6);
+  // (its own minimum and maximum too, on the swapped axis, as the flow's wrapper takes them)
+  const bounds = Object.fromEntries([['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth]].filter(([, v]) => v !== undefined));
+  return { position: 'absolute', absolute: at, constraints: e.constraints, width: e.height, height: e.width, ...bounds };
+};
 export function turnedParts(c) {
   // (kept per contract under the settings it was read with, as entryOf keeps its answer: settings recorded on it since
   // are read again)
@@ -1495,8 +1545,18 @@ export function turnedParts(c) {
   const all = allOf(c), ids = new Set(), out = new Set();
   for (const a of [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) if (e && quarter(e.rotation)) ids.add(id);
   for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) { const m = /^(.+)\.rotation$/.exec(k); if (m && quarter(x)) ids.add(m[1]); }
-  const placedAt = (id) => [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
-    || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]);
+  // (placed in some combination: drawn in a wrapper only where a combination places it turned and stretched or scaled,
+  // placedTurn, as expand draws that combination. The combinations tried: those the base and each pair of the records
+  // that say the part (a variant adding it or setting its fields) hold at together, their props never at two values,
+  // every other prop at its default, each drawn whole (a third layer undoing the stretch there undoes it): one turning
+  // it, one stretching it (a vertical orientation, a fill). A combination the contract says is never drawn is left out)
+  const says = (id) => [{}, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => v.when || {})];
+  const meet = (a, b) => Object.entries(a).every(([k, x]) => !(k in b) || b[k] === x);
+  const drawnNever = (m) => { const full = { ...variantDefaults(c), ...m }; return (c.invalid || []).some((w) => Object.entries(w).every(([k, x]) => full[k] === x)); };
+  const turnsPlaced = (id) => { const W = says(id); return W.some((a, i) => W.slice(i).some((b) => { if (!meet(a, b)) return false; const m = { ...a, ...b }; if (drawnNever(m)) return false; const e = expand(c, m)[id]; return !!e && placedTurn(e); })); };
+  const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
+    || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]))
+    && !turnsPlaced(id);
   const entry = entryOf(c);
   for (const id of ids) {
     if (id === 'root' || !all[id] || placedAt(id) || copyOf(c, id) || Object.keys(all).some((k) => k !== id && copyOf(c, k) === id)) continue;
@@ -1885,21 +1945,23 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // ring's corners less the ring's clearance while focused, which shows only as the ring; one that paints keeps its own
       // (nor clips what it holds, nor is drawn as a shape or a mask: rounding those would show); a ring rounder by no more
       // than its clearance, or of mixed corners, keeps the note
-      const P = a[ring.parent], { corners, box } = ringBox(e, P, ring);
+      const P = a[ring.parent], { corners, box, layer, differs } = ringBox(e, P, ring, t);
       if (box) {
         // (the box's own outline off, `outline: 0` (code-standard rule 40), or the browser's focus outline would show beside
         // the ring; unless the box has an outline of its own, its stroke or a shadow ring's transparent one, which stays
         // and stands in the browser's stead, so forced colours still draw the stroke at focus)
         extra.push([ring.parent, [...(P.position !== 'absolute' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
-        out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(P) }], ['border-radius', { v: box }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, { v, note, knob }])]), unread: [] };
+        // (a box of its own taking the box's corners, `inherit`, where the ring's differ (mixed): said, as for an outline)
+        if (box === 'inherit' && differs) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
+        out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(P, layer ? ring.clear : 0) }], ['border-radius', { v: box }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, { v: layer && p === 'outline-offset' ? ring.own : v, note, knob }])]), unread: [] };
         continue;
       }
       // (where another combination could ring this box by a box of its own, that box draws nothing here: the cascade
       // unsets only what a combination draws, so its rule would otherwise reach this one beside the outline; so one box
       // is never ringed twice, whichever way each combination rings it)
-      if (ownable(c, ring.parent)) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
+      if (ownable(c, ring.parent, t)) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
       extra.push([ring.parent, corners ? [...ring.decls, ['border-radius', corners]] : ring.decls]);
-      if (e.radius !== undefined && e.radius !== P.radius && !corners) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius}): an outline follows its box's own`);
+      if (differs && !corners) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): an outline follows its box's own`);
       continue;
     }
     const parent = e.parent ? a[e.parent] : null;
@@ -2027,7 +2089,15 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (its turn, css.mjs's rotate, as it is); where this combination does not turn it so, the wrapper is no box
     if (!slotted && turned.has(id)) {
       const own = out[id].decls;
-      if (turnBoxed(e, parent)) {
+      if (placedTurn(e)) {
+        // (placed, turned and stretched: the wrapper is placed as Figma measures the turned box (turnedBox), on the
+        // parent's axes, so a stretch grows the part's length; the part inside takes the wrapper's sizes swapped, its own
+        // width the wrapper's height (cqh, cqw: css-contain-3 §6), centred and turned)
+        const at = declarations(turnedBox(e), { root: false, holds: false, row: true, anchors: false, box, pull: null }, namesFor(t)).decls;
+        out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['container-type', { v: 'size' }], ...at.map(([p, v, note]) => [p, { v, note }]), ...['z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
+        for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
+        for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', '-50% -50%'], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v });
+      } else if (turnBoxed(e, parent)) {
         const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
@@ -2039,7 +2109,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         // container, its own stacking context (css-contain-3 §3), what it stacks; so is its cell in a grid, `swapped` above)
         for (const p of [...own.keys()]) if (/^(flex|align-self|justify-self|grid-row|grid-column|order|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         const w = e.width === 'fill' ? ['100cqh'] : length(e.width).slice(1), h = e.height === 'fill' ? ['100cqw'] : length(e.height).slice(1);
-        for (const [p, v, note] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', '-50% -50%'], ['inline-size', ...w], ['block-size', ...h]]) own.set(p, { v, ...(note && { note }) });
+        for (const [p, v, note] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', ...w], ['block-size', ...h]]) own.set(p, { v, ...(note && { note }) });
       } else out[`${id}::turn`] = { decls: new Map([['display', { v: 'contents' }]]), unread: [] };
     }
     if (slotted) { /* the sample's: above */ } else if (empty.length) {
@@ -2656,6 +2726,10 @@ export function partSeg(c, id) {
 
 /* The stylesheet. */
 export const toCss = (c, folder, opts = {}) => sheetAndGaps(c, folder, opts).css;
+/* Whether the contract centres any layer on the inline axis: its constraints, in the anatomy, added by a variant, or set
+   by one (as `<id>.constraints` or `<id>.constraints.horizontal`). */
+export const centresAcross = (c) => [c.anatomy, ...(c.variants || []).map((v) => v.add)].some((a) => Object.values(a || {}).some((e) => ((e || {}).constraints || {}).horizontal === 'center'))
+  || (c.variants || []).some((v) => Object.entries(v.set || {}).some(([k, x]) => (/\.constraints$/.test(k) && (x || {}).horizontal === 'center') || (/\.constraints\.horizontal$/.test(k) && x === 'center')));
 /* ── hooks across a placed component's edge (code-standard rules 5, 38) ─── */
 
 /* Where a rule's part `id` is inside a placed component (its edge key, EDGE, or a placed component's own part at a
@@ -2867,6 +2941,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
+  const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
   for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
   if (through(n, c)) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
@@ -2993,6 +3068,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
     if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? ':has(*)' : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
   }
+  // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT): in the sheet itself, as a
+  // project includes the component's sheet and nothing else of the toolkit's; also where the contract centres a layer
+  // across that the markup draws with its own style (to-markup addedOf: a layer of an instance drawn open)
+  if (lines.some((l) => l.includes(CENTRE_SHIFT)) || centresAcross(c)) lines.splice(signAt, 0, `  ${INLINE_SIGNS}`);
   lines.push('}', '');
   return lines.join('\n');
 }

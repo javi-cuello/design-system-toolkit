@@ -11,8 +11,8 @@
  */
 import { camel } from './props.mjs';
 import { partName, propKey } from '../component-contract/layers.mjs';
-import { declarations, holds } from '../component-contract/css.mjs';
-import { fillCss, rawColour, belowZero } from '../component-contract/rules.mjs';
+import { declarations, holds, borderBox } from '../component-contract/css.mjs';
+import { fillCss, rawColour, belowZero, CENTRE_SHIFT } from '../component-contract/rules.mjs';
 import { figmaWeight } from '../parity/values.mjs';
 import { isColourFunction } from '../shared/colour.js';
 
@@ -348,7 +348,8 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
   // the page's style object: physical sides, as the drawing reads its width and places its layers
   const PHYSICAL = { 'inline-size': 'width', 'block-size': 'height', 'min-inline-size': 'minWidth', 'min-block-size': 'minHeight', 'max-inline-size': 'maxWidth',
     'max-block-size': 'maxHeight', 'inset-inline-start': 'left', 'inset-inline-end': 'right', 'inset-block-start': 'top', 'inset-block-end': 'bottom' };
-  const styleOf = (e, at) => { const d = declarations(e, at, names); return Object.defineProperty(Object.fromEntries(d.decls.map(([p, v]) => [PHYSICAL[p] || p.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v])), 'unsaid', { value: d.unread }); };
+  // (a centred part's inline shift is by the direction's sign, rules.mjs CENTRE_SHIFT; on the physical left it is -50% as it is)
+  const styleOf = (e, at) => { const d = declarations(e, at, names); return Object.defineProperty(Object.fromEntries(d.decls.map(([p, v]) => [PHYSICAL[p] || p.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), p === 'translate' ? v.replace(CENTRE_SHIFT, '-50%') : v])), 'unsaid', { value: d.unread }); };
   // a colour as css.mjs says it: one with no variable as itself, a name its token's value
   const paint = (f) => (rawColour(f) ? f : names.token(f));
   const node = (p, row, pull = null) => {
@@ -357,9 +358,10 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     const kids = parts.filter((x) => x.parent === p.uid);
     // the contract's own translation (sizes, layout, fills and gradients as to-code writes them, strokes, type, a layer
     // placed out of the flow pinned as its constraints say); the sketch adds what a drawing needs and code does not
-    // (the parent's size where it is a number, as to-code passes it: what a centred part keeps its offset from)
+    // (the parent's size where it is a number, as to-code passes it: what a centred part keeps its offset from; and the
+    // border its stroke draws, which every inset is measured inside: css.mjs borderBox)
     const up = p.uid === 'root' ? null : anatomy[p.parent === 'root' ? 'root' : id[p.parent]] || null;
-    const box = up ? { width: typeof up.width === 'number' ? up.width : null, height: typeof up.height === 'number' ? up.height : null } : null;
+    const box = up ? { width: typeof up.width === 'number' ? up.width : null, height: typeof up.height === 'number' ? up.height : null, border: borderBox(up, names) } : null;
     const style = styleOf(e, { root: p.uid === 'root', holds: holds(p.kind), row, grid: !!(up && up.layout && up.layout.direction === 'grid'), anchors: true, box, pull });
     let near;
     // a fill code cannot say exactly before the box is drawn (a diagonal on a hugging box) is sketched with each side it has

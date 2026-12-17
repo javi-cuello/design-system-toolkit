@@ -762,12 +762,39 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     clean(run({ rootW: 'hug', w: 160, sizing: 'HUG', main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -160, w: 160 } }), 'a main that hugs, placed hugging: not resized');
     const fill = run({ rootW: 'fill', w: 80, main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -80, w: 80 } });
     assert.ok(fill.rows.length === 0 && fill.skipped > 0, 'a main that fills: its size unknown, skipped, counted');
-    // a turned layer's place is its turned box's, which the constraints move about its own axes: not predicted, skipped
-    const turned = (() => { const set = structuredClone(setNode); for (const v of set.children) { const x = anim(v, 80, 'FIXED', { c: 'scale', x: -80, w: 80 }); x.children[0].relativeTransform = [[0, 1, -80], [-1, 0, 16]]; v.children.push(x); }
-      const c = contract(); c.anatomy.anim = { kind: 'instance', parent: 'root', order: 1, component: 'Anim', key: 'k-anim', width: 80, height: 16 }; c.anatomy['anim/bar'] = { kind: 'graphic', parent: 'anim', order: 0, shape: 'rectangle' };
-      const M = mainOf(160, { c: 'scale', x: -160, w: 160 }); M.anatomy.bar.rotation = 90; M.anatomy.bar.absolute.y = 16;
-      return compareContract('chip', set, c, { ...ctx, components: { ...ctx.components, 'C:5': { key: 'k-anim', name: 'Anim' } }, mains: (key) => (key === 'k-anim' ? M : null) }); })();
-    assert.ok(!turned.rows.some((x) => x.path === "anim/bar" && /absolute/.test(x.kind)) && turned.skipped["absolute: the main's, moved by its constraints in a resized instance"] > 0, 'a turned layer: skipped, counted');
+    // 2026-12-17 (report 3a6bfe78): a layer turned a quarter is moved by its constraints on its turned box, on the
+    // instance's axes (figma-fact:turned-constraints-on-parent-axes): a 60 by 10 bar turned 90 or -90, its turned box 10
+    // by 60 at 30, 50 in a 100 by 200 main, in an instance made 150 by 300 stands as Figma's probe drew it: centred across
+    // and stretched down, 55, 50 and its own width 160; scaled both ways, 45, 75 and 90 by 15. Its far edges are derive's,
+    // by its own sizes. Elsewhere a row; one turned any other way is not predicted, skipped, counted
+    const turnedRun = ({ rot, cons, main, own, seen, origin, said = {} }) => {
+      const H3 = { min: 'LEFT', max: 'RIGHT', center: 'CENTER', stretch: 'LEFT_RIGHT', scale: 'SCALE' }, V3 = { min: 'TOP', max: 'BOTTOM', center: 'CENTER', stretch: 'TOP_BOTTOM', scale: 'SCALE' };
+      const rad = rot * Math.PI / 180, cos = Math.round(Math.cos(rad) * 1e6) / 1e6, sin = Math.round(Math.sin(rad) * 1e6) / 1e6;
+      const set = structuredClone(setNode);
+      for (const v of set.children) v.children.push({ id: v.id + 'a', name: 'Anim', type: 'INSTANCE', componentId: 'C:5', size: { x: 150, y: 300 }, relativeTransform: T(40, 8), absoluteBoundingBox: { x: 1000, y: 1000, width: 150, height: 300 }, layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED',
+        overrides: [{ id: v.id + 'a', overriddenFields: ['width', 'height'] }],
+        children: [{ id: v.id + 'ab', name: 'Bar', type: 'RECTANGLE', size: { x: own[0], y: own[1] }, relativeTransform: [[cos, sin, origin[0]], [-sin, cos, origin[1]]], absoluteBoundingBox: { x: 1000 + seen[0], y: 1000 + seen[1], width: seen[2], height: seen[3] }, constraints: { horizontal: H3[cons.horizontal], vertical: V3[cons.vertical] } }] });
+      const c = contract(); c.anatomy.anim = { kind: 'instance', parent: 'root', order: 1, component: 'Anim', key: 'k-anim', width: 150, height: 300 }; c.anatomy['anim/bar'] = { kind: 'graphic', parent: 'anim', order: 0, shape: 'rectangle', ...said };
+      const M = { contract: 1, component: 'Anim', figma: { name: 'Anim', key: 'k-anim' }, props: {}, anatomy: { root: { kind: 'container', width: 100, height: 200 }, bar: { kind: 'graphic', parent: 'root', order: 0, width: 60, height: 10, rotation: rot, shape: 'rectangle', constraints: cons, absolute: main } }, variants: [] };
+      const r = compareContract('chip', set, c, { ...ctx, components: { ...ctx.components, 'C:5': { key: 'k-anim', name: 'Anim' } }, mains: (key) => (key === 'k-anim' ? M : null) });
+      return { rows: r.rows.filter((x) => x.path === 'anim/bar' && /absolute|width|height/.test(x.kind)), skipped: r.skipped["absolute: the main's, moved by its constraints in a resized instance"] || 0 };
+    };
+    // (centred across and stretched down: derive's far edges, end 100 - 30 - 60, bottom 200 - 50 - 10)
+    const cs = { horizontal: 'center', vertical: 'stretch' }, csMain = { x: 30, y: 50, end: 10, bottom: 140 };
+    // covers oracle: rotation constraint-center constraint-stretch constraint-scale
+    clean(turnedRun({ rot: 90, cons: cs, main: csMain, own: [160, 10], seen: [55, 50, 10, 160], origin: [55, 210] }), 'turned 90, centred across and stretched down: its turned box moved and grown');
+    clean(turnedRun({ rot: -90, cons: cs, main: csMain, own: [160, 10], seen: [55, 50, 10, 160], origin: [65, 50] }), 'turned -90, the same');
+    clean(turnedRun({ rot: 90, cons: { horizontal: 'scale', vertical: 'scale' }, main: { x: 30, y: 50 }, own: [90, 15], seen: [45, 75, 15, 90], origin: [45, 165] }), 'turned 90, scaled both ways: its turned box scaled');
+    clean(turnedRun({ rot: 90, cons: { horizontal: 'max', vertical: 'max' }, main: { x: 30, y: 50, end: 10, bottom: 140 }, own: [60, 10], seen: [80, 150, 10, 60], origin: [80, 210] }), 'turned 90, at both far edges: moved by the growth');
+    // (pinned at the near edge across, stretched down: its far edge across, where the main states one, moves by the
+    // growth, and back by its own grown length, 150 - 30 - 160; and its own length the host states, held as said, its
+    // far edges by it)
+    clean(turnedRun({ rot: 90, cons: { horizontal: 'min', vertical: 'stretch' }, main: csMain, own: [160, 10], seen: [30, 50, 10, 160], origin: [30, 210] }), 'turned 90, pinned left and stretched down: its far edge across by the growth and its length');
+    clean(turnedRun({ rot: 90, cons: cs, main: csMain, own: [160, 10], seen: [55, 50, 10, 160], origin: [55, 210], said: { width: 160 } }), 'turned 90, its length the host states: its far edges by it');
+    const off = turnedRun({ rot: 90, cons: cs, main: csMain, own: [110, 10], seen: [55, 50, 10, 110], origin: [55, 160] });
+    assert.ok(off.rows.some((x) => /width|absolute/.test(x.kind)), 'turned, its own length grown on its own axis (as an unturned layer\'s would): a row');
+    const slant = turnedRun({ rot: 45, cons: cs, main: csMain, own: [60, 10], seen: [55, 50, 50, 50], origin: [55, 50] });
+    assert.ok(slant.skipped > 0, 'turned any other way: skipped, counted');
   }
   // the same, on the vertical axis; through a stretched frame whose size its main says by its edges alone; and a size an
   // instance around the layer, an outer one too, lists as overridden: a stated value, held as said, never predicted
