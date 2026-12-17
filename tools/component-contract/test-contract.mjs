@@ -1808,6 +1808,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: position-xy
   ok('…a frame that kept its size where the copy\'s root changed keeps the tree\'s point', JSON.stringify(k1.absolute) === '{"x":92,"y":-4,"end":-4}' && !k1.placeUnrecorded, JSON.stringify(k1));
   // and a part with no frame found above it in either tree: no point can be proved
+  // a centred part in a tree 80 wide, rebased to the variant's 379: its centre's distance from the middle rounded to whole
+  // px kept (figma-fact:centre-follows-rounded-middle: -16 in 80 is 134 in 379, 133 at its far edge), never the exact middle's 133.5
+  { const f = flipPoint({ x: -16, end: -16, y: 0 }, { horizontal: 'center', vertical: 'min' }, [{ w: 379, h: 40 }], [{ w: 80, h: 40 }], { w: 112, h: 4 }, { width: 112 });
+    ok('…a centred part rebased keeps its distance from the middle rounded to whole px', f && f.at.x === 134 && f.at.end === 133, JSON.stringify(f)); }
   ok('…and one with no frame found above it says no point (placeUnrecorded)', flipPoint({ x: 1, y: 1 }, { horizontal: 'min', vertical: 'min' }, [], [], { w: 4, h: 4 }) === null); }
 { // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
   // place, both said in the one entry expand takes there, never the first group's alone

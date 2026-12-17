@@ -974,4 +974,12 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   for (const f of fs.readdirSync(path.join(cache, 'K', 'v2'))) assert.ok(!fs.readFileSync(path.join(cache, 'K', 'v2', f), 'utf8').includes('figd_'), 'no token in the cache');
   fs.rmSync(cache, { recursive: true, force: true });
 }
+// a layer centred in a resized instance moves by the frame's middle's move, each middle rounded to whole px half up, its far
+// edge by the rest (figma-fact:centre-follows-rounded-middle: 134 and 133 in a 379 main, -16 and -16 in an 80 instance)
+{ const { constrained } = await import('./oracle-figma.mjs');
+  const q = { size: { x: 80, y: 40 } }, n = { constraints: { horizontal: 'CENTER', vertical: 'TOP' }, layoutPositioning: 'ABSOLUTE' };
+  const x = { byNode: new Map([[n, 'text']]), flat: { root: { width: 379, height: 40 }, text: { parent: 'root', width: 112, absolute: { x: 134, end: 133, y: 0 } } } };
+  const got = constrained(n, q, { q, x }, {});
+  assert.ok(got && got.at.absolute.x === -16 && got.at.absolute.end === -16, `a centred layer in a resized instance follows the rounded middle: ${JSON.stringify(got)}`);
+  console.log('ok a centred layer in a resized instance follows the rounded middle'); }
 console.log('oracle-figma: ok');

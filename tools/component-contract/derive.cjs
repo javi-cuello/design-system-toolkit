@@ -908,7 +908,9 @@ function flipPoint(at, cons, wasUp, nowUp, node, was = {}, wraps = false) {
     if (!eq(W1 - W0, d) || typeof w !== 'number' || typeof at[near] !== 'number') return null;
     if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }
     else if (c === 'max' && typeof at[far] === 'number') out[near] = r(W0 - at[far] - w);
-    else if (c === 'center' && typeof at[far] === 'number') { const x = (at[near] - at[far]) / 2, mid = (W0 - w) / 2; out[near] = r(mid + x); out[far] = r(mid - x); }
+    // (centred: its centre's distance from the frame's middle rounded to whole px, half up, kept as Figma keeps it at
+    // another size: figma-fact:centre-follows-rounded-middle)
+    else if (c === 'center' && typeof at[far] === 'number') { const off = at[near] + w / 2 - Math.round(W1 / 2); out[near] = r(off + Math.round(W0 / 2) - w / 2); out[far] = r(W0 - out[near] - w); }
     else if (c === 'stretch') continue;
     else if (c === 'scale' && W1) { out[near] = r(at[near] * W0 / W1); if (typeof at[far] === 'number') out[far] = r(at[far] * W0 / W1); delete size[field]; }
     else return null;

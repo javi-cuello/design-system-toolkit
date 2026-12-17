@@ -432,12 +432,16 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // centred keeps the distance of its centre from the parent's middle rounded to whole px, as Figma moves it when the
       // parent takes another size (figma-fact:centre-follows-rounded-middle; a card's text 112 tall at 134 in a 379 main,
       // -16 in an 80 instance, where calc(50% + 0.5px) put it at -15.5): centreInset, its distance from its near offset,
-      // its own size and the parent's, that of its edges (derive.cjs writes both) else the parent's number. Where its own
-      // size is no number the parent's is unknown, so its distance from the exact middle as its edges say it (a value
-      // indicator 52 off the track's middle): `calc(50% ± d)`, d half the near offset less the far; else at the middle
+      // its own size and the parent's, that of its edges (derive.cjs writes both) else the parent's number, its own size
+      // where it states none the parent's less both edges. Where neither size is known, its distance from the exact
+      // middle as its edges say it (a value indicator 52 off the track's middle): `calc(50% ± d)`, d half the near offset
+      // less the far; else at the middle. (Measured from the parent's outer edge, as Figma measures, where CSS measures
+      // from inside a border the parent's stroke takes room as: an uneven or half-px pair of such borders is not taken
+      // off, as the other insets here do not take it off either)
       if (to === 'center') {
-        const own = e[k], whole = typeof o === 'number' && typeof f === 'number' && typeof own === 'number' ? o + own + f : box && box[k];
-        if (typeof o === 'number' && typeof own === 'number' && typeof whole === 'number') put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len));
+        const edges = typeof o === 'number' && typeof f === 'number', given = typeof e[k] === 'number' ? e[k] : null;
+        const whole = edges && given !== null ? o + given + f : box && typeof box[k] === 'number' ? box[k] : null, own = given ?? (edges && whole !== null ? whole - o - f : null);
+        if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len));
         else { const d = typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0; put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
       }
       else if (to === 'max') put(far, offFar ?? '0');

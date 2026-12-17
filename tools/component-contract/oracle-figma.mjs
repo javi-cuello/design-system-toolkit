@@ -1207,14 +1207,15 @@ export function compareContract(component, rawNode, contract, ctx) {
 }
 /* A layer inside a resized instance, placed by its constraints (no auto layout places it), is where they put it as its
    parent grows from its main's size to the size Figma draws: at the far edge, its near edge moves by the growth; centred,
-   both edges by half; stretched, its size grows; scaled, its place and size scale (Figma's constraints). The main's
+   its near edge by the move of the parent's middle rounded to whole px, half up, its far edge by the rest
+   (figma-fact:centre-follows-rounded-middle); stretched, its size grows; scaled, its place and size scale (Figma's constraints). The main's
    numbers (its part's x, end, width, and the y axis alike) are moved so where the host leaves them to the main, and
    compared within the place's tolerance; a size Figma lists as overridden on the layer is a stated value, held as said.
    Where the main's parent size is not known (a root or a part that fills, a hug the instance does not keep), or the
    layer is turned, those
    fields are skipped, counted. `geo`: the innermost instance whose main says the layer, and its expansion. */
 const MOVED = "absolute: the main's, moved by its constraints in a resized instance";
-function constrained(n, parent, geo, part) {
+export function constrained(n, parent, geo, part) {
   const flows = parent && parent.layoutMode && parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE';
   if (!geo || !n.constraints || flows || !parent) return null;
   const { q, x } = geo, id = x.byNode.get(n), pid = parent === q ? 'root' : x.byNode.get(parent);
@@ -1234,8 +1235,11 @@ function constrained(n, parent, geo, part) {
     if (was == null || now == null) { for (const f of free) skip.push(f === size ? size : `absolute.${f}`); continue; }
     const d = now - was, r = was ? now / was : 1;
     if (Math.abs(d) < 0.01) continue;
+    // (CENTER: its near edge by the frame's middle's move, each middle rounded to whole px half up, its far edge by the rest
+    // of the change: figma-fact:centre-follows-rounded-middle)
+    const mid = Math.round(now / 2) - Math.round(was / 2);
     const abs = e.absolute || {};
-    const move = (f, v) => (typeof v !== 'number' ? v : c === 'SCALE' ? r2(v * r) : c === 'CENTER' ? r2(v + d / 2) : f === from && c === 'MAX' ? r2(v + d) : f === size && c === 'STRETCH' ? r2(v + d) : v);
+    const move = (f, v) => (typeof v !== 'number' ? v : c === 'SCALE' ? r2(v * r) : c === 'CENTER' ? r2(v + (f === from ? mid : d - mid)) : f === from && c === 'MAX' ? r2(v + d) : f === size && c === 'STRETCH' ? r2(v + d) : v);
     for (const f of free) {
       if (f === size) { if (typeof e[size] === 'number') at[size] = move(size, e[size]); continue; }
       if (typeof abs[f] === 'number') at.absolute = { ...(at.absolute || abs), [f]: move(f, abs[f]) };

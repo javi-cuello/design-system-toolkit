@@ -112,7 +112,9 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
       && at({ x: 18, y: 8, end: 19, bottom: 8 })['inset-inline-start'] === 'calc(50% - 0.03125rem)'
       && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'round(50%, 1px)'
       && at({ x: 19, y: -4, end: 18, bottom: -5 }, null, 24)['inset-inline-start'] === 'round(50%, 1px)' && at({ x: 18, y: 8, end: 19, bottom: 8 }, null, 24)['inset-inline-start'] === 'calc(round(50%, 1px) - 0.0625rem)'
-      && at({ x: 20, y: 8, end: 18, bottom: 8 })['inset-inline-start'] === 'calc(50% + 0.0625rem)' && at({ x: 19.5, y: 8, end: 18.5, bottom: 8 })['inset-inline-start'] !== '50%');
+      && at({ x: 20, y: 8, end: 18, bottom: 8 })['inset-inline-start'] === 'calc(50% + 0.0625rem)' && at({ x: 19.5, y: 8, end: 18.5, bottom: 8 })['inset-inline-start'] !== '50%'
+      // (its own size no number, the parent's and both edges are: its own the parent's less both edges, review of 758d54a4)
+      && at({ x: 19, y: -4, end: 18, bottom: -5 }, { width: 61, height: 41 }, 'hug')['inset-inline-start'] === 'round(50%, 1px)' && at({ x: 18, y: 8, end: 19, bottom: 8 }, { width: 61, height: 41 }, 'hug')['inset-inline-start'] === 'calc(round(50%, 1px) - 0.0625rem)');
     // (a card's text, 112 tall at y 134 in a 379 main, bottom 133: its centre on the rounded middle, 190)
     ok('…a part 112 tall at 134 in a 379 parent (133 below) is on the rounded middle, round(50%, 1px), never calc(50% + 0.5px)', at({ x: 160, y: 134, end: 160, bottom: 133 }, null, 112)['inset-block-start'] === 'round(50%, 1px)');
     // what css.mjs writes, and Chrome's serialization of it (the length first: calc(-1.5px + round(50%, 1px))), read back as centred
