@@ -2350,6 +2350,39 @@ test("a components folder whose library's settings no context document gives tak
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+// 2026-12-17: derive held an instance only to its own file's components, while to-code and to-markup place every
+// component the store holds; an icon of another routed file was drawn open, its glyph at a point the code never draws
+test("an instance of a component another routed file stores is held to it, by delivery and by every writer alike, and another file's placer derived again when it is delivered", async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs'), { checkSpecs } = createRequire(import.meta.url)('./check-specs.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'held-across-')), home = path.join(root, 'p'), was = process.env.TOOLKIT_PROJECTS_ROOT;
+  fs.mkdirSync(path.join(home, 'snapshot'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'A', roles: ['components'] }, { key: 'B', roles: ['components'] }] } }) + '\n```\n');
+  const P = store.paths(path.join(home, 'snapshot'));
+  const glyph = (fill) => ({ name: 'Glyph', type: 'VECTOR', x: 2, y: 2, w: 12, h: 12, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: [fill] });
+  const icon = (fill) => ({ name: 'Mark', id: '9:9', key: 'kM', page: 'Icons', props: {}, variants: [{ name: 'Mark', type: 'COMPONENT', w: 16, h: 16, children: [glyph(fill)] }] });
+  // (the card recolours the mark's glyph: the walk opens the instance and records its layer)
+  const card = { name: 'Card', id: '1:1', key: 'kC', page: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', w: 40, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Mark', type: 'INSTANCE', instanceOf: 'Mark', instanceOfKey: 'kM', w: 16, h: 16, sizing: 'FIXED/FIXED', children: [glyph('C/red')] }] }] };
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(P.components, f, 'contract.json'), 'utf8'));
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  try {
+    // the card's file first, the mark's not yet stored: drawn open, as nothing holds it
+    store.writeLibrary(lib('A', { components: [card] }), P, { ids: ['A'] });
+    assert.deepEqual(read('card').open, { mark: ['Mark#kM'] });
+    // the mark's file delivered: the card, another file's placer, derived again and held to it
+    const r = store.writeLibrary(lib('B', { components: [icon('C/ink')] }), P, { ids: ['B'] });
+    assert.ok(r.lines.some((l) => /derived again/.test(l.text) && l.detail.includes('card')), JSON.stringify(r.lines));
+    const c = read('card');
+    assert.equal(c.open, undefined, `the mark is held, never drawn open: ${JSON.stringify(c.open)}`);
+    assert.deepEqual([c.anatomy['mark/glyph'].absolute, c.anatomy['mark/glyph'].constraints, c.anatomy['mark/glyph'].background], [undefined, undefined, 'C/red'], JSON.stringify(c.anatomy));
+    assert.deepEqual(checkSpecs(P.components, { contracts: true }).stale, [], 'every writer derives what the deliveries wrote');
+    // the card's file delivered again: held by the delivery itself, as every writer holds it
+    store.writeLibrary(lib('A', { components: [card] }), P, { ids: ['A'] });
+    assert.equal(read('card').open, undefined);
+    assert.deepEqual(checkSpecs(P.components, { contracts: true }).stale, [], 'no contract left stale');
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("each contract the loader reads carries its own library's settings: a copy spread from it keeps them, two projects' folders of one name each their own, and JSON shows none", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'carried-')), was = process.env.TOOLKIT_PROJECTS_ROOT;
   const home = (label, key, stateAxis) => {

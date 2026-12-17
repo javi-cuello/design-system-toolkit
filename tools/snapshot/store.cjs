@@ -1517,9 +1517,10 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // each component's folder: two of a file's under one name both kept, apart by key (foldersOf), and said below
   const folders = foldersOf(p.components, platform, (f) => readJson(path.join(P.components, f, 'figma.json'), null), fs.existsSync(P.components) ? fs.readdirSync(P.components) : []);
   const known = [...new Set([...p.components.map((c) => c.name), ...Object.values(index.components || {}).map((x) => x.name)])];
-  // an instance's insides held to its own component (derive.cjs mains): this library's components, as walked now, by
-  // folder, so two of one name are each found by key; one of another library keeps its insides, so a contract here
-  // never goes stale when that library is snapshotted
+  // an instance's insides held to its own component (derive.cjs mains): every component the store holds, as the self leg
+  // places them (to-code, to-markup), from projects.cjs storeMains: this library's as walked now, another file's as stored,
+  // by folder, so two of one name are each found by key. Another file's placers are derived again below, once this
+  // delivery is stored, so none goes stale when this library moves
   const fresh = {};
   for (const c of p.components) fresh[folders.get(c)] = platform ? { ...compact(c), platform } : compact(c);
   // (each component derived as itself, under the library's own options, as write.cjs derives it from the store)
@@ -1535,7 +1536,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));
   if (prefixed.length) deriveWith = { ...deriveWith, prefixedTokens: prefixed };
   const own = deriveWith;
-  deriveWith = { ...deriveWith, mains: contract.mainsFrom(fresh, known, () => own) };
+  deriveWith = { ...deriveWith, mains: require('./projects.cjs').storeMains(P.components, { fresh, freshOptions: own, known, gone: new Set(Object.entries(index.components || {}).filter(([f, e]) => thisFile.has(e.file || e.via) && !(f in fresh)).map(([f]) => f)) }) };
   // two of the file's components under one name: each kept in its own folder, the one with the key suffix said
   const clash = [];
   for (const c of p.components) {
@@ -1712,6 +1713,18 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     say('previews', `${written} written, ${removed} removed`);
   }
   writeIfChanged(P.index, text(withAudit(index, audit)));
+  // another file's components that place one: derived again as every writer derives them (projects.cjs deriveOptionsFor),
+  // now this delivery is stored, so an instance of one of this library's is held to it as it stands
+  const placers = (fs.existsSync(P.components) ? fs.readdirSync(P.components) : []).filter((s) => !mine.has(s) && /"instanceOf"/.test(fs.existsSync(path.join(P.components, s, 'figma.json')) ? fs.readFileSync(path.join(P.components, s, 'figma.json'), 'utf8') : ''));
+  if (placers.length) {
+    const optionsOf = require('./projects.cjs').deriveOptionsFor(P.components);
+    const storedNames = fs.readdirSync(P.components).map((s) => (readJson(path.join(P.components, s, 'figma.json'), null) || {}).name).filter(Boolean);
+    const moved = [];
+    for (const s of placers) {
+      try { if (writeIfChanged(path.join(P.components, s, 'contract.json'), text(contract.derive(readJson(path.join(P.components, s, 'figma.json'), null), storedNames, optionsOf(s))))) moved.push(s); } catch { /* its own file's delivery names it */ }
+    }
+    if (moved.length) say('components', `${moved.length} of another file's component(s) placing this library's derived again`, moved);
+  }
 
   // What moved: logged by name for the docs and the tracker, and graded.
   // (the index beside the earlier side: which file each component came from, for its release, alignReleases)

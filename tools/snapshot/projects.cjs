@@ -1166,9 +1166,6 @@ function tokensOf(paths) {
 function deriveOptionsFor(componentsDir, projectsDir) {
   const of = storeLibraries(componentsDir, projectsDir);
   const own = of ? (folder) => deriveOptions(of.ctx, of.fileOf(folder), of.tokens, of.dtcg) : () => ({});
-  // a component's instances held to components of its own library only: one in another library is snapshotted on its
-  // own, and a contract here must not go stale when it is
-  const byFile = new Map();
   // a store no project registers (one unpacked to try a library) is one library: its instances held to what it holds,
   // its layers' modes keyed by the tokens beside it, as the store derived it when it wrote it (store.cjs writeLibrary)
   if (!of) {
@@ -1181,12 +1178,34 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
   }
-  const mainsOf = (folder) => {
-    const file = of.fileOf(folder);
-    if (!byFile.has(file)) byFile.set(file, mainsIn(componentsDir, own, (d) => of.fileOf(d) === file));
-    return byFile.get(file);
+  // a component's instances held to every component the store holds, another routed file's and another library's it
+  // keeps included, as the self leg places them (to-code, to-markup over the whole store): an icon of another file held,
+  // never drawn open at a point no code draws (2026-12-17). The store writes another file's placers again when a file
+  // is delivered (store.cjs writeLibrary), so none goes stale
+  let mains = null;
+  return (folder) => ({ ...own(folder), mains: (mains = mains || mainsIn(componentsDir, own)) });
+}
+/* The same mains for a delivery being written (store.cjs writeLibrary), before the store holds it: `fresh`, its specs by
+   folder as walked now, derived under `freshOptions`; every other stored folder as deriveOptionsFor derives it, under the
+   delivery's mode axes and token names (the tokens it leaves), save `gone`, the folders the delivery's file held and no
+   longer does (pruned once it is written); `known`, every name an instance resolves against. */
+function storeMains(componentsDir, { fresh = {}, freshOptions = {}, known = [], gone = new Set() } = {}) {
+  const specs = {};
+  let dirs = [];
+  try { dirs = fs.readdirSync(componentsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { /* no store */ }
+  for (const d of dirs) {
+    if (d in fresh || gone.has(d)) continue;
+    try { const sp = JSON.parse(fs.readFileSync(path.join(componentsDir, d, 'figma.json'), 'utf8')); if (sp && sp.name) specs[d] = sp; } catch { /* no spec */ }
+  }
+  const stored = Object.keys(specs).length ? deriveOptionsFor(componentsDir) : () => ({});
+  const build = Object.fromEntries(['modeAxes', 'prefixedTokens'].map((k) => [k, freshOptions[k]]));
+  const optionsOf = (d) => {
+    if (d in fresh) return freshOptions;
+    const { mains: _, modeAxes: _a, prefixedTokens: _p, ...o } = stored(d);
+    return Object.fromEntries(Object.entries({ ...o, ...build }).filter(([, v]) => v !== undefined));
   };
-  return (folder) => ({ ...own(folder), mains: mainsOf(folder) });
+  const { mainsFrom } = require('../component-contract/derive.cjs');
+  return mainsFrom({ ...specs, ...fresh }, known, optionsOf);
 }
 /* The components a store holds, by folder, for derive's `mains` (an instance's insides held to its own component):
    each stored spec derived once, when an instance of it is first met. `optionsOf` gives a folder's own options. Two
@@ -1465,7 +1484,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
