@@ -82,3 +82,4 @@ A full context compacts at 200k tokens and carries on by itself (toolkit-standar
 - The PreCompact hook (`hooks.mjs precompact`) prints what the summary keeps: the step in flight, the plan, each worktree and land, each background task, uncommitted files, the `Open:` items and the person's rulings.
 - The start after a compaction tells the session to carry on with that step, re-reading its plan and git status first.
 - The start says when the window or the hook is missing.
+- A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 200k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").
