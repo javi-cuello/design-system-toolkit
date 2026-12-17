@@ -3451,6 +3451,34 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// (S2 G1, report e6110015) end to end on the self leg: an icon-only control's accessible name, figma-standard rule 40's
+// Label (a text property no drawn layer sets), is written as its <button>'s aria-label inside its host and read back from
+// there as the Label its instance is given; one left at the default is given nothing and reads none
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'label-name-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const spec = (name, id, key, kids = []) => ({ name, id, page: 'P', description: '', props: {}, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', components: { elements: { 'Icon button': 'button' } }, code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'icon-button', 'contract.json'), { contract: 1, component: 'Icon button', props: { label: { type: 'string', figma: 'Label', default: 'Label' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
+    put(path.join(comps, 'icon-button', 'figma.json'), { ...spec('Icon button', '5:1', 'kib', [{ name: 'Box', type: 'FRAME', index: 0, w: 10, h: 10 }]), props: { Label: 'TEXT' } });
+    put(path.join(comps, 'tray', 'contract.json'), { contract: 1, component: 'Tray', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+      close: { kind: 'instance', parent: 'root', component: 'Icon button', order: 0, with: { Label: 'Close' } }, more: { kind: 'instance', parent: 'root', component: 'Icon button', order: 1, with: { Label: 'Label' } } }, variants: [] });
+    put(path.join(comps, 'tray', 'figma.json'), spec('Tray', '5:2', 'ktr', [{ name: 'Close', type: 'INSTANCE', component: 'Icon button', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }, { name: 'More', type: 'INSTANCE', component: 'Icon button', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read an icon-only control\'s name in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tray', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'tray.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null;
+      const a = j && j.anatomy;
+      ok('the self leg reads an icon-only control\'s Label back from the aria-label its <button> carries; one left at the default, a placeholder, reads none',
+        r.status === 0 && !!a && (a.close.with || {}).Label === 'Close' && !('Label' in (a.more.with || {})), JSON.stringify([a && a.close, a && a.more, r.stderr.slice(-600)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // 2026-11-28: a glyph inside a placed icon that a variant adds, read back by the self leg end to end (to-markup's page
 // in Chrome, from-code's reading): where the variant swaps the held icon holder for another library's, the icon it adds
 // there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant

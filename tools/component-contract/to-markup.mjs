@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -75,6 +75,16 @@ const codeName = (c) => { const s = c.folder && require('../snapshot/store.cjs')
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+/* The prop an icon-only control states its accessible name in (figma-standard rule 40): the text property the library's
+   settings name (audit-settings variants.nameProp, the house's Label) that sets no drawn layer; its key, else null. Code
+   writes it as the control's aria-label, never its Figma default, a placeholder (report e6110015). */
+export const nameKeyOf = (c) => {
+  const n = settingsOfContract(c).nameProp;
+  if (!n || !iconOnlyOf(c)) return null;
+  return Object.keys(c.props || {}).find((k) => { const p = c.props[k]; return p.type === 'string' && bareProp(p.figma || '') === n && !(p.sets || []).length; }) || null;
+};
+// (whether a placed instance gives it a name: a value its `with` sets other than the default; null is none given)
+const namedIn = (m, w) => { const k = nameKeyOf(m), p = k && m.props[k], v = p && w && w[p.figma]; return !!p && v != null && v !== '' && v !== p.default; };
 /* The project's own icons (report 3112f751), kept on the library under ICONS (a symbol: no reader of its components
    meets it): `named`, each icon component by the name an instance records for it (store.cjs iconComponentName: the
    page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `names`, the
@@ -302,7 +312,13 @@ export function unsaidOf(c, library = {}) {
     if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
     const m = held ? placedOf(library, e) : null;
     if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
-    if (m && iconOnlyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
+    if (m && iconOnlyOf(m) && !nameKeyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
+    // (one whose name is its Label: said wherever this instance, at the base or in a variant, leaves it at the default)
+    else if (m && nameKeyOf(m)) {
+      const k = nameKeyOf(m), fig = m.props[k].figma, ws = [e.with, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.with`], ((v.add || {})[id] || {}).with].filter((w) => w !== undefined))];
+      const merged = ws.slice(1).map((w) => ({ ...(e.with || {}), ...(w || {}) }));
+      if (!namedIn(m, e.with) || merged.some((w) => !namedIn(m, w))) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name, its ${bareProp(fig)} at its default (${str(m.props[k].default ?? '')}), a placeholder: none written; the design's to set on this instance (figma-standard rule 40)` });
+    }
   }
   // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
   if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
@@ -338,7 +354,7 @@ export function unsaidOf(c, library = {}) {
   // (a swap of this one's whose holders give it a value recorded by name alone: whether it takes a component of the
   // library's as content, or an icon, no key says: drawn as an icon, said; swappedIn)
   if (held) for (const x of propsOf(c, library)) if ((x.unkeyed || []).length) out.push({ at: `props.${x.key}`, kind: 'unkeyed', why: `${x.p.figma || x.key}: given ${x.unkeyed.join(', ')}; drawn as an icon` });
-  if (iconOnlyOf(c)) out.push({ at: 'root', kind: 'accessible-name', why: 'its accessible name (aria-label), what it does, which the design does not say: the caller\'s, required by its type; its stories give none' });
+  if (iconOnlyOf(c) && !nameKeyOf(c)) out.push({ at: 'root', kind: 'accessible-name', why: 'its accessible name (aria-label), what it does, which the design does not say: the caller\'s, required by its type; its stories give none' });
   for (const [k, p] of Object.entries(c.props || {})) {
     if (p.type === 'string' && p.default == null && wordsOfProp(c, p) === undefined) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default, and no words the design draws for it: none written` });
     if (p.type === 'boolean' && typeof p.default !== 'boolean') out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
@@ -384,7 +400,7 @@ export const titleOf = (c, platform = null) => `Design system/${c.component}${pl
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
 export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const control = controlOf(c), entry = entryOf(c), dis = disabledKey(c, settings);
-  const out = [];
+  const out = [], nameKey = nameKeyOf(c);
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
     // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
@@ -407,6 +423,8 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value
     // indicator given its Label text)
     // (with no default of its own stated, it has none in code either: undefined, the caller's alone)
+    // (the control's accessible name, nameKeyOf: its aria-label, required, with no default, Figma's a placeholder)
+    else if (key === nameKey) out.push({ ...base, type: 'string', default: undefined, ariaName: true });
     else if (p.type === 'string' && !(p.sets || []).length) out.push({ ...base, type: 'string', default: p.default, carried: true });
     // (neither said, none: no words taken for it, unsaidOf's gap)
     else if (p.type === 'string') out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p) });
@@ -540,6 +558,8 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { 
     }
     if (!x || ['value', 'node', 'event'].includes(x.type)) continue;
     if (x.type === 'boolean') { out[x.name] = v === true || /^true$/i.test(String(v)); continue; }
+    // (an accessible name left at Figma's default is a placeholder: never passed, unsaidOf's accessible-name)
+    if (x.ariaName && (v == null || v === x.p.default)) continue;
     const i = (x.p.figmaValues || []).map(low).indexOf(low(v)), lit = i >= 0 ? x.p.values[i] : v;
     if (x.type === 'enum' && !x.values.includes(lit)) continue;
     out[x.name] = x.type === 'number' ? Number(lit) : lit;
@@ -1480,6 +1500,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         if (v === undefined) return [x.name, { lit: undefined }];
         // Figma's word for it ("False", "Secondary") as the placed component's own value in code; a pointer state the browser's
         if (x.type === 'boolean') return [x.name, { lit: v === true || /^true$/i.test(String(v)) }];
+        // (an accessible name left at Figma's default is a placeholder: never passed, unsaidOf's accessible-name)
+        if (x.ariaName && (v == null || v === x.p.default)) return null;
         // a placed field's Value is its input's first text, and only where the instance is drawn holding one
         if (x.type === 'value') { const f = entryOf(placed), on = f && w[(placed.props[f.flag] || {}).figma]; return f && String(on).toLowerCase() === String(f.on) ? [jsx ? 'defaultValue' : 'value', { lit: v }] : null; }
         const i = (x.p.figmaValues || []).indexOf(v), lit = i >= 0 ? x.p.values[i] : v;
@@ -1636,6 +1658,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
   if (dis && control) own.push(['disabled', { code: ref(dis.name), bool: true }]);
+  // (its accessible name, rule 40's Label: the control's aria-label, left out where none is given)
+  const nameArg = props.find((x) => x.ariaName);
+  if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: ref(nameArg.name) }]);
   if (busyCode && control) {
     own.push(['aria-disabled', lang.php ? { code: busyCode, bool: 'true' } : { code: jsx ? `${busyCode} || undefined` : `(${busyCode}) ? 'true' : null` }]);
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
@@ -1657,7 +1682,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(`${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
-  return { n, props, gaps, unsaid, hooks, own, children, control, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c), modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
 }
 
 /* ── React ───────────────────────────────────────────────────────────── */
@@ -1718,8 +1743,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     root.attrs = [...t.own, cls, ...t.hooks, ...(t.busy ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
   }
   const doc = (x) => {
-    const what = x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
-    return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`)} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
+    const what = x.ariaName ? 'Its accessible name, the control\'s aria-label (figma-standard rule 40).' : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
+    return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
   const lines = [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
@@ -1730,7 +1755,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     '',
     ...(own.length ? [
       `type Own = {`,
-      ...own.flatMap((x) => [doc(x), `  ${x.name}?: ${tsType(x)};`].filter((l) => l.trim())),
+      // (an icon-only control's name, rule 40's Label, is required: no default, the caller's to give)
+      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.ariaName ? '' : '?'}: ${tsType(x)};`].filter((l) => l.trim())),
       `};`,
       '',
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,

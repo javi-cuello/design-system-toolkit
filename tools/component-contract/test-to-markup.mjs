@@ -2240,6 +2240,31 @@ else {
   } finally { delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+// (S2 G1, report e6110015) figma-standard rule 40: an icon-only control states its accessible name as a text property of
+// the name audit-settings variants.nameProp gives (the house's Label) that no drawn layer sets. Code writes it as the
+// control's aria-label, never Figma's default, a placeholder: the prop has none in code, required in React's type. A
+// placed one is given what its instance sets; one left at the default is said, accessible-name, and given nothing
+{ const S = { ...HOUSE, elements: { 'Icon button': 'button' } };
+  const ib = PROJECTS.recordSettings({ contract: 1, component: 'Icon button', folder: 'icon-button', props: { label: { type: 'string', figma: 'Label', default: 'Label' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root' } }, variants: [] }, S);
+  const bar = PROJECTS.recordSettings({ contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' },
+    close: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { Label: 'Close' } }, more: { kind: 'instance', component: 'Icon button', parent: 'root', order: 1, with: { Label: 'Label' } }, menu: { kind: 'instance', component: 'Icon button', parent: 'root', order: 2 } }, variants: [] }, S);
+  const lib = { 'Icon button': ib, Bar: bar };
+  const r = toReact(ib, 'icon-button', { naming: CLASS, library: lib }), w = toElement(ib, 'icon-button', { naming: ELEMENT, library: lib }), k = toSnippet(ib, 'icon-button', { naming: KIRBY, library: lib });
+  ok('rule 40: an icon-only control\'s undrawn Label is its aria-label on the control, required, with no default (React, element, snippet), and its name is no gap',
+    /^  label: string;$/m.test(r) && /<button [^>]*aria-label=\{label\}/.test(r) && !/'aria-label': string/.test(r) && !/label = "Label"/.test(r)
+    && /h\("button", \{ \.\.\.rest, [^)]*"aria-label": label/.test(w) && !/label: label !==/.test(w) && !/It draws no words/.test(w)
+    && /\$label = \$label \?\? null;/.test(k) && /"<\?= \$label != null \? ' aria-label="' \. esc\(\$label, 'attr'\) \. '"' : '' \?>/.test(k) && !/label="/.test(k.replace(/aria-label="/g, ''))
+    && !unsaidOf(ib, lib).some((u) => u.kind === 'accessible-name'), [r, w, k].join('\n----\n'));
+  const br = toReact(bar, 'bar', { naming: CLASS, library: lib }), bw = toElement(bar, 'bar', { naming: ELEMENT, library: lib }), bk = toSnippet(bar, 'bar', { naming: KIRBY, library: lib });
+  const gaps = unsaidOf(bar, lib).filter((u) => u.kind === 'accessible-name');
+  ok('…a placed one is given the Label its instance sets; one left at the default, or given none, is given nothing and said',
+    /<IconButton className="ds-bar__close" label="Close" \/>/.test(br) && /<IconButton className="ds-bar__more" \/>/.test(br) && /renderIconButton, \{ label: "Close" \}/.test(bw) && !/label: "Label"/.test(bw) && /'label' => 'Close'/.test(bk) && !/'label' => 'Label'/.test(bk)
+    && JSON.stringify(gaps.map((u) => u.at)) === '["more","menu"]' && gaps.every((u) => /Label at its default \("Label"\), a placeholder: none written/.test(u.why)), [br, JSON.stringify(gaps)].join('\n'));
+  const drawn = PROJECTS.recordSettings({ ...ib, props: { label: { ...ib.props.label, sets: ['words'] } }, anatomy: { ...ib.anatomy, words: { kind: 'text', parent: 'root', content: '{label}' } } }, S);
+  const unset = PROJECTS.recordSettings({ ...ib }, { ...S, nameProp: undefined });
+  ok('…never a Label a layer draws (the control has words), nor where the library names no name property: the name a gap as before',
+    !/aria-label=\{label\}/.test(toReact(drawn, 'icon-button', { naming: CLASS, library: { 'Icon button': drawn } }))
+    && unsaidOf(unset, { 'Icon button': unset }).some((u) => u.kind === 'accessible-name' && u.at === 'root') && /'aria-label': string/.test(toReact(unset, 'icon-button', { naming: CLASS, library: { 'Icon button': unset } }))); }
 // (S2 F45) a text prop the design declares and binds to no layer (a value indicator's Label text, its words a literal)
 // is carried on a custom element as its own attribute wherever it is given otherwise than its stated default (with none
 // stated, it has none in code: any value passed, the empty one too, is carried), so what a
