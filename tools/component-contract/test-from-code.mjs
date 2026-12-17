@@ -638,6 +638,28 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // inverse of to-code's ringOf, never the box's own, which lost 4 px a round, 999 to 995 to 991; a token named stays)
 { const { ringCorner } = await import('./from-code.mjs');
   ok('a full ring\'s raw corner is the box\'s grown by its clearance; a token the code names there stays the token', ringCorner(995, 995, 4) === 999 && ringCorner('Corner radius/full', 995, 4) === 'Corner radius/full' && ringCorner(7.5, 7.5, 0.25) === 7.75); }
+// (2026-12-17, S2: nine focus rings on two products, the box written `calc(var(--corner-radius-16) - 4px)` at focus as
+// to-code's ringBox writes it under a 4px clear, read the ring raw at 16 with no css asked, so design-zero-token filled the
+// design's token and held each out of strictly the same. The outline's outer corner is the box's grown by the clear (CSS UI
+// 4 §3.1): the box's own var names it where it holds that number. `tok` stands in for from-code's: a var the box's corner
+// css writes, named where it holds the value asked, else the value)
+{ const { ringRadius } = await import('./from-code.mjs');
+  const table = { '--corner-radius-12': ['Corner radius/12', 12], '--corner-radius-16': ['Corner radius/16', 16], '--corner-radius-full': ['Corner radius/full', 999] };
+  const tokOf = (vars, asked = []) => async (v, css) => { asked.push(css); const hit = css.length && vars.map((n) => table[n]).find((t) => t && t[1] === v); return hit ? hit[0] : v; };
+  const asked = [];
+  ok('a ring\'s corner is the box\'s grown by its clear, named by the box\'s own var where it holds that number (calc(var(--corner-radius-16) - 4px) at 12 under a 4px clear: Corner radius/16)',
+    await ringRadius({ radius: 12 }, 4, tokOf(['--corner-radius-16'], asked)) === 'Corner radius/16' && asked[0].join() === 'border-top-left-radius,border-radius');
+  ok('a box written with a token of its own grows to a number no var holds: the number, never the box\'s token (var(--corner-radius-12) under a 4px clear: 16)',
+    await ringRadius({ radius: 12 }, 4, tokOf(['--corner-radius-12'])) === 16);
+  ok('at no clear the ring\'s corner is the box\'s, and its var names it', await ringRadius({ radius: 16 }, 0, tokOf(['--corner-radius-16'])) === 'Corner radius/16');
+  ok('a full ring whose box is the full token less the clear is that token; one whose box is the full token itself keeps it; one raw grows by the clear',
+    await ringRadius({ radius: 995, full: true }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full'
+    && await ringRadius({ radius: 999, full: true }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full'
+    && await ringRadius({ radius: 995, full: true }, 4, tokOf([])) === 999);
+  { const a = []; await ringRadius({ radius: 8, after: true }, 2, tokOf([], a));
+    ok('a ring drawn by the box\'s ::after reads that box\'s own corner css', a[0].join() === 'border-top-left-radius::after,border-radius::after'); }
+  ok('a ring read at a number the design\'s zero token does not hold is not filled with it (design-zero-token)',
+    zeroTokens({ kind: 'graphic', radius: 16 }, { kind: 'graphic', radius: 'Corner radius/0' }, (t) => ({ 'Corner radius/0': 0 })[t]).radius === 16); }
 {
   // the corners to-code writes one per corner (top-left, top-right, bottom-right, bottom-left: Figma's order and CSS's)
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them

@@ -507,6 +507,20 @@ export function alignedOf(n, s) {
    full corner staying full however far out the ring is drawn; else the box's corner grown by the ring's clearance, as
    to-code's ringOf writes it the other way (the box's corner the ring's less its clearance). */
 export const ringCorner = (named, radius, clear) => (typeof named === 'string' ? named : +(radius + clear).toFixed(2));
+/* A focus ring's corner from its outline `o` (`radius` the box's corner as computed, `full`, `after`) and `clear`, how
+   far its outer edge sits past the box: an outline's outer corner is the box's grown by the offset and the width
+   (knowledge/code/figma-handoff.md, Focus rings, Corners: tested in Chromium 2026-10-25; MDN outline; the growth under an
+   offset is not yet specified, csswg-drafts #8786), so the ring's corner is `radius + clear`. It is the token the var the code
+   writes the box's corner with names, where that var holds that number (`tok(value, css)`, from-code's tok: a box
+   written `calc(var(--corner-radius-16) - 4px)` under a 4px clear, as to-code's ringBox writes it, draws the ring at
+   that token's 16); else the number. A full corner keeps its old reading where nothing names the grown one (ringCorner).
+   Tested by test-from-code.mjs. */
+export async function ringRadius(o, clear, tok) {
+  const css = o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'];
+  const grown = await tok(o.radius + clear, css);
+  if (typeof grown === 'string' || !o.full) return grown;
+  return ringCorner(await tok(o.radius, css), o.radius, clear);
+}
 export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
@@ -5693,13 +5707,12 @@ async function main() {
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },
             // (its tokens where the ring was written: the box's own outline, or its ::after's)
             border: { color: await tok('stroke', o.color, `${id}.outline`, (o.after ? ['outline-color::after', 'outline::after'] : ['outline-color', 'outline'])), width: await tok('width', o.width, `${id}.outline-width`, (o.auto ? [] : o.after ? ['outline-width::after', 'outline::after'] : ['outline-width', 'outline'])) },
-            // (its corner: a full one, rounder than its box, stays full however far out it is drawn, so it is the token the
-            // code writes that corner with, where its var names one holding it; else the box's radius grown by the ring's
-            // offset as read, a token only where a var holds that number)
+            // (its corner: the box's grown by the clear, the token the box's own var names where it holds that number,
+            // ringRadius; a full one, rounder than its box, stays full however far out it is drawn, so the token the code
+            // writes that corner with where nothing names the grown one)
             // (a full one the code wrote raw is grown too: to-code's ringOf writes the box's corner as the ring's less its
             // clearance, so the box's own corner read as the ring's lost that clearance at each round, 999 to 995 to 991)
-            ...(o.radius > 0 && { radius: o.full ? ringCorner(await tok('radius', o.radius, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius']), o.radius, clear)
-              : await tok('radius', o.radius + clear, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : []) }) }, { after: !!o.after }]);
+            ...(o.radius > 0 && { radius: await ringRadius(o, clear, (v, css) => tok('radius', v, `${id}.ring-radius`, css)) }) }, { after: !!o.after }]);
           delete x.outline;
         }
         // a shadow is the library's effect style that draws it (layers matched by what they draw); none, its css
