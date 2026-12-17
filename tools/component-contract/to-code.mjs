@@ -806,8 +806,13 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         if (W && (!W[box] || placedAt(box))) continue;
         const asAt = (p) => (W && W[p.id]) || partAtVariant(v, p.id, p.e);
         const { drawnHere, orderAt } = heldAt(c, v, list);
+        // (a variant that sets a place is read against every part its whole combination draws in the box, one another
+        // layer adds there among them: a tab's indicator out of the flow, which selecting adds, under the badge a variant
+        // of both props ranks over it, S2 I9; heldAt takes only the parts a pointer state draws, for the markup's order)
+        const V = !W && Object.keys(set).some((k) => k.endsWith('.order')) ? expand(c, { ...D, ...(v.when || {}) }) : null;
+        const alsoHere = (p) => !!V && !!V[p.id] && (V[p.id].parent || 'root') === box && (asAt(p).parent || 'root') === box;
         const here = W ? list.filter((p) => !p.ring && W[p.id] && (W[p.id].parent || 'root') === box)
-          : list.filter((p) => !p.ring && (asAt(p).parent || 'root') === box && ((p.base && !gone.has(p.id)) || p.id in add || (`${p.id}.order` in set && !gone.has(p.id)) || drawnHere(p)));
+          : list.filter((p) => !p.ring && (asAt(p).parent || 'root') === box && ((p.base && !gone.has(p.id)) || p.id in add || (`${p.id}.order` in set && !gone.has(p.id)) || drawnHere(p) || alsoHere(p)));
         // (children that can overlap: one out of the flow; and the design's paint order there, first on top where the
         // box's layout says so, as Figma reverses the stack, firstOnTop)
         // (its layout as the variant draws it: set whole, or a field of it by a dotted path, layout.gap)
@@ -850,7 +855,7 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         // rules.mjs stackedFirst; two or more in any form, as two layers that each add one draw both at once, eval.mjs
         // lone's count; a box of one has no order to say it by)
         if (!(L.firstOnTop && (here.length > 1 || list.filter((p) => !p.ring).length > 1)) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p)))) continue;
-        const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
+        const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? (alsoHere(p) ? V[p.id].order : undefined) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)
         const anchors = (p) => (kids.get(p.id) || []).some((q) => !q.ring && (W ? !!W[q.id] : (q.base && !gone.has(q.id)) || q.id in add) && (asAt(q).parent || 'root') === p.id && outOf(asAt(q)));

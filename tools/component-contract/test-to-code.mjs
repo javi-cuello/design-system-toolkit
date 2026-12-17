@@ -569,7 +569,15 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     const pair = { contract: 1, component: 'Pile', props: { a: { type: 'boolean', default: false }, b: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, firstOnTop: true } } },
       variants: [{ when: { a: true }, add: { x: g(0) } }, { when: { b: true }, add: { y: g(1) } }] };
     const { restacked } = await import('./to-code.mjs');
-    ok('…a box whose two children two layers add, drawn together at one combination, is restacked', restacked(pair).has('root')); }
+    ok('…a box whose two children two layers add, drawn together at one combination, is restacked', restacked(pair).has('root'));
+    // (S2 I9: a tab's indicator out of the flow, which one prop adds, under a badge in the flow another adds, the two
+    // ranked by a variant of both props: the browser paints the indicator over the badge, so the box is restacked)
+    const tab = { contract: 1, component: 'Tab', props: { sel: { type: 'boolean', default: false }, badge: { type: 'boolean', default: false } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, label: { kind: 'text', parent: 'root', order: 0 } },
+      variants: [{ when: { sel: true }, add: { ind: { kind: 'container', parent: 'root', order: 1, position: 'absolute', width: 8, height: 2, absolute: { x: 0, y: 0 } } } },
+        { when: { badge: true }, add: { b: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8 } } },
+        { when: { sel: true, badge: true }, set: { 'b.order': 2 } }] };
+    ok('…a box whose part out of the flow one layer adds, ranked under a part in the flow another adds by a variant of both, is restacked', restacked(tab).has('root')); }
   // 2026-11-30: a gap bound to a token is read by its value, the token build's (settings belowZero), never by its name:
   // one below 0 restacks the group as a number would, its name saying no number (space/negative-100); one the build does
   // not give below 0 does not; and derive's overlaps reads it the same way, by the names given or the contract's library's
