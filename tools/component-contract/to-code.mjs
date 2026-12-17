@@ -1108,7 +1108,7 @@ export function ringCovered(c, t = HOUSE) {
     for (const m of combinations(c).flatMap((m) => (focus({ ...D, ...m }) ? [m] : foci.filter(([k]) => !(k in m)).map(([k, v]) => ({ ...m, [k]: v }))))) {
       const when = { ...D, ...m };
       if (!focus(when) || invalid(when)) continue;
-      const A = coverIn(c, expand(c, when));
+      const A = expand(c, when);
       for (const [id, e] of Object.entries(A)) {
         if (out.has(id) || !e || e.position !== 'absolute' || !ringShape(c, when, id, e, A, t)) continue;
         const ring = (k) => A[k].position === 'absolute' && !!ringShape(c, when, k, A[k], A, t);
@@ -1358,12 +1358,15 @@ const ownOutline = (P) => !!outlineOf(P);
    axes, placed at its corner at the box's own size, or pinned to both edges (stretch, at 0 each side). Figma paints a
    frame's stroke over its children (tools/parity/adapt.mjs, INSIDE); an inset box-shadow paints under them (CSS
    Backgrounds 3 §7.1.3, with the box's background), so a logo filling an avatar hid its ring (report 80790276). There
-   css.mjs draws the stroke as the outline pulled in by its width, code-standard rule 63's other form for an inside
-   stroke (knowledge/code/figma-handoff.md, Strokes), which Chrome paints after the box's children in the flow (measured
-   2026-12-15). A child the sheet positions (absolute, a layer of its own) Chrome paints over the box's outline as well
-   (as ringCovered says of rings): that case is left as it is said here, not solved. Decided from what the contract
-   records alone: a child with no point or size recorded, or one in an auto layout's flow, is never taken to fill. Every
-   box no child covers keeps its inset ring. Memoised per contract. Tested by test-to-code.mjs. */
+   drawn repeats the ring over the children: the box's ::after, placed last and positioned, takes the box's own
+   box-shadow (`inherit`), so every rule that writes the ring, the component's or an instance's override, reaches it, and
+   the box keeps the one channel css.mjs draws it in. Chrome paints that ::after over a child in the flow and over one
+   the sheet positions (measured headless 2026-12-17: the ring's colour 1px in from the edge both ways; the outline
+   pulled in, the commit before, paints under a positioned child). A box with an effect style is left out: its
+   box-shadow holds the shadow too, which the ::after would paint twice (left open, said in the commit). Decided from
+   what the contract records alone: a child with no point or size recorded, or one in an auto layout's flow, is never
+   taken to fill. Every box no child covers keeps its inset ring alone. Memoised per contract. Tested by test-to-code.mjs
+   (the sheet) and test-from-code.mjs (the paint, and the reading back). */
 const STROKES_COVERED = new WeakMap();
 export function strokesCovered(c) {
   if (STROKES_COVERED.has(c)) return STROKES_COVERED.get(c);
@@ -1378,25 +1381,18 @@ export function strokesCovered(c) {
       const a = x.absolute || {}, k = (x.constraints || {})[at === 'x' ? 'horizontal' : 'vertical'];
       return a[at] === 0 && ((typeof x[size] === 'number' && x[size] === P[size]) || (k === 'stretch' && a[end] === 0));
     };
-    for (const when of [D, ...vs.map((v) => ({ ...D, ...(v.when || {}) }))]) {
+    const whens = [D, ...vs.map((v) => ({ ...D, ...(v.when || {}) }))];
+    for (const when of whens) {
       const A = expand(c, when);
       for (const [id, P] of Object.entries(A)) {
         if (out.has(id) || !P || strokeChannel(P) !== 'inset') continue;
         if (Object.values(A).some((x) => x && x.parent === id && x.absolute && fills(x, P, 'x', 'width', 'end') && fills(x, P, 'y', 'height', 'bottom'))) out.add(id);
       }
     }
+    // (a box with an effect style at any combination: its box-shadow is the shadow's too)
+    for (const id of [...out]) if (whens.some((w) => { const P = expand(c, w)[id]; return P && P.shadow; })) out.delete(id);
   }
   STROKES_COVERED.set(c, out);
-  return out;
-}
-/* A part's stroke as css.mjs is to draw it: marked `covered` where a child covers its inside ring (strokesCovered). */
-const coverStroke = (c, id, b) => (b && typeof b === 'object' && strokesCovered(c).has(id) ? { ...b, covered: true } : b);
-/* An anatomy with each covered part's stroke so marked (the same object where none is). */
-function coverIn(c, A) {
-  const ids = [...strokesCovered(c)].filter((id) => A[id] && A[id].border);
-  if (!ids.length) return A;
-  const out = { ...A };
-  for (const id of ids) out[id] = { ...A[id], border: coverStroke(c, id, A[id].border) };
   return out;
 }
 function overBorder(P) {
@@ -1427,7 +1423,7 @@ function ownable(c, id) {
   const Q = [(c.anatomy[id] || {}).radius, ...adds.filter(([j]) => j === id).map(([, e]) => e.radius), ...sets(id)];
   // (or where its own stroke can be drawn as its outline, whose ring then takes a box of its own)
   const strokes = [(c.anatomy[id] || {}).border, ...adds.filter(([j]) => j === id).map(([, e]) => e.border), ...vs.map((v) => (v.set || {})[`${id}.border`])].filter(Boolean);
-  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: coverStroke(c, id, b) })));
+  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b })));
 }
 // (a stroke or style an instance clears, `none` (rules.mjs CLEARED), paints nothing; nor does a clip it stops, UNCLIPPED)
 const paints = (v) => !!v && v !== CLEARED && v !== UNCLIPPED;
@@ -1734,8 +1730,7 @@ const GLYPH_OPACITY_STAYS = "a glyph's opacity stays on the glyph: a project's s
 export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   mains ||= NO_MAINS;
   // (`known`: the anatomies already drawn there and at the defaults, as drawnOnce keeps them; only read here)
-  // (each part's stroke marked where a child covers it, as css.mjs draws it: strokesCovered)
-  const a = coverIn(c, known.a || expand(c, when));
+  const a = known.a || expand(c, when);
   // (each part's children, in the anatomy's order: sizeOf asks it of every parent up every part's chain)
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
@@ -2092,6 +2087,15 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // copies of one part and a slot's children share one rule, so one pull back cannot be said for all but the first
   for (const id of pulling) if (out[id] && pulls(a[id]) && Object.keys(a).some((k) => a[k].parent === id && (copyOf(c, k) || a[id].kind === 'slot'))) out[id].unread.push('layout.gap below 0 between copies of one part or a slot\'s children (each pulls back on its own rule; theirs is shared)');
+  // an inside ring a child covers (strokesCovered): repeated over the children by the box's ::after, which takes the box's
+  // own box-shadow, so an instance's override of the ring reaches it too; the box positioned, the ::after's containing
+  // block. Where a focus ring already draws that ::after, the ring is left under the children, said
+  for (const id of strokesCovered(c)) {
+    if (!out[id] || !a[id]) continue;
+    if (out[`${id}::after`]) { (ringNotes[id] ||= []).push('its inside stroke paints under the child covering it: its ::after is the focus ring\'s'); continue; }
+    out[`${id}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(a[id]) }], ['border-radius', { v: 'inherit' }], ['box-shadow', { v: 'inherit' }], ['pointer-events', { v: 'none' }]]), unread: [] };
+    if (!out[id].decls.has('position') && a[id].position !== 'absolute' && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
+  }
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
   for (const [id, key, [p, v]] of markColours) if (out[id]) out[key] = { decls: new Map([[p, { v }]]), unread: [] };
   // an opened icon's glyph inside a held component, as its placer overrides the opacity of either: where the held

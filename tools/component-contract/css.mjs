@@ -63,8 +63,7 @@ export function borderBox(P) {
 /* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke: no
    colour given), 'gradient' (border-image, or said unread), 'dashed' (an outline dashed), 'line' (a 0-wide or 0-tall layer's
    one edge, a border), 'border' (an inside stroke in the layout), 'inset', 'split' or 'shadow' (a ring drawn as a
-   box-shadow, a transparent outline beside it), 'outline' (the stroke as the outline: an outside or centred one, or an
-   inside one a child covers, `covered`), 'sides' (a shadow per side).
+   box-shadow, a transparent outline beside it), 'outline' (the stroke as the outline), 'sides' (a shadow per side).
    One owner, so a caller asking how a stroke is drawn (to-code, which keeps or turns off a box's outline at focus)
    never disagrees with the sheet. */
 export function strokeChannel(e) {
@@ -84,10 +83,7 @@ export function strokeChannel(e) {
   if (line) return 'line';
   if (laid) return 'border';
   if (!round) return 'sides';
-  // (an inside ring a child of its box covers, to-code's strokesCovered marking it `covered`: the outline pulled in by its
-  // width, code-standard rule 63's other form, which Chrome paints after the box's children in the flow, where an inset
-  // shadow paints under them (report 80790276))
-  if (align === 'inside') return b.covered ? 'outline' : 'inset';
+  if (align === 'inside') return 'inset';
   if (align === 'center' && fractional(widths[0])) return 'split';
   if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) return 'shadow';
   return 'outline';
@@ -354,7 +350,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (ch === 'split') { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
       // beside an effect style, an outside ring is one of box-shadow's layers, first, as parity reads it
       else if (ch === 'shadow') { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
-      else { put('outline', `${w(0)} solid ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
+      else { put('outline', `${w(0)} solid ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
     } else {
       // some sides: one offset shadow per side, inset for an inside stroke, outside the box otherwise
       // an inset shadow shifted toward the box's middle draws that edge inside it; an outer one, shifted out, outside

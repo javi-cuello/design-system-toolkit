@@ -2760,22 +2760,38 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…a contract with no grid writes no grid declaration', !/grid|justify-self/.test(flex.replace(/\/\*[\s\S]*?\*\//g, '')) && declaredAt(flex, '.row > .row__x').flex === '1 1 0', flex);
 }
 // an inside ring a child covers (report 80790276): a logo filling its avatar painted over an inset box-shadow, so the ring
-// is the outline pulled in by its width, which paints over a child in the flow; a box no child covers keeps its inset ring
+// is repeated over the children by the box's ::after, which takes the box's own box-shadow (the paint: test-from-code.mjs);
+// a box no child covers keeps its inset ring alone
 { const naming = { naming: { kind: 'element', prefix: 'ds-' } };
-  const avatar = (image) => under({ contract: 1, component: 'Avatar', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm' } },
-    anatomy: { root: { kind: 'container', width: 48, height: 48, radius: 'Corner radius/full', background: 'Background/soft', border: { color: 'Stroke/soft', width: 'Stroke/1' }, overflow: 'hidden' },
+  const avatar = (image, more = {}) => under({ contract: 1, component: 'Avatar', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm' } },
+    anatomy: { root: { kind: 'container', width: 48, height: 48, radius: 'Corner radius/full', background: 'Background/soft', border: { color: 'Stroke/soft', width: 'Stroke/1' }, overflow: 'hidden', ...more },
       ...(image && { image: { kind: 'graphic', parent: 'root', shape: 'rectangle', order: 1, ...image } }) },
     variants: [{ when: { size: 'md' }, set: { 'root.width': 64, 'root.height': 64, ...(image && image.width === 48 && { 'image.width': 64, 'image.height': 64 }) } }] });
   const root = (css) => sheetRules(css).find((r) => r.sel === 'ds-avatar' && !r.at && !r.when.length) || { d: {}, raw: {} };
+  const after = (css) => sheetRules(css).find((r) => r.sel === 'ds-avatar::after' && !r.at) || { d: {}, raw: {} };
+  const inset = (css) => root(css).d['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--stroke-soft)' && root(css).d.outline === 'var(--stroke-1) solid transparent';
+  const repeated = (css) => after(css).d['box-shadow'] === 'inherit' && after(css).d.position === 'absolute' && after(css).d.inset === '0' && after(css).d['border-radius'] === 'inherit' && after(css).d.content === '""' && root(css).d.position === 'relative';
   const filled = toCss(avatar({ width: 48, height: 48, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }), 'avatar', naming);
-  ok('a child at its box\'s whole size covers the box\'s inside ring: drawn as the outline pulled in by its width, no inset shadow',
-    root(filled).d.outline === 'var(--stroke-1) solid var(--stroke-soft)' && root(filled).d['outline-offset'] === 'calc(-1 * var(--stroke-1))' && !('box-shadow' in root(filled).d), filled);
+  ok('a child at its box\'s whole size covers the box\'s inside ring: the box keeps its inset ring, and its ::after takes it over the children',
+    inset(filled) && repeated(filled), filled);
   const pinned = toCss(avatar({ width: 40, height: 40, absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } }), 'avatar', naming);
-  ok('…and so does one pinned to both edges on both axes', root(pinned).d.outline === 'var(--stroke-1) solid var(--stroke-soft)' && !('box-shadow' in root(pinned).d), pinned);
-  for (const [why, image] of [['no child', null], ['a child short of an edge', { width: 40, height: 40, absolute: { x: 4, y: 4 } }], ['a child with no point recorded', { width: 48, height: 48 }]]) {
-    const css = toCss(avatar(image), 'avatar', naming);
-    ok(`…a box with ${why} keeps its inset ring and the clear outline beside it`, root(css).d['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--stroke-soft)' && root(css).d.outline === 'var(--stroke-1) solid transparent', css);
+  ok('…and so does one pinned to both edges on both axes', inset(pinned) && repeated(pinned), pinned);
+  for (const [why, image, more] of [['no child', null], ['a child short of an edge', { width: 40, height: 40, absolute: { x: 4, y: 4 } }], ['a child with no point recorded', { width: 48, height: 48 }],
+    ['an effect style, whose box-shadow the ::after would paint twice', { width: 48, height: 48, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, { shadow: 'Shadow/sm' }]]) {
+    const css = toCss(avatar(image, more), 'avatar', naming);
+    ok(`…a box with ${why} keeps its inset ring alone, no ::after`, root(css).d['box-shadow'].startsWith('inset 0 0 0 var(--stroke-1) var(--stroke-soft)') && !/::after/.test(css), css);
   }
+  // (review, finding 1) an instance overriding a covered ring's colour writes the channel the placed component's sheet
+  // draws it in, the box-shadow, which its ::after takes: the outline the commit before drew kept the old colour
+  const image = { kind: 'graphic', parent: 'root', shape: 'rectangle', order: 1, width: 48, height: 48, background: 'Img/a', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const ava = { contract: 1, component: 'Avatar', folder: 'avatar', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, radius: 24, background: 'Bg/soft', border: { color: 'Stroke/soft', width: 2 }, overflow: 'hidden' }, image }, variants: [] };
+  const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ava: { kind: 'instance', parent: 'root', component: 'Avatar', border: { color: 'Stroke/hot', width: 2 } }, 'ava/image': { ...image, parent: 'ava' } }, variants: [] };
+  const lib = { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Avatar: ava, Card: card } };
+  const theirs = toCss(ava, 'avatar', lib), placed = (sheetRules(toCss(card, 'card', lib)).find((r) => r.sel === '.ds-card > .ds-card__ava') || { d: {} }).d;
+  const drawnIn = (d) => ('box-shadow' in d && /inset/.test(d['box-shadow']) ? 'box-shadow' : /solid (?!transparent)/.test(d.outline || '') ? 'outline' : null);
+  ok('an instance overriding a covered ring\'s colour writes it where the placed component\'s sheet draws that ring, which its ::after takes',
+    drawnIn(placed) === 'box-shadow' && /var\(--stroke-hot\)/.test(placed['box-shadow']) && drawnIn(sheetRules(theirs).find((r) => r.sel === '.ds-avatar').d) === 'box-shadow'
+    && (sheetRules(theirs).find((r) => r.sel === '.ds-avatar::after') || { d: {} }).d['box-shadow'] === 'inherit', JSON.stringify(placed) + theirs);
   // and a size a variant chooses is read through the root's own hook, the design's value its fallback, so a page sizes it
   // per breakpoint (code-standard rule 38): at the defaults and in the variant's rule
   const md = sheetRules(filled).find((r) => r.sel === 'ds-avatar:where([data-size="md"])' && !r.at) || { raw: {} };

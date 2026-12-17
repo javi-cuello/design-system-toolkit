@@ -4922,8 +4922,10 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   const token = gridFromSheet(read, { columns: 'var(--track) minmax(0, 1fr)', rows: null });
   ok('…a list it cannot read, or one unwritten, keeps no count of the browser\'s, said', token.grid && !('columns' in token.layout.grid) && !('rows' in token.layout.grid) && /grid-template-columns/.test(token.notes[0] || '') && /grid-template-rows is not written/.test(token.notes[1] || ''), JSON.stringify(token));
 }
-// 2026-12-15 (report 80790276): an inside ring a child covers, which to-code draws as the outline pulled in by its width,
-// reads back as the same inside stroke; and a root size a variant chooses, read through the root's hook, as its size
+// 2026-12-15 (report 80790276): an inside ring a child covers, which to-code repeats over the children by the box's
+// ::after (box-shadow: inherit), reads back as the same inside stroke, no layer of its own; and a root size a variant
+// chooses, read through the root's hook, as its size at each size (review of 2026-12-17: the case had no variant, so no
+// hook was written)
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'covered-ring-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
@@ -4933,17 +4935,56 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 2 }, overflow: 'hidden' },
-      image: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] });
-    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', children: [{ name: 'Image', type: 'RECTANGLE', w: 48, h: 48 }] }, variants: [] });
+    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 2 }, overflow: 'hidden' },
+      image: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } },
+      variants: [{ when: { size: 'md' }, set: { 'root.width': 64, 'root.height': 64, 'image.width': 64, 'image.height': 64 } }] });
+    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: { Size: { type: 'VARIANT', values: ['sm', 'md'], default: 'sm' } }, key: 'ka', default: { name: 'Size=sm', type: 'COMPONENT', w: 48, h: 48, sizing: 'FIXED/FIXED', children: [{ name: 'Image', type: 'RECTANGLE', w: 48, h: 48 }] }, variants: [{ name: 'Size=sm' }, { name: 'Size=md' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null, b = j && j.anatomy.root.border;
-      ok('an inside ring a full-size child covers, drawn as the outline pulled in, reads back as the same inside stroke',
-        r.status === 0 && !!b && b.width === 2 && !b.align && !b.inLayout && /ff00ff|255,\s*0,\s*255/i.test(JSON.stringify(b.color)) && !j.anatomy.root.shadow, JSON.stringify([j && j.anatomy.root, r.stderr.slice(-400)]));
+      const sheet = toCss(JSON.parse(fs.readFileSync(path.join(comps, 'ava', 'contract.json'), 'utf8')), 'ava', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+      ok('an inside ring a full-size child covers, repeated by its box\'s ::after, reads back as the same inside stroke, no layer of its own',
+        r.status === 0 && !!b && b.width === 2 && !b.align && !b.inLayout && /ff00ff|255,\s*0,\s*255/i.test(JSON.stringify(b.color)) && !j.anatomy.root.shadow && Object.keys(j.anatomy).length === 2 && /::after/.test(sheet), JSON.stringify([j && j.anatomy, r.stderr.slice(-400)]));
+      const md = j && (j.variants || []).find((v) => v.when && v.when.size === 'md');
+      ok('…and a root size a variant chooses, read through the root\'s hook in the sheet, reads back as each size',
+        /var\(--[\w-]*ava__root__inline-size, 3rem\)/.test(sheet) && /var\(--[\w-]*ava__root__inline-size, 4rem\)/.test(sheet) && j.anatomy.root.width === 48 && j.anatomy.root.height === 48
+        && !!md && md.set['root.width'] === 64 && md.set['root.height'] === 64, JSON.stringify([j && j.anatomy.root, md, sheet.slice(0, 600)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (review of 2026-12-17, report 80790276) the paint of an inside ring a child covers, on the toolkit's own markup and
+// sheet: the child is positioned (to-code places a scaled child absolute), which Chrome paints over an inset box-shadow
+// and over the box's outline alike; the box's ::after takes the ring over it. And an instance's override of that ring's
+// colour paints too: the ::after takes the box-shadow the override writes
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call, screenshot } = await import('../shared/cdp.mjs');
+  const { png } = await import('../parity/shots.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
+  const { HOUSE } = await import('./to-code.mjs');
+  const image = { kind: 'graphic', parent: 'root', shape: 'rectangle', order: 0, width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const ava = { contract: 1, component: 'Ava', folder: 'ava', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 4 }, overflow: 'hidden' }, image }, variants: [] };
+  const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ava: { kind: 'instance', parent: 'root', component: 'Ava', border: { color: '#00ff00', width: 4 } }, 'ava/image': { ...image, parent: 'ava' } }, variants: [] };
+  for (const c of [ava, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, HOUSE);
+  const library = { Ava: ava, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to paint a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({}), site = await serveSite(files);
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
+      // (each drawn at the page's corner in turn: the pixel 1px in from its left edge, half way down, read off a screenshot)
+      const at = async (name) => {
+        const r = await call(tab, (name) => { const s = document.createElement('section'); s.style.cssText = 'position:fixed;left:0;top:0'; s.append(window.R[name]({})); document.getElementById('stage').replaceChildren(s);
+          const b = (name === 'ava' ? s.firstElementChild : s.firstElementChild.firstElementChild).getBoundingClientRect(); return { x: b.left, y: b.top, h: b.height }; }, name);
+        const img = png(Buffer.from(await screenshot(tab), 'base64')), o = (Math.round(r.y + r.h / 2) * img.width + Math.round(r.x) + 1) * img.channels;
+        return [...img.data.subarray(o, o + 3)].join(',');
+      };
+      const own = await at('ava'), over = await at('card');
+      ok('an inside ring a positioned child covers paints over the child in Chrome, on the toolkit\'s own markup and sheet', own === '255,0,255', own);
+      ok('…and an instance\'s override of its colour paints in the new colour', over === '0,255,0', over);
+    } finally { await browser.close(); await site.close(); }
+  }
 }
 console.log(`${n}/${n} passed`);
