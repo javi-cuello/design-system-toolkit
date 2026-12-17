@@ -2258,7 +2258,9 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
 /* `f` run with the generators' `guess:` lines left unsaid (projects.cjs saidOnce, to console.warn): hashing what a
    reading is drawn from draws every component, and its guesses are the reading's to say, not the report's. */
 export const quietGuesses = async (f) => { const warn = console.warn; console.warn = (...a) => { if (!/^guess: /.test(String(a[0]))) warn(...a); }; try { return await f(); } finally { console.warn = warn; } };
-export const todayOf = (label, where, only = [], log = console.log) => quietGuesses(() => todayOfAll(label, where, only, log));
+/* `figma` false leaves the Figma leg's inputs out (figmaNow, every component's drawing hashed): a run that judges only
+   the legs read from code (staleToday on self and second) never reads them, and they were half its time (2026-12-17). */
+export const todayOf = (label, where, only = [], log = console.log, { figma = true } = {}) => quietGuesses(() => todayOfAll(label, where, only, log, figma));
 /* todayOf with the build a compared library's code is read from, pinned on disk (a reading of another is stale). */
 export async function todayBuilt(label, where, only = [], log = console.log) {
   const today = await todayOf(label, where, only, log);
@@ -2300,14 +2302,14 @@ export async function figmaStaleToday(where, label) {
 }
 /* Each ledger set's readings of `legs` (figma, self, second) as today's inputs judge them: what status.mjs --meets holds a
    stage's sets to (eval.mjs --stale-today). The Figma leg by figmaStaleToday; the self and second legs by measure over
-   today's inputs (todayOf), with `older` so a reading by other reader code is counted stale with why, never left out of
-   the count: the rule a report reads them by, one owner. Per set { set, names, stale, unread, unrepeated }: `stale` and
+   today's inputs (todayOf, less the Figma leg's, which figmaStaleToday reads), with `older` so a reading by other reader
+   code is counted stale with why, never left out of the count: the rule a report reads them by, one owner. Per set { set, names, stale, unread, unrepeated }: `stale` and
    `unread` (a component of the set with no reading on the leg, why) keyed `<leg> <folder>`, as a ledger line's `of`
    counts only what was read, so a set read in part never reads as whole; `unrepeated` the set's self readings that are
    not the one eval.mjs --self --twice marked read the same both times (taken.json `repeated`, its readingKey); `readings`
    each reading's own key, `<leg> <folder>`, which --meets holds a round line's `read` to.
    `unchecked` a line of why today's inputs could not be computed, each leg named, or null. */
-export async function staleToday(where, label, legs, { today = (names) => todayOf(label, where, names, () => {}), figma = () => figmaStaleToday(where, label) } = {}) {
+export async function staleToday(where, label, legs, { today = (names) => todayOf(label, where, names, () => {}, { figma: false }), figma = () => figmaStaleToday(where, label) } = {}) {
   const folders = contracts(where).map(({ folder }) => folder);
   const out = ledgerSets(folders, librarySets(where.projectDir, folders)).map(({ set, names }) => ({ set, names, stale: {}, unread: {}, unrepeated: [], readings: {} }));
   const of = (set) => out.find((s) => s.set === set), unchecked = [];
@@ -2329,10 +2331,10 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
   }
   return { unchecked: unchecked.length ? unchecked.join('; ') : null, sets: out };
 }
-async function todayOfAll(label, where, only, log) {
+async function todayOfAll(label, where, only, log, figma = true) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
-  Object.assign(today, figmaNow(where, label, only, log));
+  if (figma) Object.assign(today, figmaNow(where, label, only, log));
   try { const k = await selfKeys(label, where, only); Object.assign(today, { inputs: k.inputs, own: k.own, reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;
 }

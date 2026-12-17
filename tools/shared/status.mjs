@@ -36,7 +36,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
@@ -141,7 +141,7 @@ export function measure(id, all) {
 /* A stage's exit from the ledgers: each named project's panel and held-out readings of the stage's legs, all at or over
    the stage's `target` percent (exact, never rounded up: 94.9% fails), nothing stale and nothing owed. A project, a set
    or a leg with no reading is "not measured", never a pass. Stale is judged by today's inputs, not the count a line froze
-   when it was written: `staleNow(project, legs)` (the CLI's: eval.mjs --stale-today, staleToday, the rule a report and
+   when it was written: `staleNow(project, legs)` (the CLI's: eval.mjs --stale-today, every project's asked at once by staleAll, staleToday, the rule a report and
    --check read) → { sets: [{ set, stale: { '<leg> <component>': why }, unread?, unrepeated? }], unchecked } or { error };
    a set's stale count is the more of the two, and inputs that could not be checked fail it. A component of a set with no
    reading today (`unread`) fails it, a line's `of` counting only what was read; under a stage that `repeats`, so does a
@@ -151,8 +151,7 @@ export function measure(id, all) {
 export function meets(id, projects, panelLedgers, heldLedgers, root = null, { staleNow = null } = {}) {
   const m = MEASURES[id];
   if (!m?.target) throw new Error(`stage ${id} has no target in MEASURES`);
-  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-  const found = (label) => panelLedgers.filter((p) => p.label === label && (!root || real(p.root) === real(root)));
+  const found = (label) => foundIn(panelLedgers, label, root);
   const of = (all, home, leg) => all.find((p) => p.home === home)?.last[leg];
   const staleOf = (xs) => xs.reduce((a, x) => a + (x?.stale || 0), 0);
   // (each leg its own share, each held to the target: pooled, a leg at 100% carried one under it; shown leg by leg)
@@ -200,14 +199,33 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
   });
   return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean) };
 }
+/* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
+export function foundIn(panelLedgers, label, root = null) {
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  return panelLedgers.filter((p) => p.label === label && (!root || real(p.root) === real(root)));
+}
 /* Today's stale, unread and unrepeated readings of a project's ledger sets on `legs`, asked of eval.mjs --stale-today
-   under the project's own root (its last stdout line, JSON), or { error }. meets' `staleNow` from the CLI. */
-export function staleNow(p, legs, run = spawnSync) {
-  const r = run(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', p.label, '--stale-today', '--legs', legs.join(',')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: p.root }, maxBuffer: 1 << 26 });
+   under the project's own root (its last stdout line, JSON), or { error }. */
+const staleAsk = (p, legs) => [process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', p.label, '--stale-today', '--legs', legs.join(',')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: p.root }, maxBuffer: 1 << 26 }];
+const staleSaid = (r) => {
   const last = String(r.stdout || '').trim().split('\n').pop();
   if (r.status !== 0) return { error: `eval.mjs --stale-today exit ${r.status ?? r.error?.message}: ${String(r.stderr || '').trim().split('\n').pop() || 'no reason given'}` };
   try { return JSON.parse(last); } catch { return { error: `eval.mjs --stale-today said no JSON (${last.slice(0, 80)})` }; }
+};
+export function staleNow(p, legs, run = spawnSync) { return staleSaid(run(...staleAsk(p, legs))); }
+/* staleNow of every project in `ps` at once, each its own process: { project → its answer }, what the CLI hands meets.
+   One after another, five took 16 min (2026-12-17), each a single core's work. */
+export async function staleAll(ps, legs, run = spawnCollected) {
+  const got = await Promise.all(ps.map((p) => run(...staleAsk(p, legs)).then(staleSaid)));
+  return new Map(ps.map((p, i) => [p, got[i]]));
 }
+// (spawnSync's { status, stdout, stderr, error }, without blocking: what staleAll runs each project with)
+const spawnCollected = (bin, args, { env }) => new Promise((resolve) => {
+  const c = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }), out = [], err = [];
+  c.stdout.on('data', (d) => out.push(d)); c.stderr.on('data', (d) => err.push(d));
+  c.on('error', (error) => resolve({ status: null, error, stdout: '', stderr: '' }));
+  c.on('close', (status) => resolve({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
+});
 
 // the last run's percentages, per plan file: { <plan path>: { <stage>: pct } }, only the stages measured then
 const lastFile = () => path.join(stateDir(), 'toolkit-status-last.json');
@@ -292,7 +310,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (a.includes('--meets')) {
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
     if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${Object.keys(MEASURES).filter((k) => MEASURES[k].target).join('|')}> --projects <label,label…>`); process.exit(2); }
-    const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'), { staleNow: (p, legs) => staleNow(p, legs) });
+    const panel = ledgers({ registered: true }), held = ledgers({ set: 'held-out', registered: true });
+    // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
+    const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);
+    const r = meets(id, projects, panel, held, opt('--root'), { staleNow: (p) => today.get(p) });
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${r.ok ? 'met' : 'not met'}`);
     process.exit(r.ok ? 0 : 1);
   }

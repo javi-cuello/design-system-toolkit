@@ -229,7 +229,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: a draw of part of a set (`partial`) is never its reading: 95% stays, not 100%', part.status === 0 && /part\s+│ 95%/.test(part.stdout) && !/100%/.test(part.stdout), part.stdout);
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
-  const { meets, staleNow } = await import('./status.mjs');
+  const { meets, staleNow, staleAll, foundIn } = await import('./status.mjs');
   const rows = (o) => ({ last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } }, ...o });
   const two = [rows({ label: 'x', home: 'h1', root: '/r1' }), rows({ label: 'x', home: 'h2', root: '/r2' })];
   const dup = meets('S1', ['x'], two, two);
@@ -261,6 +261,14 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('staleNow: eval.mjs --project <label> --stale-today --legs <the stage\'s> under the project\'s root, its last line read',
       asked.root === '/rw' && asked.args.slice(-5).join(' ') === '--project w --stale-today --legs self,second' && said.sets[0].stale['self a'] === 'why', JSON.stringify([asked, said]));
     ok('staleNow: a failing run is an error, never none stale', /exit 2: boom/.test(staleNow({ label: 'w', root: '/rw' }, ['figma'], () => ({ status: 2, stdout: '', stderr: 'boom\n' })).error || ''));
+    // (2026-12-17: five projects asked one after another took 16 min; staleAll asks them all at once, each answer its own)
+    { let running = 0, most = 0; const asks = [];
+      const run = (bin, args, o) => { asks.push([args[args.indexOf('--project') + 1], o.env.TOOLKIT_PROJECTS_ROOT]); running++; most = Math.max(most, running);
+        return new Promise((r) => setTimeout(() => { running--; r(args.includes('b') ? { status: 2, stdout: '', stderr: 'boom\n' } : { status: 0, stdout: `{"unchecked":null,"sets":[{"set":null,"stale":{"self ${args[args.indexOf('--project') + 1]}":"why"}}]}\n` }); }, 30)); };
+      const pa = { label: 'a', root: '/ra' }, pb = { label: 'b', root: '/rb' }, all = await staleAll([pa, pb], ['self', 'second'], run);
+      ok('staleAll: every project\'s eval.mjs --stale-today runs at once, under its own root, each answer read as staleNow reads it',
+        most === 2 && JSON.stringify(asks) === '[["a","/ra"],["b","/rb"]]' && all.get(pa).sets[0].stale['self a'] === 'why' && /exit 2: boom/.test(all.get(pb).error || ''), JSON.stringify([most, asks, [...all.values()]])); }
+    ok('foundIn: a label\'s ledgers, under the root named where one is', foundIn([{ label: 'w', root: '/x' }, { label: 'w', root: '/y' }, { label: 'v', root: '/x' }], 'w').length === 2 && foundIn([{ label: 'w', root: '/x' }, { label: 'w', root: '/y' }], 'w', '/y').length === 1);
     let legsAsked = null; meets('S1', ['w'], fresh, fresh, null, { staleNow: (p, legs) => { legsAsked = legs; return { unchecked: null, sets: [] }; } });
     ok('--meets: S1 asks today\'s staleness of the Figma leg alone', JSON.stringify(legsAsked) === '["figma"]', JSON.stringify(legsAsked)); }
   // --meets S2: the self and second legs strict, panel and held-out, at 95% exact; stale, unread or unrepeated today fails

@@ -108,6 +108,12 @@ ok('a component measured since the accept is held until accepted; one that came 
     fs.rmSync(path.dirname(slow), { recursive: true, force: true }); }
   { const said = [], t = await todayOf('no-such-project', { projectDir: os.tmpdir(), paths: {} }, [], (l) => said.push(l));
     ok('the installed Chrome and the browser leg\'s reader are read though the self leg\'s inputs cannot be: the browser leg stays checked, and why they could not be is kept for measure', Object.hasOwn(t, 'chrome') && /^[0-9a-f]{40}$/.test(t.browserReader) && !t.inputs && /inputs not checked/.test(said[0] || '') && typeof t.selfUnchecked === 'string' && t.selfUnchecked.length > 0); }
+  // (2026-12-17: the Figma leg's inputs, every component's drawing hashed, were half of --stale-today's time on the self
+  // and second legs, which never read them)
+  { const t = await todayOf('no-such-project', { projectDir: os.tmpdir(), paths: {} }, [], () => {}, { figma: false }), all = await todayOf('no-such-project', { projectDir: os.tmpdir(), paths: {} }, [], () => {});
+    const { staleToday } = await import('./eval.mjs');
+    ok('todayOf { figma: false } leaves the Figma leg\'s inputs out, the rest kept; staleToday asks it so', !('figma' in t) && !('figmaUnchecked' in t) && ('figma' in all || 'figmaUnchecked' in all)
+      && Object.hasOwn(t, 'chrome') && /^[0-9a-f]{40}$/.test(t.browserReader) && typeof t.selfUnchecked === 'string' && /todayOf\(label, where, names, \(\) => \{\}, \{ figma: false \}\)/.test(String(staleToday)), JSON.stringify([Object.keys(t), Object.keys(all)])); }
   ok('a Chrome major read from its version line, none from none', chromeMajor('Google Chrome 158.0.8127.37\n') === 158 && chromeMajor('') === null);
   ok('and a change all share moves every one', Object.keys(before).every((f) => closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 't')[f] !== before[f]));
 }
