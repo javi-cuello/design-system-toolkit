@@ -260,6 +260,8 @@ export function emptyShape(c, id) {
    markup's header and the count read this list. `library`: the store by component name (none known, no placed
    component is taken to be another library's). Kinds:
    - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
+   - unusable-name: a prop whose id (its Figma name camel-cased, `50% height` → `50Height`) is no name code can use: no
+     argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
    - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
      taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9); its `key`
      kept, and the cause Figma's REST API gave for it said where the store records one (ORIGINS);
@@ -289,6 +291,9 @@ export function unsaidOf(c, library = {}) {
   // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
   c = opened(c, library);
   const out = [...unsaidSettings(c)];
+  // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
+  // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
+  for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (it must start with a letter, _ or $), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
   const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
   const held = library && Object.keys(library).length;
   // (an instance inside a held placed one is that component's file's to say, never this one's)
@@ -371,7 +376,9 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const control = controlOf(c), entry = entryOf(c), dis = disabledKey(c, settings);
   const out = [];
   for (const [key, p] of Object.entries(c.props || {})) {
-    if (!IDENT.test(key)) throw new Error(`${c.component}: ${str(key)} is not a name code can use`);
+    // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
+    // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
+    if (!IDENT.test(key)) continue;
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
     const base = { key, p, name: argId(key) };
     if (p.role === 'interaction') {

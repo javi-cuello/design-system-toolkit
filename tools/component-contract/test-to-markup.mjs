@@ -886,6 +886,16 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   const out = toElement(c, 'pick', { naming: ELEMENT, library: lib });
   ok('a variant placing a held component at a key no library holds is said unread-library with that key; the held key says nothing',
     u.map((x) => `${x.at} ${x.key}`).join() === 'held K2' && /Held, which a variant places at another key, a component no library the project reads holds/.test(u[0].why) && out.includes(u[0].why), JSON.stringify(u)); }
+// (2026-12-17: a prop whose id is no name code can use, carbon's Aspect ratio `50% height` → `50Height`, threw and stopped the
+// whole leg; now no argument is written for it, nothing renamed, and it is said in the file's gap list as unusable-name)
+{ const c = PROJECTS.recordSettings({ component: 'Ratio', folder: 'ratio', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' },
+      '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height', figmaValues: ['No', 'Yes'] } },
+    anatomy: { root: { kind: 'container', height: 100 } }, variants: [{ when: { '50Height': 'no' }, set: { 'root.height': 50 } }] }, HOUSE);
+  let got = null, err = null;
+  try { got = { keys: propsOf(c).map((x) => x.key).join(), u: unsaidOf(c, { Ratio: c }), react: toReact(c, 'ratio', { naming: CLASS }), el: toElement(c, 'ratio', { naming: ELEMENT }) }; } catch (e) { err = e; }
+  ok('a prop whose code name is no identifier is no argument and an unusable-name gap naming its Figma prop, in the file; nothing thrown, nothing renamed',
+    !err && got.keys === 'tone' && got.u.map((x) => `${x.kind} ${x.at}`).join() === 'unusable-name props.50Height' && /^50% height: its code name, "50Height", is no name code can use/.test(got.u[0].why)
+    && got.react.includes(got.u[0].why) && got.el.includes(got.u[0].why) && !/\b50Height\b(?!")/.test(got.react.replace(got.u[0].why, '')), err ? err.message : JSON.stringify(got && got.u)); }
 // (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)
@@ -1008,7 +1018,9 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
 /* ── what to-markup refuses ── */
 ok('React markup is refused element naming, a web component class naming: the sheet would style neither', /class/.test(throws(() => filesFor(library.Button, 'button', { framework: 'react', naming: ELEMENT, library }))) && /element/.test(throws(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: CLASS, library }))));
 ok('a custom element with no hyphen in its name is refused (HTML: a valid custom element name)', /hyphen/.test(throws(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: { kind: 'element', prefix: '' }, library }))));
-ok('a prop whose name code cannot use is refused, never written into code', /not a name code can use/.test(throws(() => propsOf({ component: 'X', props: { 'a}b': { type: 'string' } }, anatomy: { root: { kind: 'container' } } }))));
+// (2026-12-17: no longer thrown, which stopped a whole leg at one component: said as unusable-name, never written)
+{ const x = { component: 'X', props: { 'a}b': { type: 'string' } }, anatomy: { root: { kind: 'container' } } };
+  ok('a prop whose name code cannot use is never written into code: no argument, said as unusable-name', propsOf(x).length === 0 && unsaidOf(x).some((u) => u.kind === 'unusable-name' && u.at === 'props.a}b')); }
 
 /* ── a contract written to break it: words that are code, a text entry ── */
 const EVIL = '</span>{boom}${x}`<img src=x onerror="window.__xss=1">\'"';
