@@ -1690,7 +1690,8 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
 /* Each mark the code draws by a design component's name (a graphic naming its asset, to-markup's data-icon) where its
    module says that name is a design component, with its key (to-markup's `glyphs`, codeFigma): an instance of it, read
    from the code, as Code Connect connects an icon to its own component; and a variant that changes such an instance's
-   glyph to another the module names, that component with its key; a mark named bare (menu, as a holder passes a swap's
+   glyph to another the module names (in the base, or added by a variant whose when agrees with its own), that component
+   with its key; a mark named bare (menu, as a holder passes a swap's
    value to a placed component) is the one glyph the module names whole that ends so; a variant that draws as a mark the
    very component the base places there stays that instance. What icon-as-instance takes from the design, read from
    the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
@@ -1705,20 +1706,24 @@ export function labelGlyphs(fromCode, glyphs = {}) {
   const as = (e) => { const n = e && e.kind === 'graphic' && whole(e.asset); if (!n) return; e.kind = 'instance'; e.component = n; e.key = keyOf(n); delete e.asset; out.add(e); };
   for (const e of Object.values(fromCode.anatomy || {})) as(e);
   for (const v of fromCode.variants || []) for (const e of Object.values(v.add || {})) as(e);
+  // (what a variant's set lands on: the base's element, and each variant's add of it at a when that agrees with the set's,
+  // no prop held at another value; the set changes it only where every such element is a mark read so)
+  const agrees = (a = {}, b = {}) => Object.keys(a).every((p) => !(p in b) || a[p] === b[p]);
+  const landsOn = (id, when) => [(fromCode.anatomy || {})[id], ...(fromCode.variants || []).filter((w) => w.add && w.add[id] && agrees(w.when, when)).map((w) => w.add[id])].filter(Boolean);
   for (const v of fromCode.variants || []) {
     const s = v.set || {};
     for (const k of Object.keys(s)) {
       const n = k.endsWith('.asset') && whole(s[k]);
       if (!n) continue;
-      const id = k.slice(0, -'.asset'.length), base = (fromCode.anatomy || {})[id];
-      // (a variant that draws as a mark the very component the base places there (a read-only field's chevron, drawn by
-      // the field itself where the menu that places it is not): the instance still, nothing of it changed)
-      if (s[`${id}.kind`] === 'graphic' && base && base.kind === 'instance' && base.component === n && (!base.key || base.key === keyOf(n))) {
+      const id = k.slice(0, -'.asset'.length), on = landsOn(id, v.when);
+      // (a variant that draws as a mark the very component the base, or the add it lands on, places there (a read-only
+      // field's chevron, drawn by the field itself where the menu that places it is not): the instance still, nothing of it changed)
+      if (s[`${id}.kind`] === 'graphic' && on.length && on.every((e) => e.kind === 'instance' && e.component === n && (!e.key || e.key === keyOf(n)))) {
         delete s[k]; delete s[`${id}.kind`];
         for (const f of ['component', 'key', 'with']) if (s[`${id}.${f}`] === null) delete s[`${id}.${f}`];
         continue;
       }
-      if (!out.has(base) || `${id}.kind` in s) continue;
+      if (!on.length || !on.every((e) => out.has(e)) || `${id}.kind` in s) continue;
       s[`${id}.component`] = n; s[`${id}.key`] = keyOf(n); delete s[k];
     }
   }
