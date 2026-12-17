@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
+import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -1824,7 +1824,21 @@ delete globalThis.figma;
   { const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container', width: 278, height: 40 }, img: { kind: 'graphic', parent: 'root', width: 278, height: 40, constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 0, y: 0 }, shape: 'rectangle' }, edge: { kind: 'graphic', parent: 'root', width: 270, height: 40, constraints: { horizontal: 'stretch', vertical: 'scale' }, absolute: { x: 4, y: 0 }, shape: 'rectangle' } }, variants: [] };
     const host = (lib) => ({ component: 'Bar', ...(!lib && { code: { from: 'code' } }), props: {}, anatomy: { root: { kind: 'container', width: 412, height: 64 }, t: { kind: 'instance', parent: 'root', component: 'Thumb', key: 'k2', height: 40, position: 'absolute', absolute: { x: 56, y: 12, end: 56, bottom: 12 }, constraints: { horizontal: 'stretch', vertical: 'center' } }, ...(lib && { 't/img': { kind: 'graphic', parent: 't', width: 300, height: 40, shape: 'rectangle' }, 't/edge': { kind: 'graphic', parent: 't', width: 292, height: 40, shape: 'rectangle' } }) }, variants: [] });
     const rows = roundTrip(host(true), host(false), { mains: (n) => (n === 'Thumb' ? thumb : null) }).rows.map((x) => [x.at, x.library, x.drawn]);
-    ok('a part filled from a placed component it scales or stretches with is sized as the instance resizes it, not at the component\'s own size', JSON.stringify(rows) === '[]'); }
+    ok('a part filled from a placed component it scales or stretches with is sized as the instance resizes it, not at the component\'s own size', JSON.stringify(rows) === '[]');
+    // (the instance stating its size: a 556 thumbnail scales its image to 556 and stretches its edge to 548; stating the
+    // component's own 278, nothing moves; a component whose root lays its parts out in auto layout resizes none of its
+    // flowing parts by their constraints, which Figma ignores there, only one placed absolutely. Filled as ownInPlaced
+    // fills a part the library lists and the drawing leaves out: a library listing one at the size derive cuts as the
+    // instance's own keeps the host whole, never filled, so the fill is asserted where it happens)
+    const filled = (w, main = thumb) => { const t = { kind: 'instance', parent: 'root', component: 'Thumb', key: 'k2', width: w, height: 40 };
+      const lib = { root: { kind: 'container', width: 600, height: 64 }, t, 't/img': { kind: 'graphic', parent: 't', opacity: 0.5 }, 't/edge': { kind: 'graphic', parent: 't', opacity: 0.5 } };
+      const got = ownInPlaced(lib, { root: lib.root, t }, (n) => (n === 'Thumb' ? main : null), new Set(), { byPlace: true });
+      return [got['t/img'] && got['t/img'].width, got['t/edge'] && got['t/edge'].width]; };
+    ok('a part filled from a placed component is scaled or stretched to the size the instance states', JSON.stringify(filled(556)) === '[556,548]', filled(556));
+    ok('a part filled from a placed component stated at the component\'s own size keeps its own', JSON.stringify(filled(278)) === '[278,270]', filled(278));
+    const flowing = { ...thumb, anatomy: { root: { ...thumb.anatomy.root, layout: { direction: 'row' } }, img: { ...thumb.anatomy.img, absolute: undefined }, edge: { ...thumb.anatomy.edge, position: 'absolute' } } };
+    ok('a component laying its parts out in auto layout resizes only a part placed absolutely by its constraints, never one in the flow',
+      JSON.stringify(filled(556, flowing)) === '[278,548]', filled(556, flowing)); }
   // S2 I9: a layer inside an instance the contract keeps open (derive `open`: mains did not resolve it when derived) states
   // its fill whole, so one stating none has none, as to-figma draws it (unpaintOpen): a slider's track dot whose fill the
   // design removed, read as none, was held to no fill at all, a difference

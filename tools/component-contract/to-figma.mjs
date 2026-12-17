@@ -379,9 +379,12 @@ export function ownModes(side, mains) {
 /* A component's direct part `x`, by its constraints, at the size the instance `h` in `side` resizes it to from the
    component's root `root`: scale by the ratio, stretch by the difference; { } where a size is not known or none moves.
    The instance's size is the one it states, else the room between the insets a stretch places it at in a parent of a
-   stated size. */
+   stated size. Only a direct part (its parent the root): a deeper one is resized by its own parent, which this does not
+   follow. Nor one in an auto layout flow: Figma ignores the constraints of a child an auto layout root places, only an
+   absolutely placed one keeps them. */
 function resized(x, side, h, root) {
   const e = side[h] || {}, out = {};
+  if (root.layout && root.layout.direction && x.position !== 'absolute') return out;
   for (const [k, axis, a, b] of [['width', 'horizontal', 'x', 'end'], ['height', 'vertical', 'y', 'bottom']]) {
     const c = ((x.constraints || {})[axis]), own = root[k], up = side[e.parent || 'root'] || {}, at = e.absolute || {};
     const size = typeof e[k] === 'number' ? e[k] : (e.constraints || {})[axis] === 'stretch' && typeof at[a] === 'number' && typeof at[b] === 'number' && typeof up[k] === 'number' ? up[k] - at[a] - at[b] : null;
