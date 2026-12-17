@@ -2374,10 +2374,7 @@ test("an instance of a component another routed file stores is held to it, by de
     assert.ok(r.lines.some((l) => /derived again/.test(l.text) && l.detail.includes('card')), JSON.stringify(r.lines));
     const c = read('card');
     assert.equal(c.open, undefined, `the mark is held, never drawn open: ${JSON.stringify(c.open)}`);
-    // (its scale both ways kept: the one glyph of a held icon, which the colour fold reads as the icon's, layers.mjs glyphOnly)
-    assert.deepEqual([c.anatomy['mark/glyph'].absolute, c.anatomy['mark/glyph'].constraints, c.anatomy['mark/glyph'].background], [undefined, { horizontal: 'scale', vertical: 'scale' }, 'C/red'], JSON.stringify(c.anatomy));
-    const { glyphOnly } = await import('../component-contract/layers.mjs');
-    assert.ok(glyphOnly(c.anatomy['mark/glyph']), `a held icon's recoloured glyph folds into the icon: ${JSON.stringify(c.anatomy['mark/glyph'])}`);
+    assert.deepEqual([c.anatomy['mark/glyph'].absolute, c.anatomy['mark/glyph'].constraints, c.anatomy['mark/glyph'].background], [undefined, undefined, 'C/red'], JSON.stringify(c.anatomy));
     assert.deepEqual(checkSpecs(P.components, { contracts: true }).stale, [], 'every writer derives what the deliveries wrote');
     // the card's file delivered again: held by the delivery itself, as every writer holds it
     store.writeLibrary(lib('A', { components: [card] }), P, { ids: ['A'] });

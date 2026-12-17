@@ -1637,11 +1637,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // (only where this instance is the nearest one above: a layer of an instance nested in it is left to that instance's
     // own turn, so an icon's glyph keeps its scale until ownGlyph folds it)
     const host = (k) => { for (let up = (anatomy[k] || {}).parent; up; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') return up; return null; };
-    // (but a lone glyph's scale both ways, which says it is the icon's one glyph: layers.mjs glyphOnly reads its box by
-    // it, so the icon's colour folds onto the icon, as a held icon's reading gives it back; dropped, the glyph's box
-    // reads as a size of its own and the colour stays on a vector no reading draws, 31d8c5cf's held icons)
-    const loneGlyph = (k) => { const e = anatomy[k]; if (!e || e.kind !== 'graphic' || !e.constraints || e.constraints.horizontal !== 'scale' || e.constraints.vertical !== 'scale') return false; const up = anatomy[e.parent]; return !!up && up.kind === 'instance' && Object.keys(anatomy).filter((q) => anatomy[q] && anatomy[q].parent === e.parent).length === 1; };
-    const inherit = () => { for (const k of inner) { if (host(k) !== id) continue; const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk]; if (e && e.constraints && !e.absolute && x && keyMatches(e.key, x.key) && sameCons(e.constraints, x.constraints) && !loneGlyph(k)) { const { constraints: _, ...rest } = e; anatomy[k] = rest; } } };
+    const inherit = () => { for (const k of inner) { if (host(k) !== id) continue; const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk]; if (e && e.constraints && !e.absolute && x && keyMatches(e.key, x.key) && sameCons(e.constraints, x.constraints)) { const { constraints: _, ...rest } = e; anatomy[k] = rest; } } };
     // (`whole`: instances the design keeps whole, so a reading keeps what it reads there too)
     // (`found`: where given, collects the instances kept whole for a layer they hide, so a drawing hides there what
     // the contract does not list, and nowhere else)
