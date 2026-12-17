@@ -74,7 +74,8 @@ const isSelf = (m, c) => !!m && placedFolder(m) === placedFolder(c);
 const codeName = (c) => { const s = c.folder && require('../snapshot/store.cjs').clashSuffixOf(c.folder, c.component, c.platform || null); return s ? `${c.component} ${s}` : c.component; };
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
-const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+// (and a group drawn in its ARIA role, an optgroup outside a select, which has no native label: boundRoleOf)
+const iconOnlyOf = (c) => !!controlOf(c) && (boundRoleOf(controlOf(c)) === 'group' || ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted));
 /* The accessible names a component requires from its caller, in code (figma-standard rule 40; Figma states none: delegated
    by the person, agreed between the round-trip session and a project's session, 2026-12-17): an icon-only control's own, `label`,
    its aria-label; and, for each control (or holder of one) it places itself, one named camelCase(part id) + the placed
@@ -1681,7 +1682,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   // (one in its ARIA role, an option outside a select: the role, its checked state aria-selected, disabled or busy
   // aria-disabled, code-standard rules 9 and 62)
   const checked = role && checkedKey(c) && props.find((x) => x.key === checkedKey(c));
-  if (role) own.push(['role', { lit: role }], ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `String(${checked.name})` }]] : []));
+  // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
+  if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${checked.name} ? "true" : "false"` }]] : []));
+  if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
   if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
   if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
@@ -2082,7 +2085,7 @@ export function toGallery(c, { library = {} } = {}) {
     : x.type === 'boolean' ? `['type' => 'boolean', 'default' => ${phpDefault(x)}]`
     : `['type' => 'text', 'default' => ${x.type === 'number' && x.default !== undefined ? phpStr(phpDefault(x)) : phpDefault(x)}]`);
   const api = (x) => (x.type === 'enum' ? x.values.join(' · ') : x.type === 'boolean' ? 'true · false' : x.type === 'icon' ? "the icon's name" : x.type === 'value' ? "the field's value" : x.type === 'number' ? 'a number' : 'text');
-  const tier = controlOf(c) || entryOf(c) ? 'Native interactive' : 'Visual';
+  const tier = (controlOf(c) && !boundRoleOf(controlOf(c))) || entryOf(c) ? 'Native interactive' : 'Visual';
   return ['<?php', `/* ${BANNER} */`, 'return [',
     `    'title'    => ${phpStr(c.component)},`,
     `    'tier'     => ${phpStr(tier)},`,

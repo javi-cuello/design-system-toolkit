@@ -1200,11 +1200,23 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const el = toElement(item, 'menu-item', { naming: ELEMENT }), php = toSnippet(item, 'menu-item', { naming: KIRBY }), r = toReact(item, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });
   ok('an <option> the markup holds outside a select is drawn as <div role="option">, never an <option>', !/<option\b|h\("option"/.test(el + php + r) && /h\("div", \{ \.\.\.rest, role: "option"/.test(el) && /<div role="option"/.test(php) && /<div [^>]*role="option"/.test(r) && /ComponentPropsWithRef<"div">/.test(r), [el, php, r].join('\n'));
   ok('…its selected state aria-selected, its disabled aria-disabled, no button type; selected still the host\'s attribute',
-    /"aria-selected": String\(selected\)/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, selected: String\(selected\) \}/.test(el)
+    /"aria-selected": selected \? "true" : "false"/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, selected: String\(selected\) \}/.test(el)
     && /aria-selected="<\?= esc\(\$selected \? 'true' : 'false', 'attr'\) \?>"/.test(php) && /\$disabled \? ' aria-disabled="true"' : ''/.test(php) && !/\$type/.test(php)
-    && /aria-selected=\{String\(selected\)\}/.test(r) && /aria-disabled=\{disabled \|\| undefined\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
+    && /aria-selected=\{selected \? "true" : "false"\}/.test(r) && /aria-disabled=\{disabled \|\| undefined\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
   const n = namer('menu-item', ELEMENT), dis = condition(item, n, 'disabled', true);
-  ok('…and the sheet and the reading reach it by its role, its disabled state by its aria-disabled', selectorOf(item, n, 'label') === 'ds-menu-item > [role="option"] > [data-part="label"]' && dis.includes(':has(> [role="option"][aria-disabled="true"])'), JSON.stringify([selectorOf(item, n, 'label'), dis])); }
+  ok('…and the sheet and the reading reach it by its role, its disabled state by its aria-disabled', selectorOf(item, n, 'label') === 'ds-menu-item > [role="option"] > [data-part="label"]' && dis.includes(':has(> [role="option"][aria-disabled="true"])'), JSON.stringify([selectorOf(item, n, 'label'), dis]));
+  // (review of 8023a64c) focusable by script, so its Focus variant's :focus-visible can match, the arrow keys its
+  // listbox's script's (APG listbox; knowledge/code/accessibility.md, composite widgets and roving tabindex)
+  ok('…focusable by script (tabindex -1), the listbox\'s script owning its arrow keys, said as a gap', /tabindex: "-1"/.test(el) && /tabindex="-1"/.test(php) && /tabIndex="-1"/.test(r) && /arrow keys/.test(el) && /roving tabindex/.test(el), el);
+  ok('…a component of that role is no native interactive one in the gallery', /'tier'\s*=> 'Visual'/.test(toGallery(item)), toGallery(item));
+  const loose = PROJECTS.recordSettings({ ...item, props: { ...item.props, selected: { type: 'boolean', figma: 'Selected' } } }, { ...HOUSE, elements: { 'Menu item': 'option' }, checkedAxis: 'Selected' });
+  const le = toElement(loose, 'menu-item', { naming: ELEMENT }), lr = toReact(loose, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });
+  ok('…a Selected with no default says "false" when not given, never "undefined"', /"aria-selected": selected \? "true" : "false"/.test(le) && /aria-selected=\{selected \? "true" : "false"\}/.test(lr), le + lr);
+  // an optgroup drawn as role="group" has no native label: its name is its caller's to give, required as an icon-only
+  // control's is (figma-standard rule 40)
+  const group = PROJECTS.recordSettings({ contract: 1, component: 'Menu group', folder: 'menu-group', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, title: { kind: 'text', parent: 'root', order: 0, content: 'Fruit' } }, variants: [] }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } });
+  const ge = toElement(group, 'menu-group', { naming: ELEMENT }), gr = toReact(group, 'menu-group', { naming: CLASS, stylesheet: '../styles/menu-group.css' });
+  ok('an <optgroup> is drawn as role="group", its name required from its caller as its aria-label', /role: "group"/.test(ge) && /"aria-label": label/.test(ge) && /'aria-label': string|label: string/.test(gr) && /aria-label=\{label/.test(gr) && !/tabindex/.test(ge), ge + gr); }
 
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
