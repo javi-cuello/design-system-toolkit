@@ -516,6 +516,8 @@ export const ringCorner = (named, radius, clear) => (typeof named === 'string' ?
    that token's 16); else the number. A full corner keeps its old reading where nothing names the grown one (ringCorner).
    Tested by test-from-code.mjs. */
 export async function ringRadius(o, clear, tok) {
+  // (a square box's ring stays square: a zero radius does not grow under an outline (figma-handoff, Corners, Chrome 159))
+  if (!o.radius) return 0;
   const css = o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'];
   const grown = await tok(o.radius + clear, css);
   if (typeof grown === 'string' || !o.full) return grown;

@@ -658,6 +658,8 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
     && await ringRadius({ radius: 995, full: true }, 4, tokOf([])) === 999);
   { const a = []; await ringRadius({ radius: 8, after: true }, 2, tokOf([], a));
     ok('a ring drawn by the box\'s ::after reads that box\'s own corner css', a[0].join() === 'border-top-left-radius::after,border-radius::after'); }
+  ok('a square box\'s ring is square: a zero radius does not grow by the clear', await ringRadius({ radius: 0 }, 4, tokOf([])) === 0 && await ringRadius({}, 4, tokOf(['--corner-radius-4'])) === 0);
+  // (a guard, not this change's test: zeroTokens is unchanged, and this held before ringRadius too)
   ok('a ring read at a number the design\'s zero token does not hold is not filled with it (design-zero-token)',
     zeroTokens({ kind: 'graphic', radius: 16 }, { kind: 'graphic', radius: 'Corner radius/0' }, (t) => ({ 'Corner radius/0': 0 })[t]).radius === 16); }
 {
