@@ -2140,6 +2140,14 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const own = declarations(Object.fromEntries(B[id].whileEmpty.filter((f) => SIZE[f] && e[f] !== undefined).map((f) => [f, e[f]])), { root: false, holds: false, row: true, anchors: false, box: null, pull: null }, namesFor(t)).decls;
       out[`${id}::empty`] = { decls: new Map(B[id].whileEmpty.filter((f) => SIZE[f]).map((f) => { const o = own.find(([p]) => p === SIZE[f]); return o ? [SIZE[f], { v: o[1], note: o[2] }] : [SIZE[f], { v: 'unset' }]; })), unread: [] };
     }
+    // a placed instance sized on an axis by its own number or fill: Figma draws it at that size, empty or not, so the
+    // size its component's root keeps only while empty (its sheet's `::empty` minimum) is unset on it there, or a ring
+    // 20 wide placed from a component left 69 wide empty draws 69 in code
+    if (e.kind === 'instance' && !unheld && !slotted && !out[`${id}::empty`]) {
+      const m = e.component && mains(e.component, e.key), R = m && atProps(m, e.with).root;
+      const free = [['minWidth', 'width', 'min-inline-size'], ['minHeight', 'height', 'min-block-size']].filter(([f, k]) => [].concat((R || {}).whileEmpty || []).includes(f) && e[k] !== undefined && e[k] !== 'hug' && e[f] == null);
+      if (free.length) out[`${id}::empty`] = { decls: new Map(free.map(([, , p]) => [p, { v: 'unset' }])), unread: [] };
+    }
   }
   // an override the defaults write on a layer this combination no longer records (derive dropped it, as it draws as its
   // component does): the component's own value here, so the base rule's override does not hold where it is gone

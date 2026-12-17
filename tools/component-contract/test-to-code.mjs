@@ -1934,6 +1934,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && !sheetRules(theirs).some((r) => r.sel.endsWith('.ds-menu__footer') && 'min-block-size' in r.raw), theirs);
   ok('…and a component no one places writes it plain', /min-block-size: 2\.8125rem/.test(toCss(menu, 'menu', { naming, library: { Menu: menu } })));
 }
+// a placed instance sized by its own number: Figma draws it at that size, so the size its component's root keeps only
+// while empty is unset on it while empty (a ring 20 wide placed from a component 69 wide empty drew 69 in code, off centre)
+{ const ring = { contract: 1, component: 'Ring', folder: 'ring', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 'hug', minWidth: 69, minHeight: 40, whileEmpty: ['minWidth', 'minHeight'] } }, variants: [] };
+  const thumb = { contract: 1, component: 'Thumb', folder: 'thumb', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 },
+    ring: { kind: 'instance', parent: 'root', component: 'Ring', with: {}, width: 20, height: 'hug', constraints: { horizontal: 'center', vertical: 'center' }, absolute: { x: -2, y: -2, end: -2, bottom: -2 } } }, variants: [] };
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const css = toCss(thumb, 'thumb', { naming, mains: (n) => (n === 'Ring' ? ring : null) });
+  const empty = sheetRules(css).find((r) => /ds-thumb__ring:not\(:has\(\*\)\)$/.test(r.sel));
+  ok('a placed instance sized by its own number unsets its component\'s empty-only minimum on that axis, and only there',
+    !!empty && empty.raw['min-inline-size'] === 'unset' && !('min-block-size' in empty.raw), css);
+}
 // a placed component's root that is the part of the one holding it: where the holder's own base rule writes the property
 // on that part, its part rule (a child chain) always outweighs the root's own rule, so the root's hook is neither demanded
 // nor set (report f0002698: an avatar inside a switcher inside a sidebar given its order twice, the root's always beaten)
