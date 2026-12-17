@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
@@ -934,12 +934,12 @@ ok('an icon Figma keeps one swap of for each size is one icon prop in code, name
 // covers markup: button
 // covers kb: code-a11y.accessible-names-and-descriptions.7
 // (2026-12-11, S2 NG-b, no-guess rows 24 and 36: the stories gave it the component's name, and a placed one the icon's;
-// what it does no design says, so none is written: its type fails the build until frontend-build names it, the gap says so)
-ok('a control that draws no words requires its name by its type (code-standard rule 18); its stories give it none, a gap', /& \{ 'aria-label': string \};/.test(iconButton) && !/aria-label/.test(toStories(shapes['Icon button'], 'icon-button', 'react', { library: shapes })) && /It draws no words: give it its name/.test(toElement(shapes['Icon button'], 'icon-button', { naming: ELEMENT, library: shapes })) && /frontend-build: its accessible name \(aria-label\), what it does/.test(iconButton) && unsaidOf(shapes['Icon button'], shapes).some((u) => u.kind === 'accessible-name' && u.at === 'root'));
+// what it does no design says, so none is written; 2026-12-17, H1: its caller's `label`, which its type requires, figma-standard rule 40)
+ok('a control that draws no words requires its name, `label`, by its type (code-standard rule 18); its stories give it none', /^  label: string;$/m.test(iconButton) && !/aria-label/.test(toStories(shapes['Icon button'], 'icon-button', 'react', { library: shapes })) && /export function renderIconButton\(\{ [^}]*\blabel, /.test(toElement(shapes['Icon button'], 'icon-button', { naming: ELEMENT, library: shapes })) && !unsaidOf(shapes['Icon button'], shapes).some((u) => u.kind === 'accessible-name'), iconButton);
 const stepper = toReact(shapes.Stepper, 'stepper', { naming: CLASS, library: shapes });
 // covers markup: button
 // covers kb: code-a11y.accessible-names-and-descriptions.7
-ok('a placed icon is the one the instance draws, and the placed control is given no name: a gap, its type fails the build until it has one', /<IconButton className="ds-stepper__less" icon="minus" disabled \/>/.test(stepper) && /frontend-build: Less: Icon button's accessible name \(aria-label\)/.test(stepper), stepper.split('\n').filter((l) => /IconButton|aria/.test(l)).join('\n'));
+ok('a placed icon is the one the instance draws, and the placed control is given the name its holder\'s caller gives, required there', /<IconButton className="ds-stepper__less" icon="minus" disabled label=\{lessLabel\} \/>/.test(stepper) && /^  lessLabel: string;$/m.test(stepper) && !/frontend-build: Less: Icon button's accessible name/.test(stepper), stepper.split('\n').filter((l) => /IconButton|aria|Label/.test(l)).join('\n'));
 ok('a placed field is given its Value only where it is drawn holding one, and then as its first value, never a controlled one', /<Field className="ds-stepper__find" \/>/.test(stepper) && !/ value=/.test(stepper));
 ok('a part inside a box drawn under the same condition is not asked it again', /<div className="ds-stepper__more">\n\s*<span className="ds-stepper__hint">/.test(stepper));
 ok('a part a "not not" would draw is drawn by the value itself', /\{showNote && \(/.test(stepper) && !/!!/.test(stepper));
@@ -2240,49 +2240,40 @@ else {
   } finally { delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-// (S2 G1, report e6110015) figma-standard rule 40: an icon-only control states its accessible name as a text property of
-// the name audit-settings variants.nameProp gives (the house's Label) that no drawn layer sets. Code writes it as the
-// control's aria-label, never Figma's default, a placeholder: the prop has none in code, required in React's type. A
-// placed one is given what its instance sets; one left at the default is said, accessible-name, and given nothing
+// (S2 H1, report e6110015) figma-standard rule 40: an icon-only control's accessible name is its caller's, in code;
+// Figma states none (delegated by the person, agreed between the round-trip session and a project's session, 2026-12-17). Its
+// generated type requires `label`, written as the control's aria-label, a caller's own aria-label kept where none is
+// given; a holder that places one requires a name per placed control (camelCase part id + Label) and passes it down.
+// What React's type requires is no gap (eval lists it, requiredIn); the snippet, which nothing types, still says it
 { const S = { ...HOUSE, elements: { 'Icon button': 'button' } };
-  const ib = PROJECTS.recordSettings({ contract: 1, component: 'Icon button', folder: 'icon-button', props: { label: { type: 'string', figma: 'Label', default: 'Label' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root' } }, variants: [] }, S);
+  const ib = PROJECTS.recordSettings({ contract: 1, component: 'Icon button', folder: 'icon-button', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root' } }, variants: [] }, S);
   const bar = PROJECTS.recordSettings({ contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' },
-    close: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { Label: 'Close' } }, more: { kind: 'instance', component: 'Icon button', parent: 'root', order: 1, with: { Label: 'Label' } }, menu: { kind: 'instance', component: 'Icon button', parent: 'root', order: 2 } }, variants: [] }, S);
+    close: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0 }, 'icon-button_2': { kind: 'instance', component: 'Icon button', parent: 'root', order: 1 } }, variants: [] }, S);
   const lib = { 'Icon button': ib, Bar: bar };
   const r = toReact(ib, 'icon-button', { naming: CLASS, library: lib }), w = toElement(ib, 'icon-button', { naming: ELEMENT, library: lib }), k = toSnippet(ib, 'icon-button', { naming: KIRBY, library: lib });
-  ok('rule 40: an icon-only control\'s undrawn Label is its aria-label on the control, required, with no default (React, element, snippet), and its name is no gap',
-    /^  label: string;$/m.test(r) && /<button [^>]*aria-label=\{label \?\? rest\["aria-label"\]\}/.test(r) && !/'aria-label': string/.test(r) && !/label = "Label"/.test(r)
-    && /h\("button", \{ \.\.\.rest, [^)]*"aria-label": label/.test(w) && !/label: label !==/.test(w) && !/It draws no words/.test(w)
-    && /\$label = \$label \?\? \(\$attrs\['aria-label'\] \?\? null\);/.test(k) && /"<\?= \$label != null \? ' aria-label="' \. esc\(\$label, 'attr'\) \. '"' : '' \?>/.test(k) && !/label="/.test(k.replace(/aria-label="/g, ''))
-    && !unsaidOf(ib, lib).some((u) => u.kind === 'accessible-name'), [r, w, k].join('\n----\n'));
+  ok('rule 40: an icon-only control requires `label` from its caller, written as its aria-label (a caller\'s own kept), with no Figma prop; React\'s type requires it, so it is no gap',
+    /^  label: string;$/m.test(r) && /<button [^>]*aria-label=\{label \?\? rest\["aria-label"\]\}/.test(r) && !/'aria-label': string/.test(r)
+    && /h\("button", \{ \.\.\.rest, [^)]*"aria-label": label \?\? rest\["aria-label"\]/.test(w) && /export function renderIconButton\(\{ [^}]*\blabel, /.test(w)
+    && /\$label = \$label \?\? \(\$attrs\['aria-label'\] \?\? null\);/.test(k) && /_attrs\(array_diff_key\(\$attrs \?\? \[\], \['aria-label' => true\]\)\)/.test(k)
+    && !unsaidOf(ib, lib).some((u) => u.kind === 'accessible-name') && JSON.stringify(requiredIn(ib, { library: lib })) === '[{"at":"root","name":"label"}]', [r, w, k].join('\n----\n'));
+  ok('…the snippet, which no type makes its caller give it, says it in its own gaps', /frontend-build: label: its accessible name, its caller's to give/.test(k), k);
   const br = toReact(bar, 'bar', { naming: CLASS, library: lib }), bw = toElement(bar, 'bar', { naming: ELEMENT, library: lib }), bk = toSnippet(bar, 'bar', { naming: KIRBY, library: lib });
-  const gaps = unsaidOf(bar, lib).filter((u) => u.kind === 'accessible-name');
-  // (review of G1) one given nothing lacks the label React's type requires: the file says so in its own gaps, the
-  // frontend-build line naming that instance, so the type error it leaves is the gap said, not a silent one
-  ok('…a placed one is given the Label its instance sets; one left at the default, or given none, is given nothing and said in the file, its required label missing there',
-    /<IconButton className="ds-bar__close" label="Close" \/>/.test(br) && /<IconButton className="ds-bar__more" \/>/.test(br)
-    && ['More', 'Menu'].every((n) => new RegExp(`^ \\* frontend-build: ${n}: Icon button's accessible name, its Label at its default`, 'm').test(br)) && /renderIconButton, \{ label: "Close" \}/.test(bw) && !/label: "Label"/.test(bw) && /'label' => 'Close'/.test(bk) && !/'label' => 'Label'/.test(bk)
-    && JSON.stringify(gaps.map((u) => u.at)) === '["more","menu"]' && gaps.every((u) => /Label at its default \("Label"\), a placeholder: none written/.test(u.why)), [br, JSON.stringify(gaps)].join('\n'));
-  const drawn = PROJECTS.recordSettings({ ...ib, props: { label: { ...ib.props.label, sets: ['words'] } }, anatomy: { ...ib.anatomy, words: { kind: 'text', parent: 'root', content: '{label}' } } }, S);
-  const unset = PROJECTS.recordSettings({ ...ib }, { ...S, nameProp: undefined });
-  ok('…never a Label a layer draws (the control has words), nor where the library names no name property: the name a gap as before',
-    !/aria-label=\{label/.test(toReact(drawn, 'icon-button', { naming: CLASS, library: { 'Icon button': drawn } }))
-    && unsaidOf(unset, { 'Icon button': unset }).some((u) => u.kind === 'accessible-name' && u.at === 'root') && /'aria-label': string/.test(toReact(unset, 'icon-button', { naming: CLASS, library: { 'Icon button': unset } })));
-  // (review of G1) a caller's own aria-label is kept where no Label is given (React, element), and the snippet writes the
-  // attribute once: its $attrs' aria-label is the name's fallback, taken out of what it spreads
-  ok('…a caller\'s own aria-label is the name where no label is given, never dropped by the spread nor written twice',
-    /aria-label=\{label \?\? rest\["aria-label"\]\}/.test(r) && /"aria-label": label \?\? rest\["aria-label"\]/.test(w)
-    && /\$label = \$label \?\? \(\$attrs\['aria-label'\] \?\? null\);/.test(k) && /_attrs\(array_diff_key\(\$attrs \?\? \[\], \['aria-label' => true\]\)\)/.test(k), [r, w, k].join('\n----\n'));
-  // (review of G1) a variant's `with` replaces the base's whole, as the markup draws it: one that sets only Size leaves
-  // the Label at its default there, said; one that sets the Label back to its default writes none there, as said
-  const ibs = PROJECTS.recordSettings({ ...ib, props: { ...ib.props, size: { type: 'enum', figma: 'Size', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md' } } }, S);
-  const barOf = (set) => PROJECTS.recordSettings({ contract: 1, component: 'Bar', folder: 'bar', props: { compact: { type: 'boolean', figma: 'Compact', default: false } }, anatomy: { root: { kind: 'container' },
-    close: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { Label: 'Close' } } }, variants: [{ when: { compact: true }, set }] }, S);
-  const sized = barOf({ 'close.with': { Size: 'sm' } }), back = barOf({ 'close.with': { Label: 'Label' } });
-  const gapAt = (b) => unsaidOf(b, { 'Icon button': ibs, Bar: b }).filter((u) => u.kind === 'accessible-name').map((u) => u.at), reactOf = (b) => toReact(b, 'bar', { naming: CLASS, library: { 'Icon button': ibs, Bar: b } });
-  ok('…a variant whose `with` leaves the Label out draws it at its default there: said; one setting it back to the default writes none there, as said',
-    JSON.stringify(gapAt(sized)) === '["close"]' && /label=\{compact \? undefined : "Close"\}/.test(reactOf(sized))
-    && JSON.stringify(gapAt(back)) === '["close"]' && /label=\{compact \? undefined : "Close"\}/.test(reactOf(back)), [JSON.stringify(gapAt(sized)), reactOf(sized), reactOf(back)].join('\n')); }
+  ok('…a holder requires one name per placed control, camelCase(part id) + Label, and passes each down as that control\'s label (React, element, snippet)',
+    /^  closeLabel: string;$/m.test(br) && /^  iconButton_2Label: string;$/m.test(br) && /<IconButton className="ds-bar__close" label=\{closeLabel\} \/>/.test(br) && /label=\{iconButton_2Label\}/.test(br)
+    && /renderIconButton, \{ label: closeLabel \}/.test(bw) && /renderIconButton, \{ label: iconButton_2Label \}/.test(bw)
+    && /\$closeLabel = \$closeLabel \?\? null;/.test(bk) && /'label' => \$closeLabel/.test(bk)
+    && !unsaidOf(bar, lib).some((u) => u.kind === 'accessible-name') && JSON.stringify(requiredIn(bar, { library: lib })) === '[{"at":"close","name":"closeLabel"},{"at":"icon-button_2","name":"iconButton_2Label"}]', [br, bw, bk].join('\n----\n'));
+  // (a holder of a holder: the inner holder's names, each prefixed by the part that places it)
+  const card = PROJECTS.recordSettings({ contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container' }, toolbar: { kind: 'instance', component: 'Bar', parent: 'root' } }, variants: [] }, S);
+  const cr = toReact(card, 'card', { naming: CLASS, library: { ...lib, Card: card } });
+  ok('…and a holder of a holder requires each of its names, prefixed by the part, and passes them down', /^  toolbarCloseLabel: string;$/m.test(cr) && /closeLabel=\{toolbarCloseLabel\}/.test(cr) && /iconButton_2Label=\{toolbarIconButton_2Label\}/.test(cr), cr);
+  // (a Figma prop of the caller name's own, an icon-only control's old Label, keeps its own place under another name)
+  const old = PROJECTS.recordSettings({ ...ib, props: { label: { type: 'string', figma: 'Label', default: 'Label' } } }, S);
+  const or = toReact(old, 'icon-button', { naming: CLASS, library: { 'Icon button': old } });
+  ok('…a Figma prop that shares the caller\'s name is renamed off it, never taken for the name', /^  label: string;$/m.test(or) && /^  labelOption\?: string;$/m.test(or) && /aria-label=\{label \?\? rest\["aria-label"\]\}/.test(or) && /labelOption: Figma's Label shares its name with the accessible name its caller gives/.test(or), or);
+  // (a control with words of its own requires none)
+  const drawn = PROJECTS.recordSettings({ ...ib, anatomy: { ...ib.anatomy, words: { kind: 'text', parent: 'root', content: 'Go' } } }, S);
+  ok('…never a control that draws words of its own', !/label/.test(toReact(drawn, 'icon-button', { naming: CLASS, library: { 'Icon button': drawn } }).replace(/aria-labelledby/g, '')) && !requiredIn(drawn, { library: {} }).length); }
 // (S2 F45) a text prop the design declares and binds to no layer (a value indicator's Label text, its words a literal)
 // is carried on a custom element as its own attribute wherever it is given otherwise than its stated default (with none
 // stated, it has none in code: any value passed, the empty one too, is carried), so what a

@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.40.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.41.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -222,13 +222,13 @@ Cite a rule as `figma-standard rule N`.
 
    *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — a ring drawn some other way (an outline layer the scanner cannot tell from a border); a shadow ring in a stored snapshot, which keeps neither its colour nor its size; and SC 2.4.13's other half, the 3:1 change between the focused and unfocused pixels, which no check measures.
 
-40. **An interactive component with no text of its own carries its accessible name.** An icon-only component exposes its accessible name as a TEXT property named `Label` (the library's `variants.nameProp` in audit-settings) that no visible text layer draws: bound to a hidden text layer, as rule 30 asks of every property. Each instance sets it, and code writes it as `aria-label`. A Dev Mode annotation may explain the name to people but is not a source code reads.
+40. **An interactive component with no text of its own takes its accessible name from its caller, in code.** An icon-only component's name is what it does where it is placed, which only the screen placing it knows: Figma states nothing for it, no TEXT property and no annotation. The code generated from the component requires it from the caller, a `label` prop written as the control's `aria-label` (a caller's own `aria-label` still kept), and a component placing one requires a name per placed control in turn and passes it down.
 
-    *Why:* WCAG 2.2 SC 4.1.2 (A) needs every control named; an icon gives a screen reader nothing to say unless the library gives the name a place, and only a property each instance sets carries a name per use into code. An annotation binds no property and stays on the main component, so every instance would share one name.
+    *Why:* WCAG 2.2 SC 4.1.2 (A) needs every control named; an icon gives a screen reader nothing to say, and a name stated once in the library is a placeholder every instance shares or forgets to set. A prop the type requires cannot be forgotten: the build fails until the caller says what the control does.
 
-    *Evidence:* a library's four icon-only controls stated no name a reader could take, so code shipped them unnamed and the round trip could only say so (2026-12-17, report e6110015); the person ruled the TEXT property the one source.
+    *Evidence:* a library's four icon-only controls stated no name a reader could take, so code shipped them unnamed (2026-12-17, report e6110015); a `Label` TEXT property ruled the source that morning was withdrawn the same day for the caller in code (delegated by the person, agreed between the round-trip session and a project's session, 2026-12-17).
 
-   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|name" — an interactive set with no visible text and no `nameProp` TEXT property, a review; `tools/component-contract/to-markup.mjs` "nameKeyOf" — the property written as the control's `aria-label`, an instance at its default said as a gap.
+   *Checked:* `tools/component-contract/to-markup.mjs` "callerNamesOf" — an icon-only control's `label`, and a holder's name per placed control, required in the generated React type and passed down; the components audit asks Figma for no name.
 
 61. **A state is never told by colour alone.** A state variant other than Rest, the pointer states and focus (an Error, a Selected, a Checked) that differs from its Rest sibling only in its fill and stroke colours carries a second cue: an icon, a change of text, a heavier weight, a shape or a thicker border.
 

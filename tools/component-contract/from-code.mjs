@@ -52,7 +52,7 @@ import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTo
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
-import { swapKeysOf, SLOT_SAID, toParity, nameKeyOf } from './to-markup.mjs';
+import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
@@ -4972,9 +4972,6 @@ async function main() {
               // whose host wraps the <button> that carries it)
               slug: other, attrs: Object.fromEntries([...n.attributes].map((a) => [a.name, a.value])),
               innerDisabled: !n.hasAttribute('disabled') && [...n.querySelectorAll('button[disabled], input[disabled], select[disabled], textarea[disabled], fieldset[disabled]')].some((m) => { for (let up = m.parentElement; up && up !== n; up = up.parentElement) if (isRoot(up)) return false; return true; }),
-              // (its accessible name: the aria-label on it, else on the first control inside it that is its own, an icon
-              // button's host wrapping the <button> that carries it; figma-standard rule 40, read back as its Label)
-              ariaName: n.getAttribute('aria-label') ?? ([...n.querySelectorAll('button[aria-label], input[aria-label], select[aria-label], textarea[aria-label], a[aria-label]')].find((m) => { for (let up = m.parentElement; up && up !== n; up = up.parentElement) if (isRoot(up)) return false; return true; }) || { getAttribute: () => null }).getAttribute('aria-label'),
               // its words, in the order it shows them: each element's own text, where it is drawn
               // each boolean that shows a layer: whether that layer is drawn in it, found where its own mapping places it
               // (not one of another instance nested in it, and drawn: layerShown, at 0 too where its design draws it at 0)
@@ -5612,10 +5609,7 @@ async function main() {
           if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
           // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
           // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
-          // (an icon-only control's name, its Label (to-markup nameKeyOf): the aria-label the code gives it, on any code)
-          const nameKey = fc ? nameKeyOf(fc) : null;
-          if (nameKey && x.ariaName != null && w[fc.props[nameKey].figma] === undefined) w[fc.props[nameKey].figma] = x.ariaName;
-          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (k !== nameKey && p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
           Object.assign(w, shownRead(fc, w, x.shown));
           const glyphOf = [];
           // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
@@ -5633,7 +5627,7 @@ async function main() {
         // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
         // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
         if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.clipless = true; }
-        delete x.slug; delete x.attrs; delete x.innerDisabled; delete x.ariaName; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
+        delete x.slug; delete x.attrs; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {

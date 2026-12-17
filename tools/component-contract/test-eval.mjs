@@ -2216,6 +2216,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && causesOf({ self: { a: x } })['self strict'].a['unsaid: element'] === 1 && causesOf({ self: { a: x } })['self strict'].a['unsaid: unread-library'] === 1
     && unsaidNote([['a', x], ['b', { ...x, unsaid: [{ at: 'p', kind: 'element' }] }], ['c', { rows: [] }]]) === '; 2 with something no source states, left unwritten (element 2, unread-library 1)' && unsaidNote([['c', { rows: [] }]]) === '',
     JSON.stringify([counts({ self: { a: x } }), causesOf({ self: { a: x } })])); }
+// (2026-12-17, H1, report e6110015: a name the generated type requires from the caller, to-markup requiredIn, is not
+// unsaid, never holding a reading out of strict; listed apart, "required from the caller", so it stays visible)
+{ const x = { rows: [], assisted: {}, unsaid: [], required: [{ at: 'root', name: 'label' }] };
+  ok('required: a name the generated type requires from the caller keeps no reading out of strict, and the headline says it apart',
+    isStrict(x) && unsaidNote([['a', x], ['b', { ...x, required: [{ at: 'close', name: 'closeLabel' }, { at: 'more', name: 'moreLabel' }] }], ['c', { rows: [] }]]) === '; 3 names required from the caller (2 components)'
+    && unsaidNote([['a', { ...x, unsaid: [{ at: 'p', kind: 'element' }] }]]) === '; 1 with something no source states, left unwritten (element 1); 1 name required from the caller (1 component)', unsaidNote([['a', x]])); }
 // S2's tier (the person's ruling, 2026-12-15, the round trip's plan, Rulings "S2's tier"): the same apart from named
 // gaps counts a component whose only differing rows are generator-unsaid, its gap list of NAMED_GAPS' kinds, and no guess;
 // strict is unchanged beside it, and any other row, a row left to code or a guess keeps it out of both
