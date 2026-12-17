@@ -2,7 +2,9 @@
 // Compare fileHash first. Only descend to perCollection / perVar if it differs.
 // To read the fields of the variables whose hashes differ, run it again with
 //   const VARS = ['Collection/name', …];
-// prepended: it then also returns `bodies`, each listed variable's fields, for report.mjs.
+// prepended: it then also returns `bodies`, each listed variable's fields, for report.mjs. Likewise
+//   const STYLES = ['textStyles/Body/M', …];
+// returns `styleBodies`, each listed style's fields, keyed by its kind and name.
 
 function h(s){ let x=5381; for(let i=0;i<s.length;i++){ x=((x*33)^s.charCodeAt(i))>>>0; } return x.toString(16); }
 // Scopes and code syntax are sets: Figma's order is not part of the variable.
@@ -55,21 +57,30 @@ Object.keys(perCollection).forEach(k => perCollection[k] = h(perCollection[k]));
 // Modes are part of the collection contract — a renamed or added mode is a real difference.
 const collectionShape = cols.map(c => c.name+'['+c.modes.map(m=>m.name).join(',')+']').sort().join(' ; ');
 
+// Each style's fields, which its hash is made of; returned for the styles STYLES names (see the head).
 const textStyles = (await figma.getLocalTextStylesAsync()).map(s => ({
   name: s.name,
+  fields: { font: s.fontName.family + ' ' + s.fontName.style, fontSize: s.fontSize, lineHeight: s.lineHeight,
+    letterSpacing: s.letterSpacing, textCase: s.textCase, textDecoration: s.textDecoration, description: plain(s.description) },
   h: h([s.fontName.family, s.fontName.style, s.fontSize, JSON.stringify(s.lineHeight),
         JSON.stringify(s.letterSpacing), s.textCase, s.textDecoration, plain(s.description)].join('|'))
 }));
-const effectStyles = (await figma.getLocalEffectStylesAsync()).map(s => ({
+const effectStyles = (await figma.getLocalEffectStylesAsync()).map(s => {
   // (a bound spread's stored value is dropped: a colour re-bind zeroes it while the variable draws)
-  name: s.name, h: h(JSON.stringify(s.effects.map((e) => (e.boundVariables && e.boundVariables.spread ? { ...e, spread: undefined } : e))) + (plain(s.description)))
-}));
+  const effects = s.effects.map((e) => (e.boundVariables && e.boundVariables.spread ? { ...e, spread: undefined } : e));
+  return { name: s.name, fields: { effects, description: plain(s.description) }, h: h(JSON.stringify(effects) + (plain(s.description))) };
+});
 const paintStyles = (await figma.getLocalPaintStylesAsync()).map(s => ({
-  name: s.name, h: h(JSON.stringify(s.paints) + (plain(s.description)))
+  name: s.name, fields: { paints: s.paints, description: plain(s.description) }, h: h(JSON.stringify(s.paints) + (plain(s.description)))
 }));
 
 const wanted = typeof VARS !== 'undefined' && Array.isArray(VARS) ? new Set(VARS) : null;
 const bodies = {}; if (wanted) rows.forEach(x => { if (wanted.has(x.key)) bodies[x.key] = x.fields; });
+const wantedStyles = typeof STYLES !== 'undefined' && Array.isArray(STYLES) ? new Set(STYLES) : null;
+const styleBodies = {};
+if (wantedStyles) [['textStyles', textStyles], ['effectStyles', effectStyles], ['paintStyles', paintStyles]]
+  .forEach(([kind, list]) => list.forEach(x => { if (wantedStyles.has(kind + '/' + x.name)) styleBodies[kind + '/' + x.name] = x.fields; }));
+const strip = (list) => list.map(({ name, h }) => ({ name, h }));
 
 const out = {
   file: figma.root.name,
@@ -78,9 +89,10 @@ const out = {
   fileHash: h(rows.map(x => x.key + x.body).join('\n')),
   perCollection,
   perVar,
-  textStyles,
-  effectStyles,
-  paintStyles
+  textStyles: strip(textStyles),
+  effectStyles: strip(effectStyles),
+  paintStyles: strip(paintStyles)
 };
 if (wanted) out.bodies = bodies;
+if (wantedStyles) out.styleBodies = styleBodies;
 return out;

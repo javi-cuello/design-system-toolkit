@@ -5,7 +5,7 @@ description: Compare two Figma files against each other and report exactly how t
 
 # Figma file diff (two files, read-only)
 
-**Version 1.7.4** — history in CHANGELOG.md.
+**Version 1.8.0** — history in CHANGELOG.md.
 
 This skill compares two Figma files and reports exactly how they differ, and what each difference means. It reads variables, styles, component APIs and full component layer trees, through scripts run in each file. Use it to check that a duplicate is a true copy, or to find drift between a master library and a project's fork. It is read-only: it reports and never writes to either file.
 
@@ -84,7 +84,7 @@ One shared ID proves nothing, since every file's first page is `0:1`. The script
 2. Compare the file hashes first. Scopes and code syntax are hashed sorted, so Figma's order for them is never a difference.
 3. If they match, every variable agrees on all its fields. Stop, and don't spend calls listing them.
 4. If they differ, run `node scripts/report.mjs --next reference.json target.json`, each side saved as Step 7 says. Never descend the hashes by hand.
-5. It prints a `const VARS = […];` line. Run `manifest.js` again in both files with that line prepended. Its result carries `bodies`, the differing variables' fields; keep that result for Step 7.
+5. It prints a `const VARS = […];` line for the differing variables and a `const STYLES = […];` line for the differing styles. Run `manifest.js` again in both files with those lines prepended. Its result carries `bodies` and `styleBodies`, their fields; keep that result for Step 7.
 
 ### Step 4 — Tier 2: component trees
 

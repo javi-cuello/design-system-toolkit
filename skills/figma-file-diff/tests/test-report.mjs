@@ -47,7 +47,7 @@ const fxHash = async (...a) => (await run("manifest.js", fxFile(...a), "const VA
 const [fx0, fx4, fxOther, raw0, raw4] = [await fxHash(0), await fxHash(4), await fxHash(0, "V:2"), await fxHash(0, "V:1", false), await fxHash(4, "V:1", false)];
 const sideOf = async (file) => ({
   inventory: await run("inventory.js", file),
-  manifest: await run("manifest.js", file, "const VARS = ['Space/Space/2'];"),
+  manifest: await run("manifest.js", file, "const VARS = ['Space/Space/2'];\nconst STYLES = ['textStyles/Body/md'];"),
   serialise: await run("serialise.js", file),
   dumps: [await run("dump-node.js", file)],
 });
@@ -79,7 +79,7 @@ ok("a variable on one side is present/absent; a changed one names its field and 
   assert.deepEqual(rowOf("`Space/Space/6`"), ["| `Space/Space/6` | absent | present |  |"]);
   assert.deepEqual(rowOf("`Space/Space/2` → values"), ["| `Space/Space/2` → values | `Default=8` | `Default=12` |  |"]);
 });
-ok("a changed style has a row", () => assert.deepEqual(rowOf("Text style"), ["| Text style `Body/md` | differs | differs |  |"]));
+ok("a changed style names the field and its value on each side, and only that field", () => assert.deepEqual(rowOf("Text style"), ["| Text style `Body/md` → fontSize | `14` | `15` |  |"]));
 ok("the drilled component names the node and property, by full path, and skips FILL widths", () => {
   assert.deepEqual(rowOf("`❖ Table / Row - Effects`"), ["| `❖ Table / Row - Effects` → `Cell` | maxW 120 | maxW 160 |  |"]);
 });
@@ -173,13 +173,15 @@ ok("a dump path is a code span, so a layer named <slot> or _private_ survives ma
   const rb = await bare(fileOf()), tb = await bare(fileOf(true));
   const todo = next(rb, tb);
   ok("--next: the differing variable whose fields are unread is listed, and only it", () => assert.deepEqual(todo.vars, ["Space/Space/2"]));
+  ok("--next: the differing style whose fields are unread is listed by its kind and name, and only it", () => assert.deepEqual(todo.styles, ["textStyles/Body/md"]));
   ok("--next: the differing component not drilled is listed by its full path", () => assert.deepEqual(todo.dumps, ["❖ Table / Row - Effects"]));
   const printed = renderNext(rb, tb);
   const varsLine = printed.split("\n").find((l) => l.startsWith("const VARS = "));
+  const stylesLine = printed.split("\n").find((l) => l.startsWith("const STYLES = "));
   const pathLine = printed.split("\n").find((l) => l.startsWith("const COMPONENT_PATH = "));
   const dumpSrc = read("dump-node.js").replace(/^const COMPONENT_PATH = .*$/m, pathLine);
   const dumpOf = (file) => new Async("figma", dumpSrc)(file);
-  const fill = async (side, file) => ({ ...side, manifest: await run("manifest.js", file, varsLine), dumps: [await dumpOf(file)] });
+  const fill = async (side, file) => ({ ...side, manifest: await run("manifest.js", file, varsLine + "\n" + stylesLine), dumps: [await dumpOf(file)] });
   const rf = await fill(rb, fileOf()), tf = await fill(tb, fileOf(true));
   ok("--next: its printed lines, run as printed, leave nothing to read", () => assert.equal(renderNext(rf, tf), "Nothing left to read: render the report.\n"));
   ok("--next: and the report then has no undone row", () => assert.doesNotMatch(render(rf, tf), /not drilled|fields not read/));

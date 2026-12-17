@@ -80,7 +80,7 @@ const side = (has, here) => (has ? here : "absent");
 // The tables' rows, and what is left to read before they are whole (`pending`).
 function build(ref, tgt) {
   const rName = fileOf(ref, "reference"), tName = fileOf(tgt, "target");
-  const summary = [], detail = [], pending = { vars: [], dumps: [] };
+  const summary = [], detail = [], pending = { vars: [], styles: [], dumps: [] };
   const row = (where, a, b) => detail.push([where, a, b]);
   const ri = ref.inventory, ti = tgt.inventory, rm = ref.manifest, tm = tgt.manifest;
   const rc = comps(ref), tc = comps(tgt);
@@ -158,7 +158,8 @@ function build(ref, tgt) {
     summary.push(["Variables", num(a), num(b), tail]);
   }
 
-  // Styles: counts from the inventory, differences by name from the manifest.
+  // Styles: counts from the inventory, differences by name from the manifest's hashes, and the
+  // differing field where the manifest was run with STYLES.
   if (ri || ti) {
     const types = ["text", "effect", "paint", "grid"];
     const counts = (inv) => (inv ? types.map((t) => num(inv.styles[t])).join(" / ") : "—");
@@ -171,7 +172,11 @@ function build(ref, tgt) {
         if (a.get(n) === b.get(n)) continue;
         differ++;
         const both = a.has(n) && b.has(n);
-        row(label + " " + code(n), side(a.has(n), both ? "differs" : "present"), side(b.has(n), both ? "differs" : "present"));
+        if (!both) { row(label + " " + code(n), side(a.has(n), "present"), side(b.has(n), "present")); continue; }
+        const x = rm.styleBodies && rm.styleBodies[key + "/" + n], y = tm.styleBodies && tm.styleBodies[key + "/" + n];
+        if (!x || !y) { pending.styles.push(key + "/" + n); row(label + " " + code(n) + " (fields not read: run manifest.js with STYLES)", "differs", "differs"); continue; }
+        const show = (v) => code(typeof v === "string" ? v : JSON.stringify(v));
+        for (const f of union(Object.keys(x), Object.keys(y))) if (JSON.stringify(x[f]) !== JSON.stringify(y[f])) row(label + " " + code(n) + " → " + f, show(x[f]), show(y[f]));
       }
     }
     summary.push(["Text / effect / paint / grid styles", counts(ri), counts(ti),
@@ -225,21 +230,22 @@ export function render(ref, tgt) {
   ].join("\n");
 }
 
-// Steps 3 and 5's next reads, from the hashes: the VARS line for manifest.js, and the
+// Steps 3 and 5's next reads, from the hashes: the VARS and STYLES lines for manifest.js, and the
 // COMPONENT_PATH dump-node.js takes for each differing component not drilled. A path, never a
 // name and parent split from it: a component's own name may hold " / " (`Top bar / Default`).
 export function next(ref, tgt) {
-  const { vars, dumps } = build(ref, tgt).pending;
+  const { vars, styles, dumps } = build(ref, tgt).pending;
   return {
     vars,
+    styles,
     dumps,
   };
 }
 
 export function renderNext(ref, tgt) {
-  const { vars, dumps } = next(ref, tgt);
+  const { vars, styles, dumps } = next(ref, tgt);
   const lines = [];
-  if (vars.length) lines.push("manifest.js, in both files, with:", "const VARS = " + JSON.stringify(vars) + ";", "");
+  if (vars.length || styles.length) lines.push("manifest.js, in both files, with:", ...(vars.length ? ["const VARS = " + JSON.stringify(vars) + ";"] : []), ...(styles.length ? ["const STYLES = " + JSON.stringify(styles) + ";"] : []), "");
   for (const d of dumps) lines.push("dump-node.js, in both files, with:", "const COMPONENT_PATH = " + JSON.stringify(d) + ";", "");
   return lines.length ? lines.join("\n") : "Nothing left to read: render the report.\n";
 }

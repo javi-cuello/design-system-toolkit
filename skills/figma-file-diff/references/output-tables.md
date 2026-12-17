@@ -15,9 +15,8 @@ What is yours to write is what the results do not determine:
 | Row reads | What it means | What to do |
 |---|---|---|
 | *not drilled* | Step 5 was left undone | Drill the component, then render again |
-| *fields not read* | Step 3's `VARS` re-run was left undone | Re-run `manifest.js` with `VARS`, then render again |
+| *fields not read* | Step 3's `VARS` or `STYLES` re-run was left undone | Re-run `manifest.js` with the line `--next` printed, then render again |
 | *differs in a property dump-node.js does not read* | `serialise.js` hashes something `dump-node.js` does not show | Find it in Figma and say what it is |
-| A style row | Styles differ by hash only | Read the style in Figma to write its meaning |
 
 ## Summary table
 
