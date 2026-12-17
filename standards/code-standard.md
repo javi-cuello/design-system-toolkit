@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.45.1** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.45.2** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -288,7 +288,7 @@
     | Figma stroke | CSS |
     |---|---|
     | Inside, in layout | `border`, per side — it takes room from the box |
-    | Inside, not in layout | an inset ring drawn over the content: `box-shadow: inset 0 0 0 N` (or `outline` with a negative offset); one offset inset layer per side for a single edge |
+    | Inside, not in layout | an inset ring drawn over the box's background, under its children: `box-shadow: inset 0 0 0 N` (or `outline` with a negative offset); one offset inset layer per side for a single edge |
     | Outside | a ring outside the box, taking no room: `outline` or `box-shadow: 0 0 0 N`; an offset outer shadow per side for a single edge |
     | Center | a ring straddling the edge: `outline` offset by minus half its width |
 
