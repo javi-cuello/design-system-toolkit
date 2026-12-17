@@ -1598,7 +1598,26 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Bar', key: 'b1' }, 'b/tc': { kind: 'instance', parent: 'b', component: 'Text', key: 't1', radius: 4 } };
     const got = placedLooks(a, mainOf);
     ok('the second trip says a nested instance\'s look the first reading left as the placed component\'s own, never over one it said',
-      JSON.stringify(got['b/tc'].layout) === JSON.stringify(bar.anatomy.tc.layout) && got['b/tc'].radius === 4 && got.b === a.b && placedLooks({ root: a.root, b: a.b }, mainOf).b === a.b); }
+      JSON.stringify(got['b/tc'].layout) === JSON.stringify(bar.anatomy.tc.layout) && got['b/tc'].radius === 4 && got.b === a.b && placedLooks({ root: a.root, b: a.b }, mainOf).b === a.b);
+    // (a variant's add is said as its host places it in that variant: at the props the variant sets on it, and as the
+    // component it swaps in, never the base's)
+    const pad = (n) => ({ direction: 'column', align: 'start', padding: { top: 0, end: n, bottom: 0, start: n } });
+    const sized = { ...bar, props: { size: { type: 'enum', values: ['small', 'large'], default: 'small', figma: 'Size' } }, variants: [{ when: { size: 'large' }, set: { 'tc.layout': pad(24) } }] };
+    const other = { ...bar, component: 'Bar2', anatomy: { ...bar.anatomy, tc: { ...bar.anatomy.tc, layout: pad(40) } } };
+    const mainOf2 = (n) => ({ Bar: sized, Bar2: other, Text: text })[n] || null;
+    const base = { root: a.root, b: { ...a.b, with: { Size: 'small' } } }, add = { 'b/tc': { kind: 'instance', parent: 'b', component: 'Text', key: 't1' } };
+    const inV = (set) => placedLooks(add, mainOf2, { ...base, ...add }, set)['b/tc'];
+    ok('a variant\'s nested instance is said as its host places it at the props that variant sets on it',
+      JSON.stringify(inV({ 'b.with': { Size: 'large' } }).layout) === JSON.stringify(pad(24)) && JSON.stringify(inV({}).layout) === JSON.stringify(pad(16)), [inV({ 'b.with': { Size: 'large' } }), inV({})]);
+    ok('a variant\'s nested instance is said as the component that variant swaps its host to places it',
+      JSON.stringify(inV({ 'b.component': 'Bar2', 'b.key': 'b2' }).layout) === JSON.stringify(pad(40)), inV({ 'b.component': 'Bar2', 'b.key': 'b2' }));
+    // (a field the host places the nested one with that its own component gives at the props the reading places it at is
+    // that component's own: no word to say. A text dimmed by its Tone, placed regular and dimmed by hand in the bar, read
+    // at Tone dim)
+    const toned = { ...text, props: { tone: { type: 'enum', values: ['regular', 'dim'], default: 'regular', figma: 'Tone' } }, variants: [{ when: { tone: 'dim' }, set: { 'root.opacity': 0.5 } }] };
+    const handDimmed = { ...bar, anatomy: { ...bar.anatomy, tc: { ...bar.anatomy.tc, with: { Tone: 'regular' }, opacity: 0.5 } } };
+    const dimmed = placedLooks({ ...a, 'b/tc': { kind: 'instance', parent: 'b', component: 'Text', key: 't1', with: { Tone: 'dim' } } }, (n) => ({ Bar: handDimmed, Text: toned })[n] || null)['b/tc'];
+    ok('a nested instance\'s look its own component gives at its props is left unsaid', dimmed.opacity === undefined && JSON.stringify(dimmed.layout) === JSON.stringify(pad(16)), dimmed); }
   ok('a design value of several words is matched to the pseudo-class its kebab-cased key forces',
     JSON.stringify(designCombo({ props: { interaction: { type: 'enum', values: ['Default', 'Focus visible'], default: 'Default', role: 'interaction' } } }, code, {}, { __state: 'keyboard' }, { keyboard: { pseudo: ':focus-visible' } }, { pseudoClasses: { 'Focus visible': ':focus-visible' } }))
       === '{"interaction":"Focus visible"}');
