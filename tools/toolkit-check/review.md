@@ -36,9 +36,7 @@ that reason in its brief. One macOS notification per run says which.
 
 Every daily start, owed or not, first takes the run's lock and runs `bin/status --machines`: the list it finds (count, repos by alias, when) is kept in the state folder's `machines-seen.json`, which the closing pass says every session while any branch is listed, with its age; a `wip/*` branch the last run did not list is notified once. Project work goes to main, so such a branch is work another machine has not merged: merge it, then delete it.
 
-*Open:* a landed merge that CI then finds red is not reverted by anything; the
-next session's `bin/check` and CI's mail are what catch it. A run killed before
-its first commit leaves the next run no hold reason.
+A landed merge that CI then finds red is never reverted by the run: `bin/closing` reads main's CI at every session's start and turn's end and names the red workflow, its first red push and its commit (`ciMain`), and the next session fixes it. A run killed before its first commit, or after, leaves its branch, and the next run's brief says it stopped (`heldBranches`).
 
 Each review should leave the next one smaller: a judgement made twice becomes
 a check, a point below that a script now holds leaves this list in the same

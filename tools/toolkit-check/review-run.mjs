@@ -210,14 +210,21 @@ export function land(tree, branch, date, repo = TOOLKIT) {
 }
 
 /* An earlier run's branches: one whose every commit is the run's own (the agent and the runner commit as AS) goes,
-   its tip's reason passed to the next brief; one a person committed on stays theirs. */
+   its tip's reason passed to the next brief, or that it was killed, before its first commit or after; one a person
+   committed on stays theirs. */
 export function heldBranches(repo, base = 'origin/main') {
   let held = '';
   const gone = [], kept = [];
   for (const b of git(repo, ['branch', '--list', 'review/*', '--format=%(refname:short)']).split('\n').filter(Boolean)) {
     const authors = git(repo, ['log', '--format=%ae', `${base}..${b}`]).split('\n').filter(Boolean);
     if (authors.some((a) => a !== 'review@localhost')) { kept.push(b); continue; }
-    const tip = authors.length ? git(repo, ['log', '-1', '--format=%B', b]) : '';
+    // no commit beyond the base: a branch whose reflog holds only its creation was killed before its first commit;
+    // one with commits there is in main already (landed, its deletion cut short), so it owes no reason
+    if (!authors.length) {
+      if (git(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${b}`]).split('\n').filter(Boolean).length <= 1) held += `${b}: the run stopped before its first commit (killed or asleep); nothing was merged\n`;
+      gone.push(b); continue;
+    }
+    const tip = git(repo, ['log', '-1', '--format=%B', b]);
     if (tip) held += `${b}: ${/^review held: /.test(tip) ? tip.replace(/^review held: /, '').replace(/\n\nNothing was merged[\s\S]*$/, '').slice(0, 800) : 'the run stopped before it finished (killed or asleep); nothing was merged'}\n`;
     gone.push(b);
   }

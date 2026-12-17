@@ -128,13 +128,15 @@ ok(verdict('VERDICT: land\nmore text').land === false && verdict('').land === fa
   // which earlier branches a run may delete: only those all of whose commits are the run's own
   const R = ['-c', 'user.name=toolkit review', '-c', 'user.email=review@localhost'];
   g(repo, 'branch', 'review/run', 'main'); g(repo, 'branch', 'review/person', 'main'); g(repo, 'branch', 'review/empty', 'main'); g(repo, 'branch', 'review/killed', 'main');
+  // landed: its commit is in main now, so nothing lies beyond the base, but its reflog holds the commit
+  g(repo, 'switch', '-q', '-c', 'review/landed', 'main'); g(repo, ...R, 'commit', '-q', '--allow-empty', '-m', 'review: landed'); g(repo, 'switch', '-q', 'main'); g(repo, 'merge', '-q', '--ff-only', 'review/landed');
   g(repo, 'switch', '-q', 'review/killed'); g(repo, ...R, 'commit', '-q', '--allow-empty', '-m', 'review: bin/check after the run is green'); g(repo, 'switch', '-q', 'main');
   for (const b of ['review/run', 'review/person']) { g(repo, 'switch', '-q', b); g(repo, ...R, 'commit', '-q', '--allow-empty', '-m', `review held: a check went red\n\n${'x'.repeat(200)}\n\nNothing was merged. The next run starts anyway.`); }
   g(repo, 'switch', '-q', 'review/person'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'my fix'); g(repo, 'switch', '-q', 'main');
   const h = heldBranches(repo, 'main');
   ok(h.gone.includes('review/run') && h.gone.includes('review/empty') && h.kept.includes('review/person') && !h.gone.includes('review/person'), "an earlier run's branch goes; one a person committed on stays theirs");
-  ok(/^review\/run: a check went red/m.test(h.held) && !/review\/empty/.test(h.held) && !/Nothing was merged/.test(h.held) && h.held.length < 900 && /review\/killed: the run stopped before it finished/.test(h.held), 'its hold reason reaches the next brief whole, stripped and capped; a branch with no commits gives none');
-  for (const b of ['review/run', 'review/person', 'review/empty', 'review/killed']) g(repo, 'branch', '-D', b);
+  ok(/^review\/run: a check went red/m.test(h.held) && /review\/empty: the run stopped before its first commit/.test(h.held) && h.gone.includes('review/landed') && !/review\/landed/.test(h.held) && !/Nothing was merged/.test(h.held) && h.held.length < 900 && /review\/killed: the run stopped before it finished/.test(h.held), 'its hold reason reaches the next brief whole, stripped and capped; a branch killed before its first commit says so, a landed one gives none');
+  for (const b of ['review/run', 'review/person', 'review/empty', 'review/killed', 'review/landed']) g(repo, 'branch', '-D', b);
   delete process.env.CLAUDE_BIN;
   fs.rmSync(tmp, { recursive: true, force: true });
 }
