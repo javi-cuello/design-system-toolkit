@@ -8,7 +8,7 @@
  *   node sass-entry.mjs <entry>            write the list
  *   node sass-entry.mjs <entry> --check    regenerate beside it and diff (code-standard rule 23); exit 1 when stale
  *
- * @runs: frontend-build's scaffold `bin/css` before it compiles, `bin/css --check` in a project's check.
+ * @runs: frontend-build's scaffold `bin/css` before it compiles, `bin/css --check` in a project's check, and tools/project-check/check.mjs's `sassEntry` gate at every project's push.
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs'
 import { dirname, join, extname } from 'node:path'

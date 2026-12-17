@@ -21,6 +21,27 @@ console.log('ok a default-layout project\'s stored specs are checked');
 // the validate gate cannot know which code is the system's own: it asks, rather than reading the system as a copy of itself
 assert.match(plan, /changed code uses the system's components and tokens\s+RED — not run: no `check.validate.system`/, plan);
 console.log('ok the validate gate asks where the system\'s own code is');
+// a Sass entry carrying sass-entry.mjs's markers is held by the gate in any project, scaffolded or not: a component
+// folder added without its list is RED, the list regenerated is ok, an entry with no markers is not applicable
+{
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sass-entry-')));
+  const { BEGIN, END } = await import('../../skills/frontend-build/scripts/sass-entry.mjs');
+  const ds = path.join(dir, 'assets/ds');
+  for (const n of ['badge', 'tag']) { fs.mkdirSync(path.join(ds, 'components', n), { recursive: true }); fs.writeFileSync(path.join(ds, 'components', n, `_${n}.sass`), '.x\n  color: red\n'); }
+  const entry = path.join(ds, 'index.sass');
+  fs.writeFileSync(entry, `@use "sass:meta"\n@layer components\n  ${BEGIN}\n  @include meta.load-css("components/badge/badge")\n  ${END}\n`);
+  fs.writeFileSync(path.join(dir, 'snapshot.config.json'), '{}');
+  spawnSync('git', ['-C', dir, 'init', '-q']); spawnSync('git', ['-C', dir, 'add', '.']);
+  const row = () => spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8' }).stdout.split('\n').find((l) => /each Sass entry lists exactly its component folders/.test(l)) || '(no row)';
+  try {
+    assert.match(row(), /RED \(\d+s\) — 1 entry list\(s\) not what their component folders generate/);
+    spawnSync(process.execPath, [path.join(HERE, '../../skills/frontend-build/scripts/sass-entry.mjs'), entry]);
+    assert.match(row(), /ok \(\d+s\)$/);
+    fs.writeFileSync(entry, '@use "sass:meta"\n');
+    assert.match(row(), /not applicable: no Sass entry with the generated components list/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a marked Sass entry missing a component folder is RED in any project, regenerated it is ok, unmarked not applicable');
+}
 // a copy upgrade-notices judges (TOOLKIT_JUDGED_COPY) has no pre-push hook, a fact of the live checkout: its hook gate
 // is not applicable there, never RED, or every copy reads red at every tag; a project's own run still holds it
 {
@@ -105,7 +126,8 @@ console.log('ok the validate gate asks where the system\'s own code is');
     assert.match(plan(), /the front-end standard holds\s+runs/, 'with a bin/tokens the tokens gate runs');
     context({ name: 'Tracker', phase: 'build' });
     out = plan();
-    assert.ok(!/not applicable/.test(out), out);
+    // (the fixture has no Sass entry: that gate alone is not applicable, for its own reason)
+    assert.ok(!out.split('\n').some((l) => /not applicable/.test(l) && !/not applicable: no Sass entry with the generated components list$/.test(l)), out);
     assert.match(out, /component specs resolve and compact to themselves\s+RED — not run: no stored components/, out);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a code-only project: the snapshot and Figma gates are not applicable, the code gates run; with a design, unchanged');

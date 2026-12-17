@@ -1,5 +1,6 @@
 # Changelog — frontend-build
 
+- 3.5.5 (2026-12-17): the components list is held at push by the toolkit's project check (`sassEntry` gate) in every project with a marked entry, not only where `bin/css --check` runs.
 - 3.5.4 (2026-12-10): audit-checks: the page checks exit 2 for a page that crashed as it loaded (report e8864f15), said under what was not checked; run them on a production build, or `--allow` a dev server's lines.
 - 3.5.3 (2026-12-04): the audit's accessibility rules on a design include figma-standard rule 39 (visible focus); no behaviour changed beyond the rule named.
 - 3.5.2 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).

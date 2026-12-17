@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.5.4)
+# Eval cases — frontend-build (v3.5.5)
+
+**Walked: 2026-12-17 for 3.5.5** — T12 extended: the project check's `sassEntry` gate holds a marked entry with no scaffold; `node tools/project-check/test-check.mjs` 6/6, its new case red on 3.5.4's check.mjs (no row); `node --test tests/test-sass-entry.mjs` unchanged.
 
 **Walked: 2026-12-10 for 3.5.4** — A1 executed: `tools/ui-check/test-check.mjs` 27/27 and `test-axe.mjs` 5/5, which now include a page that throws on load (exit 2, named) and an error boundary's console error (report e8864f15); its assert, rules reported and a clean page exits 0, still holds. Other cases unchanged: the change is the audit reference's one paragraph.
 
@@ -235,7 +237,8 @@ Walked live: 2026-10-30 — the trial in the to-markup section of `tools/compone
 Fixture: a site scaffolded by `scripts/scaffold-design-system.mjs`, its snapshot.config.json naming the toolkit. Add a folder `components/card/` holding `_card.sass`.
 Assert: `bin/css --check` exits 1 naming code-standard rule 23 and writes nothing; `bin/css` adds the card's line between the entry's two marker lines, in name order, changes nothing outside them, and compiles it.
 Assert: a folder with no partial named after it is not listed, an entry without the markers is refused naming them, and where no snapshot.config.json names the toolkit, or it names a path with no `sass-entry.mjs`, `bin/css` says the list was not generated and compiles, and `--check` fails; run through a symlink, `sass-entry.mjs --check` still checks.
-Runs: node --test tests/test-sass-entry.mjs — "(negative) run through a symlink, --check still checks", "(negative) bin/css with a toolkit path that does not exist warns and compiles; --check still fails".
+Assert: in a project with no scaffold and no `bin/css`, the toolkit's project check reads a marked entry missing a folder as RED (`sassEntry`), regenerated as ok, and an entry without markers as not applicable.
+Runs: node tools/project-check/test-check.mjs — "ok a marked Sass entry missing a component folder is RED in any project"; node --test tests/test-sass-entry.mjs — "(negative) run through a symlink, --check still checks", "(negative) bin/css with a toolkit path that does not exist warns and compiles; --check still fails".
 Walked live: 2026-10-30 — as the 2.7.0 line above records.
 
 ## T13 · With no design file, the knowledge base is the design — *traced*

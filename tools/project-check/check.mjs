@@ -53,6 +53,8 @@ const { realPath } = await import('../shared/real-path.mjs');
 const { checkBranch, said } = await import('../claude-hooks/loose-ends.mjs');
 // code the validate gate reads: what an agent writes a screen in
 const { inScope, unwaived } = await import('../system-mcp/validate.mjs');
+// the Sass entry's generated components list, as frontend-build's scaffold writes it (code-standard 23)
+const sassEntry = await import('../../skills/frontend-build/scripts/sass-entry.mjs');
 
 // run from a git hook, git exports where the repo is, and a step that makes a scratch
 // repo would write into the project's instead (toolkit's bin/check clears the same)
@@ -145,6 +147,10 @@ const noDesignOrCode = () => noDesign() || noCode();
 // hook, verdicts) still run, a commit there being a commit like any other
 const archived = () => (label && contract.archived(contract.layout(null, label)) ? 'archived (its context document\'s phase)' : null);
 const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
+// the tracked entries carrying sass-entry.mjs's begin marker, read once
+let sassFound;
+const sassEntries = () => sassFound || (sassFound = git(['ls-files', '-z', '--', '*.sass', '*.scss']).split('\0')
+  .filter((f) => f && fs.existsSync(path.join(REPO, f)) && fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').some((l) => l.trim() === sassEntry.BEGIN)));
 const changedCode = () => {
   // three dots: what this branch changed since it left its base, not what the base did since;
   // a moved file counts (R), and -z keeps a path as git wrote it
@@ -161,6 +167,14 @@ const GATES = [
   { id: 'tokens', name: 'the front-end standard holds', rule: 'code-standard 51-55',
     na: () => archived() || (!fs.existsSync(path.join(REPO, 'bin/tokens')) && (noDesign() ? 'no design and no bin/tokens' : noCode() ? `${noCode()} and no bin/tokens` : null)),
     needs: () => null, cmd: () => ['node', T('tools/tokens/check.mjs'), '--repo', REPO] },
+  // every tracked .sass or .scss entry carrying sass-entry.mjs's markers, scaffolded or not: a component folder added or
+  // removed without its list is refused at push, not only in a project whose own bin/css --check runs it
+  { id: 'sassEntry', na: () => archived() || noCode() || (sassEntries().length ? null : 'no Sass entry with the generated components list'),
+    name: 'each Sass entry lists exactly its component folders', rule: 'code-standard 23', needs: () => null, fn: () => {
+      const why = (f) => { try { return sassEntry.generate(path.join(REPO, f)) === fs.readFileSync(path.join(REPO, f), 'utf8') ? null : `run node ${T('skills/frontend-build/scripts/sass-entry.mjs')} ${f}; a generated list is never edited by hand`; } catch (e) { return e.message.split('\n')[0]; } };
+      const bad = sassEntries().map((f) => [f, why(f)]).filter(([, w]) => w);
+      return bad.length ? `${bad.length} entry list(s) not what their component folders generate\n${bad.map(([f, w]) => `  ${f}: ${w}`).join('\n')}` : null;
+    } },
   { id: 'componentStyles', na: or(archived, noDesignOrCode), name: 'each component\'s stylesheet is its contract, generated', rule: 'code-standard 23',
     needs: () => (config.paths && config.paths.componentStyles ? null : 'no `paths.componentStyles`: where tools/component-contract/to-code.mjs writes the component stylesheets'),
     cmd: () => ['node', T('tools/component-contract/to-code.mjs'), '--repo', REPO, '--check'] },

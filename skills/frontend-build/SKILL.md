@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.5.4** — history in CHANGELOG.md.
+**Version 3.5.5** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -96,7 +96,7 @@ node scripts/scaffold-design-system.mjs --root ../project --vendor acme --prefix
 | One worked component | The shape a component takes |
 | A gallery | Serves `/design-system`, behind a config option |
 
-- **The components list.** `scripts/sass-entry.mjs` generates it. The scaffold's `bin/css` runs it, and `bin/css --check` diffs it.
+- **The components list.** `scripts/sass-entry.mjs` generates it. The scaffold's `bin/css` runs it, and `bin/css --check` diffs it. The toolkit's project check holds every entry carrying its markers at push, scaffolded or not.
 - **Safe to rerun.** It overwrites nothing and reports what it kept. `--dry-run` lists without writing.
 - **The rules the shape keeps are code-standard's.** Three kinds of component (code-standard rule 8). Variant axes as attributes, with state and disabled kept native (code-standard rule 9). The disabled dim (code-standard rule 62). Child combinators (code-standard rule 5).
 - **The gallery reads the story files.** That is where `design-code-parity` attaches.
