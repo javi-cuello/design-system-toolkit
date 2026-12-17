@@ -508,8 +508,8 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   const base = ruleAt(t, '.ds-rail > [data-turn="stops"]'), wrap = ruleAt(t, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"]'), part = ruleAt(t, '.ds-rail:where([data-orientation="vertical"]) > [data-turn="stops"] > .ds-rail__stops');
   ok('a placed part turned a quarter and stretched is drawn in a wrapper placed as Figma measures it (its far edge its turned length\'s), a size container, the part inside at the wrapper\'s swapped sizes, centred and turned; unturned the wrapper is no box',
     base.display === 'contents' && wrap.display === 'block' && wrap['container-type'] === 'size' && wrap.position === 'absolute'
-    && wrap['inset-block-start'] === '0' && wrap['inset-block-end'] === '0' && !('block-size' in wrap) && wrap['inline-size'] === '0.25rem' && wrap['inset-inline-start'] === 'round(50%, 1px)' && wrap.translate === '-50% 0'
-    && ruleAt(t, '.ds-rail > [data-turn="stops"] > .ds-rail__stops').position === 'absolute' && !('position' in part) && part['inline-size'] === '100cqh' && part['block-size'] === '100cqw' && part.rotate === '-90deg' && part.translate === '-50% -50%'
+    && wrap['inset-block-start'] === '0' && wrap['inset-block-end'] === '0' && !('block-size' in wrap) && wrap['inline-size'] === '0.25rem' && wrap['inset-inline-start'] === 'round(50%, 1px)' && wrap.translate === 'calc(-50% * var(--inline-sign, 1)) 0'
+    && ruleAt(t, '.ds-rail > [data-turn="stops"] > .ds-rail__stops').position === 'absolute' && !('position' in part) && part['inline-size'] === '100cqh' && part['block-size'] === '100cqw' && part.rotate === '-90deg' && part.translate === 'calc(-50% * var(--inline-sign, 1)) -50%'
     && part['inset-inline-start'] === '50%' && part['inset-block-start'] === '50%' && part['inset-inline-end'] === 'unset' && !('inset-block-end' in part)
     && selfCheck(rail).length === 0, JSON.stringify([base, wrap, part]));
   // (its own minimum goes to the wrapper on the swapped axis, as the flow's wrapper takes it, never dropped)

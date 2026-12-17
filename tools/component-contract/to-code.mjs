@@ -2092,11 +2092,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (placedTurn(e)) {
         // (placed, turned and stretched: the wrapper is placed as Figma measures the turned box (turnedBox), on the
         // parent's axes, so a stretch grows the part's length; the part inside takes the wrapper's sizes swapped, its own
-        // width the wrapper's height (cqh, cqw: css-contain-3 §6), centred and turned)
+        // width the wrapper's height (cqh, cqw: css-contain-3 §6), centred (its inline shift signed by direction, as its
+        // logical inset is: rules.mjs CENTRE_SHIFT) and turned)
         const at = declarations(turnedBox(e), { root: false, holds: false, row: true, anchors: false, box, pull: null }, namesFor(t)).decls;
         out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['container-type', { v: 'size' }], ...at.map(([p, v, note]) => [p, { v, note }]), ...['z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
-        for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', '-50% -50%'], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v });
+        for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v });
       } else if (turnBoxed(e, parent)) {
         const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
