@@ -49,8 +49,7 @@
       "emphasisAxes": [
         "Appearance",
         "Feedback"
-      ],
-      "nameProp": "Label"
+      ]
     },
     "pages": {
       "statusMarker": "🚧",
@@ -306,8 +305,7 @@
       "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)",
       "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`): one for the whole library, or by component name (`{ \"List item\": \"Leading=Image\", \"Avatar\": \"Type=Photo\", \"Chip\": null }`, null for none, a component left out unsaid); absent, none: never taken by its name, and where a Content axis has a photo or image option the drawing names this setting (tools/component-contract/to-figma.mjs imageOptionOf; project)",
       "textEntry": "a text entry's two text props, by Figma prop name: `{ placeholder, value }` for the whole library, or by component name (`{ \"Search input\": { \"placeholder\": \"Placeholder\", \"value\": \"Value\" }, \"Select input\": null }`, null for none, a component left out unsaid); absent, no text entry: its texts are drawn as texts, never taken by their names, and where props named Placeholder and Value exist the drawing's gap list names this setting (to-code entryOf, to-markup unsaidOf)",
-      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name: one name for the whole library (`\"Selected\"`), or by component name (`{ \"Checkbox\": \"Selected\", \"Tabs item\": null }`, null for none, a component left out unsaid); absent, none: drawn as an attribute, never taken by its name, and where a boolean named Selected or Checked exists the drawing's gap list names this setting (to-code controlsOf, to-markup unsaidOf)",
-      "nameProp": "the text property an icon-only component states its accessible name in, by Figma prop name, set by each instance and set by no layer drawn: code writes it as the control's aria-label, never its default, a placeholder (figma-standard rule 40; read by to-markup and the components audit's accessibility|name); absent, none is read and the name stays a gap"
+      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name: one name for the whole library (`\"Selected\"`), or by component name (`{ \"Checkbox\": \"Selected\", \"Tabs item\": null }`, null for none, a component left out unsaid); absent, none: drawn as an attribute, never taken by its name, and where a boolean named Selected or Checked exists the drawing's gap list names this setting (to-code controlsOf, to-markup unsaidOf)"
     },
     "pages": {
       "statusMarker": "leading page and component marker of work in progress, stripped from generated text (figma-standard rule 13)",

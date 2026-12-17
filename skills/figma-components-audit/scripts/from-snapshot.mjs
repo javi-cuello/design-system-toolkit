@@ -52,7 +52,7 @@ export const UNSEEN = [
   'metadata|variant-description', // a variant's own description is not stored
   // A note on the component set itself is not stored, and the live scan reads it: a note copied onto a set reads as
   // copied nowhere. A store that records a set's notes (a spec's own `notes`) lifts it; until then it is not raised or
-  // closed from it. (accessibility|name reads the set's Label property and visible text, both stored: figma-standard rule 40.)
+  // closed from it.
   'annotations|copied',
   'structure|no-autolayout|set', // the set frame's own layout is not stored, so a live row on it is never closed from the store
 ];

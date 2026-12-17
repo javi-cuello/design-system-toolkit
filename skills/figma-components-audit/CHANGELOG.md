@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.70.0 (2026-12-17): `accessibility|name` is gone: an icon-only component's name is its caller's in code, which the generated type requires, and Figma states none (figma-standard 2.41.0 rule 40); an open row of it closes on the next run.
 - 2.69.1 (2026-12-17): a stored run raises and closes `accessibility|name`: it reads the set's Label property and visible text, both stored, so the family is no longer unseen.
 - 2.69.0 (2026-12-17): `accessibility|name` takes the TEXT property `variants.nameProp` names (Label) as the one name source; an annotation, a hidden text layer or another text property no longer answers it (figma-standard rule 40, report e6110015).
 - 2.68.2 (2026-12-14): `measures` is written out key by key again, as the docs site's check reads it; `scopeMeasures` is taken from it. No output changes.

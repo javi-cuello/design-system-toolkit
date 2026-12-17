@@ -1093,17 +1093,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
               advice:"Give each variant a hit area of at least "+TOK.minTarget+"\u00d7"+TOK.minTarget+": grow the frame, or record that a transparent area around the shape meets it."}); }
         }
         // figma-standard rule 40 (WCAG 4.1.2): an interactive component with no
-        // text of its own (an icon button) states its accessible name in the
-        // TEXT property the library's nameProp names (the house's Label), bound
-        // to a hidden text layer (figma-standard rule 30); code writes it as aria-label. A Dev
-        // Mode annotation explains it to people but is no source code reads, and
-        // a hidden text layer draws no words of its own. A label inside a nested
-        // instance (a `_Label` part) is text of its own.
-        const hasText=n=>n.visible!==false&&(n.type==="TEXT"||(n.children||[]).some(hasText));
-        const nameProp=Object.keys(defs).some(k=>defs[k].type==="TEXT"&&TOK.nameProp&&k.split("#")[0]===TOK.nameProp);
-        if(!nameProp&&!vs.some(hasText))
-          F.push({sev:"review",rule:"accessibility",key:"accessibility|name",text:"This interactive component has no text of its own and no "+(TOK.nameProp?'"'+TOK.nameProp+'"':"name")+" text property for its name, so a screen reader has nothing to announce",
-            advice:TOK.nameProp?'Add a TEXT property named "'+TOK.nameProp+'" for its accessible name, bound to a hidden text layer; each instance sets it, and code writes it as aria-label.':"State the library's name property in audit-settings variants.nameProp, then add that TEXT property, bound to a hidden text layer."});
+        // text of its own (an icon button) takes its accessible name from its
+        // caller in code, which the generated type requires; Figma states none,
+        // so none is asked of it here.
       }
       // unused non-variant properties. `linked`: facts read from a stored snapshot, which keeps no hidden layer, carry
       // the properties its spec's `links` says some layer takes, hidden ones included (scripts/from-snapshot.mjs).

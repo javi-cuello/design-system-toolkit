@@ -746,21 +746,12 @@ expect("a layer that is the same in every variant still fires when some forget i
   const strip = (x) => { if (x.children) x.children = x.children.filter((c) => c.type !== "TEXT").map(strip); return x; };
   ns.children.forEach(strip);
   r = await run(n, { tokens: TK });
-  expect("figma-standard rule 40: an interactive component with no text and no text property is asked for its accessible name (WCAG 4.1.2)", rows(r, "Button - CTA").filter((x) => / accessibility \| This interactive component has no text of its own/.test(x)).length, 1);
-  // (S2 G1, report e6110015) the name's one source is the TEXT property audit-settings variants.nameProp names (Label),
-  // bound to a hidden text layer (rule 30: a property no layer uses keeps the component from publishing); a Dev Mode
-  // annotation explains it to people but is no source code reads, and a hidden text layer is no text of its own
-  const NK = Object.assign({}, TK, { nameProp: "Label" }), named = (x) => rows(x, "Button - CTA").filter((y) => / accessibility \| This interactive component has no text of its own/.test(y)).length;
-  ns.children[0].annotations = [{ label: "aria-label: Generate" }];
-  expect("an annotation does not answer it: it is no source code reads", named(await run(n, { tokens: NK })), 1);
-  for (const v of ns.children) v.children.push(leaf("TEXT", "Name", { visible: false }));
-  expect("nor a hidden text layer, which draws no words of its own", named(await run(n, { tokens: NK })), 1);
+  // (S2 H1, report e6110015) figma-standard rule 40: an icon-only component's name is its caller's in code, which the
+  // generated type requires; Figma states nothing, so the audit asks it for none (no text, no property, no annotation)
+  const unnamed = (x) => rows(x, "Button - CTA").filter((y) => /accessibility \| This interactive component has no text of its own/.test(y)).length;
+  expect("figma-standard rule 40: an interactive component with no text and no text property is not asked for a name: its caller gives it in code", unnamed(r), 0);
   ns.componentPropertyDefinitions["Label#9:9"] = { type: "TEXT", defaultValue: "Label" };
-  for (const v of ns.children) v.children[v.children.length - 1].componentPropertyReferences = { characters: "Label#9:9" };
-  expect("a Label text property, bound to a hidden text layer, answers it", named(await run(n, { tokens: NK })), 0);
-  delete ns.componentPropertyDefinitions["Label#9:9"]; ns.componentPropertyDefinitions["Caption#9:8"] = { type: "TEXT", defaultValue: "Label" };
-  for (const v of ns.children) v.children[v.children.length - 1].componentPropertyReferences = { characters: "Caption#9:8" };
-  expect("and a text property of another name does not: the library's nameProp names the one source", named(await run(n, { tokens: NK })), 1);
+  expect("…nor under a library's old nameProp setting", unnamed(await run(n, { tokens: Object.assign({}, TK, { nameProp: "Label" }) })), 0);
 }
 // ---- inside nested instances: contrast and the accessible name read a label part --
 {

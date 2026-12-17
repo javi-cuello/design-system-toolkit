@@ -64,12 +64,6 @@ expect("a layer's reference comes from the links, by its path", setOf(F.facts, "
 const lab = setOf(F.facts, "Icon button").children[0].children[0];
 expect("rule 4: an unwalked instance holds its main's layers", lab.children.map((c) => c.type + " " + c.name), ["TEXT Label"]);
 expect("…and its main is the stored set's variant", [lab.mainComponent.name, lab.mainComponent.parent.name, lab.mainComponent.parent.children.length], ["Size=md", "_Label", 1]);
-{ const fx = fresh(), checkFacts = await loadCheckFacts(), raw = async (specs) => { const f = factsFromSnapshot({ ...input(fx), specs });
-    const r = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
-    return r.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key)).filter((k) => k.includes("accessibility|name")); };
-  expect("…without the main's layers, an icon button whose label is a part reads as having no name",
-    [await raw(fx.specs), await raw(fx.specs.filter((s) => s.name !== "_Label"))], [[], ["Icon button | accessibility|name"]]); }
-
 // Unseen: a finding under a family the store cannot see is never raised from it
 { const checkFacts = await loadCheckFacts(), f = factsFromSnapshot(input(fresh()));
   const raw = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
@@ -97,15 +91,11 @@ expect("a page with no stored component is still listed, in order", F.facts.page
 // Set-level notes are not stored: the check that reads them is unseen, so it is not raised from the store
 expect("the set frame's own layout is unseen, so the store never closes its no-autolayout row", UNSEEN.includes("structure|no-autolayout|set"), true);
 expect("the family that reads a set's own notes is unseen", UNSEEN.includes("annotations|copied"), true);
-// figma-standard rule 40: the name is the set's Label TEXT property or its visible text, both stored, so the store runs it
-expect("accessibility|name reads only stored facts, so it is not unseen", UNSEEN.includes("accessibility|name"), false);
-{ const named = async (props) => { const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
-    Object.assign(fx.specs.find((s) => s.name === "Icon button").props, props);
-    const r = await auditStored(input(fx), { ...fx.settings.tokens, nameProp: "Label" }, fx.settings.optionOrder);
-    return r.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key)).filter((k) => k.includes("accessibility|name")); };
-  expect("an icon button with no visible text and no Label property is raised from the store; one with a Label TEXT property is not, nor one with a Caption",
-    [await named({}), await named({ Label: "TEXT" }), await named({ Caption: "TEXT" })],
-    [["Icon button | accessibility|name"], [], ["Icon button | accessibility|name"]]); }
+// figma-standard rule 40 (S2 H1): an icon-only component's name is its caller's in code, so no run, stored or live, asks
+// Figma for it: an icon button with no visible text and no property is not raised from the store
+{ const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
+  const r = await auditStored(input(fx), fx.settings.tokens, fx.settings.optionOrder);
+  expect("a stored icon button with no text of its own raises no accessibility|name", r.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.includes("accessibility|name")), []); }
 
 // What the store holds, for the writer's `held`
 expect("held lists every layer path a set's variants draw, inside instances too, and which carry a fill",

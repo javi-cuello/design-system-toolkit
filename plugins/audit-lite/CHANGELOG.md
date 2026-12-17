@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.120] - 2026-12-17
+### Changed
+- The components audit it shares is regenerated (figma-components-audit 2.70.0): it no longer asks an icon-only component for an accessible name, which is its caller's in code (figma-standard rule 40).
+
 ## [0.25.119] - 2026-12-17
 ### Changed
 - The components audit it shares is regenerated (figma-components-audit 2.69.0): an icon-only component's accessible name is read from the TEXT property audit-settings `variants.nameProp` names (Label) alone; a Dev Mode annotation or a hidden text layer no longer answers it (figma-standard rule 40).

@@ -385,13 +385,6 @@
     {
      "tier": "review",
      "who": "scanner",
-     "text": "An interactive component with no text of its own carries its accessible name, as a text property or a Dev Mode annotation",
-     "status": "scanner",
-     "note": "audit.js accessibility|name (figma-standard rule 40, WCAG 4.1.2)."
-    },
-    {
-     "tier": "review",
-     "who": "scanner",
      "text": "Icons and the borders of form controls reach 3:1 against the surface beside them, in every mode (WCAG 1.4.11)",
      "status": "scanner",
      "note": "audit.js accessibility|non-text| against nonTextContrast, each bound colour in every mode; a border only where the KB's kind is a form control (a checkbox, a switch, a text input), since a button's text identifies it. An error where the library states nonTextContrast itself (figma-standard rule 32)."
