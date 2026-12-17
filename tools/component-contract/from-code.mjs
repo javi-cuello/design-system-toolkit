@@ -51,7 +51,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
-import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
+import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
 import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -2525,7 +2525,20 @@ export function shareOf(written, room, { positioned = false, border = false, box
   return Math.abs(share - box) <= (1 + p) / 64 + 0.005 ? +share.toFixed(2) : null;
 }
 
-/* A padding the code writes (to-code's `padding: 0`, or a token that holds 0), which the computed style cannot tell from
+/* The length a box placed out of the flow takes between both its insets on an axis, its own size there auto: its
+   containing block's (the positioned parent's padding box) less both (CSS 2.2 §10.3.7, §10.6.4), from what the sheet
+   writes: the parent's length (`room`) and each inset, all numbers. Only where the parent draws no border in its layout (the
+   padding box is then its length) and the box renders at it (`box`, within the 1/64 px a layout rounds both to, plus the
+   half hundredth a reading rounds the box to: a margin or a padding the sum leaves out shows there); else null, never the
+   box alone. Read for a part turned a quarter, whose own length derive keeps on an axis it stretches. Tested by
+   test-from-code.mjs. */
+export function stretchedLength(room, near, far, { positioned = false, border = false, box = null } = {}) {
+  if (!positioned || border || ![room, near, far, box].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  const length = room - near - far;
+  return length >= 0 && Math.abs(length - box) <= 2 / 64 + 0.005 ? +length.toPrecision(12) : null;
+}
+
+/* A padding the code writes (to-code's `padding: 0`,or a token that holds 0), which the computed style cannot tell from
    one left unset: its four sides of 0 where any side is written (`authored`, each side's value as written, or null) and
    none was read already. Its tokens are then read as the code wrote them. Tested by test-from-code.mjs. */
 export function paddingSaid(read, authored) {
@@ -5357,8 +5370,15 @@ async function main() {
             Object.assign(at, centredEdges(at, place.constraints, insets[e.id]));
             if (!unplaced) e.absolute = at;
             // pinned to both edges, its size is theirs; on an axis it is not, its own or what it holds
+            // (but turned a quarter, derive keeps its own length there too (QUARTER): the one its insets leave in the parent's
+            // written length, stretchedLength, a vertical slider's row of stops 4 between 0 and 350 in 354; not known so, none)
             for (const [axis, to, i] of [['width', place.constraints.horizontal, 0], ['height', place.constraints.vertical, 1]]) {
-              if (to === 'stretch') { delete e[axis]; continue; }
+              if (to === 'stretch') {
+                const [n, f] = axis === 'width' ? [o.x, o.end] : [o.y, o.bottom];
+                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
+                if (said != null) e[axis] = said; else delete e[axis];
+                continue;
+              }
               // (an icon mark is a box the sheet sizes, as in the flow below; an svg draws at its own size)
               if (e.kind === 'graphic' && !mark.has(e.id)) continue;
               const v = String(pos[axis === 'width' ? 'inline-size' : 'block-size'] ?? pos[axis] ?? '').trim();

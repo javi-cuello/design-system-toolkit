@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -496,6 +496,12 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     shareOf('35.625%', 16, { positioned: true, box: 5.69 }) === 5.7 && shareOf(' 62.5% ', 16, { positioned: true, box: 10 }) === 10 && shareOf('87.6875%', 16, { positioned: true, box: 14.02 }) === 14.03);
   ok('shareOf: a length, a parent not positioned, one with a border, one with no length of its own, or no box says nothing',
     [shareOf('5.7px', 16, { positioned: true, box: 5.7 }), shareOf('35.625%', 16, { box: 5.69 }), shareOf('35.625%', 16, { positioned: true, border: true, box: 5.69 }), shareOf('35.625%', 'hug', { positioned: true, box: 5.69 }), shareOf('calc(50% - 1px)', 16, { positioned: true, box: 7 }), shareOf('35.625%', 16, { positioned: true })].every((x) => x === null));
+  // 2026-12-17 (S2 B1): a part turned a quarter and stretched between both insets, its size auto, is its positioned
+  // parent's written length less both (CSS 2.2 §10.6.4), where its box confirms it: a slider's row of stops, 4 of 354
+  ok('stretchedLength: a positioned parent\'s length less both insets, its box within the layout\'s rounding, is the length; anything not known so says nothing',
+    stretchedLength(354, 0, 350, { positioned: true, box: 4 }) === 4 && stretchedLength(40, 2.5, 2.5, { positioned: true, box: 35.0156 }) === 35
+    && [stretchedLength(354, 0, 350, { box: 4 }), stretchedLength(354, 0, 350, { positioned: true, border: true, box: 4 }), stretchedLength(null, 0, 350, { positioned: true, box: 4 }),
+      stretchedLength(354, null, 350, { positioned: true, box: 4 }), stretchedLength(354, 0, 350, { positioned: true }), stretchedLength(354, 0, 350, { positioned: true, box: 6 }), stretchedLength(10, 8, 8, { positioned: true, box: 0 })].every((v) => v === null));
   // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
   // padding box where the reading holds its content length only (16 of content plus 4 of padding: 7.13 rendered), keeps the box
   // 2026-12-11 (S2 F21): the parent is laid out in 1/64 px too, so the box is off the share by its own 1/64 and the
@@ -2984,6 +2990,38 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json');
       const ids = fs.existsSync(out) ? Object.keys(JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy) : null;
       ok('the self leg reads a pointer state\'s copy turned a quarter once: the copy hidden at its wrapper is not drawn', r.status === 0 && JSON.stringify(ids) === '["root","tag"]', JSON.stringify([r.status, ids, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// 2026-12-17, S2 B1: a placed component turned a quarter and stretched between its parent's insets keeps its own size on
+// that axis, as derive keeps it (QUARTER): a vertical slider's row of stops, 354 by 4 turned 90 and stretched top to
+// bottom, was read with no height. Its sheet states it as CSS does: both insets and an auto size in a parent of a written
+// length (CSS 2.2 §10.6.4), so the reader reads that room less both insets, confirmed by the box it renders (stretchedLength);
+// one unturned and stretched still says no size on that axis, as derive drops it.
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-stretch-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'dots', 'contract.json'), { contract: 1, component: 'Dots', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 100, height: 4, background: '#000000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
+    put(path.join(comps, 'dots', 'figma.json'), { name: 'Dots', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', w: 100, h: 4, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    const turned = { kind: 'instance', parent: 'root', order: 0, component: 'Dots', with: { On: 'False' }, position: 'absolute', rotation: 90, width: 354, height: 4, absolute: { x: 20, y: 0, end: -330, bottom: 350 }, constraints: { horizontal: 'center', vertical: 'stretch' } };
+    const flat = { kind: 'instance', parent: 'root', order: 1, component: 'Dots', with: { On: 'False' }, position: 'absolute', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 330 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
+    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 354, background: '#ffffff' }, turned, flat }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
+    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 354, sizing: 'FIXED/FIXED', children: [{ name: 'Turned', type: 'INSTANCE', w: 354, h: 4, rotation: 90, component: 'Dots' }, { name: 'Flat', type: 'INSTANCE', w: 44, h: 4, component: 'Dots' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a turned, stretched part in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
+      ok('a placed component turned a quarter and stretched by its insets keeps its own size on that axis, read from the sheet; one unturned and stretched says none there',
+        r.status === 0 && a.turned && a.turned.height === 4 && a.turned.width === 354 && a.turned.constraints && a.turned.constraints.vertical === 'stretch' && a.flat && a.flat.width === undefined && a.flat.height === 4
+        && !(j.assisted || {})['design-hug'] && !(j.assisted || {})['design-size'],
+        JSON.stringify([r.status, a.turned, a.flat, j && j.assisted, r.stderr.slice(-400)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
