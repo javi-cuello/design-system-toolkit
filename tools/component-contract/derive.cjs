@@ -1389,9 +1389,37 @@ let M = { ...drawn };
       const T = mains(target, tkey);
       if (T) {
         const tA = atProps(T, M[sid].with);
+        // (a colour the component states on its own icon's layer, where that icon's own component does not draw it
+        // (an override, or an icon no stored contract draws), carried to the target's layer of the same path: Figma
+        // keeps an override across a swap where the layers' names match, so the swapped icon draws in the placed
+        // component's colour, as the held instance's code draws it, not the target's own. 2026-12-18: a list item's
+        // trailing icon, the trailing element's own icon colour, stated as the swipe item's override)
+        const O = was.component && mains(was.component, _k || null), oA = O ? atProps(O, was.with) : null, kept = {};
+        for (const k of Object.keys(M)) {
+          const p = k.startsWith(`${sid}/`) && k.slice(sid.length + 1), x = p && M[k];
+          if (!x || x.kind !== 'graphic' || x.background === undefined) continue;
+          const own = oA && oA[p];
+          if (!own || own.background !== x.background || own.fillStyle !== x.fillStyle) kept[p] = x;
+        }
         for (const k of Object.keys(M)) if (k.startsWith(`${sid}/`)) delete M[k];
         for (const k of walked.keys()) if (k.startsWith(`${sid}/`)) walked.delete(k);
-        for (const [tk, te] of Object.entries(tA)) if (tk !== 'root') M[`${sid}/${tk}`] = { ...te, parent: !te.parent || te.parent === 'root' ? sid : `${sid}/${te.parent}` };
+        // (and a layer its root scales (Figma's scale constraint) drawn at the size the placed instance gives that root,
+        // not the target's own: a 24 icon placed at 20 draws its glyph and its point at 20/24 of its own)
+        const tR = tA.root || {}, scaled = (te) => {
+          if (!te || (te.parent && te.parent !== 'root') || !te.constraints) return te;
+          const r = { ...te };
+          for (const [axis, size, off] of [['horizontal', 'width', 'x'], ['vertical', 'height', 'y']]) {
+            const to = M[sid][size], from = tR[size];
+            if (te.constraints[axis] !== 'scale' || typeof to !== 'number' || typeof from !== 'number' || !from || to === from || typeof te[size] !== 'number') continue;
+            r[size] = +(te[size] * to / from).toFixed(6);
+            if (r.absolute && typeof r.absolute[off] === 'number') r.absolute = { ...r.absolute, [off]: +(r.absolute[off] * to / from).toFixed(6) };
+          }
+          return r;
+        };
+        for (const [tk, te0] of Object.entries(tA)) if (tk !== 'root') {
+          const te = scaled(te0), c = te && te.kind === 'graphic' && kept[tk], { background: _b, fillStyle: _f, collections: _c, ...bare } = te || {};
+          M[`${sid}/${tk}`] = { ...(c ? { ...bare, ...Object.fromEntries(['background', 'fillStyle', 'collections'].filter((f) => c[f] !== undefined).map((f) => [f, c[f]])) } : te), parent: !te.parent || te.parent === 'root' ? sid : `${sid}/${te.parent}` };
+        }
         // (its parts as walked by its own contract's word)
         { const w = walkedOf(T, (k) => `${sid}/${k}`); for (const [tk, te] of Object.entries(tA)) if (tk !== 'root' && te && te.kind === 'instance') w(tk, te); }
         continue;

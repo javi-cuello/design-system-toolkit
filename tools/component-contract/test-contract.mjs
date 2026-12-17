@@ -588,6 +588,24 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     && 'chip/text' in derive(holder('Text/strong', 'Save'), ['Chip']).anatomy && selfCheck(holder('Text/danger', 'Save'), over, ['Chip'], { mains }).length === 0);
 }
 {
+  // (2026-12-18) an icon a held instance's swap puts in, its target held too: drawn at the size the component places it
+  // (its glyph scaled to it) and in the colour the component gives its own icon (Figma keeps that override across the
+  // swap), so a placed copy is the component's, left out; a colour of the instance's own stays. A list item's trailing
+  // icon was stated whole under its held trailing element, a part no reading draws
+  const glyph = (w, h, x, y, fill) => ({ name: 'Glyph', type: 'VECTOR', w, h, x, y, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: [fill] });
+  const trail = { name: 'Trail', id: '9:30', props: { Icon: 'INSTANCE_SWAP' }, links: { Icon: { kind: 'mainComponent', layers: [['Icon']] } },
+    variants: [{ name: 'Trail', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Icon', type: 'INSTANCE', instanceOf: 'Arrow', w: 20, h: 20, sizing: 'FIXED/FIXED', overrides: ['fills'], children: [glyph(4.166667, 8.333333, 8.333333, 5.833333, 'Text/muted')] }] }] };
+  const more = { name: 'More', id: '9:31', props: {}, variants: [{ name: 'More', type: 'COMPONENT', w: 24, h: 24, sizing: 'FIXED/FIXED', clips: true, children: [glyph(4, 16, 10, 4, 'Text/strong')] }] };
+  const row = (fill) => ({ name: 'Row', id: '9:32', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Trail', type: 'INSTANCE', instanceOf: 'Trail', props: { Icon: 'More' }, layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+      { name: 'Icon', type: 'INSTANCE', instanceOf: 'More', w: 20, h: 20, sizing: 'FIXED/FIXED', overrides: ['fills'], children: [glyph(3.333333, 13.333333, 8.333333, 3.333333, fill)] }] }] }] });
+  const mains = mainsFrom({ Trail: trail, More: more }), as = (fill) => derive(row(fill), ['Trail', 'More', 'Arrow'], { mains }).anatomy;
+  const same = as('Text/muted'), own = as('Text/danger');
+  // covers derive: instance-overrides nested-instance
+  ok('an icon a held instance swaps in, its target held, is drawn scaled to its place and in its component\'s icon colour: a copy left out, a colour of its own kept',
+    !Object.keys(same).some((k) => k.startsWith('trail/')) && own['trail/icon/glyph'] && own['trail/icon/glyph'].background === 'Text/danger', JSON.stringify([same, own]));
+}
+{
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has
   // no such property), and one its component draws the same is its component's, left out
   const item = { name: 'Item', id: '9:7', props: { Content: 'SLOT' }, variants: [{ name: 'Item', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 200, children: [

@@ -2727,6 +2727,10 @@ export const copySelector = (c, n, id, mains, library = {}) => {
   const a = allOf(c), h = hostOf(a, id);
   if (!h || hostIn(c, id, mains) || !hostIn(c, id, mains, true)) return null;
   const s = chain(c, n, id, '', mains, library), own = n.part(partSeg(c, h)), seg = n.part(partSeg(c, copyOf(c, h) || h)), i = s.indexOf(own);
+  // (a chain that names the copy by no hook of this component's has counted it already, by the placed component's own
+  // (chain's ownSeg: a copy of a held host's): that is the selector. Spliced at no index, it was no selector at all
+  // (2026-12-18: a table's second cell of a held column, every reading of the table refused by the page))
+  if (i < 0) return s;
   return `${s.slice(0, i)}${seg}:nth-child(${Number((/_(\d+)$/.exec(h) || [0, 1])[1])} of ${seg})${s.slice(i + own.length)}`;
 };
 export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -1531,6 +1531,11 @@ const require = createRequire(import.meta.url);
   const cal1 = { ...cal, anatomy: { ...cal.anatomy, 'week/day': { kind: 'instance', parent: 'week', order: 0, component: 'Day' } }, variants: [{ when: {}, set: {} }] };
   ok('the first of a placed component\'s numbered copies is counted the first among them',
     nestedSelector(cal1, namer('cal'), 'week/day', mains) === '.cal > .cal__week > .week__day:nth-child(1 of .week__day)', nestedSelector(cal1, namer('cal'), 'week/day', mains));
+  // (and a part inside that copy, the copy a held component's own: its selector the one the chain counts it by, never
+  // spliced a second time at no index. 2026-12-18: a table's second cell of a held column, every reading of it refused)
+  const sel = copySelector(cal1, namer('cal'), 'week/day_2/label', mains);
+  ok('a part inside a placed component\'s own numbered copy is named once, counted by that component\'s hook',
+    sel === '.cal > .cal__week > .week__day:nth-child(2 of .week__day) > .day__label', sel);
 }
 
 // a placed icon whose lone glyph a variant fades (a library's disabled chip: 0.38 on the glyph, the instance faded too where
