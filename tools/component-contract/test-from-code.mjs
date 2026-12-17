@@ -603,6 +603,13 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   labelGlyphs(roAdd, { Chevron: 'kc' });
   ok('labelGlyphs: a variant drawing as a mark the component a variant adds there keeps that instance',
     JSON.stringify(roAdd.variants[1].set) === '{}', JSON.stringify(roAdd.variants));
+  // (but not where another add the set lands on places another component there: left as read)
+  const roTwo = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { menu: true }, add: { chev: { kind: 'instance', parent: 'root', component: 'Chevron', key: 'kc' } } },
+    { when: { tall: true }, add: { chev: { kind: 'instance', parent: 'root', component: 'Arrow', key: 'ka' } } },
+    { when: { state: 'read-only' }, set: { 'chev.kind': 'graphic', 'chev.asset': 'Chevron', 'chev.key': null } }] };
+  labelGlyphs(roTwo, { Chevron: 'kc' });
+  ok('labelGlyphs: a variant drawing as a mark one component where another add it lands on places another is left as read',
+    roTwo.variants[2].set['chev.kind'] === 'graphic' && roTwo.variants[2].set['chev.asset'] === 'Chevron', JSON.stringify(roTwo.variants));
   ok('labelGlyphs: a variant that draws the base\'s own component as a mark keeps the instance, its colour as read; a mark of another is left',
     JSON.stringify(ro.variants[0].set) === JSON.stringify({ 'chev.background': 'Grey' }) && ro.variants[1].set['chev.kind'] === 'graphic', JSON.stringify(ro.variants));
   // a mark a variant adds (icon: true) whose glyph another variant changes (selected: false, icon: true): that variant's
@@ -617,7 +624,12 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('labelGlyphs: a variant changing the glyph of a mark a variant adds, at a when the add holds, is that component with its key; elsewhere, or over a mark not named, left',
     added.variants[0].add.m.kind === 'instance' && added.variants[1].set['m.component'] === 'Icons/close' && added.variants[1].set['m.key'] === 'kx' && !('m.asset' in added.variants[1].set)
     && added.variants[2].set['m.asset'] === 'Icons/close' && added.variants[5].set['n.asset'] === 'Icons/close' && !('n.component' in added.variants[5].set), JSON.stringify(added.variants));
-  ok('labelGlyphs: a module that names no glyph reads none',labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
+  // (a set whose when leaves the add's prop open (selected: false, the add at icon: true) may meet the add: read so)
+  const open = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { icon: true }, add: { m: { kind: 'graphic', parent: 'root', asset: 'Icons/check' } } }, { when: { selected: false }, set: { 'm.asset': 'Icons/close' } }] };
+  labelGlyphs(open, { 'Icons/check': 'kc', 'Icons/close': 'kx' });
+  ok('labelGlyphs: a set whose when leaves the add\'s prop open lands on that add: the component with its key',
+    open.variants[1].set['m.component'] === 'Icons/close' && open.variants[1].set['m.key'] === 'kx' && !('m.asset' in open.variants[1].set), JSON.stringify(open.variants));
+  ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
   // a said mark the code sets no colour on of its own takes the colour around it: taken off, everywhere; one it colours kept
   const col = { anatomy: { root: { kind: 'container' }, a: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, b: { kind: 'graphic', parent: 'root', asset: 'Icon/warn', background: 'Red' } },
     variants: [{ when: { x: true }, set: { 'a.background': 'Grey', 'b.background': 'Pink' }, add: { c: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' } } }] };

@@ -1708,14 +1708,13 @@ export function labelGlyphs(fromCode, glyphs = {}) {
   for (const v of fromCode.variants || []) for (const e of Object.values(v.add || {})) as(e);
   // (what a variant's set lands on: the base's element, and each variant's add of it at a when that agrees with the set's,
   // no prop held at another value; the set changes it only where every such element is a mark read so)
-  const agrees = (a = {}, b = {}) => Object.keys(a).every((p) => !(p in b) || a[p] === b[p]);
-  const landsOn = (id, when) => [(fromCode.anatomy || {})[id], ...(fromCode.variants || []).filter((w) => w.add && w.add[id] && agrees(w.when, when)).map((w) => w.add[id])].filter(Boolean);
+  const landsOn = (id, v) => [(fromCode.anatomy || {})[id], ...(fromCode.variants || []).filter((w) => w.add && w.add[id] && compatible(w, v)).map((w) => w.add[id])].filter(Boolean);
   for (const v of fromCode.variants || []) {
     const s = v.set || {};
     for (const k of Object.keys(s)) {
       const n = k.endsWith('.asset') && whole(s[k]);
       if (!n) continue;
-      const id = k.slice(0, -'.asset'.length), on = landsOn(id, v.when);
+      const id = k.slice(0, -'.asset'.length), on = landsOn(id, v);
       // (a variant that draws as a mark the very component the base, or the add it lands on, places there (a read-only
       // field's chevron, drawn by the field itself where the menu that places it is not): the instance still, nothing of it changed)
       if (s[`${id}.kind`] === 'graphic' && on.length && on.every((e) => e.kind === 'instance' && e.component === n && (!e.key || e.key === keyOf(n)))) {
@@ -1729,6 +1728,10 @@ export function labelGlyphs(fromCode, glyphs = {}) {
   }
   return out;
 }
+
+/* Two variants that may hold at once: no prop one names is held at another value by the other (a variant holds at every
+   combination where each prop its when names has that value). */
+function compatible(u, v) { return Object.entries(u.when || {}).every(([k, x]) => !(k in (v.when || {})) || v.when[k] === x); }
 
 /* Each slot the code's module says it answers to (to-markup's `export const figma` props, `{ slot, settings,
    preferred, preferredTypes }` by argument, read by codeFigma, to-markup's SLOT_SAID): that design slot's name, and the
@@ -3347,9 +3350,8 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   // (a variant's own: what it sets of the element, its parent, position and place, over the element as drawn where the
   // variant holds: the base's, else the adds of the variants in force there, never another variant's add of it, which
   // may draw it otherwise: a menu one ruled-out combination draws in flow)
-  // (in force there: every value it names holds there; compatible: none it names says otherwise, so both may hold at once)
+  // (in force there: every value it names holds there; compatible, below labelGlyphs: both may hold at once)
   const holds = (u, v) => Object.entries(u.when || {}).every(([k, x]) => (v.when || {})[k] === x);
-  const compatible = (u, v) => Object.entries(u.when || {}).every(([k, x]) => !(k in (v.when || {})) || v.when[k] === x);
   const PLACE = ['parent', 'position', 'absolute', 'constraints'];
   const drawnAt = (v, id) => {
     // (in force, by specificity as the cascade and expand apply them: fewer props first, the list's order among equals,
