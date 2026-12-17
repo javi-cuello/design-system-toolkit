@@ -3432,6 +3432,13 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   return { contract: { ...contract, anatomy: named(strip(contract.anatomy)), props: ordered, variants: kept }, renamed };
 }
 
+/* asFigma's `figmaNames` from the official contracts: stored name → Figma name, only where the store named a component
+   apart as another library's (store.cjs remoteKept: `<name> (remote <key's first 6>)`), which derive names by its Figma
+   name. A local component stored under another name than its Figma one (`Art/cloud`, Figma `cloud`) derive names as
+   stored, so it is left out. */
+export const figmaNamesOf = (officials) => Object.fromEntries([...officials].filter((c) => c.figma && c.figma.name && c.figma.key
+  && c.component !== c.figma.name && c.component.endsWith(` (remote ${String(c.figma.key).slice(0, 6)})`)).map((c) => [c.component, c.figma.name]));
+
 /* ---- where the code is opened ---- */
 
 /*
@@ -6579,7 +6586,7 @@ async function main() {
       joinedValues(fromCode, figmaContract.props, (side.map || {}).props);
       });
     }
-    const figmaNames = Object.fromEntries([...official.values()].filter((c) => c.figma && c.figma.name && c.figma.name !== c.component).map((c) => [c.component, c.figma.name]));
+    const figmaNames = figmaNamesOf(official.values());
     const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf), figmaNames });
     // a prop the design has under no key or name is the code's alone (the contract editor's "Exists in: Code only"):
     // the drawing leaves it out, as Figma has no such property
