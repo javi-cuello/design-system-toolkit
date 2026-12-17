@@ -2528,17 +2528,17 @@ export function shareOf(written, room, { positioned = false, border = false, box
 /* The length a box placed out of the flow takes between both its insets on an axis, its own size there auto: its
    containing block's (the positioned parent's padding box) less both (CSS 2.2 §10.3.7, §10.6.4), from what the sheet
    writes: the parent's length (`room`) and each inset, all numbers. Only where the parent draws no border in its layout (the
-   padding box is then its length) and the box renders at it (`box`, within the 1/64 px a layout rounds both to, plus the
+   padding box is then its length) and the box renders at it (`box`, within the 1/64 px a layout rounds each of the three to, plus the
    half hundredth a reading rounds the box to: a margin or a padding the sum leaves out shows there); else null, never the
    box alone. Read for a part turned a quarter, whose own length derive keeps on an axis it stretches. Tested by
    test-from-code.mjs. */
 export function stretchedLength(room, near, far, { positioned = false, border = false, box = null } = {}) {
   if (!positioned || border || ![room, near, far, box].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const length = room - near - far;
-  return length >= 0 && Math.abs(length - box) <= 2 / 64 + 0.005 ? +length.toPrecision(12) : null;
+  return length >= 0 && Math.abs(length - box) <= 3 / 64 + 0.005 ? +length.toPrecision(12) : null;
 }
 
-/* A padding the code writes (to-code's `padding: 0`,or a token that holds 0), which the computed style cannot tell from
+/* A padding the code writes (to-code's `padding: 0`, or a token that holds 0), which the computed style cannot tell from
    one left unset: its four sides of 0 where any side is written (`authored`, each side's value as written, or null) and
    none was read already. Its tokens are then read as the code wrote them. Tested by test-from-code.mjs. */
 export function paddingSaid(read, authored) {
@@ -5321,11 +5321,12 @@ async function main() {
       for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
       // (the parent's length a share of it resolves against, as its sheet writes it, px or rem, at every decimal written:
       // its reading's two decimals would move a share of it past the half hundredth sameAsRead allows; else as read)
-      const writtenRoom = async (u, axis) => {
-        if (!(u.id in shown)) return u[axis];
+      // (`written`: the sheet's length only, null where it writes none, never the reading's own: stretchedLength)
+      const writtenRoom = async (u, axis, { written = false } = {}) => {
+        if (!(u.id in shown)) return written ? null : u[axis];
         // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
         const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const px = lengthPx(w, C.remPx); return px != null && px >= 0 ? px : null; };
-        return len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles })) ?? u[axis];
+        return len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles })) ?? (written ? null : u[axis]);
       };
       // (whether a part's parent is positioned, so the containing block a share of it resolves against: shareOf)
       const positionedUp = async (u) => u.id in shown && /^(relative|absolute|fixed|sticky)$/.test(String(await authoredWidth(L.tab, boxSelector(u.id, shown[u.id][0]), 'position', { raw: true, cache: styles }) || '').trim());
@@ -5375,7 +5376,7 @@ async function main() {
             for (const [axis, to, i] of [['width', place.constraints.horizontal, 0], ['height', place.constraints.vertical, 1]]) {
               if (to === 'stretch') {
                 const [n, f] = axis === 'width' ? [o.x, o.end] : [o.y, o.bottom];
-                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
+                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
                 if (said != null) e[axis] = said; else delete e[axis];
                 continue;
               }
