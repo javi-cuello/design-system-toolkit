@@ -3998,7 +3998,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
-  const { selfSiteFiles, selfMapping, ELEMENT } = await import('./site.mjs'), { serveSite, facesMissing } = await import('./served.mjs'), { facesOf } = await import('./faces.mjs');
+  const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), { serveSite, facesMissing } = await import('./served.mjs'), { facesOf } = await import('./faces.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
@@ -4091,6 +4091,8 @@ async function selfSource(project, name, { second = false } = {}) {
   // matched-styles answer matched the whole library's sheet and carried the whole tokens rule it inherits, 85 to 93% of
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
   const faces = facesOf(where), files = selfSiteFiles(library, name, { tokensCss, settingsOf, faces });
+  // (the components that page serves, by folder: partsOf and swapPartsOf answer for these alone)
+  const served = closureOf(library, [name]), servedAt = (slug) => (served.has(slug) ? Object.values(library).find((y) => y.folder === slug) : undefined);
   // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
   const env = (await import('../parity/session.mjs')).envOf(project);
   // the page served and Chrome launched when a read first needs them: with the read cache, a reading whose every
@@ -4138,10 +4140,13 @@ async function selfSource(project, name, { second = false } = {}) {
     // (the one attribute to-markup carries a text prop bound to no layer in, under the naming it draws this page with:
     // propsOf `carried`; a project's own code states no such attribute, so none is read there)
     carriedAttr: (key) => propAttr(key, ELEMENT),
-    partsOf: sourceParts(project, 'self', second, (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? targetOf(x) : null; }),
+    // (only for a component the page serves, the one read and what it places (selfSiteFiles' closureOf): no other can be
+    // met on it, and drawing every other one's mapping was nearly all of a reading the read cache answered whole, a
+    // library's badge 106 of 114 s, 2026-12-17)
+    partsOf: sourceParts(project, 'self', second, (slug) => { const x = servedAt(slug); return x ? targetOf(x) : null; }),
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)
-    swapPartsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? partsById(() => drawnMapping(x), container) : null; },
+    swapPartsOf: (slug) => { const x = servedAt(slug); return x ? partsById(() => drawnMapping(x), container) : null; },
     // (each arg by the attribute its host carries it as: a prop renamed in code, Type as typeOption, keeps its own name
     // there, type="square", which is what a reading of the placed one finds: attrsByArg)
     axesOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? attrsByArg(mappingOf(x).axes || null, propsOf(x, library)) : null; },
@@ -6654,8 +6659,10 @@ async function main() {
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };
     const out = path.join(L.out, 'from-code', `${name}.json`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    // the same code reads back to the same file: a run that found nothing new leaves it as it was
-    writeReport(out, report);
+    // the same code reads back to the same file: a run that found nothing new leaves it as it was, save its `seconds`
+    // gone stale (secondsStale), which eval.mjs orders a leg's queue by
+    const was = (() => { try { return JSON.parse(fs.readFileSync(out, 'utf8')).seconds; } catch { return null; } })();
+    writeReport(out, report, secondsStale(was, report.seconds) ? [] : undefined);
     const n = (v) => compare.filter((x) => x.verdict === v).length;
     console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen')} differ; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s`);
     // what the run could not read as asked reaches whoever ran it, not only the file
@@ -6680,6 +6687,11 @@ async function pairUp(L, m, read, call, defaults) {
     return [fid, tagged ? tagged.getAttribute('data-contract-id') : null];
   })), m.elements);
 }
+
+/* Whether a reading's stored `seconds` (`was`) is too far from this run's (`now`) to keep: off by more than 5 s and by
+   more than half, or none stored. A file otherwise the same is rewritten for it, so a reading kept for days still says
+   about how long it takes, and a few seconds' jitter writes nothing. Tested by test-from-code.mjs. */
+export const secondsStale = (was, now) => typeof was !== 'number' || (Math.abs(was - now) > 5 && Math.max(was, now) > 2 * Math.min(was, now));
 
 /* A refusal as from-code prints it, its kind last in brackets, where eval readSelf reads it: a finding about one component,
    exit 3. A refusal with no kind is a defect in the code that threw it, said as one. Tested by test-eval.mjs. */

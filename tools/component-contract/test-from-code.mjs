@@ -2840,6 +2840,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // (and the self reading keys its page by it, given the scheme live pins: an inline list beside it would pass the cases above)
   const fs = await import('node:fs'), text = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('the self reading\'s page key is selfPageCode\'s, with the scheme live pins the tab to', /code: selfPageCode\(\{ draw: src\.draw, live, faces, scheme: schemeOf\(tier, project\.schemes\)/.test(text) && (text.match(/pageCode\(\)/g) || []).length === 1 && /const scheme = schemeOf\(tier, project\.schemes\);/.test(text));
+  // (another component's parts drawn only for those the page serves: every other one's mapping drawn was 106 of a badge's
+  // 114 s with every answer kept, and none of them can be met on the page, which serves selfSiteFiles' closureOf alone)
+  ok('the self source answers partsOf and swapPartsOf for the components its page serves alone (closureOf, as selfSiteFiles serves)', /const served = closureOf\(library, \[name\]\)/.test(text) && /partsOf: sourceParts\(project, 'self', second, \(slug\) => \{ const x = servedAt\(slug\)/.test(text) && /swapPartsOf: \(slug\) => \{ const x = servedAt\(slug\)/.test(text) && /return siteFiles\(library, \{ [^}]*only/.test(fs.readFileSync(new URL('./site.mjs', import.meta.url), 'utf8')) && /const only = closureOf\(library, \[folder\]\)/.test(fs.readFileSync(new URL('./site.mjs', import.meta.url), 'utf8')));
+}
+// a reading's stored seconds rewritten only when far off (from-code writes a file otherwise the same as it was)
+{ const { secondsStale } = await import('./from-code.mjs');
+  ok('secondsStale: none stored, or off by more than 5 s and by more than half, is stale; jitter is not', secondsStale(undefined, 3) && secondsStale(null, 3) && secondsStale(118, 2) && secondsStale(2, 118) && !secondsStale(4, 1) && !secondsStale(100, 90) && !secondsStale(20, 12) && secondsStale(30, 12));
 }
 { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`

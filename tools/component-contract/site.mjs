@@ -55,21 +55,27 @@ export function selfMapping(c, { library, settings, naming = ELEMENT }) {
 // (placed: an instance's `component`, or a variant's swap of one, `<part>.component` in its set, each with its `key`
 // beside it, resolved as the drawing resolves it, derive's byComponentName: by key first, then by name in any case; the
 // exact name too, so the closure is never narrower than either)
-export function closureOf(library, folders) {
+export function closureOf(library, folders) { return closuresOf(library)(folders); }
+// (closureOf over one library asked many times, what each component places found once: `library` left unchanged meanwhile)
+export function closuresOf(library) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c])), main = byComponentName(Object.values(library));
-  const placed = (c) => {
+  const placedAt = new Map(), placed = (f) => {
+    if (placedAt.has(f)) return placedAt.get(f);
     const out = new Set(), take = (name, key) => { for (const m of [main(name, key ?? null), library[name]]) if (m && m.folder) out.add(m.folder); };
-    JSON.stringify(c, function (k, v) {
+    JSON.stringify(byFolder[f], function (k, v) {
       if (typeof v === 'string' && k === 'component') take(v, this.key);
       return v;
     });
-    for (const x of swapsOf(c)) take(x.component, x.key);
+    for (const x of swapsOf(byFolder[f])) take(x.component, x.key);
+    placedAt.set(f, out);
     return out;
   };
-  const seen = new Set();
-  const visit = (f) => { if (seen.has(f) || !byFolder[f]) return; seen.add(f); for (const g of placed(byFolder[f])) visit(g); };
-  for (const f of folders) visit(f);
-  return seen;
+  return (folders) => {
+    const seen = new Set();
+    const visit = (f) => { if (seen.has(f) || !byFolder[f]) return; seen.add(f); for (const g of placed(f)) visit(g); };
+    for (const f of folders) visit(f);
+    return seen;
+  };
 }
 
 /* selfDrawn for every component of the library, by folder, each kept on disk between runs under the hash of what it is
@@ -100,7 +106,13 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   // which, and the stored files each component draws in place, ownIconFiles)
   const I = library[ICONS], icons = JSON.stringify(I ? { call: I.call, named: [...I.named] } : null), filesOf = new Map();
   const iconFiles = (f) => { if (!filesOf.has(f)) filesOf.set(f, JSON.stringify(ownIconFiles(byFolder[f], library))); return filesOf.get(f); };
-  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(c.folder)), JSON.stringify(naming), icons, ...[...closureOf(library, [c.folder])].sort().map((f) => `${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}\0${iconFiles(f)}`)].join('\0')).digest('hex');
+  // (each folder's part of a key, and each key, worked out once a call: every placer's key holds its whole closure, and
+  // working them out again for each was most of a reading the read cache answered whole, 12 of 15 s, 2026-12-17)
+  const once = (f) => { const m = new Map(); return (k) => { if (!m.has(k)) m.set(k, f(k)); return m.get(k); }; };
+  // (a folder's part by its own hash, so a key hashes each placed contract once, not once per placer)
+  const closure = closuresOf(library), partOf = once((f) => createHash('sha1').update(`${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}\0${iconFiles(f)}`).digest('hex'));
+  const keyAt = once((folder) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(folder)), JSON.stringify(naming), icons, ...[...closure([folder])].sort().map((f) => `${f}\0${partOf(f)}`)].join('\0')).digest('hex'));
+  const keyOf = (c) => keyAt(c.folder);
   // the hooks each component sets on what it places (to-code's edgeDemandsOf), kept beside the drawings under the same
   // key, so a placed component's sheet reads the hooks the whole library sets, without drawing every placer again
   const demands = (c) => {
