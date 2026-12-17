@@ -619,7 +619,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   const parented = (n) => { remember(n); figma.currentPage.appendChild(n); return n; };
   // the components and sets a drawing imports, each made once per key: a set with a variant per key it holds
   const imported = new Map();
-  const comp = (name, key, props = {}, own = null) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props, ...(own && { __own: own }) }));
+  // (a main clips as its `known` entry's `clips` says by its name, as the walk recorded it; one it says nothing of keeps true)
+  const comp = (name, key, props = {}, own = null, clips = null) => remember(mk('COMPONENT', { name, key, clipsContent: clips && typeof clips[name] === 'boolean' ? clips[name] : true, __defs: props, ...(own && { __own: own }) }));
   // (`of`: a key of `known`, the layer an instance of that component)
   // (an instance a `known` main holds takes the id its entry gives, as its copies inside an instance of that main address it)
   const made = ({ layers = [], of, ...init }) => { const n = of ? importAny(of, false).createInstance(init.id) : remember(mk(init.type, init)); if (init.name) n.name = init.name; for (const l of layers) n.appendChild(made(l)); return n; };
@@ -630,10 +631,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     if (k && k.variants) {
       const props = Object.fromEntries(Object.entries(k.props || {}).filter(([, d]) => d.type !== 'VARIANT'));
       const set = remember(mk('COMPONENT_SET', { name: k.name, key, __defs: props }));
-      for (const [vn, vk] of Object.entries(k.variants)) { const v = comp(vn, vk, props, k.own); v.__set('variantProperties', Object.fromEntries(vn.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); set.appendChild(v); imported.set(vk, v); }
+      for (const [vn, vk] of Object.entries(k.variants)) { const v = comp(vn, vk, props, k.own, k.clips); v.__set('variantProperties', Object.fromEntries(vn.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); set.appendChild(v); imported.set(vk, v); }
       set.__set('defaultVariant', set.children.find((c) => c.name === k.defaultVariant) || set.children[0] || null);
       out = set;
-    } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {}, k && k.own);
+    } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {}, k && k.own, k && k.clips);
     if (k && k.layers && out.type === 'COMPONENT') for (const l of k.layers) out.appendChild(made(l));
     imported.set(key, out);
     if (wantSet && out.type !== 'COMPONENT_SET') return null;
@@ -747,6 +748,16 @@ export async function runOffline(code, fake) {
    figma.json today (as check-specs derives it), under the library's settings as official.mjs records them; the keys as
    to-figma's runner builds them from the snapshot (storeKeys), and whatever it would look up in the library file
    taken as found under a key made from its name. */
+/* Each of a stored component's variants' clip, by its name, as its walk recorded it (`clips` only where Figma clips):
+   { [variant name]: boolean }, a lone component's under its own name. What an imported main holds, so an instance of
+   it clips as Figma's does: a placer's icon held as another file's component drew clipped where Figma's is not. */
+export function clipsOf(spec) {
+  let full; try { full = req('../snapshot/spec.cjs').resolve(spec); } catch { return {}; }
+  const vs = (Array.isArray(full.variants) ? full.variants : []).filter((v) => v && v.name);
+  // (a lone component is imported by its stored name, which its one variant's need not be)
+  return { ...Object.fromEntries(vs.map((v) => [v.name, v.clips === true])), ...(vs.length === 1 && full.name && { [full.name]: vs[0].clips === true }) };
+}
+
 export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   const T = toFigma || (await import('./to-figma.mjs'));
   const projects = req('../snapshot/projects.cjs');
@@ -774,7 +785,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     let s; try { s = specOf(d); } catch { continue; }
     if (!s.key) continue;
     const props = Object.fromEntries(Object.entries(s.props || {}).map(([k, t]) => (Array.isArray(t) ? [k, { type: 'VARIANT', defaultValue: t[0], variantOptions: t }] : [k, { type: t, defaultValue: t === 'BOOLEAN' ? true : '' }])));
-    known[s.key] = { name: s.name, ...(vk[s.name] && { variants: vk[s.name] }), defaultVariant: s.defaultVariant, props };
+    known[s.key] = { name: s.name, ...(vk[s.name] && { variants: vk[s.name] }), defaultVariant: s.defaultVariant, props, clips: clipsOf(s) };
   }
   const out = {};
   for (const folder of panel) {

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, sentence } from './offline-figma.mjs';
+import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, clipsOf, sentence } from './offline-figma.mjs';
 const { aliasKey, aliasOf } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
@@ -920,6 +920,16 @@ try {
   ok('…and an instance of a main with none holds none', (await f.figma.importComponentByKeyAsync('k-dot')).createInstance().children.length === 0);
   { const dot = f.figma.createComponent(), one = dot.createInstance(), two = dot.createInstance(); two.remove();
     ok('a main lists its instances in the file, one removed no more', (await dot.getInstancesAsync()).length === 1 && (await dot.getInstancesAsync())[0] === one); }
+}
+{ // an imported main clips as the walk recorded it (a layer recorded `clips` only where Figma clips), so an instance of
+  // it does too: an icon a placer holds as an instance of another file's component drew clipped where Figma's is not
+  const spec = { name: 'Icon', key: 'k-icon', default: { name: 'size=s', type: 'COMPONENT' }, variants: [{ name: 'size=m', delta: { clips: true } }] };
+  ok('clipsOf reads each variant\'s clip from the stored spec, default plus its delta', JSON.stringify(clipsOf(spec)) === '{"size=s":false,"size=m":true}');
+  const f = fakeFigma({ known: { 'k-icon': { name: 'Icon', variants: { 'size=s': 'k-s', 'size=m': 'k-m' }, clips: clipsOf(spec) }, 'k-lone': { name: 'Lone' } } });
+  const set = await f.figma.importComponentSetByKeyAsync('k-icon');
+  const [s, m] = set.children;
+  ok('an instance of a known main its walk recorded unclipped does not clip, one recorded clipped does', s.createInstance().clipsContent === false && m.createInstance().clipsContent === true);
+  ok('…and a main the store records nothing of keeps the stand-in\'s default', (await f.figma.importComponentByKeyAsync('k-lone')).createInstance().clipsContent === true);
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
