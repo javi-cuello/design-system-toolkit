@@ -2241,6 +2241,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (each layer of a group an auto layout places, with that group: its point, in the group's box, restated in the frame
   // holding the group by the point the layout gave the group, read before any of its layers is placed)
   const inFlow = [];
+  // (a mirrored layer's matrix, set where it was made at its point in the group's box, moves with it)
+  const moveMirror = ([n, e], dx, dy) => { if (!e.flip || !(dx || dy) || !('relativeTransform' in n)) return; const m = n.relativeTransform; try { n.relativeTransform = [[m[0][0], m[0][1], +(m[0][2] + dx).toFixed(6)], [m[1][0], m[1][1], +(m[1][2] + dy).toFixed(6)]]; } catch { /* placed by x and y below */ } };
   // (the layers of a grid, each placed in its cell once its grid's tracks are written)
   const toCells = [];
   // a size an instance binds while it hugs or fills (derive's `bound`): bound once everything has its size, as Figma keeps a bound
@@ -3312,9 +3314,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       for (const q of toPlace) {
         if (!q[1].absolute || frameOf(q[0]) !== f) continue;
         const { end, bottom, ...at } = q[1].absolute, c = q[1].constraints || {}, kept = {};
-        if (c.horizontal === 'stretch' && end != null && typeof e.width === 'number') kept.width = +(e.width - at.x - end).toFixed(6);
-        if (c.vertical === 'stretch' && bottom != null && typeof e.height === 'number') kept.height = +(e.height - at.y - bottom).toFixed(6);
+        if (c.horizontal === 'stretch' && end != null) { if (typeof e.width === 'number') kept.width = +(e.width - at.x - end).toFixed(6); else missing.add(`${q[1].name || q[0].name}'s width (stretched across a group whose width is no number: its end edge, which a group cannot pin, not drawn)`); }
+        if (c.vertical === 'stretch' && bottom != null) { if (typeof e.height === 'number') kept.height = +(e.height - at.y - bottom).toFixed(6); else missing.add(`${q[1].name || q[0].name}'s height (stretched across a group whose height is no number: its bottom edge, which a group cannot pin, not drawn)`); }
         q[1] = { ...q[1], ...kept, absolute: { ...at, x: +(at.x + ox).toFixed(6), y: +(at.y + oy).toFixed(6) } };
+        moveMirror(q, ox, oy);
         mine.push(q);
       }
       const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
@@ -3471,7 +3474,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     return [e.flip === 'x' && !e.rotation ? x + n.width : x, e.flip === 'y' && !e.rotation ? y + n.height : y];
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
-  for (const [g, x, y] of [...new Set(inFlow.map(([, g]) => g))].map((g) => [g, g.x || 0, g.y || 0])) for (const [q, of] of inFlow) if (of === g) q[1] = { ...q[1], absolute: { ...q[1].absolute, x: +(q[1].absolute.x + x).toFixed(6), y: +(q[1].absolute.y + y).toFixed(6) } };
+  for (const [g, x, y] of [...new Set(inFlow.map(([, g]) => g))].map((g) => [g, g.x || 0, g.y || 0])) for (const [q, of] of inFlow) if (of === g) { q[1] = { ...q[1], absolute: { ...q[1].absolute, x: +(q[1].absolute.x + x).toFixed(6), y: +(q[1].absolute.y + y).toFixed(6) } }; moveMirror(q, x, y); }
   // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
   for (const [n, k, at, axis] of toHold) { if (apart(n[k], at)) resizeKeeping(n, k, at); sizeAs(n, axis, SIZE.hug); }
   for (const [n, e] of toPlace) {

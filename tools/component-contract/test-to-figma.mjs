@@ -3559,6 +3559,13 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const draw = async (c, groups, keys = {}) => { const r = await runOffline(pluginCode(c, { groups, ...keys }), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
     const pathOf = (r, name, under = '') => Object.keys(r.shape).find((k) => k.endsWith(`/${name}`) && k.includes(under));
     const one = { '': ['g'] };
+    { // (review, 2026-12-17) a layer stretched across a group whose width is a token, not a number: its width is not
+      // worked out from the far edge a group cannot pin, and the drawing says so rather than drop it unsaid
+      const c = grouped(false, false, { width: 'Size/Wide' });
+      c.anatomy['g/a'] = { kind: 'graphic', parent: 'g', order: 0, name: 'A', shape: 'rectangle', height: 20, absolute: { x: 2, y: 0, end: 3 }, constraints: { horizontal: 'stretch' } };
+      const r = await draw(c, one);
+      // covers to-figma: group constraint-stretch
+      ok('a layer stretched across a group whose width is no number says its width is not drawn', (r.missing || []).some((m) => /^A's width \(stretched across a group/.test(m)), JSON.stringify(r.missing)); }
     for (const flow of [false, true]) {
       const r = await draw(grouped(flow), one);
       const g = r.shape[pathOf(r, 'Cluster')], a = r.shape[pathOf(r, 'A')], b = r.shape[pathOf(r, 'B')];
@@ -4801,6 +4808,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('a layer turned alone is placed by its box too: the matrix origin is the box edge less the turned box\'s reach before it, on both axes', Math.abs(mc.x - (10 + 26.84 * 0.5)) < 0.01 && Math.abs(mc.y - 20) < 0.01 && mc.rotation === -30, JSON.stringify(mc));
   const gw = (await drawFlip(turnedFlip({}, true), { '': ['g'] })).shape;
   const wg = gw[Object.keys(gw).find((k) => k.endsWith('/Wing'))], mg = wg.relativeTransform.map((r, i) => [r[0], r[1], i ? wg.y : wg.x]);
+  // (the matrix set where the layer is made, at its point in the group's box, moves with it: a stand-in that keeps the
+  // matrix apart from x and y drew it 30.78 short, 2026-12-17)
+  ok('…its mirror\'s matrix moved to the frame holding the group with its point', Math.abs(wg.relativeTransform[0][2] - 38.78) < 0.01 && Math.abs(wg.relativeTransform[1][2] - 85.97) < 0.01, JSON.stringify(wg.relativeTransform));
   ok('…in a group the same, its box stated in the group\'s (8) and drawn in the frame holding the group, by the group\'s point (30.78 + 8 + 5.27)', Math.abs(mg[0][2] - (38.78 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
 }
 { // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)

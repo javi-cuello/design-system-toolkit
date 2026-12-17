@@ -3057,6 +3057,35 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); await site.close(); }
   }
 }
+// 2026-12-17 (review): a group's child round-trips at Figma's place. derive states it in the group's box (inGroup), the
+// sheet draws it there, and the reader takes a part's point off its own declarations against its parent's box, so the
+// point read is the contract's, and the page draws the glyph where Figma has it (1,1 in the frame, not 2,2)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { placeFromCss } = await import('./rules.mjs'), { BASE } = await import('./to-code.mjs');
+  const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const c = derive({ name: 'Image', id: '9:7', props: {}, variants: [{ name: 'Image', type: 'COMPONENT', w: 16, h: 16, sizing: 'FIXED/FIXED', children: [
+    { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', children: [
+      { name: 'Glyph', type: 'RECTANGLE', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/icon'] }] }] }] });
+  const css = toCss(c, 'image', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a group\'s child in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const html = `<!doctype html><style>${BASE || ''}\n${css}</style><div class="ds-image"><div class="ds-image__icon"><div class="ds-image__glyph"></div></div></div>`;
+      await navigate(tab, `data:text/html;base64,${Buffer.from(html).toString('base64')}`);
+      const got = await call(tab, () => {
+        const root = document.querySelector('.ds-image').getBoundingClientRect(), g = document.querySelector('.ds-image__glyph'), r = g.getBoundingClientRect(), s = getComputedStyle(g);
+        return { at: [r.left - root.left, r.top - root.top], own: Object.fromEntries(['position', 'inset-inline-start', 'inset-block-start', 'inline-size', 'block-size'].map((k) => [k, s.getPropertyValue(k)])) };
+      });
+      const read = placeFromCss(got.own);
+      // covers from-code: group position-xy
+      ok('a group\'s child is drawn at Figma\'s place in the frame, and its point read back off its own declarations is the contract\'s, in the group\'s box',
+        got.at[0] === 1 && got.at[1] === 1 && read && parseFloat(read.offsets.x) === 0 && parseFloat(read.offsets.y) === 0 && JSON.stringify(c.anatomy['icon/glyph'].absolute) === '{"x":0,"y":0}', JSON.stringify([got, read, c.anatomy['icon/glyph'].absolute]));
+    } finally { await browser.close(); }
+  }
+}
 // 2026-12-17 (S2 B2): a part centred out of the flow sits, in a parent of another size, where Figma moves it: its
 // centre kept off the parent's middle rounded to whole px (figma-fact:centre-follows-rounded-middle, the probe's numbers:
 // a 40 by 112 frame at 160, 134 in a 360 by 379 main). Drawn in Chrome from the sheet, over the base a project includes

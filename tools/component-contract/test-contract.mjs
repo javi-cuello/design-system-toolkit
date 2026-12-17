@@ -1871,7 +1871,27 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const row = derive({ name: 'Chip', id: '9:6', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', pad: [0, 0, 0, 12], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', w: 26, h: 16, children: [
     { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 12, y: 1, sizing: 'FIXED/FIXED', children: [{ ...glyph, x: 13, y: 2, constraints: 'MIN/MIN' }] }] }] });
   // covers derive: group position-xy auto-layout-frame
-  ok('…in an auto layout too, the layout placing the group\'s box', JSON.stringify(row.anatomy['icon/glyph'].absolute) === '{"x":1,"y":1}', JSON.stringify(row.anatomy['icon/glyph'])); }
+  ok('…in an auto layout too, the layout placing the group\'s box', JSON.stringify(row.anatomy['icon/glyph'].absolute) === '{"x":1,"y":1}', JSON.stringify(row.anatomy['icon/glyph']));
+  // (review, 2026-12-17) a group in a group: each point in the box of the group that holds it
+  const dot = { name: 'Dot', type: 'RECTANGLE', w: 10, h: 10, x: 12, y: 12, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/icon'] };
+  const nest = derive({ name: 'Nest', id: '9:5', props: {}, variants: [{ name: 'Nest', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [
+    { name: 'Outer', type: 'GROUP', w: 30, h: 30, x: 5, y: 5, sizing: 'FIXED/FIXED', children: [
+      { name: 'Inner', type: 'GROUP', w: 20, h: 20, x: 10, y: 10, sizing: 'FIXED/FIXED', children: [dot] }] }] }] });
+  const at = (k) => JSON.stringify(nest.anatomy[k].absolute);
+  // covers derive: group position-xy
+  ok('…a group in a group at its point in the outer group\'s box, and its child in its own', at('outer') === '{"x":5,"y":5}' && at('outer/inner') === '{"x":5,"y":5}' && at('outer/inner/dot') === '{"x":2,"y":2}', JSON.stringify(nest.anatomy));
+  // and a boolean's tree where the group's box grows with the root (a bar stretched across it): a child pinned to the
+  // group's far edge is flipped in the group's box, which grew as the root did (flipPoint's first frame the group)
+  const bar = (rootW) => { const o = rootW - 120; return { name: 'Bar', type: 'COMPONENT', w: rootW, h: 40, layout: 'NONE', sizing: 'FIXED/FIXED', children: [
+    { name: 'Track', type: 'GROUP', w: 100 + o, h: 20, x: 10, y: 10, children: [
+      { name: 'Fill', type: 'RECTANGLE', w: 100 + o, h: 20, x: 10, y: 10, sizing: 'FIXED/FIXED', constraints: 'STRETCH/MIN', fills: ['C/icon'] },
+      { name: 'Knob', type: 'RECTANGLE', w: 20, h: 20, x: 90 + o, y: 10, sizing: 'FIXED/FIXED', constraints: 'MAX/MIN', fills: ['C/icon'] }] },
+    ...(o ? [] : [{ name: 'Extra', type: 'RECTANGLE', w: 10, h: 10, x: 0, y: 0, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/icon'] }])] }; };
+  const grown = { name: 'Bar', id: '9:4', props: { 'Show extra': 'BOOLEAN', Size: ['md'] }, links: { 'Show extra': { kind: 'visible', layers: [['Extra']] } },
+    variants: [{ ...bar(120), name: 'Size=md' }, { ...bar(400), name: 'Size=md, Show extra=False' }] };
+  const bc = derive(grown), knob = bc.anatomy['track/knob'], knobFlipped = expand(bc, { size: 'md', showExtra: false })['track/knob'];
+  // covers derive: group boolean-visibility
+  ok('…a child flipped in a group whose box grows with the root keeps its point in that box', JSON.stringify(knob.absolute) === '{"x":80,"y":0,"end":0}' && JSON.stringify(knobFlipped.absolute) === '{"x":80,"y":0,"end":0}' && !knobFlipped.placeUnrecorded, JSON.stringify([knob, knobFlipped])); }
 { // the frames only Figma's legacy auto layout holds, beside the contract (derive's `legacy`): below its padding, a lone layer
   // spaced between stored centred, layers overrunning a frame spaced between stored overlapping, fills stored at equal shares whose strokes differ, centre-stroked lines given room; each library frame to clone named by variant and place
   const fr = (name, o, kids = []) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', align: 'MIN/MIN', w: 40, h: 40, x: 0, y: 0, ...o, children: kids });

@@ -676,7 +676,9 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     // (a group's child outside an instance: its point in the group's box, which code draws as a box of its own at the
     // group's point, as it draws any container; Figma states it in the frame holding the group, so the group's point is
     // taken off, and to-figma adds it back where it draws the group. Inside an instance its place is set aside in
-    // Figma's frame, PLACE_ASIDE, the group's point beside it)
+    // Figma's frame, PLACE_ASIDE, the group's point beside it. A limit, not a loss: its constraints (max, stretch, centre)
+    // are then measured against the group's box, whose size code fixes, so in code it does not follow a root resized as
+    // Figma's does, where they follow the frame holding the group)
     const inGroup = !inInstance && up && up.type === 'GROUP' && up.x != null;
     const place = (e, inInstance) => {
       if (up && !up.layout && !inInstance && !e.absolute && node.x != null) {
