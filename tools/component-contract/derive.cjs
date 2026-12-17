@@ -673,8 +673,16 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     const up = parent == null ? null : nodeAt.get(keyOf(parent));
     const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)), kinds);
     const inInstance = segs.slice(0, -1).some((_, i) => (nodeAt.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE');
+    // (a group's child outside an instance: its point in the group's box, which code draws as a box of its own at the
+    // group's point, as it draws any container; Figma states it in the frame holding the group, so the group's point is
+    // taken off, and to-figma adds it back where it draws the group. Inside an instance its place is set aside in
+    // Figma's frame, PLACE_ASIDE, the group's point beside it)
+    const inGroup = !inInstance && up && up.type === 'GROUP' && up.x != null;
     const place = (e, inInstance) => {
-      if (up && !up.layout && !inInstance && !e.absolute && node.x != null) e.absolute = boxAt(node, up);
+      if (up && !up.layout && !inInstance && !e.absolute && node.x != null) {
+        const at = boxAt(node, up), g = inGroup ? boxAt(up) : { x: 0, y: 0 };
+        e.absolute = inGroup ? { x: +(at.x - g.x).toFixed(6), y: +(at.y - g.y).toFixed(6) } : at;
+      }
       // and inside an instance, a layer its component places in a frame keeps no constraints either: like its position, an
       // instance cannot override them (figma-fact: no-nested-position-override), so they are the component's, and code reads
       // none there (one placed absolutely in an auto layout keeps them, with the position it states)
@@ -689,8 +697,9 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // layer that fills, a ripple in it): only on an axis the parent's sizing says HUG or FILL (on one it is fixed on, its
       // number already says it, an icon's glyph; with no sizing recorded, or the parent turned a quarter, whose sizing words
       // name its parent's axes, nothing is written)
-      // (in the frame its point is stated in: a group's child's is the frame holding the group, framesAbove)
-      const frame = up && up.type === 'GROUP' ? framesAbove(byKey, segs)[0] : up;
+      // (in the box its point is stated in: a group's child's is the group's, inGroup; one set aside inside an instance,
+      // the frame holding the group, framesAbove)
+      const frame = up && up.type === 'GROUP' && !inGroup ? framesAbove(byKey, segs)[0] : up;
       if (e.absolute && e.constraints && frame && frame.w != null && node.w != null) {
         const at = (v) => +v.toFixed(6);
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
@@ -871,8 +880,8 @@ function read(stored) {
 
 /* A part's point in a boolean's flipped tree, in the variant's frame, rebased only where the arithmetic proves it: the
    tree is walked from a detached copy, and its far edges are measured there. On each axis, D the root's size in the
-   tree less the variant's, dW the same of the frame the part's point is stated in (framesAbove: a group's holding
-   frame), each within 0.05: dW 0, the tree's point stands; D 0, the copy is the variant there, so it stands too,
+   tree less the variant's, dW the same of the box the part's point is stated in (a group's child's, the group's;
+   else framesAbove's nearest), each within 0.05: dW 0, the tree's point stands; D 0, the copy is the variant there, so it stands too,
    unless the other axis's D is not 0 and a text in the tree wraps (auto-resized in height: a reflow may have moved it);
    a root that hugs there in the copy too, which re-hugs what the boolean left, likewise, but a point stated in a root
    the variant hugs and the copy does not (an older snapshot's copy pinned at the variant's size) is null; dW equal to D, not 0, the whole difference is the copy's,
@@ -1036,7 +1045,9 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     if (t.from == null || t.from < 0) return;
     const was = flat[t.from].anatomy, now = flat[i].anatomy;
     const keyed = (list) => ({ byKey: new Map(list.map((x) => [keyOf(x.segs), x])), byId: new Map(list.map((x) => [idOf(x.segs), x])) });
-    const W = keyed(trees[t.from].list), N = keyed(t.list), above = (T, id) => (T.byId.get(id) ? framesAbove(T.byKey, T.byId.get(id).segs) : []);
+    // (a group's child's point is in the group's box, flatten's inGroup: the group first, then the frames above it)
+    const groupOf = (T, x) => { const p = x.parent && T.byKey.get(keyOf(x.parent)); return p && p.node.type === 'GROUP' && p.node.x != null ? [p.node] : []; };
+    const W = keyed(trees[t.from].list), N = keyed(t.list), above = (T, id) => { const x = T.byId.get(id); return x ? [...groupOf(T, x), ...framesAbove(T.byKey, x.segs)] : []; };
     // (a text in the tree that wraps: auto-resized in height, its width the frame's)
     const wraps = t.list.some((x) => x.node.type === 'TEXT' && x.node.textAutoResize === 'HEIGHT');
     // (its place set aside too, PLACE_ASIDE: the variant's, or none where the variant sets none aside)

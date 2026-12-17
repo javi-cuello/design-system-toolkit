@@ -2238,6 +2238,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
   const toPlace = [];
+  // (each layer of a group an auto layout places, with that group: its point, in the group's box, restated in the frame
+  // holding the group by the point the layout gave the group, read before any of its layers is placed)
+  const inFlow = [];
   // (the layers of a grid, each placed in its cell once its grid's tracks are written)
   const toCells = [];
   // a size an instance binds while it hugs or fills (derive's `bound`): bound once everything has its size, as Figma keeps a bound
@@ -3279,12 +3282,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       nodes[id] = n;
     }
     // a layer the library drew as a group (`group`): drawn as a frame to hold its layers, then made a group of them where
-    // the frame stood (figma-fact:group-in-component), deepest first, its look given it and the frame gone. Its box is its layers'; their points, stated
-    // in the frame that holds the group as Figma states a group's layers', are set again once the set is built (toPlace),
-    // so it is never placed itself (one placed absolutely in an auto layout stays so). One holding nothing, turned or
+    // the frame stood (figma-fact:group-in-component), deepest first, its look given it and the frame gone. Its box is its
+    // layers'; their points, which the contract states in the group's box (derive's inGroup, as code draws it), are
+    // restated in the frame that holds the group, as Figma states a group's layers', by the group's own point (none
+    // recorded, placed by an auto layout: none added, the layout placing the group's box), and set once the set is built
+    // (toPlace), so it is never placed itself (one placed absolutely in an auto layout stays so); a far edge, measured
+    // from the group's box, is dropped, a stretched layer keeping the size it gives. One holding nothing, turned or
     // mirrored, or with what only a frame holds (its own layout, fill, stroke, corners, clip or bounds: a group derive
-    // marked in another variant, or a library's own), stays a frame, said, its layers' points restated in it from the
-    // corner they make, as its box is theirs: Figma makes no empty group
+    // marked in another variant, or a library's own), stays a frame, said, its layers' points already in it: Figma makes no empty group
     // (a constraint other than min on either axis, an axis left out being min, as placing reads it)
     const pinned = (c) => !!c && ((c.horizontal || 'min') !== 'min' || (c.vertical || 'min') !== 'min');
     const FRAME_ONLY = ['layout', 'background', 'border', 'radius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
@@ -3297,17 +3302,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (a turned or mirrored frame turns its layers again, which restating their points does not undo; how Figma turns
         // a group's layers is not probed, so said, never claimed kept)
         missing.add(`${e.name || id} (a group ${why}: drawn as a frame${e.rotation || e.flip ? "; its layers' turn not carried: the frame turns them again" : ''})`);
-        // (every layer whose point is stated in the frame that holds the group, which is now this frame: its own, turned
-        // ones too, and an inner group's, made already, that sits under it; from the group's own point, its box's corner,
-        // or where it has none recorded (placed by an auto layout), the corner its unturned layers make)
-        const mine = toPlace.filter(([k, ke]) => ke.absolute && frameOf(k) === f);
-        const flat = mine.filter(([, ke]) => !ke.rotation), from = flat.length ? flat : mine;
-        const [ox, oy] = e.absolute ? [e.absolute.x, e.absolute.y] : ['x', 'y'].map((a) => Math.min(...from.map(([, ke]) => ke.absolute[a])));
-        for (const q of mine) { const { end, bottom, ...at } = q[1].absolute; q[1] = { ...q[1], absolute: { ...at, x: +(at.x - ox).toFixed(2), y: +(at.y - oy).toFixed(2) } }; }
-        if (mine.some(([, ke]) => pinned(ke.constraints))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
+        // (its layers' constraints were Figma's, for the frame that holds the group)
+        if (toPlace.some(([k, ke]) => ke.absolute && frameOf(k) === f && pinned(ke.constraints))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
         continue;
       }
+      // (every layer whose point is in this group's box: its own, and an inner group's, made already and restated in it;
+      // in a group an auto layout places, by the point the layout gives the group, read once it is made, inFlow)
+      const [ox, oy] = e.absolute ? [e.absolute.x, e.absolute.y] : [0, 0], mine = [];
+      for (const q of toPlace) {
+        if (!q[1].absolute || frameOf(q[0]) !== f) continue;
+        const { end, bottom, ...at } = q[1].absolute, c = q[1].constraints || {}, kept = {};
+        if (c.horizontal === 'stretch' && end != null && typeof e.width === 'number') kept.width = +(e.width - at.x - end).toFixed(6);
+        if (c.vertical === 'stretch' && bottom != null && typeof e.height === 'number') kept.height = +(e.height - at.y - bottom).toFixed(6);
+        q[1] = { ...q[1], ...kept, absolute: { ...at, x: +(at.x + ox).toFixed(6), y: +(at.y + oy).toFixed(6) } };
+        mine.push(q);
+      }
       const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
+      if (!e.absolute) for (const q of mine) inFlow.push([q, g]);
       if (absolute) g.layoutPositioning = 'ABSOLUTE';
       if (pinned(e.constraints)) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
       for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
@@ -3460,6 +3471,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     return [e.flip === 'x' && !e.rotation ? x + n.width : x, e.flip === 'y' && !e.rotation ? y + n.height : y];
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
+  for (const [g, x, y] of [...new Set(inFlow.map(([, g]) => g))].map((g) => [g, g.x || 0, g.y || 0])) for (const [q, of] of inFlow) if (of === g) q[1] = { ...q[1], absolute: { ...q[1].absolute, x: +(q[1].absolute.x + x).toFixed(6), y: +(q[1].absolute.y + y).toFixed(6) } };
   // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
   for (const [n, k, at, axis] of toHold) { if (apart(n[k], at)) resizeKeeping(n, k, at); sizeAs(n, axis, SIZE.hug); }
   for (const [n, e] of toPlace) {

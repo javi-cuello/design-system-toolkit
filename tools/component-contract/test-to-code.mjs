@@ -3058,4 +3058,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const hug = toCss(under({ ...avatar(null), anatomy: { root: { kind: 'container', width: 'hug', height: 48 } }, variants: [{ when: { size: 'md' }, set: { 'root.width': 'fill' } }] }), 'avatar', naming);
   ok('…and a root no variant gives another fixed length reads no hook', !/__root__/.test(hug), hug);
 }
+// a group's child is drawn in the group's box, which its own point already places (derive's inGroup): an icon's glyph at
+// 1,1 in a group at 1,1 was drawn 2px in, at the group's point twice (2026-12-17)
+{ const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const c = derive({ name: 'Image', id: '9:7', props: {}, variants: [{ name: 'Image', type: 'COMPONENT', w: 16, h: 16, sizing: 'FIXED/FIXED', children: [
+    { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', children: [
+      { name: 'Glyph', type: 'VECTOR', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'], paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 14 0 L 14 14 Z' }] }] }] }] });
+  const css = toCss(c, 'image'), rule = (sel) => (css.split(sel + ' {')[1] || '').split('}')[0];
+  // covers to-code: group position-xy
+  ok('a group\'s child is drawn in the group\'s box at its own point there, the group at its point in the frame',
+    /inset-inline-start: 0\.0625rem;/.test(rule('.image > .image__icon')) && /inset-inline-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')) && /inset-block-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')), css); }
 console.log(`${n} passed`);

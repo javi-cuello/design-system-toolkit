@@ -3548,13 +3548,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('a box with a minimum and no auto layout holds it, its auto layout off again, its size and its layers\' points as drawn, nothing said',
       root.minWidth === 160 && root.layoutMode === 'NONE' && root.width === 160 && root.height === 40 && box.minWidth === 64 && box.layoutMode === 'NONE' && box.width === 80 && box.height === 20
       && dot.x === 3 && dot.y === 5 && !r.missing.some((x) => /minWidth/.test(x)), JSON.stringify([root, box, dot, r.missing])); }
-  // (2026-12-01: a layer the library drew as a group was drawn as a frame, its layers' points, stated in the frame that
-  // holds the group, taken inside the frame: a checkbox's group read FRAME, its marks 28 off)
+  // (2026-12-01: a layer the library drew as a group was drawn as a frame: a checkbox's group read FRAME, its marks 28
+  // off. The contract states a group's layers' points in the group's box (derive's inGroup, 2026-12-17), and Figma in
+  // the frame that holds the group: restated by the group's point)
   { const grouped = (parentLayout, kids = true, more = {}, props = {}) => ({ contract: 1, component: 'Mark', props, anatomy: { root: { kind: 'container', width: 60, height: 20, ...(parentLayout && { layout: { direction: 'row', gap: 8, align: 'start', crossAlign: 'start' } }) },
       lead: { kind: 'container', parent: 'root', order: 0, width: 20, height: 20, ...(!parentLayout && { absolute: { x: 0, y: 0 } }) },
       g: { kind: 'container', parent: 'root', order: 1, name: 'Cluster', width: 20, height: 20, ...(!parentLayout && { absolute: { x: 28, y: 0 } }), ...more },
-      ...(kids && { 'g/a': { kind: 'graphic', parent: 'g', order: 0, name: 'A', shape: 'rectangle', width: 20, height: 20, absolute: { x: 28, y: 0 } },
-        'g/b': { kind: 'graphic', parent: 'g', order: 1, name: 'B', shape: 'rectangle', width: 10, height: 10, absolute: { x: 33, y: 5 } } }) }, variants: [] });
+      ...(kids && { 'g/a': { kind: 'graphic', parent: 'g', order: 0, name: 'A', shape: 'rectangle', width: 20, height: 20, absolute: { x: 0, y: 0 } },
+        'g/b': { kind: 'graphic', parent: 'g', order: 1, name: 'B', shape: 'rectangle', width: 10, height: 10, absolute: { x: 5, y: 5 } } }) }, variants: [] });
     const draw = async (c, groups, keys = {}) => { const r = await runOffline(pluginCode(c, { groups, ...keys }), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
     const pathOf = (r, name, under = '') => Object.keys(r.shape).find((k) => k.endsWith(`/${name}`) && k.includes(under));
     const one = { '': ['g'] };
@@ -3562,8 +3563,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       const r = await draw(grouped(flow), one);
       const g = r.shape[pathOf(r, 'Cluster')], a = r.shape[pathOf(r, 'A')], b = r.shape[pathOf(r, 'B')];
       // covers to-figma: group position-xy
-      ok(`a layer the library drew as a group is drawn as a group of its layers, at its place among its siblings, its layers at their points in the frame that holds it (${flow ? 'in an auto layout' : 'in a frame no auto layout places'})`,
-        g && g.type === 'GROUP' && g.index === 1 && pathOf(r, 'A').endsWith('/Cluster/A') && a.x === 28 && a.y === 0 && b.x === 33 && b.y === 5 && !r.missing.length, JSON.stringify([r.shape, r.missing]));
+      // (in an auto layout no point of the group's is recorded: the point the layout gives it is added, 28 past the lead)
+      const o = 28;
+      ok(`a layer the library drew as a group is drawn as a group of its layers, at its place among its siblings, its layers at their points in the frame that holds it, by the group's point (${flow ? 'in an auto layout' : 'in a frame no auto layout places'})`,
+        g && g.type === 'GROUP' && g.index === 1 && pathOf(r, 'A').endsWith('/Cluster/A') && a.x === o && a.y === 0 && b.x === o + 5 && b.y === 5 && !r.missing.length, JSON.stringify([r.shape, r.missing]));
     }
     const plain = await draw(grouped(false), null);
     ok('…one not marked a group stays a frame', plain.shape[pathOf(plain, 'Cluster')].type === 'FRAME');
@@ -3585,10 +3588,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       const r = await draw(grouped(false, true, more), one);
       ok(`…one with ${what} of its own stays a frame, said`, r.shape[pathOf(r, 'Cluster')].type === 'FRAME' && r.missing.some((x) => /^Cluster \(a group with a frame's own .*: drawn as a frame\)$/.test(x)), JSON.stringify(r.missing));
     }
-    // (review: one kept a frame took its layers' points, stated in the frame that holds the group, inside itself)
+    // (review: one kept a frame took its layers' points, then stated in the frame that holds the group, inside itself; now
+    // stated in the group's box, they stand in the frame as they are)
     const turned = await draw(grouped(false, true, { rotation: 90 }), one), ta = turned.shape[pathOf(turned, 'A')], tb = turned.shape[pathOf(turned, 'B')];
     // covers to-figma: position-xy
-    ok('…one kept a frame has its layers\' points restated in it, from the corner they make', turned.shape[pathOf(turned, 'Cluster')].type === 'FRAME' && ta.x === 0 && ta.y === 0 && tb.x === 5 && tb.y === 5, JSON.stringify([ta, tb]));
+    ok('…one kept a frame has its layers at their points in it', turned.shape[pathOf(turned, 'Cluster')].type === 'FRAME' && ta.x === 0 && ta.y === 0 && tb.x === 5 && tb.y === 5, JSON.stringify([ta, tb]));
     // (third review: a turned or mirrored frame turns its layers again, which a restated point does not undo; Figma's
     // own turn of a group's layers is not probed, so said, never claimed kept)
     ok('…one kept a frame because it is turned says its layers\' turn is not carried', turned.missing.some((x) => /^Cluster \(a group turned or mirrored: drawn as a frame; its layers' turn not carried/.test(x)), JSON.stringify(turned.missing));
@@ -3600,12 +3604,13 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     // an inner group's layers, were left at the outer frame's points)
     const nested = grouped(false, true, { radius: 4, absolute: { x: 20, y: 0 } });
     nested.anatomy.g.width = 30;
-    nested.anatomy['g/h'] = { kind: 'container', parent: 'g', order: 2, name: 'Inner', width: 10, height: 10, absolute: { x: 40, y: 10 } };
-    nested.anatomy['g/h/c'] = { kind: 'graphic', parent: 'g/h', order: 0, name: 'C', shape: 'rectangle', width: 10, height: 10, absolute: { x: 40, y: 10 } };
-    nested.anatomy['g/a'] = { ...nested.anatomy['g/a'], rotation: 90 };
+    nested.anatomy['g/h'] = { kind: 'container', parent: 'g', order: 2, name: 'Inner', width: 10, height: 10, absolute: { x: 20, y: 10 } };
+    nested.anatomy['g/h/c'] = { kind: 'graphic', parent: 'g/h', order: 0, name: 'C', shape: 'rectangle', width: 10, height: 10, absolute: { x: 0, y: 0 } };
+    nested.anatomy['g/a'] = { ...nested.anatomy['g/a'], rotation: 90, absolute: { x: 8, y: 0 } };
+    nested.anatomy['g/b'] = { ...nested.anatomy['g/b'], absolute: { x: 13, y: 5 } };
     const nr = await draw(nested, { '': ['g', 'g/h'] }), nn = (name) => nr.shape[pathOf(nr, name)];
     // covers to-figma: position-xy
-    ok('…one kept a frame restates every layer whose point is in it from its own point: a turned one, and an inner group\'s layers',
+    ok('…one kept a frame holds its layers at their points, a turned one too, and an inner group\'s restated in it by the inner group\'s point',
       nn('Cluster').type === 'FRAME' && nn('Inner').type === 'GROUP' && nn('A').x === 8 && nn('B').x === 13 && nn('B').y === 5 && nn('C').x === 20 && nn('C').y === 10, JSON.stringify([nn('A'), nn('B'), nn('C'), nr.missing]));
     const held = grouped(false, true, { radius: 4 }); held.anatomy['g/b'] = { ...held.anatomy['g/b'], constraints: { horizontal: 'max', vertical: 'min' } };
     const hr = await draw(held, one);
@@ -4782,7 +4787,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // the mirror: Figma's matrix [[a, c, tx], [b, d, ty]], the flip in the layer's frame then the turn; the snapshot reads the turn back as atan2(b, -a)
   const turnedFlip = (more = {}, parent = null) => ({ contract: 1, component: 'Mark', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 120, height: 120 },
     ...(parent ? { g: { kind: 'container', parent: 'root', order: 0, name: 'Cluster', width: 80, height: 80, absolute: { x: 30.78, y: 46.98 } } } : {}),
-    f: { kind: 'container', parent: parent ? 'g' : 'root', order: 0, name: 'Wing', width: 20.36, height: 26.84, rotation: 75, flip: 'x', absolute: { x: parent ? 38.78 : 8, y: 85.97 }, ...more } } });
+    f: { kind: 'container', parent: parent ? 'g' : 'root', order: 0, name: 'Wing', width: 20.36, height: 26.84, rotation: 75, flip: 'x', absolute: { x: 8, y: parent ? 85.97 - 46.98 : 85.97 }, ...more } } });
   const drawFlip = async (c, groups) => { const r = await runOffline(pluginCode(c, groups ? { groups } : {}), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
   const readBack = (m) => ({ det: m[0][0] * m[1][1] - m[0][1] * m[1][0], deg: Math.round(Math.atan2(m[1][0], -m[0][0]) * 18000 / Math.PI) / 100 });
   const wing = (await drawFlip(turnedFlip())).shape;
@@ -4796,7 +4801,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('a layer turned alone is placed by its box too: the matrix origin is the box edge less the turned box\'s reach before it, on both axes', Math.abs(mc.x - (10 + 26.84 * 0.5)) < 0.01 && Math.abs(mc.y - 20) < 0.01 && mc.rotation === -30, JSON.stringify(mc));
   const gw = (await drawFlip(turnedFlip({}, true), { '': ['g'] })).shape;
   const wg = gw[Object.keys(gw).find((k) => k.endsWith('/Wing'))], mg = wg.relativeTransform.map((r, i) => [r[0], r[1], i ? wg.y : wg.x]);
-  ok('…in a group the same, its box stated in the frame holding the group (38.78 + 5.27)', Math.abs(mg[0][2] - (38.78 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
+  ok('…in a group the same, its box stated in the group\'s (8) and drawn in the frame holding the group, by the group\'s point (30.78 + 8 + 5.27)', Math.abs(mg[0][2] - (38.78 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
 }
 { // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)
   const src = toFigmaSource();

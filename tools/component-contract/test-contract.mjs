@@ -1830,8 +1830,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (every combination's entry names every prop, as a variant's when does: no other combination's holds where one does)
   const names = Object.keys(c3.props).sort().join();
   ok('…every combination\'s entry names every prop', c3.variants.filter((v) => v.combination).every((v) => Object.keys(v.when).sort().join() === names), JSON.stringify(c3.variants.filter((v) => v.combination).map((v) => v.when))); }
-{ // a group's child states its point in the frame holding the group (Figma's): its far edge measured there (50 from the
-  // root's end, not 40 past the group's), and a flipped tree walked from a copy 400 wide rebased by that frame, not the group
+{ // a group's child states its point in the group's box, as code draws it: its far edge measured there (0 from the
+  // group's end, not 50 from the root's), and a flipped tree walked from a copy 400 wide, the group the same size there, keeps it
   const leaf = (name, w, h, x, y, cons) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', constraints: cons });
   const tree = (name, rootW, extra) => { const o = (rootW - 120) / 2; return { name, type: 'COMPONENT', w: rootW, h: 60, layout: 'NONE', sizing: 'FIXED/FIXED', children: [
     { name: 'Cluster', type: 'GROUP', w: 30, h: 20, x: 40 + o, y: 10, children: [leaf('Dot', 20, 20, 50 + o, 10, 'CENTER/MIN'), leaf('Pip', 10, 10, 40 + o, 10, 'CENTER/MIN')] },
@@ -1840,8 +1840,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [tree('Size=md', 120, true), tree('Size=md, Show extra=False', 400, false)] };
   const gc = derive(grouped), dot = gc.anatomy['cluster/dot'], flipped = expand(gc, { size: 'md', showExtra: false })['cluster/dot'];
   // covers derive: group position-xy
-  ok('a group\'s child is placed in the frame holding the group, its flipped point rebased by that frame',
-    JSON.stringify(dot.absolute) === '{"x":50,"y":10,"end":50}' && JSON.stringify(flipped.absolute) === '{"x":50,"y":10,"end":50}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped]));
+  ok('a group\'s child is placed in the group\'s box, its flipped point kept where the group\'s box is the same size',
+    JSON.stringify(dot.absolute) === '{"x":10,"y":0,"end":0}' && JSON.stringify(flipped.absolute) === '{"x":10,"y":0,"end":0}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped]));
   // (2026-12-01: a group was drawn as a frame, nothing telling the drawing it was one; the contract keeps no type, so
   // derive says which parts are groups beside it, `groups`, as it says swaps' keys; one inside an instance is that
   // component's, never drawn here)
@@ -1859,6 +1859,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const perVariant = new Map(); derive(mixed, [], { groups: perVariant });
   // covers derive: group variant
   ok('…a part a group in one variant only is that variant\'s group alone', flat(perVariant) === mdOnly, flat(perVariant)); }
+{ // a group's child in code sits in the group's box, which the group's own point already places: its point is taken in
+  // that box (an icon's glyph at 1,1 in a group at 1,1 was drawn 2px in, at the group's point twice, 2026-12-17); in an
+  // auto layout too, where the layout places the group's box
+  const glyph = { name: 'Glyph', type: 'VECTOR', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'], paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 14 0 L 14 14 Z' }] };
+  const image = derive({ name: 'Image', id: '9:7', props: {}, variants: [{ name: 'Image', type: 'COMPONENT', w: 16, h: 16, sizing: 'FIXED/FIXED', children: [
+    { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', children: [glyph] }] }] });
+  const g = image.anatomy['icon/glyph'], box = image.anatomy.icon;
+  // covers derive: group position-xy
+  ok('a group\'s child is placed in the group\'s box, the group at its own point in the frame', JSON.stringify(box.absolute) === '{"x":1,"y":1}' && JSON.stringify(g.absolute) === '{"x":0,"y":0}', JSON.stringify([box.absolute, g.absolute]));
+  const row = derive({ name: 'Chip', id: '9:6', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', pad: [0, 0, 0, 12], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', w: 26, h: 16, children: [
+    { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 12, y: 1, sizing: 'FIXED/FIXED', children: [{ ...glyph, x: 13, y: 2, constraints: 'MIN/MIN' }] }] }] });
+  // covers derive: group position-xy auto-layout-frame
+  ok('…in an auto layout too, the layout placing the group\'s box', JSON.stringify(row.anatomy['icon/glyph'].absolute) === '{"x":1,"y":1}', JSON.stringify(row.anatomy['icon/glyph'])); }
 { // the frames only Figma's legacy auto layout holds, beside the contract (derive's `legacy`): below its padding, a lone layer
   // spaced between stored centred, layers overrunning a frame spaced between stored overlapping, fills stored at equal shares whose strokes differ, centre-stroked lines given room; each library frame to clone named by variant and place
   const fr = (name, o, kids = []) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', align: 'MIN/MIN', w: 40, h: 40, x: 0, y: 0, ...o, children: kids });
