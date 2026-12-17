@@ -554,6 +554,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const kept = e.kind === 'text' && /[\n\t]| {2}/.test(typeof e.content === 'string' && !/^\{.+\}$/.test(e.content) ? e.content : words || '');
   // (one cut to a single line stays nowrap, which its ellipsis needs: its newlines are spaces there)
   if (lines === 1 && cut) { put('overflow', 'hidden'); put('white-space', 'nowrap'); put('text-overflow', 'ellipsis'); }
+  // (one cut at its box with no count of lines, a fixed box: its overflow hidden behind an ellipsis, which the browser
+  // draws only on one line, so a taller box's words are cut with none; rules.mjs linesFromCss reads it back so)
+  else if (cut && !lines && e.kind === 'text' && typeof e.height === 'number' && !/^(width_and_height|height)$/.test(e.autoResize || '') && e.width !== 'hug') { put('overflow', 'hidden'); put('text-overflow', 'ellipsis'); }
   else if (lines > 1) { put('display', '-webkit-box'); put('-webkit-box-orient', 'vertical'); put('-webkit-line-clamp', String(lines)); put('overflow', 'hidden'); if (kept) put('white-space', 'pre-wrap'); }
   // a text that hugs its width grows on one line and never wraps (Figma's WIDTH_AND_HEIGHT); CSS's shrink-to-fit
   // would wrap it at the room it has, so it is said with nowrap (rules.mjs autoResizeOf), one the design sizes all the

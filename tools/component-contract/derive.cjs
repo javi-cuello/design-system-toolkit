@@ -291,7 +291,10 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.maxLines) e.maxLines = n.maxLines;
     if (n.truncate) e.truncate = true;
     // how the box follows its words, and where they sit in it: neither is a text style's
-    if (n.textAutoResize) e.autoResize = n.textAutoResize.toLowerCase();
+    // (Figma's TRUNCATE, its older word for a fixed box that cuts its words (textTruncation ENDING since), is that: a
+    // box sized none, and truncate; drawn back so, Figma draws it alike, and code reads it so)
+    if (n.textAutoResize === 'TRUNCATE') { e.autoResize = 'none'; e.truncate = true; }
+    else if (n.textAutoResize) e.autoResize = n.textAutoResize.toLowerCase();
     // (as the design states it, a text that grows to its words too: there no alignment shows, but a drawing that
     // leaves it out is not the file; css.mjs writes it only where the box is taller than the words, from-code reads it
     // back (alignedOf), and to-figma's roundTrip (unaligned) takes the design's where the text grows)

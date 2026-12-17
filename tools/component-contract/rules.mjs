@@ -379,6 +379,9 @@ export function linesFromCss(own, words = '') {
   if (n > 0) return { maxLines: n, truncate: true };
   // (an ellipsis cuts only where the overflow is hidden; under pre only words of one line, as pre cuts each line and
   // shows them all: `words`, the text's)
+  const hidden = ['overflow', 'overflow-x', 'overflow-inline'].some((k) => /hidden|clip/.test(word(own[k])));
+  // (an ellipsis over a box that wraps, its overflow hidden: cut at its box, by no count of lines)
+  if (word(own['text-overflow']) === 'ellipsis' && hidden && !/nowrap|^pre$/.test(word(own['white-space']))) return { truncate: true };
   if (word(own['text-overflow']) === 'ellipsis' && (/nowrap/.test(word(own['white-space'])) || (/^pre$/.test(word(own['white-space'])) && !/\n/.test(typeof words === 'string' ? words : ''))) && ['overflow', 'overflow-x', 'overflow-inline'].some((k) => /hidden|clip/.test(word(own[k])))) return { maxLines: 1, truncate: true };
   return null;
 }

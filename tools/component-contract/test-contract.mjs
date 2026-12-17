@@ -318,6 +318,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   { const t = (r) => derive({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi', textAutoResize: r, textAlignVertical: 'CENTER' }] }] }).anatomy.w.verticalAlign;
     // covers derive: align-vertical
     ok('a text\'s vertical alignment is said as the design states it, a text that grows to its words too (a drawing that leaves it out is not the file)', t('HEIGHT') === 'center' && t('WIDTH_AND_HEIGHT') === 'center' && t('NONE') === 'center' && t(undefined) === 'center'); }
+  { const w = derive({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi', w: 40, h: 20, textAutoResize: 'TRUNCATE' }] }] }).anatomy.w;
+    ok('Figma\'s TRUNCATE text sizing is a fixed box that cuts its words: said as none and truncate, the one form code reads back', w.autoResize === 'none' && w.truncate === true); }
   { const held = derive({ name: 'Held', props: {}, variants: [{ name: 'Held', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Skel', type: 'INSTANCE', instanceOf: 'Skeleton', w: 40, h: 8, children: [{ name: 'Bar', type: 'RECTANGLE', x: 0, y: 0, w: 40, h: 8, constraints: 'STRETCH/STRETCH', fills: ['C/x'] }] }] }] }).anatomy;
     ok('a layer inside an instance keeps no constraints, as no position: an instance cannot override them (figma-fact: no-nested-position-override)', !!held['skel/bar'] && held['skel/bar'].constraints === undefined);
