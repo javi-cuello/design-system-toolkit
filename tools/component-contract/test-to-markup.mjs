@@ -2267,6 +2267,11 @@ else {
   const card = PROJECTS.recordSettings({ contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container' }, toolbar: { kind: 'instance', component: 'Bar', parent: 'root' } }, variants: [] }, S);
   const cr = toReact(card, 'card', { naming: CLASS, library: { ...lib, Card: card } });
   ok('…and a holder of a holder requires each of its names, prefixed by the part, and passes them down', /^  toolbarCloseLabel: string;$/m.test(cr) && /closeLabel=\{toolbarCloseLabel\}/.test(cr) && /iconButton_2Label=\{toolbarIconButton_2Label\}/.test(cr), cr);
+  // (a variant that swaps a placed control for one that requires no name, a worded Link: none passed to that one)
+  const link = PROJECTS.recordSettings({ contract: 1, component: 'Link', folder: 'link', props: {}, anatomy: { root: { kind: 'container' }, words: { kind: 'text', parent: 'root', content: 'Go' } }, variants: [] }, S);
+  const sw = PROJECTS.recordSettings({ contract: 1, component: 'Swap', folder: 'swap', props: { linked: { type: 'boolean', default: false, figma: 'Linked' } }, anatomy: { root: { kind: 'container' }, close: { kind: 'instance', component: 'Icon button', parent: 'root' } }, variants: [{ when: { linked: true }, set: { 'close.component': 'Link' } }] }, S);
+  const sr = toReact(sw, 'swap', { naming: CLASS, library: { ...lib, Link: link, Swap: sw } });
+  ok('…a variant that swaps the control for one that requires no name passes it none', /<IconButton [^>]*label=\{closeLabel\}/.test(sr) && /<Link [^>]*\/>/.test(sr) && !/<Link [^>]*label=/.test(sr), sr);
   // (a Figma prop of the caller name's own, an icon-only control's old Label, keeps its own place under another name)
   const old = PROJECTS.recordSettings({ ...ib, props: { label: { type: 'string', figma: 'Label', default: 'Label' } } }, S);
   const or = toReact(old, 'icon-button', { naming: CLASS, library: { 'Icon button': old } });

@@ -109,7 +109,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **Accessibility**
 - [required] 1.3.1 and 3.3.2: the unit the prefix shows is in the label or hint. 4.1.2: a trailing action has a name and a role. 1.1.1: a decorative leading icon is hidden from assistive technology. 2.5.8 for a trailing action's size.
-- [required] Implementation: code-standard rule 18 (icon-only buttons are named). In Figma: figma-standard rule 40 (an icon-only part carries its name), figma-standard rule 26.
+- [required] Implementation: code-standard rule 18 (icon-only buttons are named). Its name: figma-standard rule 40. In Figma: figma-standard rule 26.
 
 **Build**
 - [required] The `input` is a void element, so an icon cannot sit inside it: the wrapper holds the icon, the affixes and the action as siblings, and the `input`'s inline padding makes room for them (component-validator rule W2; [HTML: the input element](https://html.spec.whatwg.org/multipage/input.html#the-input-element)).

@@ -753,19 +753,13 @@ expect("a layer that is the same in every variant still fires when some forget i
   ns.componentPropertyDefinitions["Label#9:9"] = { type: "TEXT", defaultValue: "Label" };
   expect("…nor under a library's old nameProp setting", unnamed(await run(n, { tokens: Object.assign({}, TK, { nameProp: "Label" }) })), 0);
 }
-// ---- inside nested instances: contrast and the accessible name read a label part --
+// ---- inside nested instances: contrast reads a label part --
 {
   const fx = fresh(); const s = find(fx, "Chip"); const v = s.children[0];
   v.children.push(leaf("INSTANCE", "Label part", { children: [leaf("TEXT", "Pale", { fills: paint(0.8, 0.8, 0.8), fontSize: 14 })] }));
   expect("figma-standard rule 32: text inside a nested instance is judged against the component's surface",
     rows(await run(fx), "Chip").filter((x) => /contrast/.test(x)).length, 1);
-  const n = fresh(); const ns = find(n, "Button - CTA");
-  for (const k of Object.keys(ns.componentPropertyDefinitions)) if (ns.componentPropertyDefinitions[k].type === "TEXT") delete ns.componentPropertyDefinitions[k];
-  const strip = (x) => { if (x.children) x.children = x.children.filter((c) => c.type !== "TEXT").map(strip); return x; };
-  ns.children.forEach(strip);
-  ns.children[0].children.push(leaf("INSTANCE", "_Label", { children: [leaf("TEXT", "Text")] }));
-  expect("figma-standard rule 40: a label inside a nested instance is text of its own",
-    rows(await run(n, { tokens: Object.assign({}, n.settings.tokens, { focusState: "Focus" }) }), "Button - CTA").filter((x) => / accessibility \| This interactive component has no text of its own/.test(x)).length, 0);
+  // (its accessible-name half retired 2026-12-17: components audit 2.70.0 removed the check, figma-standard rule 40)
 }
 {
   // figma-standard rule 48, from one live library on 2026-10-15: a square

@@ -292,7 +292,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - [required] `Title` and `Description` are text properties, with `Show description` directly above `Description`; no boolean hides the close button, which the anatomy requires ([modal dialog anatomy](#modal-dialog-anatomy); figma-standard rules 5, 21 and 37).
 - [required] The body is a slot named `Slot`, and the footer's buttons sit in an `Actions slot`, so each consumer's button labels survive a variant switch (figma-standard rules 21 and 38). Figma's help centre gives the modal as its own example of what a slot is for: a consumer can "customize the modal with the type of content they needed" while it "still receive[s] library updates" ([slots, instance swaps and variants](https://help.figma.com/hc/en-us/articles/38741465279895-The-difference-between-slots-instance-swaps-and-variants)).
 - [required] `Title` takes the code's name, Primer's `title` and MUI's `DialogTitle` (figma-standard rules 21 and 56).
-- [required] The close button's accessible name lives in the icon button's own component, not in the dialog (figma-standard rule 40).
+- [required] The close button's accessible name is the dialog's caller's, in code (figma-standard rule 40).
 
 **Variants and states**
 - [weak] No `State` axis: the surface itself takes no hover, press or focus; its buttons carry their own states (beyond figma-standard rule 35, which forbids an axis that offers no real choice).

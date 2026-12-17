@@ -1947,9 +1947,9 @@ Assert: as is, nothing; without Focus, one error (figma-standard rule 39, WCAG 2
 Runs: node tests/test-audit.mjs — "figma-standard rule 39: a state axis that has Focus raises nothing", "and one without Focus is an error (WCAG 2.4.7)", "figma-standard rule 26: a variant under the target size is a review naming the smallest (WCAG 2.5.8)", "figma-standard rule 40: an interactive component with no text and no text property is not asked for a name: its caller gives it in code", "…nor under a library's old nameProp setting"
 
 ## A118 · Text inside a nested instance counts — WALKED 2026-10-10
-Fixture: the slice's `Chip` with a pale text inside a nested `Label part` instance; `Button - CTA` with every text removed but a `_Label` instance holding one.
-Assert: the pale text is raised for contrast (figma-standard rule 32), and the button is not asked for an accessible name (figma-standard rule 40). Found by the 2026-10-10 review: both checks stopped at instances, where most labels live.
-Runs: node tests/test-audit.mjs — "figma-standard rule 32: text inside a nested instance is judged against the component's surface", "figma-standard rule 40: a label inside a nested instance is text of its own"
+Fixture: the slice's `Chip` with a pale text inside a nested `Label part` instance.
+Assert: the pale text is raised for contrast (figma-standard rule 32). Found by the 2026-10-10 review: the check stopped at instances, where most labels live. Its accessible-name half (figma-standard rule 40) retired 2026-12-17: components audit 2.70.0 removed that check, Figma being asked for no name.
+Runs: node tests/test-audit.mjs — "figma-standard rule 32: text inside a nested instance is judged against the component's surface"
 
 ## A119 · Every finding says what goes wrong, what it does, and the fix — WALKED 2026-10-11
 Fixture: the slice with every site planted, as A100 and the planted-sites case build it; the probe set with and without the scales.

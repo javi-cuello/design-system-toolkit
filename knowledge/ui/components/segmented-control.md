@@ -79,7 +79,7 @@ A segmented control is a row of joined buttons that picks one of two to four sho
 
 **Properties**
 - [required] The control exposes `Size` and its `Segments slot`; the segment exposes `Label` as a text property, `Show icon` directly above the `Icon` swap, and `Show count` directly above `Count` (figma-standard rules 5, 21 and 37).
-- [required] An icon-only segment carries its name (figma-standard rule 40). Primer's and Carbon's kits draw it as a component of its own, as their code has it; MUI's and Radix's code has one item for both ([Alignment with code](#alignment-with-code)).
+- [required] An icon-only segment's name: figma-standard rule 40. Primer's and Carbon's kits draw it as a component of its own, as their code has it; MUI's and Radix's code has one item for both ([Alignment with code](#alignment-with-code)).
 
 **Variants and states**
 - [required] The segment's axes run `Size → Selected → Disabled → State`, `Selected` a True/False variant with False first (figma-standard rules 1 to 4).

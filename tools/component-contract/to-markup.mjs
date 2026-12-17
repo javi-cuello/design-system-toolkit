@@ -92,7 +92,7 @@ export function callerNamesOf(c, library = {}, seen = new Set()) {
   for (const [id, e] of Object.entries(all)) {
     const m = e && e.kind === 'instance' && !inside(id) ? placedOf(library, e) : null;
     if (!m || isSelf(m, c)) continue;
-    for (const x of callerNamesOf(m, library, deeper)) out.push({ name: partArg(id) + x.name[0].toUpperCase() + x.name.slice(1), part: id, passes: x.name });
+    for (const x of callerNamesOf(opened(m, library), library, deeper)) out.push({ name: partArg(id) + x.name[0].toUpperCase() + x.name.slice(1), part: id, passes: x.name });
   }
   return out;
 }
@@ -1598,7 +1598,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       }
       // (a placed control with no words of its own, or a holder of one, is given the name this one's caller gives for it,
       // callerNamesOf: never one of the design's, which states none, figma-standard rule 40)
-      for (const x of names.filter((y) => y.part === id)) given.push([x.passes, { code: ref(x.name) }]);
+      // (only where the one placed here requires it: a variant that swaps in another component, a worded link, is passed none)
+      const takes = new Set(names.some((y) => y.part === id) ? callerNamesOf(opened(placed, library), library).map((y) => y.name) : []);
+      for (const x of names.filter((y) => y.part === id && takes.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
       // what this component puts in the placed one's slot (a menu's items): that slot's content, each drawn as its own
       // component; a snippet's slot takes no markup from its caller, so there it is frontend-build's
       for (const x of theirs.filter((y) => y.type === 'node' && y.slot)) {

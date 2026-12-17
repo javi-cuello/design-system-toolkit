@@ -110,7 +110,7 @@ What the split buys is accessibility:
 - A merged Button has to keep the same prop optional, so Polaris can only recommend `accessibilityLabel`.
 - Carbon always wraps an icon button in a tooltip, and Primer turned one on by default.
 
-The toolkit requires both the name and the tooltip when a button is icon-only, plus an accessible-name property or annotation on the Figma component (`knowledge/ui/patterns/actions.md#icon-only-buttons`, `figma-standard.md` rule 40).
+The toolkit requires both the name and the tooltip when a button is icon-only, its name required from the caller in code, Figma stating none (`knowledge/ui/patterns/actions.md#icon-only-buttons`, `figma-standard.md` rule 40).
 
 Keep your icon button separate unless the team accepts one larger set. **Either way, make the accessible name required in the API, and say so in the Figma description.**
 
