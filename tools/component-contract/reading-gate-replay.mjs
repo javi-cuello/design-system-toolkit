@@ -243,7 +243,7 @@ function keptCodes(dir = process.env.TOOLKIT_READING_GATE_CACHE || path.join(os.
   return out;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fs.realpathSync(new URL(import.meta.url).pathname)) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const tip = git(TOOLKIT, 'rev-parse', arg('--tip', 'origin/main')).trim(), n = Number(arg('--n', '30')), out = arg('--out', null);
   const rows = landsAt(TOOLKIT, tip, n).map((l) => replayLand(TOOLKIT, l));
