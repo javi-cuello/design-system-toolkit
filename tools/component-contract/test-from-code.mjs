@@ -1588,6 +1588,17 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const two = [{ when: { '#OfLines': 'two', small: true }, set: {} }, { when: { small: true }, set: {} }];
     ok('the second trip says the first reading\'s props by the design\'s keys, a key Figma\'s convention spells otherwise matched by its code or Figma name',
       JSON.stringify(inDesignStates(two, lines, design).map((v) => v.when)) === '[{"ofLines":"two","small":true},{"small":true}]' && inDesignStates([two[1]], lines, design)[0] === two[1]); }
+  // S2 I11: the first reading leaves a nested instance's look unsaid where it is the placed component's own (an app bar's
+  // text content laid out with its own padding); the second trip draws a contract in derive's convention, where unsaid is
+  // the nested one's component's, so it says it: drawn as said, the headline sat in the text component's own layout
+  { const { placedLooks } = await import('./from-code.mjs');
+    const text = { component: 'Text', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', align: 'center', padding: { top: 0, end: 0, bottom: 0, start: 0 } } }, h: { kind: 'text', parent: 'root' } }, variants: [] };
+    const bar = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, tc: { kind: 'instance', parent: 'root', component: 'Text', key: 't1', layout: { direction: 'column', align: 'start', padding: { top: 0, end: 16, bottom: 0, start: 16 } } } }, variants: [] };
+    const mainOf = (n) => ({ Bar: bar, Text: text })[n] || null;
+    const a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Bar', key: 'b1' }, 'b/tc': { kind: 'instance', parent: 'b', component: 'Text', key: 't1', radius: 4 } };
+    const got = placedLooks(a, mainOf);
+    ok('the second trip says a nested instance\'s look the first reading left as the placed component\'s own, never over one it said',
+      JSON.stringify(got['b/tc'].layout) === JSON.stringify(bar.anatomy.tc.layout) && got['b/tc'].radius === 4 && got.b === a.b && placedLooks({ root: a.root, b: a.b }, mainOf).b === a.b); }
   ok('a design value of several words is matched to the pseudo-class its kebab-cased key forces',
     JSON.stringify(designCombo({ props: { interaction: { type: 'enum', values: ['Default', 'Focus visible'], default: 'Default', role: 'interaction' } } }, code, {}, { __state: 'keyboard' }, { keyboard: { pseudo: ':focus-visible' } }, { pseudoClasses: { 'Focus visible': ':focus-visible' } }))
       === '{"interaction":"Focus visible"}');

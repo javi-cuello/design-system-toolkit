@@ -1006,6 +1006,31 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
    design's key: one the reading keys in Figma's convention ('#OfLines' for "# of lines") is the design's of the same
    code key, else of the same Figma name (a snackbar's two-line layers held at no combination drawn, S2 I9).
    Tested by test-from-code.mjs. */
+/* The second trip's contract in derive's convention: a nested instance (one inside another placed one) whose look field
+   the first reading leaves unsaid, as the placed component's own there (said only where this component writes it), says
+   it as the placed component places it, since a contract's unsaid field is the nested one's component's own (derive keeps
+   one that differs from it; to-code draws it so). Fields it says stand. `scope`: an anatomy or a variant's add, beside the
+   whole (`all`) it sits in. The same object where nothing is said. Tested by test-from-code.mjs. */
+const NESTED_LOOKS = ['layout', 'radius', 'background', 'border', 'shadow', 'overflow', 'opacity'];
+export function placedLooks(scope, mainOf, all = scope) {
+  const { placedAs } = req('./derive.cjs');
+  let out = null;
+  const seen = new Map();
+  for (const [id, e] of Object.entries(scope)) {
+    if (!e || e.kind !== 'instance' || !id.includes('/')) continue;
+    let h = null;
+    for (let p = e.parent; p && all[p]; p = all[p].parent) if (all[p].kind === 'instance') { h = p; break; }
+    const hm = h && mainOf(all[h].component, all[h].key);
+    if (!hm) continue;
+    if (!seen.has(h)) seen.set(h, placedAs(all, h, hm, mainOf).M);
+    const x = seen.get(h)[id.slice(h.length + 1)];
+    if (!x || x.kind !== 'instance' || String(x.component).toLowerCase() !== String(e.component).toLowerCase()) continue;
+    const add = Object.fromEntries(NESTED_LOOKS.filter((f) => e[f] === undefined && x[f] !== undefined).map((f) => [f, x[f]]));
+    if (Object.keys(add).length) (out = out || { ...scope })[id] = { ...e, ...add };
+  }
+  return out || scope;
+}
+
 export function inDesignStates(variants, reading, design) {
   const rp = reading.props || {}, dp = design.props || {};
   const fk = Object.keys(rp).find((k) => rp[k].role === 'interaction' && rp[k].code === '__state');
@@ -4044,7 +4069,8 @@ async function selfSource(project, name, { second = false } = {}) {
       const { parent: _, ...g } = rest[0][1];
       return [`${id}/${g.name ? camel(g.name) : rest[0][0]}`, g];
     };
-    const anatomy = { ...first.anatomy }, variants = inDesignStates(JSON.parse(JSON.stringify(first.variants || [])), first, c);
+    const anatomy = { ...placedLooks(first.anatomy, mainOf) }, variants = inDesignStates(JSON.parse(JSON.stringify(first.variants || [])), first, c);
+    for (const v of variants) if (v.add) v.add = placedLooks(v.add, mainOf, { ...anatomy, ...v.add });
     const opened = variants.flatMap((v) => Object.keys(v.add || {}));
     // a glyph for every instance a colour lands on (its own, or a variant's set), so a set has a part to land on
     const coloured = (id) => variants.some((v) => v.set && `${id}.background` in v.set);
