@@ -408,6 +408,13 @@ const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm
   ok('a placed component held apart in the store is said by its Figma name where its key says which it is',
     r.anatomy.box.component === 'Checkbox' && r.anatomy.box.key === 'de4880ab' && v.add.more.component === 'Checkbox' && v.set['box.component'] === 'Checkbox'
     && r.anatomy.bare.component === 'Checkbox (remote de4880)' && v.set['bare.component'] === 'Checkbox (remote de4880)', JSON.stringify(r)); }
+// (a variant that changes only the component, its key held by the base, reads that key: a set or a partial add alike)
+{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' }, big: { type: 'boolean', default: false, code: 'big' } },
+    anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } },
+    variants: [{ when: { on: true }, set: { 'box.component': 'Checkbox (remote de4880)' } }, { when: { big: true }, add: { box: { component: 'Checkbox (remote de4880)' } } }] };
+  const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract;
+  ok('a variant changing a placed component whose key the base holds says its Figma name, set or added',
+    r.variants[0].set['box.component'] === 'Checkbox' && r.variants[1].add.box.component === 'Checkbox', JSON.stringify(r.variants)); }
 ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
 ok('…and it still rebuilds what the code drew, in the new words',
   expand(shaped.contract, { feedback: 'success' }).root.background === 'Color/Background/Feedback/Success/primary'
@@ -2747,6 +2754,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // covers from-code: clips-content
   ok('a reading of an outside icon whose clip its holder folded in, drawn clipped, says no override; one the holder leaves unclipped says hidden',
     (read(true)['tip/info'] || {}).overflow === undefined && (read(false)['tip/info'] || {}).overflow === 'hidden', JSON.stringify([read(true), read(false)]));
+  // (an instance that swaps the folded icon for another component draws that one's clip, never the folded one's)
+  const O = { ...I, component: 'Other' }, swapTip = { ...tip(true), props: { icon: { type: 'instance', figma: 'Icon', swaps: ['info'] } } };
+  const swappedRead = colourKept({ add() {} }, { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', component: 'Tip', with: { Icon: 'Other' } }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Other', overflow: 'hidden' } }, byComponentName([I, O, swapTip]), { reading: true });
+  ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden', (swappedRead['tip/info'] || {}).overflow === 'hidden', JSON.stringify(swappedRead));
 }
 { const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }

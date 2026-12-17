@@ -3423,11 +3423,12 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   const gone = (v, k) => { const m = /^(.+)\.(constraints|absolute|content)(\.|$)/.exec(k), near = m && !added.has(m[1]) && nearestIn(v, m[1]); if (!near) return false; const e = asIn(v, m[1]); return m[2] === 'content' ? e.kind === 'slot' : m[2] === 'absolute' ? framed(e) && !(scales(e) && foreign.has(near)) : loose(e); };
   // (a placed component the store holds under a name apart, another library's `<name> (remote <key>)`, by its Figma name
   // (`figmaNames`, stored name → Figma name) where its key says which it is, as derive names an instance; one with no
-  // key keeps the stored name, the only one it is found by)
+  // key keeps the stored name, the only one it is found by; a variant that changes only the component reads the key
+  // the part holds there, the base's or an add's)
   const figmaOf = (name, key) => (key && Object.hasOwn(figmaNames, name) ? figmaNames[name] : name);
-  const named = (anatomy) => Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, e && e.kind === 'instance' && e.component ? { ...e, component: figmaOf(e.component, e.key) } : e]));
-  const namedSet = (set) => Object.fromEntries(Object.entries(set).map(([k, x]) => [k, k.endsWith('.component') ? figmaOf(x, set[`${k.slice(0, -'.component'.length)}.key`]) : x]));
-  const kept = variants.map((v) => ({ ...v, ...(v.add && { add: named(strip(v.add)) }), ...(v.set && { set: namedSet(Object.fromEntries(Object.entries(v.set).filter(([k]) => !gone(v, k)))) }) }));
+  const named = (anatomy, v) => Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, e && e.component && (e.kind === 'instance' || (v && asIn(v, id).kind === 'instance')) ? { ...e, component: figmaOf(e.component, e.key ?? (v && asIn(v, id).key)) } : e]));
+  const namedSet = (set, v) => Object.fromEntries(Object.entries(set).map(([k, x]) => { const id = k.slice(0, -'.component'.length); return [k, k.endsWith('.component') ? figmaOf(x, set[`${id}.key`] ?? asIn(v, id).key) : x]; }));
+  const kept = variants.map((v) => ({ ...v, ...(v.add && { add: named(strip(v.add), v) }), ...(v.set && { set: namedSet(Object.fromEntries(Object.entries(v.set).filter(([k]) => !gone(v, k))), v) }) }));
   return { contract: { ...contract, anatomy: named(strip(contract.anatomy)), props: ordered, variants: kept }, renamed };
 }
 

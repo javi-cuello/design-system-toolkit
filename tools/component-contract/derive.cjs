@@ -1350,7 +1350,8 @@ function glyphCollections(m, withProps) {
    `back`: each key to the component's own. */
 function placedAs(anatomy, id, m, mains) {
 const e = anatomy[id];
-let M = { ...atProps(m, e.with) };
+const drawn = atProps(m, e.with);
+let M = { ...drawn };
   // the parts whose styling stays as walked (asWalked, below), by key here: each to the components it was walked as
   const walked = new Map();
   const walkedOf = (c, at = (k) => k) => { const A = RAW.has(c) ? null : c.asWalked || {}; return (k, x) => (A ? (A[k] || []).includes(walkedAs(x)) : true) && walked.set(at(k), true); };
@@ -1401,9 +1402,10 @@ let M = { ...atProps(m, e.with) };
   if (walked.size) cleared(Object.fromEntries(Object.entries(M).filter(([k]) => walked.has(placed.back[k] || k))), mains);
   // (but not the clip of one whose clip its derive folded in, ownGlyph's clipFolded at the instance's props: walked
   // clipping, it clips as its own root does, never stopped. 2026-12-17: a library's toggletip icon read stopped there,
-  // so every holder's reading of it clipping said a clip the design never states)
+  // so every holder's reading of it clipping said a clip the design never states; an icon the instance swaps is another
+  // component, its clip never the folded one's)
   const at = propsAt(m, e.with), folded = (k) => ((m.clipFolded || {})[k] || []).some((c) => Object.entries(c).every(([p, v]) => at[p] === v));
-  for (const [k, x] of Object.entries(M)) if (x && x.overflow === UNCLIPPED && walked.has(placed.back[k] || k) && folded(placed.back[k] || k)) { const { overflow: _, ...rest } = x; M[k] = rest; }
+  for (const [k, x] of Object.entries(M)) { const own = placed.back[k] || k; if (x && x.overflow === UNCLIPPED && walked.has(own) && folded(own) && x.component === (drawn[own] || {}).component) { const { overflow: _, ...rest } = x; M[k] = rest; } }
   ownStyling(M, mains);
   return { M, swapped, back: placed.back };
 }
