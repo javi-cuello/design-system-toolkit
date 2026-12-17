@@ -155,7 +155,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, textDefaults: { Value: 'Label' }, slots: { List: { settings: {}, layers: ['4:1'] } } });
   put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' }, textDefaults: { Text: 'Label' } });
   ok('…while the same rows of a component whose figma.json records its text defaults and its slots\' layers have no kind: the fact is the store\'s, never the row\'s', rowKinds(where, 'field', rows).every((x) => x === null), rowKinds(where, 'field', rows));
-  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 5 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 6 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
   // (S2 NG-b: a row at a place the generated file's gap list holds, as the reading's `unsaid` says (to-markup unsaidIn),
   // is generator-unsaid: a props row differing only in props the list leaves without a default, a row at or inside a part
   // the list names, a text such a prop sets, and the list's own entries; never a row the list does not reach)
@@ -2221,8 +2221,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const listOnly = { rows: [], assisted: {}, combinations: 2, unsaid: [{ at: 'props.label', kind: 'no-default' }, { at: 'root', kind: 'element' }] };
   ok('S2 tier: a component whose only rows are generator-unsaid, or whose gap list alone holds it back, all of proven kinds, is the same apart from named gaps, never strictly',
     isSameApartFromGaps(gap, proven) && !isStrict(gap) && isSameApartFromGaps(listOnly, proven) && !isStrict(listOnly) && isSame(listOnly), { gap, listOnly });
-  ok('S2 tier: no kind is proven unstatable yet, so every gap counts: the same components are out of the tier today, and a gap of a kind not proven keeps one out',
-    !Object.keys(NAMED_GAPS).length && !isSameApartFromGaps(gap) && !isSameApartFromGaps(listOnly) && !isSameApartFromGaps(listOnly, { element: 'x' }), NAMED_GAPS);
+  ok('S2 tier: a gap of a kind not proven counts: no kind of the gap list is proven, so those components are out of the tier, and a gap of a kind not proven keeps one out',
+    !['unread-library', 'no-default', 'element'].some((k) => Object.hasOwn(NAMED_GAPS, k)) && !isSameApartFromGaps(gap) && !isSameApartFromGaps(listOnly) && !isSameApartFromGaps(listOnly, { element: 'x' }), NAMED_GAPS);
+  // (2026-12-17, the person's ruling on S2 B2's x half: a box's room that an auto-width text's rounding alone accounts for)
+  { const { textWidthRounded } = await import('./eval.mjs');
+    const box = (direction, kids, w = 'hug') => new Map([['b', { kind: 'container', width: w, layout: { direction, gap: 4, padding: { start: 0, end: 0 } } }], ...kids.map((k, i) => [`b/t${i}`, { kind: 'text', parent: 'b', width: 'hug', autoResize: 'width_and_height', ...k }])]);
+    const row = (library, drawn, at = 'b.absolute.xRoom') => ({ at, library, drawn });
+    ok('text-width-rounded: a room wider in code than in the design by less than 1 px a text along it (a column: its widest, 1), each auto-width text rounded up to whole px in Figma (figma-fact:auto-width-text-rounds-up), only in a box that hugs its texts alone',
+      textWidthRounded(box('column', [{}]), row(331, 331.18)) && textWidthRounded(box('row', [{}, {}]), row(300, 301.5)) && !textWidthRounded(box('column', [{}, {}]), row(300, 301.5))
+      && !textWidthRounded(box('column', [{}]), row(331, 330.82)) && !textWidthRounded(box('column', [{}]), row(331, 331)) && !textWidthRounded(box('column', [{}]), row(331, 332))
+      && !textWidthRounded(box('column', [{}], 120), row(331, 331.18)) && !textWidthRounded(box('column', [{ autoResize: 'height', width: 'fill' }]), row(331, 331.18))
+      && !textWidthRounded(new Map([...box('column', [{}]), ['b/icon', { kind: 'instance', parent: 'b', width: 16 }]]), row(331, 331.18))
+      && !textWidthRounded(box('column', [{}]), row(331, 331.18, 'b.absolute.yRoom')) && !textWidthRounded(box('column', [{}]), row(331, 331.18, 'b.width')) && !textWidthRounded(box('column', []), row(331, 331.18)));
+    const rounded = { rows: [row(331, 331.18)], kinds: ['text-width-rounded'], assisted: {}, combinations: 2, unsaid: [] };
+    ok('text-width-rounded: proven by its figma fact and probe, a component held back by such rooms alone is the same apart from named gaps, never strictly',
+      Object.hasOwn(NAMED_GAPS, 'text-width-rounded') && isSameApartFromGaps(rounded) && !isStrict(rounded) && !isSameApartFromGaps({ ...rounded, kinds: ['raw-against-token'] }) && !isSameApartFromGaps(rounded, {}), NAMED_GAPS); }
   // (review of bb3af663: a gap list's own entry kept as a row is tagged generator-unsaid whatever the list allows; its own kind must be allowed)
   const entryRow = { rows: [{ at: 'a', unsaid: true }], kinds: ['generator-unsaid'], unsaid: [], assisted: {}, combinations: 2 };
   const entryRowKind = { ...entryRow, rows: [{ at: 'a', unsaid: true, kind: 'element' }] };

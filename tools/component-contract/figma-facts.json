@@ -625,6 +625,19 @@
       }
     },
     {
+      "id": "auto-width-text-rounds-up",
+      "fact": "An auto-width text (textAutoResize WIDTH_AND_HEIGHT) is as wide as its words' advance rounded up to a whole px, never to the nearest: 20.637 is 21, 66.375 is 67, 13.178 is 14 (Inter, 12 to 16 px, letter spacing 0 to 0.5). The browser lays the same words out at their fractional advance, so a box hugging such texts is wider in the design than in code by at most 1 px less the fraction for each text along it; that difference is Figma's rounding, a named gap no CSS states without measuring (the person, 2026-12-17: no calc-size).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-17: the advance measured as the ink's move between a left- and a right-aligned copy in a fixed 300 box; seen first on one library's horizontal card, a hugging text frame 331 wide in the design, 331.18 read in code",
+      "on": "2026-12-17",
+      "probe": "tools/component-contract/probes/auto-width-text-rounds-up.mjs",
+      "probed": {
+        "result": "holds: slot@12/0: auto 21, advance 20.637; M@12/0: auto 11, advance 10.676; M@12/0.5: auto 11, advance 10.676; Typography@12/0: auto 68, advance 67.488; See design guideline@12/0: auto 118, advance 117.527; 10@12/0.1: auto 14, advance 13.178; il@12/0: auto 6, advance 5.695; iiii@12/0: auto 12, advance 11.391; Headline@16/0: auto 67, advance 66.375; Subhead@14/0.25: auto 61, advance 60.262; Supporting text@14/0.25: auto 107, advance 106.326",
+        "figma": "126.13.5",
+        "on": "2026-12-17"
+      }
+    },
+    {
       "id": "swap-property-names-its-key",
       "fact": "A nested instance an instance's own instance-swap property swaps keeps, read inside that instance, its `componentPropertyReferences.mainComponent`: the property's key, one of the instance's own `componentProperties`, whose value names the component it now is. Its main differs from its counterpart's in the instance's main, as a variant switched on it does (nested-variant-not-in-overrides). So a walk tells a swap the instance's props already say from one they do not.",
       "status": "checked",
