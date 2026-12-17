@@ -1002,14 +1002,19 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
 /* A reading's layers with its render state said in the design's words (designCombo's own rule: the same word, its rest
    the design's default), for a trip that draws them against the design's props (from-code --second). A combination
    layer names every prop, the rest state too: kept as the reading's `rest` beside a library's `enabled`, it held at no
-   combination the second trip drew, and a part a pointer state also adds was hidden there.
+   combination the second trip drew, and a part a pointer state also adds was hidden there. Every other prop by the
+   design's key: one the reading keys in Figma's convention ('#OfLines' for "# of lines") is the design's of the same
+   code key, else of the same Figma name (a snackbar's two-line layers held at no combination drawn, S2 I9).
    Tested by test-from-code.mjs. */
 export function inDesignStates(variants, reading, design) {
-  const fk = Object.keys(reading.props || {}).find((k) => reading.props[k].role === 'interaction' && reading.props[k].code === '__state');
-  const ik = Object.keys(design.props || {}).find((k) => design.props[k].role === 'interaction');
-  if (!fk || !ik) return variants;
-  const word = (s) => designCombo(design, { [fk]: reading.props[fk] }, {}, { __state: s })[ik] ?? (s === reading.props[fk].default ? design.props[ik].default : s);
-  return variants.map((v) => (v.when && fk in v.when ? { ...v, when: Object.fromEntries(Object.entries(v.when).map(([k, s]) => (k === fk ? [ik, word(s)] : [k, s]))) } : v));
+  const rp = reading.props || {}, dp = design.props || {};
+  const fk = Object.keys(rp).find((k) => rp[k].role === 'interaction' && rp[k].code === '__state');
+  const ik = Object.keys(dp).find((k) => dp[k].role === 'interaction');
+  const word = (s) => designCombo(design, { [fk]: rp[fk] }, {}, { __state: s })[ik] ?? (s === rp[fk].default ? dp[ik].default : s);
+  const keyOf = (k) => (k in dp ? k : !rp[k] ? k : (rp[k].code && rp[k].code in dp ? rp[k].code : Object.keys(dp).find((d) => rp[k].figma && dp[d].figma === rp[k].figma) ?? k));
+  const turn = ([k, s]) => (fk && ik && k === fk ? [ik, word(s)] : [keyOf(k), s]);
+  const out = variants.map((v) => (v.when && Object.entries(v.when).some(([k, s]) => { const [k2, s2] = turn([k, s]); return k2 !== k || s2 !== s; }) ? { ...v, when: Object.fromEntries(Object.entries(v.when).map(turn)) } : v));
+  return out.every((v, i) => v === variants[i]) ? variants : out;
 }
 
 /* The combinations read after the pairs and the triples, each a list of [prop, value]: every one of four props off their
@@ -4542,9 +4547,12 @@ export function passedSwaps(fc, id, raw, bySlug, byName) {
       // (never the component's own part beside the swap, at any variant: an app bar's title text beside its thumbnail, by
       // the place it is drawn at, its layer's own id, not by its component, so the same component passed into the swap,
       // Text Large into Image, is still read as the swap's value)
+      // (a drawing passed is a value as any component is: a list item's divider, full-width by default, given the
+      // middle-inset one; only the drawing the layer places by default is none, S2 I9), by the name Figma's swap gives it
+      // (the walked contract's figma.name, Horizontal/Middle-inset, a group path the last name drops), else its last name
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
-      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => bySlug(e.slug)).find((x) => x && !isDrawing(x) && x.component !== layer.component);
-      if (m) w[q.figma] = String(m.component).split('/').pop();
+      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => bySlug(e.slug)).find((x) => x && x.component !== layer.component);
+      if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
     }
   }
   return w;

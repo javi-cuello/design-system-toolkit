@@ -1580,7 +1580,14 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('the second trip says the first reading\'s render state in the design\'s words: its rest the design\'s default, a hover a hover',
       JSON.stringify(got.map((v) => v.when)) === '[{"small":true,"state":"enabled"},{"small":true,"state":"hover"},{"small":true}]'
       && !!expand({ ...select, variants: got }, { small: true, state: 'enabled' }).tip
-      && layers[0].when.state === 'rest' && inDesignStates(layers, { props: {} }, select) === layers); }
+      && layers[0].when.state === 'rest' && inDesignStates(layers, { props: {} }, select) === layers);
+    // (S2 I9: a prop the reading keys in Figma's convention, '#OfLines' for "# of lines", is the design's ofLines: its
+    // layers held at no combination the second trip drew, every two-line snackbar drawn at one line)
+    const lines = { props: { '#OfLines': { type: 'enum', values: ['one', 'two'], default: 'one', code: 'ofLines', figma: '# of lines' }, small: { type: 'boolean', default: false } } };
+    const design = { props: { ofLines: { type: 'enum', values: ['one', 'two'], default: 'one', figma: '# of lines' }, small: { type: 'boolean', default: false } } };
+    const two = [{ when: { '#OfLines': 'two', small: true }, set: {} }, { when: { small: true }, set: {} }];
+    ok('the second trip says the first reading\'s props by the design\'s keys, a key Figma\'s convention spells otherwise matched by its code or Figma name',
+      JSON.stringify(inDesignStates(two, lines, design).map((v) => v.when)) === '[{"ofLines":"two","small":true},{"small":true}]' && inDesignStates([two[1]], lines, design)[0] === two[1]); }
   ok('a design value of several words is matched to the pseudo-class its kebab-cased key forces',
     JSON.stringify(designCombo({ props: { interaction: { type: 'enum', values: ['Default', 'Focus visible'], default: 'Default', role: 'interaction' } } }, code, {}, { __state: 'keyboard' }, { keyboard: { pseudo: ':focus-visible' } }, { pseudoClasses: { 'Focus visible': ':focus-visible' } }))
       === '{"interaction":"Focus visible"}');
@@ -4892,6 +4899,17 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a library component drawn in a placeholder swap\'s place is that swap\'s value; the placeholder itself is not',
     JSON.stringify(got([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }])) === '{"slot {Options}":"Grid"}'
     && JSON.stringify(got([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }])) === '{}' && JSON.stringify(got([])) === '{}'); }
+{ // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
+  // drawing passed is the swap's value, as any component is, by the name Figma gives it (the contract's figma.name, a
+  // group's path below the page's: Lines/Inset), else its last name; the default drawing left in place gives nothing
+  const full = { component: 'Dividers/Full', props: {}, anatomy: { root: { kind: 'container' }, line: { kind: 'graphic', parent: 'root' } } }, inset = { ...full, component: 'Dividers/Lines/Inset', figma: { name: 'Lines/Inset' } }, bare = { ...full, component: 'Dividers/Bare' };
+  const item = { component: 'Item', props: { show: { type: 'boolean', default: false, shows: ['div'] }, swap: { type: 'instance', figma: 'Swap divider', swaps: ['div'] } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { show: true }, add: { div: { kind: 'instance', parent: 'root', component: 'Dividers/Full' } } }] };
+  const lib = { full, inset, bare }, byName = (nm) => Object.values(lib).find((y) => y.component === nm);
+  const got = (raw) => JSON.stringify(passedSwaps(item, 'item', raw, (sl) => lib[sl], byName));
+  ok('passedSwaps: a drawing given in a drawing\'s swap is that swap\'s value; the default drawing is not',
+    got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'inset' }]) === '{"Swap divider":"Lines/Inset"}'
+    && got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }]) === '{"Swap divider":"Bare"}'
+    && got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }]) === '{}', got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'inset' }])); }
 { // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
   // the component's own, never the swap's value; the swap left in place gives nothing
   const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container' } } }, title = { component: 'Text Large', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } };
