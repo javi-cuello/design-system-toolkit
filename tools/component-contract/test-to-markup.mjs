@@ -1831,6 +1831,11 @@ else {
   // a layer's with replaces the one before it whole: what it leaves out is the placed component's default there
   const cleared = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }] };
   ok('a later layer\'s with that leaves a prop out gives that prop back to the placed component\'s default', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(cleared, 'row', { naming: CLASS, library: { ...lib, Row: cleared } })));
+  // and so does one that leaves out a prop the base leaves to its default too (a reading states no default), a
+  // combination's included: the prop an earlier layer gave goes back to the default there
+  const unstated = { ...lib.Row, anatomy: { ...lib.Row.anatomy, check: { ...lib.Row.anatomy.check, with: { Selected: 'False' } } }, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }, { when: { size: 'l', on: true }, combination: true, set: { 'check.with': { Selected: 'True' } } }] };
+  { const ru = toReact(unstated, 'row', { naming: CLASS, library: { ...lib, Row: unstated } });
+    ok('a later layer\'s with that leaves out a prop the base states nothing of gives it back to the placed component\'s default', /tone=\{\(size === "l" && on\) \? undefined : \(on \? undefined : \(\(size === "l"\) \? "loud" : undefined\)\)\}/.test(ru), (ru.match(/tone=\{[^}]*\}/) || [ru])[0]); }
   const reset = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': null } }] };
   ok('a layer that sets with to null draws the placed component at its own defaults there', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(reset, 'row', { naming: CLASS, library: { ...lib, Row: reset } })));
   // a layer at a prop code has no name for, at its default, always holds in the markup: it ends the choice

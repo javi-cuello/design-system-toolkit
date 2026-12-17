@@ -1538,15 +1538,18 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // this list that holds wins
       // (a layer's `with` replaces the one before it whole, as expand applies it: a prop it leaves out is the placed
       // component's default there)
+      // (every prop any layer gives it, the base's and each variant's: a whole `with` that leaves one out sets it back to
+      // the placed component's default, even one the base leaves to that default too, which a reading never states)
+      const vs = c.variants || [], wholeOf = (v) => (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with;
+      const every = new Set([...Object.keys(e.with || {}), ...vs.flatMap((v) => { const w = wholeOf(v); return w && typeof w === 'object' ? Object.keys(w) : []; })]);
       const stated = (v) => {
-        // (a variant that sets it to null draws the instance at its own defaults: every prop the base gives it, unset; so
+        // (a variant that sets it to null draws the instance at its own defaults: every prop any layer gives it, unset; so
         // does one that adds it again with no `with`, as the add replaces the part whole)
-        if ((v.set || {})[`${id}.with`] === null || ((v.add || {})[id] && !(v.add[id].with && typeof v.add[id].with === 'object') && !(`${id}.with` in (v.set || {})))) return { when: v.when || {}, w: {}, sets: new Set(Object.keys(e.with || {})) };
-        const whole = (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with;
+        if ((v.set || {})[`${id}.with`] === null || ((v.add || {})[id] && !(v.add[id].with && typeof v.add[id].with === 'object') && !(`${id}.with` in (v.set || {})))) return { when: v.when || {}, w: {}, sets: every };
+        const whole = wholeOf(v);
         if (!whole || typeof whole !== 'object') return { when: v.when || {}, w: {}, sets: new Set() };
-        return { when: v.when || {}, w: whole, sets: new Set([...Object.keys(e.with || {}), ...Object.keys(whole)]) };
+        return { when: v.when || {}, w: whole, sets: every };
       };
-      const vs = c.variants || [];
       // (the combinations stack, the more specific last (layers.mjs expand): one that holds and states nothing here leaves
       // it to those under it)
       // (an instance only a pointer state draws, held by the markup and shown there alone (partsOf `pointerHeld`): a
