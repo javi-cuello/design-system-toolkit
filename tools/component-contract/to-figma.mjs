@@ -190,7 +190,17 @@ function glyph(x, mains = null, opened = null) {
     // (one painted with nothing in an icon the library does not hold goes, said as its instance's no colour: rules.mjs
     // bareGlyph)
     if (bareGlyph(x, id, mains)) { delete out[inside[0]]; continue; }
-    if (!heldGlyph(e, kid, !!kid)) continue;
+    if (!heldGlyph(e, kid, !!kid)) {
+      // (to-code colours the instance with any coloured graphic straight under it (its color, the glyph in currentColor),
+      // whatever else the glyph says: folded the same here, one rule both sides; the rest stays the glyph's, compared as
+      // it is, but a closed icon's shape and box, which are its component's)
+      if (!lone || lone.kind !== 'graphic' || typeof lone.background !== 'string' || e.background != null) continue;
+      const { background, fillStyle, opacity: _o, ...rest } = lone, opacity = heldOpacity(e, lone);
+      out[id] = { ...e, background, ...(fillStyle && { fillStyle }), ...(opacity !== undefined && { opacity }) };
+      const keep = opened && !opened.has(id) ? Object.fromEntries(Object.entries(rest).filter(([k]) => !GLYPH_BOX.has(k) && k !== 'paths')) : rest;
+      if (Object.keys(keep).every((k) => ['kind', 'parent', 'name', 'order'].includes(k))) delete out[inside[0]]; else out[inside[0]] = keep;
+      continue;
+    }
     const opacity = heldOpacity(e, kid);
     out[id] = { ...e, background: kid.background, ...(kid.fillStyle && { fillStyle: kid.fillStyle }), ...(opacity !== undefined && { opacity }) };
     // (its box, where it scales with the icon (layers.mjs glyphOnly), stays the glyph's, compared as it is: the icon
