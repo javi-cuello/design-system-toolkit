@@ -74,7 +74,7 @@ The project's [system MCP server](../tools/system-mcp/README.md) is registered t
 
 ## A second machine
 
-The repos carry the toolkit and every project. The reports log and each project's Claude Code memory live outside them, so `bin/state` shares them through one private git repo, `~/Projects/toolkit-state`. Both machines can then work: each session pulls it at its start and pushes what it changed at its end, in the background. Plans and gates stay on the machine whose session made them.
+The repos carry the toolkit and every project. The reports log and each project's Claude Code memory live outside them, so `bin/state` shares them through one private git repo, `~/Projects/toolkit-state`. Both machines can then work: each session pulls it at its start and pushes what it changed at its end, in the background. The plans folder (`plans/` in it, toolkit-standard §D 28) is shared the same way; a session's own plan and gates stay on the machine whose session made them.
 
 1. **Once, on the first machine:** make an empty private repo for the state (`gh repo create toolkit-state --private`), then `bin/state init <its url>`, with no agent session open. It moves the reports log and each project's memory into the repo, links them back, and lists each project's remote.
 2. **On the new machine:** follow [the steps above](#setting-up-the-whole-toolkit) (1 and 2), then `bin/state init <the same url>`, `bin/state clone` (every listed project, beside the toolkit) and `bin/state link` (their memory).

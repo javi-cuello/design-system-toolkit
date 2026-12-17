@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass } from './closing.mjs';
+import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass, plansOwed } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
 import { seenLine } from '../shared/machines.mjs';
 
@@ -213,4 +213,24 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
   const src = fs.readFileSync(new URL('./closing.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(name === 'toolkit'\) \{ const w = seenLine\(readSeen\(path\.join\(stateDir\(\), SEEN\)\)\); if \(w\) flag\(w\); \}/, 'the pass flags it under the toolkit, every session');
 }
-console.log('test-closing: 23 groups of assertions passed');
+{ // toolkit-standard §D 28: every open item sits in a plan with an owner and an estimate; a done plan leaves the folder
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-plans-')), state = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-state-'));
+  const table = (est) => `| Stage | Goal | Exit | Estimate |\n|---|---|---|---|\n| S1 one | a | x | ${est} |\n| S2 two | b | y | |\n`;
+  fs.writeFileSync(path.join(dir, 'owned.md'), `# Owned\n\nOwner: alpha\n\n${table('2 h')}`);
+  fs.writeFileSync(path.join(dir, 'orphan.md'), `# Orphan\n\n${table('1 d')}report aaaaaaaa\n`);
+  fs.writeFileSync(path.join(dir, 'finished.md'), '# Finished\n\nOwner: beta\nStatus: done\n');
+  fs.writeFileSync(path.join(state, 'toolkit-plan-1234abcd-x.md'), `# Live\n\n${table('')}report bbbbbbbb\n`);
+  fs.writeFileSync(path.join(state, 'toolkit-plan-9999-x.done.md'), `# Old\n\n${table('')}`);
+  const reports = [{ id: 'aaaaaaaa', session: 'alpha' }, { id: 'bbbbbbbb', session: 'beta' }, { id: 'cccccccc', session: 'beta' }, { id: 'dddddddd', session: 'beta' }];
+  const out = plansOwed({ dir, state, reports, exits: [{ stage: 'S2', code: 1 }] });
+  assert.ok(out.some((l) => /finished\.md is done: beta removes it/.test(l)), 'a done plan in the folder is its owner\'s to remove');
+  assert.ok(!out.some((l) => /finished\.md (names|\()/.test(l)), 'a done plan owes nothing else');
+  assert.ok(out.some((l) => /orphan\.md names no owner/.test(l)) && !out.some((l) => /owned\.md names no owner/.test(l)), 'a plan without an Owner: line is said, one with it is not');
+  assert.ok(out.some((l) => /owned\.md \(alpha\): stage\(s\) S2 with no estimate/.test(l)), 'an unestimated stage is said with its owner; an estimated one is not');
+  assert.ok(out.some((l) => /session plan 1234abcd: stage\(s\) S1, S2 with no estimate/.test(l)), 'a session\'s open plan owes estimates too');
+  assert.ok(!out.some((l) => /9999/.test(l)), 'a session plan put aside as done is not read');
+  assert.deepEqual(out.filter((l) => /^report/.test(l)), ['report(s) cccccccc, dddddddd (beta) in no plan: a stage names each (Needs: report <id>) with its estimate (§D 28)'], 'reports no plan names are said once per owner; those a plan names are not');
+  assert.ok(!plansOwed({ dir, state, reports: [], exits: [{ stage: 'S2', code: 0 }, { stage: 'S1', code: 0 }] }).some((l) => /no estimate/.test(l)), 'a stage whose exit passed owes no estimate');
+  assert.deepEqual(plansOwed({ dir: path.join(dir, 'none'), state: path.join(state, 'none'), reports: [] }), [], 'no plans folder is nothing owed');
+}
+console.log('test-closing: 24 groups of assertions passed');

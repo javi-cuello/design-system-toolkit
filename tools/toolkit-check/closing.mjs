@@ -38,7 +38,9 @@ import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
 import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
-import { stateDir } from '../claude-hooks/state-dir.mjs';
+import { stateDir, plansDir } from '../claude-hooks/state-dir.mjs';
+import { stageRows, cellOf, headText, loggedExits } from '../claude-hooks/stages.mjs';
+import { planDone } from '../claude-hooks/gates.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
@@ -356,6 +358,33 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   }
   process.exit(0);
 }
+/* What the plans owe (toolkit-standard §D 28, "Every open item sits in a plan"): in the plans folder, a plan that names
+   no owner, and one done but still there; in it and in each session's open plan, a stage not passed with no estimate;
+   and each open report no plan names. `reports` is the fold's open ones ({ id, session }); each line names whose it is. */
+export function plansOwed({ dir = plansDir(), state = stateDir(), reports = [], exits = loggedExits() } = {}) {
+  const out = [], texts = [];
+  const passed = new Set(exits.filter((e) => e.code === 0).map((e) => e.stage));
+  const read = (d, keep) => { try { return fs.readdirSync(d).filter(keep).sort().map((f) => [f, fs.readFileSync(path.join(d, f), 'utf8')]); } catch { return []; /* no folder: nothing parked */ } };
+  const unestimated = (text) => stageRows(headText(text)).filter((r) => !passed.has(r.id) && !(cellOf(r, 'Estimate') || '').trim()).map((r) => r.id);
+  for (const [f, text] of read(dir, (f) => f.endsWith('.md'))) {
+    const owner = (text.match(/^[ \t*_]*owner[ \t*_]*:[ \t*_]*(\S.*)$/im) || [])[1];
+    if (planDone(text)) { out.push(`plans folder: ${f} is done: ${owner ? `${owner.trim()} removes` : 'remove'} it (§D 28)`); continue; }
+    texts.push(text);
+    if (!owner) out.push(`plans folder: ${f} names no owner: an "Owner: <session>" line under its title (§D 28)`);
+    const u = unestimated(text);
+    if (u.length) out.push(`plans folder: ${f}${owner ? ` (${owner.trim()})` : ''}: stage(s) ${u.join(', ')} with no estimate: an Estimate column, hours or days once its needs are met (§D 28)`);
+  }
+  for (const [f, text] of read(state, (f) => /^toolkit-plan-.+\.md$/.test(f) && !f.endsWith('.done.md'))) {
+    if (planDone(text)) continue;
+    texts.push(text);
+    const u = unestimated(text);
+    if (u.length) out.push(`session plan ${f.replace(/^toolkit-plan-|\.md$/g, '').slice(0, 8)}: stage(s) ${u.slice(0, 8).join(', ')}${u.length > 8 ? ' …' : ''} with no estimate (§D 28)`);
+  }
+  const all = texts.join('\n'), loose = new Map();
+  for (const r of reports) if (!all.includes(r.id)) loose.set(r.session || 'unrouted', [...(loose.get(r.session || 'unrouted') || []), r.id]);
+  for (const [s, ids] of loose) out.push(`report(s) ${ids.join(', ')} (${s}) in no plan: a stage names each (Needs: report <id>) with its estimate (§D 28)`);
+  return out;
+}
 /* The pass over every repo, toolkit first: one repo's broken state (a malformed config, a file that cannot be read, a
    tool that throws) is one line about that repo, and the pass goes on to the next, so the session hooks never lose every
    repo's items for one project's file. `contract` is projects.cjs; `out` and `err` the two streams. Returns the open count. */
@@ -436,8 +465,13 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       // other machines' wip branches on project origins (PS6), as the daily review last read them: said every session
       // while any is listed, with the list's age, never by reading origin here
       if (name === 'toolkit') { const w = seenLine(readSeen(path.join(stateDir(), SEEN))); if (w) flag(w); }
-      // the report loop's own measure (§D 8): counted, never a gate
-      if (name === 'toolkit') { try { const m = readMain(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), m.commits), m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
+      // the report loop's own measure (§D 8), counted, never a gate; and what the plans owe, the open reports among it
+      if (name === 'toolkit') {
+        let folded = null;
+        try { const m = readMain(repo); folded = foldReports(reportEvents(), m.commits); say(`  ${countsLine(reportCounts(folded, m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); }
+        try { for (const l of plansOwed({ reports: folded ? [...folded.values()].filter((r) => r.status === 'open').map((r) => ({ id: r.id, session: r.session })) : [] })) flag(l); }
+        catch (e) { flag(`the plans could not be read: ${String((e && e.message) || e).split('\n')[0].slice(0, 160)}`); }
+      }
       // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
       if (name === 'toolkit') {
         const c = chromeOutput({ brief: BRIEF });

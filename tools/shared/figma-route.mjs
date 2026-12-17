@@ -42,7 +42,7 @@ export const chooseRoute = (env = process.env, health = []) => {
    5977a55f), so every consumer of the probe says it: a pass said silently would be the gate loosened unseen. */
 export const warnings = (health = []) => health.filter((h) => h.ok && h.warn).map((h) => `the bridge's ${h.check} check, passed with a warning: ${h.said}`);
 
-/* What each kind of job can go by, in the order tried (the plan's table, ~/Projects/temp/plans/figma-route.md):
+/* What each kind of job can go by, in the order tried (the figma-route plan's table, done 2026-12-17):
    reading what is saved goes by REST first, fastest and with no app; what only a running app can answer (the
    publish state, change events) goes by the bridge alone; reading live, writing and importing go by the bridge, the
    cloud its backup where the bridge is unfit for a cause of its own, as a drawing does. */

@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
+import { plansDir } from './state-dir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -72,7 +73,7 @@ export function rulingLines() {
   const toolkit = path.resolve(HERE, '../..');
   const files = [path.join(os.homedir(), '.claude', 'CLAUDE.md'), path.join(toolkit, 'CLAUDE.md')];
   const md = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => path.join(dir, f)); } catch { return []; /* no such folder */ } };
-  files.push(...md(path.join(toolkit, 'standards')), ...md(home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans)));
+  files.push(...md(path.join(toolkit, 'standards')), ...md(plansDir()));
   try {
     const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
     for (const p of contract.projects().list) {
@@ -94,7 +95,7 @@ export function defaultCtx() {
     report: (id) => (stages.reportsHeld() ? stages.reportState(id) : 'unknown'),
     rulings: () => (rulingsMemo ??= rulingLines()),
     stage: (id) => {
-      const dir = home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans);
+      const dir = plansDir();
       let named = false;
       try { for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md'))) if (re(`^\\|\\s*${id}\\s*\\|`, 'm').test(fs.readFileSync(path.join(dir, f), 'utf8'))) named = true; } catch { /* no plans folder: no stage resolves */ }
       return named && !stages.loggedExits().some((e) => e.stage === id && e.code === 0);

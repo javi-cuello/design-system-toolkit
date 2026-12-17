@@ -10,7 +10,7 @@
  *
  * What is shared: the reports log (reports.jsonl, §D 8) and each project's Claude Code memory folder
  * (~/.claude/projects/<the project's path>/memory, toolkit-standard §D 25), and projects.tsv, each project's label and
- * remote. Plans, gates and stage exits stay on each machine: a session lives on one. Researched 2026-12-08: iCloud,
+ * remote, and the plans folder (plans/, §D 28). A session's own plan, gates and stage exits stay on its machine: a session lives on one. Researched 2026-12-08: iCloud,
  * Dropbox and Syncthing keep one writer's file and set the other's aside, which loses an append-only log's lines; git
  * merges it. The log and projects.tsv merge by union (.gitattributes), probed on both pull modes, and reports.mjs folds
  * the log in time order, since a union merge interleaves by machine. Markdown keeps git's own merge, so a note changed
@@ -33,12 +33,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { stateDir } from './state-dir.mjs';
+import { stateDir, sharedRepo } from './state-dir.mjs';
 import { PROJECTS as claudeProjects } from './owners.mjs';
 
 // where projects live is the contract's one answer (its root, a worktree's main checkout's parent)
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs').root();
-export const repoDir = () => process.env.TOOLKIT_SHARED_REPO || path.join(PROJECTS, 'toolkit-state');
+export const repoDir = sharedRepo;
 const lastFile = () => path.join(stateDir(), 'state-sync.json');
 const LOG = 'reports.jsonl', LIST = 'projects.tsv';
 const ATTRS = [`${LOG} merge=union`, `${LIST} merge=union`];

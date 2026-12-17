@@ -147,3 +147,6 @@ scripts it, once a run has found a real instance.
     against the method's baseline: 1.6 review fixes, 0.7 hours and 0.29
     reds a land. A number worse than the baseline is a finding: it names
     the checks landed in the window and the one to revert, or why none is.
+    Then every plan in the plans folder and each session's open plan is read
+    against the others: a stage two plans share, or one done in the repo, is
+    a finding naming the owner who takes it.

@@ -156,10 +156,6 @@
     "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",
     "any": "\\bkeep\\(([a-z-]+)\\)\\s*:"
   },
-  "owners": {
-    "_": "Where a `stage <id>` owner is looked for: the staged plans, one markdown file each.",
-    "plans": "~/Projects/temp/plans"
-  },
   "replay": {
     "samples": 20,
     "dir": "~/Projects/temp/loose-ends"

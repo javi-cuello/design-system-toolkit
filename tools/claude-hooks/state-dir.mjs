@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 /* Where plans, the gates' state and the carry live: never $TMPDIR, which a reboot empties (probed 2026-11-20: nothing
    in it older than the boot), while a plan holds days of agreed work. TOOLKIT_STATE_DIR moves it (the tests'). */
@@ -13,3 +14,8 @@ export const stateDir = () => {
 /* A session's plan: here, not in gates.mjs, so a tool that needs only the path (bin/worktree's fronts cap) does not
    bring the gates, and through them other skills, into a sparse clone (bin/get follows imports). */
 export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${session || 'none'}.md`);
+/* The private repo two machines share (state.mjs, bin/state), beside the projects (the contract's root), and the plans
+   folder in it: every plan not in a session's hands, parked or owned, one file each, synced with the reports log so
+   both machines read one set (toolkit-standard §D 28). TOOLKIT_SHARED_REPO and TOOLKIT_PLANS_DIR move them (the tests'). */
+export const sharedRepo = () => process.env.TOOLKIT_SHARED_REPO || path.join(createRequire(import.meta.url)('../snapshot/projects.cjs').root(), 'toolkit-state');
+export const plansDir = () => process.env.TOOLKIT_PLANS_DIR || path.join(sharedRepo(), 'plans');
