@@ -2045,7 +2045,15 @@ else {
   const hm = toParity(L.Hold, 'hold', { naming: ELEMENT, library: L, framework: 'web-components' }).byId;
   ok('a swap taking content, given a drawing alone the library holds, is passed it by name, read where the wrapper draws its mark',
     /renderMark, \{ icon: "Search" \}/.test(hout) && !/renderSearch/.test(hout) && hm['icon/x'] === 'ds-hold > [data-part="icon"] > [data-part="icon-icon"]', hout + JSON.stringify(hm));
-  ok('…and given a component of the library\'s, it is drawn there, as before', /icon: \[placed\(parts\["x"\], renderBadge/.test(oout), oout); }
+  ok('…and given a component of the library\'s, it is drawn there, as before', /icon: \[placed\(parts\["x"\], renderBadge/.test(oout), oout);
+  // (a drawing at its base and a component at a variant: one value cannot be both, so the name is kept and the mix said;
+  // splicing the name out for the variant's markup lost the drawing at the base)
+  const mixed = { ...holder('Mixed', 'Search', 'k-search'), props: { alt: { type: 'boolean', default: false, axis: true, figma: 'alt' } },
+    variants: [{ when: { alt: true }, set: { 'icon.with': { '<icon>': 'Badge' }, 'icon.withKeys': { '<icon>': 'k-badge' } }, add: { 'icon/y': { kind: 'instance', parent: 'icon', component: 'Badge', key: 'k-badge' } } }] };
+  const L3 = { ...L, Mixed: { ...mixed, folder: 'mixed' } };
+  const mout = toElement(L3.Mixed, 'mixed', { naming: ELEMENT, library: L3 }), msaid = unsaidIn(L3.Mixed, { library: L3 });
+  ok('…given a drawing at one combination and a component at another, the drawing\'s name is kept where it is given, the mix said',
+    /renderMark, \{ icon: alt \? "Badge" : "Search" \}/.test(mout) && msaid.some((u) => u.kind === 'ambiguous' && u.at === 'icon'), mout + JSON.stringify(msaid)); }
 
 { // a mark the placed component draws (a picker's chevron, a wrapper the library does not hold naming its glyph by a
   // prop) that the holder draws with another glyph there (a clear icon where a value is held): passed as that glyph
