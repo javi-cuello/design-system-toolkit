@@ -3295,8 +3295,9 @@ export function addedIn(c, mainOf) {
      beside it, the swap (figma-standard rule 5);
    - props first, then the axes in the order the house settings give (axisOrder, figma-standard rule 1).
    `renamed` lists every change, so a reader can see what the code said. `foreign`: the instances foreignAsInstance gave
-   back (another library's, drawn open), whose glyph scaling both ways keeps its point, as derive keeps it there. */
-export function asFigma(contract, { axisOrder = [], foreign = new Set(), added = new Set() } = {}) {
+   back (another library's, drawn open), whose glyph scaling both ways keeps its point, as derive keeps it there.
+   `figmaNames`: each placed component's Figma name by the stored name the reading gives it, where the two differ. */
+export function asFigma(contract, { axisOrder = [], foreign = new Set(), added = new Set(), figmaNames = {} } = {}) {
   const renamed = [];
   const props = {}, valueMap = {}, joined = [];
   // (a raw colour with an alpha carries a slash too: no token, colour.js isColourFunction)
@@ -3420,8 +3421,14 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   const asIn = (v, id) => { const e = { ...(drawnAt(v, id) || {}), ...((v.add || {})[id] || {}) }; for (const f of ['parent', 'position', 'absolute', 'constraints']) if (`${id}.${f}` in (v.set || {})) e[f] = v.set[`${id}.${f}`]; return e; };
   const nearestIn = (v, id) => { for (let up = asIn(v, id).parent; up; up = asIn(v, up).parent) if (asIn(v, up).kind === 'instance') return up; return null; };
   const gone = (v, k) => { const m = /^(.+)\.(constraints|absolute|content)(\.|$)/.exec(k), near = m && !added.has(m[1]) && nearestIn(v, m[1]); if (!near) return false; const e = asIn(v, m[1]); return m[2] === 'content' ? e.kind === 'slot' : m[2] === 'absolute' ? framed(e) && !(scales(e) && foreign.has(near)) : loose(e); };
-  const kept = variants.map((v) => ({ ...v, ...(v.add && { add: strip(v.add) }), ...(v.set && { set: Object.fromEntries(Object.entries(v.set).filter(([k]) => !gone(v, k))) }) }));
-  return { contract: { ...contract, anatomy: strip(contract.anatomy), props: ordered, variants: kept }, renamed };
+  // (a placed component the store holds under a name apart, another library's `<name> (remote <key>)`, by its Figma name
+  // (`figmaNames`, stored name → Figma name) where its key says which it is, as derive names an instance; one with no
+  // key keeps the stored name, the only one it is found by)
+  const figmaOf = (name, key) => (key && Object.hasOwn(figmaNames, name) ? figmaNames[name] : name);
+  const named = (anatomy) => Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, e && e.kind === 'instance' && e.component ? { ...e, component: figmaOf(e.component, e.key) } : e]));
+  const namedSet = (set) => Object.fromEntries(Object.entries(set).map(([k, x]) => [k, k.endsWith('.component') ? figmaOf(x, set[`${k.slice(0, -'.component'.length)}.key`]) : x]));
+  const kept = variants.map((v) => ({ ...v, ...(v.add && { add: named(strip(v.add)) }), ...(v.set && { set: namedSet(Object.fromEntries(Object.entries(v.set).filter(([k]) => !gone(v, k)))) }) }));
+  return { contract: { ...contract, anatomy: named(strip(contract.anatomy)), props: ordered, variants: kept }, renamed };
 }
 
 /* ---- where the code is opened ---- */
@@ -6571,7 +6578,8 @@ async function main() {
       joinedValues(fromCode, figmaContract.props, (side.map || {}).props);
       });
     }
-    const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf) });
+    const figmaNames = Object.fromEntries([...official.values()].filter((c) => c.figma && c.figma.name && c.figma.name !== c.component).map((c) => [c.component, c.figma.name]));
+    const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf), figmaNames });
     // a prop the design has under no key or name is the code's alone (the contract editor's "Exists in: Code only"):
     // the drawing leaves it out, as Figma has no such property
     // only where the code follows the design (governed): a compared library's props are joined by rule, under the

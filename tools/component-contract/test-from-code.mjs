@@ -399,7 +399,16 @@ ok('a swap the design does not name stays a swap prop, not an instance one', sha
 const both = asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, showName: 'Icon', swapName: 'Icon' } } }, ORDER);
 ok('a design swap name that equals the boolean\'s key is not taken: the two props stay apart', both.contract.props.icon.type === 'boolean' && both.contract.props.iconSwap && both.contract.props.iconSwap.type === 'swap');
 const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' }, iconSize: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, variants: [] }, ORDER);
-ok('two enums under one design name do not overwrite each other', Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
+// a placed component the store holds under a name apart (another library's, `<name> (remote <key>)`) is said by its
+// Figma name beside its key, as derive names an instance; one with no key keeps the stored name it is found by
+{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' } },
+    anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' }, bare: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)' } },
+    variants: [{ when: { on: true }, add: { more: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } }, set: { 'box.component': 'Checkbox (remote de4880)', 'box.key': 'de4880ab', 'bare.component': 'Checkbox (remote de4880)' } }] };
+  const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract, v = r.variants[0];
+  ok('a placed component held apart in the store is said by its Figma name where its key says which it is',
+    r.anatomy.box.component === 'Checkbox' && r.anatomy.box.key === 'de4880ab' && v.add.more.component === 'Checkbox' && v.set['box.component'] === 'Checkbox'
+    && r.anatomy.bare.component === 'Checkbox (remote de4880)' && v.set['bare.component'] === 'Checkbox (remote de4880)', JSON.stringify(r)); }
+ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
 ok('…and it still rebuilds what the code drew, in the new words',
   expand(shaped.contract, { feedback: 'success' }).root.background === 'Color/Background/Feedback/Success/primary'
   && !expand(shaped.contract, { icon: false }).icon && expand(shaped.contract, {}).icon);
