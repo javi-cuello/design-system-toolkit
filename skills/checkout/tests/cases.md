@@ -22,9 +22,9 @@ Traced: 2026-11-27 for 2.0.0 — to *Steps* 1 and *Not this skill*.
 
 ## C2 · The session's lessons go to their homes, and the memory passes the check — *traced*
 Fixture: a session that learned a rule about commit trailers, a new open item in the project, and a fact its git log records; the project's memory folder holds two files.
-Assert: the rule goes to its standard or CLAUDE.md, not memory; the open item lands in the project's one memory file under a heading dated `(as of YYYY-MM-DD)`; the git-log fact is written nowhere; the two files are merged into one and `check.mjs` reports this folder green.
-Negative: the rule copied into memory; a new memory file beside the old one; the check run and its finding left.
-Traced: 2026-11-27 for 2.1.0 — to *Steps* 2 and 4.
+Assert: the rule goes to its standard or CLAUDE.md, not memory; the open item lands in the project's one memory file under a heading dated `(as of YYYY-MM-DD)`; the git-log fact is written nowhere; the two files are merged into one, `project-state.md`, and `check.mjs` reports this folder green.
+Negative: the rule copied into memory; a new memory file beside the old one; the merged file kept under another name; the check run and its finding left.
+Traced: 2026-11-27 for 2.1.0 — to *Steps* 2 and 4; 2026-12-17 for 2.6.1 — to *Steps* 2, the merged file named.
 
 ## C3 · With --prune, only stale side sessions are pruned, and only after they are folded — *traced*
 Fixture: `/checkout --prune`; the project has this session (live, unnamed), a named main session 40 days old, an unnamed session from yesterday, and an unnamed session 10 days old whose last message leaves an item open.

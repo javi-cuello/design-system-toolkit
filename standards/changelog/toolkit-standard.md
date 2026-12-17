@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.96.0 (2026-12-17): §D 25: a project's one memory file is `project-state.md`; the memory check refuses another name outside the toolkit's own folder.
 - 2.95.0 (2026-12-17): §D 28 Tokens: a full context compacts at 200k and carries on (`autoCompactWindow`, a PreCompact hook, a resuming start); the 200k stop and its /clear hand-off are gone.
 - 2.94.1 (2026-12-17): §D 23's Open: line: figma-file-diff's style values are generated (its 1.8.0); a non-English description language waits on a project that names one.
 - 2.94.0 (2026-12-17): §D 28: open work bigger than a fix in a plan stage with an estimate (a report needs none), every plan an `Owner:`; the plans folder (`plans/` in the shared state repo) and ~/Projects/temp are toolkit-general's; `bin/closing` says what is owed.

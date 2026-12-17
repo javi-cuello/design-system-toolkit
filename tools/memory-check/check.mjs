@@ -2,7 +2,7 @@
 /*
  * tools/memory-check/check.mjs — every Claude Code memory folder held to toolkit-standard §D 25:
  * MEMORY.md an index of one line per file, within what Claude Code loads of it; one memory file per
- * project (the toolkit's own folder may keep topic files); each file's frontmatter, size and dated
+ * project, project-state.md (the toolkit's own folder may keep topic files); each file's frontmatter, size and dated
  * headings; no rule (a feedback file, a Why/How-to-apply pair, a line opening Never, Always, Don't, Do
  * not or Must, in any case), and every section of a project file dated state. Prints one line per finding; exit 1 when any is an error. A stale dated section is a
  * warning: it is re-checked, not refused.
@@ -21,6 +21,8 @@ import { execFileSync } from 'node:child_process';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const LIMITS = JSON.parse(fs.readFileSync(path.join(HERE, 'limits.json'), 'utf8'));
 export const ROOT = path.join(os.homedir(), '.claude', 'projects'); // projects-path: Claude Code's own session folder, not a project's home
+/* A project's one memory file's name (§D 25), so every project's state is found by it. */
+export const PROJECT_FILE = 'project-state.md';
 const ENTRY = /^- \[[^\]]+\]\(([^)]+)\) — \S/;
 /* A rule's shape: Claude Code's own feedback template, or a line that opens with a command. */
 const RULE = /\*\*(?:Why|How to apply):\*\*|^\s*(?:#+\s+)?(?:>\s*)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s+)?)?(?:\*{1,2}|_{1,2})?(?:never|always|don['’]t|do not|must)(?=[\s*_:,.!;?]|$)/i;
@@ -62,6 +64,7 @@ export function checkFolder(dir, { today = new Date(), multi = false } = {}) {
   for (const f of linked.filter((f) => !fs.existsSync(path.join(dir, f)))) add('MEMORY.md', 'index', `links ${f}, which does not exist`);
   for (const f of topics.filter((f) => !linked.includes(f))) add(f, 'index', 'not linked from MEMORY.md');
   if (topics.length > 1 && !multi) add('MEMORY.md', 'one-file', `${topics.length} memory files (${topics.join(', ')}): a project keeps one`);
+  else if (topics.length === 1 && !multi && topics[0] !== PROJECT_FILE) add(topics[0], 'file-name', `a project's one memory file is ${PROJECT_FILE}`);
   for (const f of topics) {
     const body = fs.readFileSync(path.join(dir, f), 'utf8');
     const fm = frontmatter(body);
