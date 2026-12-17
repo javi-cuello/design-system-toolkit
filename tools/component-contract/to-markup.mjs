@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -990,7 +990,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   for (const x of names) props.push({ key: x.name, p: {}, name: x.name, type: 'string', default: undefined, caller: x });
   const parts = partsOf(c, settings), spoken = pointerWordsOf(c, settings), copied = pointerWithOf(c, settings, heldOf(library || {}));
   const entry = entryOf(c);
-  const control = controlOf(c);
+  // (an element HTML allows only in a parent the markup never gives it, an option: a div in its ARIA role, boundRoleOf)
+  const role = boundRoleOf(controlOf(c)), control = role ? 'div' : controlOf(c);
   const inline = phrasing(c);
   // (what no source states, so nothing is written for it: unsaidOf's, counted by eval)
   const unsaid = unsaidOf(c, library), gaps = [...new Set(unsaid.map((u) => u.why))];
@@ -1673,16 +1674,22 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${x.name})` } : { code: ref(x.name) }]),
     ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
   const own = [];
+  const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
   // busy, a submit button is a plain one, so the form it is in is not sent either
-  if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
+  if (control && !role) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
-  if (dis && control) own.push(['disabled', { code: ref(dis.name), bool: true }]);
+  // (one in its ARIA role, an option outside a select: the role, its checked state aria-selected, disabled or busy
+  // aria-disabled, code-standard rules 9 and 62)
+  const checked = role && checkedKey(c) && props.find((x) => x.key === checkedKey(c));
+  if (role) own.push(['role', { lit: role }], ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `String(${checked.name})` }]] : []));
+  if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
+  if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
   // none is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
   const nameArg = props.find((x) => x.caller && !x.caller.part);
   if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["aria-label"]` }]);
   if (busyCode && control) {
-    own.push(['aria-disabled', lang.php ? { code: busyCode, bool: 'true' } : { code: jsx ? `${busyCode} || undefined` : `(${busyCode}) ? 'true' : null` }]);
+    if (!role) own.push(ariaDisabled(busyCode));
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
     // a server's markup has no handler to refuse the click: the page's script does, as a busy control is not disabled
     if (lang.php) gaps.push(`${busy.name}: the page's script refuses the click while aria-disabled is "true", as a busy control stays enabled`);
@@ -1704,7 +1711,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
-  return { n, props, gaps, unsaid, hooks, own, children, control, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed: !!control && !role, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
 }
 
 /* ── React ───────────────────────────────────────────────────────────── */
@@ -1784,7 +1791,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
     ] : [`export type ${name}Props = ComponentPropsWithRef<${str(target)}>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`]),
     '',
-    `export function ${name}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.control ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
+    `export function ${name}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
     `  return (`,
     jsxOf(root, 2),
     `  );`,
@@ -1878,7 +1885,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     ` * The first argument's other values reach the ${t.control ? `<${t.control}>` : t.entry ? '<input>' : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
-    `export function ${fnOf(c)}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.control ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
+    `export function ${fnOf(c)}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
     `  return ${body};`,
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
@@ -2060,7 +2067,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     // (the accessible name, its caller's (figma-standard rule 40): a caller's own aria-label in $attrs where none is given,
     // taken out of what is spread, so the attribute is written once)
     ...own.map((x) => `$${x.name} = $${x.name} ?? ${x.caller && !x.caller.part && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
-    ...(t.control ? ["$type = $type ?? 'button';"] : []),
+    ...(t.typed ? ["$type = $type ?? 'button';"] : []),
     t.control || t.entry ? `$restAttrs = ${base}_attrs(${own.some((x) => x.caller && !x.caller.part) && t.control ? "array_diff_key($attrs ?? [], ['aria-label' => true])" : '$attrs ?? []'});` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),
     '?>',

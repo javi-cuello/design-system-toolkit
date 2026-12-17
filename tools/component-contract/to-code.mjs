@@ -890,6 +890,15 @@ export function controlOf(name) {
   const said = settingsOfContract(name).elements;
   return said && Object.prototype.hasOwnProperty.call(said, name.component) ? said[name.component] || null : null;
 }
+/* An element HTML allows only inside a parent the drawing never gives it (an option or optgroup outside a select,
+   datalist or optgroup: its host, or its caller, holds it), by the ARIA role it has there: Chrome draws such an option
+   with its own label and none of its children (2026-12-17: a select's menu items, text 0 px wide), so it is drawn as
+   a div in that role (to-markup) and reached by it (controlSel). Not here, checked the same day: li, dt, dd,
+   figcaption, legend and summary draw their children anywhere; table parts are dropped by the HTML parser outside a
+   table, and no library names one. */
+const BOUND = { option: 'option', optgroup: 'group' };
+export const boundRoleOf = (el) => (el && Object.prototype.hasOwnProperty.call(BOUND, el) ? BOUND[el] : null);
+export const controlSel = (el) => (boundRoleOf(el) ? `[role="${boundRoleOf(el)}"]` : el);
 /* Whether a component's name reads as a button (IconButton, Button_Primary and Icon button alike; never a radio button,
    a group or bar of buttons, or one that places a button): only ever to name the setting that decides its element
    (unsaidOf), never to draw one. */
@@ -925,7 +934,7 @@ const heldIn = (c, id, mains = () => null) => {
    box of its own (display: contents) and carries the attributes, and the control is the box the contract draws
    (`ds-button > button`). A component placed in another is reached the same way. With class naming the control is the
    root itself, and nothing is added. */
-const through = (n, x, placed = [], main = null) => { const el = n.element && controlOf(main || x, placed); return el ? ` > ${el}` : ''; };
+const through = (n, x, placed = [], main = null) => { const el = n.element && controlOf(main || x, placed); return el ? ` > ${controlSel(el)}` : ''; };
 
 /* The controls a component's state is its: the instances whose props its Selected (or Checked) layers set, and a
    field's Value text. */
@@ -937,7 +946,7 @@ export function checkedAxisOf(c) {
   return a === null ? null : a || undefined;
 }
 /* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, none): its key, or null. */
-const checkedKey = (c) => conventionProp(c, checkedAxisOf(c), /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
+export const checkedKey = (c) => conventionProp(c, checkedAxisOf(c), /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
 const CONTROLS = new WeakMap();
 function controlsOf(c) {
   const t = settingsOfContract(c);
@@ -966,7 +975,10 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   const reach = (x) => [...(control || placed.length ? [] : [`:has(> ${x})`]), ...(control ? [`:has(> ${control}${x})`] : []), ...placed.flatMap((k) => [`:has(> ${k}${x})`, `:has(> ${k} ${x})`])];
   const dis = disabledKey(c, t);
   // disabled: the control's own, or the attribute where the box has no control to disable (code-standard rule 9)
-  const disabled = `:is(${[...(dis ? [`[${n.attr(dis)}]:not([${n.attr(dis)}="false"])`] : []), ':disabled', ...reach(':disabled')].join(', ')})`;
+  // (a control drawn in its ARIA role, boundRoleOf, has no :disabled: its aria-disabled, which to-markup sets from it)
+  // (the root itself under class naming, the control in the host under element naming)
+  const ariaDis = !boundRoleOf(controlOf(c)) ? [] : n.element ? [`:has(> ${controlSel(controlOf(c))}[aria-disabled="true"])`] : ['[aria-disabled="true"]'];
+  const disabled = `:is(${[...(dis ? [`[${n.attr(dis)}]:not([${n.attr(dis)}="false"])`] : []), ':disabled', ...reach(':disabled'), ...ariaDis].join(', ')})`;
   if (p.role === 'interaction') {
     // a box that names no control is focused when what it holds is (a card's own button or link stands for it)
     const focused = control || placed.length ? reach(':focus-visible') : [':has(:focus-visible)'];

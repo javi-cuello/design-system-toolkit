@@ -1189,6 +1189,22 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('a part overridden inside a held placed component: set through that component\'s hook on the instance, which its own sheet reads at the part',
     !!sel && !d.sheet.includes(`${sel} {`) && /ds-card > \[data-part="close"\] \{\s*--ds-close-buttonb__label__color: var\(--[\w-]+, var\(--b\)\);/.test(d.sheet)
     && /ds-close-buttonb > button > \[data-part="label"\] \{[^}]*color: var\(--ds-close-buttonb__label__color, var\(--a\)\);/.test(all['close-buttonb'].sheet), JSON.stringify({ sel, parts: d.parts, sheet: d.sheet, theirs: all['close-buttonb'].sheet })); }
+// a component the library says is an <option>: HTML allows one only in a select, datalist or optgroup, and the markup
+// never gives it one (its host, or its caller, holds it), where Chrome draws its own label and none of its children
+// (2026-12-17, a select's menu items: text 0 px wide). Drawn as its ARIA equivalent, <div role="option">, its
+// selected and disabled states said as aria-selected and aria-disabled (code-standard rules 9 and 62), the sheet
+// reaching it by its role
+{ const { selectorOf, condition } = await import('./to-code.mjs');
+  const item = PROJECTS.recordSettings({ contract: 1, component: 'Menu item', folder: 'menu-item', props: { selected: { type: 'boolean', default: false, figma: 'Selected' }, disabled: { type: 'boolean', default: false, figma: 'Disabled' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'One' } }, variants: [] }, { ...HOUSE, elements: { 'Menu item': 'option' }, checkedAxis: 'Selected' });
+  const el = toElement(item, 'menu-item', { naming: ELEMENT }), php = toSnippet(item, 'menu-item', { naming: KIRBY }), r = toReact(item, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });
+  ok('an <option> the markup holds outside a select is drawn as <div role="option">, never an <option>', !/<option\b|h\("option"/.test(el + php + r) && /h\("div", \{ \.\.\.rest, role: "option"/.test(el) && /<div role="option"/.test(php) && /<div [^>]*role="option"/.test(r) && /ComponentPropsWithRef<"div">/.test(r), [el, php, r].join('\n'));
+  ok('…its selected state aria-selected, its disabled aria-disabled, no button type; selected still the host\'s attribute',
+    /"aria-selected": String\(selected\)/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, selected: String\(selected\) \}/.test(el)
+    && /aria-selected="<\?= esc\(\$selected \? 'true' : 'false', 'attr'\) \?>"/.test(php) && /\$disabled \? ' aria-disabled="true"' : ''/.test(php) && !/\$type/.test(php)
+    && /aria-selected=\{String\(selected\)\}/.test(r) && /aria-disabled=\{disabled \|\| undefined\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
+  const n = namer('menu-item', ELEMENT), dis = condition(item, n, 'disabled', true);
+  ok('…and the sheet and the reading reach it by its role, its disabled state by its aria-disabled', selectorOf(item, n, 'label') === 'ds-menu-item > [role="option"] > [data-part="label"]' && dis.includes(':has(> [role="option"][aria-disabled="true"])'), JSON.stringify([selectorOf(item, n, 'label'), dis])); }
 
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
