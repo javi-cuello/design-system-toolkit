@@ -2251,20 +2251,38 @@ else {
   const lib = { 'Icon button': ib, Bar: bar };
   const r = toReact(ib, 'icon-button', { naming: CLASS, library: lib }), w = toElement(ib, 'icon-button', { naming: ELEMENT, library: lib }), k = toSnippet(ib, 'icon-button', { naming: KIRBY, library: lib });
   ok('rule 40: an icon-only control\'s undrawn Label is its aria-label on the control, required, with no default (React, element, snippet), and its name is no gap',
-    /^  label: string;$/m.test(r) && /<button [^>]*aria-label=\{label\}/.test(r) && !/'aria-label': string/.test(r) && !/label = "Label"/.test(r)
+    /^  label: string;$/m.test(r) && /<button [^>]*aria-label=\{label \?\? rest\["aria-label"\]\}/.test(r) && !/'aria-label': string/.test(r) && !/label = "Label"/.test(r)
     && /h\("button", \{ \.\.\.rest, [^)]*"aria-label": label/.test(w) && !/label: label !==/.test(w) && !/It draws no words/.test(w)
-    && /\$label = \$label \?\? null;/.test(k) && /"<\?= \$label != null \? ' aria-label="' \. esc\(\$label, 'attr'\) \. '"' : '' \?>/.test(k) && !/label="/.test(k.replace(/aria-label="/g, ''))
+    && /\$label = \$label \?\? \(\$attrs\['aria-label'\] \?\? null\);/.test(k) && /"<\?= \$label != null \? ' aria-label="' \. esc\(\$label, 'attr'\) \. '"' : '' \?>/.test(k) && !/label="/.test(k.replace(/aria-label="/g, ''))
     && !unsaidOf(ib, lib).some((u) => u.kind === 'accessible-name'), [r, w, k].join('\n----\n'));
   const br = toReact(bar, 'bar', { naming: CLASS, library: lib }), bw = toElement(bar, 'bar', { naming: ELEMENT, library: lib }), bk = toSnippet(bar, 'bar', { naming: KIRBY, library: lib });
   const gaps = unsaidOf(bar, lib).filter((u) => u.kind === 'accessible-name');
-  ok('…a placed one is given the Label its instance sets; one left at the default, or given none, is given nothing and said',
-    /<IconButton className="ds-bar__close" label="Close" \/>/.test(br) && /<IconButton className="ds-bar__more" \/>/.test(br) && /renderIconButton, \{ label: "Close" \}/.test(bw) && !/label: "Label"/.test(bw) && /'label' => 'Close'/.test(bk) && !/'label' => 'Label'/.test(bk)
+  // (review of G1) one given nothing lacks the label React's type requires: the file says so in its own gaps, the
+  // frontend-build line naming that instance, so the type error it leaves is the gap said, not a silent one
+  ok('…a placed one is given the Label its instance sets; one left at the default, or given none, is given nothing and said in the file, its required label missing there',
+    /<IconButton className="ds-bar__close" label="Close" \/>/.test(br) && /<IconButton className="ds-bar__more" \/>/.test(br)
+    && ['More', 'Menu'].every((n) => new RegExp(`^ \\* frontend-build: ${n}: Icon button's accessible name, its Label at its default`, 'm').test(br)) && /renderIconButton, \{ label: "Close" \}/.test(bw) && !/label: "Label"/.test(bw) && /'label' => 'Close'/.test(bk) && !/'label' => 'Label'/.test(bk)
     && JSON.stringify(gaps.map((u) => u.at)) === '["more","menu"]' && gaps.every((u) => /Label at its default \("Label"\), a placeholder: none written/.test(u.why)), [br, JSON.stringify(gaps)].join('\n'));
   const drawn = PROJECTS.recordSettings({ ...ib, props: { label: { ...ib.props.label, sets: ['words'] } }, anatomy: { ...ib.anatomy, words: { kind: 'text', parent: 'root', content: '{label}' } } }, S);
   const unset = PROJECTS.recordSettings({ ...ib }, { ...S, nameProp: undefined });
   ok('…never a Label a layer draws (the control has words), nor where the library names no name property: the name a gap as before',
-    !/aria-label=\{label\}/.test(toReact(drawn, 'icon-button', { naming: CLASS, library: { 'Icon button': drawn } }))
-    && unsaidOf(unset, { 'Icon button': unset }).some((u) => u.kind === 'accessible-name' && u.at === 'root') && /'aria-label': string/.test(toReact(unset, 'icon-button', { naming: CLASS, library: { 'Icon button': unset } }))); }
+    !/aria-label=\{label/.test(toReact(drawn, 'icon-button', { naming: CLASS, library: { 'Icon button': drawn } }))
+    && unsaidOf(unset, { 'Icon button': unset }).some((u) => u.kind === 'accessible-name' && u.at === 'root') && /'aria-label': string/.test(toReact(unset, 'icon-button', { naming: CLASS, library: { 'Icon button': unset } })));
+  // (review of G1) a caller's own aria-label is kept where no Label is given (React, element), and the snippet writes the
+  // attribute once: its $attrs' aria-label is the name's fallback, taken out of what it spreads
+  ok('…a caller\'s own aria-label is the name where no label is given, never dropped by the spread nor written twice',
+    /aria-label=\{label \?\? rest\["aria-label"\]\}/.test(r) && /"aria-label": label \?\? rest\["aria-label"\]/.test(w)
+    && /\$label = \$label \?\? \(\$attrs\['aria-label'\] \?\? null\);/.test(k) && /_attrs\(array_diff_key\(\$attrs \?\? \[\], \['aria-label' => true\]\)\)/.test(k), [r, w, k].join('\n----\n'));
+  // (review of G1) a variant's `with` replaces the base's whole, as the markup draws it: one that sets only Size leaves
+  // the Label at its default there, said; one that sets the Label back to its default writes none there, as said
+  const ibs = PROJECTS.recordSettings({ ...ib, props: { ...ib.props, size: { type: 'enum', figma: 'Size', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md' } } }, S);
+  const barOf = (set) => PROJECTS.recordSettings({ contract: 1, component: 'Bar', folder: 'bar', props: { compact: { type: 'boolean', figma: 'Compact', default: false } }, anatomy: { root: { kind: 'container' },
+    close: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { Label: 'Close' } } }, variants: [{ when: { compact: true }, set }] }, S);
+  const sized = barOf({ 'close.with': { Size: 'sm' } }), back = barOf({ 'close.with': { Label: 'Label' } });
+  const gapAt = (b) => unsaidOf(b, { 'Icon button': ibs, Bar: b }).filter((u) => u.kind === 'accessible-name').map((u) => u.at), reactOf = (b) => toReact(b, 'bar', { naming: CLASS, library: { 'Icon button': ibs, Bar: b } });
+  ok('…a variant whose `with` leaves the Label out draws it at its default there: said; one setting it back to the default writes none there, as said',
+    JSON.stringify(gapAt(sized)) === '["close"]' && /label=\{compact \? undefined : "Close"\}/.test(reactOf(sized))
+    && JSON.stringify(gapAt(back)) === '["close"]' && /label=\{compact \? undefined : "Close"\}/.test(reactOf(back)), [JSON.stringify(gapAt(sized)), reactOf(sized), reactOf(back)].join('\n')); }
 // (S2 F45) a text prop the design declares and binds to no layer (a value indicator's Label text, its words a literal)
 // is carried on a custom element as its own attribute wherever it is given otherwise than its stated default (with none
 // stated, it has none in code: any value passed, the empty one too, is carried), so what a

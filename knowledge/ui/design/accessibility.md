@@ -69,7 +69,7 @@ The split follows the W3C's [Accessibility Roles and Responsibilities Mapping](h
 - [moderate] **Focus order** where the layout does not make it obvious, and focus on a dialog's open and close (next section). <!-- id: design-a11y.annotations-as-a-design-deliverable.4 -->
 - [moderate] **Headings:** each level, chosen for the outline, never for the size. <!-- id: design-a11y.annotations-as-a-design-deliverable.5 -->
 - [moderate] **Landmarks:** header, navigation (each named when there are two), main, complementary, footer. <!-- id: design-a11y.annotations-as-a-design-deliverable.6 -->
-- [moderate] **Names:** link or button where a component could be either, and what an icon-only control's name should say; the name itself is the `Label` its instance sets, never the annotation (figma-standard rule 40). <!-- id: design-a11y.annotations-as-a-design-deliverable.7 -->
+- [moderate] **Names:** link or button where a component could be either, and what an icon-only control's name should say; where the name itself is stated, figma-standard rule 40. <!-- id: design-a11y.annotations-as-a-design-deliverable.7 -->
 - [moderate] **Images:** informative with its text, or decorative. <!-- id: design-a11y.annotations-as-a-design-deliverable.8 -->
 - [moderate] **Live regions:** what is announced when part of the screen updates in place (a result count, "Saved"), and whether it waits or interrupts. <!-- id: design-a11y.annotations-as-a-design-deliverable.9 -->
 - [moderate] **Document title and language**, and any passage in another language. <!-- id: design-a11y.annotations-as-a-design-deliverable.10 -->

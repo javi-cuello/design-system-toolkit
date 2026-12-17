@@ -315,9 +315,11 @@ export function unsaidOf(c, library = {}) {
     if (m && iconOnlyOf(m) && !nameKeyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
     // (one whose name is its Label: said wherever this instance, at the base or in a variant, leaves it at the default)
     else if (m && nameKeyOf(m)) {
-      const k = nameKeyOf(m), fig = m.props[k].figma, ws = [e.with, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.with`], ((v.add || {})[id] || {}).with].filter((w) => w !== undefined))];
-      const merged = ws.slice(1).map((w) => ({ ...(e.with || {}), ...(w || {}) }));
-      if (!namedIn(m, e.with) || merged.some((w) => !namedIn(m, w))) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name, its ${bareProp(fig)} at its default (${str(m.props[k].default ?? '')}), a placeholder: none written; the design's to set on this instance (figma-standard rule 40)` });
+      // (each variant's `with` as it stands: it replaces the base's whole, as placedItem's `stated` draws it; set to null,
+      // or the part added again with none, the instance's own defaults)
+      const k = nameKeyOf(m), fig = m.props[k].figma;
+      const ws = (c.variants || []).flatMap((v) => (`${id}.with` in (v.set || {}) ? [v.set[`${id}.with`] || {}] : (v.add || {})[id] ? [v.add[id].with || {}] : []));
+      if (!namedIn(m, e.with) || ws.some((w) => !namedIn(m, w))) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name, its ${bareProp(fig)} at its default (${str(m.props[k].default ?? '')}), a placeholder: none written; the design's to set on this instance (figma-standard rule 40)` });
     }
   }
   // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
@@ -1500,8 +1502,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         if (v === undefined) return [x.name, { lit: undefined }];
         // Figma's word for it ("False", "Secondary") as the placed component's own value in code; a pointer state the browser's
         if (x.type === 'boolean') return [x.name, { lit: v === true || /^true$/i.test(String(v)) }];
-        // (an accessible name left at Figma's default is a placeholder: never passed, unsaidOf's accessible-name)
-        if (x.ariaName && (v == null || v === x.p.default)) return null;
+        // (an accessible name left at Figma's default is a placeholder: never passed, unsaidOf's accessible-name; at a
+        // variant, none there, so the base's is not taken for it)
+        if (x.ariaName && (v == null || v === x.p.default)) return w === e.with ? null : [x.name, { lit: undefined }];
         // a placed field's Value is its input's first text, and only where the instance is drawn holding one
         if (x.type === 'value') { const f = entryOf(placed), on = f && w[(placed.props[f.flag] || {}).figma]; return f && String(on).toLowerCase() === String(f.on) ? [jsx ? 'defaultValue' : 'value', { lit: v }] : null; }
         const i = (x.p.figmaValues || []).indexOf(v), lit = i >= 0 ? x.p.values[i] : v;
@@ -1658,9 +1661,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
   if (dis && control) own.push(['disabled', { code: ref(dis.name), bool: true }]);
-  // (its accessible name, figma-standard rule 40's Label: the control's aria-label, left out where none is given)
+  // (its accessible name, figma-standard rule 40's Label: the control's aria-label, a caller's own aria-label where none
+  // is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
   const nameArg = props.find((x) => x.ariaName);
-  if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: ref(nameArg.name) }]);
+  if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["aria-label"]` }]);
   if (busyCode && control) {
     own.push(['aria-disabled', lang.php ? { code: busyCode, bool: 'true' } : { code: jsx ? `${busyCode} || undefined` : `(${busyCode}) ? 'true' : null` }]);
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
@@ -2035,9 +2039,11 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     ` * $attrs reach the ${takes}; $host, the host (a holder's hook).${slots.length ? ` Slots: ${said(slots.join(', '))}.` : ''}`,
     ...(t.iconOnly ? [` * It draws no words: give it its name, 'aria-label' in $attrs (code-standard rule 18).`] : []),
     ' */',
-    ...own.map((x) => `$${x.name} = $${x.name} ?? ${phpDefault(x)};`),
+    // (the accessible name, figma-standard rule 40's Label: a caller's own aria-label in $attrs where none is given, taken
+    // out of what is spread, so the attribute is written once)
+    ...own.map((x) => `$${x.name} = $${x.name} ?? ${x.ariaName && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
     ...(t.control ? ["$type = $type ?? 'button';"] : []),
-    t.control || t.entry ? `$restAttrs = ${base}_attrs($attrs ?? []);` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,
+    t.control || t.entry ? `$restAttrs = ${base}_attrs(${own.some((x) => x.ariaName) && t.control ? "array_diff_key($attrs ?? [], ['aria-label' => true])" : '$attrs ?? []'});` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),
     '?>',
     phpOf(host, 0, base), ''].join('\n');
