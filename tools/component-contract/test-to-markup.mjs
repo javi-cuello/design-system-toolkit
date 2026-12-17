@@ -1216,7 +1216,13 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   // control's is (figma-standard rule 40)
   const group = PROJECTS.recordSettings({ contract: 1, component: 'Menu group', folder: 'menu-group', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, title: { kind: 'text', parent: 'root', order: 0, content: 'Fruit' } }, variants: [] }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } });
   const ge = toElement(group, 'menu-group', { naming: ELEMENT }), gr = toReact(group, 'menu-group', { naming: CLASS, stylesheet: '../styles/menu-group.css' });
-  ok('an <optgroup> is drawn as role="group", its name required from its caller as its aria-label', /role: "group"/.test(ge) && /"aria-label": label/.test(ge) && /'aria-label': string|label: string/.test(gr) && /aria-label=\{label/.test(gr) && !/tabindex/.test(ge), ge + gr); }
+  const gs = toSnippet(group, 'menu-group', { naming: ELEMENT });
+  ok('an <optgroup> is drawn as role="group" named by its visible title, aria-labelledby that part by an id each drawing makes (code-standard rule 9)', /role: "group"/.test(ge) && /"aria-labelledby": titleId/.test(ge) && /"data-part": "title", id: titleId|id: titleId[^}]*"data-part": "title"|"data-part": "title"[^}]*id: titleId/.test(ge) && /const titleId = uid\(\)/.test(ge) && /import \{[^}]*uid[^}]*\} from '\.\.\/dom\.js'/.test(ge)
+    && /aria-labelledby=\{titleId\}/.test(gr) && /id=\{titleId\}/.test(gr) && /const titleId = useId\(\)/.test(gr) && !/aria-label=|'aria-label': string|label: string/.test(gr)
+    && /\$titleId = 'ds-'/.test(gs) && /aria-labelledby/.test(gs) && !/tabindex/.test(ge) && /export const uid/.test(DOM), ge + gr + gs);
+  const bare = PROJECTS.recordSettings({ ...group, anatomy: { root: group.anatomy.root } }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } });
+  const be = toElement(bare, 'menu-group', { naming: ELEMENT });
+  ok('…and one with no words of its own takes its name from its caller as its aria-label (figma-standard rule 40)', /"aria-label": label/.test(be) && !/titleId/.test(be), be); }
 
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });

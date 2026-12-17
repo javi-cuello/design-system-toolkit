@@ -74,8 +74,10 @@ const isSelf = (m, c) => !!m && placedFolder(m) === placedFolder(c);
 const codeName = (c) => { const s = c.folder && require('../snapshot/store.cjs').clashSuffixOf(c.folder, c.component, c.platform || null); return s ? `${c.component} ${s}` : c.component; };
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
-// (and a group drawn in its ARIA role, an optgroup outside a select, which has no native label: boundRoleOf)
-const iconOnlyOf = (c) => !!controlOf(c) && (boundRoleOf(controlOf(c)) === 'group' || ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted));
+// (a group drawn in its ARIA role, an optgroup outside a select, has no native label: its own words, a visible title, name it
+// by aria-labelledby, titlePartOf; one with none takes its name from its caller as an icon-only control does)
+const titlePartOf = (c) => [...partsOf(c).values()].find((x) => x.e.kind === 'text' && !x.inside && !x.slotted) || null;
+const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
 /* The accessible names a component requires from its caller, in code (figma-standard rule 40; Figma states none: delegated
    by the person, agreed between the round-trip session and a project's session, 2026-12-17): an icon-only control's own, `label`,
    its aria-label; and, for each control (or holder of one) it places itself, one named camelCase(part id) + the placed
@@ -1714,7 +1716,12 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed: !!control && !role, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js
+  // uid, React's useId, PHP's random_bytes), so two on a page never share one; code-standard rule 9)
+  const title = role === 'group' && titlePartOf(c), titleHook = title && hook(title.id)[0];
+  const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
+  if (titleNode) { titleNode.attrs.push(['id', { code: ref('titleId') }]); own.push(['aria-labelledby', { code: ref('titleId') }]); }
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed: !!control && !role, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
 }
 
 /* ── React ───────────────────────────────────────────────────────────── */
@@ -1780,6 +1787,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   };
   const lines = [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
+    ...(t.titled ? [`import { useId } from 'react';`] : []),
     ...placed.map((p) => `import { ${pascal(codeName(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
     ...(stylesheet ? [`import ${str(stylesheet)};`] : []),
     '',
@@ -1795,6 +1803,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     ] : [`export type ${name}Props = ComponentPropsWithRef<${str(target)}>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`]),
     '',
     `export function ${name}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
+    ...(t.titled ? ['  const titleId = useId();'] : []),
     `  return (`,
     jsxOf(root, 2),
     `  );`,
@@ -1879,7 +1888,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
   const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
-    `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body))].join(', ')} } from '../dom.js';`,
+    `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.titled ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
     ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${fnOf(library[p])} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
     '',
@@ -1889,6 +1898,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
     `export function ${fnOf(c)}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
+    ...(t.titled ? ['  const titleId = uid();'] : []),
     `  return ${body};`,
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
@@ -1941,6 +1951,9 @@ export function glyphKeys(c, library = {}) {
    as HTML (knowledge/code/web-components.md, *Rendering once, updating in place*). A null or false attribute or child
    is left out, true is an attribute with no value, a function on an on- name is a listener. */
 export const DOM = `/* ${BANNER} */
+/* An id unique to this page's drawings, for an attribute that names another element (aria-labelledby). */
+let next = 0;
+export const uid = () => \`ds-id-\${++next}\`;
 export function h(tag, attrs = {}, ...children) {
   // (a vector's drawing and an icon's stored one, its svg and what it holds, in SVG's namespace: an svg made as HTML draws nothing)
   const e = ${JSON.stringify(SVG_TAGS)}.includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
@@ -2071,6 +2084,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     // taken out of what is spread, so the attribute is written once)
     ...own.map((x) => `$${x.name} = $${x.name} ?? ${x.caller && !x.caller.part && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
     ...(t.typed ? ["$type = $type ?? 'button';"] : []),
+    ...(t.titled ? ["$titleId = 'ds-' . bin2hex(random_bytes(4));"] : []),
     t.control || t.entry ? `$restAttrs = ${base}_attrs(${own.some((x) => x.caller && !x.caller.part) && t.control ? "array_diff_key($attrs ?? [], ['aria-label' => true])" : '$attrs ?? []'});` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),
     '?>',
