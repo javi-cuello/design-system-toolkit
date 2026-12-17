@@ -3781,9 +3781,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       'banner/slot': { kind: 'instance', parent: 'banner', component: 'Slot', order: 0, width: 60, height: 20, border: { color: '#ff00ff', dash: [1, 2], width: 1 } } }, variants: [] });
     put(path.join(comps, 'page', 'figma.json'), spec('Page', '3:3', 'kp', [{ name: 'Banner', type: 'INSTANCE', component: 'Banner', children: [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }] }]));
     // (a text prop the placed component binds to no layer: carried on its element, read back from there)
-    put(path.join(comps, 'ind', 'contract.json'), { contract: 1, component: 'Ind', props: { labelText: { type: 'string', figma: 'Label text' }, note: { type: 'string', figma: 'Note', default: '50' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
-    put(path.join(comps, 'ind', 'figma.json'), { ...spec('Ind', '4:1', 'ki', [{ name: 'Box', type: 'FRAME', index: 0, w: 10, h: 10 }]), props: { 'Label text': 'TEXT', Note: 'TEXT' } });
-    for (const [folder, name, w] of [['bar', 'Bar', { 'Label text': '0', Note: '50' }], ['bare', 'Bare', {}]]) {
+    // (and a drawing's swap its own boolean shows, given where that boolean hides it: carried on its element, read back
+    // from there, S2 I9's divider type)
+    put(path.join(comps, 'ind', 'contract.json'), { contract: 1, component: 'Ind', props: { labelText: { type: 'string', figma: 'Label text' }, note: { type: 'string', figma: 'Note', default: '50' }, showMark: { type: 'boolean', default: false, figma: 'Show mark', shows: ['mark'] }, swapMark: { type: 'instance', figma: 'Swap mark', swaps: ['mark'] } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [{ when: { showMark: true }, add: { mark: { kind: 'instance', parent: 'root', component: 'Mark/Full', order: 1 } } }] });
+    put(path.join(comps, 'ind', 'figma.json'), { ...spec('Ind', '4:1', 'ki', [{ name: 'Box', type: 'FRAME', index: 0, w: 10, h: 10 }]), props: { 'Label text': 'TEXT', Note: 'TEXT', 'Show mark': 'BOOLEAN', 'Swap mark': 'INSTANCE_SWAP' } });
+    for (const [folder, name, w] of [['bar', 'Bar', { 'Label text': '0', Note: '50', 'Show mark': false, 'Swap mark': 'Mark/Inset' }], ['bare', 'Bare', {}]]) {
       put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ind: { kind: 'instance', parent: 'root', component: 'Ind', order: 0, with: w } }, variants: [] });
       put(path.join(comps, folder, 'figma.json'), spec(name, `4:${folder.length}`, `k${folder}`, [{ name: 'Ind', type: 'INSTANCE', component: 'Ind', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
     }
@@ -3803,6 +3806,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const bar = read('bar'), bare = read('bare');
       ok('…and a text prop the placed component binds to no layer reads back as given, from the attribute its element carries; one at its default, or not given, reads none',
         bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Label text'] === '0' && !('Note' in (bar.j.anatomy.ind.with || {})) && bare.r.status === 0 && !('Label text' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
+      ok('…and a drawing\'s swap its own boolean hides there reads back as given, from the attribute its element carries; not given, none',
+        bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Swap mark'] === 'Mark/Inset' && bare.r.status === 0 && !('Swap mark' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -4909,7 +4914,17 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a drawing given in a drawing\'s swap is that swap\'s value; the default drawing is not',
     got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'inset' }]) === '{"Swap divider":"Lines/Inset"}'
     && got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }]) === '{"Swap divider":"Bare"}'
-    && got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }]) === '{}', got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'inset' }])); }
+    && got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }]) === '{}', got([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'inset' }]));
+  // (S2 I9 review) a drawing is the swap's value only as the swapped layer itself (its own id), never a sibling drawing
+  // in the swap's box, which may be drawn where the swap's layer is hidden; and the default is the drawing the layer
+  // places at the instance's props (`w`), a variant's own, not only the base's
+  const dense = { ...item, props: { ...item.props, show: { ...item.props.show, figma: 'Show divider' }, dense: { type: 'boolean', default: false, figma: 'Dense' } }, variants: [...item.variants, { when: { dense: true }, set: { 'div.component': 'Dividers/Bare' } }] };
+  const at = (raw, w) => JSON.stringify(passedSwaps(dense, 'item', raw, (sl) => lib[sl], byName, w));
+  ok('passedSwaps: a sibling drawing in the swap\'s box is not its value; the default is the layer\'s at the instance\'s props',
+    got([{ id: 'item/other', kind: 'instance', parent: 'item', slug: 'inset' }]) === '{}'
+    && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true }) === '{}'
+    && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: false }) === '{"Swap divider":"Bare"}'
+    && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }], { 'Show divider': true, Dense: true }) === '{"Swap divider":"Full"}', at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true })); }
 { // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
   // the component's own, never the swap's value; the swap left in place gives nothing
   const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container' } } }, title = { component: 'Text Large', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } };

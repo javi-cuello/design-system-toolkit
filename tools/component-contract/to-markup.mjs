@@ -405,6 +405,13 @@ const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'on
 export const storyIdOf = (title, name) => [title, name].map((s) => String(s).toLowerCase().replace(/[ ’–—―′¿'`~!@#$%^&*()_|+\-=?;:'",.<>{}[\]\\/]/gi, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '')).join('--');
 export const titleOf = (c, platform = null) => `Design system/${c.component}${platform ? ` (${platform})` : ''}`;
 
+/* A swap whose every swapped layer a boolean of the component shows (a list item's divider type, its divider shown by
+   "Show divider"): given where that boolean hides the layer, it draws nothing, and Figma keeps its value on the hidden
+   layer, so the markup carries it on the element (propsOf `carried`, a drawing's swap only) and a reading takes it back
+   from there (from-code). Tested by test-to-markup.mjs and test-from-code.mjs. */
+export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || []).length > 0
+  && p.swaps.every((l) => Object.values(c.props || {}).some((b) => b && b.type === 'boolean' && (b.shows || []).includes(l)));
+
 /* What the markup knows of each prop: its name in code, how it reaches the element (an attribute the sheet keys on,
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
@@ -437,7 +444,9 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // (neither said, none: no words taken for it, unsaidOf's gap)
     else if (p.type === 'string') out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p) });
     else if (p.type === 'number') out.push({ ...base, type: 'number', default: p.default != null && Number.isFinite(Number(p.default)) ? Number(p.default) : undefined });
-    else if (p.type === 'instance') out.push({ ...base, ...swapOf(c, p, library, lang, key) });
+    // (a drawing's swap a boolean of the component shows, hiddenSwap: carried as the string is, so what it is given is in
+    // the code where that boolean hides its layer, as Figma keeps the value on the hidden layer: S2 I9's divider type)
+    else if (p.type === 'instance') { const sw = swapOf(c, p, library, lang, key); out.push({ ...base, ...sw, ...(sw.type === 'icon' && hiddenSwap(c, p) && { carried: true }) }); }
     // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
     else if (p.type === 'slot') { const slots = slotParts(c, key); out.push({ ...base, type: 'node', slot: slotPartOf(c, key), slots, ...(sampled(c, slots) && { sample: true }) }); }
     // an event: a DOM handler (onClick) is the element's own, typed by it and passed with the rest; another is a gap

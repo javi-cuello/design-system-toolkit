@@ -52,7 +52,7 @@ import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTo
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
-import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
+import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
@@ -4532,26 +4532,29 @@ export function restOf(design) {
   const p = design && Object.values(design.props || {}).find((q) => q.role === 'interaction');
   return p && p.default !== 'rest' && (p.values || []).includes('rest') ? p.default : 'rest';
 }
-/** What a placed component's swap that takes content (a placeholder drawing in its layer, a picker's options slot) is
- * given, read from what the page draws there: a component of the library's, not a drawing, under the swapped layer's
- * parent in place of the placeholder, by its name as the design's swap value spells it (its last segment). `bySlug` and
- * `byName` find a contract. Tested by test-from-code.mjs. */
-export function passedSwaps(fc, id, raw, bySlug, byName) {
-  const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) };
+/** What a placed component's swap of a drawing (a placeholder in its layer, a picker's options slot, a list item's
+ * divider) is given, read from what the page draws there: a component of the library's under the swapped layer's parent
+ * in place of the placeholder, or a drawing as the swapped layer itself (its own id, never a sibling drawing in that box,
+ * which may be drawn where the swap's layer is hidden), by the name Figma's swap gives it (its contract's figma.name),
+ * else its last name. None where it is the drawing the layer places at the instance's props (`w`, by Figma's names: a
+ * variant's own, else the base's). `bySlug` and `byName` find a contract. Tested by test-from-code.mjs. */
+export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}) {
+  const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) }, here = atProps(fc, w0 || {});
   for (const q of Object.values(fc.props || {})) {
     if (q.type !== 'instance' || !q.figma) continue;
     for (const sp of q.swaps || []) {
-      const layer = all[sp], lm = layer && layer.component && byName(layer.component);
+      const layer = here[sp] || all[sp], lm = layer && layer.component && byName(layer.component);
       if (!layer || layer.kind !== 'instance' || (lm && !isDrawing(lm))) continue;
       const dir = sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : '', under = dir ? `${id}/${dir}` : id;
       // (never the component's own part beside the swap, at any variant: an app bar's title text beside its thumbnail, by
       // the place it is drawn at, its layer's own id, not by its component, so the same component passed into the swap,
       // Text Large into Image, is still read as the swap's value)
       // (a drawing passed is a value as any component is: a list item's divider, full-width by default, given the
-      // middle-inset one; only the drawing the layer places by default is none, S2 I9), by the name Figma's swap gives it
-      // (the walked contract's figma.name, Horizontal/Middle-inset, a group path the last name drops), else its last name
+      // middle-inset one; only the drawing the layer places at these props is none, S2 I9), by the name Figma's swap gives
+      // it (the walked contract's figma.name, Horizontal/Middle-inset, a group path the last name drops), else its last
+      // name; a drawing only as the swapped layer itself, `${id}/${sp}`, never another drawing in its box
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
-      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => bySlug(e.slug)).find((x) => x && x.component !== layer.component);
+      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).find(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}`))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
     }
   }
@@ -5662,7 +5665,11 @@ async function main() {
           // size, never both; a prop no drawn layer of which it drives is left its default
           if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs)) { w[f] = g; glyphOf.push(f); }
           // and content it is passed into a placeholder swap (passedSwaps)
-          if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm)))) if (w[f] === undefined) w[f] = g;
+          if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w))) if (w[f] === undefined) w[f] = g;
+          // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
+          // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
+          // hidden layer. S2 I9)
+          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
           if (Object.keys(w).length) x.with = w;
           // which of them name the glyph it draws: content, which the swap test below sets aside
           if (glyphOf.length) Object.defineProperty(x, 'glyphOf', { value: glyphOf });

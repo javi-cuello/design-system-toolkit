@@ -2624,23 +2624,17 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && g('ind.with', { library: { Label: '0', Icon: 'Star' }, drawn: null }) === null && g('ind.with', { library: { Label: '0', Icon: 'Star' }, drawn: { Icon: 'Star' } }) === 'unbound-prop'
     && g('ind.with.Icon', { library: 'Star', drawn: null }) === null && gapOf(bar, (n) => (n === 'Indicator' ? ind : null))('ind.with', { library: { Label: '0' }, drawn: null }) === null);
   fs.rmSync(home, { recursive: true, force: true }); }
-// S2 I9: a swap an instance gives a layer its own boolean hides there (a list item's divider type, its divider shown by
-// "Show divider", given false) draws nothing in Figma and nothing in code, so no reading sees it: hidden-swap, apart with
-// what the library holds back; the same swap where the boolean shows its layer stays a difference
+// S2 I9 review: a swap an instance gives a layer its own boolean hides there (a list item's divider type, its divider shown
+// by "Show divider", given false) is no gap: the code carries it on the element (to-markup hiddenSwap) and a reading takes
+// it back, so one read as none is the toolkit's to fix, a difference, never set aside
 { const item = { component: 'Item', props: { showDivider: { type: 'boolean', default: false, figma: 'Show divider', shows: ['divider'] }, swapDivider: { type: 'instance', figma: 'Swap divider', swaps: ['divider'] } },
     anatomy: { root: { kind: 'container' }, divider: { kind: 'instance', parent: 'root', component: 'Rule' } }, variants: [] };
-  const list = { contract: 1, component: 'List', props: { dense: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container' },
-    a: { kind: 'instance', parent: 'root', component: 'Item', with: { 'Show divider': false, 'Swap divider': 'Rule/Inset' } },
-    b: { kind: 'instance', parent: 'root', component: 'Item', with: { 'Show divider': true, 'Swap divider': 'Rule/Inset' } } },
-    variants: [{ when: { dense: true }, set: { 'b.with': { 'Show divider': false, 'Swap divider': 'Rule/Inset' } } }] };
-  const g = gapOf(list, (n) => (n === 'Item' ? item : null));
-  ok('gapOf: a swap given to a layer the instance\'s own boolean hides at every combination found is hidden-swap; shown anywhere, a difference',
-    g('a.with.Swap divider', { library: 'Rule/Inset', drawn: null, whens: [{}] }) === 'hidden-swap'
-    && g('b.with.Swap divider', { library: 'Rule/Inset', drawn: null, whens: [{ dense: true }] }) === 'hidden-swap'
-    && g('b.with.Swap divider', { library: 'Rule/Inset', drawn: null, whens: [{ dense: true }, {}] }) === null
-    && g('a.with.Swap divider', { library: 'Rule/Inset', drawn: 'Rule/Full', whens: [{}] }) === null
-    && g('a.with', { library: { 'Swap divider': 'Rule/Inset' }, drawn: null, whens: [{}] }) === 'hidden-swap'
-    && typeof GAPS['hidden-swap'] === 'string' && leftToCode(list, (n) => (n === 'Item' ? item : null))('a.with.Swap divider', { library: 'Rule/Inset', drawn: null, whens: [{}] })); }
+  const list = { contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container' },
+    a: { kind: 'instance', parent: 'root', component: 'Item', with: { 'Show divider': false, 'Swap divider': 'Rule/Inset' } } }, variants: [] };
+  const row = { library: 'Rule/Inset', drawn: null, whens: [{}] };
+  ok('gapOf: a swap given to a layer the instance\'s own boolean hides is no gap, a difference the code carries',
+    gapOf(list, (n) => (n === 'Item' ? item : null))('a.with.Swap divider', row) === null && !('hidden-swap' in GAPS)
+    && !leftToCode(list, (n) => (n === 'Item' ? item : null))('a.with.Swap divider', row)); }
 // 2026-11-26: an override of a nested instance the placed component exposes is the toolkit's (exposed-unforwarded); the
 // same on one it does not expose is the library's (unexposed-override)
 { const main = (exposed) => ({ component: 'Item', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', with: { Toggled: 'False' }, ...(exposed && { exposed: true }) } }, variants: [] });

@@ -2351,6 +2351,15 @@ else {
     /"label-text": labelText != null \? labelText : undefined/.test(w) && /[ "]note"?: note !== "50" \? note : undefined/.test(w) && /<\?= \$labelText != null \? ' label-text="' \. esc\(\$labelText, 'attr'\)/.test(k)
     && /\{ labelText, note = "50",/.test(w) && /\$labelText = \$labelText \?\? null;/.test(k)
     && !/"title":|"data-title"|"data-hidden"|"hidden": hidden/.test(w) && !/label-text|data-note/.test(r), [w, r, k].join('\n----\n')); }
+// S2 I9 review: a swap of a drawing whose layer a boolean of the component shows (a list item's divider type, its divider
+// shown by "Show divider") is carried on a custom element as its own attribute where given otherwise than its default, as
+// F45's text prop is, so what a holder gives it is in the code where the boolean hides the layer, as Figma keeps it on
+// the hidden layer; a swap no boolean shows is not carried (its drawing says it)
+{ const item = { contract: 1, component: 'Item', props: { showDivider: { type: 'boolean', default: false, figma: 'Show divider', shows: ['divider'] }, swapDivider: { type: 'instance', figma: 'Swap divider', swaps: ['divider'] }, icon: { type: 'instance', figma: 'Icon', swaps: ['glyph'] } },
+    anatomy: { root: { kind: 'container' }, divider: { kind: 'instance', parent: 'root', component: 'Rule/Full' }, glyph: { kind: 'instance', parent: 'root', component: 'Star' } }, variants: [] };
+  const w = toElement(item, 'item', { naming: ELEMENT, library: {} });
+  ok('a drawing\'s swap a boolean shows is carried on a custom element where given otherwise than its default; one no boolean shows is not',
+    /"swap-divider": swapDivider !== "Rule\/Full" \? swapDivider : undefined/.test(w) && !/"icon": icon !== /.test(w), w); }
 // report 222df2f3: an icon's glyph colour the contract records beside its parts (derive's glyphs) changes no markup: no
 // wrapper, no span, the icon drawn as before, its colour the sheet's `color` on the icon's own element (test-to-code)
 {
