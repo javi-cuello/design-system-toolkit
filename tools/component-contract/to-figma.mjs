@@ -589,7 +589,10 @@ export function tokenValueAt(tokens, name, A, id) {
    stated as walked, never cut to their overrides) that states no fill has none, as to-figma draws it (unpaintOpen clears
    its component's): said `none` where its component's own part there has one, so a reading of no fill is the same and
    one of the component's colour a difference. Its part by the same path in the component at the instance's props. A
-   reading from code, or a design keeping nothing open, is returned as is. Tested by test-to-figma.mjs. */
+   reading from code, or a design keeping nothing open, is returned as is. Its limit: only the base anatomy's layers and
+   those a variant adds (`v.add`), each held to its component at the base instance's props (its `with` there); a
+   variant that sets the instance's props (`<id>.with`) or a layer's fill (`set`) is not asked again at that variant, so
+   a part its component fills only at such props reads as the design states it, unchanged. Tested by test-to-figma.mjs. */
 function openUnpainted(contract, mains) {
   if (!mains || !contract || !contract.open || (contract.code || {}).from) return contract;
   const { atProps } = req('./derive.cjs');
