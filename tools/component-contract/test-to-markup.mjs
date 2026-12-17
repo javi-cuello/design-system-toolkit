@@ -2029,6 +2029,24 @@ else {
   ok('a swap taking content, given a value with no key, draws no component of that name there: said unkeyed (retake at 0.135.0)',
     !/slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(oout) && osaid.some((u) => u.kind === 'unkeyed' && u.at === 'pick' && /retake/.test(u.why)), oout + JSON.stringify(osaid)); }
 
+{ // a swap that takes content (one holder fills an icon wrapper's glyph with a component of the library's), filled by
+  // another holder with a drawing alone the library holds (a search glyph): passed by its name, as givenOf passes a
+  // drawing, so the wrapper draws its mark where the mapping reads the wrapper's own part; never the drawing as an
+  // element under the holder's hook, which the mapping does not read (2026-12-17: a search field's glyph read as no instance)
+  const glyph = (n, k) => ({ component: n, figma: { key: k }, props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' }, 'icon/glyph': { kind: 'graphic', parent: 'icon' } }, variants: [] });
+  const mark = { component: 'Mark', figma: { key: 'k-mark' }, props: { icon: { type: 'instance', figma: '<icon>', swaps: ['iconIcon'] } },
+    anatomy: { root: { kind: 'container' }, iconIcon: { kind: 'instance', parent: 'root', component: 'Image', key: 'k-img', swappedBy: 'icon' } }, variants: [] };
+  const holder = (name, comp, key) => ({ component: name, figma: { key: `k-${name}` }, props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Mark', key: 'k-mark', with: { '<icon>': comp }, withKeys: { '<icon>': key } },
+    'icon/x': { kind: 'instance', parent: 'icon', component: comp, key }, 'icon/x/icon': { kind: 'container', parent: 'icon/x' }, 'icon/x/icon/glyph': { kind: 'graphic', parent: 'icon/x/icon' } }, variants: [] });
+  const badge = { component: 'Badge', figma: { key: 'k-badge' }, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'B' } }, variants: [] };
+  const L = { Image: { ...glyph('Image', 'k-img'), folder: 'image' }, Search: { ...glyph('Search', 'k-search'), folder: 'search' }, Badge: { ...badge, folder: 'badge' }, Mark: { ...mark, folder: 'mark' },
+    Hold: { ...holder('Hold', 'Search', 'k-search'), folder: 'hold' }, Other: { ...holder('Other', 'Badge', 'k-badge'), folder: 'other' } };
+  const hout = toElement(L.Hold, 'hold', { naming: ELEMENT, library: L }), oout = toElement(L.Other, 'other', { naming: ELEMENT, library: L });
+  const hm = toParity(L.Hold, 'hold', { naming: ELEMENT, library: L, framework: 'web-components' }).byId;
+  ok('a swap taking content, given a drawing alone the library holds, is passed it by name, read where the wrapper draws its mark',
+    /renderMark, \{ icon: "Search" \}/.test(hout) && !/renderSearch/.test(hout) && hm['icon/x'] === 'ds-hold > [data-part="icon"] > [data-part="icon-icon"]', hout + JSON.stringify(hm));
+  ok('…and given a component of the library\'s, it is drawn there, as before', /icon: \[placed\(parts\["x"\], renderBadge/.test(oout), oout); }
+
 { // a mark the placed component draws (a picker's chevron, a wrapper the library does not hold naming its glyph by a
   // prop) that the holder draws with another glyph there (a clear icon where a value is held): passed as that glyph
   const pick = { component: 'Pick', figma: { key: 'k-pick' }, props: {}, anatomy: { root: { kind: 'container' }, field: { kind: 'container', parent: 'root' },

@@ -1626,7 +1626,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         if (unkeyedHere.length) refuse(id, 'unkeyed', `${partName(id)}: ${x.name} given ${unkeyedHere.join(', ')}: not drawn there`);
         const keys = new Set(pairs.map(([, k]) => k).filter(Boolean));
         const dirs = (x.p.swaps || []).map((sp) => (sp.includes('/') ? `${id}/${sp.slice(0, sp.lastIndexOf('/'))}` : id));
-        const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !!k.e.key && keys.has(k.e.key));
+        // (never a drawing alone, which givenOf passes by its name, so the placed one draws its mark where its own part
+        // is read; drawn here under this one's hook, no reading found it)
+        const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !isDrawing(placedOf(library, k.e)) && !!k.e.key && keys.has(k.e.key));
         const items = under.flatMap((k) => node(k, known, 'swap')).filter(Boolean);
         if (!items.length) continue;
         for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === x.name) given.splice(i, 1);
