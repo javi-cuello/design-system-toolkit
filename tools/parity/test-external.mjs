@@ -214,6 +214,12 @@ ok('a mapped element is followed when a swap renames its instance; an ambiguous 
   && elementIn({ label2: {} }, 'label') === null && elementIn({ label: {} }, 'label') === 'label'
   // Button: the left icon off and loading on is not the left icon
   && elementIn({ 'main/content/iconContainer/loaderCircle/icon': {} }, 'main/content/leftIconIconContainer/icon/icon') === null);
+// (a select's chevron: Chevron--down at rest, Chevron--up swapped in when open, both mapped; at rest the up one is not
+// drawn, and the down one is compared under its own id, never a second time as the up one's stand-in)
+ok('…never to an element mapped in its own right, which is compared under its own id',
+  elementIn({ 'icons/chevronDown/vector': {} }, 'icons/chevronUp/vector', new Set(['icons/chevronDown/vector', 'icons/chevronUp/vector'])) === null
+  && elementIn({ 'icons/chevronDown/vector': {} }, 'icons/chevronUp/vector', new Set(['icons/chevronUp/vector'])) === 'icons/chevronDown/vector'
+  && elementIn({ 'icons/chevronDown/vector': {} }, 'icons/chevronDown/vector', new Set(['icons/chevronDown/vector'])) === 'icons/chevronDown/vector');
 
 const nested = {
   '/lib/Dialog': `import type { ModalProps, StandardProps } from '../m/Modal';

@@ -172,13 +172,15 @@ export function invisibleBorder(m) {
    it swaps (iconContainer/circleAlert/icon → iconContainer/circleX/icon), so
    where the id is gone, the element whose address differs from it in that one
    inner segment and no other (a sibling's, as a left icon's container against
-   a loader's, differs in more); none, or more than one, is not drawn. */
-export function elementIn(anatomy, id) {
+   a loader's, differs in more); none, or more than one, is not drawn. `mapped`, the ids the mapping names: a stand-in it
+   names itself is compared under its own id, so never as another's (a select's Chevron--down at rest, where Chevron--up,
+   swapped in when open, is not drawn). */
+export function elementIn(anatomy, id, mapped = null) {
   if (anatomy[id]) return id;
   const seg = id.split('/');
   if (seg.length < 3) return null;
   const hits = Object.keys(anatomy).filter((x) => { const y = x.split('/'); if (y.length !== seg.length) return false; const off = y.map((v, i) => v !== seg[i]); return off.filter(Boolean).length === 1 && !off[0] && !off.at(-1); });
-  return hits.length === 1 ? hits[0] : null;
+  return hits.length === 1 && !(mapped && mapped.has(hits[0])) ? hits[0] : null;
 }
 
 /* Whether an element is part of another component the audit measures on its own (a sidebar's search input):

@@ -6126,6 +6126,8 @@ async function main() {
       m = { ...side.map, elements: m.elements };
       // a governed mapping's elements already carry Figma's ids in the walk; a compared library's are found where its selectors land
       const pairs = L.governed ? Object.fromEntries(Object.keys(m.elements).map((k) => [k, k])) : await pairUp(L, m, read, call, defaults);
+      // (a swap's stand-in the mapping names itself is compared under its own id, never as the swapped one's: elementIn)
+      const named = new Set(Object.keys(pairs));
       // a slot is joined where it is filled: the code's slot that fills the element Figma's slot fills
       for (const [k, p] of Object.entries(figma.props)) {
         const had = (side.map.props || {})[k];
@@ -6154,7 +6156,7 @@ async function main() {
         for (const p of Object.values(props)) if (p.required && sent[p.code] === undefined && (p.type === 'swap' ? defaults[p.code] : p.type === 'string' ? p.sample : undefined) !== undefined) sent[p.code] = p.type === 'swap' ? defaults[p.code] : p.sample;
         const c = await read(sent);
         for (const [mapped, cid] of Object.entries(pairs).filter(([k]) => !k.includes('@'))) {
-          const fid = elementIn(f, mapped) || mapped;
+          const fid = elementIn(f, mapped, named) || mapped;
           if (!f[fid] && !c[cid]) continue;
           // (a layer inside a placed instance the design leaves unsaid at these props is its component's own, drawn there)
           if (!f[fid] && c[cid] && placedOver(f, fid)) continue;
@@ -6187,7 +6189,7 @@ async function main() {
       // whether they come out the same, this says how they are made
       const fBase = expand(figma, { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])) });
       for (const [mapped, cid] of Object.entries(pairs).filter(([k]) => !k.includes('@'))) {
-        const fid = elementIn(fBase, mapped), f = fid && fBase[fid], c = base[cid];
+        const fid = elementIn(fBase, mapped, named), f = fid && fBase[fid], c = base[cid];
         if (!f || !c) continue;
         const fDepth = fid.split('/').length, cDepth = cid.split('/').length;
         const wraps = fid.split('/').slice(0, -1).filter((seg, i, a) => fBase[a.slice(0, i + 1).join('/')]?.kind === 'instance');
