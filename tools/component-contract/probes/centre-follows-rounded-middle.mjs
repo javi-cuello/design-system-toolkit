@@ -5,7 +5,8 @@
    a hidden layer shrinks) keeps its centre unrounded (113 to 16 tall: 32.5). Built as one library's card holds its
    text: a 360 by 379 auto-layout main, padding 16, a hugging frame (40 by 112) placed absolutely at 160, 134, and
    cases about it: other places, sizes and resizes up and down by whole, half and odd amounts, a hidden layer, a frame
-   with no auto layout, a rectangle. Run by probe.mjs. */
+   with no auto layout, a rectangle, and a main or instance at a half-px canvas place (x, y are the parent's own, so
+   the canvas place does not enter). Run by probe.mjs. */
 export const CASES = [
   ['y134 379→80', { toH: 80 }], ['y134 379→81', { toH: 81 }], ['y133 379→80', { y: 133, toH: 80 }],
   ['y133.5 379→80', { y: 133.5, toH: 80 }], ['y136 379→80', { y: 136, toH: 80 }], ['h111 y134 379→80', { h2: 91, toH: 80 }],
@@ -16,6 +17,8 @@ export const CASES = [
   ['x160 w40 360→361', { toW: 361 }],
   ['no layout y134 379→80', { layout: false, toH: 80 }], ['no layout x160 360→301', { layout: false, toW: 301 }],
   ['rect 40x112 y134 379→80', { rect: [40, 112], toH: 80 }], ['rect 40x112 y134 379→80.5', { rect: [40, 112], toH: 80.5 }],
+  ['main at 0.5 y134 379→80', { at: 0.5, toH: 80 }], ['instance at 0.5 y134 379→80', { iat: 0.5, toH: 80 }],
+  ['both at 0.5 x160 360→301', { at: 0.5, iat: 0.5, toW: 301 }],
 ];
 
 export const code = `
@@ -29,6 +32,7 @@ const make = (name, o) => {
     main.primaryAxisSizingMode = 'FIXED'; main.counterAxisSizingMode = 'FIXED';
   }
   main.resize(o.W0 ?? 360, o.H0 ?? 379);
+  if (o.at != null) { main.x = o.at; main.y = o.at; }
   let t;
   if (o.rect) { t = figma.createRectangle(); t.name = 'text'; main.appendChild(t); t.resize(o.rect[0], o.rect[1]); }
   else {
@@ -45,6 +49,7 @@ const read = (n) => { const t = n.findOne((x) => x.name === 'text'); return { x:
 const out = {};
 for (const [name, o] of CASES) {
   const m = make(name, o); const i = m.createInstance(); page.appendChild(i);
+  if (o.iat != null) { i.x = 1000 + o.iat; i.y = 1000 + o.iat; }
   if (o.hide) i.findOne((x) => x.name === 'b').visible = false;
   i.resize(o.toW ?? (o.W0 ?? 360), o.toH ?? (o.H0 ?? 379));
   out[name] = { main: read(m), inst: read(i) };
