@@ -603,7 +603,21 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
       JSON.stringify(vread));
     const lread = { anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/star' }, b: { kind: 'instance', parent: 'root', component: 'Icon/star_filled' } }, variants: [] };
     propSwaps(tp(), { icon: { instance: 'Icon', swaps: ['a'] }, iconSelected: { instance: 'Icon (selected)', swaps: ['b'] } }, lread, ta, {});
-    ok('propSwaps: a layer one argument alone swaps is given no swappedBy', !('swappedBy' in lread.anatomy.a) && !('swappedBy' in lread.anatomy.b), JSON.stringify(lread)); }
+    ok('propSwaps: a layer one argument alone swaps is given no swappedBy', !('swappedBy' in lread.anatomy.a) && !('swappedBy' in lread.anatomy.b), JSON.stringify(lread));
+    // (review) a variant fixing a shared layer at a glyph neither gives hands it back (swappedBy none), or the base's
+    // driver carries in; a slot's placed glyph drives as a string's does; a layer a variant adds is given its driver
+    const fread = { ...structuredClone(tread), variants: [{ when: { selected: true }, set: { 'a.component': 'Icon/moon', 'a.key': 'k3' } }] };
+    propSwaps(tp(), tl, fread, ta, {});
+    ok('propSwaps (review): a variant setting a shared layer to a glyph neither argument gives hands it back from both (swappedBy null)',
+      fread.anatomy.a.swappedBy === 'icon' && fread.variants[0].set['a.swappedBy'] === null, JSON.stringify(fread));
+    const sread = structuredClone(tread);
+    propSwaps({ icon: { type: 'string', code: 'icon' }, iconSelected: { type: 'slot', code: 'iconSelected', placed: true } }, tl, sread, { icon: 'Icon/star' }, { iconSelected: { placed: 'Icon/star_filled' } });
+    ok('propSwaps (review): a slot whose placed glyph a shared layer holds drives it as a string argument does',
+      sread.anatomy.a.swappedBy === 'icon' && sread.anatomy.b.swappedBy === 'iconSelected', JSON.stringify(sread));
+    const aread = { ...structuredClone(tread), variants: [{ when: { selected: true }, add: { c: { kind: 'instance', parent: 'root', component: 'Icon/star_filled' } } }] };
+    propSwaps(tp(), { icon: { instance: 'Icon', swaps: ['a', 'b', 'c'] }, iconSelected: { instance: 'Icon (selected)', swaps: ['a', 'b', 'c'] } }, aread, ta, {});
+    ok('propSwaps (review): a shared layer a variant adds is given the driver whose glyph it holds',
+      aread.variants[0].add.c.swappedBy === 'iconSelected' && aread.anatomy.a.swappedBy === 'icon', JSON.stringify(aread)); }
   // an icon merged from a swap per size says each, by contract key (to-markup's merged icon): each swap under its key
   { const mq = () => ({ icon: { type: 'string', code: 'icon' } });
     const ml = { icon: [{ instance: 'Icon (16)', key: 'icon16', swaps: ['icon'] }, { instance: 'Icon (20)', key: 'icon20', swaps: ['icon'] }] };

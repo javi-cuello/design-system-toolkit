@@ -1706,31 +1706,39 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
   const instances = (id) => { const f = forms(id); return f.length > 0 && f.every((e) => e.kind === 'instance'); };
   const holds = (id, component) => typeof component === 'string' && !!component && forms(id).some((e) => e.component === component);
   let named = false;
+  const givenOf = (q) => (q.type === 'string' ? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), glyphOf = {};
   for (const [k, p] of Object.entries(props)) {
     const l = p.code && Object.hasOwn(said || {}, p.code) ? listOf(said[p.code]) : null;
     if (!l || l.some((s) => names.get(s.instance) > 1 || s.swaps.some((x) => layerLists.get(x).size > 1))) continue;
     if (Object.entries(props).some(([k2, q]) => k2 !== k && l.some((s) => q.figma === s.instance))) continue;
     if (l.length > 1 && l.some((s) => s.key !== k && Object.hasOwn(props, s.key))) continue;
-    const givenOf = (q) => (q.type === 'string' ? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), given = givenOf(p);
+    const given = givenOf(p);
     // (a list one argument alone says: every layer holds its glyph; one two say whole: each holds its own glyph at one of
     // them, the glyphs apart, so the reading tells one argument from the other)
     const list = (s) => JSON.stringify([...new Set(s.swaps)].sort());
     const sharers = (s) => Object.values(props).filter((q) => q !== p && q.code && Object.hasOwn(said || {}, q.code) && (listOf(said[q.code]) || []).some((x) => list(x) === list(s)));
     const bears = (s) => { const others = sharers(s); return !others.length ? s.swaps.every((id) => holds(id, given)) : s.swaps.some((id) => holds(id, given)) && others.every((q) => givenOf(q) !== given); };
     if (!l.every((s) => s.swaps.every(instances) && bears(s))) continue;
-    if (l.length === 1) props[k] = { type: 'instance', figma: l[0].instance, swaps: [...l[0].swaps], code: p.code };
-    else { delete props[k]; for (const s of l) props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; }
+    if (l.length === 1) { props[k] = { type: 'instance', figma: l[0].instance, swaps: [...l[0].swaps], code: p.code }; glyphOf[k] = given; }
+    else { delete props[k]; for (const s of l) { props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; glyphOf[s.key] = given; } }
     named = true;
   }
   // (a layer two of them swap, an icon and its selected icon: the one whose glyph it holds alone, in the base and at each
   // variant that swaps it, drives it there (swappedBy, as the design says it), so markup drawn from the reading hands
-  // the layer to the other at that variant)
-  const drivers = Object.entries(props).filter(([, q]) => q && q.type === 'instance' && q.code && typeof (args || {})[q.code] === 'string');
-  const driverOf = (id, component) => { const by = drivers.filter(([, q]) => (q.swaps || []).includes(id) && args[q.code] === component); return by.length === 1 ? by[0][0] : null; };
+  // the layer to the other at that variant; a variant fixing the layer at a glyph neither gives hands it back from both,
+  // swappedBy none, as the design says it, or the base's driver would carry in)
+  const drivers = Object.entries(props).filter(([k, q]) => q && q.type === 'instance' && typeof glyphOf[k] === 'string' && glyphOf[k]);
+  const driverOf = (id, component) => { const by = drivers.filter(([k, q]) => (q.swaps || []).includes(id) && glyphOf[k] === component); return by.length === 1 ? by[0][0] : null; };
   for (const id of new Set(drivers.flatMap(([, q]) => q.swaps || []))) {
     if (drivers.filter(([, q]) => (q.swaps || []).includes(id)).length < 2) continue;
     for (const e of forms(id)) { const d = driverOf(id, e.component); if (d) e.swappedBy = d; }
-    for (const v of read.variants || []) { const s = v.set || {}, d = typeof s[`${id}.component`] === 'string' && driverOf(id, s[`${id}.component`]); if (d) s[`${id}.swappedBy`] = d; }
+    const base = ((read.anatomy || {})[id] || {}).swappedBy;
+    for (const v of read.variants || []) {
+      const s = v.set || {}, glyph = s[`${id}.component`];
+      if (typeof glyph !== 'string') continue;
+      const d = driverOf(id, glyph);
+      if (d) s[`${id}.swappedBy`] = d; else if (base) s[`${id}.swappedBy`] = null;
+    }
   }
   return named;
 }
