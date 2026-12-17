@@ -4,7 +4,8 @@
  * in a worktree writes into the main checkout's folder links that point into that worktree's own .pnpm store; once
  * the worktree is removed every one of them dangles, and whatever needs the package fails as "not installed"
  * (2026-12-03: style-dictionary, then a test-eval case red on every land). Lists each link that dangles or points
- * into .claude/worktrees, with the reinstall that repairs it; exit 1 when any does.
+ * into .claude/worktrees, with the reinstall that repairs it; exit 1 when any does. The reinstall starts from an empty
+ * folder: a frozen install over it left .pnpm/node_modules's hoisted links pointing into the worktree (2026-12-17, 182).
  *
  *   node tools/shared/dep-links.mjs [<main checkout>]
  */
@@ -62,6 +63,6 @@ if (isMain) {
   // one line per folder: its count, one example, and the reinstall (a removed worktree leaves hundreds)
   const by = new Map();
   for (const b of bad) (by.get(b.dir) || by.set(b.dir, []).get(b.dir)).push(b);
-  for (const [dir, bs] of by) console.log(`${dir}/node_modules: ${bs.length} package link(s) that dangle or point into a worktree, e.g. ${bs[0].name} (${bs[0].why}): cd ${path.join(main, dir)} && pnpm install --frozen-lockfile`);
+  for (const [dir, bs] of by) console.log(`${dir}/node_modules: ${bs.length} package link(s) that dangle or point into a worktree, e.g. ${bs[0].name} (${bs[0].why}): cd ${path.join(main, dir)} && rm -rf node_modules && pnpm install --frozen-lockfile`);
   process.exit(bad.length ? 1 : 0);
 }
