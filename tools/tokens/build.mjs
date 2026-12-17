@@ -61,7 +61,10 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
     const req = createRequire(join(repo, 'package.json'));
     SD = (await import(pathToFileURL(req.resolve('style-dictionary')).href)).default;
   } catch {
-    err.push(`  style-dictionary is not installed in ${repo} — add it as a dev dependency`);
+    // (declared but not installed, as in a fresh clone or a reference copy: the install is the fix, not another declaration)
+    let declared = false;
+    try { const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')); declared = !!{ ...pkg.dependencies, ...pkg.devDependencies }['style-dictionary']; } catch { /* no package.json, or one that does not parse: declared stays false, the add is the fix */ }
+    err.push(`  style-dictionary is not installed in ${repo} — ${declared ? 'its package.json declares it: run the package manager\'s install there' : 'add it as a dev dependency'}`);
     return done(2);
   }
 

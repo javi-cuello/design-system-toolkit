@@ -825,6 +825,10 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(snap, good);
   fs.rmSync(path.join(repo, 'node_modules'));
   const unbuildable = await staleTokens(repo);
+  fs.writeFileSync(path.join(repo, 'package.json'), '{"name":"fixture","private":true,"devDependencies":{"style-dictionary":"5.5.1"}}');
+  const uninstalled = await staleTokens(repo);
+  ok('style-dictionary declared but not installed is said as an install to run, never a dependency to add; undeclared, as the add',
+    /add it as a dev dependency/.test(unbuildable.said) && /declares it: run the package manager's install there/.test(uninstalled.said) && !/add it as/.test(uninstalled.said), uninstalled && uninstalled.said);
   ok('tokens the snapshot builds today pass; a re-snapshot that moved one refuses the run, naming the file and the rebuild under the run\'s projects root; one that cannot be built here is said, not refused; no repo, nothing to check',
     built.code === 0 && fresh === null
     && moved && moved.refuse && moved.said.includes('styles/_tokens.scss differs') && moved.said.endsWith(`run TOOLKIT_PROJECTS_ROOT=/r node ${path.resolve(HERE_W, '..', 'tokens', 'build.mjs')} --repo ${repo}`)
