@@ -318,20 +318,11 @@ const pendingFile = () => path.join(stateDir(), `toolkit-pending-${payload.sessi
 /* prompt (UserPromptSubmit): what the last turn's stop kept, handed to the
    session with the user's next message, then dropped. */
 if (mode === 'prompt') {
-  // a session that prompts again after its clearPrep hand-off carried on: its record is dropped (economy.mjs dropHandoff)
-  try { (await import('./economy.mjs')).dropHandoff({ dir: stateDir(), sessionId: payload.session_id, prompt: payload.prompt }); } catch { /* the record ages out at HANDOFF_MS */ }
-  // a long session context (economy.mjs contextAdvice): said once a session, beside what the stop kept
-  let context = '';
-  if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
-    const said = path.join(os.tmpdir(), `toolkit-context-${payload.session_id || 'none'}`);
-    try { if (!fs.existsSync(said)) { context = (await import('./economy.mjs')).contextAdvice(payload.transcript_path); if (context) fs.writeFileSync(said, 'context\n'); } } catch { context = ''; /* advice only */ }
-  }
   const f = pendingFile();
   const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))] : [];
   fs.rmSync(f, { force: true });
   const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
-  const text = [open, context].filter(Boolean).join('\n\n');
-  if (text) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }));
+  if (open) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: open } }));
   process.exit(0);
 }
 
@@ -412,21 +403,16 @@ async function looseEnds() {
   return !!found;
 }
 
-/* A long session context (economy.mjs clearPrep): at the end of a turn nothing else blocked, the session is stopped
-   once per crossing and made to prepare for a /clear; the start from that /clear reads the hand-off back. */
-async function clearPrep() {
-  if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY) return;
-  let reason = '';
-  try {
-    const { planPath } = await import('./state-dir.mjs');
-    reason = (await import('./economy.mjs')).clearPrep({ transcript: payload.transcript_path, sessionId: payload.session_id, mark: path.join(os.tmpdir(), `toolkit-clearprep-${payload.session_id || 'none'}`), handoff: path.join(stateDir(), `toolkit-handoff-${payload.session_id || 'none'}.json`), plan: planPath(payload.session_id) });
-  } catch { reason = ''; /* advice only: the next prompt still says the context is long */ }
-  if (reason) console.log(JSON.stringify({ decision: 'block', reason }));
+/* precompact (PreCompact): its stdout is instructions for the compaction summary (economy.mjs compactInstructions), in
+   any folder, before anything slow: the compaction waits on it. */
+if (mode === 'precompact') {
+  try { const { planPath } = await import('./state-dir.mjs'); console.log((await import('./economy.mjs')).compactInstructions({ plan: planPath(payload.session_id) })); } catch { /* compacted with Claude Code's own summary */ }
+  process.exit(0);
 }
 
 if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a stop that follows a block keeps nothing the closing pass finds (below), so it is not run inside the hook's 30 s
-if (mode === 'stop' && payload.stop_hook_active) { if (!(await looseEnds())) await clearPrep(); process.exit(0); }
+if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(); process.exit(0); }
 // a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout
 // leaves no older record for the next /clear to read as its own; an eval copy's or gates-off start records nothing
 let prev = '';
@@ -474,11 +460,9 @@ if (mode === 'start') {
     reports = startLines(payload.cwd || process.cwd(), TOOLKIT, { session: payload.session_id, nameOf: sessionName });
   } catch (e) { reports = [`The reports did not load (${e.message}): bin/report list shows them.`]; }
   const planNote = plans.length ? `\nPlans still open (no "Status: done"): read each; take one up by moving it to this session's plan (mv <it> ${planPath(payload.session_id)}) and carrying on, revise it, or mark it "Status: done". One untouched for two weeks is not listed.\n${plans.join('\n')}` : '';
-  // a start from /clear that a long-context session prepared for (economy.mjs clearResume): its hand-off, read back once
+  // a start after a compaction (economy.mjs compactResume): the session carries on from the summary
   let resume = '';
-  if (payload.source === 'clear' && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
-    try { resume = (await import('./economy.mjs')).clearResume({ transcript: payload.transcript_path, sessionId: payload.session_id, dir: stateDir(), plan: planPath(payload.session_id), toolkit: SHOWN, prev }); } catch { resume = ''; /* the plans list still names its plan */ }
-  }
+  if (payload.source === 'compact') { try { resume = (await import('./economy.mjs')).compactResume({ plan: planPath(payload.session_id) }); } catch { /* the summary still names the step */ } }
   console.log(`${resume ? `${resume}\n` : ''}The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went ("report <id>" for a gap filed with bin/report, which the toolkit fixes), or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${reports.length ? `\n${reports.join('\n')}` : ''}${hookGap ? `\n${hookGap}` : ''}`);
   process.exit(0);
 }
@@ -502,6 +486,6 @@ async function handOver() {
 }
 if (mode === 'stop') {
   await handOver();
-  if (!(await looseEnds())) await clearPrep();
+  await looseEnds();
   process.exit(0);
 }

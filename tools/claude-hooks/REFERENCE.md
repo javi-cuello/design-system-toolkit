@@ -73,3 +73,12 @@ They act only inside the toolkit or a project repo (one with a `figma-design-sys
 ## The end-to-end test
 
 `test-hooks.mjs` also runs the loop end to end through `hooks.mjs` as Claude Code calls it: one session refused an unplanned full-size edit, let through once planned, held at the stop and the push until a reviewer reports, then closed and pushed.
+
+## Compaction
+
+A full context compacts at 200k tokens and carries on by itself (toolkit-standard §D 28, Tokens).
+
+- `autoCompactWindow: 200000` sets where Claude Code compacts. A model's own window in `modelSettings`, which `/autocompact` saves, beats the top-level key, so set it to 200000 there too or remove it.
+- The PreCompact hook (`hooks.mjs precompact`) prints what the summary keeps: the step in flight, the plan, each worktree and land, each background task, uncommitted files, the `Open:` items and the person's rulings.
+- The start after a compaction tells the session to carry on with that step, re-reading its plan and git status first.
+- The start says when the window or the hook is missing.

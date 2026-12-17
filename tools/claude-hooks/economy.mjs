@@ -12,8 +12,9 @@
  * And five pieces of advice, said to the session, never refused: a searching agent on the session's model (Agent), a
  * long log read whole (Bash), the READ_RUN-th call of one read tool in a turn (Read, Grep, Glob), a long session context
  * at the next prompt (UserPromptSubmit), and MCP servers the project's last sessions never called (SessionStart).
- * And one stop: a session past CLEAR_CONTEXT is stopped once per crossing to hand off for a /clear (Stop, clearPrep),
- * and the start from that /clear reads the hand-off back (SessionStart, clearResume).
+ * And compaction at COMPACT_WINDOW, which Claude Code runs by itself once settings carry it (economyHookGap says when
+ * they do not): PreCompact tells the summary what to keep (compactInstructions), and the start after it says to carry
+ * on (compactResume), so a full context goes on with no command typed.
  *
  * Written 2026-12-14, on the person's ruling to economise tokens toolkit-wide without losing speed or quality.
  */
@@ -28,9 +29,9 @@ export const REPORT_LINES = 15;
 // a line longer than a terminal row counts as the rows it fills, so one long line is not a way round the cap
 export const ROW = 200;
 export const LONG_CONTEXT = 100000;
-// the /clear nudges' line (contextAdvice, clearPrep): the person's ruling of 2026-12-16, "Once, at 200k", after 100k
-// asked for a /clear too often
-export const CLEAR_CONTEXT = 200000;
+// the auto-compact window: the person's ruling of 2026-12-17, "auto compact and auto carry on every time context hits
+// 200k" (settings' autoCompactWindow, a token count, code.claude.com/docs/en/settings)
+export const COMPACT_WINDOW = 200000;
 // verbs with their object, so a message that only mentions a rebase ("the rebase dropped the fix") is not refused
 export const MECHANICAL = /\b(?:rebase (?:onto|on|it|the|your|this)|re-?queue|(?:re-?)?run (?:the |its |your |all )?(?:suites?|tests?|land)|land log|bin\/land|retry the land)\b/i;
 
@@ -198,98 +199,17 @@ export function readRun({ transcript, sessionId, agent, tool, id }) {
   return count === READ_RUN ? `This turn has made ${READ_RUN} ${tool} calls. More of the same goes faster and cheaper as one script that reads, filters and prints only what the work needs, in one Bash call (toolkit-standard §D 28, Tokens).` : '';
 }
 
-/* What a session added to its context: its last request's tokens less its first's. The first carries what every
-   session loads (system prompt, tools, CLAUDE.md, the start hook's lines): 24k at p50 on 2026-12-15, 56k on this
-   project on 2026-12-16, so a line on the whole context left a session started that day 44k of work. */
-export function contextGrowth(file) {
-  const last = lastContext(file);
-  if (last === null) return null;
-  let first = null;
-  try {
-    // the first request sits after the start's rows: 1 MiB holds it in every transcript read on 2026-12-16
-    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(Math.min(fs.fstatSync(fd).size, 1 << 20));
-    fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd);
-    for (const l of buf.toString('utf8').split('\n')) {
-      if (!l.includes('"usage"')) continue;
-      let u; try { u = JSON.parse(l)?.message?.usage; } catch { continue; }
-      const n = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
-      if (n) { first = n; break; }
-    }
-  } catch { /* unread: the whole context counts */ }
-  return { last, added: last - (first ?? 0) };
+/* PreCompact: its stdout is instructions for the compaction summary (code.claude.com/docs/en/hooks, PreCompact: "uses
+   its stdout as instructions for the compaction summary", under 10,000 characters). The summary is all the session keeps,
+   so it names what a cleared session had to find again on 2026-12-17: a branch landed but unrecorded, a land still
+   running that was started twice. */
+export function compactInstructions({ plan }) {
+  return `This session carries on after the summary as if nothing happened, so keep in it, exactly: the task in flight and the very next step; this session's plan (${plan}) and the stage it is on; every worktree and branch it made, with what is committed and whether it is landed, landing (its task id) or waiting on what; every background task and agent still running, its id, what it does and where its result lands; each file edited and not yet committed; the Open: items with their blockers; the person's rulings and requests of this session, in their words; and what is already done, so it is not done twice.`;
 }
 
-/* UserPromptSubmit: the session's own last request carried CLEAR_CONTEXT tokens or more past its first (contextGrowth). Every request re-sends it, so
-   unrelated work started on it pays for it on every turn (code.claude.com/docs/en/costs: "Clear between tasks"). */
-export function contextAdvice(transcript) {
-  const g = transcript ? contextGrowth(transcript) : null;
-  if (g === null || g.added < CLEAR_CONTEXT) return '';
-  const n = g.last;
-  return `This session's last request carried ${Math.round(n / 1000)}k tokens of context, ${Math.round(g.added / 1000)}k of them added since its first, which every request re-sends (toolkit-standard §D 28, Tokens). If this message starts unrelated work, suggest the user /clear (after /rename, to find this session again) or /compact first, in one line.`;
-}
-
-/* Stop: a session whose last request carried CLEAR_CONTEXT tokens or more past its first is stopped once, at the end of a turn with
-   nothing else to fix, and made to prepare for a /clear: the person's ruling of 2026-12-15, "Claude should stop when
-   context is too big and prepare for a clear and resume without being prompted". Neither a hook nor the model can run
-   /clear (code.claude.com/docs/en/commands: built-in commands are the user's; skills: "/compact aren't" available
-   through the Skill tool), so the session hands off and asks for it in one line. Once per crossing: `mark` holds the
-   crossing and is dropped once a request carries less again (after a /compact, say). The hand-off record, written
-   beside the plans, is what a start from /clear reads back (clearResume). */
-export const CLEAR_ENDING = 'Open:\n- the land of <branch> — waits on <its blocker>\n- <any other item> — waits on <its blocker>\nNeeded from you:\n1. /clear\n2. /checkin';
-export function clearPrep({ transcript, sessionId, mark, handoff, plan }) {
-  const g = transcript ? contextGrowth(transcript) : null;
-  if (g === null) return '';
-  const n = g.last;
-  if (g.added < CLEAR_CONTEXT) { fs.rmSync(mark, { force: true }); return ''; }
-  if (fs.existsSync(mark)) return '';
-  fs.writeFileSync(mark, `${n}\n`);
-  const k = `${Math.round(n / 1000)}k`;
-  try { fs.writeFileSync(handoff, JSON.stringify({ session: sessionId, project: path.dirname(transcript), plan, tokens: n, at: Date.now() }) + '\n'); } catch { /* the plans list still names the plan at the next start */ }
-  return `This session's last request carried ${k} tokens of context, ${Math.round(g.added / 1000)}k of them added since its first request, past ${CLEAR_CONTEXT / 1000}k, and every request re-sends it (toolkit-standard §D 28, Tokens). Prepare for a /clear now, unprompted, then stop:
-1. Finish what is in flight if it closes in a step or two; otherwise park it at a clean point.
-2. Commit your own paths (git -C <repo> commit -- <paths>), unfinished work too, the message saying what is left.
-3. Write the hand-off where the next session reads it, never a new file: the head of this session's plan (${plan}), when it has one, says where the work stands, the next step first, and what is parked and why; in this session's memory file, rewrite the section of each thread it moved to where it stands now, dated, never a new entry for this /clear (toolkit-standard §D 25: no rule).
-4. In the same hand-off, name each background agent or task still running: what it is doing and where its result lands (a branch, a file, its transcript under this session's folder).
-5. End your reply with this, each Open item naming what blocks it, a worktree's commits not yet landed named as their land, "Open: nothing" when nothing is:
-${CLEAR_ENDING}`;
-}
-
-/* SessionStart from /clear: the hand-off a session in this project folder recorded at clearPrep, read back once, so
-   the first prompt after /clear, whatever it says, resumes. A hook cannot start the turn itself: SessionStart's
-   initialUserMessage applies only to -p, the SDK, VS Code and cloud sessions (code.claude.com/docs/en/hooks). The
-   newest record of the folder, written within HANDOFF_MS, is taken and removed; older ones are swept. A record whose own
-   session prompts again is dropped (dropHandoff): that session carried on, and its plan is live. */
-export const HANDOFF_MS = 24 * 3600 * 1000;
-export function dropHandoff({ dir, sessionId, prompt }) {
-  if (!sessionId || /^\s*\/clear\b/.test(prompt || '')) return false;
-  const p = path.join(dir, `toolkit-handoff-${sessionId}.json`);
-  if (!fs.existsSync(p)) return false;
-  fs.rmSync(p, { force: true });
-  return true;
-}
-export function clearResume({ transcript, sessionId, dir, plan, toolkit, prev = '' }) {
-  if (!transcript) return '';
-  const project = path.dirname(transcript);
-  let found = null;
-  let names = []; try { names = fs.readdirSync(dir).filter((f) => /^toolkit-handoff-.+\.json$/.test(f)); } catch { return ''; }
-  for (const f of names) {
-    const p = path.join(dir, f);
-    let h; try { h = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; }
-    if (Date.now() - h.at > HANDOFF_MS) { fs.rmSync(p, { force: true }); continue; }
-    if (h.project !== project || h.session === sessionId) continue;
-    if (!found || h.at > found.h.at) found = { p, h };
-  }
-  if (!found) return '';
-  fs.rmSync(found.p, { force: true });
-  const { h } = found;
-  // (the same process: a /clear keeps it and gives a new id, so its plan is this session's own and its tasks report here)
-  const same = Boolean(prev) && h.session === prev;
-  const take = !(h.plan && fs.existsSync(h.plan)) ? ''
-    : same ? `take up its plan as this session's own (mv ${h.plan} ${plan}): it ran in this same process before the /clear; then `
-    : `read the head of its plan (${h.plan}), name that plan to the user and ask before taking it up as this session's (${plan}), never moving it unasked, since the session may still be live; then `;
-  const agents = same ? 'Agents and background tasks it named as running keep running in this process and report to this session when they finish: read their results where the hand-off says they land.'
-    : 'Agents it named as running report to that session, not this one: read their results where the hand-off says they land.';
-  return `This session follows a /clear that session ${String(h.session).slice(0, 8)} prepared for at ${Math.round(h.tokens / 1000)}k tokens of context (toolkit-standard §D 28, Tokens): its hand-off is the head of its plan and its memory file. With the user's first message, whatever it says, ${take}follow /checkin (${toolkit}/skills/checkin/SKILL.md) and carry on with the step it recommends, unless the message asks for something else. ${agents}`;
+/* SessionStart with source "compact": the session goes on with the step in flight, as the summary names it. */
+export function compactResume({ plan }) {
+  return `This session was compacted just now (toolkit-standard §D 28, Tokens): carry on with the step in flight the summary names, at once, without asking. Before the next edit, re-read this session's plan (${plan}) and git status in each worktree the summary names; a background task it names reports here when it finishes, so never start it again.`;
 }
 
 /* The Claude Code process this hook runs under: the nearest ancestor with a record in Claude Code's session registry
@@ -431,7 +351,7 @@ if (run && process.argv[2] === 'mcp-off') {
 export const WIRED = ['Agent', 'Read', 'Grep', 'Glob', 'SubagentHandback', 'SendMessage'];
 
 export function economyHookGap(files) {
-  let missing = null, stop = false, any = false;
+  let missing = null, stop = false, any = false, pre = false, windowSet = false, windowOff = [];
   for (const f of files) {
     let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
     for (const e of j?.hooks?.PreToolUse || []) {
@@ -442,7 +362,15 @@ export function economyHookGap(files) {
       if (!missing || lack.length < missing.length) missing = lack;
     }
     for (const e of j?.hooks?.SubagentStop || []) if ((e.hooks || []).some((h) => /hooks\.mjs"?\s+subagent-stop\b/.test(h.command || ''))) stop = true;
+    for (const e of j?.hooks?.PreCompact || []) if ((e.hooks || []).some((h) => /hooks\.mjs"?\s+precompact\b/.test(h.command || ''))) pre = true;
+    if (j?.autoCompactWindow === COMPACT_WINDOW) windowSet = true;
+    // a model's own window (what /autocompact saves) beats the top-level key for that model
+    for (const [m, v] of Object.entries(j?.modelSettings || {})) if (v && 'autoCompactWindow' in v && v.autoCompactWindow !== COMPACT_WINDOW) windowOff.push(m);
   }
-  if (!any || (!missing.length && stop)) return '';
-  return `The token rules (toolkit-standard §D 28, Tokens) are not all wired: ${[missing.length && `add ${missing.join('|')} to the edit hook's PreToolUse matcher`, !stop && 'register hooks.mjs subagent-stop under SubagentStop'].filter(Boolean).join(', and ')}, as tools/claude-hooks/README.md (Install) shows.`;
+  if (!any) return '';
+  const lack = [missing.length && `add ${missing.join('|')} to the edit hook's PreToolUse matcher`, !stop && 'register hooks.mjs subagent-stop under SubagentStop',
+    !pre && 'register hooks.mjs precompact under PreCompact', !windowSet && `set "autoCompactWindow": ${COMPACT_WINDOW}`,
+    windowOff.length && `set modelSettings' autoCompactWindow to ${COMPACT_WINDOW} (or remove it) for ${windowOff.join(', ')}`].filter(Boolean);
+  if (!lack.length) return '';
+  return `The token rules (toolkit-standard §D 28, Tokens) are not all wired: ${lack.join(', and ')}, as tools/claude-hooks/README.md (Install) shows.`;
 }

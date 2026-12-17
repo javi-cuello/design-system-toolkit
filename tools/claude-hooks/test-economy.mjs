@@ -5,8 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { stopCheck } from './loose-ends.mjs';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, contextAdvice, CLEAR_CONTEXT, contextGrowth, clearPrep, clearResume, dropHandoff, predecessor, claudePid, CLEAR_ENDING, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -75,12 +74,17 @@ test('a mechanical follow-up to a long-context agent is refused; substantive wor
 
 test('the start says when the token rules are not wired', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-gap-'));
-  const put = (name, matcher, stop = true) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ command: 'node hooks.mjs edit' }] }], ...(stop ? { SubagentStop: [{ hooks: [{ command: 'node hooks.mjs subagent-stop' }] }] } : {}) } })); return f; };
+  const put = (name, matcher, stop = true, extra = { autoCompactWindow: COMPACT_WINDOW }, pre = true) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ ...extra, hooks: { PreToolUse: [{ matcher, hooks: [{ command: 'node hooks.mjs edit' }] }], ...(stop ? { SubagentStop: [{ hooks: [{ command: 'node hooks.mjs subagent-stop' }] }] } : {}), ...(pre ? { PreCompact: [{ hooks: [{ command: 'node hooks.mjs precompact' }] }] } : {}) } })); return f; };
   const all = 'Edit|Bash|Agent|Read|Grep|Glob|SubagentHandback|SendMessage';
   assert.match(economyHookGap([put('a.json', 'Edit|Bash')]), /add Agent\|Read\|Grep\|Glob\|SubagentHandback\|SendMessage to/);
   assert.match(economyHookGap([put('d.json', 'Edit|Bash|Agent|SubagentHandback|SendMessage')]), /add Read\|Grep\|Glob to/);
   assert.match(economyHookGap([put('b.json', all, false)]), /register hooks\.mjs subagent-stop/);
   assert.equal(economyHookGap([put('c.json', all)]), '');
+  // compaction at 200k, the person's ruling of 2026-12-17: the window set, the PreCompact hook registered
+  assert.match(economyHookGap([put('e.json', all, true, {})]), /set "autoCompactWindow": 200000/);
+  assert.match(economyHookGap([put('f.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 'auto' } } })]), /modelSettings' autoCompactWindow to 200000 \(or remove it\) for claude-opus-5-5/, "a model's own window beats the top-level key");
+  assert.match(economyHookGap([put('g.json', all, true, undefined, false)]), /register hooks\.mjs precompact under PreCompact/);
+  assert.equal(economyHookGap([put('h.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: COMPACT_WINDOW } } })]), '');
   assert.equal(economyHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
 });
 
@@ -180,101 +184,6 @@ test(`a Read of a text file past ${READ_LINES} lines with no range is told, once
   fs.rmSync(path.join(os.tmpdir(), `toolkit-economy-read-${sid}`), { force: true });
 });
 
-test('a session whose last request carried a long context is told, once, to clear or compact between unrelated work', () => {
-  const own = (tokens) => { const t = session(tokens); fs.copyFileSync(path.join(path.dirname(t), 's1', 'subagents', 'agent-a1b2.jsonl'), t); return t; };
-  const t = own(CLEAR_CONTEXT + 50000);
-  assert.match(contextAdvice(t), /250k tokens[\s\S]*\/clear[\s\S]*\/compact/);
-  assert.equal(contextAdvice(own(CLEAR_CONTEXT - 1)), '');
-  assert.equal(contextAdvice(own(150000)), '', 'the person\'s ruling of 2026-12-16: 150k added is not yet a nudge (was 100k)');
-  const compacted = own(CLEAR_CONTEXT + 50000);
-  fs.appendFileSync(compacted, JSON.stringify({ type: 'system', subtype: 'compact_boundary' }) + '\n');
-  assert.equal(contextAdvice(compacted), '', 'a compaction since the last request: the old usage is not the context');
-  const sid = `ctx-${process.pid}-${Date.now()}`;
-  assert.match(JSON.parse(run('prompt', { session_id: sid, transcript_path: t, cwd: TOOLKIT }).stdout).hookSpecificOutput.additionalContext, /\/clear/);
-  assert.doesNotMatch(run('prompt', { session_id: sid, transcript_path: t, cwd: TOOLKIT }).stdout, /\/clear/, 'once a session');
-});
-
-test('a session past the long context is stopped once per crossing to hand off for a /clear, and the start from /clear reads it back', () => {
-  const own = (tokens, t = session(tokens)) => { fs.copyFileSync(path.join(path.dirname(session(tokens)), 's1', 'subagents', 'agent-a1b2.jsonl'), t); return t; };
-  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-clear-'));
-  const mark = path.join(state, 'mark'), handoff = path.join(state, 'toolkit-handoff-old.json'), plan = path.join(state, 'toolkit-plan-old.md');
-  const t = own(CLEAR_CONTEXT + 50000);
-  const reason = clearPrep({ transcript: t, sessionId: 'old', mark, handoff, plan });
-  for (const step of [/in flight/, /Commit your own paths/, /plan \(.*toolkit-plan-old\.md\)/, /memory file[\s\S]*§D 25/, /background agent or task[\s\S]*where its result lands/, /Needed from you:\n1\. \/clear\n2\. \/checkin$/]) assert.match(reason, step);
-  assert.equal(clearPrep({ transcript: t, sessionId: 'old', mark, handoff, plan }), '', 'once per crossing');
-  assert.equal(clearPrep({ transcript: own(CLEAR_CONTEXT - 1, t), sessionId: 'old', mark, handoff, plan }), '', 'below the line: nothing');
-  assert.match(clearPrep({ transcript: own(CLEAR_CONTEXT + 50000, t), sessionId: 'old', mark, handoff, plan }), /Prepare for a \/clear/, 'a new crossing after the context fell is said again');
-  assert.equal(clearPrep({ transcript: own(CLEAR_CONTEXT - 1), sessionId: 'old', mark: path.join(state, 'm2'), handoff: path.join(state, 'h2'), plan }), '');
-  // the start from /clear, in the same project folder, reads the hand-off back once and takes up the plan
-  fs.writeFileSync(plan, '# Plan\n');
-  const next = path.join(path.dirname(t), 'new.jsonl');
-  const back = clearResume({ transcript: next, sessionId: 'new', dir: state, plan: path.join(state, 'toolkit-plan-new.md'), toolkit: '/opt/toolkit' });
-  assert.match(back, /follows a \/clear that session old prepared for at 250k[\s\S]*toolkit-plan-old\.md[\s\S]*ask before taking it up[\s\S]*skills\/checkin\/SKILL\.md/);
-  assert.doesNotMatch(back, /\bmv\b/, 'a plan is named, never moved');
-  assert.equal(clearResume({ transcript: next, sessionId: 'new', dir: state, plan, toolkit: '' }), '', 'read back once');
-  // through the hooks: the stop blocks once, and only a start from /clear in that folder hears it
-  const sid = `clr-${process.pid}-${Date.now()}`, env = { TOOLKIT_STATE_DIR: state };
-  const stop = () => run('stop', { session_id: sid, transcript_path: t, cwd: TOOLKIT, stop_hook_active: true, last_assistant_message: 'Done.' }, env).stdout;
-  assert.match(JSON.parse(stop()).reason, /Prepare for a \/clear now/);
-  assert.equal(stop(), '', 'a stop after the block passes');
-  assert.doesNotMatch(run('start', { session_id: 'n2', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, env).stdout, /follows a \/clear/, 'a plain start: nothing');
-  assert.match(run('start', { session_id: 'n2', transcript_path: next, cwd: TOOLKIT, source: 'clear' }, env).stdout, /follows a \/clear that session clr-/);
-  assert.equal(run('stop', { session_id: `${sid}x`, transcript_path: t, cwd: TOOLKIT, stop_hook_active: true }, { ...env, TOOLKIT_GATES: 'off' }).stdout, '', 'gates off: nothing');
-});
-
-// a main transcript whose last request carried `tokens`
-const mainSession = (tokens) => { const t = session(tokens); fs.copyFileSync(path.join(path.dirname(t), 's1', 'subagents', 'agent-a1b2.jsonl'), t); return t; };
-
-test('the long-context line counts what a session added since its first request, not what every session loads', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-growth-'));
-  const f = path.join(d, 's.jsonl');
-  const req = (n) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 1, cache_read_input_tokens: n - 1 } } });
-  fs.writeFileSync(f, [req(56000), req(98000), req(137000)].join('\n') + '\n');
-  assert.deepEqual(contextGrowth(f), { last: 137000, added: 81000 });
-  assert.equal(contextAdvice(f), '', '81k added: under the line, though 137k carried');
-  assert.equal(clearPrep({ transcript: f, sessionId: 'g', mark: path.join(d, 'm'), handoff: path.join(d, 'h'), plan: '' }), '');
-  fs.appendFileSync(f, req(160000) + '\n');
-  assert.equal(clearPrep({ transcript: f, sessionId: 'g', mark: path.join(d, 'm'), handoff: path.join(d, 'h'), plan: '' }), '', '104k added: under the 200k line (the person, 2026-12-16)');
-  fs.appendFileSync(f, req(260000) + '\n');
-  assert.match(clearPrep({ transcript: f, sessionId: 'g', mark: path.join(d, 'm'), handoff: path.join(d, 'h'), plan: '' }), /260k tokens of context, 204k of them added since its first request/);
-});
-
-test('a hand-off is dropped when its session prompts again, and a plan is named, never moved', () => {
-  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-drop-'));
-  const t = mainSession(CLEAR_CONTEXT + 50000);
-  const plan = path.join(state, 'toolkit-plan-a.md'); fs.writeFileSync(plan, '# Plan\n');
-  const write = () => clearPrep({ transcript: t, sessionId: 'a', mark: path.join(state, `mark-${Math.random()}`), handoff: path.join(state, 'toolkit-handoff-a.json'), plan });
-  const next = path.join(path.dirname(t), 'c.jsonl');
-  const resume = () => clearResume({ transcript: next, sessionId: 'c', dir: state, plan: path.join(state, 'toolkit-plan-c.md'), toolkit: '/opt/toolkit' });
-  // A stops at 150k, then carries on: its next prompt drops the record, so C's /clear hears nothing
-  write();
-  assert.equal(dropHandoff({ dir: state, sessionId: 'a', prompt: 'keep going on S2' }), true);
-  assert.equal(resume(), '', "a session that carried on is not another's hand-off");
-  // the /clear itself, should it reach the prompt hook, keeps the record
-  write();
-  assert.equal(dropHandoff({ dir: state, sessionId: 'a', prompt: '/clear' }), false);
-  assert.equal(dropHandoff({ dir: state, sessionId: 'b', prompt: 'hello' }), false, "another session's prompt drops nothing");
-  const back = resume();
-  assert.match(back, /toolkit-plan-a\.md[\s\S]*ask before taking it up/);
-  assert.doesNotMatch(back, /\bmv\b/);
-  assert.ok(fs.existsSync(plan), 'the plan stays where it is');
-  // through the hook: A's prompt drops it
-  write();
-  const env = { TOOLKIT_STATE_DIR: state };
-  run('prompt', { session_id: 'a', transcript_path: t, cwd: TOOLKIT, prompt: 'carry on' }, env);
-  assert.equal(fs.existsSync(path.join(state, 'toolkit-handoff-a.json')), false, 'dropped at the prompt hook');
-  assert.doesNotMatch(run('start', { session_id: 'c', transcript_path: next, cwd: TOOLKIT, source: 'clear' }, env).stdout, /follows a \/clear/);
-});
-
-test("the hand-off's ending passes the loose-ends stop check", () => {
-  const reason = clearPrep({ transcript: mainSession(CLEAR_CONTEXT + 50000), sessionId: 'e', mark: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'economy-end-')), 'm'), handoff: path.join(os.tmpdir(), `toolkit-handoff-e-${process.pid}.json`), plan: '' });
-  assert.ok(reason.endsWith(CLEAR_ENDING));
-  const message = `Parked S2 at a clean point; the plan's head says where it stands.\n\n${CLEAR_ENDING.replaceAll('<branch>', 'worktree-x').replaceAll('<its blocker>', 'the review').replaceAll('<any other item>', 'the S2 probe')}`;
-  const state = { unlanded: [{ repo: '/r', sha: 'abcdef1234', branch: 'worktree-x' }], made: [{ kind: 'worktree', id: '/r/.claude/worktrees/x', names: ['worktree-x'] }] };
-  assert.equal(stopCheck(message, { wrote: true, turn: 't', state }), null);
-  assert.notEqual(stopCheck('Context is at 150k: run /clear, then /checkin.', { wrote: true, turn: 't', state }), null, 'the one-line ending was blocked');
-});
-
 test('mcp names map tool prefixes to display names, and mcp-off merges them into the project\'s disabledMcpServers', () => {
   const names = mcpNames('Checking MCP server health…\n\nclaude.ai Claude Docs: https://api - ✔ Connected\nplugin:vercel:vercel: https://v (HTTP) - ! Needs authentication\nfigma-console: npx -y f - - Not checked\n');
   assert.deepEqual([...names], [['claude_ai_Claude_Docs', 'claude.ai Claude Docs'], ['plugin_vercel_vercel', 'plugin:vercel:vercel'], ['figma-console', 'figma-console']]);
@@ -361,15 +270,7 @@ test('a start from /clear knows its own predecessor in the same process: its pla
   assert.equal(claudePid(reg, process.pid), 0, 'no registry record: none');
   fs.writeFileSync(path.join(reg, `${process.pid}.json`), '{}');
   assert.equal(claudePid(reg, process.pid), process.pid);
-  // the hand-off read back by its own process: the plan moved, the tasks said to report here
-  const t = mainSession(CLEAR_CONTEXT + 50000), plan = path.join(state, 'toolkit-plan-old.md'); fs.writeFileSync(plan, '# Plan\n');
-  const prep = clearPrep({ transcript: t, sessionId: 'old', mark: path.join(state, 'm'), handoff: path.join(state, 'toolkit-handoff-old.json'), plan });
-  assert.match(prep, /rewrite the section of each thread[\s\S]*never a new entry for this \/clear/, 'memory is rewritten, never logged per /clear');
-  const next = path.join(path.dirname(t), 'new.jsonl'), mine = path.join(state, 'toolkit-plan-new.md');
-  const back = clearResume({ transcript: next, sessionId: 'new', dir: state, plan: mine, toolkit: '/opt/toolkit', prev: 'old' });
-  assert.match(back, new RegExp(`mv ${plan.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${mine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-  assert.match(back, /report to this session when they finish/);
-  assert.doesNotMatch(back, /ask before taking it up|report to that session/);
+  const next = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'economy-next-')), 'new.jsonl');
   // through the hook: a startup records the process, a /clear's start marks the predecessor's plan as its own
   const env = { TOOLKIT_STATE_DIR: state, TOOLKIT_SESSIONS_DIR: reg };
   fs.writeFileSync(path.join(state, 'toolkit-plan-p1.md'), '# P1 plan\n\nStatus: open\n');
@@ -382,4 +283,19 @@ test('a start from /clear knows its own predecessor in the same process: its pla
   const rec = path.join(state, `toolkit-proc-${process.pid}.json`), before = fs.readFileSync(rec, 'utf8');
   run('start', { session_id: 'evalchild', transcript_path: next, cwd: TOOLKIT, source: 'startup' }, { ...env, TOOLKIT_EVAL_COPY: '1' });
   assert.equal(fs.readFileSync(rec, 'utf8'), before, 'an eval copy records nothing');
+});
+
+test('a full context compacts and carries on: the summary keeps the work in flight, the start after it resumes', () => {
+  const said = compactInstructions({ plan: '/s/toolkit-plan-x.md' });
+  for (const kept of [/very next step/, /toolkit-plan-x\.md/, /worktree and branch[\s\S]*landed, landing \(its task id\)/, /background task and agent still running, its id/, /not yet committed/, /Open: items with their blockers/, /rulings and requests[\s\S]*in their words/, /not done twice/]) assert.match(said, kept);
+  assert.ok(said.length < 10000, "under PreCompact's 10,000 characters");
+  // through the hook: PreCompact prints it for any folder; SessionStart with source compact says to carry on
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-compact-'));
+  const pre = run('precompact', { session_id: 'cx', cwd: os.tmpdir(), trigger: 'auto' }, { TOOLKIT_STATE_DIR: state });
+  assert.equal(pre.status, 0);
+  assert.match(pre.stdout, new RegExp(`toolkit-plan-cx\\.md[\\s\\S]*not done twice`));
+  const start = run('start', { session_id: 'cx', transcript_path: path.join(state, 'cx.jsonl'), cwd: TOOLKIT, source: 'compact' }, { TOOLKIT_STATE_DIR: state }).stdout;
+  assert.match(start, /compacted just now[\s\S]*carry on with the step in flight[\s\S]*never start it again/);
+  assert.equal(compactResume({ plan: 'p' }).includes('p'), true);
+  assert.doesNotMatch(run('start', { session_id: 'cy', transcript_path: path.join(state, 'cy.jsonl'), cwd: TOOLKIT, source: 'startup' }, { TOOLKIT_STATE_DIR: state }).stdout, /compacted just now/, 'a plain start says nothing of it');
 });

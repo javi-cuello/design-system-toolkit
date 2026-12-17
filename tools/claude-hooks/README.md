@@ -8,14 +8,19 @@ In use since 2026-10-28 in the toolkit and every registered project. A gate that
 
 ## Install
 
-Register the five hooks once per machine in `~/.claude/settings.json`, under `hooks`:
+Register six hooks per machine in `~/.claude/settings.json`, and the window ([Compaction](REFERENCE.md#compaction)):
 
 ```json
 "SessionStart": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs start", "timeout": 30 }] }],
 "Stop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs stop", "timeout": 30 }] }],
 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs prompt", "timeout": 10 }] }],
 "PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|Read|Grep|Glob|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }],
-"SubagentStop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs subagent-stop", "timeout": 10 }] }]
+"SubagentStop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs subagent-stop", "timeout": 10 }] }],
+"PreCompact": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs precompact", "timeout": 10 }] }]
+```
+
+```json
+"autoCompactWindow": 200000
 ```
 
 They act only inside the toolkit or a project repo ([Where they act](REFERENCE.md#where-they-act)).
