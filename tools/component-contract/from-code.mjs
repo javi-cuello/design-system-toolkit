@@ -4768,7 +4768,7 @@ async function main() {
     // and the box each draws on, as its own mapping names its root under its host (rootBelowHost): its styling read there
     const ownRoots = Object.fromEntries(Object.keys(others).map((slug) => { const ps = partsBySlug.get(slug); return [slug, rootBelowHost(ps && ps.root, L.instanceOf ? L.instanceOf(slug) : null)]; }));
     // (a root its mapping names under the host in a shape rootBelowHost does not take: said, read off the host as before)
-    for (const slug of Object.keys(others)) { const ps = partsBySlug.get(slug), h = hostIn(ps && ps.root, L.instanceOf ? L.instanceOf(slug) : null); if (h && h.other) notes.push(`${slug}: its mapping's root (${ps.root}) is under its host in a shape not read as its own box, so a placed ${slug}'s styling is read off the host`); }
+    for (const [slug, ps] of partsBySlug) { if (!ps) continue; const h = hostIn(ps.root, L.instanceOf ? L.instanceOf(slug) : null); if (h && h.other) notes.push(`${slug}: its mapping's root (${ps.root}) is under its host in a shape not read as its own box, so a placed ${slug}'s styling is read off the host`); }
     for (const [k, p] of Object.entries(props)) if (p.type === 'slot' && !p.placed && !p.sample) slotArgs[p.code] = slotMark(p.code);
 
     // one render, read as anatomy. The walk starts at the component's own root: the mapping's `root`, or
@@ -6660,9 +6660,11 @@ async function main() {
     const out = path.join(L.out, 'from-code', `${name}.json`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // the same code reads back to the same file: a run that found nothing new leaves it as it was, save its `seconds`
-    // gone stale (secondsStale), which eval.mjs orders a leg's queue by
+    // gone stale (secondsStale), which eval.mjs orders a leg's queue by. Only a run that went to Chrome times a reading:
+    // one the read cache answered whole keeps the stored seconds, as eval's queue matters when the cache misses
     const was = (() => { try { return JSON.parse(fs.readFileSync(out, 'utf8')).seconds; } catch { return null; } })();
-    writeReport(out, report, secondsStale(was, report.seconds) ? [] : undefined);
+    const cold = !L.cache || L.cache.stats.launched;
+    writeReport(out, cold || typeof was !== 'number' ? report : { ...report, seconds: was }, secondsStale(was, report.seconds, cold) ? [] : undefined);
     const n = (v) => compare.filter((x) => x.verdict === v).length;
     console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen')} differ; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s`);
     // what the run could not read as asked reaches whoever ran it, not only the file
@@ -6690,8 +6692,9 @@ async function pairUp(L, m, read, call, defaults) {
 
 /* Whether a reading's stored `seconds` (`was`) is too far from this run's (`now`) to keep: off by more than 5 s and by
    more than half, or none stored. A file otherwise the same is rewritten for it, so a reading kept for days still says
-   about how long it takes, and a few seconds' jitter writes nothing. Tested by test-from-code.mjs. */
-export const secondsStale = (was, now) => typeof was !== 'number' || (Math.abs(was - now) > 5 && Math.max(was, now) > 2 * Math.min(was, now));
+   about how long it takes, and a few seconds' jitter writes nothing. A run that never went to Chrome (`cold` false: the
+   read cache answered it whole) is never stale: its seconds time the cache, not the reading. Tested by test-from-code.mjs. */
+export const secondsStale = (was, now, cold = true) => cold && (typeof was !== 'number' || (Math.abs(was - now) > 5 && Math.max(was, now) > 2 * Math.min(was, now)));
 
 /* A refusal as from-code prints it, its kind last in brackets, where eval readSelf reads it: a finding about one component,
    exit 3. A refusal with no kind is a defect in the code that threw it, said as one. Tested by test-eval.mjs. */

@@ -2843,10 +2843,18 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // (another component's parts drawn only for those the page serves: every other one's mapping drawn was 106 of a badge's
   // 114 s with every answer kept, and none of them can be met on the page, which serves selfSiteFiles' closureOf alone)
   ok('the self source answers partsOf and swapPartsOf for the components its page serves alone (closureOf, as selfSiteFiles serves)', /const served = closureOf\(library, \[name\]\)/.test(text) && /partsOf: sourceParts\(project, 'self', second, \(slug\) => \{ const x = servedAt\(slug\)/.test(text) && /swapPartsOf: \(slug\) => \{ const x = servedAt\(slug\)/.test(text) && /return siteFiles\(library, \{ [^}]*only/.test(fs.readFileSync(new URL('./site.mjs', import.meta.url), 'utf8')) && /const only = closureOf\(library, \[folder\]\)/.test(fs.readFileSync(new URL('./site.mjs', import.meta.url), 'utf8')));
+  // (and the note that a placed component's mapping root is read off its host is said for those served alone: one never
+  // served has no parts to read its root from, so no note, an expected change in such a reading)
+  ok('the host-root note loops over the served components alone (partsOf answered), never every one placed', /for \(const \[slug, ps\] of partsBySlug\) \{ if \(!ps\) continue; const h = hostIn\(ps\.root/.test(text) && !/for \(const slug of Object\.keys\(others\)\) \{ const ps = partsBySlug\.get\(slug\)/.test(text));
 }
 // a reading's stored seconds rewritten only when far off (from-code writes a file otherwise the same as it was)
 { const { secondsStale } = await import('./from-code.mjs');
   ok('secondsStale: none stored, or off by more than 5 s and by more than half, is stale; jitter is not', secondsStale(undefined, 3) && secondsStale(null, 3) && secondsStale(118, 2) && secondsStale(2, 118) && !secondsStale(4, 1) && !secondsStale(100, 90) && !secondsStale(20, 12) && secondsStale(30, 12));
+  // (a run every answer of which the read cache kept times no reading: 4–22 s warm against 114–918 s cold, written over the
+  // cold one, ordered eval's next cache-missing queue by warm times and flipped the files as the cache did)
+  ok('secondsStale: a run that never went to Chrome is never stale, whatever is stored', !secondsStale(118, 4, false) && !secondsStale(null, 4, false) && secondsStale(118, 4, true) && secondsStale(118, 4));
+  const text = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('from-code writes a reading\'s seconds only from a run that went to Chrome (no read cache, or it launched one); a fully cached run keeps the stored ones', /const cold = !L\.cache \|\| L\.cache\.stats\.launched;/.test(text) && /writeReport\(out, cold \|\| typeof was !== 'number' \? report : \{ \.\.\.report, seconds: was \}, secondsStale\(was, report\.seconds, cold\)/.test(text));
 }
 { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
