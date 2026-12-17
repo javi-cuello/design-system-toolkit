@@ -37,6 +37,20 @@ console.log('ok the validate gate asks where the system\'s own code is');
     assert.match(row(), /RED \(\d+s\) — 1 entry list\(s\) not what their component folders generate/);
     spawnSync(process.execPath, [path.join(HERE, '../../skills/frontend-build/scripts/sass-entry.mjs'), entry]);
     assert.match(row(), /ok \(\d+s\)$/);
+    // review, 2026-12-17: a correct CRLF entry is ok; a begin marker with no end names the end marker; a tracked path
+    // named like a Sass file that is a symlinked folder is no entry, never a crash; a git that cannot list is RED
+    const good = fs.readFileSync(entry, 'utf8');
+    fs.writeFileSync(entry, good.replace(/\n/g, '\r\n'));
+    assert.match(row(), /ok \(\d+s\)$/, 'a CRLF entry its folders generate is ok');
+    fs.symlinkSync(path.join(ds, 'components'), path.join(dir, 'linked.scss'));
+    spawnSync('git', ['-C', dir, 'add', 'linked.scss']);
+    assert.match(row(), /ok \(\d+s\)$/, 'a tracked symlinked folder named .scss is no entry');
+    fs.writeFileSync(entry, good.replace(`  ${END}\n`, ''));
+    const all = spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8' }).stdout;
+    assert.match(row(), /RED/); assert.ok(all.includes(END), `the end marker is named: ${all}`);
+    fs.renameSync(path.join(dir, '.git'), path.join(dir, '.git-off'));
+    assert.match(row(), /RED .*git could not list the Sass files/, 'a git that cannot list the files is RED');
+    fs.renameSync(path.join(dir, '.git-off'), path.join(dir, '.git'));
     fs.writeFileSync(entry, '@use "sass:meta"\n');
     assert.match(row(), /not applicable: no Sass entry with the generated components list/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

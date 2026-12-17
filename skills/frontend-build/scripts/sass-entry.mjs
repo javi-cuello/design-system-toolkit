@@ -27,13 +27,14 @@ export function componentsIn(dir) {
 
 /** The entry with its list between the markers rewritten for `names`; the markers' indentation is the list's. */
 export function withList(text, names, { scss = false } = {}) {
-  const lines = text.split('\n')
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(eol)
   const begin = lines.findIndex((l) => l.trim() === BEGIN)
   const end = lines.findIndex((l, i) => i > begin && l.trim() === END)
   if (begin < 0 || end < 0) throw new Error(`no generated list: put the two lines\n  ${BEGIN}\n  ${END}\ninside the components layer`)
   const pad = /^\s*/.exec(lines[begin])[0]
   const list = names.map((n) => `${pad}@include meta.load-css("components/${n}/${n}")${scss ? ';' : ''}`)
-  return [...lines.slice(0, begin + 1), ...list, ...lines.slice(end)].join('\n')
+  return [...lines.slice(0, begin + 1), ...list, ...lines.slice(end)].join(eol)
 }
 
 /** The entry `file` as its folders generate it. */

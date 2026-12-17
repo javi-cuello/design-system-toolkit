@@ -18,7 +18,7 @@
  * only) has no snapshot and no Figma file: a gate that reads either says "not
  * applicable: no design", which is neither ok nor RED (snapshot-standard rule 18). `--plan` lists what would run and what would not, and runs
  * only the gates that cost nothing — the trailers, the hook, validate, the
- * verdicts (bin/closing reads it).
+ * verdicts, the Sass entry (bin/closing reads it).
  *
  * The project's facts, in `check` of snapshot.config.json:
  *   exempt   path prefixes no gate reads (content): a commit touching only
@@ -148,9 +148,17 @@ const noDesignOrCode = () => noDesign() || noCode();
 const archived = () => (label && contract.archived(contract.layout(null, label)) ? 'archived (its context document\'s phase)' : null);
 const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
 // the tracked entries carrying sass-entry.mjs's begin marker, read once
+// (a git that cannot list them is an error, never an empty list read as not applicable; a tracked path that is not a
+// file, a symlinked folder or a submodule, is no entry)
 let sassFound;
-const sassEntries = () => sassFound || (sassFound = git(['ls-files', '-z', '--', '*.sass', '*.scss']).split('\0')
-  .filter((f) => f && fs.existsSync(path.join(REPO, f)) && fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').some((l) => l.trim() === sassEntry.BEGIN)));
+const sassEntries = () => {
+  if (sassFound) return sassFound;
+  let out;
+  try { out = execFileSync('git', ['-C', REPO, 'ls-files', '-z', '--', '*.sass', '*.scss'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+  catch (e) { return (sassFound = { error: `git could not list the Sass files: ${String(e.stderr || e.message).trim().split('\n')[0]}` }); }
+  const isFile = (f) => { try { return fs.statSync(path.join(REPO, f)).isFile(); } catch { return false; } };
+  return (sassFound = out.split('\0').filter((f) => f && isFile(f) && fs.readFileSync(path.join(REPO, f), 'utf8').split(/\r?\n/).some((l) => l.trim() === sassEntry.BEGIN)));
+};
 const changedCode = () => {
   // three dots: what this branch changed since it left its base, not what the base did since;
   // a moved file counts (R), and -z keeps a path as git wrote it
@@ -169,9 +177,10 @@ const GATES = [
     needs: () => null, cmd: () => ['node', T('tools/tokens/check.mjs'), '--repo', REPO] },
   // every tracked .sass or .scss entry carrying sass-entry.mjs's markers, scaffolded or not: a component folder added or
   // removed without its list is refused at push, not only in a project whose own bin/css --check runs it
-  { id: 'sassEntry', na: () => archived() || noCode() || (sassEntries().length ? null : 'no Sass entry with the generated components list'),
+  { id: 'sassEntry', na: () => archived() || noCode() || (sassEntries().error || sassEntries().length ? null : 'no Sass entry with the generated components list'),
     name: 'each Sass entry lists exactly its component folders', rule: 'code-standard 23', needs: () => null, fn: () => {
-      const why = (f) => { try { return sassEntry.generate(path.join(REPO, f)) === fs.readFileSync(path.join(REPO, f), 'utf8') ? null : `run node ${T('skills/frontend-build/scripts/sass-entry.mjs')} ${f}; a generated list is never edited by hand`; } catch (e) { return e.message.split('\n')[0]; } };
+      if (sassEntries().error) return sassEntries().error;
+      const why = (f) => { try { return sassEntry.generate(path.join(REPO, f)) === fs.readFileSync(path.join(REPO, f), 'utf8') ? null : `run node ${JSON.stringify(T('skills/frontend-build/scripts/sass-entry.mjs'))} ${JSON.stringify(f)}; a generated list is never edited by hand`; } catch (e) { return e.message.replace(/\n\s*/g, ' '); } };
       const bad = sassEntries().map((f) => [f, why(f)]).filter(([, w]) => w);
       return bad.length ? `${bad.length} entry list(s) not what their component folders generate\n${bad.map(([f, w]) => `  ${f}: ${w}`).join('\n')}` : null;
     } },
