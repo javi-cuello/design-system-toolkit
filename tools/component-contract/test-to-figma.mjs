@@ -1818,6 +1818,13 @@ delete globalThis.figma;
   const host = (kept) => ({ component: 'Check', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box' }, ...(kept && { 'b/mark': { kind: 'graphic', parent: 'b', width: 8, height: 2, background: kept } }) }, variants: [] });
   ok('a vector filled from the placed component is held without its paths where the library states none (the walk records none inside an instance): only its override differs',
     JSON.stringify(roundTrip(host('Icon/other'), host(null), { mains: (n) => (n === 'Box' ? box : null) }).rows.map((r) => r.at)) === '["b/mark.background"]');
+  // S2 I11: a part filled from the placed component, scaled or stretched with it, is the size Figma resizes it to in the
+  // instance: a thumbnail of 278 stretched between insets of 56 in a bar of 412 draws its scaled image 300 wide, which
+  // the walk records; filled at the component's own 278 it read as a difference the drawing does not hold
+  { const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container', width: 278, height: 40 }, img: { kind: 'graphic', parent: 'root', width: 278, height: 40, constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 0, y: 0 }, shape: 'rectangle' }, edge: { kind: 'graphic', parent: 'root', width: 270, height: 40, constraints: { horizontal: 'stretch', vertical: 'scale' }, absolute: { x: 4, y: 0 }, shape: 'rectangle' } }, variants: [] };
+    const host = (lib) => ({ component: 'Bar', ...(!lib && { code: { from: 'code' } }), props: {}, anatomy: { root: { kind: 'container', width: 412, height: 64 }, t: { kind: 'instance', parent: 'root', component: 'Thumb', key: 'k2', height: 40, position: 'absolute', absolute: { x: 56, y: 12, end: 56, bottom: 12 }, constraints: { horizontal: 'stretch', vertical: 'center' } }, ...(lib && { 't/img': { kind: 'graphic', parent: 't', width: 300, height: 40, shape: 'rectangle' }, 't/edge': { kind: 'graphic', parent: 't', width: 292, height: 40, shape: 'rectangle' } }) }, variants: [] });
+    const rows = roundTrip(host(true), host(false), { mains: (n) => (n === 'Thumb' ? thumb : null) }).rows.map((x) => [x.at, x.library, x.drawn]);
+    ok('a part filled from a placed component it scales or stretches with is sized as the instance resizes it, not at the component\'s own size', JSON.stringify(rows) === '[]'); }
   // S2 I9: a layer inside an instance the contract keeps open (derive `open`: mains did not resolve it when derived) states
   // its fill whole, so one stating none has none, as to-figma draws it (unpaintOpen): a slider's track dot whose fill the
   // design removed, read as none, was held to no fill at all, a difference

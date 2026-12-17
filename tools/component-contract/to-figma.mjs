@@ -376,6 +376,22 @@ export function ownModes(side, mains) {
 // (`byPlace`: the drawn side names no layer (a reading from code), so a part the library names otherwise than its
 // component (the instance's own name, kept as an override: derive's own, figma-fact:swap-keeps-layer-name) is its
 // component's part at its place, filled under the library's name: a name is no fact code can say)
+/* A component's direct part `x`, by its constraints, at the size the instance `h` in `side` resizes it to from the
+   component's root `root`: scale by the ratio, stretch by the difference; { } where a size is not known or none moves.
+   The instance's size is the one it states, else the room between the insets a stretch places it at in a parent of a
+   stated size. */
+function resized(x, side, h, root) {
+  const e = side[h] || {}, out = {};
+  for (const [k, axis, a, b] of [['width', 'horizontal', 'x', 'end'], ['height', 'vertical', 'y', 'bottom']]) {
+    const c = ((x.constraints || {})[axis]), own = root[k], up = side[e.parent || 'root'] || {}, at = e.absolute || {};
+    const size = typeof e[k] === 'number' ? e[k] : (e.constraints || {})[axis] === 'stretch' && typeof at[a] === 'number' && typeof at[b] === 'number' && typeof up[k] === 'number' ? up[k] - at[a] - at[b] : null;
+    if (typeof x[k] !== 'number' || typeof own !== 'number' || !own || size == null || size === own) continue;
+    if (c === 'scale') out[k] = +(x[k] * size / own).toFixed(2);
+    else if (c === 'stretch') out[k] = +(x[k] + size - own).toFixed(2);
+  }
+  return out;
+}
+
 export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
@@ -441,6 +457,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // them): the library's part stating none says nothing of them)
       if (f.paths && !y.paths) delete f.paths;
       if (f.vertexRadii && !y.vertexRadii) delete f.vertexRadii;
+      // (a direct part of the component that scales or stretches with it is the size Figma resizes it to in the instance,
+      // as the walk records it: the instance's size, stated or between the insets it is stretched by, against the
+      // component's own)
+      if (!x.parent || x.parent === 'root') Object.assign(f, resized(x, out, h, atProps(m, out[h].with || {}).root || m.anatomy.root || {}));
       out[id] = f;
       if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
       break;
