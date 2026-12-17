@@ -1751,6 +1751,12 @@ delete globalThis.figma;
       roundTrip(figma({ collections: { 'Icon/strong': 'Palette' } }), code('Icon/strong')).rows.length === 0);
     ok('a glyph that overrides more than its colour (its size) is compared as it is, never folded away',
       roundTrip(figma({ width: 16.67 }), figma({ width: 20 })).rows.length === 1 && roundTrip(figma({ width: 16.67 }), code('Icon/strong')).rows.length > 0);
+    // (2026-12-18: to-code colours the instance with any coloured lone glyph, whatever else it says (a disabled icon's
+    // stroke): its colour folds the same, the rest stays the glyph's, so one difference is one row, never two)
+    const stroked = figma({ border: { color: 'Icon/strong', width: 1 } });
+    const codeStroked = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house', background: 'Icon/strong' }, 'icon/vector': { kind: 'graphic', parent: 'icon', border: { color: 'Icon/strong', width: 1 } } });
+    ok('a glyph that also says a stroke folds its colour into the icon as code draws it; its stroke compared as the glyph\'s',
+      roundTrip(stroked, codeStroked).rows.length === 0 && roundTrip(stroked, code('Icon/strong')).rows.length === 1 && roundTrip(stroked, code('Icon/soft')).rows.length === 2, JSON.stringify(roundTrip(stroked, code('Icon/strong')).rows));
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:
     // its colour still folds into the icon, its box stays the glyph's, compared as it is)
     const sc = (x) => figma({ width: 14, height: 14, absolute: { x: 1, y: x }, constraints: { horizontal: 'scale', vertical: 'scale' } });
@@ -1816,8 +1822,8 @@ delete globalThis.figma;
   // (every row checked: the library's own override, the clipping, is the one row; a constraints row was the defect)
   const box = { component: 'Box', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, mark: { kind: 'graphic', parent: 'root', width: 8, height: 2, background: 'Icon/inverse', paths: [{ windingRule: 'EVENODD', data: 'M 0 0 L 8 0 L 8 2 Z' }] } }, variants: [] };
   const host = (kept) => ({ component: 'Check', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box' }, ...(kept && { 'b/mark': { kind: 'graphic', parent: 'b', width: 8, height: 2, background: kept } }) }, variants: [] });
-  ok('a vector filled from the placed component is held without its paths where the library states none (the walk records none inside an instance): only its override differs',
-    JSON.stringify(roundTrip(host('Icon/other'), host(null), { mains: (n) => (n === 'Box' ? box : null) }).rows.map((r) => r.at)) === '["b/mark.background"]');
+  ok('a vector filled from the placed component is held without its paths where the library states none (the walk records none inside an instance): only its override differs', 
+    JSON.stringify(roundTrip(host('Icon/other'), host(null), { mains: (n) => (n === 'Box' ? box : null) }).rows.map((r) => r.at)) === '["b.background"]');
   // S2 I11: a part filled from the placed component, scaled or stretched with it, is the size Figma resizes it to in the
   // instance: a thumbnail of 278 stretched between insets of 56 in a bar of 412 draws its scaled image 300 wide, which
   // the walk records; filled at the component's own 278 it read as a difference the drawing does not hold
@@ -1846,8 +1852,8 @@ delete globalThis.figma;
     const lib = (open) => ({ component: 'Range', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Dot', key: 'k1' }, 't/d': { kind: 'graphic', parent: 't', width: 4, height: 4, shape: 'ellipse' } }, variants: [], ...(open && { open: { t: ['Dot#k1'] } }) });
     const read = (bg) => ({ component: 'Range', code: { from: 'code' }, props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Dot', key: 'k1' }, 't/d': { kind: 'graphic', parent: 't', width: 4, height: 4, shape: 'ellipse', background: bg } }, variants: [] });
     const at = (l, r) => JSON.stringify(roundTrip(l, r, { mains: (n) => (n === 'Dot' ? dot : null) }).rows.map((x) => x.at));
-    ok('a layer inside an instance kept open stating no fill has none: read as none it is the same, read in its component\'s colour a difference',
-      at(lib(true), read('none')) === '[]' && at(lib(true), read('#0b57d0')) === '["t/d.background"]'); }
+    ok('a layer inside an instance kept open stating no fill has none: read as none it is the same, read in its component\'s colour a difference (said on the instance, as code colours it)',
+      at(lib(true), read('none')) === '[]' && at(lib(true), read('#0b57d0')) === '["t.background"]'); }
   // 2026-11-27: an icon inside a placed component (a toggletip's information icon) the design colours on its lone glyph and
   // the code on the icon itself: the glyph is not filled under the code's coloured icon from the placed component (its own
   // colour there), which would leave an extra vector beside the instance's colour; the two colours are compared as one
