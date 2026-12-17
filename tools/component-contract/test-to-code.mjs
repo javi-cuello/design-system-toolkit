@@ -1988,8 +1988,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     'fill/dot': { kind: 'graphic', parent: 'fill', background: 'C/strong', width: 8, height: 8, position: 'absolute', absolute: { x: 12, y: 4 }, constraints: { horizontal: 'center', vertical: 'center' } } }, variants: [] };
   const rule = ruleAt(toCss(ct, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), /\.ds-ctr__dot$/);
   // covers to-code: constraint-center
-  ok('a part centred in a stretched parent keeps its centre\'s distance from that parent\'s (its size the grandparent\'s less both offsets)',
-    rule['inset-inline-start'] === 'calc(50% - 4rem)' && rule['inset-block-start'] === '50%');
+  ok('a part centred in a stretched parent keeps its centre\'s distance from that parent\'s middle rounded to whole px (its size the grandparent\'s less both offsets)',
+    rule['inset-inline-start'] === 'calc(round(50%, 1px) - 4rem)' && rule['inset-block-start'] === 'round(50%, 1px)', rule);
 }
 {
   // 2026-11-23: a colour style is the colour beside it, which the sheet already writes: nothing more, nothing unread

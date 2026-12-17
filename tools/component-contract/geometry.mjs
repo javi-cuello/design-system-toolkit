@@ -172,8 +172,9 @@ export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = {
    of it where none fills), and every layer that grows a frame, a rectangle or an instance with no bound of its own,
    its own layers relaid the same way, none shrunk below nothing and no group anywhere below. A text grows only where its
    box is fixed (TRUNCATE or NONE), its words reflowing nothing. A layer placed absolutely follows its constraints
-   against the frame's own box, its padding aside: MIN stays, MAX moves by the change, CENTER by half of it, STRETCH
-   grows by it, SCALE scales by the ratio, a mirrored axis's x its far edge
+   against the frame's own box, its padding aside: MIN stays, MAX moves by the change, CENTER by the change of the
+   frame's middle rounded to whole px, half up (figma-fact:centre-follows-rounded-middle: 379 to 80, -150, never -149.5),
+   STRETCH grows by it, SCALE scales by the ratio, a mirrored axis's x its far edge
    (figma-fact:absolute-follows-constraints-in-instance; 2026-12-10: a list item's divider and value, 256 and 232 in its 288 main,
    read at the main's size in a 164 item). Anything else is null:
    the walk cannot say, and the layers stay at the main's size (2026-11-30: a skeleton's title line 256 wide in its 320
@@ -187,13 +188,13 @@ const step = (v) => Math.round(v * 100) / 100;
 const GROWS = new Set(['FRAME', 'RECTANGLE', 'INSTANCE']);
 const grows = (c) => !BOUNDS.some((k) => c[k] != null) && (GROWS.has(c.type) || (c.type === 'TEXT' && (c.textAutoResize === 'TRUNCATE' || c.textAutoResize === 'NONE')));
 const POS = { w: 'x', h: 'y' };
-// (an absolutely placed layer at a frame `D` larger, `r` its ratio: its box by its constraints, or null)
-const constrained = (c, D, r, moved) => {
+// (an absolutely placed layer at a frame `D` larger, its middle `M` further on, `r` its ratio: its box by its constraints, or null)
+const constrained = (c, D, M, r, moved) => {
   const n = { ...c }, cons = String(c.constraints || 'MIN/MIN').split('/');
   for (const [i, k] of [[0, 'w'], [1, 'h']]) {
     if (!moved(k)) continue;
     const p = POS[k], mirrored = c.flip === p, size = c[k], lead = mirrored ? c[p] - size : c[p];
-    const box = { MIN: [lead, size], MAX: [lead + D[k], size], CENTER: [lead + D[k] / 2, size], STRETCH: [lead, size + D[k]], SCALE: [lead * r[k], size * r[k]] }[cons[i]];
+    const box = { MIN: [lead, size], MAX: [lead + D[k], size], CENTER: [lead + M[k], size], STRETCH: [lead, size + D[k]], SCALE: [lead * r[k], size * r[k]] }[cons[i]];
     if (!box || box[1] < 0) return null;
     n[p] = step(mirrored ? box[0] + box[1] : box[0]);
     if (!near(box[1], size, TOLERANCE + 1e-9)) {
@@ -211,6 +212,8 @@ export function relaid(m, w, h, pad = m.pad) {
   const kids = m.children || [], d = { w: w - m.w - (now[1] + now[3] - was[1] - was[3]), h: h - m.h - (now[0] + now[2] - was[0] - was[2]) };
   // (the frame's own change, what an absolute layer's constraints follow)
   const D = { w: w - m.w, h: h - m.h }, r = { w: m.w ? w / m.w : 1, h: m.h ? h / m.h : 1 };
+  // (and its middle's move, each middle rounded to whole px, half up as Math.round takes it: what CENTER follows)
+  const M = { w: Math.round(w / 2) - Math.round(m.w / 2), h: Math.round(h / 2) - Math.round(m.h / 2) };
   const moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9), shifted = (k) => !near(o[k], 0, TOLERANCE + 1e-9), resized = (k) => !near(D[k], 0, TOLERANCE + 1e-9);
   if ((!moved('w') && !moved('h') && !shifted('w') && !shifted('h') && !resized('w') && !resized('h')) || !kids.length) return kids;
   if ((m.layout !== 'HORIZONTAL' && m.layout !== 'VERTICAL') || m.wrap || typeof m.gap !== 'number') return null;
@@ -229,7 +232,7 @@ export function relaid(m, w, h, pad = m.pad) {
   const out = [];
   let past = false;
   for (const c of kids) {
-    if (c.absolute) { const n = constrained(c, D, r, resized); if (!n) return null; out.push(n); continue; }
+    if (c.absolute) { const n = constrained(c, D, M, r, resized); if (!n) return null; out.push(n); continue; }
     const grow = { w: 0, h: 0 }, by = { w: 0, h: 0 };
     if (moved(P)) { if (c === fills[0]) grow[P] = d[P]; else by[P] = fills.length ? (past ? d[P] : 0) : d[P] * SHARE[pa]; }
     if (c === fills[0]) past = true;

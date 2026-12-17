@@ -182,6 +182,19 @@ export const ALIGN_DATA = { toFigma: Object.fromEntries(ALIGN_ROWS.map((r) => [r
    that is half a pixel off the middle as stated, written so and read so on every side, never taken for the middle (no
    source says Figma rounds a centred place; no-guess row 89). One reading for the design, the drawing and the code. */
 export const centreOffset = (near, far) => +((near - far) / 2).toFixed(2);
+/* A centred part's near inset, as css.mjs writes it: its centre `c` off the parent's middle rounded to whole px, as Figma
+   moves a CENTER-constrained layer when its frame takes another size (the frame's half rounded, half up, the layer's
+   centre kept off it: figma-fact:centre-follows-rounded-middle); CSS round()'s default, nearest, takes a tie up, as
+   Figma does (css-values-4 §10.3, https://drafts.csswg.org/css-values-4/#funcdef-round), and round() is Baseline widely
+   available since 2026-11-17 (web-features round-mod-rem; browser-compat-data css.types.round), so no feature test
+   (code-standard rule 68). `len` writes a length. */
+export const centreInset = (c, len) => (c ? `calc(round(50%, 1px) ${c < 0 ? '-' : '+'} ${len(Math.abs(c))})` : 'round(50%, 1px)');
+/* Whether a near inset is a centre's, with a translate of -50%: the middle (50%, or rounded to whole px as centreInset
+   writes it, round(50%, 1px)) alone, or kept off it by one length, either side, as written or as Chrome serializes a
+   calc() (its length first: calc(-1.5px + round(50%, 1px))). */
+const HALF = String.raw`(?:50%|round\(\s*(?:nearest\s*,\s*)?50%\s*,\s*1px\s*\))`;
+const CENTRED = new RegExp(String.raw`^(?:${HALF}|calc\(\s*${HALF}\s*[-+]\s*[^%]+\)|calc\(\s*[^%]+?\s+\+\s+${HALF}\s*\))$`);
+export const centredInset = (v) => CENTRED.test(String(v ?? '').trim());
 export const SIZE_ROWS = [['hug', 'HUG'], ['fill', 'FILL']];
 export const sizeFromFigma = (v) => (SIZE_ROWS.find((r) => r[1] === v) || [])[0];
 export const sizeToFigma = (w) => (SIZE_ROWS.find((r) => r[0] === w) || [])[1];
@@ -645,8 +658,8 @@ export function placeFromCss(own) {
       : [one('translateX') || '', one('translateY') || ''];
   const axis = (near, far, i) => {
     const n = near ?? null, f = far ?? null;
-    // (at the middle, or kept off it, calc(50% ± d): css.mjs's centre either way)
-    if ((n === '50%' || /^calc\(\s*50%\s*[-+]\s*[^)]+\)$/.test(n || '')) && /^-50%$/.test(shift[i] || '')) return { to: 'center' };
+    // (at the middle, or kept off it, rounded or not: css.mjs's centre either way, centredInset)
+    if (centredInset(n) && /^-50%$/.test(shift[i] || '')) return { to: 'center' };
     if (n != null && /%$/.test(n) && /%$/.test(sizes[i])) return { to: 'scale', near: n };
     // both edges and a size of its own is over-constrained: the far inset gives way (css2 §10.3.7, §10.6.4), unless
     // auto margins centre it, which the caller measures

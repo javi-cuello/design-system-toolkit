@@ -243,6 +243,12 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
     && !statedCentre({}, 'horizontal') && !statedCentre({ translate: '7px 0' }, 'horizontal') && !statedCentre({ transform: 'rotate(45deg)' }, 'vertical')
     // (review: a static position is the parent's alignment's, not read here; two spellings that differ are the cascade's)
     && !statedCentre({ left: '50%', 'inset-inline-start': '0', translate: '-50% 0' }, 'horizontal') && !statedCentre({ inset: '0', 'margin-left': '0', 'margin-inline': 'auto' }, 'horizontal'));
+  // (the middle rounded to whole px, as css.mjs writes a centre (figma-fact:centre-follows-rounded-middle), as written and
+  // as Chrome serializes it, its length first; a round() of anything but the half is no centre)
+  ok('…or at the middle rounded to whole px, kept off it by a length or not, as written or as Chrome serializes it',
+    statedCentre({ top: 'round(50%, 1px)', translate: '0 -50%' }, 'vertical') && statedCentre({ 'inset-block-start': 'calc(-1.5px + round(50%, 1px))', translate: '0 -50%' }, 'vertical')
+    && statedCentre({ left: 'calc(round(50%, 1px) + 0.25rem)', transform: 'translateX(-50%)' }, 'horizontal') && !statedCentre({ top: 'round(up, 50%, 1px)', translate: '0 -50%' }, 'vertical')
+    && !statedCentre({ top: 'calc(round(50%, 1px) + 10%)', translate: '0 -50%' }, 'vertical'));
   { const a = Object.fromEntries(held.map((r) => [r.id, r]));
     const layer = { kind: 'graphic', parent: 'knob', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } };
     const c = { component: 'Holder', props: {}, variants: [], anatomy: { root: { kind: 'container' }, knob: { kind: 'instance', parent: 'root', component: 'Knob' }, 'knob/layer': layer } };
@@ -2791,6 +2797,47 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: state-pressed explicit-mode
       ok('forced :active, the mode\'s tokens re-declared over the attribute\'s, and its words shown: read back as that mode and those words', pressed.ink === 'rgb(0, 128, 0)' && pressed.words === 'Opening' && JSON.stringify(pressed.modes) === '{"ink":"p"}', JSON.stringify(pressed));
     } finally { await browser.close(); await site.close(); }
+  }
+}
+// 2026-12-17 (S2 B2): a part centred out of the flow sits, in a parent of another size, where Figma moves it: its
+// centre kept off the parent's middle rounded to whole px (figma-fact:centre-follows-rounded-middle, the probe's numbers:
+// a 40 by 112 frame at 160, 134 in a 360 by 379 main). Drawn in Chrome from the sheet, over the base a project includes
+// (to-code BASE), on hand-written markup (the
+// guard: at the design's size it is where the sheet drew it before, 134), read back as centred
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { placeFromCss } = await import('./rules.mjs'), { statedCentre } = await import('./from-code.mjs'), { BASE } = await import('./to-code.mjs');
+  const c = { contract: 1, component: 'Ctr', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 379, layout: { direction: 'column', gap: 0, align: 'center', crossAlign: 'center', padding: { top: 16, end: 16, bottom: 16, start: 16 } } },
+    text: { kind: 'container', parent: 'root', width: 40, height: 112, position: 'absolute', absolute: { x: 160, y: 134, end: 160, bottom: 133 }, constraints: { horizontal: 'center', vertical: 'center' } } }, variants: [] };
+  const css = toCss(c, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  // (the probe's: the main's height or width → the frame's y or x in the instance)
+  const ys = [[379, 134], [80, -16], [81, -15], [80.5, -16], [380, 134], [382, 135], [378.4, 133], [379.6, 134]], xs = [[360, 160], [301, 131], [300.5, 130], [361, 161]];
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a centred part in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const draw = async (sheet) => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${sheet}</style><div class="ds-ctr"><div class="ds-ctr__text"></div></div>`)}`);
+        return call(tab, ([ys, xs]) => { const p = document.querySelector('.ds-ctr'), t = document.querySelector('.ds-ctr__text'), at = () => [t.getBoundingClientRect().left - p.getBoundingClientRect().left, t.getBoundingClientRect().top - p.getBoundingClientRect().top];
+          const out = { y: [], x: [] };
+          for (const [H] of ys) { p.style.blockSize = `${H}px`; out.y.push(at()[1]); }
+          p.style.blockSize = '';
+          for (const [W] of xs) { p.style.inlineSize = `${W}px`; out.x.push(at()[0]); }
+          const r = [...document.styleSheets[0].cssRules].flatMap((x) => (x.cssRules ? [...x.cssRules] : [x])).find((x) => /\.ds-ctr__text$/.test(x.selectorText || ''));
+          return { ...out, decl: Object.fromEntries(['position', 'inset-block-start', 'inset-inline-start', 'translate'].map((k) => [k, r.style.getPropertyValue(k)])) };
+        }, [ys, xs]); };
+      const now = await draw(css);
+      // covers to-code: constraint-center
+      ok('a centred part in a parent of another size is where Figma moves it, both axes: its centre off the middle rounded to whole px',
+        ys.every(([, y], i) => Math.abs(now.y[i] - y) < 0.02) && xs.every(([, x], i) => Math.abs(now.x[i] - x) < 0.02), JSON.stringify(now));
+      // (the control: the exact middle, as the sheet wrote it before, is half a pixel off at 80 and at 380)
+      const before = await draw(css.replace(/round\(50%, 1px\)/g, '50%').replace(/inset-block-start: 50%/, 'inset-block-start: calc(50% + 0.5px)'));
+      ok('…the hand-written markup at the design\'s size is where the exact middle drew it, 160 by 134; off it, the exact middle is half a pixel from Figma\'s',
+        now.y[0] === before.y[0] && now.y[0] === 134 && now.x[0] === before.x[0] && before.y[1] === -15.5 && before.y[4] === 134.5, JSON.stringify(before));
+      const back = placeFromCss(now.decl);
+      // covers from-code: constraint-center
+      ok('…and its declarations, as Chrome serializes them, read back as centred on both axes', back.constraints.horizontal === 'center' && back.constraints.vertical === 'center' && statedCentre(now.decl, 'vertical'), JSON.stringify(now.decl));
+    } finally { await browser.close(); }
   }
 }
 // 2026-12-12 (S2 F43): a part's design name a pointer state gives, per another prop (a placed icon renamed at hover by

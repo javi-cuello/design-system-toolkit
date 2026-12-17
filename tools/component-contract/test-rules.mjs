@@ -91,25 +91,35 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
     const left = (css.find(([p]) => p === 'inset-inline-start') || [])[1], top = (css.find(([p]) => p === 'inset-block-start') || [])[1];
     const b2 = placeFromCss(Object.fromEntries(css.map(([p, v]) => [p, v])));
     // covers to-code,from-code: constraint-center
-    ok('centred off the middle keeps its centre\'s distance from the parent\'s (x -52 on a 44 box at 48 wide: calc(50% - 50px)), and reads back as centred', left === 'calc(50% - 3.125rem)' && top === 'calc(50% + 0.25rem)' && b2.constraints.horizontal === 'center' && b2.constraints.vertical === 'center');
+    ok('centred off the middle keeps its centre\'s distance from the parent\'s middle, rounded to whole px as Figma rounds it (x -52 on a 44 box at 48 wide: 50px before it), and reads back as centred', left === 'calc(round(50%, 1px) - 3.125rem)' && top === 'calc(round(50%, 1px) + 0.25rem)' && b2.constraints.horizontal === 'center' && b2.constraints.vertical === 'center');
   }
   {
     // its far edges say the centre's distance with no size: an icon in a box that fills (a library's toggleable icon button)
     const css = declarations({ kind: 'instance', position: 'absolute', constraints: { horizontal: 'center', vertical: 'center' }, absolute: { x: 8.3, y: 7.75, end: 7.7, bottom: 8.25 }, width: 'hug', height: 24 }, { holds: false, row: true, box: { width: 'fill', height: 'fill' } }, names).decls;
     const left = (css.find(([p]) => p === 'inset-inline-start') || [])[1], top = (css.find(([p]) => p === 'inset-block-start') || [])[1];
     // covers to-code: constraint-center
-    ok('centred off the middle where neither size is a number: (x - end) / 2 from the middle, as its far edges say it', left === "calc(50% + 0.01875rem)" && top === "calc(50% - 0.015625rem)");
+    ok('centred off the middle where its own size is no number: (x - end) / 2 from the exact middle, as its far edges say it; where it is, off the rounded middle', left === "calc(50% + 0.01875rem)" && top === "calc(round(50%, 1px) - 0.015625rem)");
   }
   {
-    // an odd room (a 24 spinner in a button 61 wide: 19 and 18) is half a pixel off the middle, as stated, by either way of
-    // saying it: no pixel grid rounds it to the middle (no-guess row 89)
-    const at = (absolute, box) => Object.fromEntries(declarations({ kind: 'instance', position: 'absolute', constraints: { horizontal: 'center', vertical: 'center' }, absolute, width: box ? 24 : 'hug', height: box ? 24 : 'hug' }, { holds: false, row: true, box }, names).decls);
+    // an odd room (a 24 spinner in a button 61 wide: 19 and 18): where its own size is a number, its centre sits off the
+    // parent's middle rounded to whole px (Figma's: figma-fact:centre-follows-rounded-middle), so 0 off round(50%, 1px),
+    // which puts it at 19 in the 61 and where Figma moves it at any other size; where its own size is no number, the
+    // parent's size is unknown, and it is half a pixel off the exact middle as its edges say (no-guess row 89)
+    const at = (absolute, box, own = box ? 24 : 'hug') => Object.fromEntries(declarations({ kind: 'instance', position: 'absolute', constraints: { horizontal: 'center', vertical: 'center' }, absolute, width: own, height: own }, { holds: false, row: true, box }, names).decls);
     // covers to-code: constraint-center
-    ok('centred in an odd room is written half a pixel off the middle as its edges say, either way round, said by sizes alone, or no whole edge',
+    ok('centred in an odd room is written off the rounded middle where its size and its parent\'s are numbers, by its edges or the parent\'s size; else half a pixel off the exact middle as its edges say',
       at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-inline-start'] === 'calc(50% + 0.03125rem)' && at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-block-start'] === 'calc(50% + 0.03125rem)'
       && at({ x: 18, y: 8, end: 19, bottom: 8 })['inset-inline-start'] === 'calc(50% - 0.03125rem)'
-      && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'calc(50% + 0.03125rem)'
+      && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'round(50%, 1px)'
+      && at({ x: 19, y: -4, end: 18, bottom: -5 }, null, 24)['inset-inline-start'] === 'round(50%, 1px)' && at({ x: 18, y: 8, end: 19, bottom: 8 }, null, 24)['inset-inline-start'] === 'calc(round(50%, 1px) - 0.0625rem)'
       && at({ x: 20, y: 8, end: 18, bottom: 8 })['inset-inline-start'] === 'calc(50% + 0.0625rem)' && at({ x: 19.5, y: 8, end: 18.5, bottom: 8 })['inset-inline-start'] !== '50%');
+    // (a card's text, 112 tall at y 134 in a 379 main, bottom 133: its centre on the rounded middle, 190)
+    ok('…a part 112 tall at 134 in a 379 parent (133 below) is on the rounded middle, round(50%, 1px), never calc(50% + 0.5px)', at({ x: 160, y: 134, end: 160, bottom: 133 }, null, 112)['inset-block-start'] === 'round(50%, 1px)');
+    // what css.mjs writes, and Chrome's serialization of it (the length first: calc(-1.5px + round(50%, 1px))), read back as centred
+    const back = (v) => placeFromCss({ position: 'absolute', 'inset-block-start': v, translate: '0 -50%' }).constraints.vertical;
+    ok('…read back as centred, as written and as Chrome serializes it; a round() of anything else is no centre',
+      ['round(50%, 1px)', 'calc(round(50%, 1px) - 0.0625rem)', 'calc(0.03125rem + round(50%, 1px))', 'calc(-1.5px + round(50%, 1px))', 'round(nearest, 50%, 1px)', '50%', 'calc(50% + 4px)'].every((v) => back(v) === 'center')
+      && ['round(40%, 1px)', 'round(up, 50%, 1px)', 'calc(round(50%, 1px) + 10%)', 'calc(4px - round(50%, 1px))'].every((v) => back(v) !== 'center'));
   }
   const s = back({ horizontal: 'stretch', vertical: 'max' }, { x: 0, y: 228, end: 0, bottom: 0 });
   // covers to-code,from-code: constraint-stretch constraint-max

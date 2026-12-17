@@ -23,7 +23,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { alignToCss, centreOffset, centreInset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -429,10 +429,17 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     for (const [to, near, far, o, f, size, k] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width'], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height']]) {
       const off = len(o ?? 0), offFar = f !== undefined ? len(f) : null;
       shift.push(to === 'center' ? '-50%' : '0');
-      // centred keeps the distance of its centre from the parent's, as Figma's centre constraint does (a value
-      // indicator 52 off the track's middle): `calc(50% ± d)`, d half the near offset less the far (derive.cjs writes
-      // both), else from the sizes where they are numbers; else at the middle; a pixel's rounding is none (centreOffset)
-      if (to === 'center') { const whole = box && box[k], own = e[k], d = typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : typeof whole === 'number' && typeof own === 'number' && typeof o === 'number' ? +(o + own / 2 - whole / 2).toFixed(2) : 0; put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
+      // centred keeps the distance of its centre from the parent's middle rounded to whole px, as Figma moves it when the
+      // parent takes another size (figma-fact:centre-follows-rounded-middle; a card's text 112 tall at 134 in a 379 main,
+      // -16 in an 80 instance, where calc(50% + 0.5px) put it at -15.5): centreInset, its distance from its near offset,
+      // its own size and the parent's, that of its edges (derive.cjs writes both) else the parent's number. Where its own
+      // size is no number the parent's is unknown, so its distance from the exact middle as its edges say it (a value
+      // indicator 52 off the track's middle): `calc(50% ± d)`, d half the near offset less the far; else at the middle
+      if (to === 'center') {
+        const own = e[k], whole = typeof o === 'number' && typeof f === 'number' && typeof own === 'number' ? o + own + f : box && box[k];
+        if (typeof o === 'number' && typeof own === 'number' && typeof whole === 'number') put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len));
+        else { const d = typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0; put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
+      }
       else if (to === 'max') put(far, offFar ?? '0');
       // pinned to both edges, it takes its size from them
       else if (to === 'stretch') { put(near, off); put(far, offFar ?? off); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }

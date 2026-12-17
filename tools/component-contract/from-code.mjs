@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
-import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { lengthPx, centredInset, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -4309,7 +4309,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
 export const autoSized = (v) => !String(v ?? '').trim() || /^(auto|fit-content|max-content|min-content|unset|initial|revert|revert-layer)$/.test(String(v).trim());
 
 /* Whether the declarations (`pos`, as declared) centre an absolutely placed box on `axis` (horizontal or vertical), as
-   CSS states it: its near inset at 50% (or calc(50% ± d)) with a translate of -50% on that axis (the `translate`
+   CSS states it: its near inset at 50% or round(50%, 1px), or kept off it by a length (rules.mjs centredInset), with a translate of -50% on that axis (the `translate`
    property, or a transform that is one translate), whose centre stays at the parent's middle at any size; or both insets
    set with both margins on that axis auto, which CSS centres between them (CSS 2.1 §10.3.7, https://www.w3.org/TR/CSS21/visudet.html#abs-non-replaced-width:
    "solve the equation under the extra constraint that the two margins get equal values, unless this would make them
@@ -4336,7 +4336,7 @@ export function statedCentre(pos, axis) {
   if (tr && tr !== 'none') { const [x, y = '0'] = words(tr); shift = h ? x : y; }
   else { const one = /^translate(X|Y)?\(([^)]*)\)$/i.exec(sv(pos.transform)); if (one) { const [x, y = '0'] = one[1] ? (one[1].toUpperCase() === 'X' ? [one[2], '0'] : ['0', one[2]]) : one[2].split(/\s*,\s*/); shift = h ? x : y; } }
   if (near === undefined || far === undefined) return false;
-  if (near && /^(50%|calc\(\s*50%\s*[-+]\s*[^)]+\))$/.test(sv(near)) && /^-50%$/.test(sv(shift))) return true;
+  if (near && centredInset(near) && /^-50%$/.test(sv(shift))) return true;
   // (the margins on the axis: each longhand, physical or logical, else the axis's shorthand, else margin's own)
   const mw = words(pos.margin), mside = (i) => (mw.length ? mw[[[0, 0, 0, 0], [0, 1, 0, 1], [0, 1, 2, 1], [0, 1, 2, 3]][mw.length - 1][i]] : null);
   const ax = words(h ? pos['margin-inline'] : pos['margin-block']);

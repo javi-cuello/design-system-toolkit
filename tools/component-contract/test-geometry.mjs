@@ -412,6 +412,10 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const at = (h, kid, w = 164) => rows([{ ...check }, { ...value, w: w - 56 }, { ...kid, constraints: `${h}/MIN` }], [check, value, { ...divider, constraints: `${h}/MIN`, flip: undefined, w: 100, x: 100 }], w);
   ok('…MIN stays, MAX moves by the change, CENTER by half of it, SCALE by the ratio', at('MIN', { ...divider, flip: undefined, w: 100, x: 100 }).length === 0 && at('MAX', { ...divider, flip: undefined, w: 100, x: -24 }).length === 0
     && at('CENTER', { ...divider, flip: undefined, w: 100, x: 38 }).length === 0 && at('SCALE', { ...divider, flip: undefined, w: 56.94, x: 56.94 }).length === 0, [at('MAX', { ...divider, flip: undefined, w: 100, x: -24 }), at('SCALE', { ...divider, flip: undefined, w: 56.94, x: 56.94 })]);
+  // (an odd change: CENTER keeps its distance from the frame's middle rounded to whole px, half up, figma-fact:centre-follows-rounded-middle:
+  // 288 → 165, round(82.5) - 144 = -61, never -61.5; 288 → 163, round(81.5) - 144 = -62)
+  ok('…CENTER by an odd change, by the change of the frame\'s middle rounded to whole px', at('CENTER', { ...divider, flip: undefined, w: 100, x: 39 }, 165).length === 0 && at('CENTER', { ...divider, flip: undefined, w: 100, x: 38 }, 163).length === 0,
+    [at('CENTER', { ...divider, flip: undefined, w: 100, x: 39 }, 165), at('CENTER', { ...divider, flip: undefined, w: 100, x: 38 }, 163)]);
   const mx = { ...divider, type: 'RECTANGLE', h: 2, flip: 'x', x: 272 };
   ok('…one mirrored on the axis, its x its far edge, stretched alike', rows([{ ...check }, { ...value, w: 108 }, { ...mx, w: 132, x: 148 }], [check, value, mx]).length === 0, rows([{ ...check }, { ...value, w: 108 }, { ...mx, w: 132, x: 148 }], [check, value, mx]));
   const grow = { ...value, textAutoResize: 'HEIGHT', sizing: 'FILL/HUG' };
