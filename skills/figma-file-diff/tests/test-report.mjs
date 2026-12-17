@@ -167,6 +167,10 @@ ok("a dump path is a code span, so a layer named <slot> or _private_ survives ma
   const t = { serialise: ser("T", ["P / C = bb (2)"]), dumps: [{ ...dump(2), file: "T" }] };
   assert.ok(render(r, t).split("\n").includes("| `P / C` → `_private_` | w 1 | w 2 |  |"));
 });
+ok("a style whose hash differs but whose fields read equal still has a row, never dropped", () => {
+  const m = (file, h) => ({ manifest: { file, fileHash: file, perVar: {}, textStyles: [{ name: "Body", h }], effectStyles: [], paintStyles: [], styleBodies: { "textStyles/Body": { fontSize: 14 } } }, inventory: { file, pages: [], totalVariables: 0, collections: [], styles: { text: 1, effect: 0, paint: 0, grid: 0 } } });
+  assert.ok(render(m("R", "aa"), m("T", "bb")).split("\n").includes("| Text style `Body` | differs in a field manifest.js does not show | differs in a field manifest.js does not show |  |"));
+});
 // --next: what Steps 3 and 5 read next, from the hashes alone, and fed back in it completes the report
 {
   const bare = async (file) => ({ inventory: await run("inventory.js", file), manifest: await run("manifest.js", file), serialise: await run("serialise.js", file) });

@@ -60,7 +60,7 @@ const collectionShape = cols.map(c => c.name+'['+c.modes.map(m=>m.name).join(','
 // Each style's fields, which its hash is made of; returned for the styles STYLES names (see the head).
 const textStyles = (await figma.getLocalTextStylesAsync()).map(s => ({
   name: s.name,
-  fields: { font: s.fontName.family + ' ' + s.fontName.style, fontSize: s.fontSize, lineHeight: s.lineHeight,
+  fields: { fontFamily: s.fontName.family, fontStyle: s.fontName.style, fontSize: s.fontSize, lineHeight: s.lineHeight,
     letterSpacing: s.letterSpacing, textCase: s.textCase, textDecoration: s.textDecoration, description: plain(s.description) },
   h: h([s.fontName.family, s.fontName.style, s.fontSize, JSON.stringify(s.lineHeight),
         JSON.stringify(s.letterSpacing), s.textCase, s.textDecoration, plain(s.description)].join('|'))

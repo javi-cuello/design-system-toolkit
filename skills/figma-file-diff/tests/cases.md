@@ -1,6 +1,6 @@
 # Eval cases — figma-file-diff (v1.8.0)
 
-**Walked: 2026-12-17 for 1.8.0** — A14 added; other cases stand: node tests/test-serialise.mjs 11 passed, node tests/test-report.mjs 31 passed, node tests/test-coverage-body.mjs 7 passed.
+**Walked: 2026-12-17 for 1.8.0** — A14 added; other cases stand: node tests/test-serialise.mjs 11 passed, node tests/test-report.mjs 32 passed, node tests/test-coverage-body.mjs 7 passed.
 
 **Walked: 2026-12-02 for 1.7.3** — A12 added for a bound effect field; other cases stand: `node tests/test-serialise.mjs` 10 passed, `node tests/test-report.mjs` 30 passed.
 
@@ -124,5 +124,5 @@ Runs: node tests/test-serialise.mjs — "a set whose definitions throw (a set wi
 ## A14 · A differing style is shown by its fields, never by "differs" alone — *executed* 2026-12-17
 Fixture: the stub files of A7, whose text style `Body/md` is 14 px in the reference and 15 px in the fork; read once without `STYLES`, then with the line `--next` prints.
 Assert: `--next` lists the style by kind and name, and only it; run with that line, the report's row names `fontSize`, `14` and `15`, and no other field of the style.
-Assert the negative: a style whose fields were not read never reads as a value row; it says "fields not read".
-Runs: node tests/test-report.mjs — "a changed style names the field and its value on each side, and only that field", "--next: the differing style whose fields are unread is listed by its kind and name, and only it", "--next: and the report then has no undone row"
+Assert the negative: a style whose fields were not read never reads as a value row; it says "fields not read"; one whose hash differs while its fields read equal still has a row.
+Runs: node tests/test-report.mjs — "a changed style names the field and its value on each side, and only that field", "--next: the differing style whose fields are unread is listed by its kind and name, and only it", "--next: and the report then has no undone row", "a style whose hash differs but whose fields read equal still has a row, never dropped"

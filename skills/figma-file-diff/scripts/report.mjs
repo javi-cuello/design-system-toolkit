@@ -176,7 +176,10 @@ function build(ref, tgt) {
         const x = rm.styleBodies && rm.styleBodies[key + "/" + n], y = tm.styleBodies && tm.styleBodies[key + "/" + n];
         if (!x || !y) { pending.styles.push(key + "/" + n); row(label + " " + code(n) + " (fields not read: run manifest.js with STYLES)", "differs", "differs"); continue; }
         const show = (v) => code(typeof v === "string" ? v : JSON.stringify(v));
-        for (const f of union(Object.keys(x), Object.keys(y))) if (JSON.stringify(x[f]) !== JSON.stringify(y[f])) row(label + " " + code(n) + " → " + f, show(x[f]), show(y[f]));
+        const fs = union(Object.keys(x), Object.keys(y)).filter((f) => JSON.stringify(x[f]) !== JSON.stringify(y[f]));
+        for (const f of fs) row(label + " " + code(n) + " → " + f, show(x[f]), show(y[f]));
+        // the hash read something the fields do not show: said, never dropped
+        if (!fs.length) row(label + " " + code(n), "differs in a field manifest.js does not show", "differs in a field manifest.js does not show");
       }
     }
     summary.push(["Text / effect / paint / grid styles", counts(ri), counts(ti),
