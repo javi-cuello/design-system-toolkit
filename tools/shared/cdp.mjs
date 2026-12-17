@@ -70,7 +70,17 @@ export function findChrome() {
 export function chromeVersion(chrome = findChrome(), timeout = 10_000) { try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch { return ''; } }
 export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exec(version); return m ? +m[1] : null; }
 
-export async function launch({ chrome = findChrome(), port = 0, profile, args = [], timeout = 30_000 }) {
+/* A launch whose DevTools did not open in time is tried once more, in a fresh profile, and said: under load a first
+   try can miss its 30 s while a second opens (2026-12-17: three browser readings of one land read "not measured", the
+   gate red, the land run again, 15–35 min). One that cannot start or that exits is not tried again: a second fails alike. */
+export async function launch(opts) {
+  try { return await launchOnce(opts); } catch (e) {
+    if (!e.timedOut || opts.profile) throw e;
+    console.error(`cdp: ${e.message}: launching once more`);
+    try { return await launchOnce(opts); } catch (e2) { e2.message = `${e2.message} (twice: a second launch timed out too)`; throw e2; }
+  }
+}
+async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [], timeout = 30_000 }) {
   // a browser an earlier run left (killed, crashed) goes before another is added: one ps (leftovers.mjs)
   try { const { reaped } = reapChromes(); if (reaped.length) console.error(`cdp: reaped ${reaped.length} headless Chrome(s) an earlier run left: ${reaped.join(', ')}`); } catch { /* a cleanup, never the launch's failure */ }
   const dir = profile || mkdtempSync(join(tmpdir(), 'parity-chrome-'));
@@ -112,11 +122,11 @@ export async function launch({ chrome = findChrome(), port = 0, profile, args = 
     // (`profile` is the folder it runs in: a caller's own, or the temporary one close() removes)
     if (await fetch(`${endpoint}/json/version`).then((r) => r.ok, () => false)) return { endpoint, close, profile: dir };
   }
-  const why = failed || `DevTools did not open in ${timeout / 1000}s`;
+  const why = failed || `DevTools did not open in ${timeout / 1000}s`, timedOut = !failed; // (read before close(), whose kill sets failed)
   await close();
   // the one fix said with the failure: where the browser is, when it is not where the toolkit looks
   const hint = existsSync(chrome) ? '' : `; install Google Chrome, or set CHROME to a Chrome or Chromium binary (CHROME=/path/to/chrome)`;
-  throw new Error(`no browser from ${chrome}: ${why}${hint}`);
+  throw Object.assign(new Error(`no browser from ${chrome}: ${why}${hint}`), { timedOut });
 }
 
 /*

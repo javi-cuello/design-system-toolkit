@@ -79,10 +79,13 @@ try {
   const muteDir = mkdtempSync(join(tmpdir(), 'test-cdp-'));
   const mute = join(muteDir, 'mute');
   writeFileSync(mute, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
-  const t = Date.now();
-  const silent = await within(5000, failure(launch({ chrome: mute, timeout: 1000 })), 'launch of a silent browser');
+  const t = Date.now(), err = console.error, said = [];
+  console.error = (l) => said.push(String(l));
+  let silent; try { silent = await within(8000, failure(launch({ chrome: mute, timeout: 1000 })), 'launch of a silent browser'); } finally { console.error = err; }
   rmSync(muteDir, { recursive: true, force: true });
-  ok('launch of a browser that never opens DevTools gives up at its timeout', silent instanceof Error && /did not open in 1s/.test(silent.message) && Date.now() - t < 3000);
+  // (tried once more, said, then given up at its second timeout: under load a first launch can miss while a second opens)
+  ok('launch of a browser that never opens DevTools tries once more, says so, and gives up at its second timeout', silent instanceof Error
+    && /did not open in 1s \(twice: a second launch timed out too\)/.test(silent.message) && said.some((l) => /did not open in 1s: launching once more/.test(l)) && Date.now() - t < 6000);
   const orphan = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)}; const b = await launch({ chrome: ${JSON.stringify(CHROME)} }); console.log(b.endpoint); process.exit(0);`], { encoding: 'utf8', timeout: 30_000 });
   const left = orphan.stdout.trim();
