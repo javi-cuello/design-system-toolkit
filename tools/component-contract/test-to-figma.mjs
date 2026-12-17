@@ -1818,6 +1818,15 @@ delete globalThis.figma;
   const host = (kept) => ({ component: 'Check', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box' }, ...(kept && { 'b/mark': { kind: 'graphic', parent: 'b', width: 8, height: 2, background: kept } }) }, variants: [] });
   ok('a vector filled from the placed component is held without its paths where the library states none (the walk records none inside an instance): only its override differs',
     JSON.stringify(roundTrip(host('Icon/other'), host(null), { mains: (n) => (n === 'Box' ? box : null) }).rows.map((r) => r.at)) === '["b/mark.background"]');
+  // S2 I9: a layer inside an instance the contract keeps open (derive `open`: mains did not resolve it when derived) states
+  // its fill whole, so one stating none has none, as to-figma draws it (unpaintOpen): a slider's track dot whose fill the
+  // design removed, read as none, was held to no fill at all, a difference
+  { const dot = { component: 'Dot', props: {}, anatomy: { root: { kind: 'container', width: 4, height: 4 }, d: { kind: 'graphic', parent: 'root', width: 4, height: 4, shape: 'ellipse', background: '#0b57d0' } }, variants: [] };
+    const lib = (open) => ({ component: 'Range', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Dot', key: 'k1' }, 't/d': { kind: 'graphic', parent: 't', width: 4, height: 4, shape: 'ellipse' } }, variants: [], ...(open && { open: { t: ['Dot#k1'] } }) });
+    const read = (bg) => ({ component: 'Range', code: { from: 'code' }, props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Dot', key: 'k1' }, 't/d': { kind: 'graphic', parent: 't', width: 4, height: 4, shape: 'ellipse', background: bg } }, variants: [] });
+    const at = (l, r) => JSON.stringify(roundTrip(l, r, { mains: (n) => (n === 'Dot' ? dot : null) }).rows.map((x) => x.at));
+    ok('a layer inside an instance kept open stating no fill has none: read as none it is the same, read in its component\'s colour a difference',
+      at(lib(true), read('none')) === '[]' && at(lib(true), read('#0b57d0')) === '["t/d.background"]'); }
   // 2026-11-27: an icon inside a placed component (a toggletip's information icon) the design colours on its lone glyph and
   // the code on the icon itself: the glyph is not filled under the code's coloured icon from the placed component (its own
   // colour there), which would leave an extra vector beside the instance's colour; the two colours are compared as one

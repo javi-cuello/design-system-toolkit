@@ -585,6 +585,36 @@ export function tokenValueAt(tokens, name, A, id) {
   return vals.size === 1 ? JSON.parse([...vals][0]) : undefined;
 }
 
+/* A design's layer inside an instance it keeps open (derive's `open`: one mains did not resolve when derived, its layers
+   stated as walked, never cut to their overrides) that states no fill has none, as to-figma draws it (unpaintOpen clears
+   its component's): said `none` where its component's own part there has one, so a reading of no fill is the same and
+   one of the component's colour a difference. Its part by the same path in the component at the instance's props. A
+   reading from code, or a design keeping nothing open, is returned as is. Tested by test-to-figma.mjs. */
+function openUnpainted(contract, mains) {
+  if (!mains || !contract || !contract.open || (contract.code || {}).from) return contract;
+  const { atProps } = req('./derive.cjs');
+  const fill = (anat, all) => {
+    let out = null;
+    for (const [id, e] of Object.entries(anat || {})) {
+      if (!e || !id.includes('/') || e.kind === 'instance' || e.kind === 'text' || e.background != null || e.fillStyle != null) continue;
+      const segs = id.split('/');
+      for (let i = segs.length - 1; i > 0; i--) {
+        const h = segs.slice(0, i).join('/'), he = all[h];
+        if (!he || he.kind !== 'instance') continue;
+        if (!(contract.open[h] || []).includes(he.key ? `${he.component}#${he.key}` : he.component)) break;
+        const m = mains(he.component, he.key), own = m && (atProps(m, he.with || {}) || {})[segs.slice(i).join('/')];
+        if (own && own.background != null && own.background !== 'none') (out = out || { ...anat })[id] = { ...e, background: 'none' };
+        break;
+      }
+    }
+    return out || anat;
+  };
+  const all = { ...(contract.anatomy || {}), ...Object.assign({}, ...(contract.variants || []).map((v) => v.add || {})) };
+  const anatomy = fill(contract.anatomy, all);
+  const variants = (contract.variants || []).map((v) => (v.add ? (() => { const add = fill(v.add, all); return add === v.add ? v : { ...v, add }; })() : v));
+  return anatomy === contract.anatomy && variants.every((v, i) => v === contract.variants[i]) ? contract : { ...contract, anatomy, variants };
+}
+
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined, tokens = null } = {}) {
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
@@ -596,7 +626,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
   // states come from carries; a reading parsed from JSON, the second leg's library, carries none)
   const belowNames = below ?? ([library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean) || {}).belowZero;
-  library = figmaSide(library); drawn = figmaSide(drawn);
+  library = openUnpainted(figmaSide(library), mains); drawn = figmaSide(drawn);
   const rows = new Map();
   let adds = 0; // every row added, a repeat too (diff reads it to tell whether a component differed)
   // (a row found only where pointer states' variants, a hover's or a focus's, alone set that field says so, `pointer`, where
