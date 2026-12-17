@@ -53,8 +53,8 @@ export const MEASURES = {
   // beside it: the person's ruling of 2026-12-08, the plan's Rulings; a ledger line from before set-asides were
   // recorded has none, so its set-aside share is its strict one)
   S1: { legs: ['figma'], count: 'setAside', strict: 'same', label: 'Figma leg same', target: 95 },
-  // (S2's exit counts the same apart from named gaps (eval.mjs isSameApartFromGaps: rows generator-unsaid only, of a
-  // fixed kind list, no guess), the strict share and the gaps by kind shown beside it: the person's ruling of 2026-12-15,
+  // (S2's exit counts the same apart from named gaps (eval.mjs isSameApartFromGaps: rows generator-unsaid or of a row kind
+  // NAMED_GAPS sets aside (text-width-rounded), of a fixed kind list, no guess), the strict share and the gaps by kind shown beside it: the person's ruling of 2026-12-15,
   // the plan's Rulings, "S2's tier", as S1's; a ledger line from before the tier was recorded has none, so its tier share
   // is its strict one. And it holds each self reading to have read the same twice: eval.mjs --self --twice, the plan's
   // measure "eval --self --twice": a measure that does not repeat is no measure)

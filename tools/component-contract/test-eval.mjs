@@ -155,6 +155,11 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, textDefaults: { Value: 'Label' }, slots: { List: { settings: {}, layers: ['4:1'] } } });
   put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' }, textDefaults: { Text: 'Label' } });
   ok('…while the same rows of a component whose figma.json records its text defaults and its slots\' layers have no kind: the fact is the store\'s, never the row\'s', rowKinds(where, 'field', rows).every((x) => x === null), rowKinds(where, 'field', rows));
+  // (text-width-rounded only on the self leg: the second holds code against code, review of c9e6ec4d)
+  put(path.join(home, 'components', 'chip', 'contract.json'), { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', width: 360, layout: { direction: 'column' } }, box: { kind: 'container', parent: 'root', width: 'hug', absolute: { x: 165.5, end: 165.5 }, layout: { direction: 'column', gap: 4 } }, 'box/t': { kind: 'text', parent: 'box', width: 'hug', autoResize: 'width_and_height', content: 'slot' } }, variants: [] });
+  put(path.join(home, 'components', 'chip', 'figma.json'), { name: 'Chip', props: {} });
+  const room = [{ at: 'box.absolute.xRoom', library: 331, drawn: 331.18 }];
+  ok('…a room an auto-width text\'s rounding accounts for is text-width-rounded on the self leg alone, never on the second or with no leg named', rowKinds(where, 'chip', room, [], 'self')[0] === 'text-width-rounded' && rowKinds(where, 'chip', room, [], 'second')[0] === null && rowKinds(where, 'chip', room)[0] === null, [rowKinds(where, 'chip', room, [], 'self'), rowKinds(where, 'chip', room, [], 'second')]);
   ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 6 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
   // (S2 NG-b: a row at a place the generated file's gap list holds, as the reading's `unsaid` says (to-markup unsaidIn),
   // is generator-unsaid: a props row differing only in props the list leaves without a default, a row at or inside a part
@@ -2224,8 +2229,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('S2 tier: a gap of a kind not proven counts: no kind of the gap list is proven, so those components are out of the tier, and a gap of a kind not proven keeps one out',
     !['unread-library', 'no-default', 'element'].some((k) => Object.hasOwn(NAMED_GAPS, k)) && !isSameApartFromGaps(gap) && !isSameApartFromGaps(listOnly) && !isSameApartFromGaps(listOnly, { element: 'x' }), NAMED_GAPS);
   // (2026-12-17, the person's ruling on S2 B2's x half: a box's room that an auto-width text's rounding alone accounts for)
-  { const { textWidthRounded } = await import('./eval.mjs');
-    const box = (direction, kids, w = 'hug') => new Map([['b', { kind: 'container', width: w, layout: { direction, gap: 4, padding: { start: 0, end: 0 } } }], ...kids.map((k, i) => [`b/t${i}`, { kind: 'text', parent: 'b', width: 'hug', autoResize: 'width_and_height', ...k }])]);
+  { const { textWidthRounded: tw } = await import('./eval.mjs'), textWidthRounded = (a, r, more = []) => tw([a, ...more], r);
+    const box = (direction, kids, w = 'hug', up = { kind: 'container', width: 360, layout: { direction: 'column' } }) => new Map([['p', up], ['b', { kind: 'container', parent: 'p', width: w, absolute: { x: 165.5, end: 165.5 }, layout: { direction, gap: 4, padding: { start: 0, end: 0 } } }], ...kids.map((k, i) => [`b/t${i}`, { kind: 'text', parent: 'b', width: 'hug', autoResize: 'width_and_height', ...k }])]);
     const row = (library, drawn, at = 'b.absolute.xRoom') => ({ at, library, drawn });
     ok('text-width-rounded: a room wider in code than in the design by less than 1 px a text along it (a column: its widest, 1), each auto-width text rounded up to whole px in Figma (figma-fact:auto-width-text-rounds-up), only in a box that hugs its texts alone',
       textWidthRounded(box('column', [{}]), row(331, 331.18)) && textWidthRounded(box('row', [{}, {}]), row(300, 301.5)) && !textWidthRounded(box('column', [{}, {}]), row(300, 301.5))
@@ -2233,6 +2238,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && !textWidthRounded(box('column', [{}], 120), row(331, 331.18)) && !textWidthRounded(box('column', [{ autoResize: 'height', width: 'fill' }]), row(331, 331.18))
       && !textWidthRounded(new Map([...box('column', [{}]), ['b/icon', { kind: 'instance', parent: 'b', width: 16 }]]), row(331, 331.18))
       && !textWidthRounded(box('column', [{}]), row(331, 331.18, 'b.absolute.yRoom')) && !textWidthRounded(box('column', [{}]), row(331, 331.18, 'b.width')) && !textWidthRounded(box('column', []), row(331, 331.18)));
+    // (review of c9e6ec4d: the parent's width the same on both sides, and no variant moving what the width rests on)
+    const filled = (w, direction, sib) => { const m = box('column', [{}], 'hug', { kind: 'container', parent: 'r', width: w, layout: { direction: 'column' } }); m.set('r', { kind: 'container', width: 360, layout: { direction } }); if (sib) m.set('s', { kind: 'text', parent: 'r', width: 'hug' }); return m; };
+    ok('text-width-rounded: …only where the parent\'s width is a number, or fills one across a column or alone in a row; never a hugging parent, nor one sharing a row; and so in every combination that holds the box',
+      textWidthRounded(filled('fill', 'column'), row(331, 331.18)) && textWidthRounded(filled('fill', 'row'), row(331, 331.18)) && !textWidthRounded(filled('fill', 'row', true), row(331, 331.18))
+      && !textWidthRounded(filled('hug', 'column'), row(331, 331.18)) && !textWidthRounded(box('column', [{}], 'hug', { kind: 'container', width: 'hug', layout: { direction: 'column' } }), row(331, 331.18))
+      // (in every combination that holds the box: one where it holds a fixed text, or hugs nothing, or its parent fills a
+      // row it shares, keeps the row; one without the box at all says nothing)
+      && textWidthRounded(box('column', [{}]), row(331, 331.18), [new Map([['p', { kind: 'container', width: 360, layout: { direction: 'column' } }]])])
+      && !textWidthRounded(box('column', [{}]), row(331, 331.18), [box('column', [{ width: 120, autoResize: 'none' }])]) && !textWidthRounded(box('column', [{}]), row(331, 331.18), [filled('fill', 'row', true)])
+      && !textWidthRounded(box('column', [{}]), row(331, 331.18), [box('row', [{}, {}])]) && !tw([], row(331, 331.18)));
     const rounded = { rows: [row(331, 331.18)], kinds: ['text-width-rounded'], assisted: {}, combinations: 2, unsaid: [] };
     ok('text-width-rounded: proven by its figma fact and probe, a component held back by such rooms alone is the same apart from named gaps, never strictly',
       Object.hasOwn(NAMED_GAPS, 'text-width-rounded') && isSameApartFromGaps(rounded) && !isStrict(rounded) && !isSameApartFromGaps({ ...rounded, kinds: ['raw-against-token'] }) && !isSameApartFromGaps(rounded, {}), NAMED_GAPS); }

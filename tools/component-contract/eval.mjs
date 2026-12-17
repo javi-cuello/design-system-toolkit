@@ -134,7 +134,7 @@ export function withReadings(home, m, before = null) {
    reading's `unsaid`): what isSameApartFromGaps reads. Read from the store `where` routes to; a reading with no row needs
    none. Returns m. */
 export function withKinds(where, m) {
-  for (const leg of ['self', 'second']) for (const [f, x] of Object.entries((m.legs || {})[leg] || {})) if (x.rows && x.rows.length && !x.stale) x.kinds = rowKinds(where, f, x.rows, x.unsaid || []);
+  for (const leg of ['self', 'second']) for (const [f, x] of Object.entries((m.legs || {})[leg] || {})) if (x.rows && x.rows.length && !x.stale) x.kinds = rowKinds(where, f, x.rows, x.unsaid || [], leg);
   return m;
 }
 /* Every self and second reading's own key now, by folder: { self: { folder: key }, second: { … } }. withReadings'
@@ -855,7 +855,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '25d05fed3f4f0b6901a8bb1fdfa6220200936bee' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '13c82be8f8dea16f75bf5c402b7c6ece1da1057d' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY], NAMED_GAPS],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, isSameApartFromGaps, rowKinds, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1249,18 +1249,43 @@ export const ROW_KINDS = {
 };
 /* Whether a row is a box's room that the rounding of its texts' widths alone accounts for (text-width-rounded): at
    `<box>.absolute.xRoom`, both sides numbers, code's (drawn) wider than the design's (library) by more than 0 and less
-   than 1 px for each auto-width text the box lays along its width (a row: each; a column: its widest, 1), where the box
-   hugs its width in the design and holds those texts alone, each hugging its width (width_and_height). Figma rounds such
-   a text's width up to a whole px (figma-fact:auto-width-text-rounds-up), so the box is up to that much wider there and
-   its room that much less; anything past it stays a row. `parts` the design contract's parts by id. */
-export function textWidthRounded(parts, r) {
+   than 1 px for each auto-width text the box lays along its width (a row: each; a column: its widest, 1), where, in
+   every combination of the component that holds the box (`anatomies`, each its parts by id as layers.mjs expand
+   resolves them, combinationAnatomies), the box hugs its width and holds those texts alone, each hugging its width
+   (width_and_height), and its parent's width is the same on both sides: a number, or filling a parent of one (across a
+   column, or alone in a row's flow), up to a number. Figma rounds such a text's width up to a whole px
+   (figma-fact:auto-width-text-rounds-up), so the box is up to that much wider there and its room that much less;
+   anything past it stays a row. Only the self leg's rows (rowKinds): the second leg holds code against code. */
+export function textWidthRounded(anatomies, r) {
   const m = r && typeof r.at === 'string' && /^(.+)\.absolute\.xRoom$/.exec(r.at);
   if (!m || typeof r.library !== 'number' || typeof r.drawn !== 'number') return false;
-  const box = parts.get(m[1]), kids = [...parts].filter(([, e]) => e && e.parent === m[1]).map(([, e]) => e);
-  if (!box || box.width !== 'hug' || !box.layout || !['row', 'column'].includes(box.layout.direction) || !kids.length) return false;
-  if (!kids.every((e) => e.kind === 'text' && e.autoResize === 'width_and_height' && e.width === 'hug' && !e.absolute && e.position !== 'absolute')) return false;
-  const over = r.drawn - r.library, most = box.layout.direction === 'row' ? kids.length : 1;
-  return over > 0.005 && over < most;
+  const held = (anatomies || []).filter((A) => A.get(m[1]));
+  if (!held.length) return false;
+  const most = new Set();
+  for (const A of held) {
+    const box = A.get(m[1]), kids = [...A].filter(([, e]) => e && e.parent === m[1]).map(([, e]) => e);
+    if (box.width !== 'hug' || !box.layout || !['row', 'column'].includes(box.layout.direction) || !kids.length) return false;
+    if (!kids.every((e) => e.kind === 'text' && e.autoResize === 'width_and_height' && e.width === 'hug' && !e.absolute && e.position !== 'absolute')) return false;
+    // (the parent's width, the same on both sides: a number, or filling one up a chain of single or cross-axis fills)
+    const fixed = (id) => { const e = A.get(id); if (!e) return false; if (typeof e.width === 'number') return true;
+      const p = e.width === 'fill' && !e.absolute && e.position !== 'absolute' && A.get(e.parent);
+      if (!p || !p.layout) return false;
+      const flow = [...A].filter(([, x]) => x && x.parent === e.parent && !x.absolute && x.position !== 'absolute');
+      return (p.layout.direction === 'column' || (p.layout.direction === 'row' && flow.length === 1)) && fixed(e.parent); };
+    if (!fixed(box.parent)) return false;
+    most.add(box.layout.direction === 'row' ? kids.length : 1);
+  }
+  const over = r.drawn - r.library;
+  return most.size === 1 && over > 0.005 && over < [...most][0];
+}
+/* Every combination of a contract's enum and boolean props, each anatomy as layers.mjs expand resolves it (its parts by
+   id), or null past 512 combinations (none tagged then, never a sample). */
+export function combinationAnatomies(contract) {
+  const axes = Object.entries(contract.props || {}).filter(([, p]) => p && (p.type === 'enum' || p.type === 'boolean')).map(([k, p]) => [k, p.type === 'boolean' ? [false, true] : p.values || []]);
+  if (axes.reduce((n, [, v]) => n * Math.max(1, v.length), 1) > 512) return null;
+  let combos = [{}];
+  for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
+  return combos.map((w) => new Map(Object.entries(expand(contract, { ...variantDefaults(contract), ...w }))));
 }
 /* (a row's own shape, the kinds that need no stored fact: a token name against a plain value, an assisted zero token) */
 const looksRaw = (v) => typeof v === 'number' || (typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()));
@@ -1271,7 +1296,7 @@ const shapeKind = (r) => (!r ? null : r.assisted === 'design-zero-token' ? 'zero
    `where` routes to, read with its official contract and the stored figma.json of it and of each component it places;
    `unsaid` the reading's gap list (measure's `unsaid`: what the generated code left unwritten, to-markup unsaidIn), none
    given none read. */
-export function rowKinds(where, folder, rows, unsaid = []) {
+export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const all = contracts(where), own = all.find((x) => x.folder === folder), specOf = (f) => read(path.join(where.paths.components, f, 'figma.json'));
   const spec = specOf(folder);
@@ -1297,12 +1322,13 @@ export function rowKinds(where, folder, rows, unsaid = []) {
   const gapProps = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && u.at.startsWith('props.')).map((u) => u.at.slice(6)).filter((k) => (contract.props || {})[k]));
   const gapFigma = new Set([...gapProps].map((k) => contract.props[k].figma || k)), gapParts = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && !u.at.startsWith('props.')).map((u) => u.at)), gapText = new Set();
   for (const k of gapProps) { for (const s of contract.props[k].sets || []) gapText.add(s); for (const [pid, e] of parts) if (e.content === `{${k}}`) gapText.add(pid); }
+  let combined;
+  const anatomies = () => (combined === undefined ? (combined = combinationAnatomies(contract)) : combined);
   return rows.map((r) => {
     if (!r || typeof r.at !== 'string') return null;
     // (an entry of the gap list itself, as the gate's runner keeps it beside the rows)
     if (r.unsaid) return 'generator-unsaid';
     if (shapeKind(r)) return shapeKind(r);
-    if (textWidthRounded(parts, r)) return 'text-width-rounded';
     if (r.at === 'props') {
       // (each side as the row holds it: an object, or its key, restKey's JSON)
       const side = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } } return v && typeof v === 'object' ? v : {}; };
@@ -1315,6 +1341,12 @@ export function rowKinds(where, folder, rows, unsaid = []) {
     if (segs.some((_, i) => slotParts.has(segs.slice(0, i + 1).join('/')))) return 'slot-layers-unrecorded';
     if (ownText.has(el) || placedText(parts.get(el))) return 'text-default-unrecorded';
     if (gapText.has(el) || segs.some((_, i) => gapParts.has(segs.slice(0, i + 1).join('/')))) return 'generator-unsaid';
+    // (Figma's rounding is on the self leg alone, the design against code; the second leg holds code against code. And
+    // never where a text's words are another's to say: a text default unrecorded, a gap list's prop, a placed text)
+    if (leg === 'self' && textWidthRounded(anatomies(), r)) {
+      const kids = [...parts].filter(([, e]) => e && e.parent === el);
+      if (!kids.some(([id, e]) => ownText.has(id) || gapText.has(id) || placedText(e))) return 'text-width-rounded';
+    }
     return null;
   });
 }
@@ -2543,7 +2575,11 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     // (and, beside strictly, the components the same apart from named gaps, S2's tier, with those gaps counted by kind
     // over the components it counts: null where strictly is)
     const gaps = {};
-    for (const x of m.filter((y) => isSameApartFromGaps(y))) for (const u of x.unsaid || []) gaps[u.kind] = (gaps[u.kind] || 0) + 1;
+    for (const x of m.filter((y) => isSameApartFromGaps(y))) {
+      for (const u of x.unsaid || []) gaps[u.kind] = (gaps[u.kind] || 0) + 1;
+      // (and the rows of a kind the list sets aside itself, text-width-rounded)
+      for (const k of x.kinds || []) if (k && k !== 'generator-unsaid' && Object.hasOwn(NAMED_GAPS, k)) gaps[k] = (gaps[k] || 0) + 1;
+    }
     return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }),
       // (a self or second line names each reading it counted by its own key: --meets holds the readings judged today to them)
