@@ -34,7 +34,11 @@ assert.ok(cited.length > 0, 'the store is cited: a store nothing cites is a list
 
 // The set-asides' facts: each with its kept probe and that probe's last run, holding, under a named Figma
 const { STORED_GAPS } = await import('./stored-state.mjs');
-const { compareVersions } = await import('./probes/probe.mjs');
+const { compareVersions, drawingIn } = await import('./probes/probe.mjs');
+// a probe waits only on a run that draws in Figma (--draw), never on a reading in Chrome or a report (--self, --second, --causes)
+assert.ok(drawingIn('node tools/component-contract/eval.mjs --project p --draw KEY --panel') && drawingIn('/opt/node /x/eval.mjs --projects a,b --draw')
+  && !drawingIn('node tools/component-contract/eval.mjs --project p --second --panel --held-out') && !drawingIn('node eval.mjs --project p --causes switch')
+  && !drawingIn('node eval.mjs --projects a,b --legs self,second') && !drawingIn('vim eval.mjs --draw'), 'a probe waits on a run that draws in Figma alone');
 const leaned = new Map();
 for (const [gap, why] of Object.entries(STORED_GAPS)) for (const m of why.matchAll(/figma-fact:([a-z0-9-]+)/g)) leaned.set(m[1], [...(leaned.get(m[1]) || []), gap]);
 assert.ok(leaned.size > 0, 'the set-asides cite their facts');

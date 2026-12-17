@@ -40,8 +40,11 @@ export const compareVersions = (a, b) => {
   return 0;
 };
 
-/* A round trip drawing (eval.mjs --project / --projects, run by node): probes draw nothing while one does. */
-export const drawing = () => execFileSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).split('\n').some((l) => /^\S*node\S*\s.*\beval\.mjs\s+--projects?\b/.test(l));
+/* A round trip drawing (eval.mjs --project / --projects with --draw, run by node): probes draw nothing while one does. A
+   run that reads in Chrome or reports (--self, --second, --causes) uses no Figma file: waiting on those, run all day by
+   parallel fronts, held a probe for over twenty minutes (2026-12-17). */
+export const drawingIn = (line) => /^\S*node\S*\s.*\beval\.mjs\s+--projects?\b.*\s--draw\b/.test(line);
+export const drawing = () => execFileSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).split('\n').some(drawingIn);
 
 /* The probe ids: every `<id>.mjs` here but this file. */
 export const probeIds = () => fs.readdirSync(HERE).filter((n) => n.endsWith('.mjs') && n !== 'probe.mjs').map((n) => n.slice(0, -4)).sort();
