@@ -73,11 +73,11 @@ export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exe
 /* A launch whose DevTools did not open in time is tried once more, in a fresh profile, and said: under load a first
    try can miss its 30 s while a second opens (2026-12-17: three browser readings of one land read "not measured", the
    gate red, the land run again, 15–35 min). One that cannot start or that exits is not tried again: a second fails alike. */
-export async function launch(opts) {
+export async function launch(opts = {}) {
   try { return await launchOnce(opts); } catch (e) {
     if (!e.timedOut || opts.profile) throw e;
     console.error(`cdp: ${e.message}: launching once more`);
-    try { return await launchOnce(opts); } catch (e2) { e2.message = `${e2.message} (twice: a second launch timed out too)`; throw e2; }
+    try { return await launchOnce(opts); } catch (e2) { e2.message = e2.timedOut ? `${e2.message} (twice: a second launch timed out too)` : `${e2.message} (the second launch, after the first timed out)`; throw e2; }
   }
 }
 async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [], timeout = 30_000 }) {

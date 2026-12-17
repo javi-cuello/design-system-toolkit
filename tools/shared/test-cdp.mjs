@@ -82,6 +82,13 @@ try {
   const t = Date.now(), err = console.error, said = [];
   console.error = (l) => said.push(String(l));
   let silent; try { silent = await within(8000, failure(launch({ chrome: mute, timeout: 1000 })), 'launch of a silent browser'); } finally { console.error = err; }
+  // a caller's own profile is never tried again: launch does not own it to clear
+  const own = mkdtempSync(join(tmpdir(), 'test-cdp-own-')), saidOwn = [], t2 = Date.now();
+  console.error = (l) => saidOwn.push(String(l));
+  let ownErr; try { ownErr = await within(5000, failure(launch({ chrome: mute, profile: own, timeout: 1000 })), 'launch in a caller profile'); } finally { console.error = err; }
+  rmSync(own, { recursive: true, force: true });
+  ok('launch in a profile the caller owns gives up at its first timeout, not tried again', ownErr instanceof Error && /did not open in 1s$/.test(ownErr.message)
+    && !saidOwn.some((l) => /launching once more/.test(l)) && Date.now() - t2 < 4000);
   rmSync(muteDir, { recursive: true, force: true });
   // (tried once more, said, then given up at its second timeout: under load a first launch can miss while a second opens)
   ok('launch of a browser that never opens DevTools tries once more, says so, and gives up at its second timeout', silent instanceof Error
