@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-17 for 2.69.0** — A117 changed: the accessible name's one source is the `nameProp` TEXT property; the annotation, a hidden text layer and another text property no longer clear it; `node tests/test-audit.mjs` 219 of 219.
+
 **Walked: 2026-12-14 for 2.68.2** — no case changed: `measures` is one literal again for the docs site's check, `scopeMeasures` drawn from it; `node tests/test-audit.mjs` 216 of 216 holds A157 and the full run's measures, and `tools/docs-site/src/dashboard/check.mjs` passes.
 
 **Walked: 2026-12-14 for 2.68.1** — the review's four points, each with an assertion failing first on 2.68.0: A156 a slow library loses none, A159 the count skips set frames, A160 a spanning variant is refused and a write that throws partway is reported; A157's label reads "components on the pages read". `node tests/test-audit.mjs` 216 of 216, `test-probes.mjs` 79 of 79.
@@ -1935,10 +1937,10 @@ Assert: `Chip` raises only the Code gen notes review; `Chip - Item` raises nothi
 Runs: node tests/test-audit.mjs — "figma-standard rule 25: a description with Usage and Don't asks only for Code gen notes", "a slot part (its family's name, placed in a SLOT) is audited and asked for no section", "without the private prefix the check does not run"
 Re-walked 2026-10-25: the fixture had put `Chip - Item` on the Cover page, which is never audited, so the slot-part assertion passed without checking anything; it now sits on Chip's page and the assertion requires it to be audited.
 
-## A117 · Focus state, target size and accessible name on interactive components — WALKED 2026-10-10
-Fixture: the slice's `Button - CTA` with `focusState` Focus and `minTarget` 24: as is; with Focus removed from its State options; with one variant at 20×20; with every text layer and text property removed, then with an annotation added.
-Assert: as is, nothing; without Focus, one error (figma-standard rule 39, WCAG 2.4.7); the 20×20 variant, one review naming it (figma-standard rule 26, WCAG 2.5.8); no text, one review for its accessible name, and the annotation clears it (figma-standard rule 40, WCAG 4.1.2).
-Runs: node tests/test-audit.mjs — "figma-standard rule 39: a state axis that has Focus raises nothing", "and one without Focus is an error (WCAG 2.4.7)", "figma-standard rule 26: a variant under the target size is a review naming the smallest (WCAG 2.5.8)", "figma-standard rule 40: an interactive component with no text and no text property is asked for its accessible name (WCAG 4.1.2)", "and an annotation answers it"
+## A117 · Focus state, target size and accessible name on interactive components — WALKED 2026-12-17
+Fixture: the slice's `Button - CTA` with `focusState` Focus and `minTarget` 24: as is; with Focus removed from its State options; with one variant at 20×20; with every text layer and text property removed, then with an annotation added, a hidden text layer, that layer bound to a `Label` TEXT property (`nameProp` Label), and bound instead to a `Caption` one.
+Assert: as is, nothing; without Focus, one error (figma-standard rule 39, WCAG 2.4.7); the 20×20 variant, one review naming it (figma-standard rule 26, WCAG 2.5.8); no text, one review for its accessible name, which neither the annotation nor the hidden text layer clears, the `Label` property does, and `Caption` does not (figma-standard rule 40, WCAG 4.1.2; S2 G1: the library's `nameProp` is the one source).
+Runs: node tests/test-audit.mjs — "figma-standard rule 39: a state axis that has Focus raises nothing", "and one without Focus is an error (WCAG 2.4.7)", "figma-standard rule 26: a variant under the target size is a review naming the smallest (WCAG 2.5.8)", "figma-standard rule 40: an interactive component with no text and no text property is asked for its accessible name (WCAG 4.1.2)", "an annotation does not answer it: it is no source code reads", "nor a hidden text layer, which draws no words of its own", "a Label text property, bound to a hidden text layer, answers it", "and a text property of another name does not: the library's nameProp names the one source"
 
 ## A118 · Text inside a nested instance counts — WALKED 2026-10-10
 Fixture: the slice's `Chip` with a pale text inside a nested `Label part` instance; `Button - CTA` with every text removed but a `_Label` instance holding one.

@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.39.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.40.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -222,13 +222,13 @@ Cite a rule as `figma-standard rule N`.
 
    *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — a ring drawn some other way (an outline layer the scanner cannot tell from a border); a shadow ring in a stored snapshot, which keeps neither its colour nor its size; and SC 2.4.13's other half, the 3:1 change between the focused and unfocused pixels, which no check measures.
 
-40. **An interactive component with no text of its own carries its accessible name.** An icon-only component exposes a text property for its label, or a Dev Mode annotation saying what its accessible name is.
+40. **An interactive component with no text of its own carries its accessible name.** An icon-only component exposes its accessible name as a TEXT property named `Label` (the library's `variants.nameProp` in audit-settings) that no visible text layer draws: bound to a hidden text layer, as rule 30 asks of every property. Each instance sets it, and code writes it as `aria-label`. A Dev Mode annotation may explain the name to people but is not a source code reads.
 
-    *Why:* WCAG 2.2 SC 4.1.2 (A) needs every control named; an icon gives a screen reader nothing to say unless the library gives the name a place.
+    *Why:* WCAG 2.2 SC 4.1.2 (A) needs every control named; an icon gives a screen reader nothing to say unless the library gives the name a place, and only a property each instance sets carries a name per use into code. An annotation binds no property and stays on the main component, so every instance would share one name.
 
-    *Evidence:* (Mechanism, not an incident.) A set's text layers, text properties and annotations are all readable from the file; a set with none of the three has no name anywhere.
+    *Evidence:* a library's four icon-only controls stated no name a reader could take, so code shipped them unnamed and the round trip could only say so (2026-12-17, report e6110015); the person ruled the TEXT property the one source.
 
-   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|name" — an interactive set with no text layer, no text property and no annotation, a review.
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|name" — an interactive set with no visible text and no `nameProp` TEXT property, a review; `tools/component-contract/to-markup.mjs` "nameKeyOf" — the property written as the control's `aria-label`, an instance at its default said as a gap.
 
 61. **A state is never told by colour alone.** A state variant other than Rest, the pointer states and focus (an Error, a Selected, a Checked) that differs from its Rest sibling only in its fill and stroke colours carries a second cue: an icon, a change of text, a heavier weight, a shape or a thicker border.
 

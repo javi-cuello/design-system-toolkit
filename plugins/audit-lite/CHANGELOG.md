@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.119] - 2026-12-17
+### Changed
+- The components audit it shares is regenerated (figma-components-audit 2.69.0): an icon-only component's accessible name is read from the TEXT property audit-settings `variants.nameProp` names (Label) alone; a Dev Mode annotation or a hidden text layer no longer answers it (figma-standard rule 40).
+
 ## [0.25.118] - 2026-12-15
 ### Changed
 - The code it shares with the snapshot plugin (0.140.0) is regenerated: each preview carries its component's id and key, each icon its set's key.

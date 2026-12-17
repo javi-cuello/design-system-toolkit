@@ -69,7 +69,7 @@ The split follows the W3C's [Accessibility Roles and Responsibilities Mapping](h
 - [moderate] **Focus order** where the layout does not make it obvious, and focus on a dialog's open and close (next section). <!-- id: design-a11y.annotations-as-a-design-deliverable.4 -->
 - [moderate] **Headings:** each level, chosen for the outline, never for the size. <!-- id: design-a11y.annotations-as-a-design-deliverable.5 -->
 - [moderate] **Landmarks:** header, navigation (each named when there are two), main, complementary, footer. <!-- id: design-a11y.annotations-as-a-design-deliverable.6 -->
-- [moderate] **Names:** every icon-only control; link or button where a component could be either. <!-- id: design-a11y.annotations-as-a-design-deliverable.7 -->
+- [moderate] **Names:** link or button where a component could be either, and what an icon-only control's name should say; the name itself is the `Label` its instance sets, never the annotation (figma-standard rule 40). <!-- id: design-a11y.annotations-as-a-design-deliverable.7 -->
 - [moderate] **Images:** informative with its text, or decorative. <!-- id: design-a11y.annotations-as-a-design-deliverable.8 -->
 - [moderate] **Live regions:** what is announced when part of the screen updates in place (a result count, "Saved"), and whether it waits or interrupts. <!-- id: design-a11y.annotations-as-a-design-deliverable.9 -->
 - [moderate] **Document title and language**, and any passage in another language. <!-- id: design-a11y.annotations-as-a-design-deliverable.10 -->
@@ -89,7 +89,7 @@ Use Figma's native annotations, which the API can read, or the [GitHub Annotatio
 - [required] Each annotation category has its markup: heading levels and landmarks (code-standard rules 1 and 3), names (code-standard rule 18), descriptions (code-standard rule 15), the current page (code-standard rule 64), live regions (code-standard rule 14). <!-- id: design-a11y.annotations-as-a-design-deliverable.11 -->
 - [required] Title and language are `title` and `lang` ([HTML semantics: document metadata](../../code/html-semantics.md#document-metadata), [i18n: language and direction](../../code/i18n.md#language-and-direction)); landmarks: [HTML semantics: landmarks](../../code/html-semantics.md#landmarks). <!-- id: design-a11y.annotations-as-a-design-deliverable.12 -->
 
-**Check:** *Script* — could: on a Figma file, frames with interactive instances and no annotations, and icon-only instances with no name annotation (presence, not correctness); on a built page, the heading outline, landmarks, names and tab sequence against the annotations. *Judgement* — are the names, levels and order right for this content?
+**Check:** *Script* — could: on a Figma file, frames with interactive instances and no annotations, and icon-only instances whose `Label` is left at its default (presence, not correctness); on a built page, the heading outline, landmarks, names and tab sequence against the annotations. *Judgement* — are the names, levels and order right for this content?
 
 **Sources:** [GitHub](https://github.blog/enterprise-software/collaboration/level-up-design-to-code-collaboration-with-githubs-open-source-annotation-toolkit/) reports that "nearly half of accessibility audit issues (48%) could have been prevented if design intent had been better documented upfront"; that is its own audits, not an independent study. [Fluent 2](https://fluent2.microsoft.design/accessibility) asks for the same in the spec. Annotations drift when nobody updates them; annotating only what is contextual limits that.
 

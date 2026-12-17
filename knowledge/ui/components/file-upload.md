@@ -92,7 +92,7 @@ A file upload is the control a person picks files with: the native file input, t
 - [required] The file list under it is a separate component the set nests or the page places, not a variant of the zone ([upload: the list of uploaded files](../patterns/upload.md#the-list-of-uploaded-files)).
 
 **Properties**
-- [required] `Label`, `Hint` and the zone's text are text properties (figma-standard rules 21 and 37); the trigger's name is its button's text or an annotation where it shows an icon only (figma-standard rule 40).
+- [required] `Label`, `Hint` and the zone's text are text properties (figma-standard rules 21 and 37); the trigger's name is its button's text, or its `Label` text property where it shows an icon only (figma-standard rule 40).
 - [weak] `Show drop zone` where the project ships the plain trigger and the zone from one set; Carbon ships them as two components (sources above).
 
 **Variants and states**

@@ -37,6 +37,14 @@
     {
       "literal": "\"Size\"",
       "reason": "a column label in the generated documentation table, not an axis the skill applies"
+    },
+    {
+      "literal": "n.name === \"Label\"",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
+    },
+    {
+      "literal": "keyFor(t, \"Label\", \"BOOLEAN\")",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
     }
   ],
   "skills/figma-tokens-examples/scripts/tokens-mapping.js": [
@@ -55,6 +63,14 @@
     {
       "literal": "[\"Section header\",\"Table\"",
       "reason": "the doc-generator's default name contract, replaced by the caller's list; the doc library's own component name"
+    },
+    {
+      "literal": "[\"Label\", \"Title\", \"Subcomponent\", \"Heading\", \"Subheading\", \"\"]",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
+    },
+    {
+      "literal": "keyFor(title, \"Label\", \"BOOLEAN\")",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
     }
   ],
   "plugins/component-graph/ui.html": [
@@ -201,6 +217,18 @@
     {
       "literal": "['Needs', 'Unblocks', 'Impact', 'Size']",
       "reason": "the stage table's column names that toolkit-standard §D 28 fixes for every plan, not a Figma size axis or any project's value"
+    }
+  ],
+  "skills/figma-doc-generator/scripts/verify.js": [
+    {
+      "literal": "n.name === \"Label\"",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
+    }
+  ],
+  "skills/figma-doc-generator/scripts/docgen.js": [
+    {
+      "literal": "['Label', 'Title', 'Subcomponent', 'Heading', 'Subheading']",
+      "reason": "the documentation template's own layer and property names (a sample's Label text, a title's Label boolean, the placeholder words a page must not still show), not the icon-only name property audit-settings variants.nameProp names"
     }
   ]
 }

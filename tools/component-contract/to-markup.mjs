@@ -1658,7 +1658,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
   if (dis && control) own.push(['disabled', { code: ref(dis.name), bool: true }]);
-  // (its accessible name, rule 40's Label: the control's aria-label, left out where none is given)
+  // (its accessible name, figma-standard rule 40's Label: the control's aria-label, left out where none is given)
   const nameArg = props.find((x) => x.ariaName);
   if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: ref(nameArg.name) }]);
   if (busyCode && control) {
@@ -1755,7 +1755,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     '',
     ...(own.length ? [
       `type Own = {`,
-      // (an icon-only control's name, rule 40's Label, is required: no default, the caller's to give)
+      // (an icon-only control's name, figma-standard rule 40's Label, is required: no default, the caller's to give)
       ...own.flatMap((x) => [doc(x), `  ${x.name}${x.ariaName ? '' : '?'}: ${tsType(x)};`].filter((l) => l.trim())),
       `};`,
       '',

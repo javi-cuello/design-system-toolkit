@@ -747,8 +747,20 @@ expect("a layer that is the same in every variant still fires when some forget i
   ns.children.forEach(strip);
   r = await run(n, { tokens: TK });
   expect("figma-standard rule 40: an interactive component with no text and no text property is asked for its accessible name (WCAG 4.1.2)", rows(r, "Button - CTA").filter((x) => / accessibility \| This interactive component has no text of its own/.test(x)).length, 1);
+  // (S2 G1, report e6110015) the name's one source is the TEXT property audit-settings variants.nameProp names (Label),
+  // bound to a hidden text layer (rule 30: a property no layer uses keeps the component from publishing); a Dev Mode
+  // annotation explains it to people but is no source code reads, and a hidden text layer is no text of its own
+  const NK = Object.assign({}, TK, { nameProp: "Label" }), named = (x) => rows(x, "Button - CTA").filter((y) => / accessibility \| This interactive component has no text of its own/.test(y)).length;
   ns.children[0].annotations = [{ label: "aria-label: Generate" }];
-  expect("and an annotation answers it", rows(await run(n, { tokens: TK }), "Button - CTA").filter((x) => / accessibility \| This interactive component has no text of its own/.test(x)).length, 0);
+  expect("an annotation does not answer it: it is no source code reads", named(await run(n, { tokens: NK })), 1);
+  for (const v of ns.children) v.children.push(leaf("TEXT", "Name", { visible: false }));
+  expect("nor a hidden text layer, which draws no words of its own", named(await run(n, { tokens: NK })), 1);
+  ns.componentPropertyDefinitions["Label#9:9"] = { type: "TEXT", defaultValue: "Label" };
+  for (const v of ns.children) v.children[v.children.length - 1].componentPropertyReferences = { characters: "Label#9:9" };
+  expect("a Label text property, bound to a hidden text layer, answers it", named(await run(n, { tokens: NK })), 0);
+  delete ns.componentPropertyDefinitions["Label#9:9"]; ns.componentPropertyDefinitions["Caption#9:8"] = { type: "TEXT", defaultValue: "Label" };
+  for (const v of ns.children) v.children[v.children.length - 1].componentPropertyReferences = { characters: "Caption#9:8" };
+  expect("and a text property of another name does not: the library's nameProp names the one source", named(await run(n, { tokens: NK })), 1);
 }
 // ---- inside nested instances: contrast and the accessible name read a label part --
 {
