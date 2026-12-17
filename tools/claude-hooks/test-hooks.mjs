@@ -12,6 +12,7 @@ process.env.TOOLKIT_STATE_SYNC = 'off';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
 process.env.TOOLKIT_STATE_DIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-state-'))); // never the real plans
+process.env.TOOLKIT_PLANS_DIR = path.join(process.env.TOOLKIT_STATE_DIR, 'plans'); // nor the shared plans folder
 process.on('exit', () => fs.rmSync(process.env.TOOLKIT_STATE_DIR, { recursive: true, force: true }));
 const run = (mode, payload) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8' });
 

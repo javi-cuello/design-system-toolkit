@@ -16,6 +16,8 @@ export const stateDir = () => {
 export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${session || 'none'}.md`);
 /* The private repo two machines share (state.mjs, bin/state), beside the projects (the contract's root), and the plans
    folder in it: every plan not in a session's hands, parked or owned, one file each, synced with the reports log so
-   both machines read one set (toolkit-standard §D 28). TOOLKIT_SHARED_REPO and TOOLKIT_PLANS_DIR move them (the tests'). */
+   both machines read one set (toolkit-standard §D 28). The stage exits log stays per machine, so a stage passed on the
+   other one reads as not passed here until its plan says so. projects.cjs comes with this file into a sparse clone
+   (bin/get follows the require). TOOLKIT_SHARED_REPO and TOOLKIT_PLANS_DIR move them (the tests'). */
 export const sharedRepo = () => process.env.TOOLKIT_SHARED_REPO || path.join(createRequire(import.meta.url)('../snapshot/projects.cjs').root(), 'toolkit-state');
 export const plansDir = () => process.env.TOOLKIT_PLANS_DIR || path.join(sharedRepo(), 'plans');

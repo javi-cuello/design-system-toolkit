@@ -39,8 +39,8 @@ import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 import { stateDir, plansDir } from '../claude-hooks/state-dir.mjs';
-import { stageRows, cellOf, headText, loggedExits } from '../claude-hooks/stages.mjs';
-import { planDone } from '../claude-hooks/gates.mjs';
+import { stageOrder, cellOf, headText, loggedExits } from '../claude-hooks/stages.mjs';
+import { planDone, openPlans } from '../claude-hooks/gates.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
@@ -363,20 +363,22 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
    A report is a fix with its own owner (its route, §D 8): no plan is owed for it. */
 export function plansOwed({ dir = plansDir(), state = stateDir(), exits = loggedExits() } = {}) {
   const out = [];
-  const passed = new Set(exits.filter((e) => e.code === 0).map((e) => e.stage));
-  const read = (d, keep) => { try { return fs.readdirSync(d).filter(keep).sort().map((f) => [f, fs.readFileSync(path.join(d, f), 'utf8')]); } catch { return []; /* no folder: nothing parked */ } };
-  const unestimated = (text) => stageRows(headText(text)).filter((r) => !passed.has(r.id) && !(cellOf(r, 'Estimate') || '').trim()).map((r) => r.id);
-  for (const [f, text] of read(dir, (f) => f.endsWith('.md'))) {
+  // a stage done as bin/status reads it, its own plan's exit 0 or a waiver (stageOrder); a Backlog stage owes no estimate yet
+  const unestimated = (text, plan) => stageOrder(headText(text), plan, exits, () => null).stages.filter((s) => !s.done && !s.backlog && !(cellOf(s.row, 'Estimate') || '').trim()).map((s) => s.id);
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort(); } catch { /* no folder: nothing parked */ }
+  for (const f of names) {
+    const plan = path.join(dir, f), text = fs.readFileSync(plan, 'utf8');
     const owner = (text.match(/^[ \t*_]*owner[ \t*_]*:[ \t*_]*(\S.*)$/im) || [])[1];
     if (planDone(text)) { out.push(`plans folder: ${f} is done: ${owner ? `${owner.trim()} removes` : 'remove'} it (§D 28)`); continue; }
     if (!owner) out.push(`plans folder: ${f} names no owner: an "Owner: <session>" line under its title (§D 28)`);
-    const u = unestimated(text);
+    const u = unestimated(text, plan);
     if (u.length) out.push(`plans folder: ${f}${owner ? ` (${owner.trim()})` : ''}: stage(s) ${u.join(', ')} with no estimate: an Estimate column, hours or days once its needs are met (§D 28)`);
   }
-  for (const [f, text] of read(state, (f) => /^toolkit-plan-.+\.md$/.test(f) && !f.endsWith('.done.md'))) {
-    if (planDone(text)) continue;
-    const u = unestimated(text);
-    if (u.length) out.push(`session plan ${f.replace(/^toolkit-plan-|\.md$/g, '').slice(0, 8)}: stage(s) ${u.slice(0, 8).join(', ')}${u.length > 8 ? ' …' : ''} with no estimate (§D 28)`);
+  // each session's open plan, as the session start lists them: not done, touched within two weeks (openPlans)
+  for (const p of openPlans('none', state)) {
+    const u = unestimated(fs.readFileSync(p.path, 'utf8'), p.path);
+    if (u.length) out.push(`session plan ${path.basename(p.path).replace(/^toolkit-plan-|\.md$/g, '').slice(0, 8)}: stage(s) ${u.slice(0, 8).join(', ')}${u.length > 8 ? ' …' : ''} with no estimate (§D 28)`);
   }
   return out;
 }

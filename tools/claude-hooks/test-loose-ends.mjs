@@ -7,6 +7,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
+process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)
+process.on('exit', () => fs.rmSync(process.env.TOOLKIT_PLANS_DIR, { recursive: true, force: true }));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
 
