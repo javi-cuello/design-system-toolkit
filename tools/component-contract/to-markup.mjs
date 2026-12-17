@@ -44,6 +44,7 @@ const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
 const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 const MODES = require('../tokens/modes.cjs');
 const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
+import { IDENT } from '../shared/prop-attr.mjs';
 export { MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { MARKUP_BANNER as BANNER } from './to-code.mjs';
 export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
@@ -52,7 +53,6 @@ export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'element' };
 
 const str = JSON.stringify;
-const IDENT = /^[A-Za-z_$][\w$]*$/;
 /* How the tree spells a prop and a literal: JavaScript's, or a PHP snippet's (a variable, a single-quoted string that
    nothing in it is read in), with the names a Kirby snippet is handed already (kirby, site, page, slot, slots) and the
    ones it binds itself taken. */
@@ -293,7 +293,7 @@ export function unsaidOf(c, library = {}) {
   const out = [...unsaidSettings(c)];
   // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
   // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
-  for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (it must start with a letter, _ or $), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
+  for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (ASCII letters, digits, _ and $, not starting with a digit), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
   const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
   const held = library && Object.keys(library).length;
   // (an instance inside a held placed one is that component's file's to say, never this one's)
@@ -317,6 +317,16 @@ export function unsaidOf(c, library = {}) {
     const id = k.slice(0, -'.key'.length), e = all[id];
     if (swapIn(v, id) || !e || e.kind !== 'instance' || insideHeld(id) || placedOf(library, { component: e.component, key }) || out.some((u) => u.kind === 'unread-library' && u.at === id && u.key === key)) continue;
     out.push({ at: id, kind: 'unread-library', component: e.component, key, why: `${partName(id)}: ${e.component}, which a variant places at another key, a component no library the project reads holds${originSaid(library, key)}: drawn as the base places it; frontend-build's to draw` });
+  }
+  // (a value this one gives a placed component for a prop of its whose code name is unusable: no argument there either
+  // (givenOf, placedItem), so the placed one draws at its default; said where it is given, base or variant, review of 34e44c67)
+  if (held) for (const [id, w] of [...Object.entries(all).map(([id, e]) => [id, e && e.with]), ...(c.variants || []).flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k.endsWith('.with')).map(([k, w]) => [k.slice(0, -'.with'.length), w]))]) {
+    const e = all[id], m = e && e.kind === 'instance' && !insideHeld(id) ? placedOf(library, e) : null;
+    if (!m || !w || typeof w !== 'object') continue;
+    for (const fig of Object.keys(w)) {
+      const hit = Object.entries(m.props || {}).find(([key, p]) => !IDENT.test(key) && p.figma && p.figma === bareProp(fig));
+      if (hit && !out.some((u) => u.kind === 'unusable-name' && u.at === `${id}.with.${hit[0]}`)) out.push({ at: `${id}.with.${hit[0]}`, kind: 'unusable-name', why: `${partName(id)}: ${m.component}'s ${hit[1].figma}, given ${str(w[fig])} here: its code name, ${str(hit[0])}, is no name code can use, so it is not passed and ${m.component} draws at its default there; frontend-build's to draw` });
+    }
   }
   // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
   // the design records it, as another library's is)

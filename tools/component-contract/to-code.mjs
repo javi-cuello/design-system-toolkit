@@ -44,7 +44,7 @@ import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareG
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
-import { attrWords, propAttr } from '../shared/prop-attr.mjs';
+import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 
 const require = createRequire(import.meta.url);
@@ -2849,7 +2849,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (Object.keys(library).length) c = openForeign(c, library);
   const { rules, unread } = rulesOf(c, mains, settings);
   const lines = [`/* ${BANNER} */`];
-  const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))];
+  // (never a prop whose key code cannot use: no markup sets it, and no rule is written on it)
+  const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => IDENT.test(k));
   const hooks = keys.map((k) => {
     const p = c.props[k] || {};
     if (p.role === 'interaction') return `${k}: ${Object.entries(pseudoClasses(settings)).filter(([x]) => (p.pointer || []).includes(x)).map(([, ps]) => ps).join(', ')}`;
@@ -2907,7 +2908,13 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (each part and property a rule sizes while the part is empty)
   const emptied = new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([k]) => k.endsWith('::empty')).flatMap(([k, d]) => [...d.keys()].map((q) => `${k.slice(0, -'::empty'.length)}\0${q}`))));
   const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
-  for (const r of rules) {
+  // (a prop whose key code cannot use is never set by the markup (to-markup's unusable-name): it is at its default, so a
+  // condition on its default always holds and is left out, and a rule on another value never applies and is not written)
+  const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
+  for (const r0 of rules) {
+    if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
+    const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
+      ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
     // condition reaching a control two boxes down would otherwise outweigh an attribute and reorder the cascade
     // (and not while a state it is kept from holds: a part only that state draws, which the browser matches with this one)

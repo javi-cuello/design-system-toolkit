@@ -896,6 +896,16 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   ok('a prop whose code name is no identifier is no argument and an unusable-name gap naming its Figma prop, in the file; nothing thrown, nothing renamed',
     !err && got.keys === 'tone' && got.u.map((x) => `${x.kind} ${x.at}`).join() === 'unusable-name props.50Height' && /^50% height: its code name, "50Height", is no name code can use/.test(got.u[0].why)
     && got.react.includes(got.u[0].why) && got.el.includes(got.u[0].why) && !/\b50Height\b(?!")/.test(got.react.replace(got.u[0].why, '')), err ? err.message : JSON.stringify(got && got.u)); }
+// (review of 34e44c67: a holder giving a placed component a value for a prop whose code name is unusable passes nothing,
+// so the placed one draws at its default; said at that instance, base or variant)
+{ const ratio = PROJECTS.recordSettings({ component: 'Ratio', folder: 'ratio', figma: { key: 'KR' }, props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' },
+      '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height', figmaValues: ['No', 'Yes'] } }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
+  const card = PROJECTS.recordSettings({ component: 'Card', folder: 'card', props: { big: { type: 'boolean', default: false, figma: 'Big' } },
+    anatomy: { root: { kind: 'container' }, ratio: { kind: 'instance', parent: 'root', component: 'Ratio', key: 'KR', with: { '50% height': 'No', Tone: 'b' } } },
+    variants: [{ when: { big: true }, set: { 'ratio.with': { '50% height#1:2': 'Yes' } } }] }, HOUSE);
+  const lib = { Ratio: ratio, Card: card }, u = unsaidOf(card, lib).filter((x) => x.kind === 'unusable-name');
+  ok('a value given a placed component for a prop whose code name is unusable is said at that instance, once',
+    u.map((x) => x.at).join() === 'ratio.with.50Height' && /Ratio's 50% height, given "No" here: its code name, "50Height", is no name code can use/.test(u[0].why), JSON.stringify(u)); }
 // (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)

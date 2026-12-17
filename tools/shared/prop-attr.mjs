@@ -24,6 +24,9 @@ export const TAKEN = new Set(['role', 'align', 'valign', 'hidden', 'disabled', '
 // a prop's words are hyphenated wherever its name has two (onClick is on-click), so only a one-word name could be one,
 // and `on` begins words that are none (one, online, only): such a name is said by no rule here, only by the list HTML keeps
 const OWNED = /^aria-./;
+// a prop key code can use as an argument's name: ASCII, as attrWords keeps ASCII words only (a key that fails it is no
+// argument, to-markup's unusable-name gap, and no rule of to-code's is written for it)
+export const IDENT = /^[A-Za-z_$][\w$]*$/;
 // a name's words, hyphenated: camelCase split, then anything not a letter or digit one hyphen
 export const attrWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, '$1-$2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
