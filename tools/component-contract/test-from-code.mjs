@@ -2726,6 +2726,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a reading of a Box its holder stops clipping, clipping again, says hidden; one still unclipped is left to the holder',
     read({ overflow: 'hidden' })['holder/box'].overflow === 'hidden' && !('holder/box' in read({ overflow: 'visible' })));
 }
+{
+  // an icon from outside the library (asWalked) whose clip the holder's derive folded in (clipFolded): unsaid there, it
+  // clips as its own component's root does, never a clip the holder stops. A page drawing it clipped reads no override;
+  // one the holder leaves unclipped (no clipFolded) still says hidden (2026-12-17: a library's toggletip icon, its
+  // clip read back as hidden on every holder that places the toggletip)
+  const { colourKept } = await import('./from-code.mjs');
+  const I = { contract: 1, component: 'Info', props: {}, anatomy: { root: { kind: 'container', overflow: 'hidden' }, vector: { kind: 'graphic', parent: 'root', constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
+  const tip = (folded) => ({ contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Info' }, 'info/vector': { kind: 'graphic', parent: 'info', constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [], asWalked: { info: ['Info'] }, ...(folded && { clipFolded: { info: [{}] } }) });
+  const read = (folded) => colourKept({ add() {} }, { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Info', overflow: 'hidden' } }, byComponentName([I, tip(folded)]), { reading: true });
+  // covers from-code: clips-content
+  ok('a reading of an outside icon whose clip its holder folded in, drawn clipped, says no override; one the holder leaves unclipped says hidden',
+    (read(true)['tip/info'] || {}).overflow === undefined && (read(false)['tip/info'] || {}).overflow === 'hidden', JSON.stringify([read(true), read(false)]));
+}
 { const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }
 // the self page (site.mjs selfSiteFiles, from-code's render): what it serves and when it loads again

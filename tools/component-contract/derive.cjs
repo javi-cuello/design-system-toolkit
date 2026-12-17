@@ -1399,6 +1399,11 @@ let M = { ...atProps(m, e.with) };
   // main threw), each with the components it was walked as there, which keep their style as walked too, so they are
   // cleared here as well; a swap target's parts by its own contract's list)
   if (walked.size) cleared(Object.fromEntries(Object.entries(M).filter(([k]) => walked.has(placed.back[k] || k))), mains);
+  // (but not the clip of one whose clip its derive folded in, ownGlyph's clipFolded at the instance's props: walked
+  // clipping, it clips as its own root does, never stopped. 2026-12-17: a library's toggletip icon read stopped there,
+  // so every holder's reading of it clipping said a clip the design never states)
+  const at = propsAt(m, e.with), folded = (k) => ((m.clipFolded || {})[k] || []).some((c) => Object.entries(c).every(([p, v]) => at[p] === v));
+  for (const [k, x] of Object.entries(M)) if (x && x.overflow === UNCLIPPED && walked.has(placed.back[k] || k) && folded(placed.back[k] || k)) { const { overflow: _, ...rest } = x; M[k] = rest; }
   ownStyling(M, mains);
   return { M, swapped, back: placed.back };
 }
