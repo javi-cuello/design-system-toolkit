@@ -2394,6 +2394,22 @@ export async function precheckRefusals(label, only = []) {
   return out;
 }
 
+/* A contract's combinations of its enum and boolean props (each prop's values multiplied, the invalid ones included). */
+export const combinationCount = (contract) => Object.values((contract && contract.props) || {}).filter((p) => p && (p.type === 'enum' || p.type === 'boolean')).reduce((n, p) => n * (p.type === 'boolean' ? 2 : Math.max(1, (p.values || []).length)), 1);
+/* The seconds a component's last reading took (from-code's report `seconds`), or null where none is kept. */
+const lastSeconds = (file) => { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')).seconds; return typeof s === 'number' ? s : null; } catch { return null; } };
+/* A leg's queue, in place, longest first: with `jobs` lanes, the component that takes longest never starts last and then
+   runs alone (2026-12-17: one of a library's took its legs 25 and 60 minutes past every other, started last as listed).
+   How long by its last reading's own `seconds`; one never read goes before every one that was (its time unknown);
+   ties by its combination count (combinationCount), then as listed. The count alone ranks poorly (a date picker of 40
+   combinations took 303s, a tag of 640 took 103s), so the reading's time leads. Which lane reads a component changes no
+   result: each is its own from-code process. Tested by test-eval.mjs. */
+export function queueLongestFirst(todo) {
+  const time = (x) => (typeof x.seconds === 'number' ? x.seconds : Infinity);
+  const at = new Map(todo.map((x, i) => [x, i]));
+  return todo.sort((a, b) => (time(b) === time(a) ? 0 : time(b) > time(a) ? 1 : -1) || combinationCount(b.contract) - combinationCount(a.contract) || at.get(a) - at.get(b));
+}
+
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second

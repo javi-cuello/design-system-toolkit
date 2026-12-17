@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { unsaidNote, holdsLock, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
+import { unsaidNote, holdsLock, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, combinationCount } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
@@ -2996,6 +2996,33 @@ if (chromeMajor() != null) {
     && w.waived === 0 && w.failing.join() === 'icon-button' && wn.waived === 0, JSON.stringify([wr, w, wn]));
   ok('accessibility: the line says met of judged, the rows by rule and each unmeasured count', /2 of 3 judged break no rule .*1 axe:button-name \(icon-button\).*kind unmeasured for 1, no KB fact for gizmo.*unmeasured 1 read before/.test(accessibilityLine('acme', 'self', r)), accessibilityLine('acme', 'self', r));
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// a leg's queue, longest first (I5, 2026-12-17): its last reading's seconds lead, one never read first, then the
+// combination count, then as listed; the same list in any order gives the same queue
+{
+  const c = (n) => ({ props: { a: { type: 'enum', values: Array.from({ length: n }, (_, i) => `v${i}`) }, b: { type: 'boolean' }, s: { type: 'swap' } } });
+  ok('combinationCount: enum values times two per boolean, other props not counted', combinationCount(c(3)) === 6 && combinationCount({}) === 1);
+  const items = [
+    { folder: 'small', contract: c(1), seconds: 100 },
+    { folder: 'big', contract: c(86), seconds: 544 },
+    { folder: 'new-few', contract: c(1), seconds: null },
+    { folder: 'many-fast', contract: c(320), seconds: 103 },
+    { folder: 'tie-a', contract: c(2), seconds: 150 },
+    { folder: 'tie-b', contract: c(5), seconds: 150 },
+    { folder: 'tie-c', contract: c(2), seconds: 150 },
+    { folder: 'new-many', contract: c(9), seconds: null },
+  ];
+  const want = 'new-many new-few big tie-b tie-a tie-c many-fast small';
+  const got = queueLongestFirst([...items]).map((x) => x.folder).join(' ');
+  ok('queueLongestFirst: never read first, then by last seconds, then combinations, then as listed', got === want, got);
+  // (deterministic: every rotation of the list gives the same queue, ties kept as listed among themselves)
+  const rot = [1, 3, 5].map((k) => queueLongestFirst([...items.slice(k), ...items.slice(0, k)]).map((x) => x.folder).filter((f) => !f.startsWith('tie')).join(' '));
+  ok('queueLongestFirst: the queue apart from exact ties does not depend on the order listed', rot.every((r) => r === want.split(' ').filter((f) => !f.startsWith('tie')).join(' ')), JSON.stringify(rot));
+  // the schedule it buys: 4 lanes, the longest listed last ends with every lane busy, not alone after the rest
+  const finish = (q, lanes) => { const free = Array(lanes).fill(0); for (const x of q) { free.sort((a, b) => a - b); free[0] += x.seconds; } return Math.max(...free); };
+  const leg = [...Array.from({ length: 12 }, (_, i) => ({ folder: `c${i}`, contract: c(1), seconds: 120 })), { folder: 'nav', contract: c(86), seconds: 544 }];
+  ok('queueLongestFirst: four lanes, twelve of 120s and one of 544s listed last end at 544s, not 904s', finish(leg, 4) === 904 && finish(queueLongestFirst([...leg]), 4) === 544, `${finish(leg, 4)} ${finish(queueLongestFirst([...leg]), 4)}`);
 }
 
 console.log(`${n} passed`);
