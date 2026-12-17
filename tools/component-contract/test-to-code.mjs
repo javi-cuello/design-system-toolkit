@@ -1429,6 +1429,15 @@ const require = createRequire(import.meta.url);
   // recorded in the placed component's own colour: nothing to write
   const same = { ...field, variants: [{ when: { off: true }, add: { 'tip/info': field.variants[0].add['tip/info'], 'tip/info/vector': { kind: 'graphic', parent: 'tip/info', background: 'C/secondary' } } }] };
   ok('an inner icon in the placed component\'s own colour gets no rule', !sheetRules(toCss(same, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains })).some((r) => /ds-tip__info/.test(r.sel)));
+  // (2026-12-17: a variant that places the component at another key, its name kept, where no library holds that key (a
+  // carbon time picker's Select menu at Warning): the base's main is held, this combination's is not, so nothing of a
+  // main is drawn there; it threw, reading the props of none)
+  const keyed = { ...tip, figma: { key: 'K1' } }, mainsK = (n, k) => (n === 'Tip' && (!k || k === 'K1') ? keyed : null);
+  const rekeyed = { ...field, anatomy: { ...field.anatomy, tip: { ...field.anatomy.tip, key: 'K1' } }, variants: [{ ...field.variants[0], set: { 'tip.key': 'K2' } }] };
+  let ks = null, kerr = null;
+  try { ks = toCss(rekeyed, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: mainsK }); } catch (e) { kerr = e; }
+  ok('a placed component a variant places at a key no library holds draws nothing of a main there, and does not throw',
+    !kerr && !sheetRules(ks).some((r) => /data-off/.test(r.sel) && /ds-tip__info/.test(r.sel) && r.d.color), kerr ? kerr.stack : ks);
 }
 
 // an override inside a placed component is written on that component's own part, through the instance, and only what

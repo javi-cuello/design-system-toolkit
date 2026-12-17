@@ -305,6 +305,14 @@ export function unsaidOf(c, library = {}) {
     const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
     if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, key: sw.key, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds${originSaid(library, sw.key)}: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
   }
+  // (and one a variant places by its key alone, the part's name kept: another set of that name no library holds, a carbon
+  // time picker's Select menu at Warning, 2026-12-17; the part is drawn as the base places it, so the key is said)
+  if (held) for (const v of c.variants || []) for (const [k, key] of Object.entries(v.set || {})) {
+    if (!k.endsWith('.key') || typeof key !== 'string') continue;
+    const id = k.slice(0, -'.key'.length), e = all[id];
+    if (swapIn(v, id) || !e || e.kind !== 'instance' || insideHeld(id) || placedOf(library, { component: e.component, key }) || out.some((u) => u.kind === 'unread-library' && u.at === id && u.key === key)) continue;
+    out.push({ at: id, kind: 'unread-library', component: e.component, key, why: `${partName(id)}: ${e.component}, which a variant places at another key, a component no library the project reads holds${originSaid(library, key)}: drawn as the base places it; frontend-build's to draw` });
+  }
   // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
   // the design records it, as another library's is)
   for (const [id, e] of Object.entries(all)) {

@@ -875,6 +875,17 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
     && /Star, a component no library the project reads holds: drawn/.test(why.star)
     && unsaidOf(c, lib).filter((u) => u.kind === 'unread-library').map((u) => u.key).join() === 'K403,K404,K200,KNONE'
     && originsOf({ _meta: {} }) === null && originsOf(null) === null, JSON.stringify(why)); }
+// (2026-12-17: a variant that places a held component at another key, its name kept, where no library holds that key (a
+// carbon time picker's Select menu at Warning): said as unread-library with that key, as a swap by name is; one whose key
+// the library holds, or the base's own, says nothing)
+{ const held = PROJECTS.recordSettings({ component: 'Held', folder: 'held', figma: { key: 'K1' }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
+  const c = PROJECTS.recordSettings({ component: 'Pick', folder: 'pick', props: { tone: { type: 'enum', values: ['a', 'b', 'c'], default: 'a', figma: 'Tone' } },
+    anatomy: { root: { kind: 'container' }, held: { kind: 'instance', parent: 'root', component: 'Held', key: 'K1' } },
+    variants: [{ when: { tone: 'b' }, set: { 'held.key': 'K2' } }, { when: { tone: 'c' }, set: { 'held.key': 'K1' } }] }, HOUSE);
+  const lib = { Held: held, Pick: c }, u = unsaidOf(c, lib).filter((x) => x.kind === 'unread-library');
+  const out = toElement(c, 'pick', { naming: ELEMENT, library: lib });
+  ok('a variant placing a held component at a key no library holds is said unread-library with that key; the held key says nothing',
+    u.map((x) => `${x.at} ${x.key}`).join() === 'held K2' && /Held, which a variant places at another key, a component no library the project reads holds/.test(u[0].why) && out.includes(u[0].why), JSON.stringify(u)); }
 // (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)

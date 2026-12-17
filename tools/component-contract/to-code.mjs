@@ -2131,7 +2131,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (one in a held component of a slot's sample too, as its overrides are written)
     if (e.kind !== 'instance' || !inside(id) || !(hostIn(c, id, mains) || hostIn(c, id, mains, false, true))) continue;
     const host = hostThrough(a, id, mains, true), m = mains(a[host].component, a[host].key);
-    if ((ALL[host] || {}).component !== a[host].component) continue;
+    // (none where this combination places the component at a key no library holds, though hostIn, reading the base,
+    // found it: a variant setting only `.key`, a carbon time picker's Select menu at Warning, 2026-12-17; nothing drawn
+    // from a main is known there, and to-markup's unread-library says the key)
+    if (!m || (ALL[host] || {}).component !== a[host].component) continue;
     const own = placedGlyph(a, host, id.slice(host.length + 1), m, mains), mine = recolour.get(id);
     if (mine == null && own == null) continue;
     out[id] ||= { decls: new Map(), unread: [] };
