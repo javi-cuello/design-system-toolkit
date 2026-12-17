@@ -559,6 +559,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // would wrap it at the room it has, so it is said with nowrap (rules.mjs autoResizeOf), one the design sizes all the
   // same too (a text placed by scale in a frame with no auto layout keeps the size it measured)
   // (kept white space: pre where the text hugs, still never wrapping; pre-wrap where it wraps)
+  // (one with a max width wraps there, as Figma draws it: a walk's WIDTH_AND_HEIGHT text at its max width, as many lines
+  // tall as its words need; sized to its words within that max, so a parent shrinking to fit at less room, one centred out
+  // of the flow, never wraps it narrower; rules.mjs reads max-content back as a hug)
+  else if (e.kind === 'text' && (e.width === 'hug' || e.autoResize === 'width_and_height') && e.maxWidth !== undefined) {
+    if (kept) put('white-space', 'pre-wrap');
+    if (!decls.some(([q]) => q === 'inline-size')) put('inline-size', 'max-content');
+  }
   else if (kept) put('white-space', e.width === 'hug' || e.autoResize === 'width_and_height' ? 'pre' : 'pre-wrap');
   else if (e.kind === 'text' && (e.width === 'hug' || e.autoResize === 'width_and_height')) put('white-space', 'nowrap');
   // a text that grows down to its words (Figma's HEIGHT) at a height the design states all the same (no auto layout

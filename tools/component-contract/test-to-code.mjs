@@ -243,6 +243,13 @@ ok('a text that hugs its width never wraps (Figma\'s WIDTH_AND_HEIGHT), one that
   decl({ kind: 'text', width: 'hug', height: 'hug' }, {})['white-space'] === 'nowrap' && decl({ kind: 'text', width: 'fill', height: 'hug' }, {})['white-space'] === undefined
   && decl({ kind: 'container', width: 'hug', height: 'hug' }, {})['white-space'] === undefined
   && decl({ kind: 'text', width: 'hug', height: 'hug', maxLines: 2, truncate: true }, {})['-webkit-line-clamp'] === '2');
+// S2 I11: a WIDTH_AND_HEIGHT text with a max width wraps at it in Figma (a walk: 240 wide, 48 tall, three 16px lines, its
+// words longer than one): no nowrap, which drew it on one line past its max; sized to its words (max-content) so a parent
+// that shrinks to fit at less room (one centred out of the flow) does not wrap it narrower; its kept white space pre-wrap
+// covers to-code: text-autoresize-width-height
+ok('a text that hugs its width up to a max width wraps there: max-content within the max, no nowrap; kept white space pre-wrap',
+  (() => { const d = decl({ kind: 'text', width: 'hug', height: 'hug', maxWidth: 240 }, {}), k = decl({ kind: 'text', width: 'hug', height: 'hug', maxWidth: 240, content: 'a\nb' }, {});
+    return d['white-space'] === undefined && d['inline-size'] === 'max-content' && /^15rem/.test(d['max-inline-size'] || '') && k['white-space'] === 'pre-wrap'; })());
 // a text's white space is drawn as typed in Figma (a code block's newlines and indents); CSS collapses it unless told,
 // so a text whose words hold a newline, a tab or a run of spaces keeps them: pre where it hugs, pre-wrap where it wraps
 // covers to-code: css-white-space
