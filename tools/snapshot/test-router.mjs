@@ -2383,6 +2383,44 @@ test("an instance of a component another routed file stores is held to it, by de
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+// review of the above (2026-12-17): what the delivery holds is what the store keeps; only the placers it moves are derived
+// again, each logged under its own file; a name two files share is the placer's own file's
+test("a delivery holds its instances to what the store keeps, derives again only the placers it moves, logs them under their own file, and a shared name is the placer's file's", async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs'), { checkSpecs } = createRequire(import.meta.url)('./check-specs.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'held-kept-')), home = path.join(root, 'p'), was = process.env.TOOLKIT_PROJECTS_ROOT;
+  fs.mkdirSync(path.join(home, 'snapshot'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: ['A', 'B', 'C'].map((key) => ({ key, roles: ['components'] })) } }) + '\n```\n');
+  const P = store.paths(path.join(home, 'snapshot'));
+  const glyph = (fill) => ({ name: 'Glyph', type: 'VECTOR', x: 2, y: 2, w: 12, h: 12, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: [fill] });
+  const main = (name, key, id, fill = 'C/ink') => ({ name, id, key, page: 'P', props: {}, variants: [{ name, type: 'COMPONENT', w: 16, h: 16, children: [glyph(fill)] }] });
+  const placer = (name, key, id, of, ofKey) => ({ name, id, key, page: 'P', props: {}, variants: [{ name, type: 'COMPONENT', w: 40, h: 40, layout: 'HORIZONTAL', children: [{ name: of, type: 'INSTANCE', instanceOf: of, ...(ofKey && { instanceOfKey: ofKey }), w: 16, h: 16, sizing: 'FIXED/FIXED', children: [glyph('C/red')] }] }] });
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(P.components, f, 'contract.json'), 'utf8'));
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  try {
+    // a name two files share (Dot, in A and B), placed by name alone: the placer's own file's, by delivery and every writer
+    store.writeLibrary(lib('B', { components: [main('Dot', 'kDb', '8:8'), main('Mark', 'kM', '9:9')] }), P, { ids: ['B'] });
+    store.writeLibrary(lib('A', { components: [placer('Card', 'kC', '1:1', 'Dot'), main('Dot', 'kDa', '2:2')] }), P, { ids: ['A'] });
+    assert.equal(read('card').open, undefined, `held to its own file's Dot: ${JSON.stringify(read('card').open)}`);
+    assert.deepEqual(checkSpecs(P.components, { contracts: true }).stale, [], 'every writer holds it to the same Dot');
+    // a component of the file Figma could not read this time is kept (unreadable): the delivery's placer still holds it
+    store.writeLibrary({ ...lib('A', { components: [placer('Card', 'kC', '1:1', 'Dot')] }), unreadable: [{ name: 'Dot', page: 'P', reason: 'x' }] }, P, { ids: ['A'] });
+    assert.equal(read('card').open, undefined, `the kept Dot still holds it: ${JSON.stringify(read('card').open)}`);
+    assert.deepEqual(checkSpecs(P.components, { contracts: true }).stale, [], 'no contract stale over a kept component');
+    // C's Tile places B's Mark, its Row A's Card; a stamp on Row's contract shows whether B's delivery derived it again
+    store.writeLibrary(lib('C', { components: [placer('Tile', 'kT', '3:3', 'Mark', 'kM'), placer('Row', 'kR', '4:4', 'Card', 'kC')] }), P, { ids: ['C'] });
+    const cardFile = path.join(P.components, 'row', 'contract.json');
+    fs.writeFileSync(cardFile, fs.readFileSync(cardFile, 'utf8').replace('"contract": 1', '"contract": 1, "stamp": 1'));
+    fs.writeFileSync(path.join(P.components, 'tile', 'contract.json'), '{}\n');
+    const r = store.writeLibrary(lib('B', { components: [main('Dot', 'kDb', '8:8'), main('Mark', 'kM', '9:9')] }), P, { ids: ['B'] });
+    assert.ok(/"stamp": 1/.test(fs.readFileSync(cardFile, 'utf8')), 'a placer of none of the delivery\'s components is not derived again');
+    assert.equal(read('tile').component, 'Tile', 'the placer of its Mark is');
+    assert.deepEqual(r.lines.find((l) => /derived again/.test(l.text)).detail, ['tile']);
+    const log = JSON.parse(fs.readFileSync(P.changes, 'utf8')).filter((e) => e.because === 'B');
+    assert.deepEqual(log.map((e) => [e.file, e.components.changed]), [['C', ['tile']]], 'logged under its own file');
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("each contract the loader reads carries its own library's settings: a copy spread from it keeps them, two projects' folders of one name each their own, and JSON shows none", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'carried-')), was = process.env.TOOLKIT_PROJECTS_ROOT;
   const home = (label, key, stateAxis) => {

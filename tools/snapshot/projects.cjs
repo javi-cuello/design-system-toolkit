@@ -1182,8 +1182,15 @@ function deriveOptionsFor(componentsDir, projectsDir) {
   // keeps included, as the self leg places them (to-code, to-markup over the whole store): an icon of another file held,
   // never drawn open at a point no code draws (2026-12-17). The store writes another file's placers again when a file
   // is delivered (store.cjs writeLibrary), so none goes stale
+  // (a name or key two files share is the placer's own file's first: mainsFrom's prefer, one view per file, one derive each)
   let mains = null;
-  return (folder) => ({ ...own(folder), mains: (mains = mains || mainsIn(componentsDir, own)) });
+  const views = new Map();
+  const mainsOf = (file) => {
+    mains = mains || mainsIn(componentsDir, own);
+    if (!views.has(file)) views.set(file, mains.prefer((d) => of.fileOf(d) === file));
+    return views.get(file);
+  };
+  return (folder) => ({ ...own(folder), mains: mainsOf(of.fileOf(folder)) });
 }
 /* The same mains for a delivery being written (store.cjs writeLibrary), before the store holds it: `fresh`, its specs by
    folder as walked now, derived under `freshOptions`; every other stored folder as deriveOptionsFor derives it, under the

@@ -1910,21 +1910,35 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
   // `shared`, the names the caller dropped as two folders' already, are said the same way)
   // (`specs` is keyed by name, or by folder where two of a library's share one: a spec's own name is its name, the entry's
   // key what optionsOf is asked for, and two of one name are each found by key alone)
-  const count = {}, nameOf = (n, sp) => low((sp && sp.name) || n);
-  for (const [n, sp] of Object.entries(specs)) count[nameOf(n, sp)] = (count[nameOf(n, sp)] || 0) + 1;
-  const twice = new Set([...Object.keys(count).filter((n) => count[n] > 1), ...shared.map(low)]);
-  const byName = new Map(Object.entries(specs).filter(([n, sp]) => count[nameOf(n, sp)] === 1).map(([n, sp]) => [nameOf(n, sp), [n, sp]]));
-  const byKey = new Map(Object.entries(specs).filter(([, sp]) => sp && sp.key).map(([n, sp]) => [sp.key, [n, sp]]));
-  // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
-  return Object.assign((name, key = null) => {
-    // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
-    // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
-    const named = byName.get(low(name));
-    const hit = (key && byKey.get(key)) || (named && keyMatches(named[1].key, key) ? named : null);
-    if (!hit) return null;
-    if (!done.has(hit[0])) { try { done.set(hit[0], derive(hit[1], known, optionsOf(hit[0]))); } catch { done.set(hit[0], null); } }
-    return done.get(hit[0]);
-  }, { shared: (name) => twice.has(low(name)) });
+  const entries = Object.entries(specs), nameOf = (n, sp) => low((sp && sp.name) || n);
+  const sharedLow = shared.map(low);
+  // (`prefer`, the entries of the placer's own file: a name or key two files' components share is its own file's where
+  // that file holds one alone, as Figma resolves a name inside its file first; else unresolved by name, and by key the
+  // first in folder order)
+  const view = (prefer) => {
+    const count = {}, own = {};
+    for (const [n, sp] of entries) { count[nameOf(n, sp)] = (count[nameOf(n, sp)] || 0) + 1; if (prefer && prefer(n)) own[nameOf(n, sp)] = (own[nameOf(n, sp)] || 0) + 1; }
+    const unique = (n, sp) => (own[nameOf(n, sp)] ? own[nameOf(n, sp)] === 1 && prefer(n) : count[nameOf(n, sp)] === 1);
+    const twice = new Set([...Object.keys(count).filter((n) => count[n] > 1 && own[n] !== 1), ...sharedLow]);
+    const byName = new Map(entries.filter(([n, sp]) => unique(n, sp)).map(([n, sp]) => [nameOf(n, sp), [n, sp]]));
+    const byKey = new Map();
+    for (const [n, sp] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (!sp || !sp.key) continue;
+      const was = byKey.get(sp.key);
+      if (!was || (prefer && prefer(n) && !prefer(was[0]))) byKey.set(sp.key, [n, sp]);
+    }
+    // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
+    return Object.assign((name, key = null) => {
+      // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
+      // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
+      const named = byName.get(low(name));
+      const hit = (key && byKey.get(key)) || (named && keyMatches(named[1].key, key) ? named : null);
+      if (!hit) return null;
+      if (!done.has(hit[0])) { try { done.set(hit[0], derive(hit[1], known, optionsOf(hit[0]))); } catch { done.set(hit[0], null); } }
+      return done.get(hit[0]);
+    }, { shared: (name) => twice.has(low(name)), prefer: (p) => view(p) });
+  };
+  return view(null);
 }
 
 /* `known` is every stored component name, so an instance of `Table - Cell / Fill`

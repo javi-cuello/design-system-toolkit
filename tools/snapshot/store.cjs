@@ -1306,6 +1306,8 @@ function replaceFiles(dir, ext, wanted) {
  * named. Returns the removed and kept folders, and every dropped spec as it
  * was, for the changes log.
  */
+// a spec folder pruneSpecs removes: nothing beside its spec but the contract, the receiver's own, derived from it, not code
+const prunable = (files) => files.includes('figma.json') && files.filter((f) => f !== 'contract.json').length === 1;
 function pruneSpecs(dir, keep) {
   const out = { removed: [], kept: [], before: {} };
   if (!fs.existsSync(dir)) return out;
@@ -1315,8 +1317,7 @@ function pruneSpecs(dir, keep) {
     const files = fs.readdirSync(folder);
     if (!files.includes('figma.json')) continue;
     out.before[d] = readJson(path.join(folder, 'figma.json'), null);
-    // the contract is the receiver's own, derived from the spec beside it, not code
-    if (files.filter((f) => f !== 'contract.json').length > 1) { out.kept.push(d); continue; }
+    if (!prunable(files)) { out.kept.push(d); continue; }
     fs.rmSync(folder, { recursive: true, force: true });
     out.removed.push(d);
   }
@@ -1535,15 +1536,41 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // deriveOptionsFor gives write.cjs and check-specs them: every path derives under the same build; projects.cjs prefixedOf)
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));
   if (prefixed.length) deriveWith = { ...deriveWith, prefixedTokens: prefixed };
+  // (this delivery's folders, known before its loop: what is pruned below is judged before anything is derived, so the
+  // delivery holds an instance to exactly what the store keeps)
+  for (const f of Object.keys(fresh)) mine.add(f);
+  // A spec this file no longer has: removed when nothing is built on it,
+  // kept and named when code sits beside it (pruneSpecs). Another file's
+  // specs are never this file's to judge.
+  const others = Object.entries(index.components).filter(([s, e]) => !thisFile.has(e.file || e.via) && !mine.has(s) && !orphan(e.file || e.via)).map(([s]) => s);
+  // A set Figma could not read this time (payload.unreadable) is still the library's: its stored spec, contract and
+  // index entry are kept as the last snapshot left them, never pruned and never graded component-removed. Matched by
+  // the index entry's name, and its page where both record one, whatever folder the store files it under; a stored
+  // spec the index does not list, by the Figma name and page its figma.json records.
+  const unread = p.unreadable || [];
+  // A stored spec with no index entry is matched by its own Figma name (figmaName, or its name's last segment).
+  const unreadAt = (name, page) => unread.some((x) => x.name === name && (!x.page || !page || x.page === page));
+  const specNamed = (s) => { const f = readJson(path.join(P.components, s, 'figma.json'), null); return f && unreadAt(f.figmaName || String(f.name || '').split('/').pop(), f.page); };
+  const stored = fs.existsSync(P.components) ? fs.readdirSync(P.components).filter((s) => !mine.has(s) && !index.components[s] && unread.length && specNamed(s)) : [];
+  const held = [...Object.entries(index.components).filter(([s, e]) => !mine.has(s) && unreadAt(e.name, e.page)).map(([s]) => s), ...stored];
+  const keepNow = new Set([...mine, ...others, ...held]);
+  const gone = new Set((fs.existsSync(P.components) ? fs.readdirSync(P.components) : []).filter((d) => !keepNow.has(d) && fs.existsSync(path.join(P.components, d, 'figma.json')) && prunable(fs.readdirSync(path.join(P.components, d)))));
   const own = deriveWith;
-  deriveWith = { ...deriveWith, mains: require('./projects.cjs').storeMains(P.components, { fresh, freshOptions: own, known, gone: new Set(Object.entries(index.components || {}).filter(([f, e]) => thisFile.has(e.file || e.via) && !(f in fresh)).map(([f]) => f)) }) };
+  // (a name or key two files share is the placer's own file's first, as deriveOptionsFor gives each file's view: this
+  // file's components for its own; for another library's it keeps, those no routed file holds, as their file is none)
+  const allMains = require('./projects.cjs').storeMains(P.components, { fresh, freshOptions: own, known, gone });
+  // (each folder's file as the index will record it once this delivery is written: none for another library's, or one
+  // pruned)
+  const fileAfter = (d) => (d in fresh ? (fresh[d].remote ? undefined : fileRef) : keepNow.has(d) ? (index.components[d] || {}).file : undefined);
+  const remoteWith = { ...deriveWith, mains: allMains.prefer((d) => fileAfter(d) === undefined) };
+  deriveWith = { ...deriveWith, mains: allMains.prefer((d) => fileAfter(d) === fileRef) };
   // two of the file's components under one name: each kept in its own folder, the one with the key suffix said
   const clash = [];
   for (const c of p.components) {
     const s = folders.get(c);
     if (s !== folderOf(c.name, platform) && p.components.some((x) => x !== c && folders.get(x) === folderOf(c.name, platform))) clash.push(`${c.name}${c.page ? ` (${c.page})` : ''}, ${c.id}: filed under ${s}, as another of this file's components holds ${folderOf(c.name, platform)}`);
     mine.add(s);
-    const { spec, contract: derived, error } = recordOf(c, known, deriveWith, platform);
+    const { spec, contract: derived, error } = recordOf(c, known, c.remote ? remoteWith : deriveWith, platform);
     const file = path.join(P.components, s, 'figma.json');
     const was = readJson(file, null);
     if (was) specsBefore[s] = was;
@@ -1560,21 +1587,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // (another library's: marked so, by its key, the file that read it as `via`, never as its `file`, which none knows)
     index.components[s] = c.remote ? { name: c.name, page: c.page, remote: true, key: c.key, via: fileRef, ...(platform && { platform }) } : { name: c.name, page: c.page, file: fileRef, ...(platform && { platform }) };
   }
-  // A spec this file no longer has: removed when nothing is built on it,
-  // kept and named when code sits beside it (pruneSpecs). Another file's
-  // specs are never this file's to judge.
-  const others = Object.entries(index.components).filter(([s, e]) => !thisFile.has(e.file || e.via) && !mine.has(s) && !orphan(e.file || e.via)).map(([s]) => s);
-  // A set Figma could not read this time (payload.unreadable) is still the library's: its stored spec, contract and
-  // index entry are kept as the last snapshot left them, never pruned and never graded component-removed. Matched by
-  // the index entry's name, and its page where both record one, whatever folder the store files it under; a stored
-  // spec the index does not list, by the Figma name and page its figma.json records.
-  const unread = p.unreadable || [];
-  // A stored spec with no index entry is matched by its own Figma name (figmaName, or its name's last segment).
-  const unreadAt = (name, page) => unread.some((x) => x.name === name && (!x.page || !page || x.page === page));
-  const specNamed = (s) => { const f = readJson(path.join(P.components, s, 'figma.json'), null); return f && unreadAt(f.figmaName || String(f.name || '').split('/').pop(), f.page); };
-  const stored = fs.existsSync(P.components) ? fs.readdirSync(P.components).filter((s) => !mine.has(s) && !index.components[s] && unread.length && specNamed(s)) : [];
-  const held = [...Object.entries(index.components).filter(([s, e]) => !mine.has(s) && unreadAt(e.name, e.page)).map(([s]) => s), ...stored];
-  const pruned = pruneSpecs(P.components, new Set([...mine, ...others, ...held]));
+  const pruned = pruneSpecs(P.components, keepNow);
   // a drawing an older store took in (its stored page or index entry the round trip's) goes as no library change
   const wasDrawn = (s) => payload.drawnPage((pruned.before[s] || {}).page) || payload.drawnPage((index.components[s] || {}).page);
   const drawnHeld = [...pruned.removed, ...pruned.kept].filter(wasDrawn);
@@ -1713,18 +1726,31 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     say('previews', `${written} written, ${removed} removed`);
   }
   writeIfChanged(P.index, text(withAudit(index, audit)));
-  // another file's components that place one: derived again as every writer derives them (projects.cjs deriveOptionsFor),
-  // now this delivery is stored, so an instance of one of this library's is held to it as it stands
-  const placers = (fs.existsSync(P.components) ? fs.readdirSync(P.components) : []).filter((s) => !mine.has(s) && /"instanceOf"/.test(fs.existsSync(path.join(P.components, s, 'figma.json')) ? fs.readFileSync(path.join(P.components, s, 'figma.json'), 'utf8') : ''));
-  if (placers.length) {
-    const optionsOf = require('./projects.cjs').deriveOptionsFor(P.components);
-    const storedNames = fs.readdirSync(P.components).map((s) => (readJson(path.join(P.components, s, 'figma.json'), null) || {}).name).filter(Boolean);
-    const moved = [];
-    for (const s of placers) {
-      try { if (writeIfChanged(path.join(P.components, s, 'contract.json'), text(contract.derive(readJson(path.join(P.components, s, 'figma.json'), null), storedNames, optionsOf(s))))) moved.push(s); } catch { /* its own file's delivery names it */ }
-    }
-    if (moved.length) say('components', `${moved.length} of another file's component(s) placing this library's derived again`, moved);
+  // another file's components that place one of this delivery's (as walked now, or gone with it), by key or name: derived
+  // again as every writer derives them (projects.cjs deriveOptionsFor), now this delivery is stored, so an instance of one
+  // is held to it as it stands. Each moved contract logged under its own file below; one that cannot be derived, said
+  const movedSpecs = [...Object.values(fresh), ...pruned.removed.map((d) => pruned.before[d]).filter(Boolean)];
+  const movedKeys = new Set(movedSpecs.map((x) => x.key).filter(Boolean)), movedNames = new Set(movedSpecs.map((x) => String(x.name || '').toLowerCase()));
+  const places = (n) => n && typeof n === 'object' && (Array.isArray(n) ? n.some(places) : (n.instanceOf != null && (movedKeys.has(n.instanceOfKey) || movedNames.has(String(n.instanceOf).toLowerCase()))) || Object.values(n).some(places));
+  const placers = {}, storedNames = [];
+  for (const d of fs.existsSync(P.components) ? fs.readdirSync(P.components) : []) {
+    const sp = readJson(path.join(P.components, d, 'figma.json'), null);
+    if (!sp) continue;
+    if (sp.name) storedNames.push(sp.name);
+    if (!mine.has(d) && places(sp)) placers[d] = sp;
   }
+  const moved = {}, notDerived = [];
+  if (Object.keys(placers).length) {
+    const optionsOf = require('./projects.cjs').deriveOptionsFor(P.components);
+    for (const [d, sp] of Object.entries(placers)) {
+      let next;
+      try { next = text(contract.derive(sp, storedNames, optionsOf(d))); } catch (e) { notDerived.push(`${d}: ${e.message}`); continue; }
+      if (writeIfChanged(path.join(P.components, d, 'contract.json'), next)) { const f = (index.components[d] || {}).file || (index.components[d] || {}).via || null; (moved[f] = moved[f] || []).push(d); }
+    }
+  }
+  const placersMoved = Object.values(moved).flat().sort();
+  if (placersMoved.length) say('components', `${placersMoved.length} of another file's component(s) placing this library's derived again`, placersMoved);
+  if (notDerived.length) say('warning', `${notDerived.length} of another file's component(s) placing this library's could not be derived again: their contracts are as before`, notDerived);
 
   // What moved: logged by name for the docs and the tracker, and graded.
   // (the index beside the earlier side: which file each component came from, for its release, alignReleases)
@@ -1735,6 +1761,10 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const g = grade(tokensBefore && before, after);
   if (tokensBefore && recordChanges(P.changes, { at: now.toISOString(), file: p.tokens._meta.fileKey || p.tokens._meta.fileId || p.tokens._meta.file, ...diff(before, after), ...(storedGrade(g) && { grade: storedGrade(g) }) })) say('changes', 'recorded');
   say('grade', g.level === 'first' ? 'first snapshot of this library' : g.level || 'no change', gradeLines(g));
+  // (another file's placers derived again: under their own file, their contracts moved by this library's delivery, their
+  // specs not)
+  const none = { added: [], removed: [], changed: [], renamed: [] };
+  if (P.changes) for (const [f, ds] of Object.entries(moved)) recordChanges(P.changes, { at: now.toISOString(), file: f === 'null' ? null : f, tokens: none, components: { ...none, changed: ds.sort(), fields: Object.fromEntries(ds.map((d) => [d, ['contract']])), detail: Object.fromEntries(ds.map((d) => [d, [{ what: 'Contract', before: 'as derived before', after: `derived again against ${fileRef}'s components as delivered` }]])) }, because: fileRef });
   return { lines };
 }
 
