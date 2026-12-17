@@ -1722,6 +1722,16 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
     else { delete props[k]; for (const s of l) props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; }
     named = true;
   }
+  // (a layer two of them swap, an icon and its selected icon: the one whose glyph it holds alone, in the base and at each
+  // variant that swaps it, drives it there (swappedBy, as the design says it), so markup drawn from the reading hands
+  // the layer to the other at that variant)
+  const drivers = Object.entries(props).filter(([, q]) => q && q.type === 'instance' && q.code && typeof (args || {})[q.code] === 'string');
+  const driverOf = (id, component) => { const by = drivers.filter(([, q]) => (q.swaps || []).includes(id) && args[q.code] === component); return by.length === 1 ? by[0][0] : null; };
+  for (const id of new Set(drivers.flatMap(([, q]) => q.swaps || []))) {
+    if (drivers.filter(([, q]) => (q.swaps || []).includes(id)).length < 2) continue;
+    for (const e of forms(id)) { const d = driverOf(id, e.component); if (d) e.swappedBy = d; }
+    for (const v of read.variants || []) { const s = v.set || {}, d = typeof s[`${id}.component`] === 'string' && driverOf(id, s[`${id}.component`]); if (d) s[`${id}.swappedBy`] = d; }
+  }
   return named;
 }
 

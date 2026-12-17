@@ -592,7 +592,18 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     const same = tp(); propSwaps(same, tl, tread, { icon: 'Icon/star', iconSelected: 'Icon/star' }, {});
     const lone = tp(); propSwaps(lone, { icon: { instance: 'Icon', swaps: ['a', 'b'] } }, tread, ta, {});
     ok('propSwaps (review): two arguments sharing a list at one glyph are left; a list one argument alone says is held at every layer, or left',
-      same.icon.type === 'string' && same.iconSelected.type === 'string' && lone.icon.type === 'string', JSON.stringify([same, lone])); }
+      same.icon.type === 'string' && same.iconSelected.type === 'string' && lone.icon.type === 'string', JSON.stringify([same, lone]));
+    // which of the two drives each layer, base and variant, by the glyph it holds there: the layer's swappedBy, so the
+    // markup drawn from the reading hands the layer to the other at the variant (the second leg's toggles drew the
+    // unselected glyph at selected, 2026-12-17)
+    const vread = { ...structuredClone(tread), variants: [{ when: { selected: true }, set: { 'a.component': 'Icon/star_filled', 'a.key': 'k2', 'b.component': 'Icon/star', 'b.key': 'k1' } }, { when: { state: 'hovered' }, set: { 'a.opacity': 0.5 } }] };
+    propSwaps(tp(), tl, vread, ta, {});
+    ok('propSwaps: two arguments sharing layers say which drives each layer where it holds one\'s glyph alone, in the base and at a variant that swaps it',
+      vread.anatomy.a.swappedBy === 'icon' && vread.anatomy.b.swappedBy === 'iconSelected' && vread.variants[0].set['a.swappedBy'] === 'iconSelected' && vread.variants[0].set['b.swappedBy'] === 'icon' && !('a.swappedBy' in vread.variants[1].set),
+      JSON.stringify(vread));
+    const lread = { anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/star' }, b: { kind: 'instance', parent: 'root', component: 'Icon/star_filled' } }, variants: [] };
+    propSwaps(tp(), { icon: { instance: 'Icon', swaps: ['a'] }, iconSelected: { instance: 'Icon (selected)', swaps: ['b'] } }, lread, ta, {});
+    ok('propSwaps: a layer one argument alone swaps is given no swappedBy', !('swappedBy' in lread.anatomy.a) && !('swappedBy' in lread.anatomy.b), JSON.stringify(lread)); }
   // an icon merged from a swap per size says each, by contract key (to-markup's merged icon): each swap under its key
   { const mq = () => ({ icon: { type: 'string', code: 'icon' } });
     const ml = { icon: [{ instance: 'Icon (16)', key: 'icon16', swaps: ['icon'] }, { instance: 'Icon (20)', key: 'icon20', swaps: ['icon'] }] };
