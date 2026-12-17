@@ -98,7 +98,7 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
     // a prune had taken the transcript (2026-12-16: four such on two machines, listed as unnamed sessions to resume).
     // It goes at any age unless open)
     // (past the live window too: a session just begun is not yet in ~/.claude/sessions)
-    s.empty = now - mtime > LIMITS.liveMinutes * 6e4 && (costOnly(file) || (!s.name && headless(file)));
+    s.empty = now - mtime > LIMITS.liveMinutes * 6e4 && !s.name && (costOnly(file) || headless(file)); // a name is kept, even on no conversation
     s.stale = !s.kept && !open.includes(id) && (s.empty || (!s.name && !s.live && now - mtime > LIMITS.sessionDays * DAY));
     return s;
   }).sort((a, b) => b.mtime - a.mtime); // newest first, by the moment, not the day

@@ -60,13 +60,15 @@ try {
   write('headless', [{ type: 'queue-operation' }, { parentUuid: null, type: 'user', entrypoint: 'sdk-cli', message: { content: 'Reply with the one word ok' } }]);
   write('talked', [{ type: 'data-flow-records' }, { parentUuid: null, type: 'user', entrypoint: 'cli', message: { content: 'hi' } }]);
   write('named-headless', [{ type: 'custom-title', customTitle: 'evals' }, { parentUuid: null, type: 'user', entrypoint: 'sdk-cli', message: { content: 'x' } }]);
+  write('named-empty', [{ type: 'custom-title', customTitle: 'later' }, { type: 'mode', mode: 'normal' }]);
   const more = sessions(dir, { now, keep: ['mine-now'], open: [] });
   const st = (id) => more.find((s) => s.id === id).stale;
   assert.ok(st('flow-stub'), 'exit records alone, data-flow lines with the cost record, are stale at any age');
   assert.ok(st('headless'), 'an unnamed headless run is stale at any age');
   assert.ok(!st('talked'), 'a conversation a day old, a person\'s, is not');
   assert.ok(!st('named-headless'), 'a named headless run is not');
-  for (const id of ['flow-stub', 'headless', 'talked', 'named-headless']) fs.rmSync(path.join(dir, `${id}.jsonl`));
+  assert.ok(!st('named-empty'), 'a session renamed and left before any message keeps its name');
+  for (const id of ['flow-stub', 'headless', 'talked', 'named-headless', 'named-empty']) fs.rmSync(path.join(dir, `${id}.jsonl`));
   console.log('ok exit records with data-flow lines and an unnamed headless run are stale at any age');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');
