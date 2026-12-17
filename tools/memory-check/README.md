@@ -13,7 +13,7 @@ node tools/memory-check/sessions.mjs [--folder <dir>] [--keep <session id>] [--o
 
 `sessions.mjs` lists a project's sessions: named or not, live or not, and their age. With `--prune` it deletes the side sessions: unnamed, not live, older than a week. It also deletes older copies of a name, which a `/clear` leaves, so each main session needs a name of its own. It never deletes the current session, the newest of a name, a live one or a memory file.
 
-A session writes a cost record when it ends. So a pruned transcript can come back holding only that line. Such a stub goes at any age unless it is open, with `--own` too.
+A session writes its exit records (cost and data-flow lines) when it ends. So a pruned or cleared transcript can come back holding only those lines. Such a stub goes at any age unless it is open, with `--own` too, and so does an unnamed headless run's (`claude -p`), which no person resumes.
 
 A plain `/checkout` passes `--own`, which narrows `sessions.mjs` to the `--keep` session's older copies of its own name.
 

@@ -53,6 +53,21 @@ try {
   assert.ok(!costs.find((s) => s.id === 'cost-now').stale, 'a stub written inside the live window is kept: a session just begun');
   fs.rmSync(path.join(dir, 'cost-new.jsonl')); fs.rmSync(path.join(dir, 'cost-open.jsonl')); fs.rmSync(path.join(dir, 'cost-now.jsonl'));
   console.log('ok a transcript holding only a cost record is stale at any age unless open, with --own too');
+  // Claude Code's exit records also carry data-flow lines (2026-12-17: eight such stubs, listed as unnamed sessions); a
+  // headless run (`claude -p`) is never resumed; a conversation, or a name, keeps either one to the usual rule
+  const write = (id, lines) => { fs.writeFileSync(path.join(dir, `${id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n'); fs.utimesSync(path.join(dir, `${id}.jsonl`), (now - DAY) / 1000, (now - DAY) / 1000); };
+  write('flow-stub', [{ type: 'data-flow-records', v: 1, records: [] }, { type: 'cost-state', totalCostUSD: 1 }]);
+  write('headless', [{ type: 'queue-operation' }, { parentUuid: null, type: 'user', entrypoint: 'sdk-cli', message: { content: 'Reply with the one word ok' } }]);
+  write('talked', [{ type: 'data-flow-records' }, { parentUuid: null, type: 'user', entrypoint: 'cli', message: { content: 'hi' } }]);
+  write('named-headless', [{ type: 'custom-title', customTitle: 'evals' }, { parentUuid: null, type: 'user', entrypoint: 'sdk-cli', message: { content: 'x' } }]);
+  const more = sessions(dir, { now, keep: ['mine-now'], open: [] });
+  const st = (id) => more.find((s) => s.id === id).stale;
+  assert.ok(st('flow-stub'), 'exit records alone, data-flow lines with the cost record, are stale at any age');
+  assert.ok(st('headless'), 'an unnamed headless run is stale at any age');
+  assert.ok(!st('talked'), 'a conversation a day old, a person\'s, is not');
+  assert.ok(!st('named-headless'), 'a named headless run is not');
+  for (const id of ['flow-stub', 'headless', 'talked', 'named-headless']) fs.rmSync(path.join(dir, `${id}.jsonl`));
+  console.log('ok exit records with data-flow lines and an unnamed headless run are stale at any age');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });

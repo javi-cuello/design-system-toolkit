@@ -6,8 +6,8 @@
  * it is older than limits.json's sessionDays and not live, --prune deletes its transcript and its folder.
  * An older copy of a name (a /clear keeps the name) is a side session at any age: the newest of each name
  * is the main one, so each main session needs a name of its own. The newest named session, a live one, one named by --keep and the memory folder are
- * never touched. A transcript holding only Claude Code's cost record (its process wrote it at exit, after a prune) is
- * stale at any age unless open, with --own too.
+ * never touched. A transcript with no conversation (Claude Code's exit records, written after a prune or a /clear took
+ * it) and an unnamed headless run's (`claude -p`) are stale at any age unless open, with --own too.
  *
  *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--own] [--prune]
  *
@@ -67,12 +67,24 @@ export function sessionDir(dir, root = ROOT) {
   return own;
 }
 
-/* Whether a transcript holds nothing but Claude Code's cost record ("type":"cost-state" lines): read only when small. */
+/* Whether a transcript holds no conversation: no user or assistant line, read only when small. Claude Code writes its
+   cost record and data-flow records into a session's file at the process's exit, after a prune or a /clear took the
+   transcript (2026-12-17: eight such in the toolkit's folder, round-trip's and toolkit-kb's former ids among them,
+   each listed as an unnamed session because a data-flow line hid it from a cost-only test). */
 export function costOnly(file) {
   try {
     if (fs.statSync(file).size > 65536) return false;
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
-    return lines.length > 0 && lines.every((l) => /^\{"type":"cost-state"/.test(l));
+    return lines.length > 0 && !lines.some((l) => /^\{"(?:parentUuid|type":"(?:user|assistant)")/.test(l));
+  } catch { return false; }
+}
+
+/* Whether a transcript is a headless run's (`claude -p`, entrypoint sdk-cli): a script's or a session's subprocess,
+   never resumed by a person, so a side session at any age once past the live window. */
+export function headless(file) {
+  try {
+    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(65536), n = fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd);
+    return /"entrypoint":"sdk-(?:cli|ts|py)"/.test(buf.toString('utf8', 0, n));
   } catch { return false; }
 }
 
@@ -86,7 +98,7 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
     // a prune had taken the transcript (2026-12-16: four such on two machines, listed as unnamed sessions to resume).
     // It goes at any age unless open)
     // (past the live window too: a session just begun is not yet in ~/.claude/sessions)
-    s.empty = now - mtime > LIMITS.liveMinutes * 6e4 && costOnly(file);
+    s.empty = now - mtime > LIMITS.liveMinutes * 6e4 && (costOnly(file) || (!s.name && headless(file)));
     s.stale = !s.kept && !open.includes(id) && (s.empty || (!s.name && !s.live && now - mtime > LIMITS.sessionDays * DAY));
     return s;
   }).sort((a, b) => b.mtime - a.mtime); // newest first, by the moment, not the day
