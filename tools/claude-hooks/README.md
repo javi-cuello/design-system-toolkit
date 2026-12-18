@@ -25,6 +25,10 @@ Register six hooks per machine in `~/.claude/settings.json`, and the window ([Co
 
 They act only inside the toolkit or a project repo ([Where they act](REFERENCE.md#where-they-act)).
 
+## The plan beside every ask
+
+While a session's plan is open (no `Status: done`), every prompt carries the plan's agreed method and the person's rulings, so a mid-run ask is checked against them, not answered from chat alone. That is the Aim's lines that start `method`, `execution`, `exits` or `success`, and the Rulings section of the plan's head, whole lines up to `PROMPT_PLAN_CHARS` (12,000 characters, about 3k tokens). They come headed by one line: check the ask against these, and name the ruling or Aim line it falls under, or say it is new (`planBrief` in [`gates.mjs`](gates.mjs)). A scheduled prompt, such as a sweep, carries them too, since it acts on the plan. A machine notice, such as a task's result or an agent's message, does not: it is a result, not an ask.
+
 ## The gates, for full-size work
 
 Small work committed as it goes meets no gate. Full-size work is measured by the files and lines written since the work began whose change is still open. Planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).

@@ -28,6 +28,40 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.equal(run('prompt', { session_id }).stdout, '');
 });
 
+test("every prompt of a session whose plan is open carries the Aim's method lines and the Rulings, capped; a done plan, a machine notice and a folder outside the toolkit none", async () => {
+  const session_id = `test-${process.pid}-${Date.now()}-brief`;
+  const plan = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`);
+  const go = (prompt, cwd = TOOLKIT) => JSON.parse(run('prompt', { session_id, cwd, prompt }).stdout || '{}').hookSpecificOutput?.additionalContext || '';
+  const body = ['# A plan', '', '## Aim', 'The end state in the world.', 'success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', 'execution: one cause per front, merged at once.', 'exits: a named gap only.', 'Other prose about the aim.', '### Method', 'tick: each piece answers it.', '', '## Goal', 'method: not the Aim\'s.', '',
+    '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '- 2026-12-18 11:55: one execution strategy, used unchanged.', '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
+  fs.writeFileSync(plan, body.join('\n') + '\n');
+  const said = go('make the cadence automated');
+  assert.match(said, /^Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new\.\n/);
+  for (const l of ['success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', 'execution: one cause per front, merged at once.', 'exits: a named gap only.', '### Method', 'tick: each piece answers it.', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '- 2026-12-18 11:55: one execution strategy, used unchanged.'])
+    assert.ok(said.includes(l + '\n'), l);
+  for (const l of ['The end state in the world.', 'Other prose about the aim.', "method: not the Aim's.", 'not handed over.', 'an old one.']) assert.ok(!said.includes(l), l);
+  assert.ok(said.includes(plan), 'names the plan');
+  // a scheduled prompt (a sweep) obeys the rulings too; a machine notice is a result, not an ask
+  assert.match(go('Sweep: read bin/status and carry on'), /^Before answering/);
+  assert.equal(go('<task-notification>\n<task-id>a1</task-id>\n</task-notification>'), '');
+  // capped by whole lines, the rest named with where to read it
+  fs.writeFileSync(plan, body.join('\n').replace('## Lessons', Array.from({ length: 400 }, (_, i) => `- ruling ${i}: ${'x'.repeat(60)}`).join('\n') + '\n\n## Lessons') + '\n');
+  const capped = go('carry on');
+  const { PROMPT_PLAN_CHARS } = await import('./gates.mjs');
+  assert.ok(capped.length <= PROMPT_PLAN_CHARS + 400, `${capped.length}`);
+  assert.match(capped, /execution: one cause per front/);
+  assert.match(capped, /- ruling \d+: x+\n…/);
+  assert.match(capped, /more lines of the Rulings not shown: read them in .*toolkit-plan-/);
+  // a done plan, a plan with neither, a folder outside the toolkit: nothing
+  assert.equal(go('carry on', os.tmpdir()), '');
+  fs.writeFileSync(plan, '# A plan\n\n## Aim\nThe end state.\n');
+  assert.equal(go('carry on'), '');
+  fs.writeFileSync(plan, body.join('\n') + '\nStatus: done\n');
+  assert.equal(go('carry on'), '');
+  fs.rmSync(plan, { force: true });
+  assert.equal(go('carry on'), '');
+});
+
 test('the first change in an area is refused once, its rules handed over, until a section of the area\'s standard was opened', () => {
   const session_id = `test-${process.pid}-${Date.now()}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-read-'));

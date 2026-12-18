@@ -6,7 +6,7 @@
  *
  *   node tools/claude-hooks/hooks.mjs start   SessionStart: what the session inherits
  *   node tools/claude-hooks/hooks.mjs stop    Stop: what it leaves open, kept for the next prompt
- *   node tools/claude-hooks/hooks.mjs prompt  UserPromptSubmit: hands over what stop kept
+ *   node tools/claude-hooks/hooks.mjs prompt  UserPromptSubmit: hands over what stop kept, and an open plan's method lines and Rulings (gates.mjs planBrief)
  *   node tools/claude-hooks/hooks.mjs subagent-stop  SubagentStop: a report over the cap is sent back once (economy.mjs)
  *   (start and prompt also move the session a /clear left to the Trash, and a same-named stub: clear-prune.mjs)
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
@@ -340,7 +340,18 @@ if (mode === 'prompt') {
   const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))] : [];
   fs.rmSync(f, { force: true });
   const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
-  if (open) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: open } }));
+  // the plan's agreed method and the person's rulings beside every ask, a scheduled sweep's included; a machine
+  // notice (a task's result, an agent's message) is a result, not an ask, and the next ask carries them (gates.mjs planBrief)
+  let brief = '';
+  if (!payload.agent_id && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+    try {
+      const g = await import('./gates.mjs');
+      const plan = g.planPath(payload.session_id);
+      if (!g.machinePrompt(payload.prompt) && fs.existsSync(plan)) brief = g.planBrief(fs.readFileSync(plan, 'utf8'), plan) || '';
+    } catch { /* advice only: the plan is still read at the start and a compaction */ }
+  }
+  const context = [brief, open].filter(Boolean).join('\n');
+  if (context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }));
   process.exit(0);
 }
 

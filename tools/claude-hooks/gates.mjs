@@ -1265,6 +1265,36 @@ function close(session, st, keepSince = false) {
   const plan = planPath(session);
   try { if (fs.existsSync(plan) && planDone(fs.readFileSync(plan, 'utf8'))) fs.renameSync(plan, plan.replace(/\.md$/, `-${Date.now()}.done.md`)); } catch { /* left in place: it still holds */ }
 }
+/* What goes with every prompt of a session whose plan is open (hooks.mjs prompt): the Aim's lines that carry the agreed
+   method (a line starting method, execution, exits or success, whole, and the body of an Aim sub-heading so named),
+   then the head's Rulings section, whole lines up to PROMPT_PLAN_CHARS, the rest named with where to read it. A plan
+   read only at the start and a compaction let a mid-run ask be answered from chat alone: the Aim's agreed execution
+   strategy was missed and a fresh one proposed (the person, 2026-12-18). Null where the plan is done or holds neither. */
+export const PROMPT_PLAN_CHARS = 12000;
+export const PROMPT_PLAN_ASK = 'Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new.';
+const METHOD_LINE = /^[\s>*_`#-]*(method|execution|exits|success)\b/i;
+export function planBrief(text, plan, cap = PROMPT_PLAN_CHARS) {
+  if (!text || planDone(text)) return null;
+  const head = headText(text);
+  let sub = false;
+  const aim = section(head, 'Aim').split('\n').filter((l) => {
+    if (/^#+\s/.test(l)) sub = METHOD_LINE.test(l);
+    return l.trim() && (sub || METHOD_LINE.test(l));
+  });
+  const rulings = section(head, 'Rulings').split('\n').filter((l) => l.trim());
+  if (!aim.length && !rulings.length) return null;
+  const out = [PROMPT_PLAN_ASK, `From the plan at ${plan}:`];
+  let used = out.join('\n').length, shown = 0;
+  const first = aim.length ? ['Aim (its method lines):', ...aim] : [];
+  const lines = [...first, ...(rulings.length ? ['Rulings:', ...rulings] : [])];
+  for (const l of lines) { if (used + l.length + 1 > cap) break; out.push(l); used += l.length + 1; shown++; }
+  const left = lines.length - shown;
+  if (left) out.push(`… ${left} more lines of the ${shown < first.length ? "Aim's method lines and " : ''}Rulings not shown: read them in ${plan} before answering.`);
+  return out.join('\n') + '\n';
+}
+/* A notice the harness hands in as a prompt (a background task's result, an agent's message, a reminder): a result, never an ask. */
+export const machinePrompt = (text) => SYSTEM.test(String(text || ''));
+
 // a line that says only that ("Status: done"), never a sentence about when it will be
 export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_.\r]*$/im.test(text || '');
 // a plan that measured its piece again: an "after:" line under Measure, written since the piece began

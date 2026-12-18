@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.100.0 (2026-12-18): §D 28 Tokens: every prompt of a session whose plan is open, scheduled ones included, carries the Aim's method lines and the Rulings, capped at `PROMPT_PLAN_CHARS`, with the ask to name the ruling or Aim line it falls under or say it is new (`planBrief`).
 - 2.99.0 (2026-12-18): §D 28: a measured stage runs its mechanics first, then its details, each cause ranked by the exit units it completes; `eval.mjs --mechanisms` prints each project's phase; the phase is each project's, one component on two legs is one unit.
 - 2.98.0 (2026-12-18): §D 28 Tokens: before a compaction the main session saves its rulings and lessons to its plan and prunes it (`saveAsk`, at `SAVE_AT`; plan size against `PLAN_LINES`); the start after it reads those sections first.
 - 2.97.0 (2026-12-18): §D 8: a report says its impact (blocks, wrong, slow or minor) and may name the work it blocks; open reports rank by it (the user's ruling).
