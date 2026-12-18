@@ -185,11 +185,19 @@ function glyph(x, mains = null, opened = null) {
     // (inside an icon left closed, `opened` given without it, the glyph's box is its component's, whatever a reading says
     // of it: only its colour counts, as glyph goes whole below)
     // (an icon of the library's whose glyph is left out, as its component draws it (derive cuts such a copy), is coloured
-    // as that glyph is: the colour a side reading the drawn icon states on it)
+    // as that glyph is: the colour a side reading the drawn icon states on it. Inside a held instance, as that instance's
+    // component draws its icon there (a toggletip's info icon in the toggletip's colour), its own glyph's never)
     if (!inside.length && e.background == null && mains) {
-      const m = mains(e.component, e.key), M = m && req('./derive.cjs').atProps(m, e.with || {}), ks = M ? Object.keys(M).filter((k) => k !== 'root') : [];
-      const g = ks.length === 1 && M[ks[0]].parent === 'root' ? M[ks[0]] : null;
-      if (g && g.kind === 'graphic' && g.background != null) out[id] = { ...e, background: g.background };
+      const { atProps } = req('./derive.cjs');
+      let host = null;
+      for (let p = e.parent; p && x[p]; p = x[p].parent) if (x[p].kind === 'instance') { host = p; break; }
+      const H = host && mains(x[host].component, x[host].key);
+      if (host && !H) continue;
+      const M = host ? atProps(H, x[host].with || {}) : (mains(e.component, e.key) && atProps(mains(e.component, e.key), e.with || {}));
+      const rel = host ? id.slice(host.length + 1) : 'root', ks = M ? Object.keys(M).filter((k) => k.startsWith(rel === 'root' ? '' : `${rel}/`) && k !== 'root' && k !== rel) : [];
+      const g = ks.length === 1 && (M[ks[0]].parent || 'root') === rel ? M[ks[0]] : null;
+      const colour = host && M && M[rel] && M[rel].background != null ? M[rel].background : g && g.kind === 'graphic' ? g.background : null;
+      if (colour != null) out[id] = { ...e, background: colour };
       continue;
     }
     const lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;

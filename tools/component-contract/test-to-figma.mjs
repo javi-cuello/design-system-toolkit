@@ -1776,7 +1776,13 @@ delete globalThis.figma;
       const house = { contract: 1, component: 'Icon/house', props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', background: 'Gray/100' } }, variants: [] };
       const cut = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house' } }), mains = D.byComponentName([house]);
       ok('an icon whose glyph is left to its component is coloured as that glyph: its colour stated on the reading is no row, another is',
-        roundTrip(cut, code('Gray/100'), { mains }).rows.length === 0 && roundTrip(code('Gray/100'), cut, { mains }).rows.length === 0 && roundTrip(cut, code('Icon/soft'), { mains }).rows.length === 1); }
+        roundTrip(cut, code('Gray/100'), { mains }).rows.length === 0 && roundTrip(code('Gray/100'), cut, { mains }).rows.length === 0 && roundTrip(cut, code('Icon/soft'), { mains }).rows.length === 1);
+      // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
+      const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
+      const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });
+      const both = D.byComponentName([house, tip]);
+      ok('…inside a held instance, as that instance\'s component colours its icon there',
+        roundTrip(held({ background: 'Icon/soft' }), held({}), { mains: both }).rows.length === 0 && roundTrip(held({ background: 'Gray/100' }), held({}), { mains: both }).rows.length === 1); }
     // (a raw shadow's Figma defaults, blend mode NORMAL and no shadow behind the node, are unsaid: a reading from code says
     // neither; another blend mode stays a row)
     { const sh = (l) => ic({ ring: { kind: 'container', parent: 'root', shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 0, blur: 0, spread: 2, color: '#0f62fe', ...l }] } } });
