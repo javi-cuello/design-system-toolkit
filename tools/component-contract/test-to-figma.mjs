@@ -1788,6 +1788,13 @@ delete globalThis.figma;
     { const sh = (l) => ic({ ring: { kind: 'container', parent: 'root', shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 0, blur: 0, spread: 2, color: '#0f62fe', ...l }] } } });
       ok('a shadow layer\'s blend mode NORMAL and showShadowBehindNode false are Figma\'s defaults, no row against a reading saying neither; MULTIPLY is a row',
         roundTrip(sh({ blendMode: 'NORMAL', showShadowBehindNode: false }), sh({})).rows.length === 0 && roundTrip(sh({ blendMode: 'MULTIPLY' }), sh({})).rows.length === 1); }
+    // (an instance's clip its component's root has is that component's own: no row against a side not stating it; a clip
+    // its component does not have is a row)
+    { const D = createRequire(import.meta.url)('./derive.cjs');
+      const clipped = (o) => ({ contract: 1, component: 'Icon/house', props: {}, anatomy: { root: { kind: 'container', ...(o && { overflow: o }) }, vector: { kind: 'graphic', parent: 'root', background: 'Gray/100' } }, variants: [] });
+      const at = (o) => ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house', background: 'Icon/strong', ...(o && { overflow: o }) } });
+      ok('an instance\'s clip its component\'s root has is its own, no row against none; one its component lacks is a row',
+        roundTrip(at(), at('hidden'), { mains: D.byComponentName([clipped('hidden')]) }).rows.length === 0 && roundTrip(at(), at('hidden'), { mains: D.byComponentName([clipped()]) }).rows.length === 1); }
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:
     // its colour still folds into the icon, its box stays the glyph's, compared as it is)
     const sc = (x) => figma({ width: 14, height: 14, absolute: { x: 1, y: x }, constraints: { horizontal: 'scale', vertical: 'scale' } });

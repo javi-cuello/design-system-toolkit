@@ -244,6 +244,19 @@ function shadowDefaults(x) {
   return out;
 }
 
+/* An instance's clip that its component's root has at its props (an icon's frame clips) is that component's own, which
+   a reading may state or not: compared as unsaid on either side. One that differs from its component's stays. */
+function ownClip(x, mains) {
+  if (!x || !mains) return x;
+  const out = { ...x };
+  for (const [id, e] of Object.entries(x)) {
+    if (!e || e.kind !== 'instance' || e.overflow == null) continue;
+    const m = mains(e.component, e.key), root = m && (req('./derive.cjs').atProps(m, e.with || {}).root || {});
+    if (root && (root.overflow ?? 'visible') === e.overflow) { const { overflow: _, ...rest } = e; out[id] = rest; }
+  }
+  return out;
+}
+
 /* A line's stroke (a shape no wide or no tall, a divider): Figma draws it whatever its alignment, and code draws the one
    edge (css.mjs), so the alignment shows nowhere and is said by neither: compared without it. */
 function line(x) {
@@ -941,7 +954,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x)))))))))), mains, opened)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x)))))))))), mains), mains, opened)), mains));
     const A = expanded[i];
     anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
