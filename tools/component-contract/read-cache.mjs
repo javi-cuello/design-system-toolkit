@@ -137,7 +137,8 @@ export function pageTracker() {
       if (fp !== t.fp) changed = true;
       if (changed || t.digest == null) {
         // (what changes while the digest is hashed is a change after it: seen at the next reading)
-        const text = pageState(t.observe);
+        // (the page's own origin left out: the reader serves each run at a port of its own, the page the same)
+        const text = pageState(t.observe).split(location.origin).join('(origin)');
         for (const o of t.observers) o.takeRecords();
         t.flag = false; t.fp = fingerprint(); t.digest = null;
         const d = await hex(text);

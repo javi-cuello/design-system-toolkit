@@ -326,8 +326,13 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
       const [rule] = await at('document.styleSheets[0].insertRule("b{color:green}")');
       const [scroll] = await at('scrollTo(0, 50)'), [shadow] = await at('document.getElementById("h").shadowRoot.firstChild.textContent = "t"');
       ok('a stylesheet\'s rules, the scroll and an open shadow root each move the digest', new Set([d0, rule, scroll, shadow]).size === 4);
+      // (the same page served at another port, as each run serves it, reads the same digest)
+      const html = await tab.evaluate('document.documentElement.outerHTML');
+      const at2 = async (url) => { await navigate(tab, url, { html }); await tab.evaluate('scrollTo(0, 50); 0'); await new Promise((r) => setTimeout(r, 50)); return (await read())[0]; };
+      ok('the same page served at another port reads the same digest', await at2('http://127.0.0.1:8001/') === await at2('http://127.0.0.1:8002/'));
+      await navigate(tab, 'http://127.0.0.1/', { html }); await tab.evaluate('scrollTo(0, 50); 0'); const [shadow2] = await read();
       const around = await pageReads.around(tab, 'document.getElementById("a").textContent');
-      ok('a question read around answers as asked, the page unchanged before and after it', around.r === 'x' && around.a[0] === shadow && around.b[0] === shadow && !around.b[1]);
+      ok('a question read around answers as asked, the page unchanged before and after it', around.r === 'x' && around.a[0] === shadow2 && around.b[0] === shadow2 && !around.b[1]);
       const nothing = await pageReads.around(tab, 'void 0'), thrown = await pageReads.around(tab, 'throw new Error("boom")').then(() => null, (e) => e);
       // (review of 2026-12-18) an endless animation holds the digest; a picture loading late is seen as a change
       await tab.evaluate('document.head.insertAdjacentHTML("beforeend", "<style>@keyframes spin{to{rotate:1turn}} #h{animation:spin 1s linear infinite}</style>")');
