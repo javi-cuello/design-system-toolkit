@@ -334,6 +334,7 @@ if (mode === 'start' || mode === 'prompt') {
   try { (await import('./clear-prune.mjs')).pruneStubs(payload.transcript_path); } catch { /* tried again next prompt */ }
 }
 
+const OPEN_ITEMS_CHARS = 4000; // the closing pass's items in a prompt; with the plan's brief, within PROMPT_PLAN_CHARS (gates.mjs)
 const pendingFile = () => path.join(stateDir(), `toolkit-pending-${payload.session_id || 'none'}`);
 
 /* prompt (UserPromptSubmit): what the last turn's stop kept, handed to the
@@ -342,7 +343,12 @@ if (mode === 'prompt') {
   const f = pendingFile();
   const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))] : [];
   fs.rmSync(f, { force: true });
-  const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
+  // the items alone within OPEN_ITEMS_CHARS, under Claude Code's 10,000 characters a hook string and leaving the
+  // plan's brief room within PROMPT_PLAN_CHARS: whole lines, the newest (appended last) kept, the older counted
+  let room = OPEN_ITEMS_CHARS, cut = lines.length;
+  while (cut > 0 && room - lines[cut - 1].length - 1 >= 0) room -= lines[--cut].length + 1;
+  const shown = lines.slice(cut).concat(cut ? [`… ${cut} older item(s) not shown: bin/closing lists them all.`] : []);
+  const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${shown.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
   // the plan's agreed method and the person's rulings beside every ask, a scheduled sweep's included; a machine
   // notice (a task's result, an agent's message) is a result, not an ask, and the next ask carries them (gates.mjs planBrief)
   // whole the first time in a context and after each change, else one line pointing back at it, so a day of sweeps

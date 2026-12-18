@@ -26,6 +26,12 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.equal(out.decision, undefined);
   assert.equal(fs.existsSync(pending), false);
   assert.equal(run('prompt', { session_id }).stdout, '');
+  // many items alone stay under Claude Code's 10,000 characters a hook string: whole lines, the newest kept, the rest counted
+  fs.writeFileSync(pending, Array.from({ length: 500 }, (_, i) => `toolkit: 1 uncommitted: item-${i}-${'q'.repeat(40)}.md`).join('\n') + '\n');
+  const many = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
+  assert.ok(many.length < 5000, `${many.length}`);
+  assert.match(many, /item-499-q+\.md\n… \d+ older item\(s\) not shown: bin\/closing lists them all\.\n\nClose each/);
+  assert.doesNotMatch(many, /item-0-/);
 });
 
 test("every prompt of a session whose plan is open carries the Aim's method lines and the Rulings, capped; a done plan, a machine notice and a folder outside the toolkit none", async () => {
