@@ -131,6 +131,12 @@ const load = (session) => {
   const at = closedBefore(session);
   return { ...fresh(), closedAt: at ? new Date(at).toISOString() : '' };
 };
+/* The push gate's review rounds of a session, read only (bin/train ready asks it): { <tree's real path>: { n, last, sig } },
+   each within the day the gate keeps a round (a lapsed one, not yet pruned, is none), its sig the tree's state as the
+   round opened (treeSig). */
+export function reviewRounds(session, now = Date.now()) {
+  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(statePath(session), 'utf8')).rounds || {}).filter(([, r]) => isRound(r) && now - Date.parse(r.last) < DAY).map(([t, r]) => [t, { n: r.n, last: r.last, sig: r.sig }])); } catch { return {}; }
+}
 const save = (session, st) => { try { fs.writeFileSync(statePath(session), JSON.stringify(st)); } catch { /* read-only tmp: recomputed next call */ } };
 
 /* A review is a fresh agent whose job is reviewing (its description says
@@ -470,6 +476,8 @@ export function shellWrites(cmd, cwd) {
 const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|]*)/;
 // bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
 const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+([^\s;&|()-][^\s;&|()]*))?/;
+// bin/train ready marks a front for the train, and bin/train run lands the batch (tools/shared/train.mjs): the same review holds both
+const TRAIN = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/train[ \t]+(?:ready|run)(?![\w.-])/;
 /* A bin/land in one command segment that sends: not one that only withdraws (`--withdraw` anywhere) or lists the
    queue (`--queue` first), as land.mjs dispatches. Read word by word: redirects dropped before the split (so
    `2>&1 --withdraw` stays one segment), comments dropped, quotes and backslashes taken off a word, and the words a
@@ -489,9 +497,9 @@ const landSends = (seg, escaped) => {
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
-export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
+export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
 /* The repo a push sends: its -C folder, else where the command runs. */
-const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd); if (!l[1]) return d;
+const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !bare.match(PUSH) && !bare.match(LAND)) return shellDir(bare, cwd); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd); if (!l[1]) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
     if (fs.existsSync(asPath) || /^[/~.]/.test(l[1])) return asPath;
     // a branch name: the worktree git has it checked out in, else its work name's folder under the main checkout

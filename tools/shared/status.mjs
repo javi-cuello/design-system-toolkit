@@ -9,7 +9,7 @@
  *                                            reading; and, where the table orders its stages, rank, blocked-by, unblocks;
  *                                            the current stage "unvalidated" until its re-validation is written), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale), Table 3 (a current stage with a target: its exit
- *                                            count per project × set × leg, its previous reading, the move and a bar); first, any wait for the
+ *                                            count per project × set × leg, its previous reading, the move and a bar), under the train's one line (train.mjs summaryLine); first, any wait for the
  *                                            measuring lock past ten minutes, with its holder (lock.mjs longWaits)
  *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
@@ -175,7 +175,7 @@ export function measure(id, all, held = []) {
    reading today (`unread`) fails it, a line's `of` counting only what was read; under a stage that `repeats`, so does a
    self reading not seen read the same twice (`unrepeated`). A line that still `owes` its base a component (eval.mjs
    roundFlips: flipped, or not drawn) fails it too, the components named. Without `staleNow`, the lines' own counts.
-   → { ok, rows: [[project, panel, held-out, stale, owed, verdict]] } */
+   → { ok, rows: [[project, panel, held-out, stale, owed, verdict]], bars: [shares at the target, per project] } */
 export function meets(id, projects, panelLedgers, heldLedgers, root = null, { staleNow = null } = {}) {
   const m = MEASURES[id];
   if (!m?.target) throw new Error(`stage ${id} has no target in MEASURES`);
@@ -222,9 +222,11 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const gapsOf = (xs) => { const by = {}; for (const x of xs) for (const [k, n] of Object.entries((x && x[m.gaps]) || {})) by[k] = (by[k] || 0) + n;
       const l = Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)); return l.length ? l.map(([k, n]) => `${k} ${n}`).join(', ') : 'none'; };
     const note = m.gaps && (a || b) ? `${label}, named gaps set aside: panel ${a ? gapsOf(pa) : 'not measured'}; held-out ${b ? gapsOf(pb) : 'not measured'}` : null;
-    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, note };
+    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, note, bar: !!a && !!b && a.pass && b.pass };
   });
-  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean) };
+  // (`bars`: per project, its panel and held-out shares at the target, whatever else fails it: measure.mjs reads the
+  // self leg twice on it)
+  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean), bars: rows.map((r) => !!r.bar) };
 }
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
 export function foundIn(panelLedgers, label, root = null) {
@@ -376,6 +378,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(r.lines.join('\n'));
     process.exit(r.code);
   }
+  // the train's line above the tables (train.mjs summaryLine): fronts ready, the last batch, the measure, a re-plan due
+  if (!a.includes('--exit') && !a.includes('--due')) { try { console.log((await import('./train.mjs')).summaryLine(TOOLKIT)); } catch (e) { console.log(`train: not read (${e.message.split('\n')[0]})`); } }
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any
   if (a.includes('--due')) {

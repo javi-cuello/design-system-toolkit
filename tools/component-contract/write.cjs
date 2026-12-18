@@ -17,6 +17,8 @@ const path = require('path');
 const { derive } = require('./derive.cjs');
 const { deriveOptionsFor, storeLibraries, HOME } = require('../snapshot/projects.cjs');
 
+// a crash is an error (2), never a component not derived (1): measure.mjs tells the two apart by it
+process.on('uncaughtException', (e) => { console.error(`write.cjs: ${e && e.stack || e}`); process.exit(2); });
 const dir = process.argv[2];
 const only = process.argv[3] === '--only' ? new Set(process.argv.slice(4)) : null;
 if (!dir || !fs.existsSync(dir) || (process.argv[3] && !only?.size)) { console.error('usage: write.cjs <components dir> [--only <folder>…]'); process.exit(2); }

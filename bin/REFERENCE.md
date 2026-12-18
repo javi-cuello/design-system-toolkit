@@ -41,6 +41,18 @@ Each step prints how long it took. The full run is long because it runs every te
 - Whoever holds the measuring lock replays every queued branch onto main, runs one full check of the batch and pushes.
 - `bin/land --queue` lists the queue.
 
+### bin/train
+
+`bin/train` ships reviewed fronts to main on a cadence ([tools/shared](../tools/shared/README.md) `train.mjs`); `bin/land` does the checking, blaming and landing.
+
+- A front runs `bin/train ready` once its independent review ran and its findings are built: the push gate's review round of its worktree is the proof. Its eval processes are stopped.
+- `bin/train run` replays up to five ready fronts onto origin/main, as `bin/land` does. A front that does not replay, or holds a merge commit, is squashed onto origin/main when its merge is clean; otherwise skipped. Two fronts that conflict: the later waits for the next run, the pair named.
+- The rest go to `bin/land`, one branch each, gathered under the lock's first slot so one land takes them together. Each front's outcome is `bin/land`'s.
+- `--watch` keeps running until nothing is ready or queued, bounded.
+- After a land, the plan's current stage's Measure and Exit commands (the first in backticks in each cell) run in the main checkout, after a reader batch lands or daily.
+- Each run is a line of `runs.jsonl` in the state folder.
+- `bin/train status` says what is ready, what ran and what to do next; `bin/status` shows its one line. `bin/train next` names the top unclaimed cause.
+
 ### bin/check-lib.sh
 
 Sourced by `bin/check`, not run: its step helpers and the closing summary. The summary names every step that failed, so the last lines of a run say what blocked it.

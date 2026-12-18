@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ship reviewed fronts on a cadence: tools/shared/train.mjs (ready marks, one batch handed to bin/land, the stage's measure).
+exec node "$(cd "$(dirname "$0")/.." && pwd)/tools/shared/train.mjs" "$@"

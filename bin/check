@@ -801,6 +801,7 @@ tools/component-contract/test-gone-code.mjs                      -
 tools/component-contract/test-integrate-read.mjs                 -
 tools/component-contract/test-lend.mjs                           -
 tools/component-contract/test-looks.mjs                          -
+tools/component-contract/test-measure.mjs                        -
 tools/component-contract/test-mutate.mjs                         -
 tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -
@@ -923,6 +924,7 @@ tools/shared/test-real-path.mjs                                  -
 tools/shared/test-slug.mjs                                       -
 tools/shared/test-stale-self.mjs                                 -
 tools/shared/test-text-units.mjs                                 -
+tools/shared/test-train.mjs                                      -
 tools/shared/test-trial.mjs                                      -
 tools/shared/test-worktree.mjs                                   -
 tools/shared/test-status.mjs                                     -

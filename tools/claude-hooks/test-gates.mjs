@@ -721,6 +721,9 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.equal(isPush('cd /repo/.claude/worktrees/w1 && bin/land 2>&1 | tail -5'), true);
   assert.equal(isPush('bin/land --queue'), false, 'listing the queue sends nothing');
   assert.equal(isPush('bin/land worktree-x --queue-later'), true, 'only bin/land --queue itself is a listing');
+  assert.equal(isPush('bin/train ready'), true, 'marking a front ready for the train is its push');
+  assert.equal(isPush('cd /repo && bin/train run --now'), true, 'a train run lands');
+  assert.equal(isPush('bin/train status; bin/train next'), false, 'reading the train sends nothing');
   // report 0ff417e7: a withdraw only leaves the queue; each segment is judged alone, the exact word only
   assert.equal(isPush('bin/land --withdraw'), false, 'a withdraw sends nothing');
   assert.equal(isPush('cd /repo/.claude/worktrees/w1 && bin/land worktree-w1 --withdraw 2>&1 | tail -3'), false, 'a withdraw naming its branch');
@@ -752,6 +755,7 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l3', name: 'Bash', input: { command: 'bin/land worktree-w1' } }, TOOLKIT)), /^Not pushed/, 'a branch named from the main checkout is its worktree');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l4', name: 'Bash', input: { command: 'bin/land w1' } }, TOOLKIT)), /^Not pushed/, 'and so is its work name');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l5', name: 'Bash', input: { command: `bin/land ${W1}` } }, TOOLKIT)), /^Not pushed/, 'and its folder');
+  assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${W1} && bin/train ready` } }, W1)), /^Not pushed/, 'a front is marked ready for the train only reviewed');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l6', name: 'Bash', input: { command: `cd ${W1} && bin/land` } }, W1)), new RegExp(`git -C ${W1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} diff \\$\\(git -C [^)]* merge-base origin/main HEAD\\)`), 'the reviewers see the committed work too');
   s.clean();
 });

@@ -68,6 +68,7 @@ node tools/component-contract/eval.mjs --project <label> --self --twice --panel 
 node tools/component-contract/eval.mjs --project <label> --second --changed --jobs 4 --panel --held-out
 node tools/component-contract/eval.mjs --project <label> --panel --held-out --diff --round   # the held-out set's self and second lines apart from the panel's
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
+node tools/component-contract/measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs 4] [--out <dir>]   # a stage's full measure: derive where stale, tokens, each leg read in full, the round and its share; at the bar, self read twice, the round again and the exit verdict; each project its own chain
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
 node tools/component-contract/integrate-read.mjs [--bisect [--onto <ref>]] --tree <worktree> --base <log dir> [--root <dir>] [--out <dir>] <label>=<component,…>…
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run, up to 3 libraries at once (--jobs 1–4), each draw holding its file's lock
@@ -151,7 +152,7 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
-- One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
+- One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).

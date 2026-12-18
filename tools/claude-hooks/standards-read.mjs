@@ -8,7 +8,7 @@
  * pointed at them: the maintainer agreed on condition that the standards be
  * read, not remembered. Retrieval at the moment of need, not a whole document
  * loaded every session — a cited study found always-loaded rule files cost
- * more without helping more — and `tools/skill-evals` measures whether it helps.
+ * more without helping more — and the skill evals (`--rules on|off`) measure whether it helps.
  */
 import fs from 'node:fs';
 import path from 'node:path';

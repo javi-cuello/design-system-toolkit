@@ -79,6 +79,8 @@ const writeJSON = (f, v) => { const tmp = `${f}.${process.pid}.tmp`; fs.writeFil
 export const queued = (main) => { let names = []; try { names = fs.readdirSync(queueDir(main)); } catch { return []; }
   return names.filter((f) => !f.endsWith('.tmp') && !f.startsWith('.')).map((f) => readJSON(path.join(queueDir(main), f))).filter((q) => q?.branch && q.sha).sort((a, b) => a.at - b.at); };
 const outcomes = (main) => path.join(queueDir(main), '.outcomes');
+/* What became of a branch's commit on the queue (landed, red, refused, withdrawn…), or null: none recorded. */
+export const outcomeOf = (main, branch, sha) => readJSON(path.join(outcomes(main), `${encodeURIComponent(branch)}@${sha}`))?.outcome || null;
 /* Off the queue, only as queued: a branch queued again at a newer commit meanwhile stays. The outcome is kept for the
    bin/land that queued it, which may be another process waiting on the lock. */
 function unqueue(main, b, outcome, said = []) {
@@ -162,7 +164,7 @@ function reset(dir, to) {
 }
 
 /* Replay each branch's new commits, as queued, onto `base`; a branch that does not apply is left out. */
-function replay(dir, base, branches) {
+export function replay(dir, base, branches) {
   reset(dir, base);
   const applied = [], conflicted = [];
   for (const b of branches) {
@@ -255,7 +257,7 @@ export function covers(stepLine, file, { itself = true, homes = {} } = {}) {
    gate cannot say (an older one), and its folder blames as before. A branch that touches none of them moves no reading,
    so it is never a suspect for a red s_reading_gate (report cc0e6ef0: a culprit in tools/parity/ was "accounted for by
    no one branch", and the batch halved, each half read again, about 1.5 h). */
-function readsOf(dir, base) {
+export function readsOf(dir, base) {
   const gate = path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs');
   if (!fs.existsSync(gate)) return null;
   const r = spawnSync(process.execPath, [gate, '--reads', base, 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: 120000 });

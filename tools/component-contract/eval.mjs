@@ -2744,10 +2744,18 @@ export const heldOutRefused = ({ heldOut, panel, into, self, second, showDiff, r
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
 const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
+/* A measuring leg's step and a project's round step, as eval.mjs takes them: the one spelling --projects and
+   measure.mjs both run. `how`: --changed (a component whose inputs are its last reading's keeps it) or --twice (the self
+   leg read twice, held to repeat). */
+export const legArgs = (p, leg, jobs, how) => ['--project', p, `--${leg}`, '--panel', '--held-out', ...(how ? [how] : []), '--jobs', String(jobs)];
+export const roundArgs = (p) => ['--project', p, '--panel', '--held-out', '--diff', '--round'];
 /* Every project's panel measured in turn (--projects): per project each leg (--self, then --second, each --changed) and then --diff, each
    its own eval.mjs process, so each measuring leg takes the lock and lets it go, and a queued bin/land gets in between. Each
    step is logged `== HH:MM <args>` before and `== rc N` after; three failures in a row (rc 2 or more) stop the run.
    run(args) → its exit code; say(line) logs. Returns 1 when any step returned 2 or more (stopped or not), else 0. */
+/* Whether an eval.mjs or write.cjs run failed: at 2 or more (an error, a crash included: the process handlers below); its 1
+   is findings (eval) or a component or more not derived (write.cjs), never a failure. runAll, drawAll and measure.mjs read it. */
+export const stepFailed = (rc) => rc >= 2;
 export async function runAll(projects, legs, { run, say, jobs = 4, now = () => new Date() }) {
   const hhmm = () => now().toTimeString().slice(0, 5);
   let fails = 0, failed = false;
@@ -2756,11 +2764,11 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
     // reading, the same one --twice holds a second read to)
     // (the held-out set read and lined beside the panel, each its own line: a stage's exit holds both; a library with none
     // reads its panel alone, said)
-    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--held-out', '--changed', '--jobs', String(jobs)]), ['--project', p, '--panel', '--held-out', '--diff', '--round']]) {
+    for (const args of [...legs.map((l) => legArgs(p, l, jobs, '--changed')), roundArgs(p)]) {
       say(`== ${hhmm()} ${args.join(' ')}`);
       const rc = await run(args);
       say(`== rc ${rc}`);
-      if (rc < 2) { fails = 0; continue; }
+      if (!stepFailed(rc)) { fails = 0; continue; }
       failed = true;
       if (++fails >= 3) { say('== three failures in a row: stopped'); return 1; }
     }
@@ -2850,7 +2858,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], job
         if (rc !== 0) failed = true;
         // (a stop lets the draws running end on their own: one killed mid-drawing would leave its file held)
         if (rc === ACCOUNT_RC) { if (!stopped) say(`== ${ACCOUNT_SPENT}: stopped`); stopped = true; continue; }
-        if (rc < 2) { fails = 0; continue; }
+        if (!stepFailed(rc)) { fails = 0; continue; }
         if (++fails >= 3 && !stopped) { stopped = true; say('== three failures in a row: stopped'); }
       }
     };
@@ -3091,6 +3099,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const argv = process.argv.slice(2);
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
   const flag = (k) => { const i = argv.indexOf(k); if (i >= 0) argv.splice(i, 1); return i >= 0; };
+  // a crash is an error (2), never findings (1): measure.mjs and runAll tell the two apart by it
+  for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => { console.error(`eval.mjs: ${e && e.stack || e}`); process.exit(2); });
   const all = opt('--projects');
   if (all && flag('--mechanisms')) {
     // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
