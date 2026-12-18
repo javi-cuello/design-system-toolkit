@@ -76,7 +76,7 @@ ok('S1: the Figma leg\'s panel lines, held-out left out (8+6 of 20)', /█+░+ 
 ok('S2: strictly, a stale leg counts as not read, an older definition left out (3+2 of 20, two of six legs read)', /25%/.test(row('S2')) && /2\/6 read/.test(row('S2')), row('S2'));
 ok('no reading at all: not measured', /not measured/.test(row('S2b')), row('S2b'));
 ok('the move is from each leg\'s previous reading in the ledger, shown on the first run: lib-a\'s Figma 5 → 8 (55% → 70%)', /▲15/.test(row('S1')), row('S1'));
-ok('a stage whose legs have one reading each shows no move', /│ – +│/.test(row('S2')) || !/[▲▼]/.test(row('S2')), row('S2'));
+ok('a stage whose legs have one reading each shows "–", never a 0 that reads as held', /^│ S2 +│ [^│]+│ – +│/.test(row('S2')), row('S2'));
 ok('Table 1: the current stage\'s fronts only', /F0/.test(out) && /F1/.test(out) && !/F9/.test(out) && !/Not a front/.test(out));
 const t2 = (p) => rows.find((l) => l.startsWith(`│ ${p} `)) || '';
 ok('Table 2: a project per stored ledger, none for a project without', t2('lib-a') && t2('app-b') && !t2('no-readings'));
@@ -329,6 +329,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     L('2026-12-02T10:00:00Z', 'self', 18, 15, 14), L('2026-12-02T10:00:00Z', 'second', 25, 22, 22)],
   [L('2026-12-02T10:00:00Z', 'self', 7, 7, 7, 10), L('2026-12-02T10:00:00Z', 'second', 9, 8, 8, 10)]);
   mk('lib-u', [L('2026-12-02T10:00:00Z', 'self', 29, 29, 29), { ...L('2026-12-03T10:00:00Z', 'self', 0, 0, 0), measured: 0, stale: 30 }]);
+  mk('lib-v', [L('2026-12-01T10:00:00Z', 'second', 25, 25, 25), L('2026-12-02T10:00:00Z', 'second', 26, 26, 26, 31)]);
   const tp = path.join(tmp, 'plan-t3.md');
   fs.writeFileSync(tp, fs.readFileSync(plan, 'utf8').replace('## Current stage: S0', '## Current stage: S2'));
   const o = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', tp], { encoding: 'utf8', env: tenv }).stdout, ls = o.split('\n');
@@ -342,6 +343,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const sh = legShare('S2', L('d', 'self', 30, 28.5, 28));
   ok('legShare: the stage\'s count, floored to a tenth, pass exact (28.5/30 is 95%)', MEASURES.S2.count === 'apartFromGaps' && sh.n === 28.5 && sh.pct === 95 && sh.pass && !legShare('S2', L('d', 'self', 30, 28.4, 28)).pass && legShare('S2', null) === null);
   const s0 = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan], { encoding: 'utf8', env: tenv }).stdout;
+  ok('Table 3: no move where the set\'s size changed (25/30 → 26/31)', /│ 25\/30 +│ 26\/31 +│ – +│/.test(r('lib-v', 'panel', 'second')), r('lib-v', 'panel', 'second'));
   ok('Table 3: none while the current stage has no target', !/Table 3/.test(s0), s0);
   // one label under two roots: the second's rows marked and its root named, never two rows of one name
   const t2root = path.join(tmp, 't3b'); fs.mkdirSync(path.join(t2root, 'lib-t', 'figma-design-system', 'round-trip'), { recursive: true });

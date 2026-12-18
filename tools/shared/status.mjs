@@ -257,7 +257,8 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
     let row;
     if (!m) row = [r.id, 'not measured', '–', cell, '–'];
     else {
-      const b = measure(r.id, before);
+      // (no leg with a reading before its last: nothing moved from, so "–", never a 0 that reads as "held")
+      const b = all.some((p) => MEASURES[r.id].legs.some((leg) => read(p.prev?.[leg], MEASURES[r.id].count))) && measure(r.id, before);
       row = [r.id, bar(m.pct), b ? moved(m.pct, b.pct) : '–', m.label, m.at];
     }
     if (!order.shaped) return row;
@@ -290,12 +291,13 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
     return [shown(p), ...cells, of ? `${Math.round((100 * same) / of)}%` : '–', String(stale)];
   });
   // the current stage's exit count, per project, set and leg, each against its previous reading: what --meets judges
-  // (legShare), not its verdict (stale, owed and repeats are --meets's own)
+  // (legShare), not its verdict (stale, owed and repeats are --meets's own); no move where the set's size changed, and
+  // the bar floors, so a share short of the target never shows it
   const curRow = cur && stageRows(text).find((r) => r.id === cur), exit = curRow && evalMeasured(curRow) && MEASURES[cur]?.target ? MEASURES[cur] : null;
   const t3 = !exit ? [] : all.flatMap((p) => [['panel', p], ['held-out', held.find((q) => q.home === p.home)]].flatMap(([set, q]) => exit.legs.map((leg) => {
     const x = q?.last[leg], y = q?.prev[leg], a = legShare(cur, x), b = legShare(cur, y);
     if (!x) return null;
-    return [shown(p), set, leg, b ? `${b.n}/${b.of}` : y ? 'unmeasured' : '–', a ? `${a.n}/${a.of}` : 'unmeasured', a && b ? moved(a.n, b.n) : '–', a ? bar(Math.floor(a.pct)) : '–'];
+    return [shown(p), set, leg, b ? `${b.n}/${b.of}` : y ? 'unmeasured' : '–', a ? `${a.n}/${a.of}` : 'unmeasured', a && b && a.of === b.of ? moved(a.n, b.n) : '–', a ? bar(Math.floor(a.pct)) : '–'];
   }).filter(Boolean)));
   const out = [
     `Table 0 · stages (current: ${cur || 'none'}${unvalidated.length ? ', unvalidated' : ''}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
