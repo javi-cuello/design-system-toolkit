@@ -5621,14 +5621,14 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       { root: {}, box: { kind: 'slot', parent: 'root' }, a: { kind: 'graphic', parent: 'box', background: 'C/a' } }].every((x) => markGlyph(x) === null));
 }
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
-  const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15 } }, variants: [] };
+  const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };
   const flat = { component: 'Flat', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'C/icon' } }, variants: [] };
   const mains = (nm) => ({ Warn: warn, Flat: flat })[nm] || null, atP = (m) => m.anatomy;
   const read = () => ({ anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' }, 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Warn', background: 'C/inverse', collections: { 'C/inverse': 'Color' } }, 'icon/flat': { kind: 'instance', parent: 'icon', component: 'Flat', background: 'C/inverse' } }, variants: [] });
   const r = read(), moved = markColourInside(r, mains, atP);
   ok('markColourInside: a mark of a drawing whose graphic sits in a box says its colour on that graphic, the box beside it, and none on itself',
     moved && !('background' in r.anatomy['icon/mark']) && !r.anatomy['icon/mark'].collections && r.anatomy['icon/mark/box/glyph'].background === 'C/inverse' && r.anatomy['icon/mark/box/glyph'].parent === 'icon/mark/box'
-    && r.anatomy['icon/mark/box'].parent === 'icon/mark' && r.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color', JSON.stringify(r.anatomy));
+    && r.anatomy['icon/mark/box'].parent === 'icon/mark' && r.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && !r.anatomy['icon/mark/box/glyph'].paths && !r.anatomy['icon/mark/box/glyph'].constraints && !r.anatomy['icon/mark/box/glyph'].absolute, JSON.stringify(r.anatomy));
   ok('…a graphic at the root keeps the colour on the mark, as read before', r.anatomy['icon/flat'].background === 'C/inverse' && !r.anatomy['icon/flat/glyph']);
   const had = read(); had.anatomy['icon/mark/box/glyph'] = { kind: 'graphic', parent: 'icon/mark', background: 'C/own' };
   ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, atP) && had.anatomy['icon/mark'].background === 'C/inverse');

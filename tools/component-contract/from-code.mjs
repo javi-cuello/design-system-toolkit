@@ -1879,7 +1879,8 @@ export function markColourInside(fromCode, mainOf, atProps) {
   };
   const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
   const down = (a, id, e, d) => {
-    for (const [k, g] of d.layers) a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
+    // (the drawing's own geometry, absolute, constraints, paths, is its main's: an instance's insides record none of it)
+    for (const [k, { absolute, constraints, paths, ...g }] of d.layers) a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
     if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
     delete e.background;
     moved = true;
