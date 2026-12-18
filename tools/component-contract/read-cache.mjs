@@ -137,9 +137,8 @@ export const pageCode = () => pageCodeFiles().map((f) => `${path.basename(f)}\0$
    putting it to the page; send() is a question no key can say (it names node ids): it goes to the page and nothing
    after it in the combination is kept. `pool(object)` says which parts of an answer are kept once by their content,
    whatever answer or combination holds them (an element's matched styles: the tokens' :root rule, inherited by every
-   element, is over a megabyte). */
-export function recorder({ key, dir = cacheDir(), live, pool = () => false }) {
-  const stats = { hits: 0, misses: 0, kept: 0, launched: false, pruned: pruneDaily(dir) };
+   element, is over a megabyte). `stats`: another recorder's, where this one reads beside it for the same reading. */
+export function recorder({ key, dir = cacheDir(), live, pool = () => false, stats = { hits: 0, misses: 0, kept: 0, launched: false, pruned: pruneDaily(dir) } }) {
   let tab = null, scope = null, at = hash(key, 'start'), table = {}, dirty = false, log = [], render = null, isLive = false, keep = true;
   const fileOf = (k) => path.join(dir, k.slice(0, 2), `${k}.json.gz`);
   const write = (f, text) => {

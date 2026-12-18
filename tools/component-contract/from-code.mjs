@@ -1121,21 +1121,21 @@ export async function readInOrder(items, lanes, ask, apply) {
    undrawn, forwarded, remPx }, `L` the source on the tab this read is given. `merge()` puts the read's effects in the
    run's as the same read would have made them in its turn: its notes in order, each one that guarded itself with an
    `includes` said once (as the run's own check would have found it said), its ties, its assists, what it declared, its
-   combination's tree, the slots it found undrawn. `stale()`: the run knows a slot undrawn that the read began without,
-   which a serial read would not have waited for. Tested by test-from-code.mjs. */
+   combination's tree, the slots it found undrawn, the glyphs its renders found the faces lack. `stale()`: the run knows
+   a slot undrawn that the read began without, which a serial read would not have waited for. Tested by test-from-code.mjs. */
 export function scratchOf(run, L) {
   const said = new Set(run.notes), mine = [], own = new Map(), A = assistsOf(), before = new Set(run.undrawn);
   let last;
   // (a note pushed straight after the check for it is one that guarded itself)
   const notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
-  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
+  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx, lacking: new Set() };
   C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
   C.stale = () => [...run.undrawn].some((k) => !before.has(k));
   C.merge = () => {
     for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
     run.ties.push(...C.ties);
     for (const [rule, ats] of Object.entries(A.out())) run.A.add(rule, ...ats);
-    for (const k of ['declared', 'layered', 'ownIcon', 'boxKept', 'boxGone', 'undrawn']) for (const x of C[k]) run[k].add(x);
+    for (const k of ['declared', 'layered', 'ownIcon', 'boxKept', 'boxGone', 'undrawn', 'lacking']) for (const x of C[k]) run[k].add(x);
     for (const [k, v] of own) if (!run.a11y.has(k)) run.a11y.set(k, v);
     if (run.remPx == null) run.remPx = C.remPx;
   };
@@ -4031,7 +4031,7 @@ export async function slotsDrawn(tab, args, wait) {
  * so what differs from the contract here is the toolkit's own translation loss; what differs only against the
  * project's code is the project's. Its readings go to <home>/round-trip/self/from-code/, which eval.mjs's self leg reads.
  */
-async function selfSource(project, name, { second = false } = {}) {
+async function selfSource(project, name, { second = false, shared = null } = {}) {
   // the sheet, the markup and the mapping written under the library's own settings, the ones the reading reads under
   const settingsOf = librarySettings(project.paths.components);
   const { bridge } = req('./derive.cjs');
@@ -4040,8 +4040,12 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
-  const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), { serveSite, facesMissing } = await import('./served.mjs'), { facesOf } = await import('./faces.mjs');
-  const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
+  const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
+  // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
+  // below); live() keeps its text, which the read cache keys by
+  const once = (f) => { let p = null; return () => (p ||= f()); };
+  const serveSite = shared ? shared.serveSite : once(() => served_.serveSite(files)), launch = shared ? shared.launch : once(() => cdp.launch({}));
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
   const store = req('../snapshot/store.cjs');
@@ -4123,7 +4127,8 @@ async function selfSource(project, name, { second = false } = {}) {
   // refused at close, never skipped in silence (a stale selector)
   const forwardMain = req('./derive.cjs').byComponentName(Object.values(library)), forwardSel = partsById(() => drawnMapping(c), container) || {};
   const forwardPseudo = (main, v) => placedPseudo(main, v, settingsOf);
-  const forwardTried = new Map();
+  // (shared with its forks, below: a selector is stale only where no window's render matched it)
+  const forwardTried = shared ? shared.forwardTried : new Map();
   let elements;
   try { elements = G.elements(); } catch (e) { throw Object.assign(new Error(`${name}'s mapping from to-markup: ${e.message}`), { usage: true }); }
   // the tokens as the project's token build writes them (plain custom properties), and the project's own faces
@@ -4142,6 +4147,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // the page served and Chrome launched when a read first needs them: with the read cache, a reading whose every
   // answer is kept needs neither (read-cache.mjs)
   let site = null, browser = null, tab = null;
+  const forks = [];
   const live = async () => {
     if (tab) return tab;
     site = await serveSite(files);
@@ -4209,9 +4215,8 @@ async function selfSource(project, name, { second = false } = {}) {
     // (those of them the page draws as their pseudo-class does, drawnAsSeen: one question of the rendered page's, kept by
     // the read cache as any other)
     seenAs: (targets) => (src.cache ? src.cache.step('drawn-as', `${drawnAsSeen}\0${JSON.stringify(targets)}`, (t) => drawnAsSeen(t, targets)) : drawnAsSeen(src.tab, targets)),
-    // (each render's glyphs the project's faces lack, gathered for the reading's notes: draw sets them)
-    lacking: new Set(),
-    render: async (all) => { await src.draw(planOf(all)); for (const x of src.lacks) src.lacking.add(x); },
+    // (it gives the render's glyphs the project's faces lack, for the reading's notes: draw sets them)
+    render: async (all) => { await src.draw(planOf(all)); return src.lacks; },
     // a render as planned (selfPlan): the args the story is given, the pointer state forced and the placed components
     // forced with it
     async draw({ args, at, also }) {
@@ -4255,7 +4260,18 @@ async function selfSource(project, name, { second = false } = {}) {
     elements: async () => elements,
     joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
     argsOf: (all) => G.argsOf(all) || {},
+    // the same reading on a window of its own in this reading's Chrome (its own page, pointer state and read cache
+    // chain), for reads beside each other (readInOrder): what the run has learned of the state axis carried over
+    fork: async () => {
+      const f = await selfSource(project, name, { second, shared: { forwardTried, serveSite, launch, stats: src.cache && src.cache.stats } });
+      Object.assign(f, { pseudoOf: src.pseudoOf, stateArg: src.stateArg });
+      forks.push(f);
+      return f;
+    },
     close: async () => {
+      for (const f of forks.splice(0)) await f.close();
+      // (a fork's window goes with the Chrome, which the reading that launched it closes)
+      if (shared) return;
       if (browser) await browser.close(); if (site) await site.close();
       const stale = [...forwardTried].filter(([, t]) => t.tried && !t.hit).map(([sel]) => sel);
       if (stale.length) throw new Error(`${name}: a placed component the design forwards a pointer state to matched no element at any render: ${stale.join(', ')}`);
@@ -4271,11 +4287,12 @@ async function selfSource(project, name, { second = false } = {}) {
     // (how a render's args are worked out is not here: each render is kept by what it draws, planLabel)
     code: selfPageCode({ draw: src.draw, live, faces, scheme: schemeOf(tier, project.schemes), name, tier, container }) });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
-  const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
+  // (a fork's answers counted in the reading's own stats, said once in its cache line)
+  const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties), stats: shared ? shared.stats : undefined });
   const draw = src.draw, close = src.close;
   // each render kept by what it draws (selfPlan), so a contract change that alters it misses
   // (and what it lacks a question kept with it: a render the cache answers is never drawn, so draw sets nothing then)
-  src.render = async (all) => { await cachedRender(rec, planOf, draw)(all); for (const x of await rec.step('faces-lack', '', () => src.lacks)) src.lacking.add(x); };
+  src.render = async (all) => { await cachedRender(rec, planOf, draw)(all); return rec.step('faces-lack', '', () => src.lacks); };
   src.tab = { evaluate: (expr) => rec.step('eval', expr, (t) => t.evaluate(expr)), send: (method, params) => rec.send(method, params) };
   src.cache = rec;
   src.close = async () => { await rec.close(); await close(); };
@@ -4733,7 +4750,7 @@ async function main() {
       const fill = Object.fromEntries(Object.entries(all).filter(([k]) => k in slotArgs));
       const viaChannel = Object.keys(fill).length && await call(L.tab, () => !!window.__STORYBOOK_PREVIEW__);
       const given = Object.fromEntries(Object.entries(all).filter(([k]) => !(viaChannel && k in fill)).map(([k, v]) => [k, v === 'null' && nullable.has(k) ? null : v]));
-      await L.render(given, { reload: !!viaChannel });
+      for (const x of (await L.render(given, { reload: !!viaChannel })) || []) C.lacking.add(x);
       // (the placed components this render forced a pointer state of their own on, or found drawn at one, by part id: their
       // state, read below)
       const fw = L.forwardedOf ? L.forwardedOf(given) : [], asked = fw.filter((x) => x.selector);
@@ -4749,7 +4766,7 @@ async function main() {
       }
     };
     const undrawn = new Set();
-    const RUN = { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y, undrawn, forwarded: new Map(), remPx: null };
+    const RUN = { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y, undrawn, forwarded: new Map(), remPx: null, lacking: new Set() };
     await show({});
     // the code's own props and their starting values
     const story = await L.api();
@@ -6033,12 +6050,13 @@ async function main() {
       return anatomy;
     };
 
-    // the tabs a run of independent reads goes through: this one alone, or, where the source can fork and no read cache
-    // answers (the browser leg, whose reads are its time), up to four of the session's pool, each read on its own tab
-    // and taken in its place (readInOrder, scratchOf)
+    // the tabs a run of independent reads goes through: this one alone, or, where the source can fork, up to four (the
+    // browser leg's session pool, the self leg's one Chrome, each fork with its own read cache chain), each read on its
+    // own tab and taken in its place (readInOrder, scratchOf); with the read cache, only once it has sent a read to Chrome:
+    // a fork costs some 1.5 s to build, and a reading the cache answers whole took 12 s on four tabs, 7 on one
     const forks = [];
     const lanesFor = async (n) => {
-      if (!L.fork || L.cache || n < 2) return [null];
+      if (!L.fork || n < 2 || (L.cache && !L.cache.stats.launched)) return [null];
       const more = Math.min(4, n) - 1;
       while (forks.length < more) forks.push(await L.fork());
       return [L, ...forks.slice(0, more)];
@@ -6699,7 +6717,7 @@ async function main() {
     const heldOut = readBeyond;
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
-    for (const x of L.lacking || []) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; if (!notes.includes(said)) notes.push(said); }
+    for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; if (!notes.includes(said)) notes.push(said); }
     const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).chromeMajor(), ...(!L.self && READER && { reader: READER }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
@@ -6720,7 +6738,7 @@ async function main() {
     const cold = !L.cache || L.cache.stats.launched;
     writeReport(out, cold || typeof was !== 'number' ? report : { ...report, seconds: was }, secondsStale(was, report.seconds, cold) ? [] : undefined);
     const n = (v) => compare.filter((x) => x.verdict === v).length;
-    console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen')} differ; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s`);
+    console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen')} differ; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s${forks.length ? ` on ${forks.length + 1} tabs` : ''}`);
     // what the run could not read as asked reaches whoever ran it, not only the file
     for (const x of notes) console.log(`  note: ${x}`);
   } finally {

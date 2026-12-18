@@ -3767,6 +3767,35 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// (2026-12-18: a self reading's pairs, threes and fours went on one tab, a library's button 390 s; they go on up to
+// four tabs of the reading's one Chrome, read cache on or off, each taken in serial order, so the reading is the same)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'self-tabs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const axes = ['a', 'b', 'c'], cap = (k) => k.toUpperCase();
+    put(path.join(comps, 'pill', 'contract.json'), { contract: 1, component: 'Pill', props: Object.fromEntries(axes.map((k) => [k, { type: 'boolean', default: false, axis: true, figma: cap(k) }])),
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' }, dot: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } },
+      variants: [{ when: { a: true }, set: { 'root.background': '#ff0000' } }, { when: { b: true }, set: { 'dot.background': '#00ff00' } }, { when: { c: true }, set: { 'root.width': 60 } }, { when: { a: true, b: true }, set: { 'dot.background': '#ffff00' } }] });
+    const names = (i) => axes.map((k, j) => `${cap(k)}=${(i >> j) & 1 ? 'True' : 'False'}`).join(', ');
+    put(path.join(comps, 'pill', 'figma.json'), { name: 'Pill', id: '1:3', page: 'P', description: '', props: Object.fromEntries(axes.map((k) => [cap(k), { type: 'VARIANT', values: ['False', 'True'], default: 'False' }])), key: 'k3',
+      default: { name: names(0), type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'FRAME', w: 10, h: 10 }] }, variants: [...Array(8).keys()].map((i) => ({ name: names(i) })) });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a component on several tabs in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pill.json');
+      const read = (cache) => { const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pill', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: cache } }); const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null; fs.rmSync(out, { force: true }); return { r, j: j && JSON.stringify({ ...j, seconds: 0, at: 0 }) }; };
+      const live = read('off'), first = read('on'), kept = read('on');
+      ok('a self reading reads its pairs and threes on several tabs of its one Chrome', live.r.status === 0 && / on 3 tabs$/m.test(live.r.stdout) && !!live.j, JSON.stringify([live.r.status, live.r.stdout.slice(-300), live.r.stderr.slice(-400)]));
+      ok('…the read cache on too where it asks the page, keeping every tab\'s answers; one it answers whole on one tab; the reading the same', first.r.status === 0 && kept.r.status === 0 && / on 3 tabs$/m.test(first.r.stdout) && /[1-9]\d* answer\(s\) newly kept/.test(first.r.stdout)
+        && /0 combination\(s\) asked of the page, 0 answer\(s\) newly kept; Chrome not launched/.test(kept.r.stdout) && !/ tabs$/m.test(kept.r.stdout) && first.j === live.j && kept.j === live.j, JSON.stringify([first.r.stdout.slice(-400), kept.r.stdout.slice(-400), first.r.stderr.slice(-300), kept.r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // (2026-12-01: a contract the project keeps with no parity mapping, a library's graphics, stopped the browser leg as three
 // broken runs in a row; it is a finding about that component, refused with its kind, which eval never counts as broken)
 { const { governedSource } = await import('./from-code.mjs');
