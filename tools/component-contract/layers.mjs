@@ -67,17 +67,24 @@ export function drawLayers(contract, layers, combo) {
   return rooted(out);
 }
 
+// whether a part's every parent up to the root is there, each part's answer kept for the pass (walked again for every
+// part below it, it was a reading's second-slowest step)
+function rootedIn(flat) {
+  const memo = new Map();
+  const there = (id) => { if (memo.has(id)) return memo.get(id); const p = flat[id].parent, y = !p || (!!flat[p] && there(p)); memo.set(id, y); return y; };
+  return there;
+}
 // after each layer, the parts whose parent is gone go too, so the working copy is what is drawn at every step: left
 // in, a later layer putting the parent back revived them, which no layer said (derive fits each layer to what is drawn)
 function prune(out) {
-  const there = (id) => !out[id].parent || (out[out[id].parent] && there(out[id].parent));
+  const there = rootedIn(out);
   for (const id of Object.keys(out).filter((x) => !there(x))) delete out[id];
   return out;
 }
 
 // a part goes with its parent: one a layer adds inside a part another layer removes is not drawn
 function rooted(flat) {
-  const there = (id) => !flat[id].parent || (flat[flat[id].parent] && there(flat[id].parent));
+  const there = rootedIn(flat);
   return Object.keys(flat).every(there) ? flat : Object.fromEntries(Object.entries(flat).filter(([id]) => there(id)));
 }
 
