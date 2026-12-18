@@ -29,10 +29,13 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const text = [line({ sameSet: ['old'] }), line({ sameSet: ['a', 'b', 'c'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] }), line({ leg: 'second', sameSet: ['z'] }), 'not json'].join('\n');
   const last = lastBySet(text);
   ok('lastBySet: the newest self line per set, the panel\'s and the held-out set\'s; another leg and a line that does not parse left out', last.panel.sameSet.join() === 'a,b,c' && last['held-out'].sameSet.join() === 'h1,h2' && Object.keys(last).length === 2);
+  const onBase = (c) => c === 'abc123456789';
+  const based = lastBySet([text, line({ commit: 'branch0000', sameSet: ['branch'] }), line({ sameSet: ['part'], partial: true }), line({ sameSet: ['unj'], unjudged: true }), line({ sameSet: ['st'], stale: 2 })].join('\n'), { onBase });
+  ok('…held to the base, a line a branch, a part of the set, an unjudged round or stale readings wrote is never the base line (eval.mjs figmaBase\'s rule)', based.panel.sameSet.join() === 'a,b,c', JSON.stringify(based));
   const same = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c', 'd'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
-  ok('outsideFalls: nothing left out of either sameSet is no fall (one that became the same is none either)', !same.failed && !same.skipped && same.lines.every((l) => /as at the ledger's last self line, abc123456/.test(l)), same.lines.join('\n'));
+  ok('outsideFalls: nothing left out of either sameSet is no fall (one that became the same is none either)', !same.failed && !same.skipped && same.lines.every((l) => /as at the ledger's last self line on the base, abc123456/.test(l)), same.lines.join('\n'));
   const fell = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
-  ok('a panel component no longer the same is red, named; a held-out one red, counted, never named', fell.failed && fell.lines.some((l) => l === "outside: lib: 2 panel component(s) the same at the ledger's last self line, abc123456, no longer the same: b, c") && fell.lines.some((l) => /1 held-out component\(s\) the same at/.test(l)) && !fell.lines.join().includes('h2'), fell.lines.join('\n'));
+  ok('a panel component no longer the same is red, named; a held-out one red, counted, never named', fell.failed && fell.lines.some((l) => l === "outside: lib: 2 panel component(s) the same at the ledger's last self line on the base, abc123456, no longer the same: b, c") && fell.lines.some((l) => /1 held-out component\(s\) the same at/.test(l)) && !fell.lines.join().includes('h2'), fell.lines.join('\n'));
   const excused = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map([['lib/b', 'meant'], ['lib/c', 'meant too']]), new Map([['lib', { n: 1, why: 'honestly different now' }]]));
   ok('…each panel fall a Reading trailer names, and a held-out count a Reading-held-out trailer states exactly, pass, said', !excused.failed && excused.lines.filter((l) => /as the change says/.test(l)).length === 3, excused.lines.join('\n'));
   const wrong = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: [] } }, new Map(), new Map([['lib', { n: 1, why: 'one moved' }]]));
@@ -41,9 +44,10 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('a set whose line the copy did not write is a skip, said, never a pass', unwritten.skipped && !unwritten.failed && unwritten.lines.some((l) => /^skip: outside: lib: its held-out set's self line was not written/.test(l)), unwritten.lines.join('\n'));
   const T = fs.mkdtempSync(path.join(R, 'held-trailers-')), tg = (...a) => spawnSync('git', ['-C', T, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
   tg('init', '-q', '-b', 'main'); tg('commit', '-q', '--allow-empty', '-m', 'base');
+  tg('commit', '-q', '--allow-empty', '-m', 'older\n\nReading-held-out: lib: 5: an older count, since corrected');
   tg('commit', '-q', '--allow-empty', '-m', 'x\n\nReading-held-out: lib: 2: two were the same by luck\nReading-held-out: other: two\nReading-held-out: third: 1: tbd');
   const h = heldCountExcuses(T, 'HEAD~1');
-  ok('heldCountExcuses: <library>: <n>: <why> read; a count not a number or a why that is a placeholder refused, said', h.named.get('lib').n === 2 && h.named.size === 1 && h.refused.length === 2, JSON.stringify([...h.named, h.refused]));
+  ok('heldCountExcuses: <library>: <n>: <why> read, the newest commit\'s count for a library; a count not a number or a why that is a placeholder refused, said', h.named.get('lib').n === 2 && h.named.size === 1 && h.refused.length === 2, JSON.stringify([...h.named, h.refused]));
 }
 
 { // what the gate reads, for land.mjs's blame (--reads; report cc0e6ef0): the reader's code, the gate's own and the re-derive's
@@ -150,6 +154,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
+  // (--round: the self line eval.mjs appends to the rounds ledger, every accepted self component the same but
+  // OUTSIDE_FALL's, its commit the reader's own)
+  if (a.includes('--round')) { const fell = (process.env.OUTSIDE_FALL || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c)), commit: (await import('node:child_process')).execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() }) + '\\n'); process.exit(0); }
   // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
   // browser components given)
   if (a.includes('--refusals') && process.env.EVAL_FAIL) process.exit(4); // (a failing eval: staleAccepted says it, never passes over it)
@@ -201,10 +208,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
 
-  // (a public root, registered and marked: its library q, accepted on both legs, is held by its panel and the offline
-  // drawing, never read here)
+  // (a public root, registered and marked: its library q, accepted on both legs, is never judged as a private project;
+  // its ledger's self line on the base holds it instead, read on a copy: judgeOutside)
   const pub = path.join(R, 'public');
   fs.cpSync(path.join(R, 'p'), path.join(pub, 'q'), { recursive: true });
+  fs.writeFileSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: ['box', 'rule'], commit: git('rev-parse', 'main').stdout.trim() }) + '\n' + JSON.stringify({ leg: 'self', sameSet: ['box'], commit: '0000000000000000000000000000000000000000' }) + '\n');
+  spawnSync('git', ['-C', path.join(pub, 'q'), 'add', '.'], { encoding: 'utf8' }); spawnSync('git', ['-C', path.join(pub, 'q'), '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'its ledger'], { encoding: 'utf8' });
   fs.writeFileSync(path.join(pub, '.round-trip-public'), '');
   fs.writeFileSync(env.TOOLKIT_ROUND_TRIP_ROOTS, `${pub}\n`);
   fs.appendFileSync(evalFile, '\n// a note the reader never runs\n'); git('commit', '-qam', 'a note');
@@ -215,6 +224,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.rmSync(path.join(R, 'w'), { recursive: true, force: true });
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('…nor an archived project\'s, said by its alias', new RegExp(`^archived: ${aliasOf('w')}: its accepted readings are not judged$`, 'm').test(same.stdout) && !/^w:/m.test(same.stdout), said(same));
+  ok('an outside library is held to its ledger\'s self line on the base, read on a copy, its live ledger untouched; a line no base commit wrote is not its base', /^outside: the self leg alone \(second leg not read at land\)$/m.test(same.stdout) && /^outside: q: panel: 2 the same, as at the ledger's last self line on the base/m.test(same.stdout) && fs.readFileSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length === 2, said(same));
+  const outFall = gate({ OUTSIDE_FALL: 'rule' });
+  ok('…a panel component the change leaves out of its sameSet is red, named by the library\'s label', outFall.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*, no longer the same: rule$/m.test(outFall.stdout), said(outFall));
+  git('commit', '-q', '--allow-empty', '-m', 'meant\n\nReading: q/rule: the rule is drawn as a part now');
+  const outMeant = gate({ OUTSIDE_FALL: 'rule' });
+  git('reset', '-q', '--hard', 'HEAD~1');
+  ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
+  // (the gate's later cases count the readings it starts: q's ledger leaves, so q is read no more)
+  fs.rmSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
   // (S0 F6b: a project's push holds its readings to the toolkit commit they were read on, so the gate names each project
