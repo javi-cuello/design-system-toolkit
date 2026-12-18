@@ -1927,15 +1927,8 @@ delete globalThis.figma;
       JSON.stringify(rows(host(true, 63, 8, [63, 8]), host(false, 63, 8))) === '[]', JSON.stringify(rows(host(true, 63, 8, [63, 8]), host(false, 63, 8))));
     ok('…at the component\'s own size too',
       JSON.stringify(rows(host(true, 160, 16, [160, 16]), host(false, 160, 16))) === '[]');
-    ok('…and where the instance fills, whatever number the library records for the part it pins is the instance\'s own',
-      JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))) === '[]', JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))));
-    { const pinned = (w) => { const o = host(true, w, 8, [83, 8]); o.anatomy.s = { ...o.anatomy.s, constraints: { horizontal: 'stretch', vertical: 'stretch' }, absolute: { x: 1, y: 0, end: -1, bottom: 0 }, position: 'absolute' }; delete o.anatomy.s.width; return o; };
-      const d = host(false, 63, 8); d.anatomy.s = { ...pinned().anatomy.s };
-      ok('…and where the instance is itself pinned between insets in a parent of no stated size, the same',
-        JSON.stringify(rows(pinned(), d)) === '[]', JSON.stringify(rows(pinned(), d))); }
-    { const flow = JSON.parse(JSON.stringify(skel)); flow.anatomy.root.layout = { direction: 'horizontal' }; delete flow.anatomy.fill.absolute;
-      const r = roundTrip(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8), { mains: (n) => (n === 'Skel' ? flow : null) }).rows.map((x) => x.at);
-      ok('…never a child an auto layout root places, which Figma does not pin', r.includes('s/fill.width'), JSON.stringify(r)); }
+    ok('…but where the instance states no size, nothing gives the part one: the recorded number stays a row',
+      JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8)).map((r) => r[0])) === '["s/fill.width"]', JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))));
     ok('…but a size the instance does not give it is still a row',
       JSON.stringify(rows(host(true, 63, 8, [50, 8]), host(false, 63, 8)).map((r) => r[0])) === '["s/fill.width"]', JSON.stringify(rows(host(true, 63, 8, [50, 8]), host(false, 63, 8))));
     ok('…and a reading stating another size is still a row',

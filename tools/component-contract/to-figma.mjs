@@ -570,16 +570,6 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
         for (const k of LOOKS) if (y[k] !== undefined && f[k] === undefined && x[k] !== undefined) f[k] = x[k];
         // (and a size, where the part is the component's direct one: its own at the instance's size, as Figma resizes it)
         if (!x.parent || x.parent === 'root') for (const [k, v] of Object.entries(resized(x, library, h, atProps(m, library[h].with || {}).root || (m.anatomy || {}).root || {}))) if (typeof y[k] === 'number' && f[k] === undefined) f[k] = v;
-        // (an instance with no number to give on an axis, filling or pinned between insets in a parent of no stated size: a
-        // part its component pins to both edges there is as large as the instance is, whatever that is, so the number the
-        // walk recorded for it is that size and says no more)
-        const rootOf = atProps(m, library[h].with || {}).root || (m.anatomy || {}).root || {};
-        // (not a child an auto layout root places: Figma ignores its constraints there, as resized() does)
-        if ((!x.parent || x.parent === 'root') && !(rootOf.layout && rootOf.layout.direction && x.position !== 'absolute')) for (const [k, axis, a, b] of [['width', 'horizontal', 'x', 'end'], ['height', 'vertical', 'y', 'bottom']]) {
-          const pin = x.absolute || {};
-          const ie = library[h], unsized = typeof ie[k] !== 'number' && (ie[k] === 'fill' || ((ie.constraints || {})[axis] === 'stretch' && typeof (ie.absolute || {})[a] === 'number' && typeof (ie.absolute || {})[b] === 'number'));
-          if (unsized && typeof x[k] !== 'number' && (x.constraints || {})[axis] === 'stretch' && typeof pin[a] === 'number' && typeof pin[b] === 'number' && typeof y[k] === 'number' && f[k] === undefined) f[k] = y[k];
-        }
         out[id] = f;
       }
       break;
