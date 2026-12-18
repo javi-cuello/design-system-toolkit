@@ -222,4 +222,28 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   const empties = outs.map((o) => { try { return JSON.parse(o.trim()).empty; } catch { return -1; } });
   assert.deepEqual(empties, [0, 0, 0], 'no measure gives up a turn of the slot before reading on it');
   assert.ok(Date.now() - t7 < 80000, 'and all three finish'); }
-console.log('test-lock: 53 assertions passed');
+// a short read (eval.mjs --self <one component>, no panel) takes a slot of its own: it never queues behind a check's
+// slot 0, a land waiting for it, or an older measure, and gives that slot to no long waiter; two short reads take it in
+// turn (2026-12-18: a one-component eval waited 20+ min behind a land's bin/check and panel reads)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-short-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '1' };
+  const check = spawn('node', ['--input-type=module', '-e', `const { hold } = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))}); await hold('bin/check', { first: true }); console.log('held'); await new Promise((r) => setTimeout(r, 30000));`], { env: e, stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((r) => check.stdout.once('data', r));
+  const older = spawn('sleep', ['30']); // stands for a panel read waiting since a minute ago
+  fs.writeFileSync(path.join(d, `want-${older.pid}.json`), JSON.stringify({ first: false, pid: older.pid, what: 'a panel read', at: Date.now() - 60000 }));
+  const shortIn = (what, ms) => spawn('node', ['--input-type=module', '-e', `const l = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))}); const t = Date.now(); await l.hold(${JSON.stringify(what)}, { short: true, say: (x) => console.log(x) }); l.worked(); console.log('held after ' + (Date.now() - t)); await new Promise((r) => setTimeout(r, 1500)); console.log('wanted ' + !!l.wanted()); await new Promise((r) => setTimeout(r, ${ms})); l.release();`], { env: e, stdio: ['ignore', 'pipe', 'ignore'] });
+  const outOf = (c) => { let o = ''; c.stdout.on('data', (x) => { o += x; }); return () => o; };
+  const s1 = shortIn('one read', 2500), s1o = outOf(s1);
+  await until(() => /held after/.test(s1o()));
+  const ms = +(s1o().match(/held after (\d+)/) || [])[1];
+  assert.ok(ms < 3000, `a short read holds its slot within seconds though a check holds slot 0 and an older measure waits (${ms} ms)`);
+  const waiter = spawn('node', [LOCK, '--run', 'a long waiter', '--', 'true'], { env: e, stdio: 'ignore' });
+  const s2 = shortIn('another read', 0), s2o = outOf(s2);
+  await until(() => /wanted/.test(s1o()));
+  assert.match(s1o(), /wanted false/, 'and gives its slot to no long waiter');
+  await new Promise((r) => (s2.exitCode !== null ? r() : s2.on('close', r)));
+  assert.match(s2o(), /waiting for one read \(pid \d+/, 'a second short read waits for the first, saying for whom');
+  assert.ok(+(s2o().match(/held after (\d+)/) || [])[1] > 1500, 'and holds the slot once the first lets it go');
+  assert.match(spawnSync('node', [LOCK, '--who'], { env: e, encoding: 'utf8' }).stdout, /1 of 1 slots held/, 'the short slot is none of the measuring slots');
+  check.kill(); older.kill(); waiter.kill(); await new Promise((r) => (s1.exitCode !== null ? r() : s1.on('close', r))); }
+console.log('test-lock: 58 assertions passed');

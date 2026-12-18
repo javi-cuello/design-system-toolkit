@@ -1062,7 +1062,8 @@ export const sayRows = (rows, max = 12) => [...rows.slice(0, max).map((r) => `  
    nothing is drawn. A skip (77, every library) where there is no base or the base cannot draw. Returns the exit code. */
 export async function offlineRun(labels, { check = false, say = console.log, toFigma = null, repo = TOOLKIT, mains = undefined } = {}) {
   const projects = req('../snapshot/projects.cjs');
-  let code = 0, judged = 0, trailerOwed = false;
+  let code = 0, judged = 0;
+  const owed = []; // each unsaid component, its library as a trailer names it (named)
   const t0 = Date.now();
   if (!check) {
     for (const label of labels) {
@@ -1143,9 +1144,11 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     const unsaid = Object.keys(changed).filter((f) => !excused.has(`${label}/${f}`));
     say(`${label}: this change moves ${n} component(s)' drawing, ${unsaid.length} not named in a Figma-shape trailer (${drawnAt}):`);
     for (const [f, rows] of Object.entries(changed)) { const why = excused.get(`${label}/${f}`); say(`  ${f}: ${rows.length} change(s)${why ? `, as the change says: ${why}` : ''}`); for (const l of sayRows(rows)) say(l); }
-    if (unsaid.length) { code = 1; trailerOwed = true; say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
+    if (unsaid.length) { code = 1; owed.push(...unsaid.map((f) => `${named(label)}/${f}`)); say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
   }
-  if (trailerOwed) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${open ? '' : ', a library named by its alias (p-…), never its label'}`);
+  // (the whole trailer last, every library as named: bin/check shows a red step's head and tail, and the lines between
+  // may fall out of it; 2026-12-18, a session pasted the label instead and the message check refused it)
+  if (owed.length) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${open ? '' : ', a library named by its alias (p-…), never its label'}; the trailer to paste, its why written: Figma-shape: ${owed.join(', ')}: <why>`);
   if (labels.length > 1) say(`offline Figma leg: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${labels.length} libraries`);
   return code || (!judged ? 77 : 0);
 }

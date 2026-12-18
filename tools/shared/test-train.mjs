@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { treeSig } from '../claude-hooks/gates.mjs';
+import { treeSig, diffSig } from '../claude-hooks/gates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), TRAIN = path.join(HERE, 'train.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-train-')));
@@ -75,7 +75,7 @@ const reset = () => { for (const f of fs.readdirSync(tmp)) if (f === 'lands' || 
 // the push gate's record: a review round of each tree named, of the tree as it stands (its shape as gates.mjs keeps it)
 const reviewedAt = (at, ...dirs) => {
   const f = path.join(env.TOOLKIT_STATE_DIR, `toolkit-gates-${SESSION}.json`), st = (() => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { rounds: {} }; } })();
-  for (const d of dirs) st.rounds[fs.realpathSync(d)] = { n: 1, last: new Date(at).toISOString(), sig: treeSig(d), ids: ['t'], msgs: [] };
+  for (const d of dirs) st.rounds[fs.realpathSync(d)] = { n: 1, last: new Date(at).toISOString(), sig: treeSig(d), diff: diffSig(d), ids: ['t'], msgs: [] };
   fs.mkdirSync(env.TOOLKIT_STATE_DIR, { recursive: true }); fs.writeFileSync(f, JSON.stringify(st)); // not-shared: the state folder is under tmp
 };
 const reviewed = (...dirs) => reviewedAt(Date.now(), ...dirs);
@@ -146,6 +146,25 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   assert.equal(ev2.exitCode, null, 'an eval in another worktree was stopped'); ev2.kill();
   fs.rmSync(path.join(a, 'tools', 'x'), { recursive: true }); fs.rmSync(path.join(state, 'ready', 'front-main.json'));
   git(main, 'switch', '-q', 'main'); git(main, 'branch', '-q', '-D', 'front-main'); }
+
+// ready after a change to commit messages alone: an amend of the message, an empty commit, or a rebase onto a later
+// main whose diff is the one reviewed is marked with no new round, said; a change to the diff still needs one (2026-12-18:
+// each forced a fresh review round)
+{ const m = wt('msg'); edit(m, 'tools/c/msg.txt', 'msg\n'); reviewed(m);
+  git(m, 'commit', '-q', '--amend', '-m', 'tools/c/msg.txt: the message reworded');
+  let r = train(m, 'ready');
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /its diff against origin\/main is the one review round 1 read \(diff [0-9a-f]{8}\): only commit messages or the base moved, no new review/, r.out);
+  git(m, 'commit', '-q', '--allow-empty', '-m', 'an empty commit');
+  assert.equal(train(m, 'ready').code, 0, 'an empty commit needs no new round');
+  fs.writeFileSync(path.join(main, 'tools', 'a', 'moved.txt'), 'main moved\n'); git(main, 'add', 'tools/a/moved.txt'); git(main, 'commit', '-qm', 'main moves'); git(main, 'push', '-q', 'origin', 'main');
+  git(m, 'fetch', '-q', 'origin'); git(m, 'rebase', '-q', 'origin/main');
+  assert.equal(train(m, 'ready').code, 0, 'a rebase onto a later main, its diff the one reviewed, needs no new round');
+  // a change to whitespace alone is a change: git patch-id drops whitespace, which let one through (review of 6c7b7a6d)
+  edit(m, 'tools/c/msg.txt', 'm sg\n');
+  r = train(m, 'ready'); assert.equal(r.code, 2, r.out); assert.match(r.out, /has changed since its review round 1/, r.out);
+  edit(m, 'tools/c/msg.txt', 'msg changed\n');
+  r = train(m, 'ready'); assert.equal(r.code, 2, r.out); assert.match(r.out, /has changed since its review round 1/, r.out);
+  fs.rmSync(path.join(state, 'ready', 'worktree-msg.json')); }
 
 // a land in flight: one on bin/land's queue, or one holding the measuring lock, is waited for, said with who
 { const q = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue');

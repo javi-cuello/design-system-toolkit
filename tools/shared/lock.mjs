@@ -38,6 +38,13 @@ export const lockDir = () => process.env.TOOLKIT_LOCK_DIR || common();
 export const slots = () => Math.max(1, +process.env.TOOLKIT_LOCK_SLOTS || Math.floor(os.cpus().length / 4));
 const lockFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.flock`);
 const infoFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.holder.json`);
+/* The short slot, apart from the measuring slots: a short read (eval.mjs --self/--second of one component, no panel,
+   eval.mjs shortRead) takes it alone (hold short), so it never queues behind a check, a land or a panel read, and its
+   want is no one's to yield to; two short reads take it in turn (2026-12-18: a one-component eval waited 20+ min behind a
+   land's bin/check and panel reads). */
+const shortFile = (f = 'flock') => path.join(lockDir(), `toolkit-measure.short.${f === 'flock' ? 'flock' : 'holder.json'}`);
+const shortHolder = () => { if (spawnSync('python3', ['-c', TRY, shortFile()], { stdio: 'ignore' }).status !== 1) return null;
+  try { return JSON.parse(fs.readFileSync(shortFile('info'), 'utf8')); } catch { return { pid: 0, what: 'a short read', at: Date.now() }; } };
 
 // try: exit 0 when free (taken and let go at once), 1 when held, 2 when it cannot be opened
 const TRY = 'import fcntl,sys\ntry: f=open(sys.argv[1],"a")\nexcept Exception: sys.exit(2)\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)\n';
@@ -122,7 +129,7 @@ export const worked = () => { worked_ = true; };
 /* Whether a live waiter could take the slot this process holds (a first-only waiter, bin/check or bin/land, only slot 0),
    once a piece of work has been done under it (worked). */
 export function wanted() {
-  if (process.env.TOOLKIT_LOCK_HELD !== String(process.pid) || !slotHeld || !worked_) return null;
+  if (process.env.TOOLKIT_LOCK_HELD !== String(process.pid) || !slotHeld || !worked_ || slotHeld === shortFile()) return null;
   return waiters().find((w) => !w.first || slotHeld === lockFile(0)) || null;
 }
 /* Between pieces of work, with none running: when someone could take this slot, let it go, give the waiter time to
@@ -140,7 +147,8 @@ export async function yieldIfWanted(what, { say = (l) => console.error(l), pause
    or this process ends. Resolves false when it could not be taken at all: the run goes ahead unlocked, said. */
 /* stop: asked every 2 s while waiting; once true, the wait ends unheld and hold resolves null (bin/land: another holder
    landed this branch, so waiting on for the lock would only make holders yield to no one: 2026-11-22, an hour). */
-export function hold(what, { say = (l) => console.error(l), first = false, stop = null } = {}) {
+/* short: the short slot alone (shortFile), no want note. */
+export function hold(what, { say = (l) => console.error(l), first = false, stop = null, short = false } = {}) {
   if (process.env.TOOLKIT_LOCK_HELD) return Promise.resolve(true);
   try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
   return new Promise((resolve) => {
@@ -148,7 +156,8 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start });
-    child = spawn('python3', ['-c', HOLD, note, first ? '' : lockDir(), infoFile(0), ...order(first).map((i) => [lockFile(i), infoFile(i)]).flat()], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const files = short ? ['', '', shortFile(), shortFile('info')] : [first ? '' : lockDir(), infoFile(0), ...order(first).map((i) => [lockFile(i), infoFile(i)]).flat()];
+    child = spawn('python3', ['-c', HOLD, note, ...files], { stdio: ['pipe', 'pipe', 'ignore'] });
     child.on('error', (e) => finish(false, `python3 could not run (${e.code || e.message})`));
     child.on('close', () => finish(false, 'the lock holder stopped before taking it')); // after its output is read
     child.stdout.on('data', (d) => {
@@ -160,11 +169,11 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
           // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
           // holder read live, longWaits)
           const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},`)); } catch { /* unsaid: no one yields to it */ } };
-          want();
+          if (!short) want();
           const tell = () => {
             // (a note gone, removed as stale after a sleep, is written again)
-            try { const s = new Date(); fs.utimesSync(wantFile(), s, s); } catch { want(); }
-            const h = holder({ first }), ws = !h && waiters(), l = ws && !first && ws.find((w) => w.first);
+            if (!short) try { const s = new Date(); fs.utimesSync(wantFile(), s, s); } catch { want(); }
+            const h = short ? shortHolder() : holder({ first }), ws = !h && !short && waiters(), l = ws && !first && ws.find((w) => w.first);
             const o = ws && !first && ws.filter((w) => !w.first && w.at < start).sort((a, b) => a.at - b.at)[0];
             if (h) say(`measuring lock: waiting for ${describe(h)}`); else if (l) say(`measuring lock: slot 0 is kept for ${describe(l)}`);
             else if (o) say(`measuring lock: a slot is free, and goes first to ${describe(o)}, waiting longer`);
@@ -242,7 +251,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (argv[0] === '--who') {
     const held = Array.from({ length: slots() }, (_, i) => i).filter((i) => spawnSync('python3', ['-c', TRY, lockFile(i)], { stdio: 'ignore' }).status === 1);
     const note = (i) => { try { return describe(JSON.parse(fs.readFileSync(infoFile(i), 'utf8'))); } catch { return 'a run'; } };
-    console.log(held.length ? `${held.length} of ${slots()} slots held: ${held.map((i) => `slot ${i} by ${note(i)}`).join('; ')}` : 'free'); process.exit(0);
+    const sh = shortHolder(), shortSaid = sh ? `; the short slot by ${describe(sh)}` : '';
+    console.log(held.length ? `${held.length} of ${slots()} slots held: ${held.map((i) => `slot ${i} by ${note(i)}`).join('; ')}${shortSaid}` : `free${shortSaid}`); process.exit(0);
   }
   const dash = argv.indexOf('--');
   if (argv[0] !== '--run' || dash < 2 || dash === argv.length - 1) { console.error('usage: lock.mjs --run <what> -- <command…> | --who'); process.exit(2); }

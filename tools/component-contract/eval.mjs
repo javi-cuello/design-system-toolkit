@@ -3067,6 +3067,9 @@ export async function cloudFallBack({ env = process.env, token, trial }) {
   try { await trial(); return { cloud: true }; } catch (e) { return { why: `the cloud's first call in the file failed (${String(e && e.message || e).split('\n')[0]})` }; }
 }
 export const holdsLock = ({ into, self, second, browser, refreshing, route }) => !!(self || second || browser || refreshing || (into && route !== 'cloud'));
+/* A short read, the self or second leg of one component and nothing else: it takes the lock's short slot (lock.mjs hold
+   short), so it starts within seconds beside a land's check and panel reads. */
+export const shortRead = ({ self, second, into, browser, refreshing, panel, heldOut, mutate, names = [] }) => !!(self || second) && !into && !browser && !refreshing && !panel && !heldOut && !mutate && names.length === 1;
 export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run, N at once (3 unless said, 4 at most)\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
@@ -3472,7 +3475,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // for it, saying for whom, while draws into other files go on side by side; it is let go with the process
   if (into) await (await import('../shared/lock.mjs')).holdKey('draw', into, `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
-  if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+  if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`, { short: shortRead({ self, second, into, browser, refreshing, panel, heldOut, mutate, names: argv }) });
   let broker = null;
   // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
   if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';

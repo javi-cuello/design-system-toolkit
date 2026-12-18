@@ -131,11 +131,11 @@ const load = (session) => {
   const at = closedBefore(session);
   return { ...fresh(), closedAt: at ? new Date(at).toISOString() : '' };
 };
-/* The push gate's review rounds of a session, read only (bin/train ready asks it): { <tree's real path>: { n, last, sig } },
-   each within the day the gate keeps a round (a lapsed one, not yet pruned, is none), its sig the tree's state as the
-   round opened (treeSig). */
+/* The push gate's review rounds of a session, read only (bin/train ready asks it): { <tree's real path>: { n, last, sig,
+   diff } }, each within the day the gate keeps a round (a lapsed one, not yet pruned, is none), its sig the tree's state
+   as the round opened (treeSig), its diff a hash of what it changes against origin/main then (diffSig). */
 export function reviewRounds(session, now = Date.now()) {
-  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(statePath(session), 'utf8')).rounds || {}).filter(([, r]) => isRound(r) && now - Date.parse(r.last) < DAY).map(([t, r]) => [t, { n: r.n, last: r.last, sig: r.sig }])); } catch { return {}; }
+  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(statePath(session), 'utf8')).rounds || {}).filter(([, r]) => isRound(r) && now - Date.parse(r.last) < DAY).map(([t, r]) => [t, { n: r.n, last: r.last, sig: r.sig, diff: r.diff || '' }])); } catch { return {}; }
 }
 const save = (session, st) => { try { fs.writeFileSync(statePath(session), JSON.stringify(st)); } catch { /* read-only tmp: recomputed next call */ } };
 
@@ -213,6 +213,22 @@ export function treeSig(dir) {
   }
   return h.digest('hex');
 }
+/* What a tree changes against origin/main, as a sha256 of its working tree's diff from its
+   merge-base with origin/main: a commit, an amend of the message alone or a rebase onto a later main leave it as it was,
+   a change to what the diff holds moves it. '' where it cannot say: no origin/main, nothing changed, or an untracked
+   file, which no diff holds (bin/train ready: a front whose diff is the one reviewed needs no new round, 2026-12-18). */
+export function diffSig(dir) {
+  const run = (a, input) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', input, maxBuffer: 1 << 28 });
+  if (run(['ls-files', '--others', '--exclude-standard']).stdout?.trim()) return '';
+  const base = run(['merge-base', 'origin/main', 'HEAD']);
+  if (base.status !== 0) return '';
+  const d = run(['diff', '--no-ext-diff', '--no-color', '--no-renames', '--binary', base.stdout.trim()]);
+  if (d.status !== 0 || !d.stdout) return '';
+  // the diff's own bytes, hashed: patch-id drops whitespace, so a string's or an indent's change kept its id (review of
+  // 6c7b7a6d); only each file's blob ids and each hunk's line numbers, which a rebase onto a later main moves, are dropped
+  const text = d.stdout.split('\n').filter((l) => !l.startsWith('index ')).map((l) => (l.startsWith('@@') ? l.replace(/^@@ [^@]*@@/, '@@') : l)).join('\n');
+  return createHash('sha256').update(text).digest('hex');
+}
 // a tree changed since its round opened, read from the tree (sigs: what this call has read already)
 const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key); return sigs[key] !== r.sig; };
 export function reviewedTrees(st, c, repos, sigs = {}) {
@@ -248,7 +264,7 @@ function countRound(st, c, trees, msg, at, sigs) {
     const r = st.rounds[t];
     if (joins(st, t, c, msg, sigs)) { if (c.id && !r.ids.includes(c.id)) r.ids.push(c.id); if (msg && !r.msgs.includes(msg)) r.msgs.push(msg); if (at > r.last) r.last = at; continue; }
     sigs[t] ??= treeSig(t);
-    st.rounds[t] = { n: (r?.n || 0) + 1, last: at, sig: sigs[t], ids: [c.id || ''], msgs: msg ? [msg] : [] };
+    st.rounds[t] = { n: (r?.n || 0) + 1, last: at, sig: sigs[t], diff: diffSig(t), ids: [c.id || ''], msgs: msg ? [msg] : [] };
   }
 }
 /* The assistant message a call came in, from the transcript's end: a call whose line is still being written is not read

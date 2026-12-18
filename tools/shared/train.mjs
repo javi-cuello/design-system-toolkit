@@ -11,7 +11,8 @@
  *
  *   bin/train ready [<branch>]                 marks the branch's tip ready (default: the branch checked out here), once
  *                                              the push gate holds a review round of its worktree in this session
- *                                              (gates.mjs reviewRounds) within a day, of its tree as it stands (treeSig);
+ *                                              (gates.mjs reviewRounds) within a day, of its tree as it stands (treeSig),
+ *                                              or of a tree whose diff against origin/main (a hash of its diff, diffSig) it is now;
  *                                              a later commit un-readies it until it is marked again. The front's own
  *                                              eval processes (eval.mjs, its worktree their cwd) are stopped, so they let
  *                                              go of their measuring-lock slots (never where that worktree is the main
@@ -80,7 +81,7 @@ import { queued, readsOf, replay, outcomeOf, worktreeOf, ownMessagesWhy } from '
 import { holder, describe, hold, release } from './lock.mjs';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
 import { currentStages, stageRows, cellOf, exitCommand } from '../claude-hooks/stages.mjs';
-import { reviewRounds, treeSig } from '../claude-hooks/gates.mjs';
+import { reviewRounds, treeSig, diffSig } from '../claude-hooks/gates.mjs';
 
 // --watch stops after WATCH_RUNS runs or WATCH_HOURS hours, whichever first (chosen 2026-12-18: a working day's batches)
 const DAY = 24 * 3600 * 1000, WATCH_RUNS = 12, WATCH_HOURS = 6;
@@ -240,8 +241,11 @@ export function ready(from, branch) {
   const why = preflight(main, wt, sha);
   if (why) { say(`not marked: ${why.trimEnd()}`); return 2; }
   if (!round) { say(`not marked: the push gate holds no review round of ${wt || branch} in this session within a day. A front is ready once the tree as it is now was reviewed: its findings built and committed, then reviewed again; a fix under the full-size line lands through bin/land itself`); return 2; }
-  // the round must be of the tree as it is now: findings built after it change the tree, so the last round follows them
-  if (round.sig !== treeSig(wt)) { say(`not marked: ${wt} has changed since its review round ${round.n} (${round.last}), its findings' build included: ready needs a review of the tree as it is now. next: review it again (a round on the built tree), then bin/train ready`); return 2; }
+  // the round must be of the tree as it is now: findings built after it change the tree, so the last round follows them;
+  // a clean tree whose diff against origin/main is the one reviewed (diffSig) moved only in its commit messages or base
+  const same = round.sig !== treeSig(wt) && round.diff && !git(wt, 'status', '--porcelain') && diffSig(wt) === round.diff;
+  if (same) say(`${branch}: its diff against origin/main is the one review round ${round.n} read (diff ${short(round.diff)}): only commit messages or the base moved, no new review`);
+  else if (round.sig !== treeSig(wt)) { say(`not marked: ${wt} has changed since its review round ${round.n} (${round.last}), its findings' build included: ready needs a review of the tree as it is now. next: review it again (a round on the built tree), then bin/train ready`); return 2; }
   writeJSON(markFile(branch), { branch, sha, at: Date.now(), review: `round ${round.n}, ${round.last}` });
   // (never in the main checkout, where the branch may be checked out: its evals are every worktree's)
   for (const pid of real(wt) === real(main) ? [] : evalsIn(wt)) { try { process.kill(pid, 'SIGTERM'); say(`stopped its eval (pid ${pid}): it held a measuring-lock slot a finished front no longer needs`); } catch { /* gone */ } }

@@ -552,6 +552,11 @@ try {
   ok('a land that moves a shape is red, naming the component and the line\'s strokes, and how to name it', moved.status === 1 && /p: this change moves 1 component/.test(moved.stdout) && /Divider strokes: \[/.test(moved.stdout) && /Figma-shape: <library>\/<component>/.test(moved.stdout), said(moved));
   const suggested = moved.stdout.split('\n').filter((l) => /the trailer, where each is meant/.test(l));
   ok('…the trailer it suggests, for a library under the default projects root, names it by its alias, never its label', suggested.length === 2 && suggested.every((l) => !/ (p|q)\//.test(l)) && suggested.some((l) => l.includes(`Figma-shape: ${aliasOf('p')}/rule: <why>`)) && /by its alias \(p-…\), never its label/.test(moved.stdout), said(moved));
+  // (bin/check shows a red step's first and last 30 lines: the per-library lines fall between them on a long diff, so the
+  // last line carries the whole trailer, by alias, to paste: 2026-12-18, a session pasted the label and the message check
+  // refused it)
+  const last = moved.stdout.trim().split('\n').filter((l) => /^the drawing moved/.test(l))[0] || '';
+  ok('…and its last line is the whole trailer to paste, every library by its alias', last.endsWith(`the trailer to paste, its why written: Figma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: <why>`) && !/ (p|q)\//.test(last), said(moved));
   git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: p-00000000/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
   const wrong = gate();
   ok('…a wrong alias excuses nothing, a right one its own library\'s component', wrong.status === 1 && /p: this change moves 1 component\(s\)' drawing, 1 not named/.test(wrong.stdout) && /q: every offline drawing|q: this change moves 1 component\(s\)' drawing, 0 not named/.test(wrong.stdout), said(wrong));
