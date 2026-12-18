@@ -1633,7 +1633,9 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (styled at the component's place too, which the instance cannot change: a glyph scaling both ways, drawn at the
   // instance's size, is then the same share of its box as the component's)
   placed = { ...e }; for (const f of ['position', 'absolute', 'constraints']) { if (own[f] !== undefined) placed[f] = own[f]; else delete placed[f]; }
-  const mine = styled(placed, e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent]).filter(([p]) => !fixed(p));
+  // (its parent's size the instance's own, never the component's where the instance states none: one that fills is
+  // drawn at no number known here, and a share of the component's would move a part the instance draws narrower)
+  const mine = styled(placed, e.parent === host ? { ...M.root, ...a[host], width: a[host].width, height: a[host].height, layout: (a[host] || {}).layout || M.root.layout } : a[e.parent]).filter(([p]) => !fixed(p));
   const said = new Set(mine.map(([p]) => p));
   const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p));
   return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (unlike ownOverride below, whose changed list carries 'unset': here a dropped one is only named, as its 'unset' is written from `removed` at the caller)
