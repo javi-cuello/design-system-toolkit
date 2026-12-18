@@ -2566,14 +2566,14 @@ export function rulesOf(c, mains, t = HOUSE) {
   return { rules: lean, unread };
 }
 /* The rules with each prop dropped from a condition where the rules that differ only in that prop's value all say the
-   same: a part's look that only two props decide was one rule per combination of the others too (an avatar's 13,855;
+   same: a part's look that only two props decide was one rule per combination of the others too (a component's 13,855;
    every matched-styles answer of a reading weighs the whole sheet). The rules join where the last of them stood, only
    where no rule between them names a part of theirs under a condition that can hold together with theirs, so no
    rule's place in the cascade moves, and each value the prop has is in the group, so the same combinations are reached.
    A new list: the index rulesAt keeps follows the list it was built on. Proven by selfCheck, which replays the cascade. */
 function mergeAxes(c, rules) {
   const tag = (v) => `${typeof v}:${String(v)}`, byName = ([a], [b]) => (a < b ? -1 : 1);
-  const values = (k) => { const p = (c.props || {})[k] || {}; return (p.type === 'boolean' ? [false, true] : p.values || [p.default]).map(tag); };
+  const values = (k) => { const p = (c.props || {})[k] || {}; return (p.type === 'boolean' ? [false, true] : p.values || [Symbol('unlisted')]).map(tag); };
   const sigOf = (r) => JSON.stringify([Object.entries(r.parts).sort(byName).map(([id, m]) => [id, [...m]]), r.except || []]);
   let out = rules, changed = true;
   while (changed) {
@@ -2601,7 +2601,7 @@ function mergeAxes(c, rules) {
         if (!safe) continue;
         for (const i of g.at) drop.add(i);
         drop.delete(last);
-        put.set(last, { when: g.rest, weight: Object.keys(g.rest).length, parts: r0.parts, ...(r0.except && { except: r0.except }) });
+        put.set(last, { when: g.rest, weight: r0.weight, parts: r0.parts, ...(r0.except && { except: r0.except }) });
       }
       if (put.size) { out = out.flatMap((r, i) => (drop.has(i) ? [] : [put.get(i) || r])); changed = true; }
     }

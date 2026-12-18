@@ -767,7 +767,14 @@ ok('where specificity and the contract\'s order disagree, a rule for that combin
   ok('rules that differ only in the value of one prop, every value of it said alike, are one rule without that prop; the cascade is still rebuilt',
     lean.filter(said).length === 1 && !('tone' in lean.find(said).when) && selfCheck(wide, lean).length === 0, JSON.stringify(lean.map((r) => r.when)));
   const part = { ...wide, variants: wide.variants.slice(0, 2) };
-  ok('a value of the prop left out of the group keeps the rules apart', rulesOf(part).rules.filter(said).length === 2 && selfCheck(part).length === 0); }
+  ok('a value of the prop left out of the group keeps the rules apart', rulesOf(part).rules.filter(said).length === 2 && selfCheck(part).length === 0);
+  // a merged rule keeps its members' weight, so an earlier rule of that weight does not rank above it
+  const rank = { ...wide, props: { ...wide.props, on: { type: 'boolean', default: false, axis: true } }, invalid: [],
+    variants: [{ when: { on: true, tone: 'b' }, combination: true, set: { 'label.color': 'C/x' } }, ...['a', 'b', 'c'].map((tone) => ({ when: { size: 'sm', tone }, combination: true, set: { 'label.color': 'C/y' } }))] };
+  ok('a merged rule is still ranked where its members were, the cascade rebuilt', selfCheck(rank, rulesOf(rank).rules).length === 0);
+  // a prop that lists no values cannot be known to be covered: its rules stay apart
+  const open = { ...wide, props: { ...wide.props, tone: { type: 'enum', default: 'a' } }, variants: ['a', 'b'].map((tone) => ({ when: { size: 'sm', tone }, combination: true, set: { 'label.typography': 'Label/xs' } })) };
+  ok('a prop with no listed values is never merged away', rulesOf(open).rules.filter(said).length === 2); }
 
 // a text entry: the placeholder and the value Figma draws are one input and its ::placeholder, chosen by the input's own state
 const field = { contract: 1, component: 'Search',
