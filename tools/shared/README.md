@@ -1,6 +1,6 @@
 # Shared
 
-This folder holds small libraries that more than one tool imports. Keeping them in one place gives each one a single definition. A file belongs here only when two or more tools import it. A file used by a single tool lives in that tool's folder.
+This folder holds small libraries that more than one tool imports, so each has one definition. A file used by a single tool lives in that tool's folder.
 
 ## Status
 
@@ -81,6 +81,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each field that differs. `--versions` lists the versions. |
 | `fake-clone.mjs` | a stand-in Figma for tests, whose clone, reset and swap behave as Figma's did live |
 | `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
+| `built.mjs` | what a test's copy of the tree leaves out |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |
 | `text-units.js` | line height and spacing per font size |
