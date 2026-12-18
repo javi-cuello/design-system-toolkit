@@ -4,7 +4,7 @@
 // Tab. The Chrome half skips with exit 77 where there is none.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { judge, splitRows, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
+import { tabOrder, judge, splitRows, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
 import { TAGS } from '../ui-check/axe.mjs';
 import { factIds } from '../shared/kb-facts.mjs';
 import { launch, newPage, attach, navigate, findChrome } from '../shared/cdp.mjs';
@@ -69,6 +69,18 @@ ok('what axe could not decide is an unmeasured row, never a pass', rules(judge({
 }
 ok('the read cache\'s question carries the rules axe is asked by value: another TAGS is another question', A11Y_SOURCE.includes(JSON.stringify(TAGS)) && a11ySource([...TAGS, 'best-practice']) !== A11Y_SOURCE);
 
+// the page is let draw a rendering update before the first Tab (2026-12-18: a tooltip's button was a Tab stop in one
+// combination and its neighbour's run to run: Tab pressed before the update that a held pointer state or the scope's
+// focus owed focused a control that update then hid, and it blurred). Asked of the calls in order, on a tab that is told.
+{
+  const calls = [];
+  const fake = { send: async (m) => { calls.push(m); }, evaluate: async (x) => { calls.push(String(x).includes('requestAnimationFrame') ? 'frame' : 'evaluate'); return /__axSeen = new WeakSet/.test(x) ? { max: 2, ahead: [], own: null } : { end: true }; } };
+  await tabOrder(fake, '#s');
+  const firstKey = calls.indexOf('Input.dispatchKeyEvent');
+  const lastKey = calls.lastIndexOf('Input.dispatchKeyEvent');
+  ok('the landing is read only after a rendering frame has passed since the press', calls[lastKey + 1] === 'frame' && calls[lastKey + 2] === 'evaluate', JSON.stringify(calls));
+  ok('Tab is pressed only after a rendering frame has passed since the scope took focus', firstKey > 0 && calls.slice(0, firstKey).includes('frame'), JSON.stringify(calls));
+}
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
   console.log(`skip: no Chrome at ${CHROME} — set CHROME to run the rendered half of tools/parity/test-ax.mjs (${n} passed)`);

@@ -192,12 +192,20 @@ export async function tabOrder(tab, scope) {
   })(${JSON.stringify(scope)}, ${JSON.stringify(String(pathIn))})`);
   if (!start) return { stops: [], ahead: [] };
   const stops = start.own ? [start.own] : [];
+  // (the page is let draw, two frames, before the first press and after each, before the landing is read: a pointer state
+  // forced for the read, or a style that taking focus changed, takes effect at the next rendering update, and Chrome blurs
+  // a focused control that update hides. A Tab pressed or read before it met such a control in one read and not in the
+  // next: the one stop of a tooltip's button was in one combination's list or its neighbour's, run to run, 2026-12-18.
+  // Capped: a tab in the background draws no frames, and then the wait is a short sleep, not a stall)
+  const drawn = () => tab.evaluate('(async () => { document.documentElement.getBoundingClientRect(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 200))]); return true; })()');
+  await drawn();
   try {
     // (one already met ends the walk only twice running: Tab in an open menu closes it and hands focus back to its
     // trigger, and the next press goes on past it; a trap that cycles meets only met ones, 2026-12-09: a sidebar's
     // open menus left every control after the trigger "never reached")
     for (let i = 0, again = 0; i < Math.min(400, start.max); i++) {
       await key('keyDown'); await key('keyUp');
+      await drawn();
       const a = await tab.evaluate(`(${activeIn})(${JSON.stringify(scope)}, ${JSON.stringify(String(pathIn))})`);
       if (a.again) { if (++again >= 2) break; continue; }
       again = 0;
