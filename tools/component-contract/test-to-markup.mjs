@@ -225,6 +225,12 @@ const sized = { component: 'Sized', props: { size: { type: 'enum', values: ['md'
   anatomy: { root: { kind: 'container' }, i20: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon20', order: 0 }, i16: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon16', order: 1 } },
   variants: [{ when: { size: 'md' }, remove: ['i16'] }, { when: { size: 'sm' }, remove: ['i20'] }], folder: 'sized' };
 ok('a swap per size, its layers both in the base and each removed at the other size, is still one icon', icons(sized) === '[["icon",["Icon (20)","Icon (16)"]]]', icons(sized));
+// two swaps of one layer, the selected variant handing it to the second with a glyph of its own (an Icon and an Icon
+// (selected), a filled glyph when selected): two props, the layer drawing the second's where it drives it
+{ const one = { component: 'One', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['icon'] }, selected: { type: 'boolean', default: false, figma: 'Selected', axis: true } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/outline', key: 'k-outline', swappedBy: 'icon' } },
+    variants: [{ when: { selected: true }, set: { 'icon.component': 'Icons/filled', 'icon.key': 'k-filled', 'icon.swappedBy': 'iconSelected' } }], folder: 'one' };
+  ok('two swaps of one layer whose glyphs differ where each drives it stay two icons', icons(one) === '[["icon",null],["iconSelected",null]]', icons(one)); }
 // a base layer on one swap and a layer a variant adds on another, drawn together there: two props
 const added = { component: 'Added', props: { on: { type: 'boolean', default: false, figma: 'On', axis: true }, icon: { type: 'instance', figma: 'Icon', swaps: ['a', 'b'] }, icon2: { type: 'instance', figma: 'Icon 2', swaps: ['a', 'b'] } },
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 } },

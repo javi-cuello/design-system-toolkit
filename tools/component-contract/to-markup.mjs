@@ -461,12 +461,18 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const icons = new Map();
   let drivers = null;
   const together = (k1, k2) => (drivers || (drivers = combinations(c).map((w) => new Set(Object.values(expand(c, w)).map((e) => e && e.swappedBy).filter(Boolean))))).some((d) => d.has(k1) && d.has(k2));
+  // (nor two whose layers draw different glyphs where each drives (an Icon and an Icon (selected) on one layer, the
+  // selected variant handing it a filled glyph; one that drives no layer has no glyph to differ): one prop would draw the
+  // first's glyph where the second's is the design's)
+  let glyphs = null;
+  const glyphsOf = (k) => { if (!glyphs) { glyphs = new Map(); for (const w of combinations(c)) for (const e of Object.values(expand(c, w))) if (e && e.swappedBy) glyphs.set(e.swappedBy, (glyphs.get(e.swappedBy) || new Set()).add(e.key || e.component)); } return [...(glyphs.get(k) || [])].sort().join('|'); };
   for (const x of [...out]) {
     const part = x.type === 'icon' && (x.p.swaps || [])[0];
     if (!part) continue;
     const first = icons.get(part);
     if (!first) { icons.set(part, x); continue; }
-    if (together(first.key, x.key)) continue;
+    const g1 = glyphsOf(first.key), g2 = glyphsOf(x.key);
+    if (together(first.key, x.key) || (g1 && g2 && g1 !== g2)) continue;
     first.figmas = [...(first.figmas || [first.p.figma]), x.p.figma];
     // (each swap it stands for, by its contract key: what the module's label says it answers to)
     first.merged = [...(first.merged || [{ key: first.key, p: first.p }]), { key: x.key, p: x.p }];
