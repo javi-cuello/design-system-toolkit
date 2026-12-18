@@ -62,6 +62,9 @@ async function saveAsk() {
 const saveSaid = () => { try { fs.writeFileSync(saveMark(), 'asked\n'); } catch { /* asked again next call */ } };
 // the start after a compaction opens a new cycle, before anything slow can cut it off
 if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(saveMark(), { force: true });
+// the plan's brief last handed over whole (hooks.mjs prompt): a start, a compaction's included, begins a context without it
+const briefMark = () => path.join(os.tmpdir(), `toolkit-plan-brief-${payload.session_id || 'none'}`);
+if (mode === 'start' && payload.session_id) fs.rmSync(briefMark(), { force: true });
 
 /* The state two machines share (state.mjs, bin/state): synced at a start, and at a stop that changed it, in the background so no session waits on the network; a sync that could not finish is said at the next start.
    A start syncs fully; a stop only where something changed or is unpushed. Where no shared repo is set up, nothing runs. TOOLKIT_STATE_SYNC=off: the tests'. */
@@ -342,16 +345,23 @@ if (mode === 'prompt') {
   const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${lines.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
   // the plan's agreed method and the person's rulings beside every ask, a scheduled sweep's included; a machine
   // notice (a task's result, an agent's message) is a result, not an ask, and the next ask carries them (gates.mjs planBrief)
-  let brief = '';
-  if (!payload.agent_id && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+  // whole the first time in a context and after each change, else one line pointing back at it, so a day of sweeps
+  // does not carry the same 2.5k tokens a prompt (review of be32986e); a start empties the mark (briefMark)
+  let brief = '', hash = '';
+  if (!payload.agent_id && payload.session_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
     try {
       const g = await import('./gates.mjs');
       const plan = g.planPath(payload.session_id);
-      if (!g.machinePrompt(payload.prompt) && fs.existsSync(plan)) brief = g.planBrief(fs.readFileSync(plan, 'utf8'), plan) || '';
-    } catch { /* advice only: the plan is still read at the start and a compaction */ }
+      const whole = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan) : null;
+      if (whole) {
+        hash = createHash('sha1').update(whole).digest('hex');
+        brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? g.planBriefAgain(plan) : whole;
+      }
+    } catch { brief = ''; /* advice only: the plan is still read at the start and a compaction */ }
   }
   const context = [brief, open].filter(Boolean).join('\n');
   if (context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }));
+  if (hash) try { fs.writeFileSync(briefMark(), hash + '\n'); } catch { /* handed over whole again next prompt */ }
   process.exit(0);
 }
 

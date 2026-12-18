@@ -54,7 +54,7 @@ They act only inside the toolkit or a project repo (one with a `figma-design-sys
 
 | File | Job |
 |---|---|
-| `hooks.mjs` | The entry point: `start`, `stop`, `prompt` and `edit`, as above. Reads `bin/closing --brief` for what is open. |
+| `hooks.mjs` | The entry point: `start`, `stop`, `prompt` and `edit`, as above. Reads `bin/closing --brief` for what is open; `prompt` also hands over an open plan's Aim method lines and Rulings (`planBrief`, README's [The plan beside every ask](README.md#the-plan-beside-every-ask)). |
 | `standards-read.mjs` | Which standard, and which part of it, governs a file, so `edit` hands over the right rules; `knowledge` names the pages an interface file is built from (`tools/shared/knowledge.mjs`). |
 | `stop-items.mjs` | Remembers which open items a session has already been handed, so each comes once; `ownUncommitted` is the Stop check below; `lastTurn` reads the turn back to the person's message. |
 | `knowledge-read.mjs` | Which pages a commit's `Knowledge:` trailer names that the session has not read whole: the commit gate above. |
@@ -82,5 +82,6 @@ A full context compacts at 200k tokens and carries on by itself (toolkit-standar
 - The PreCompact hook (`hooks.mjs precompact`) prints what the summary keeps: the step in flight, the plan, each worktree and land, each background task, uncommitted files, the `Open:` items and the person's rulings.
 - At 160k tokens (`SAVE_AT`), once before each compaction, the main session is asked to write its rulings and lessons into its plan's Rulings and Lessons sections and prune the plan to `# Log`, told its head against `HEAD_LINES` and its whole against `PLAN_LINES` (`saveAsk`). It comes with the first tool call the hooks see past that line, else as a block when the turn ends, a stop after another gate's block included. The summary is lossy; the plan is not.
 - The start after a compaction tells the session to carry on with that step, re-reading its plan's Rulings and Lessons first, then git status.
+- Between compactions, the prompt hook hands over the plan's Aim method lines and Rulings whole once a context and on each change, and a one-line pointer otherwise (`planBrief`, `PROMPT_PLAN_CHARS`).
 - The start says when the window or the hook is missing.
 - A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 200k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").

@@ -29,37 +29,59 @@ test('prompt hands over what stop kept, once, as context the user does not see',
 });
 
 test("every prompt of a session whose plan is open carries the Aim's method lines and the Rulings, capped; a done plan, a machine notice and a folder outside the toolkit none", async () => {
+  const { PROMPT_PLAN_CHARS } = await import('./gates.mjs');
   const session_id = `test-${process.pid}-${Date.now()}-brief`;
   const plan = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`);
-  const go = (prompt, cwd = TOOLKIT) => JSON.parse(run('prompt', { session_id, cwd, prompt }).stdout || '{}').hookSpecificOutput?.additionalContext || '';
-  const body = ['# A plan', '', '## Aim', 'The end state in the world.', 'success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', 'execution: one cause per front, merged at once.', 'exits: a named gap only.', 'Other prose about the aim.', '### Method', 'tick: each piece answers it.', '', '## Goal', 'method: not the Aim\'s.', '',
-    '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '- 2026-12-18 11:55: one execution strategy, used unchanged.', '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
+  const call = (prompt, extra = {}, env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'prompt'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, prompt, ...extra }), encoding: 'utf8', env: { ...process.env, ...env } });
+  const go = (prompt, extra, env) => JSON.parse(call(prompt, extra, env).stdout || '{}').hookSpecificOutput?.additionalContext || '';
+  const fresh = () => run('start', { session_id, cwd: os.tmpdir(), source: 'compact' }); // a new context: the brief goes whole again
+  const body = ['# A plan', '', '## Aim', 'The end state in the world.', 'success: the table reads 95%.', 'Success is prose, not a line of method.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', 'Other prose about the aim.', '### Method', 'tick: each piece answers it.', '', '## Goal', 'method: not the Aim\'s.', '',
+    '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy, used unchanged.', '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
   fs.writeFileSync(plan, body.join('\n') + '\n');
+  fresh();
   const said = go('make the cadence automated');
   assert.match(said, /^Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new\.\n/);
-  for (const l of ['success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', 'execution: one cause per front, merged at once.', 'exits: a named gap only.', '### Method', 'tick: each piece answers it.', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '- 2026-12-18 11:55: one execution strategy, used unchanged.'])
+  for (const l of ['success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', '### Method', 'tick: each piece answers it.', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy, used unchanged.'])
     assert.ok(said.includes(l + '\n'), l);
-  for (const l of ['The end state in the world.', 'Other prose about the aim.', "method: not the Aim's.", 'not handed over.', 'an old one.']) assert.ok(!said.includes(l), l);
+  for (const l of ['The end state in the world.', 'Success is prose', 'Other prose about the aim.', "method: not the Aim's.", 'not handed over.', 'an old one.', 'not shown']) assert.ok(!said.includes(l), l);
   assert.ok(said.includes(plan), 'names the plan');
-  // a scheduled prompt (a sweep) obeys the rulings too; a machine notice is a result, not an ask
-  assert.match(go('Sweep: read bin/status and carry on'), /^Before answering/);
-  assert.equal(go('<task-notification>\n<task-id>a1</task-id>\n</task-notification>'), '');
-  // capped by whole lines, the rest named with where to read it
-  fs.writeFileSync(plan, body.join('\n').replace('## Lessons', Array.from({ length: 400 }, (_, i) => `- ruling ${i}: ${'x'.repeat(60)}`).join('\n') + '\n\n## Lessons') + '\n');
+  // handed over whole once a context: unchanged, the next ask (a scheduled sweep's too) gets one line pointing back at it
+  const again = go('Sweep: read bin/status and carry on');
+  assert.match(again, /^Before answering, check the ask against these; .*handed over earlier in this context, unchanged since/);
+  assert.equal(again.split('\n').filter(Boolean).length, 1);
+  // a machine notice is a result, not an ask
+  for (const n of ['<task-notification>\n<task-id>a1</task-id>\n</task-notification>', '<teammate-message from="x">done</teammate-message>', '<local-command-stdout>ok</local-command-stdout>']) assert.equal(go(n), '', n);
+  // with the closing pass's items, both go
+  fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-pending-${session_id}`), 'toolkit: 1 uncommitted: a.md\n');
+  assert.match(go('carry on'), /^Before answering[\s\S]*\nThe closing pass[\s\S]*a\.md/);
+  // a changed plan goes whole again, capped: the Aim first, then the newest rulings, each whole, the rest named
+  const many = Array.from({ length: 400 }, (_, i) => `- 2026-12-01 ${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}, ruling ${i}: ${'x'.repeat(60)}`);
+  fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
   const capped = go('carry on');
-  const { PROMPT_PLAN_CHARS } = await import('./gates.mjs');
-  assert.ok(capped.length <= PROMPT_PLAN_CHARS + 400, `${capped.length}`);
+  assert.ok(capped.length <= PROMPT_PLAN_CHARS, `${capped.length}`);
   assert.match(capped, /execution: one cause per front/);
-  assert.match(capped, /- ruling \d+: x+\n…/);
-  assert.match(capped, /more lines of the Rulings not shown: read them in .*toolkit-plan-/);
-  // a done plan, a plan with neither, a folder outside the toolkit: nothing
-  assert.equal(go('carry on', os.tmpdir()), '');
+  assert.match(capped, /"more automated cadence"/);
+  assert.match(capped, /ruling 399: x+\n/);
+  assert.doesNotMatch(capped, /ruling 0: /);
+  assert.match(capped, /\n… \d+ more of the plan's Aim method lines and rulings not shown \(the oldest rulings first\): read them in .*toolkit-plan-/);
+  // a line longer than the cap is left out, never everything after it
+  fs.writeFileSync(plan, body.join('\n').replace('exits: a named gap only.', `exits: ${'y'.repeat(PROMPT_PLAN_CHARS)}`) + '\n');
+  const long = go('carry on');
+  assert.doesNotMatch(long, /yyyy/);
+  assert.match(long, /one execution strategy, used unchanged/);
+  assert.match(long, /… 1 more of/);
+  // an agent, the gates off, a folder outside the toolkit, a done plan, a plan with neither, no plan: nothing
+  fs.writeFileSync(plan, body.join('\n') + '\n# changed\n');
+  assert.equal(go('carry on', { agent_id: 'a1' }), '');
+  assert.equal(go('carry on', {}, { TOOLKIT_GATES: 'off' }), '');
+  assert.equal(go('carry on', { cwd: os.tmpdir() }), '');
   fs.writeFileSync(plan, '# A plan\n\n## Aim\nThe end state.\n');
   assert.equal(go('carry on'), '');
   fs.writeFileSync(plan, body.join('\n') + '\nStatus: done\n');
   assert.equal(go('carry on'), '');
   fs.rmSync(plan, { force: true });
   assert.equal(go('carry on'), '');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-plan-brief-${session_id}`), { force: true });
 });
 
 test('the first change in an area is refused once, its rules handed over, until a section of the area\'s standard was opened', () => {
