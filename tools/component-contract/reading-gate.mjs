@@ -676,51 +676,56 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
   return { lines, failed, skipped };
 }
 /* Every outside library with a ledger, copied as the land judges it, re-derived as the private copies are, and read under
-   this change's eval.mjs, one after another; its base lines are the copy's own ledger's, so the live checkout's state never
-   enters. Each line masked (maskHeld), a failure of any step a skip. { lines, failed, skipped (count), judged } */
+   this change's eval.mjs, all at once (round-trip's ruling, 2026-12-18: the land's wall time is the slowest library's,
+   beside the private readings, never after them); its base lines are the copy's own ledger's, so the live checkout's
+   state never enters. Each line masked (maskHeld), a failure of any step a skip; lines said library by library.
+   { lines, failed, skipped (count), judged } */
 export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map() } = {}) {
-  const projects = req('../snapshot/projects.cjs'), T = req('../shared/trial.cjs');
-  const evalFile = path.join(HERE, 'eval.mjs');
+  const projects = req('../snapshot/projects.cjs');
   const onBase = (c) => spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0;
-  const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land)`];
-  let failed = false, skipped = 0, judged = 0;
+  const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land), every library at once`];
+  const jobs = [];
   for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
     let homes;
-    try { homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home))); } catch (e) { lines.push(`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`); skipped++; continue; }
-    for (const h of homes) {
-      const t = Date.now(), into = path.join(work, 'outside', h.name);
-      let held = [];
-      try { held = underRoot(root, () => readHeldOut(h.home)) || []; } catch { /* none readable: the copy's read refuses it below */ }
-      const say = (l) => lines.push(maskHeld(l, held));
-      const skip = (why) => { say(`skip: outside: ${h.name}: ${why}`); skipped++; };
-      try {
-        const c = underRoot(root, () => T.copy(h.name, { into, judged: true }));
-        const ledger = roundsFile(c.at(h.home));
-        if (!fs.existsSync(ledger)) { skip('its copy holds no rounds ledger: not judged'); continue; }
-        const text = fs.readFileSync(ledger, 'utf8'), last = lastBySet(text, { onBase });
-        if (!last.panel && !last['held-out']) { say(`outside: ${h.name}: no whole ${OUTSIDE_LEG} round on the base in its ledger: nothing to hold it to`); continue; }
-        const left = () => Math.max(1, OUTSIDE_TIMEOUT() * 1000 - (Date.now() - t));
-        const d = await rederiveCopy(c.root, h.name, base, { timeout: left });
-        if (d.error) { skip(`its copy could not be re-derived as the land will: ${d.error}`); continue; }
-        if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
-        const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
-        let bad = null;
-        for (const args of [[`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())], ['--panel', '--held-out', '--diff', '--round']]) {
-          const r = await run([evalFile, '--project', h.name, ...args], { env, timeout: left() });
-          if (r.over) { bad = `its reading took over ${OUTSIDE_TIMEOUT()} s and was stopped`; break; }
-          if (r.status == null || r.status >= 2) { bad = `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}`; break; }
-        }
-        if (bad) { skip(bad); continue; }
-        const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
-        const r = outsideFalls(h.name, last, now, excusedOf(root), heldExcused);
-        for (const l of r.lines) say(l);
-        say(`outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
-        if (r.failed) failed = true;
-        if (r.skipped) skipped++; else judged++;
-      } catch (e) { skip(`it could not be copied or read (${sentence(e.message)})`); } finally { fs.rmSync(into, { recursive: true, force: true }); }
-    }
+    try { homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home))); } catch (e) { jobs.push(Promise.resolve({ lines: [`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`], skipped: 1 })); continue; }
+    for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused }));
   }
+  let failed = false, skipped = 0, judged = 0;
+  for (const r of await Promise.all(jobs)) { lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
   return { lines, failed, skipped, judged };
+}
+/* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside). */
+async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused }) {
+  const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
+  const t = Date.now(), into = path.join(work, 'outside', h.name), lines = [], out = { lines, failed: false, skipped: 0, judged: 0 };
+  let held = [];
+  try { held = underRoot(root, () => readHeldOut(h.home)) || []; } catch { /* none readable: the copy's read refuses it below */ }
+  const say = (l) => lines.push(maskHeld(l, held));
+  const skip = (why) => { say(`skip: outside: ${h.name}: ${why}`); out.skipped = 1; return out; };
+  try {
+    const c = underRoot(root, () => T.copy(h.name, { into, judged: true }));
+    const ledger = roundsFile(c.at(h.home));
+    if (!fs.existsSync(ledger)) return skip('its copy holds no rounds ledger: not judged');
+    const text = fs.readFileSync(ledger, 'utf8'), last = lastBySet(text, { onBase });
+    if (!last.panel && !last['held-out']) { say(`outside: ${h.name}: no whole ${OUTSIDE_LEG} round on the base in its ledger: nothing to hold it to`); return out; }
+    const left = () => Math.max(1, OUTSIDE_TIMEOUT() * 1000 - (Date.now() - t));
+    const d = await rederiveCopy(c.root, h.name, base, { timeout: left });
+    if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}`);
+    if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: c.root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
+    for (const args of [[`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())], ['--panel', '--held-out', '--diff', '--round']]) {
+      const r = await run([evalFile, '--project', h.name, ...args], { env, timeout: left() });
+      if (r.over) return skip(`its reading took over ${OUTSIDE_TIMEOUT()} s and was stopped`);
+      if (r.status == null || r.status >= 2) return skip(`eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}`);
+    }
+    const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
+    const r = outsideFalls(h.name, last, now, excusedOf(root), heldExcused);
+    for (const l of r.lines) say(l);
+    say(`outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
+    out.failed = r.failed;
+    if (r.skipped) out.skipped = 1; else out.judged = 1;
+    return out;
+  } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`); } finally { fs.rmSync(into, { recursive: true, force: true }); }
 }
 
 /* The whole gate: 0 every project and component judged and nothing moved unsaid, 1 something did, 77 anything not
@@ -799,6 +804,19 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   // (the projects this change moves and the run judged whole, nothing moved unsaid: those owing a re-pin)
   const moved = [];
   try {
+    // (the outside libraries read beside the projects, never after them: report 181bb66f, round-trip's ruling 2026-12-18)
+    const held = heldCountExcuses(repo, base);
+    for (const r of held.refused) say(`refused: ${r}`);
+    // (a Reading trailer naming an outside library it refuses is said, as the private roots' are; one naming another
+    // library is that library's own root's to say)
+    const excusedRoots = new Map();
+    const excusedOf = (root) => excusedRoots.get(root) || excusedRoots.set(root, underRoot(root, () => {
+      const hs = projects.homes(), heldAll = hs.flatMap((h) => { try { return readHeldOut(h.home) || []; } catch { return []; } });
+      const e = shapeExcuses(repo, base, (lib) => readHeldOut(projects.layout(null, lib).projectDir) || [], (lib) => lib, () => false, 'Reading');
+      for (const r of e.refused) if (hs.some((h) => r.includes(` ${h.name}/`))) say(maskHeld(`refused: ${r}`, heldAll));
+      return e.excused;
+    })).get(root);
+    const outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named });
     const limit = limiter(PARALLEL());
     await Promise.all(tasks.map(async (task) => {
       const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit });
@@ -813,19 +831,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (!r.judged) skippedProjects++;
       unjudgedComponents += r.unjudgedComponents || 0;
     }));
-    // (the outside libraries after the projects, one reading at a time: report 181bb66f)
-    const held = heldCountExcuses(repo, base);
-    for (const r of held.refused) say(`refused: ${r}`);
-    // (a Reading trailer naming an outside library it refuses is said, as the private roots' are; one naming another
-    // library is that library's own root's to say)
-    const excusedRoots = new Map();
-    const excusedOf = (root) => excusedRoots.get(root) || excusedRoots.set(root, underRoot(root, () => {
-      const hs = projects.homes(), heldAll = hs.flatMap((h) => { try { return readHeldOut(h.home) || []; } catch { return []; } });
-      const e = shapeExcuses(repo, base, (lib) => readHeldOut(projects.layout(null, lib).projectDir) || [], (lib) => lib, () => false, 'Reading');
-      for (const r of e.refused) if (hs.some((h) => r.includes(` ${h.name}/`))) say(maskHeld(`refused: ${r}`, heldAll));
-      return e.excused;
-    })).get(root);
-    const o = await judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named });
+    const o = await outside;
     if (o.judged || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
