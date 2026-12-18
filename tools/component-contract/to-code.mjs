@@ -2561,7 +2561,52 @@ export function rulesOf(c, mains, t = HOUSE) {
     for (const o of miss) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
-  return { rules, unread };
+  const lean = mergeAxes(c, rules);
+  DRAWN_FOR.set(lean, { c, mains, t, draw });
+  return { rules: lean, unread };
+}
+/* The rules with each prop dropped from a condition where the rules that differ only in that prop's value all say the
+   same: a part's look that only two props decide was one rule per combination of the others too (an avatar's 13,855;
+   every matched-styles answer of a reading weighs the whole sheet). The rules join where the last of them stood, only
+   where no rule between them names a part of theirs under a condition that can hold together with theirs, so no
+   rule's place in the cascade moves, and each value the prop has is in the group, so the same combinations are reached.
+   A new list: the index rulesAt keeps follows the list it was built on. Proven by selfCheck, which replays the cascade. */
+function mergeAxes(c, rules) {
+  const tag = (v) => `${typeof v}:${String(v)}`, byName = ([a], [b]) => (a < b ? -1 : 1);
+  const values = (k) => { const p = (c.props || {})[k] || {}; return (p.type === 'boolean' ? [false, true] : p.values || [p.default]).map(tag); };
+  const sigOf = (r) => JSON.stringify([Object.entries(r.parts).sort(byName).map(([id, m]) => [id, [...m]]), r.except || []]);
+  let out = rules, changed = true;
+  while (changed) {
+    changed = false;
+    for (const k of [...new Set(out.flatMap((r) => Object.keys(r.when)))].sort()) {
+      const want = values(k), groups = new Map();
+      out.forEach((r, i) => {
+        if (!(k in r.when) || (r.except || []).some(([x]) => x === k) || !Object.keys(r.parts).length) return;
+        const rest = Object.fromEntries(Object.entries(r.when).filter(([x]) => x !== k).sort(byName));
+        const key = JSON.stringify([sigOf(r), rest]);
+        if (!groups.has(key)) groups.set(key, { rest, at: [], seen: new Set() });
+        const g = groups.get(key); g.at.push(i); g.seen.add(tag(r.when[k]));
+      });
+      const drop = new Set(), put = new Map();
+      for (const g of groups.values()) {
+        if (g.at.length < 2 || g.at.length !== g.seen.size || !want.every((v) => g.seen.has(v))) continue;
+        const first = g.at[0], last = g.at[g.at.length - 1], mine = new Set(g.at), r0 = out[last], ids = new Set(Object.keys(r0.parts));
+        let safe = true;
+        for (let i = first + 1; i < last && safe; i++) {
+          if (mine.has(i)) continue;
+          if (drop.has(i) || put.has(i)) { safe = false; continue; }
+          const o = out[i];
+          if (Object.keys(o.parts).some((id) => ids.has(id)) && Object.entries(g.rest).every(([x, v]) => !(x in o.when) || o.when[x] === v)) safe = false;
+        }
+        if (!safe) continue;
+        for (const i of g.at) drop.add(i);
+        drop.delete(last);
+        put.set(last, { when: g.rest, weight: Object.keys(g.rest).length, parts: r0.parts, ...(r0.except && { except: r0.except }) });
+      }
+      if (put.size) { out = out.flatMap((r, i) => (drop.has(i) ? [] : [put.get(i) || r])); changed = true; }
+    }
+  }
+  return out;
 }
 const groupBy = (list, f) => list.reduce((m, x) => m.set(f(x), [...(m.get(f(x)) || []), x]), new Map());
 

@@ -759,6 +759,15 @@ ok('element naming: the element, its parts by data-part, a prop that is an HTML 
 // a layer before a pair in contract order that CSS would rank under it: a combination rule settles it
 const order = { ...chip, variants: [{ when: { selected: true, size: 'sm' }, set: { 'root.background': 'C/a' } }, { when: { selected: true }, set: { 'root.background': 'C/b' } }] };
 ok('where specificity and the contract\'s order disagree, a rule for that combination makes the cascade exact', selfCheck(order, rulesOf(order).rules).length === 0);
+// a look that two props decide, recorded at every combination of a third: one rule on the two, not one per value of the third
+// (to-code mergeAxes), the cascade still rebuilt; a third value left out of the group keeps the rules apart
+{ const wide = { ...chip, props: { ...chip.props, tone: { type: 'enum', values: ['a', 'b', 'c'], default: 'a' } }, invalid: [],
+    variants: ['a', 'b', 'c'].map((tone) => ({ when: { selected: true, size: 'sm', tone }, combination: true, set: { 'label.typography': 'Label/xs' } })) };
+  const lean = rulesOf(wide).rules, said = (r) => Object.keys(r.parts).includes('label') && r.when.size === 'sm';
+  ok('rules that differ only in the value of one prop, every value of it said alike, are one rule without that prop; the cascade is still rebuilt',
+    lean.filter(said).length === 1 && !('tone' in lean.find(said).when) && selfCheck(wide, lean).length === 0, JSON.stringify(lean.map((r) => r.when)));
+  const part = { ...wide, variants: wide.variants.slice(0, 2) };
+  ok('a value of the prop left out of the group keeps the rules apart', rulesOf(part).rules.filter(said).length === 2 && selfCheck(part).length === 0); }
 
 // a text entry: the placeholder and the value Figma draws are one input and its ::placeholder, chosen by the input's own state
 const field = { contract: 1, component: 'Search',
