@@ -464,7 +464,8 @@ try {
 {
   const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-land-')));
   const repo = path.join(R, 'tk');
-  for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
+  // build output is left out: the docs-site step writes and removes .astro while a land runs this (2026-12-18, ENOENT on .astro/.prerender)
+  for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !/[\\/](?:node_modules|\.astro)(?:[\\/]|$)/.test(s) });
   // (two libraries under the default root: the fixture, and a copy of it)
   for (const l of ['p', 'q']) fs.cpSync(path.dirname(home), path.join(R, l), { recursive: true });
   // (q is a project's own library: no panel, drawn whole from its accepted Figma leg, panel.mjs readDrawSet)
