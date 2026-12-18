@@ -283,8 +283,11 @@ function ownOutline(x, mains) {
   if (!x || !mains) return x;
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
-    if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths) || !x[e.parent] || x[e.parent].kind !== 'instance') continue;
-    const h = x[e.parent], m = mains(h.component, h.key), own = m && req('./derive.cjs').atProps(m, h.with || {})[id.slice(e.parent.length + 1)];
+    if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths)) continue;
+    // (its nearest instance: its parent, or one above a frame of that component's own it sits in)
+    let at = e.parent; while (at && x[at] && x[at].kind !== 'instance') at = x[at].parent;
+    if (!at || !x[at]) continue;
+    const h = x[at], m = mains(h.component, h.key), own = m && req('./derive.cjs').atProps(m, h.with || {})[id.slice(at.length + 1)];
     if (own && own.kind === 'graphic' && JSON.stringify(own.paths) === JSON.stringify(e.paths)) { const { paths: _, ...rest } = e; out[id] = rest; }
   }
   return out;

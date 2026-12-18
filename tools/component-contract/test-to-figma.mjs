@@ -1796,6 +1796,13 @@ delete globalThis.figma;
         const g = (p) => ic({ grip: { kind: 'instance', parent: 'root', component: 'Grip' }, 'grip/vector': { kind: 'graphic', parent: 'grip', border: { color: 'Icon/strong', align: 'center', width: 1 }, ...(p && { paths: p }) } });
         ok('…and an open outline its component draws, against a copy cut of it, keeps its stroke\'s alignment alike',
           roundTrip(g(), g(L), { mains: D.byComponentName([grip]) }).rows.length === 0); }
+      // (2026-12-18, S2: a vector in a frame of the placed component, its nearest instance an ancestor, not its parent: a
+      // read-only checkbox's check drawn in a plain frame inside it. The walk records no paths inside an instance, a reading
+      // lists the component's own: compared as unsaid; another outline is still a row)
+      { const P = [{ windingRule: 'NONZERO', data: 'M 0 0 L 4 4 L 0 4 Z' }], box = { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'container', parent: 'root' }, 'mark/vector': { kind: 'graphic', parent: 'mark', paths: P, background: 'Icon/soft' } }, variants: [] };
+        const b = (p) => ic({ box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/mark': { kind: 'container', parent: 'box' }, 'box/mark/vector': { kind: 'graphic', parent: 'box/mark', background: 'Icon/strong', ...(p && { paths: p }) } });
+        ok('…a vector in a frame inside the instance, its component\'s own outline, against a copy cut of it, is no row; another outline is',
+          roundTrip(b(), b(P), { mains: D.byComponentName([box]) }).rows.length === 0 && roundTrip(b(), b([{ windingRule: 'NONZERO', data: 'M 0 0 L 2 2 Z' }]), { mains: D.byComponentName([box]) }).rows.length > 0); }
       // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
       const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
       const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });
