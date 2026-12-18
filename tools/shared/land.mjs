@@ -298,7 +298,7 @@ function stepAgain(dir, line) {
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-'));
   try {
     const r = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', timeout: 1800000,
-      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '' } });
+      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' } });
     return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}` };
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }

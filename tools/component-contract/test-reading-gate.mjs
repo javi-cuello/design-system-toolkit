@@ -231,6 +231,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const outMeant = gate({ OUTSIDE_FALL: 'rule' });
   git('reset', '-q', '--hard', 'HEAD~1');
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
+  // (the step's ceiling bounds it: a step begun 29 minutes ago leaves less than a minute past the margin, so each outside
+  // library is a skip said, never the step killed at its ceiling; 2026-12-18, a carbon land's gate killed at 30 min)
+  const ceilingLate = gate({ TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 29 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' });
+  ok('an outside library the step\'s ceiling leaves too little time for is a skip said, never read', ceilingLate.status === 77 && /^skip: outside: q: too little of the step's ceiling is left to read it/m.test(ceilingLate.stdout) && !/^outside: q: panel/m.test(ceilingLate.stdout), said(ceilingLate));
   // (two libraries read at once, each in its own copy, each said; and one whose held-out set cannot be read is a skip)
   fs.cpSync(path.join(pub, 'q'), path.join(pub, 'r'), { recursive: true });
   const two = gate();

@@ -59,6 +59,15 @@ export function parseArgs(argv) {
 const tagsOf = (s) => (s === '-' ? [] : !s || s === 'alone' ? ['alone'] : s.split(',').filter(Boolean));
 
 export const DEFAULT_CEILING_MS = 30 * 60 * 1000; // a step's ceiling: chosen 2026-12-05 after a step hung 5h20m at 0% CPU; the slowest steps take minutes
+/* What is left of the running step's ceiling, a thirtieth kept to clean up (a minute of 30), in ms: the step's start and
+   its ceiling as the scheduler set them in its env (TOOLKIT_STEP_STARTED, s; TOOLKIT_CHECK_STEP_CEILING_MS), the whole
+   ceiling less the margin where no start is set. A part of a step that may run long (an outside library's reading, a
+   red's replay) takes no more than this, so it is a skip said, never the step killed (2026-12-18: an outside reading
+   given its own 30 minutes inside a 30-minute step killed a land's reading gate). */
+export function stepLeftMs(now = Date.now()) {
+  const ceiling = Number(process.env.TOOLKIT_CHECK_STEP_CEILING_MS) || DEFAULT_CEILING_MS, started = Number(process.env.TOOLKIT_STEP_STARTED) || 0;
+  return (started ? ceiling - (now - started * 1000) : ceiling) - ceiling / 30;
+}
 /* A step's key in the durations file: its fields, a land's judged copies (trial.cjs: a new folder under its judged
    folder each run, `<hash>` or `frozen-<pid>-…/copies`) written as <run>, so a step keeps one time across runs; a key
    still naming one (written before) is dropped. 2026-12-15: s_reading_gate held 46 keys, one per land, and the scheduler
@@ -119,7 +128,7 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
         running.add(s); for (const t of s.tags) held[t] = (held[t] || 0) + 1;
         const st = path.join(state, String(s.i).padStart(4, '0'));
         let out = '', err = '';
-        const c = spawn(runner[0], [...runner.slice(1), ...s.fields], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, TOOLKIT_CHECK_STATE: st } });
+        const c = spawn(runner[0], [...runner.slice(1), ...s.fields], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(ceilingMs) } });
         c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
         c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (err += d));
         const t0 = process.hrtime.bigint();

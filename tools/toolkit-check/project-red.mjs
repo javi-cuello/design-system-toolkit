@@ -36,6 +36,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
+import { stepLeftMs } from './check-parallel.mjs';
 
 // the same ceiling a step has in the scheduler (check-parallel.mjs, its override included) and in bin/land's re-run; a
 // thirtieth of it (a minute of 30) is kept to stop main's run and clean up before the scheduler kills the step
@@ -209,7 +210,7 @@ export async function judge(repo, fn, args, detail, full = '') {
     if (v.warn) return v;
   }
   // what is left of the step's own 30 minutes (check-parallel.mjs kills the step, and this, past it), a minute kept to clean up
-  const started = +process.env.TOOLKIT_STEP_STARTED || 0, budget = (started ? CEILING - (Date.now() - started * 1000) : CEILING) - MARGIN;
+  const budget = stepLeftMs();
   if (budget < MARGIN) return { warn: false, say: `not judged: too little of the step's ${Math.round(CEILING / 60000)} minutes is left to run it on ${at}` };
   let t;
   const quiet = console.error; console.error = () => {}; // temp's lines about the installs it links

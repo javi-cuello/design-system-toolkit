@@ -39,7 +39,7 @@ project_bad() {
   PB_DETAIL=${1:-}; PB_FULL=${2:-}
   PB_WHOLE=$(mktemp); printf '%s' "${2:-}" > "$PB_WHOLE"
   # (the step's arguments one each, an empty one kept in its place: tab_run, never a split on IFS, which collapses it)
-  J=$(export TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="$T_STEP"; printf '%s\n' "${1:-}" | tab_run pb_judge "$STEP_ARGS" 2>&1)
+  J=$(export TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="${TOOLKIT_STEP_STARTED:-$T_STEP}"; printf '%s\n' "${1:-}" | tab_run pb_judge "$STEP_ARGS" 2>&1)
   PB=$?; rm -f "$PB_WHOLE"
   # (exit 0: the same red seen on a run beside this one, so kept for later lands, record_step; exit 3: warned with nothing
   # run beside it, this tree being main's toolkit itself, so seen once and never kept)

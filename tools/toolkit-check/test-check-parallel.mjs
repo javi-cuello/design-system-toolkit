@@ -102,10 +102,11 @@ assert.equal(spawnSync('node', [SCHED, '--state', tmp], { input: '' }).status, 2
 // A step past its ceiling is killed with its children, named red with ceiling and elapsed time, and noted for re-run.
 {
   const dir = fs.mkdtempSync(path.join(tmp, 'ceil-')), state = path.join(dir, 'state'); fs.mkdirSync(state);
-  const pidFile = path.join(dir, 'child.pid'), rerun = path.join(dir, 'rerun');
+  const pidFile = path.join(dir, 'child.pid'), rerun = path.join(dir, 'rerun'), envFile = path.join(dir, 'env.json'), t0 = Date.now();
   const hang = path.join(dir, 'hang.mjs');
   fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify([process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS]));
 fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {}, 1000);`);
   const r = spawnSync('node', [SCHED, '--state', state, '--', process.execPath, hang], { input: '-\ts_hang\targ\n', encoding: 'utf8', timeout: 20000,
     env: { ...process.env, TOOLKIT_CHECK_STEP_CEILING_MS: '800', TOOLKIT_CHECK_RERUN_FILE: rerun } });
@@ -113,6 +114,9 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   const failed = fs.readFileSync(path.join(state, 'failed'), 'utf8');
   assert.match(failed, /step 1 \(s_hang arg\) killed: past its 0\.8 s ceiling, ran 0\.[89]|step 1 \(s_hang arg\) killed: past its 0\.8 s ceiling, ran 1\.\d s/, 'red, naming step, ceiling and elapsed');
   assert.equal(fs.readFileSync(rerun, 'utf8'), 's_hang\targ\n', 'noted for the one re-run');
+  // (a step is told when it began and its ceiling, so a long part of it stops short of the kill: stepLeftMs)
+  const [started, ceiling] = JSON.parse(fs.readFileSync(envFile, 'utf8'));
+  assert.ok(Number(started) * 1000 >= t0 - 1000 && Number(started) * 1000 <= Date.now() && ceiling === '800', `a step's env names its start and its ceiling: ${started} ${ceiling}`);
   const pid = Number(fs.readFileSync(pidFile, 'utf8'));
   const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
   for (let i = 0; i < 40 && alive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
@@ -183,5 +187,16 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   assert.deepEqual(Object.keys(kept).sort(), ['g\t<run>\tok', 'h\t-\tok'], `a run's folder keyed as <run>, the old run-bound key dropped: ${JSON.stringify(kept)}`);
 }
 
+{
+  // what a step has left: its ceiling less the time since it began, less a thirtieth kept to clean up
+  const { stepLeftMs } = await import('./check-parallel.mjs');
+  const keep = [process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS];
+  process.env.TOOLKIT_CHECK_STEP_CEILING_MS = '1800000'; process.env.TOOLKIT_STEP_STARTED = '1000';
+  assert.equal(stepLeftMs(1000 * 1000 + 600000), 1800000 - 600000 - 60000, 'ten minutes in: twenty left, less a minute');
+  delete process.env.TOOLKIT_STEP_STARTED;
+  assert.equal(stepLeftMs(), 1800000 - 60000, 'with no start set: the whole ceiling, less the margin');
+  for (const [k, v] of [['TOOLKIT_STEP_STARTED', keep[0]], ['TOOLKIT_CHECK_STEP_CEILING_MS', keep[1]]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok check scheduler: 39 assertions');
+console.log('ok check scheduler: 42 assertions');
