@@ -1874,7 +1874,7 @@ export function markColourInside(fromCode, mainOf, atProps) {
   const place = (a, id, e) => {
     const m = e.kind === 'instance' && typeof e.background === 'string' && mainOf(e.component, e.key);
     const d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
-    if (!d || !d.up.length || Object.keys(a).some((k) => k.startsWith(`${id}/`))) return null;
+    if (!d || !d.up.length || e.background === d.layers[d.layers.length - 1][1].background || Object.keys(a).some((k) => k.startsWith(`${id}/`))) return null;
     return d;
   };
   const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
@@ -6059,7 +6059,7 @@ async function main() {
         if (!written || !/var\(/.test(written)) continue;
         const shown = await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, q);
         const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid);
-        if (typeof t === 'string' && !/^rgba?\(/.test(t)) for (const [k, g] of drawing.layers) anatomy[`${hid}/${k === drawing.key && g.name && drawing.up.length === 0 ? camel(g.name) : k}`] = k === drawing.key ? { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}`, background: t } : { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}` };
+        if (typeof t === 'string' && !/^rgba?\(/.test(t)) for (const [k, { absolute, constraints, paths, ...g }] of drawing.layers) anatomy[`${hid}/${k === drawing.key && g.name && drawing.up.length === 0 ? camel(g.name) : k}`] = k === drawing.key ? { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}`, background: t } : { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}` };
       }
       inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);
       // each combination in the one spelling, and a placed instance's own styling left to its component, as derive does

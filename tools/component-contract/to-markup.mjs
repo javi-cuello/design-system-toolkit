@@ -632,7 +632,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       // fill on: where the design's only difference inside it is the fill of the one graphic it draws, that is the mark's
       // colour, as a swapped mark's own fill is, swappedLook)
       const only = Object.entries(nested), markFill = Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk))
-        && Object.values(Lm.anatomy).filter((g) => g && g.kind === 'graphic').length === 1 && only.length === 1 && Object.keys(only[0][1]).join() === 'attrs' && Object.keys(only[0][1].attrs).join() === 'style' && /^background: [^;]+$/.test(only[0][1].attrs.style);
+        && Object.values(Lm.anatomy).filter((g) => g && g.kind === 'graphic').length === 1 && only.length === 1 && Object.entries(Lm.anatomy).some(([gk, g]) => g && g.kind === 'graphic' && gk.split('/').pop() === only[0][0]) && Object.keys(only[0][1]).join() === 'attrs' && Object.keys(only[0][1].attrs).join() === 'style' && /^background: var\(--[^)]+\)$/.test(only[0][1].attrs.style);
       if (markFill) entry.attrs = { ...entry.attrs, style: only[0][1].attrs.style.replace(/^background:/, 'color:') };
       else if (Object.keys(nested).length) entry.parts = nested;
     }

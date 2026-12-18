@@ -5630,6 +5630,8 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     moved && !('background' in r.anatomy['icon/mark']) && !r.anatomy['icon/mark'].collections && r.anatomy['icon/mark/box/glyph'].background === 'C/inverse' && r.anatomy['icon/mark/box/glyph'].parent === 'icon/mark/box'
     && r.anatomy['icon/mark/box'].parent === 'icon/mark' && r.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && !r.anatomy['icon/mark/box/glyph'].paths && !r.anatomy['icon/mark/box/glyph'].constraints && !r.anatomy['icon/mark/box/glyph'].absolute, JSON.stringify(r.anatomy));
   ok('…a graphic at the root keeps the colour on the mark, as read before', r.anatomy['icon/flat'].background === 'C/inverse' && !r.anatomy['icon/flat/glyph']);
+  const same = read(); same.anatomy['icon/mark'].background = 'C/icon';
+  ok('…a colour the drawing already draws its graphic in is no override, left as read', !markColourInside(same, mains, atP) && same.anatomy['icon/mark'].background === 'C/icon');
   const had = read(); had.anatomy['icon/mark/box/glyph'] = { kind: 'graphic', parent: 'icon/mark', background: 'C/own' };
   ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, atP) && had.anatomy['icon/mark'].background === 'C/inverse');
 }
