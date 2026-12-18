@@ -51,7 +51,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
-import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
+import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -539,7 +539,7 @@ export function afterRing(s, f, r, corner, drawn) {
   const d = px(s.borderTopWidth) + px(f.top), c = corner(f.borderTopLeftRadius, r.width - 2 * d, r.height - 2 * d);
   return { color: f.outlineColor, width: fo.width, offset: fo.offset - d, radius: c.radius, full: !!c.full, after: true, grow: +(fo.offset + fo.width).toFixed(2) };
 }
-export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
+export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAt', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
    its own text content. Tested by test-from-code.mjs. */
@@ -790,6 +790,15 @@ export function shadowOnlyRings(bs) {
     if (x === undefined || y === undefined || (blur || 0) !== 0) return false;
     return (spread || 0) !== 0 ? x === 0 && y === 0 : (x === 0) !== (y === 0);
   });
+}
+/* The computed box-shadow's layers left as the effect once its border rings are taken (`isBorder(layer, i)`): `shadow`,
+   their text, and `shadowAt`, where each stands among the computed layers (`at`, of `of`), so a layer's colour token is
+   read from that layer's own text alone, never a ring's beside it (the carbon slider knob: var(--focus) ring, then an
+   inner shadow written #ffffff, 2026-12-18). Null when every layer is a ring. Run in the page too, as its source.
+   Tested by test-from-code.mjs. */
+export function shadowDrops(layers, isBorder) {
+  const at = layers.map((p, i) => i).filter((i) => !isBorder(layers[i], i));
+  return at.length ? { shadow: at.map((i) => layers[i]).join(','), shadowAt: { at, of: layers.length } } : null;
 }
 /* A placed component the page draws no stroke on (no border, ring or outline read: `strokeless`) where its component's
    root has one at its props has had it cleared, as to-code writes a contract's `none` (rules.mjs CLEARED): read back so.
@@ -1304,7 +1313,8 @@ export function outsideRing(layers, o) {
 }
 /* A box-shadow no style draws, as the contract says an effect with no style (derive's `{ layers }`, css.mjs's reverse):
    each layer as cssShadows parses it (parity/external.mjs) a shadow's type, offset, blur and spread, its colour as
-   `colourOf` names it (the token the code wrote, else the value). Tested by test-from-code.mjs. */
+   `colourOf(colour, layer)` names it (the token that layer's own text wrote, else the value: the layer carries `at`,
+   where it stands among the computed box-shadow's layers). Tested by test-from-code.mjs. */
 /* A border-image as css.mjs paints a gradient stroke, back to Figma's paint: the one gradient layer fillsFromCss reads
    (rules.mjs), each stop's colour as `colourOf` names it. Null where it is not one gradient Figma reads. Tested by
    test-from-code.mjs. */
@@ -1313,9 +1323,17 @@ export async function borderGradient(im, colourOf) {
   const g = fills.length === 1 && typeof fills[0] === 'object' ? fills[0] : null;
   return g && { ...g, stops: await Promise.all(g.stops.map(async (st) => ({ ...st, color: await colourOf(st.color) }))) };
 }
+/* A box-shadow's layers as cssShadows parses them, each with `at`, where it stands among the computed layers (`where`,
+   shadowAt: top first, as box-shadow lists them; none known, undefined). Attached here, before shadowLayers reverses them
+   into Figma's order, so each Figma layer asks for its own token. Tested by test-from-code.mjs. */
+export async function shadowsWithPlaces(css, where) {
+  const { cssShadows } = await import('../parity/external.mjs');
+  return cssShadows(css).map((l, i) => ({ ...l, at: where && where.at[i] }));
+}
 export async function shadowLayers(parsed, colourOf) {
-  // (box-shadow lists its top layer first, Figma its bottom one: values.mjs shadowOrder)
-  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color) }))) };
+  // (box-shadow lists its top layer first, Figma its bottom one: values.mjs shadowOrder; an inset layer's spread is an
+  // inner shadow's, both contracting: figma-fact: inner-shadow-spread-contracts)
+  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color, l) }))) };
 }
 /* A blur as css.mjs writes one, read back: a filter that is one blur() alone a layer blur, a backdrop-filter that is one a
    background blur, each at twice its length (Figma's radius, which css.mjs halves); [] where neither is. Tested by
@@ -2265,7 +2283,7 @@ export const INSTANCE_CSS = {
   layout: ['justify-content', 'align-items', 'flex-direction', 'gap', 'row-gap', 'column-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
   radius: ['border-top-left-radius', 'border-radius'], full: ['border-top-left-radius', 'border-radius'],
   border: ['border-top-width', 'border-top-color', 'border-top', 'border', 'border-width', 'border-color', 'box-shadow'],
-  shadow: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
+  shadow: ['box-shadow'], shadowAt: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
   ownOutline: ['outline-color', 'outline-width', 'outline-style', 'outline'],
 };
 // (an outline that reads the ring knob first, `var(--<prefix>ring, …)`, is to-code's focus ring (ringOf), never a stroke:
@@ -2754,6 +2772,13 @@ export function turnedBack(at, width, height) {
 export function designHugsOn(c, id, axis) {
   return !!c && [((c.anatomy || {})[id] || {})[axis], ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.${axis}`], ((v.add || {})[id] || {})[axis]])].some((x) => x === 'hug');
 }
+
+/* The length of a parent that writes none on an axis (`authored`: its logical and physical size as written, each auto,
+   empty or a content keyword: autoSized), so hugs what it holds: the box it renders at (`box`), as Figma measures a frame
+   that hugs. For the room a part stretched between its insets takes (stretchedLength, which still holds the part to its own
+   box); one written as anything else, a share or a calc, says none. A notification's accent line in a root that hugs: the
+   design states its 48 and 68, the reading said none (2026-12-18). Tested by test-from-code.mjs. */
+export const huggedRoom = (authored, box) => authored.every(autoSized) && typeof box === 'number' ? box : null;
 
 /* The length a part stretched on an axis takes there where it sits unplaced inside a placed component (unplacedIn): derive
    keeps no constraints there, and so drops no length (derive.cjs place), stating the one the instance renders it at. Read so:
@@ -3658,7 +3683,10 @@ async function forceAt(tab, at, also = []) {
    difference. Lets go of what it forced. Tested by test-from-code.mjs. */
 export async function drawnAsSeen(tab, targets) {
   const { forceState, releaseStates, call } = await import('../shared/cdp.mjs');
-  const look = (q) => call(tab, (sel) => [...document.querySelectorAll(sel)].flatMap((n) => [n, ...n.querySelectorAll('*')]).map((n) => { const s = getComputedStyle(n); return [...s].map((p) => `${p}:${s.getPropertyValue(p)}`).join(';'); }).join('|'), q);
+  // (its computed look, its ::before and ::after's too, never its custom properties: one alone draws nothing,
+  // css-variables-1 §2, and the holder's sheet gives the placed one's own at rest what its pointer rule takes as its
+  // fallback, so forced the property goes and the look stays, a definition tooltip's item at Hover while shown)
+  const look = (q) => call(tab, (sel) => [...document.querySelectorAll(sel)].flatMap((n) => [n, ...n.querySelectorAll('*')]).flatMap((n) => [null, '::before', '::after'].map((pe) => { const s = getComputedStyle(n, pe); return [...s].filter((p) => !p.startsWith('--')).map((p) => `${p}:${s.getPropertyValue(p)}`).join(';'); })).join('|'), q);
   const out = [];
   for (const x of targets) {
     const before = await look(x.selector);
@@ -4810,7 +4838,7 @@ async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, elementIn, authoredWidth, authoredVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -5074,14 +5102,14 @@ async function main() {
       // (each part to-code re-declares a mode of at that state, with the modes the design gives it under each key, and
       // its own answer here, null where the state takes the mode away: what a reading tries first, stateModes)
       const setByState = figmaContract && (L.pseudoOf || {})[args.__state] ? (await import('./to-code.mjs')).pointerModesOf(figmaContract, settings) : new Map();
-      const stateKeyed = setByState.size ? { keys: [...setByState.values()].reduce((o, x) => { for (const [k, vs] of Object.entries(x.values)) o[k] = [...new Set([...(o[k] || []), ...vs])]; return o; }, {}), expect: Object.fromEntries([...setByState.keys()].map((id) => [id, Object.fromEntries(Object.keys(setByState.get(id).values).map((k) => [k, ((drawnHere()[id] || {}).modes || {})[k] ?? null]))])) } : null;
+      const stateKeyed = setByState.size ? { keys: [...setByState.values()].reduce((o, x) => { for (const [k, vs] of Object.entries(x.values)) o[k] = [...new Set([...(o[k] || []), ...vs])]; return o; }, {}), expect: Object.fromEntries([...setByState.keys()].map((id) => [id, Object.fromEntries(Object.keys(setByState.get(id).values).map((k) => [k, ((drawnHere()[id] || {}).modes || {})[k] ?? null]))])), stated: Object.fromEntries([...setByState].filter(([, x]) => (x.stated || []).length).map(([id, x]) => [id, x.stated])) } : null;
       // each element two layers of the design share, by what it draws (namedAt): its icon's name, else the first inside it
       const twice = [...new Set(named.map((x) => x[0]).filter((sl, i, a) => a.indexOf(sl) !== i))];
       const glyphs = twice.length ? await call(L.tab, (sels) => Object.fromEntries(sels.map((sl) => { const n = document.querySelector(sl), g = n && (n.getAttribute('data-icon') || (n.querySelector('[data-icon]') || { getAttribute: () => null }).getAttribute('data-icon')); return [sl, g || null]; })), twice) : {};
-      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc]]) => {
+      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc, figmaModesPropertySrc]]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
-        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
+        const [shadowOnlyRings, shadowDrops] = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
         const sideStrokes = new Function(`return ${sidesSrc}`)(), [paddingOf, borderSides] = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
         // a colour that paints nothing: fully transparent, whatever its channels
@@ -5095,6 +5123,9 @@ async function main() {
         const opensPlaced = new Function(`return ${opensPlacedSrc}`)();
         // (the name a sheet states for a part at the forced pointer state, its own custom property: statedName)
         const nameProperty = new Function(`return ${figmaNamePropertySrc}`)(), statedNameOf = new Function(`return ${statedNameSrc}`)();
+        // (the modes of keys the token build declares nothing under, stated at the forced state as the part's own custom
+        // property, to-code figmaModesProperty: URL search parameters in one CSS string)
+        const modesProperty = new Function('figmaNameProperty', `return ${figmaModesPropertySrc}`)(nameProperty);
         const nameInside = new Function(`return ${nameInsideSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(), afterRing = new Function(`return ${afterRingSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
         for (const [s, id, kind] of named) { const [n, words] = elementOfLayer(document.querySelector(s), id, kind, rootRe, others); if (!n) continue; if (words) { if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); continue; } if (!n.hasAttribute('data-figma-id')) n.setAttribute('data-figma-id', id); else if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); }
         const out = [], seen = {};
@@ -5187,7 +5218,10 @@ async function main() {
           const attrModes = Object.fromEntries(modeKeys.map((k) => [k, n.getAttribute(`data-${k}`) || (host && host.getAttribute(`data-${k}`))]).filter(([, v]) => v));
           // (at a pointer state that sets modes, as its computed values say them, read on the element the sheet writes
           // them on, its attributes' modes, the host's included, the ones it starts from: stateModes)
-          const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : attrModes;
+          const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : { ...attrModes };
+          // (and, there, those the sheet states instead, to-code pointerModesOf `stated`: a key it leaves out is taken away)
+          const statedModes = atState && (stateKeys.stated || {})[id] ? statedNameOf(s.getPropertyValue(modesProperty(id))) : null;
+          if (statedModes != null) { const o = Object.fromEntries(new URLSearchParams(statedModes)); for (const k of stateKeys.stated[id]) { if (o[k] != null) modes[k] = o[k]; else delete modes[k]; } }
           const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed: { inside, at: n.getAttribute('data-figma-id'), markup: n.getAttribute('data-figma-name') } }), ...(nameMapped && { nameMapped }), ...(!inside && n.hasAttribute('data-words-of') && { wordsOf: n.getAttribute('data-words-of') }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
@@ -5391,8 +5425,9 @@ async function main() {
             // every shadow but the border read above: an inset one with no offset or blur, or a side's ring
             // (a ring of no width draws nothing; one of width the stroke taken above alone, the rest effects)
             const isBorder = (p, i) => (!!insetStroke(p) && (insetStroke(p).width === 0 || i === strokeAt)) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i)) || !!(outside && outside.used.includes(i));
-            const drops = layers.filter((p, i) => !isBorder(p, i));
-            if (drops.length) e.shadow = drops.join(',');
+            // (with where each stands among the computed layers: shadowDrops)
+            const drops = shadowDrops(layers, isBorder);
+            if (drops) Object.assign(e, drops);
             // the side rings taken as a border, with the shadow they came from: a style that draws them itself takes them back (below)
             if (ss) { e.shadowAll = layers.join(','); e.ringsUsed = ss.used.map((i) => layers[i]); }
           }
@@ -5455,7 +5490,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString()]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString()]]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -5571,7 +5606,9 @@ async function main() {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
-        if (v && !(field in e)) {
+        // (a 0 written as a token, var(), is a minimum the design binds to a token worth 0, read and named back below;
+        // a bare 0 is the sheet's own reset (css.mjs: a filling flex item's min-width: 0), no minimum of the design's)
+        if ((v || (v === 0 && own == null)) && !(field in e)) {
           // written to hold only while the box holds no element (to-code's whileEmpty, EMPTY_FORMS): said so; inside a
           // placed instance, its component's rule, which derive keeps none of there: not read
           const whileEmpty = emptyOnly(await authoredSelector(L.tab, q, css, styles));
@@ -5631,12 +5668,16 @@ async function main() {
       // (the parent's length a share of it resolves against, as its sheet writes it, px or rem, at every decimal written:
       // its reading's two decimals would move a share of it past the half hundredth sameAsRead allows; else as read)
       // (`written`: the sheet's length only, null where it writes none, never the reading's own: stretchedLength)
-      const writtenRoom = async (u, axis, { written = false } = {}) => {
+      const writtenRoom = async (u, axis, { written = false, hugged = false } = {}) => {
         if (!(u.id in shown)) return written ? null : u[axis];
         // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
         const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const px = lengthPx(w, C.remPx); return px != null && px >= 0 ? px : null; };
-        const own = len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles }));
+        const sizes = await Promise.all([axis === 'width' ? 'inline-size' : 'block-size', axis].map((p) => authoredWidth(L.tab, sel, p, { raw: true, cache: styles })));
+        const own = len(sizes[0]) ?? len(sizes[1]);
         if (own != null) return own;
+        // (asked so, one that writes no length hugs what it holds: its box, huggedRoom)
+        const hug = hugged ? huggedRoom(sizes, u.box ? u.box[axis === 'width' ? 0 : 1] : null) : null;
+        if (hug != null) return hug;
         // (one written no length but placed absolute and stretched between two insets it writes, in a positioned
         // parent: that parent's written room less both, where its box confirms it (stretchedLength), a frame pinned top and
         // bottom whose line is 100% of it; insets only stretch an absolutely positioned box, CSS 2 §10.3.7; a fixed one is placed against the viewport, not its
@@ -5712,7 +5753,7 @@ async function main() {
               }
               if (to === 'stretch') {
                 const [n, f] = axis === 'width' ? [o.x, o.end] : [o.y, o.bottom];
-                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : null;
+                const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true, hugged: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : null;
                 if (said != null) e[own] = said; else delete e[own];
                 continue;
               }
@@ -5825,7 +5866,8 @@ async function main() {
         const el = from || at.slice(0, at.lastIndexOf('.'));
         // (`background:base`: the colour layer at the bottom of a layered background, the last of its layers, written
         // var() there; `box-shadow:width`, `box-shadow:colour`: that part of the inset stroke a border is drawn with, as written, through
-        // the custom properties it names to the tokens set there, external.mjs authoredStrokeVars). Only a
+        // the custom properties it names to the tokens set there, external.mjs authoredStrokeVars; `box-shadow:layer<i>of<n>`:
+        // the i-th of its n computed layers alone, external.mjs authoredLayerVars). Only a
         // token one of a property's vars names settles it: a guess by value there (a reset's var that holds another value)
         // leaves the next property to say
         // (a side's token from whichever of its longhands and shorthands wins, physical and logical by the element's
@@ -5833,7 +5875,7 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
+        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
         return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
       };
       // (each part read, by id: where a text sits, for placedEcho)
@@ -6113,7 +6155,10 @@ async function main() {
             const hit = named || effects.find((fx) => keyOf(fx) === shadowKey(cssShadows(x.shadow)));
             // (no style draws it: its layers as css.mjs writes an effect with no style, each a shadow's type, offset, blur,
             // spread and colour, the colour the token the code names in its box-shadow, else its value)
-            x.shadow = hit ? hit.name : await shadowLayers(cssShadows(x.shadow), (c) => tok('background', c, `${id}.shadow`, ['box-shadow']));
+            // (each layer's colour from that layer's own text, `box-shadow:layer<i>of<n>`: where it stands is unknown, no
+            // property's var names it, and it is read as its value)
+            const where = x.shadowAt;
+            x.shadow = hit ? hit.name : await shadowLayers(await shadowsWithPlaces(x.shadow, where), (c, l) => tok('background', c, `${id}.shadow`, l.at == null ? [] : [`box-shadow:layer${l.at}of${where.of}`]));
             // a ring all round inside the effect style the code names (an elevation that draws its own stroke) is the
             // style's, not a border, where the code writes no ring of its own beside it: no inset layer of its own, and no
             // other custom property that could hold one
@@ -6121,7 +6166,7 @@ async function main() {
             if (named && x.border && !x.ownStroke && !x.border.sides && !x.border.inLayout && (named.layers || []).some((l) => l.type === 'INNER_SHADOW' && !l.x && !l.y && !l.blur && l.spread > 0) && !(await ownRing())) delete x.border;
           }
         }
-        delete x.shadowAll; delete x.ringsUsed; delete x.ownStroke;
+        delete x.shadowAll; delete x.shadowAt; delete x.ringsUsed; delete x.ownStroke;
         // a blur, a filter or backdrop-filter that is one blur() (css.mjs): a layer of the shadow, after its shadows
         { const blurs = blurLayers(x.filterCss, x.backdropCss); delete x.filterCss; delete x.backdropCss; const was = x.shadow; x.shadow = withBlurs(x.shadow, blurs); if (x.shadow === undefined && was === undefined) delete x.shadow;
           // (beside an effect style's name, a blur the contract cannot hold with it: said, never dropped quietly)

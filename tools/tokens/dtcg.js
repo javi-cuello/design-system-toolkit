@@ -107,6 +107,16 @@
   // until figma-token-export was retired on 2026-11-05; node alone loads it now)
   const perFontSize = (o, fontSize) => (!o ? null : o.unit === 'PERCENT' ? +(o.value / 100).toFixed(4) : o.unit === 'PIXELS' && fontSize ? +(o.value / fontSize).toFixed(4) : null);
 
+  // A line height written in pixels, as the ratio CSS takes: rounded up at six places, never to four. Chrome cuts a
+  // computed line height down to its layout unit, 1/64 px (LayoutUnit), so 18px on 14px at four places, 1.2857, lays
+  // out 17.984375 a line, and a box two lines hug comes out 2/64 px short of Figma's; rounded up, the ratio times the
+  // size is never under the pixels, and over them by at most a millionth of the size. A ratio of four places or fewer
+  // (24px on 16px, 1.5) is written as before. (browser-fact: line-height-floored-to-64th)
+  function lineRatio(o, fontSize) {
+    if (!o || o.unit !== 'PIXELS' || !fontSize) return perFontSize(o, fontSize);
+    return +(Math.ceil(o.value / fontSize * 1e6 - 1e-6) / 1e6).toFixed(6);
+  }
+
   function hex2(n) { return ('0' + Math.round(clamp01(n) * 255).toString(16)).slice(-2); }
 
   // 6-digit hex, per the color module: the `hex` fallback must not carry alpha.
@@ -387,7 +397,7 @@
       warnings.push({ name: style.name, reason: 'line height is AUTO and could not be measured — omitted, so this typography token lacks a member DTCG 2025.10 requires' });
     } else {
       // (bound to a variable written per mode as ratios, from-snapshot.mjs: the reference, which switches with the size)
-      value.lineHeight = bound.lineHeight ? refFor(pathFor(bound.lineHeight.collection, bound.lineHeight.name)) : perFontSize(lh, style.fontSize);
+      value.lineHeight = bound.lineHeight ? refFor(pathFor(bound.lineHeight.collection, bound.lineHeight.name)) : lineRatio(lh, style.fontSize);
     }
 
     // DTCG's typography requires all five members (Format 2025.10 §9.8): a
@@ -869,7 +879,7 @@
     slug: slug, pathFor: pathFor, refFor: refFor, collectionSlugs: collectionSlugs, slugsOf: slugsOf, sameNamedVariable: sameNamedVariable,
     colorValue: colorValue, hexOf: hexOf, dimension: dimension,
     fontWeight: fontWeight, WEIGHTS: WEIGHTS, classify: classify, opacityScale: opacityScale,
-    buildCollection: buildCollection, typographyToken: typographyToken,
+    buildCollection: buildCollection, typographyToken: typographyToken, lineRatio: lineRatio,
     shadowLayer: shadowLayer, shadowToken: shadowToken, buildEffectStyles: buildEffectStyles,
     paintToken: paintToken, buildPaintStyles: buildPaintStyles, isOpacity: isOpacity, typedByName: typedByName,
     isLossy: isLossy, renamedSegments: renamedSegments,

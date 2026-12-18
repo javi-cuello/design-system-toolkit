@@ -41,5 +41,6 @@ const style = { name: 'Label', fontName: { family: 'Inter', style: 'Medium' }, f
 const built = DTCG.buildFiles({ collections: [], textStyles: [{ name: 'Label', description: '', fontFamily: 'Inter', fontWeight: 'Medium', fontSize: 12, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing, bound: {} }], paintStyles: [], effectStyles: [] }, {});
 const tok = JSON.stringify(built.files.map((f) => f.tokens));
 const docgen = createRequire(import.meta.url)('../../skills/figma-doc-generator/scripts/docgen.js');
-ok('a 16px line on 12px text is 1.3333 in the tokens and on the docs page', /"lineHeight":1\.3333/.test(tok) && docgen.cssLineHeight(style.lineHeight, 12) === '1.3333' && docgen.cssLetterSpacing(style.letterSpacing, 12) === '-0.02em');
+// (the tokens carry six places, rounded up, as a browser cuts a line height down to 1/64 px: dtcg.js lineRatio)
+ok('a 16px line on 12px text is 1.3333 on the docs page and the tokens\' 1.333334 at four places', /"lineHeight":1\.333334[,}]/.test(tok) && docgen.cssLineHeight(style.lineHeight, 12) === '1.3333' && docgen.cssLetterSpacing(style.letterSpacing, 12) === '-0.02em');
 console.log(`\n${n} passed`);

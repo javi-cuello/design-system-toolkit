@@ -524,6 +524,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
     // (nor one glyph() folds into its icon's colour on the library's side, a lone vector of an icon left closed that says
     // its box beside the colour: the drawn icon says that colour itself, and the glyph is its component's)
     if (icon && icon.kind === 'instance' && icon.background != null && lone && !(id in folded(library))) continue;
+    // (one glyph() keeps for what it says beside its colour, a stroke, is filled as glyph() folds the library's: its colour
+    // said on the icon, the drawn side's own, and in an icon left closed its box and drawing its component's, so only what
+    // the library's glyph says beyond them is compared, never the component's own colour and box beside the icon's)
+    const asFolded = icon && icon.kind === 'instance' && icon.background != null && lone && y0.kind === 'graphic' && typeof y0.background === 'string' && library[y0.parent] && library[y0.parent].background == null;
     // the outermost instance that draws the part wins, as Figma's outermost override does (an Item that restyles its
     // Head's label says that label, not Head's own); an inner one only where no outer one holds the part
     // (an inner one is taken at the props it is placed with, its `with` here, else as the outer one's own places it;
@@ -582,6 +586,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       { const r = !x.parent || x.parent === 'root' ? resized(x, out, h, atProps(m, out[h].with || {}).root || m.anatomy.root || {}) : {};
         // (each way: what resized says, a constraint's own size, wins; drawingAt fills the way it leaves unsaid)
         Object.assign(f, drawingAt(M, rel, h, out, mains, m), r); }
+      if (asFolded) { delete f.background; delete f.fillStyle; delete f.collections; if (opened && !opened.has(y0.parent)) for (const k of Object.keys(f)) if (GLYPH_BOX.has(k) || GLYPH_DRAWING.has(k)) delete f[k]; }
       out[id] = f;
       if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
       break;

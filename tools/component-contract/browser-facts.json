@@ -21,6 +21,14 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance\" (in Chrome); knowledge/code/figma-handoff.md, Corners",
       "on": "2026-12-17"
+    },
+    {
+      "id": "line-height-floored-to-64th",
+      "fact": "Chrome lays a line box out in 1/64 px units and floors the computed line height to them: 14px at line-height 1.2857 lays out 17.984375px, at 1.285715 18px. A line height authored in pixels and written as a ratio is rounded up, never to nearest, so the floor lands on the authored pixels.",
+      "status": "believed",
+      "source": "measured by hand in headless Chrome through tools/shared/cdp.mjs on 2026-12-18 (1.2857 → 17.984375, 1.285715 → 18)",
+      "on": "2026-12-18",
+      "settles": "a test in tools/tokens/test-build-tokens.mjs reading the laid-out line height in Chrome"
     }
   ]
 }

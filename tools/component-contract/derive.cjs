@@ -728,7 +728,9 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // 360039957734: Scale, a percentage of the frame), which code writes where the parent states no number (a state
       // layer that fills, a ripple in it): only on an axis the parent's sizing says HUG or FILL (on one it is fixed on, its
       // number already says it, an icon's glyph; with no sizing recorded, or the parent turned a quarter, whose sizing words
-      // name its parent's axes, nothing is written)
+      // name its parent's axes, nothing is written); and on an axis a parent of fixed sizing stretches along in its own
+      // parent, where this contract states its size as no number either (a skeleton's shimmer in a box stretched to the root)
+      // (`frame` the parent itself: a group's child, framesAbove, is read by sizing alone)
       // (in the box its point is stated in: a group's child's is the group's, inGroup; one set aside inside an instance,
       // the frame holding the group, framesAbove)
       const frame = up && up.type === 'GROUP' && !inGroup ? framesAbove(byKey, segs)[0] : up;
@@ -736,7 +738,9 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
         const at = (v) => +v.toFixed(6);
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
           const c = e.constraints[axis];
-          const unfixed = c === 'scale' && !QUARTER(frame.rotation) && /^(HUG|FILL)$/.test(String(frame.sizing || '').split('/')[axis === 'horizontal' ? 0 : 1] || '');
+          const upEl = frame === up && parent != null ? out[idOf(parent)] : null;
+          const stretchedUp = !!upEl && !!upEl.absolute && (upEl.constraints || {})[axis] === 'stretch' && typeof upEl[size] !== 'number';
+          const unfixed = c === 'scale' && !QUARTER(frame.rotation) && (stretchedUp || /^(HUG|FILL)$/.test(String(frame.sizing || '').split('/')[axis === 'horizontal' ? 0 : 1] || ''));
           if (c !== 'stretch' && c !== 'max' && c !== 'center' && !unfixed) continue;
           e.absolute[far] = at(frame[own] - e.absolute[from] - node[own]);
           // (turned a quarter, it keeps both sides: the side it stretches along is its own other one, which no far
@@ -944,7 +948,9 @@ function flipPoint(at, cons, wasUp, nowUp, node, was = {}, wraps = false) {
     // variant's size, which kept the boolean's room; nothing proves where the part stands. A frame below it that kept
     // its size keeps its proof)
     if (wasUp.length === 1 && hugs(rootWas) && !hugs(rootNow)) return null;
-    if (eq(W1 - W0, 0)) continue;
+    // (the frame the variant's size within 0.05: an offset within 0.05 of the variant's own is the variant's, never a move
+    // of a thousandth, a hidden layer still counted in a hugging root, figma-fact:resize-ignores-a-thousandth)
+    if (eq(W1 - W0, 0)) { const own = was.absolute || {}; for (const f of [near, far]) if (typeof out[f] === 'number' && typeof own[f] === 'number' && eq(out[f], own[f])) out[f] = own[f]; continue; }
     if (eq(d, 0) || hugs(rootNow)) { if (settled || !wraps) continue; return null; }
     if (!eq(W1 - W0, d) || typeof w !== 'number' || typeof at[near] !== 'number') return null;
     if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }

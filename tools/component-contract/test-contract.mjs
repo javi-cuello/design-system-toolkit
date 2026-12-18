@@ -429,6 +429,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a part scaled with a parent that hugs or fills is its offsets from both edges there, and keeps its size; on an axis the parent is fixed on, or with no sizing recorded, its point alone',
     JSON.stringify(scaled.absolute) === '{"x":18.664063,"y":-36,"end":-18.664063,"bottom":-36}' && scaled.width === 56 && scaled.height === 120
     && JSON.stringify(fixedTall.absolute) === '{"x":18.664063,"y":-36,"end":-18.664063}' && JSON.stringify(unsaid.absolute) === '{"x":18.664063,"y":-36}', [scaled, fixedTall, unsaid]);
+  // and in a parent of fixed sizing stretched in its own (a skeleton's shimmer 160 by 16 at -160, 0 in a box stretched
+  // to a 160 by 16 root, or stretched on one axis only): the contract states that parent's size as no number on the axis
+  // it stretches along, so the far edge says it there, as code reads it
+  const box = (constraints) => derive({ name: 'Sk', id: '1:1', props: {}, variants: [{ name: 'Sk', type: 'COMPONENT', w: 160, h: 16, children: [
+    { name: 'Box', type: 'FRAME', x: 0, y: 0, w: 160, h: 16, sizing: 'FIXED/FIXED', absolute: true, constraints, children: [
+      { name: 'Shine', type: 'RECTANGLE', x: -160, y: 0, w: 160, h: 16, sizing: 'FIXED/FIXED', absolute: true, constraints: 'SCALE/SCALE' }] }] }] }).anatomy;
+  const both = box('STRETCH/STRETCH'), tall = box('MIN/STRETCH');
+  // covers derive: constraint-scale
+  ok('a part scaled with a parent stretched in its own is its offsets from both edges on each axis that parent stretches along, its point alone on the other',
+    JSON.stringify(both['box/shine'].absolute) === '{"x":-160,"y":0,"end":160,"bottom":0}' && JSON.stringify(tall['box/shine'].absolute) === '{"x":-160,"y":0,"bottom":0}'
+    && both.box.width === undefined && tall.box.width === 160, [both, tall]);
   // covers derive: vector-shape
   ok('a vector keeps its paths, Figma\'s own, and not their digest', JSON.stringify(A1['free/line'].paths) === '[{"windingRule":"NONE","data":"M 0 0 L 8 0"}]' && !('outline' in A1['free/line']));
   // a path that says nothing beyond the layer's box is no shape: a line along a box of no height (or width), which the
@@ -1894,7 +1905,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // px kept (figma-fact:centre-follows-rounded-middle: -16 in 80 is 134 in 379, 133 at its far edge), never the exact middle's 133.5
   { const f = flipPoint({ x: -16, end: -16, y: 0 }, { horizontal: 'center', vertical: 'min' }, [{ w: 379, h: 40 }], [{ w: 80, h: 40 }], { w: 112, h: 4 }, { width: 112 });
     ok('…a centred part rebased keeps its distance from the middle rounded to whole px', f && f.at.x === 134 && f.at.end === 133, JSON.stringify(f)); }
-  ok('…and one with no frame found above it says no point (placeUnrecorded)', flipPoint({ x: 1, y: 1 }, { horizontal: 'min', vertical: 'min' }, [], [], { w: 4, h: 4 }) === null); }
+  ok('…and one with no frame found above it says no point (placeUnrecorded)', flipPoint({ x: 1, y: 1 }, { horizontal: 'min', vertical: 'min' }, [], [], { w: 4, h: 4 }) === null);
+  // a border stretched both ways in a root a hidden layer leaves a thousandth taller (figma-fact:resize-ignores-a-thousandth):
+  // the frame is the variant's within 0.05, so its insets are the variant's own, never a move of 0.000999 that sets the
+  // boolean against another one moving it and leaves the pair's combination placeUnrecorded; a real move still stands
+  { const up = (h) => [{ w: 288, h, sizing: 'FIXED/HUG' }], was = { absolute: { x: 0, y: 24, end: 0, bottom: 0 } }, cons = { horizontal: 'stretch', vertical: 'stretch' };
+    const f = flipPoint({ x: 0, y: 24, end: 0, bottom: 0.000999 }, cons, up(72), up(72.000999), { w: 288, h: 48.000999 }, was);
+    const g = flipPoint({ x: 0, y: 24, end: 0, bottom: -24 }, cons, up(48), up(24), { w: 288, h: 24 }, was);
+    ok('…a stretched part in a frame the variant\'s size within 0.05 keeps the variant\'s own insets; one the frame re-hugs keeps the tree\'s',
+      f && f.at.bottom === 0 && f.at.y === 24 && g && g.at.bottom === -24, JSON.stringify([f, g])); } }
 { // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
   // place, both said in the one entry expand takes there, never the first group's alone
   const sq = (name, w, y) => ({ name, type: 'FRAME', w, h: w, x: 0, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });

@@ -817,6 +817,13 @@
         "figma": "126.13.5",
         "on": "2026-12-17"
       }
+    },
+    {
+      "id": "inner-shadow-spread-contracts",
+      "fact": "An INNER_SHADOW effect carries color, offset, radius (its blur) and spread (0 when absent); a positive spread contracts the shadow inward, as CSS's inset box-shadow spread does, so one written `inset 0 0 0 Wpx <colour>` is an inner shadow of spread W, offset and blur 0. Spread is kept only on a rectangle, an ellipse, or a frame, component or instance with a visible fill and clipsContent.",
+      "status": "checked",
+      "source": "Figma plugin API, Effect (https://developers.figma.com/docs/plugins/api/Effect/), read 2026-12-18; CSS Backgrounds 3, box-shadow (https://www.w3.org/TR/css-backgrounds-3/#box-shadow)",
+      "on": "2026-12-18"
     }
   ]
 }

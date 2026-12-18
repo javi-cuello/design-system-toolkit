@@ -2015,6 +2015,16 @@ delete globalThis.figma;
   const tipRows = (code) => roundTrip(tipHost('glyph'), code, { mains: (n) => (n === 'Tip' ? tip : null), layoutUnit: true }).rows.map((r) => r.at);
   ok('an icon in a placed component coloured on its glyph (design) and on the icon (code) is one colour, no glyph filled extra; another colour differs',
     tipRows(tipHost('instance')).length === 0 && JSON.stringify(tipRows({ ...tipHost('instance'), anatomy: { ...tipHost('instance').anatomy, 't/info': { ...tipHost('instance').anatomy['t/info'], background: 'Icon/primary' } } })) === '["t/info.background"]', tipRows(tipHost('instance')));
+  // 2026-12-18: a closed icon whose lone glyph the design colours, scales and strokes (a disabled button's add icon at its
+  // largest size), read with the colour on the icon and no glyph: the glyph glyph() keeps for its stroke is filled on the
+  // reading's side as glyph() folds it, its colour said on the icon and its box its component's, so the stroke alone is
+  // the row, never the component's own colour and box beside it
+  { const add = { component: 'Add', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, vector: { kind: 'graphic', parent: 'root', width: 8, height: 8, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'Gray', absolute: { x: 4, y: 4 } } }, variants: [] };
+    const lib = (stroke) => ({ component: 'Btn', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Add', key: 'ka', width: 20, height: 20 }, 'i/vector': { kind: 'graphic', parent: 'i', width: 10, height: 10, background: 'Dis', ...(stroke && { border: { color: 'Dis', width: 1 } }) } }, variants: [] });
+    const read = { component: 'Btn', code: { from: 'code' }, props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Add', key: 'ka', width: 20, height: 20, background: 'Dis' } }, variants: [] };
+    const at = (l) => roundTrip(l, read, { mains: (n) => (n === 'Add' ? add : null), layoutUnit: true, opened: new Set() }).rows.map((r) => `${r.at} ${JSON.stringify(r.library)}|${JSON.stringify(r.drawn)}`);
+    ok('a closed icon\'s stroked glyph read as a coloured icon: the stroke alone is the row, not its component\'s colour and box filled beside it',
+      at(lib(false)).length === 0 && JSON.stringify(at(lib(true))) === JSON.stringify(['i/vector.border {"color":"Dis","width":1}|null']), JSON.stringify([at(lib(false)), at(lib(true))])); }
 }
 // 2026-11-26: a placed checkbox the design lists only by its overridden row in one variant (its label and box left out
 // as its component's own) and whole in another (its tip hidden): what the first leaves out is not hidden, so the code's

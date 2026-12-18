@@ -303,7 +303,7 @@ export function toDtcgSnapshot(t) {
     // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
     const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S), one = sc && byCollection.get(sc.figmaName || sc.name);
     const size = (m) => (!S ? s.size : sc === c ? at(m, S.name) : sc.modes.length === 1 ? ((one.values || {})[sc.modes[0]] || {})[S.name] : undefined);
-    const per = Object.fromEntries(c.modes.map((m) => [m, +(at(m, L.name) / size(m)).toFixed(4)]));
+    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: at(m, L.name) }, size(m))]));
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`
         : ratios.get(L) && JSON.stringify(ratios.get(L).per) !== JSON.stringify(per) ? `${ratios.get(L).by} binds it over another size` : null;
@@ -320,7 +320,10 @@ export function toDtcgSnapshot(t) {
     fontWeight: s.weight,
     fontSize: s.size,
     // none stored (an AUTO the snapshot could not measure) goes on as AUTO, which dtcg.js warns of and omits, never NaN or 0
-    lineHeight: typeof s.lineHeight === 'number' ? { unit: 'PERCENT', value: +(s.lineHeight * 100).toFixed(4) } : { unit: 'AUTO' },
+    // (one authored in pixels goes on in pixels, as the designer typed it: the stored ratio is cut at four places, which
+    // a browser lays out short of the pixels; dtcg.js lineRatio)
+    lineHeight: typeof s.lineHeight !== 'number' ? { unit: 'AUTO' } : s.authored?.lineHeight?.unit === 'PIXELS' && typeof s.authored.lineHeight.value === 'number' ? { ...s.authored.lineHeight }
+      : { unit: 'PERCENT', value: +(s.lineHeight * 100).toFixed(4) },
     // Always, zero included: a stylesheet reading `var(--…-letter-spacing)`
     // where nothing defines it drops the whole declaration.
     letterSpacing: { unit: 'PERCENT', value: +((s.letterSpacing || 0) * 100).toFixed(4) },

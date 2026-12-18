@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -1535,6 +1535,31 @@ const require = createRequire(import.meta.url);
     nestedSelector(split, namer('split'), 'btn/ring', mains) === '.split > .split__btn > .ib__ring');
 }
 
+// a part a variant adds inside a placed instance it swaps to another component (a status icon swapped to an Error
+// component of its own, holding the error glyph, whose colour is overridden): mapped through the component swapped in,
+// which holds the part, never the base one, which does not, so the reading reads the override there
+{
+  const glyph = (name) => ({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', order: 0, background: 'Own' } } });
+  const status = { contract: 1, component: 'Status', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', order: 0, component: 'Info', name: 'Info' } } };
+  const error = { contract: 1, component: 'Status error', props: {}, anatomy: { root: { kind: 'container' }, err: { kind: 'instance', parent: 'root', order: 0, component: 'Err', name: 'Err' } } };
+  const note = { contract: 1, component: 'Note', props: { tone: { type: 'enum', values: ['info', 'error'], default: 'info' } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Status' }, 'icon/info': { kind: 'instance', parent: 'icon', order: 0, component: 'Info', name: 'Info' } },
+    variants: [{ when: { tone: 'error' }, set: { 'icon.component': 'Status error' }, remove: ['icon/info'],
+      add: { 'icon/err': { kind: 'instance', parent: 'icon', order: 0, component: 'Err', name: 'Err' }, 'icon/err/vector': { kind: 'graphic', parent: 'icon/err', order: 0, background: 'Inverse' } } }] };
+  const lib = { Status: { ...status, folder: 'status' }, 'Status error': { ...error, folder: 'status-error' }, Info: { ...glyph('Info'), folder: 'info' }, Err: { ...glyph('Err'), folder: 'err' } };
+  const mains = (n) => lib[n] || null;
+  ok('a part a variant adds inside a placed instance it swaps to another component is mapped through the component swapped in',
+    nestedSelector(note, namer('note'), 'icon/err/vector', mains) === '.note > .note__icon > .status-error__err > .err__vector', nestedSelector(note, namer('note'), 'icon/err/vector', mains));
+  // and where a later combination drops that override again (its quiet tone, the swapped component's own colour): its
+  // rule sets the part back to that component's own, never leaves the error tone's override standing
+  const quiet = { ...note, props: { ...note.props, quiet: { type: 'boolean', default: false } },
+    variants: [...note.variants, { when: { tone: 'error', quiet: true }, set: { 'root.background': 'Soft' }, remove: ['icon/err', 'icon/err/vector'] }] };
+  const sheet = toCss(quiet, 'note', { naming: { kind: 'class', prefix: '', part: '__' }, mains });
+  const rule = sheet.split('\n  }').find((r) => /data-quiet/.test(r) && /data-tone="error"/.test(r) && /--status-error__err-vector__background/.test(r)) || '';
+  ok('a part inside a swapped-in component a later combination drops the override of goes back to that component\'s own there',
+    !!rule && !/var\(--inverse\)/.test(rule), sheet.split('\n').filter((l) => /quiet|err-vector/.test(l)).join('\n'));
+}
+
 // a placed instance this component puts in a placed component's slot (a list item's content) is placed as its own: its
 // own styling over its component's root (an alignment) written on it, reached through the slot by this component's hook
 {
@@ -1690,6 +1715,15 @@ const require = createRequire(import.meta.url);
     const mainsD = (n) => ({ Dot: dot, Pair: pair, Stops2: stops2 }[n] || null);
     const ds = toCss(deep, 'slider', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: mainsD });
     ok('…and two levels down, both instances dropped, the same', has(ds, /data-zero[^{]*> \.ds-stops2__pair-stop-dot$/, { 'background': 'var(--c-on)' }), ds);
+    // (and where the outer component adds the instance only at some props, a variant of its own (a status icon's glyph,
+    // drawn at Status=Info in that variant's colour): the outer component's own value at the props it is placed with, never
+    // the inner one's alone, which no combination of the host draws there (S2: carbon notification-inline, low contrast)
+    const status = { contract: 1, component: 'Status', props: { kind: { type: 'enum', values: ['off', 'on'], figmaValues: ['Off', 'On'], default: 'off', figma: 'Kind' } }, anatomy: { root: { kind: 'container' } },
+      variants: [{ when: { kind: 'on' }, add: { icon: { kind: 'instance', parent: 'root', component: 'Dot', with: {} }, 'icon/dot': { kind: 'graphic', parent: 'icon', background: 'C/info', shape: 'ellipse', width: 4, height: 4 } } }] };
+    const banner = { contract: 1, component: 'Banner', props: { quiet: { type: 'boolean', default: false, axis: true, figma: 'Quiet' } }, anatomy: { root: { kind: 'container' }, status: { kind: 'instance', parent: 'root', component: 'Status', with: { Kind: 'On' } }, 'status/icon': { kind: 'instance', parent: 'status', component: 'Dot', with: {} }, 'status/icon/dot': { kind: 'graphic', parent: 'status/icon', background: 'C/inverse', shape: 'ellipse', width: 4, height: 4 } }, variants: [{ when: { quiet: true }, remove: ['status/icon', 'status/icon/dot'] }] };
+    const bs = toCss(banner, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => ({ Dot: dot, Status: status }[n] || null) });
+    ok('an override inside an instance placed in another, where the outer one adds it at its props, goes back to the outer one\'s value at those props',
+      has(bs, /data-quiet[^{]*> \.ds-status__icon-dot$/, { 'background': 'var(--c-info)' }) && !sheetRules(bs).some((r) => /data-quiet/.test(r.sel) && /var\(--c-on\)/.test(r.raw)), bs);
     ok('a glyph cleared inside a placed component colours its instance transparent, never an undefined token', !/var\(--none\)/.test(ss) && has(ss, /\.ds-slider > \.ds-slider__stops > \.ds-stops__stop-root$/, { 'color': 'transparent' })); }
   // a variant that places another component there: the base's override, set through the recorded component's hook, goes
   // back there; where the variant keeps the layer, its value is set through the placed component's own hook, which its
@@ -2813,11 +2847,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     has(css, /:where\(:active\)$/, { '--ink': 'var(--navy)' }) && has(css, /:where\(:active\):where\(\[tone="b"\]\)$/, { '--ink': 'inherit' }) && !holds(css, '--ink', 'var(--blue)'), css);
   ok('…only where the build declares every mode the state sets', pointerModesOf(c, t).has('root') && !pointerModesOf(c, HOUSE).has('root')
     && !pointerModesOf(c, { ...HOUSE, modeTokens: { ink: { link: [['--ink', 'x']] } } }).has('root'));
-  // (a key of the part's the build declares nothing under is left to its attribute; where the state takes it away too,
-  // the attribute would still say it, so that stays the gap)
-  const two = { ...c, anatomy: { root: { kind: 'container', modes: { ink: 'link', flag: 'on' } } }, variants: [c.variants[0]] };
-  ok('…a key of the part\'s the build declares nothing under is left to its attribute, and one the state takes away stays the gap',
-    holds(toCss(two, 'lnk', { naming: ELEMENT, settings: t }), '--ink', 'var(--navy)') && pointerModesOf(two, t).has('root') && !pointerModesOf({ ...two, variants: c.variants }, t).has('root'));
+  // (a key of the part's the build declares nothing under at any mode, a boolean collection's, draws nothing, so the
+  // sheet states it instead: the part's modes of such keys at that state as its own custom property, key=mode as URL
+  // search parameters in a CSS string, empty where the state takes them away; none where they are the rest's. 2026-12-18, a tile's focus)
+  const two = { ...c, anatomy: { root: { kind: 'container', modes: { ink: 'link', flag: 'on' } } }, variants: [c.variants[0], { when: { state: 'press', tone: 'b' }, set: { 'root.modes': { ink: 'pressed', flag: 'off' } } }] };
+  const twoCss = toCss(two, 'lnk', { naming: ELEMENT, settings: t }), mk = figmaModesProperty('root');
+  ok('…a key the build declares nothing under is stated at the state as the part\'s own custom property, key=mode',
+    mk === '--figma-modes-root' && holds(twoCss, '--ink', 'var(--navy)') && has(twoCss, /:where\(:active\)$/, { [mk]: '""' }) && has(twoCss, /:where\(:active\):where\(\[tone="b"\]\)$/, { [mk]: '"flag=off"' })
+    && !sets(twoCss, mk, /^(?!.*:active)/) && JSON.stringify(pointerModesOf(two, t).get('root').stated) === '["flag"]' && pointerModesOf({ ...two, variants: c.variants }, t).has('root'), twoCss);
   ok('…and the markup names no gap there, but does where the build declares none', !/variable modes change/.test(toElement(c, 'lnk', { naming: ELEMENT, settings: t })) && /variable modes change/.test(toElement(c, 'lnk', { naming: ELEMENT })));
   // (a mode the build declares only under a media query, a theme's, would lose it re-declared: left the gap)
   const media = { ...HOUSE, modeTokens: { ink: { link: [['--ink', 'var(--blue)', null]], pressed: [['--ink', 'var(--navy)', '@media screen']] } } };

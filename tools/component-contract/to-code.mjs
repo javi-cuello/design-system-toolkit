@@ -615,12 +615,17 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
    tokens/sheet.cjs blocksOf), re-declared under the state's pseudo-class, and `inherit` where the state takes a mode
    away. Each with the pointer prop, the values of it that set modes there, and every mode value the part takes under
    each key (for the names a mode taken away gives back). A part whose every such mode the build declares, at states that
-   each have a pseudo-class; any other stays to-markup's gap. Tested by test-to-code.mjs. */
+   each have a pseudo-class; any other stays to-markup's gap. A key the build declares nothing under at any mode (a
+   collection of booleans alone, which no CSS value carries) changes nothing the sheet draws, so it is stated instead
+   (`stated`, its keys): the part's modes of those keys at that state written as its own custom property, figmaModesProperty,
+   which from-code reads at the state it forces (stateModes beside it), as a design name is (pointerNamesOf). Tested by
+   test-to-code.mjs. */
 const POINTER_MODES = new WeakMap();
 export function pointerModesOf(c, t = HOUSE) {
   const memo = POINTER_MODES.get(c) || new Map(); POINTER_MODES.set(c, memo);
   if (memo.has(t)) return memo.get(t);
   const out = new Map(), ps = pseudoClasses(t), blocks = t.modeTokens || {}, pointer = (k, v) => pointerAt(c, k, v);
+  const none = (k) => Object.keys(blocks).length > 0 && !Object.hasOwn(blocks, k);
   const seen = new Map(), note = (id, m) => { const x = seen.get(id) || seen.set(id, {}).get(id); for (const [k, v] of Object.entries(m || {})) (x[k] ||= new Set()).add(v); };
   for (const [id, e] of Object.entries(c.anatomy || {})) note(id, e.modes);
   for (const v of c.variants || []) {
@@ -639,13 +644,16 @@ export function pointerModesOf(c, t = HOUSE) {
       at.at.add(v.when[ks[0]]);
       // (each mode it sets declared by the build; one it takes away, null, needs its names: some mode of that key declared)
       // (and only one declared outside any at-rule: one under a media query, a theme's, would be re-declared without it)
-      for (const [mk, mv] of Object.entries(m || {})) if (!(blocks[mk] || {})[mv] || blocks[mk][mv].some((d) => d[2])) bad.add(id);
-      if (m == null || !Object.keys(m).length) for (const mk of Object.keys(seen.get(id) || {})) if (!blocks[mk]) bad.add(id);
+      // (a key the build declares nothing under at any mode, a boolean collection's, is stated as the part's own custom
+      // property instead, figmaModesProperty: only where there is a build to ask, as with none every key would read so)
+      for (const [mk, mv] of Object.entries(m || {})) if (!none(mk) && (!(blocks[mk] || {})[mv] || blocks[mk][mv].some((d) => d[2]))) bad.add(id);
+      if (m == null || !Object.keys(m).length) for (const mk of Object.keys(seen.get(id) || {})) if (!blocks[mk] && !none(mk)) bad.add(id);
     }
   }
   for (const [id, at] of out) {
     if (bad.has(id)) { out.delete(id); continue; }
     for (const [k, vs] of Object.entries(seen.get(id) || {})) at.values[k] = [...vs].filter((v) => v != null);
+    at.stated = Object.keys(at.values).filter(none);
   }
   memo.set(t, out);
   return out;
@@ -685,6 +693,11 @@ export function pointerNamesOf(c, t = HOUSE) {
    a digit or a dash written as `_<hex code point>_`, so two ids never meet in one name (a custom property's name is
    case-sensitive, w3.org/TR/css-variables-1/#defining-variables). Read in the page as written: plain source, no import. */
 export function figmaNameProperty(id) { return `--figma-name-${String(id).replace(/[^A-Za-z0-9-]/gu, (ch) => `_${ch.codePointAt(0).toString(16)}_`)}`; }
+/* The custom property a part's variable modes of keys the token build declares nothing under are stated in at a pointer
+   state (pointerModesOf `stated`): figmaNameProperty's, under `--figma-modes-`; its value one CSS string of the modes as
+   URL search parameters, key=mode, keys sorted, a key the state takes away left out (no brace, which a sheet's readers
+   split rules at). Read in the page with figmaNameProperty beside it. */
+export function figmaModesProperty(id) { return figmaNameProperty(id).replace(/^--figma-name-/, '--figma-modes-'); }
 /* A name as a CSS string: a quote and a backslash escaped, a control character as its hex escape with the space that
    ends it (w3.org/TR/css-syntax-3/#consume-escaped-code-point). */
 const cssString = (s) => `"${String(s).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]/g, (ch) => `\\${ch.codePointAt(0).toString(16)} `)}"`;
@@ -1604,16 +1617,17 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // override where it keeps one, else the inner component's part; never the inner one's alone, or the middle's rule
   // (painted over the inner's) would stand where this one goes back to the inner's value
   let mid = null;
-  for (let p = a[host] && a[host].parent; p && !mid; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') { const om = mains(a[p].component, a[p].key); const r2 = `${host.slice(p.length + 1)}/${rel}`; if (om && om.anatomy && om.anatomy[r2]) mid = { e: om.anatomy[r2], up: om.anatomy, of: om }; }
+  for (let p = a[host] && a[host].parent; p && !mid; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') { const om = mains(a[p].component, a[p].key), OA = om && om.anatomy && atProps(om, a[p].with); const r2 = `${host.slice(p.length + 1)}/${rel}`; if (OA && OA[r2]) mid = { e: OA[r2], up: OA, of: om }; }
   const inner = M[placedOf(e ? a : B, host, M)[rel]];
   const own = mid ? { ...inner, ...mid.e } : inner, ownUp = mid ? mid.up : M;
   if (!own || !inner) return null;
   // (a bound text's words from the contract whose property it names: the host's for its own layer, the middle
   // component's where it binds the part, else the placed component's, as for a name the host has no property for; `c`, the host)
-  // (the placed part's own words: what it shows at the instance's props, a literal there, else its binding's default)
+  // (the placed part's own words: what it shows at the instance's props, a literal there, else its binding's default; the
+  // middle component's are read at its instance's props (atProps), so a binding left there names no property it has)
   const lit = (x) => (x && typeof x.content === 'string' && !/^\{.+\}$/.test(x.content) ? x.content : null);
   let placed = null;
-  const ownWords = lit(own) ?? (mid && mid.e.content !== undefined ? wordsOf(mid.of, own) : wordsOf(m, own)), wordsAt = (x) => (x === own ? ownWords : x === e || x === placed ? wordsOf(c, e) ?? ownWords : wordsOf(m, x));
+  const ownWords = lit(own) ?? (mid && mid.e.content !== undefined ? null : wordsOf(m, own)), wordsAt = (x) => (x === own ? ownWords : x === e || x === placed ? wordsOf(c, e) ?? ownWords : wordsOf(m, x));
   // (the parent's border, and its size where it states a number: a part scaled in it is that share of it, so a glyph the
   // instance draws at its own size, the component's scaled, is the same share as the component's, never an override)
   const num = (v) => (typeof v === 'number' ? v : null);
@@ -1767,10 +1781,11 @@ const hostInNow = (c, id, mains, copies = false, sample = false) => { const a = 
   if (!m || (!copies && (copyOf(c, h) || Object.keys(a).some((k) => k !== h && copyOf(c, k) === h))) || (hostOf(a, h, sample) && !hostIn(c, h, mains, false, sample))) return false;
   const withs = [a[h].with, ...(c.variants || []).flatMap((v) => [((v.add || {})[h] || {}).with, (v.set || {})[`${h}.with`]])].filter((w, i) => i === 0 || w);
   // (or among what the combination that draws the part draws alone: a base part beside a layer another combination draws
-  // in its place, a picker's chevron and the clear icon at rest, matched there; drawnWhere)
-  const at = drawnWhere(c, id);
+  // in its place, a picker's chevron and the clear icon at rest, matched there; drawnWhere), by the component placed
+  // there, which that combination may swap to another (a status icon's Error, a component of its own, holding Error--filled)
+  const at = drawnWhere(c, id), atM = at && at[h] && ((at[h].component && mains(at[h].component, at[h].key)) || m);
   return withs.some((w) => !!placedOf(a, h, placedAs({ ...a, [h]: { ...a[h], with: w } }, h, m, mains).M)[id.slice(h.length + 1)])
-    || !!(at && at[h] && placedOf(at, h, placedAs(at, h, m, mains).M)[id.slice(h.length + 1)]); };
+    || !!(atM && placedOf(at, h, placedAs(at, h, atM, mains).M)[id.slice(h.length + 1)]); };
 /* The anatomy of the combination that draws a part: the defaults' for a base part, else that of the first variant adding
    it (expand); null where neither draws it. */
 const drawnWhere = (c, id) => { const adds = (c.variants || []).find((v) => !v.combination && v.add && v.add[id]); const at = adds ? expand(c, { ...variantDefaults(c), ...adds.when }) : c.anatomy[id] ? expand(c, variantDefaults(c)) : null; return at && at[id] ? at : null; };
@@ -2203,10 +2218,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // override holds, as a part it records there says nothing either, above)
     if (ALL[host].component !== at[host].component) { out[id] = { decls: new Map(), unread: [] }; continue; }
     const now = overrideOf(at, host, id.slice(host.length + 1), m, mains, ALL, c, t);
-    if (now) out[id] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
+    // (keyed by this combination's placing, as the rule that overrode it keys it (placingAt): a part inside a component a
+    // variant swaps in, whose override another combination writes there, goes back to that component's own)
+    const k = `${id}${placingAt(c, { ...at, [id]: ALL[id] }, id)}`;
+    if (now) out[k] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
     // (an icon's colour too: back to the one the placed component draws it in, not unset, which would inherit)
     const own = now && ALL[id].kind === 'instance' && placedGlyph({ ...ALL, [host]: at[host] || ALL[host] }, host, id.slice(host.length + 1), m, mains);
-    if (own) out[id].decls.set('color', { v: glyphCss(own.token, own.cols), given: true });
+    if (own) out[k].decls.set('color', { v: glyphCss(own.token, own.cols), given: true });
   }
   // the sample's own children are reached by the rule for any child too: what it says that theirs does not is unset on
   // theirs, so each is drawn as the design draws it
@@ -2326,7 +2344,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // a part whose variable modes a pointer state sets: at that state, the mode's declarations the attribute would give
   // (pointerModesOf), each key the part holds a mode under here or at rest; `inherit` where the state takes one away
-  for (const [id, { key, at, values }] of pointerModesOf(c, t)) {
+  for (const [id, { key, at, values, stated }] of pointerModesOf(c, t)) {
     if (!a[id] || !at.has(when[key])) continue;
     const rest = (expand(c, { ...when, [key]: (c.props[key] || {}).default })[id] || {}).modes || {}, here = a[id].modes || {};
     // (a key the build declares nothing under, or a mode of it it declares nothing for, is the attribute's alone: nothing
@@ -2339,6 +2357,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       out[id] ||= { decls: new Map(), unread: [] };
       for (const [nm, v] of decls) out[id].decls.set(nm, { v });
     }
+    // (the keys stated instead, where the state's modes of them are other than the rest's)
+    const of = (m) => new URLSearchParams(Object.entries(m).filter(([k, v]) => stated.includes(k) && v != null).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))).toString();
+    if (stated.length && of(here) !== of(rest)) { out[id] ||= { decls: new Map(), unread: [] }; out[id].decls.set(figmaModesProperty(id), { v: cssString(of(here)) }); }
   }
   // a part whose design name a pointer state gives: at that state, where the name differs from the rest's (the markup's
   // attribute), the name as its own custom property (pointerNamesOf); an empty string where the state takes the name away
@@ -2768,8 +2789,10 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
     // beside a layer only another combination draws in its place, a picker's chevron and the clear icon at rest)
     const here = drawnWhere(c, own);
     const all = here || (adds ? { ...allOf(c), ...expand(c, { ...variantDefaults(c), ...adds.when }) } : allOf(c)), inner = [];
+    // (the component placed there as that combination places it, which may swap to another: hostIn's)
+    const hm0 = (all[host] && all[host].component && mains(all[host].component, all[host].key)) || m;
     // each placed component names its own parts, down to the next one placed in it, which names the rest
-    for (let h = host, hm = m, rest = segs.slice(hostAt + 1); rest.length && hm;) {
+    for (let h = host, hm = hm0, rest = segs.slice(hostAt + 1); rest.length && hm;) {
       const n2 = namer(hm.folder || folderOf(hm.component), n.naming);
       // (a layer's path under the instance: its id past the instance's, or, for an id that does not start with it, its
       // boxes' down from the instance, its own last: never an id cut at the instance's length, which names nothing)

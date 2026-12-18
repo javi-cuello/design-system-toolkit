@@ -695,7 +695,9 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // its look, where no sheet reaches it (inside a component placed in the placed one, `sheet` false: to-code writes an
     // override one placed component deep): what the design draws there that the placed component's part does not
     if (!sheet && L.kind !== 'instance' && L.kind === X.kind) {
-      const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || e;
+      // (its parent; the instance itself lays its insides out as its component's root does where it states no layout of
+      // its own, derive's OWN leaving out one equal to it, as to-code places them: never a row taken from the absence)
+      const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || { ...e, layout: e.layout || (M.root || {}).layout };
       // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
       const vector = vectorSvgOf(m, back[mk] || mk, settings);
       const css = (y, par) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
@@ -833,15 +835,14 @@ function swappedLook(L, inner, rel, host) {
    style (css.mjs declarations, as its sheet would say it), its words, its own layers; a component of the library's
    its render function at its props, one it does not hold an icon's mark. */
 function addedOf(a, id, mainOf, { library, lang, settings, refuse = null }) {
-  const e = a[id], up = a[e.parent] || {};
+  const e = a[id], held = a[e.parent] || {};
+  // (its parent a placed instance: that instance's layout is its main's root's, which the holder's record of it omits)
+  const main = held.kind === 'instance' && !held.layout ? mainOf(held.component, held.key) : null;
+  const up = main && ((main.anatomy || {}).root || {}).layout ? { ...held, layout: main.anatomy.root.layout } : held;
   const name = camel(id.split('/').pop()).replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`);
   // (and the variable modes the design sets on it, as a part's are said (modeAttrs))
   const attrs = { 'data-part': name, ...(e.name && { 'data-figma-name': e.name }), ...MODES.attributesOf(e.modes) };
   const open = e.kind === 'instance' && !mainOf(e.component, e.key) && Object.keys(a).some((k) => a[k].parent === id);
-  if (e.kind === 'instance' && !open) {
-    const m = mainOf(e.component, e.key);
-    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
-  }
   // (another library's instance whose layers the design records: drawn open, as openForeign draws one of this
   // component's own, a frame of its layers, its component, key and props said for the reading, foreignAsInstance)
   if (open) Object.assign(attrs, { 'data-component': e.component, ...(typeof e.key === 'string' && { 'data-key': e.key }), ...(e.with && Object.keys(e.with).length && { 'data-with': JSON.stringify(e.with) }) });
@@ -851,6 +852,11 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null }) {
   const anchors = Object.keys(a).some((k) => a[k].parent === id && (a[k].position === 'absolute' || !!a[k].absolute));
   const { decls } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
   const style = decls.map(([k, v]) => `${k}: ${v}`).join('; ');
+  if (e.kind === 'instance' && !open) {
+    const m = mainOf(e.component, e.key);
+    // (a placed component keeps its own place, as the sheet writes a placed instance's (css.mjs declarations))
+    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
+  }
   const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse })).filter(Boolean);
   return { tag: e.kind === 'container' || open ? 'div' : 'span', attrs: { ...attrs, ...(style && { style }), ...(e.kind === 'graphic' && { 'aria-hidden': 'true' }) }, text: e.kind === 'text' && typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : undefined, kids };
 }
@@ -1589,9 +1595,13 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (the combinations last, in the order they stack: of those that hold, the last swaps, as expand applies them)
       // (not one that detaches it there too, an instance opened in that variant, layers.mjs openForeign: the frame
       // stands there, so its swap is never drawn, and the instance is asked for only where that variant does not hold)
-      const swaps = (c.variants || []).filter((v) => swapIn(v, id) && !(typeof v.set[`${id}.kind`] === 'string' && v.set[`${id}.kind`] !== 'instance'));
+      // (and one that places it by its key alone, the part's name kept, where the library holds that key: another main of
+      // that name, a copy deleted from the file, drawn there, and one that sets the base's key back, the base drawn again; one
+      // it does not hold is drawn as the base, said by unsaidOf)
+      const swapAt = (v) => { const sw = swapIn(v, id); if (sw) return sw; const k = (v.set || {})[`${id}.key`]; return typeof k === 'string' && placedOf(library, { component: e.component, key: k }) ? { component: e.component, key: k } : null; };
+      const swaps = (c.variants || []).filter((v) => swapAt(v) && !(typeof v.set[`${id}.kind`] === 'string' && v.set[`${id}.kind`] !== 'instance'));
       const layers = [...swaps.filter((v) => !v.combination), ...stacked(swaps.filter((v) => v.combination))]
-        .map((v) => ({ t: testOf(v.when || {}), e: { ...e, component: swapIn(v, id).component, key: swapIn(v, id).key } }))
+        .map((v) => ({ t: testOf(v.when || {}), e: { ...e, component: swapAt(v).component, key: swapAt(v).key } }))
         .filter((x) => x.t && x.t !== 'false');
       if (layers.some((x) => placedOf(library, x.e) !== placedOf(library, e))) {
         const wrap = (x) => (/^!?[\w$]+$/.test(x) || /^!\([^()]*\)$/.test(x) ? x : `(${x})`), not = (x) => (x === 'true' ? 'false' : /^[\w$]+$/.test(x) ? `!${x}` : `!(${x})`);
@@ -2463,15 +2473,22 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       const a = expand(c, when);
       for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library), refuse: (why) => refusedIn.push(why) }); }
     }
-    const selOf = (id) => byId[id] || (added.has(id) && (() => { const e = (parts.get(id) || {}).e || {}, up = e.parent && selOf(e.parent); return up ? `${up} > ${n.part(camel(id.split('/').pop()).replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`))}` : null; })());
+    // (one a variant also draws in the instance detached, a frame of this component's own (detachedHost), is read at
+    // either hook: the frame's matches nothing where the instance is placed and the layer added inside it; the two are
+    // never drawn at one combination, so the list matches one. Its added hook is built from its parent's added one)
+    const both = new Set([...parts.values()].filter((x) => added.has(x.id) && !redrawn.has(x.id) && typeof layers[pathOf(x.id)] === 'string' && detachedHost(c, x.id)).map((x) => x.id));
+    const addedAt = (id) => { const e = (parts.get(id) || {}).e || {}, up = e.parent && (both.has(e.parent) ? addedAt(e.parent) : selOf(e.parent)); return up ? `${up} > ${n.part(camel(id.split('/').pop()).replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`))}` : null; };
+    const selOf = (id) => byId[id] || (added.has(id) && addedAt(id));
     // (a layer under a part the holder draws open in another's place is its, never the placed component's part there)
     for (const id of redrawn) delete byId[id];
+    const framed = new Map([...both].map((id) => [id, addedAt(id)]));
     for (const x of parts.values()) if (added.has(x.id) && (typeof layers[pathOf(x.id)] !== 'string' || redrawn.has(x.id))) {
       const at = selOf(x.id);
       if (at) { layers[pathOf(x.id)] = at; byId[x.id] = at; }
       // (one with no hook to read it by keeps none of the placed component's part's either: said as a skip)
       else if (redrawn.has(x.id)) vals.set(x.id, layers[pathOf(x.id)] = { skip: 'drawn open by this component in a placed component\'s part, with no hook of its own to read it by' });
     }
+    for (const [id, at] of framed) if (at && at !== layers[pathOf(id)]) layers[pathOf(id)] = byId[id] = `${layers[pathOf(id)]}, ${at}`;
   }
   // a part a placed component draws a copy of per pointer state of its own (to-code's pointerWithOf, of that component:
   // a select's caret at its focus), inside an instance of it here: read as the copy that component's own sheet shows,

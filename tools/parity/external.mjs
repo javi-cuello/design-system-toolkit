@@ -1186,6 +1186,22 @@ export async function authoredStrokeVars(tab, selector, property, part, cache = 
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? strokeVarChain(levels, property, part) : [];
 }
+/* The custom properties one layer of a box-shadow was written with: the layer at `index` of the value its winning rule
+   writes, where that value lists the `count` layers the browser computes (a var() that holds several layers, or none,
+   moves the count, and then no layer is told: []), each var followed as authoredVars follows a property's, a whole-layer
+   var into the layer it holds. So a ring's token never names the inner shadow beside it (a slider's knob: a focus
+   stroke var(--focus), white in a dark mode, beside an inner shadow written #ffffff). The computed value is one item per
+   shadow, in the order written (https://www.w3.org/TR/css-backgrounds-3/#box-shadow), after each var() is put in as
+   its tokens (https://www.w3.org/TR/css-variables-1/#substitute-a-var), so the two counts agree unless a var holds a
+   comma-separated list. Tested by test-external.mjs. */
+export function shadowLayerVarChain(levels, property, index, count) {
+  const ls = splitTop(winning((levels || [])[0] || [], property, { raw: true }) || '');
+  return ls.length === count && ls[index] != null ? varChain(levels, null, { value: ls[index] }) : [];
+}
+export async function authoredLayerVars(tab, selector, property, index, count, cache = null) {
+  const levels = await matchedLevels(tab, selector, cache);
+  return levels ? shadowLayerVarChain(levels, property, index, count) : [];
+}
 /* A property's value as its winning rule writes it, var()s unresolved. */
 export async function authoredValue(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);

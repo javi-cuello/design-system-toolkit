@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
+import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -73,6 +73,29 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   // covers from-code: drop-shadow inner-shadow shadow-spread
   ok('a box-shadow no style draws is its layers, each its type, offset, blur, spread and named colour',
     JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0, y: 2.5, blur: 6, spread: 0, color: 'rgb(1, 2, 3)' }, { type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }] }), JSON.stringify(s)); }
+// each layer's colour named by that layer alone: a layer carries where it stands in the computed box-shadow (`at`), so
+// a ring's token beside it (the knob's focus stroke, var(--focus), white in a dark mode) never names an inner shadow
+// written #ffffff (carbon slider, 2026-12-18)
+{ const { cssShadows } = await import('../parity/external.mjs');
+  const asked = [];
+  const s = await shadowLayers(cssShadows('rgb(255, 255, 255) 0px 0px 0px 3px inset').map((l) => ({ ...l, at: 1 })), async (c, l) => { asked.push(l && l.at); return c; });
+  ok('a shadow layer\'s colour is asked with the layer, where it stands among the box-shadow\'s layers',
+    asked.join() === '1' && s.layers[0].color === 'rgb(255, 255, 255)' && !('at' in s.layers[0]), JSON.stringify([asked, s])); }
+// …and the page keeps that place when it takes ring 0 as the border: the knob's two layers leave the inner shadow at 1 of 2
+{ const { shadowDrops } = await import('./from-code.mjs');
+  const knob = ['rgb(255, 255, 255) 0px 0px 0px 2px inset', 'rgb(255, 255, 255) 0px 0px 0px 3px inset'];
+  const d = shadowDrops(knob, (p, i) => i === 0);
+  ok('the layers left once a ring is taken as the border keep where each stood among the computed ones, and none left is null',
+    JSON.stringify(d) === JSON.stringify({ shadow: knob[1], shadowAt: { at: [1], of: 2 } }) && shadowDrops(knob, () => true) === null
+    && JSON.stringify(shadowDrops(['a', 'b', 'c'], (p, i) => i === 1).shadowAt) === '{"at":[0,2],"of":3}', JSON.stringify(d)); }
+// …and main keeps each layer's token in its place: `at` (where a layer stands, top first) is put on the layers as
+// box-shadow lists them, before shadowLayers reverses them into Figma's order, so each Figma layer asks for its own token
+{ const { shadowsWithPlaces } = await import('./from-code.mjs');
+  const css = 'rgb(255, 0, 0) 0px 0px 0px 2px inset, rgb(0, 0, 255) 0px 0px 0px 3px inset', tokens = ['--ring', '--inner'];
+  const placed = await shadowsWithPlaces(css, { at: [0, 1], of: 2 }), s = await shadowLayers(placed, async (c, l) => tokens[l.at]);
+  ok('each Figma shadow layer gets the token of its own box-shadow layer: the places attach top first, before the reverse into Figma\'s order; none known, none attached',
+    placed.map((l) => l.at).join() === '0,1' && s.layers.map((l) => l.color).join() === '--inner,--ring' && s.layers.map((l) => l.spread).join() === '3,2'
+    && (await shadowsWithPlaces(css, null)).every((l) => l.at == null), JSON.stringify([placed, s])); }
 // a border-image as css.mjs paints a gradient stroke, read back as that gradient paint (2026-11-28)
 { const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
   // covers from-code: stroke-gradient bound-gradient-stop
@@ -541,6 +564,11 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     stretchedLength(354, 0, 350, { positioned: true, box: 4 }) === 4 && stretchedLength(354, 0, 350, { positioned: true, box: 4.04 }) === 4 && stretchedLength(40, 2.5, 2.5, { positioned: true, box: 35.0156 }) === 35
     && [stretchedLength(354, 0, 350, { box: 4 }), stretchedLength(354, 0, 350, { positioned: true, border: true, box: 4 }), stretchedLength(null, 0, 350, { positioned: true, box: 4 }),
       stretchedLength(354, null, 350, { positioned: true, box: 4 }), stretchedLength(354, 0, 350, { positioned: true }), stretchedLength(354, 0, 350, { positioned: true, box: 4.06 }), stretchedLength(10, 8, 8, { positioned: true, box: 0 })].every((v) => v === null));
+  // 2026-12-18: a notification's accent line, turned a quarter and stretched top to bottom in a root that writes no
+  // height (it hugs, at 48 or at 68 with a long message): Figma states its 48 and 68, the reading said none
+  ok('huggedRoom: a parent that writes no length on the axis (auto) is as long as its box; one written, or written as anything else, says none here',
+    huggedRoom([null, ''], 48) === 48 && huggedRoom(['auto', undefined], 68) === 68
+    && [huggedRoom(['50%', null], 48), huggedRoom([null, 'calc(100% - 2px)'], 48), huggedRoom([null, null], null), huggedRoom([null, null], undefined)].every((v) => v === null));
   ok('…and insets stretch only a box placed absolute: a fixed one is placed against the viewport, never its parent',
     insetsStretch('absolute') && insetsStretch(' absolute ') && !insetsStretch('fixed') && !insetsStretch('relative') && !insetsStretch(null));
   // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
@@ -4229,6 +4257,38 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); await site.close(); }
   }
 }
+// 2026-12-18, a definition tooltip's item at Hover while shown: the holder draws a part of it at that look through the
+// placed component's own custom property, which its :hover rule reads with the look as its fallback, so forced the
+// property goes and the look stays; only the computed look is compared, a custom property alone drawing nothing
+// (css-variables-1 §2)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
+  const { HOUSE } = await import('./to-code.mjs');
+  const { drawnAsSeen } = await import('./from-code.mjs');
+  const term = { contract: 1, component: 'Term', folder: 'term', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, mark: { kind: 'graphic', parent: 'root', width: 10, height: 2, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'mark.background': '#ff0000' } }] };
+  const tip = { contract: 1, component: 'Tip', folder: 'tip', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, term: { kind: 'instance', parent: 'root', component: 'Term', with: { State: 'Rest' } } },
+    variants: [{ when: { shown: true }, set: { 'term.with': { State: 'Hover' } } }] };
+  const library = { Term: term, Tip: tip }, files = selfSiteFiles(library, 'tip', { settingsOf: () => HOUSE });
+  const sel = selfMapping(tip, { library, settings: HOUSE }).byId.term;
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to ask a drawn pointer value of (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({}), site = await serveSite(files);
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
+      const at = (shown) => call(tab, (s0) => { const s = document.createElement('section'); s.append(window.R.tip({ shown: s0 })); document.getElementById('stage').replaceChildren(s); }, shown);
+      await at(true);
+      const viaProp = /:not\(:hover\)[^{]*\{\s*--ds-term__mark__/.test(files['all.css']);
+      const on = await drawnAsSeen(tab, [{ id: 'term', selector: sel, pseudo: 'hover' }]);
+      await at(false);
+      const off = await drawnAsSeen(tab, [{ id: 'term', selector: sel, pseudo: 'hover' }]);
+      ok('a part of a placed component drawn at its pointer look through its own custom property reads as that value; at rest it does not', viaProp && on.length === 1 && off.length === 0, JSON.stringify([viaProp, on, off]));
+    } finally { await browser.close(); await site.close(); }
+  }
+}
 // 2026-11-26: a stroke across the edge goes round at 1px: Chrome computes its outline offset snapped as a border width
 // (calc(1px / -2) reads -1px, as an inside one would), so the reader takes the offset as written, resolved where it is
 { const fs = await import('node:fs');
@@ -4512,6 +4572,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const fl = selfRead(focused, undefined, { faces: face('Kit Sans'), patch: (c) => { c.anatomy['group/lead'].typography = 'literal 20/26 regular Kit Sans'; } }), flLead = fl.got && fl.got.anatomy['group/lead'];
     ok('…and so is one whose words a pointer state changes, its rest\'s words none: a text, no part inside it, no row on its kind',
       fl.r.status === 0 && !!fl.rows && !!flLead && flLead.kind === 'text' && !fl.got.anatomy['group/lead/span'] && !fl.rows.some((x) => /^group\/lead(\.kind|\/)/.test(x.at)), JSON.stringify([fl.r.status, fl.rows, flLead, fl.r.stderr.slice(-400)]));
+    // 2026-12-18: a minimum bound to a size token worth 0 (derive keeps the binding where the walk drops the 0): the sheet
+    // writes it as that token, and the reader reads it back by its token, never dropped as no minimum (a 0 is a length)
+    const zero = { collections: { Space: { modes: ['Value'], defaultMode: 'Value', values: { Value: { 'Space/00': 0, 'Space/01': 2 } } } } };
+    const z = selfRead(centredGroupSpec(), ':root { --x: 0; }\n', { snapTokens: zero, patch: (c) => { c.anatomy.root.minWidth = 'Space/00'; } });
+    // covers from-code: min-width
+    ok('…and a minimum bound to a token worth 0 is read back as that token: no row on it',
+      z.r.status === 0 && !!z.rows && !z.rows.some((x) => /minWidth/.test(x.at)) && z.got.anatomy.root.minWidth === 'Space/00', JSON.stringify([z.r.status, z.rows, z.got && z.got.anatomy.root, z.r.stderr.slice(-400)]));
     // roundTrip holds a blur beside the shadows in any order: code keeps none between the two properties
     const { blursLast } = await import('./to-figma.mjs');
     ok('…a blur listed before a shadow is held to the same layers listed shadows first', JSON.stringify(blursLast([{ type: 'BACKGROUND_BLUR' }, { type: 'LAYER_BLUR' }, { type: 'DROP_SHADOW' }]).map((l) => l.type)) === '["DROP_SHADOW","LAYER_BLUR","BACKGROUND_BLUR"]');

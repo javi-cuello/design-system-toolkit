@@ -67,6 +67,9 @@ export function closuresOf(library) {
       return v;
     });
     for (const x of swapsOf(byFolder[f])) take(x.component, x.key);
+    // (and a main a variant places by its key alone, the part's name kept: to-markup's instanceOut draws it there)
+    const c = byFolder[f] || {}, all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+    for (const v of c.variants || []) for (const [k, key] of Object.entries(v.set || {})) { const id = k.slice(0, -'.key'.length); if (k.endsWith('.key') && typeof key === 'string' && !(`${id}.component` in v.set) && all[id] && all[id].component) take(all[id].component, key); }
     placedAt.set(f, out);
     return out;
   };

@@ -121,6 +121,20 @@ test('a text style with no line height stored goes on as AUTO, never NaN or 0', 
   assert.deepEqual(toDtcgSnapshot(snapshot()).textStyles[0].lineHeight, { unit: 'PERCENT', value: 110 });
 });
 
+test('a line height authored in pixels is written as a ratio a browser lays out at those pixels, never under them', () => {
+  // Chrome cuts a line height down to 1/64 px: 18px on 14px stored at four places, 1.2857, laid out 17.984375 a line,
+  // and a box two such lines hug came out 67.97 against Figma's 68
+  const snap = snapshot(); Object.assign(snap.textStyles[0], { size: 14, lineHeight: 1.2857, authored: { lineHeight: { unit: 'PIXELS', value: 18 } } });
+  const style = toDtcgSnapshot(snap).textStyles[0];
+  assert.deepEqual(style.lineHeight, { unit: 'PIXELS', value: 18 });
+  const r = DTCG.typographyToken({ ...style, bound: {} }).token.$value.lineHeight;
+  assert.ok(r * 14 >= 18 && r * 14 - 18 < 1 / 64, String(r));
+  assert.equal(r, 1.285715);
+  // a ratio four places hold is written as before, and a percentage as the designer typed it
+  assert.equal(DTCG.lineRatio({ unit: 'PIXELS', value: 24 }, 16), 1.5);
+  assert.equal(DTCG.lineRatio({ unit: 'PERCENT', value: 128.57 }, 14), 1.2857);
+});
+
 test('effects keep inset layers, gradients keep bound stops and the angle', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
   writeDtcg(snapshot(), dir);
@@ -535,7 +549,7 @@ test("a line height bound to a variable per mode is that mode's px over its size
   const varOf = (snap) => snap.collections.find((c) => c.name === 'Responsive type').variables.find((v) => v.name === 'Heading/lg/leading');
   const t = snapshot(); leading(t, 53, 34); bind(t.textStyles[0]);
   const ok = toDtcgSnapshot(t);
-  assert.deepEqual(varOf(ok).values, { Desktop: 1.1042, Mobile: 1.2143 });
+  assert.deepEqual(varOf(ok).values, { Desktop: 1.104167, Mobile: 1.214286 });
   assert.deepEqual(ok.textStyles[0].bound.lineHeight, { collection: 'Responsive type', name: 'Heading/lg/leading' });
   assert.equal(DTCG.classify(varOf(ok)), 'number');
   // a second style binding it over a size of its own (unbound, 40px): no one ratio per mode, both keep their own
@@ -569,7 +583,7 @@ test("a line height bound to a variable per mode is that mode's px over its size
   const fixed = snapshot(); leading(fixed, 53, 34); bind(fixed.textStyles[0]);
   fixed.collections.Prim = { modes: ['Value'], values: { Value: { 'Size/48': 48 } }, alias: {} };
   fixed.textStyles[0].bound.fontSize = { collection: 'Prim', name: 'Size/48' };
-  assert.deepEqual(varOf(toDtcgSnapshot(fixed)).values, { Desktop: 1.1042, Mobile: 0.7083 });
+  assert.deepEqual(varOf(toDtcgSnapshot(fixed)).values, { Desktop: 1.104167, Mobile: 0.708334 });
   // one in a one-mode collection keeps the style's own ratio, unsaid: it has no mode to switch by
   const flat = snapshot(); bind(flat.textStyles[0]);
   flat.collections.Prim = { modes: ['Value'], values: { Value: { 'Heading/lg/leading': 53 } }, alias: {} };
@@ -582,7 +596,7 @@ test("a line height bound to a variable per mode is that mode's px over its size
   const prim = snapshot(); leading(prim, 53, 34); bind(prim.textStyles[0]);
   prim.collections.Prim = { modes: ['Value'], values: { Value: { 'Font size/48': 48, 'Font size/28': 28 } }, alias: {} };
   prim.collections['Responsive type'].alias = { Desktop: { 'Heading/lg/size': 'Font size/48' }, Mobile: { 'Heading/lg/size': 'Font size/28' } };
-  assert.deepEqual(varOf(toDtcgSnapshot(prim)).values, { Desktop: 1.1042, Mobile: 1.2143 });
+  assert.deepEqual(varOf(toDtcgSnapshot(prim)).values, { Desktop: 1.104167, Mobile: 1.214286 });
   // refused once, said once, however many styles bind it
   for (const size of [40, 36]) held.textStyles.push(bind({ ...structuredClone(held.textStyles[0]), name: `Heading/${size}`, size, bound: {} }));
   assert.equal(toDtcgSnapshot(held).unfollowed.filter((u) => /line height/.test(u.reason)).length, 1);

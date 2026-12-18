@@ -285,6 +285,20 @@ ok('a value given (one side of a shorthand) is followed as a property\'s is: thr
   ok('an inset stroke\'s width and colour are followed through the custom properties they are written with to the tokens set there',
     strokeVarChain(levels, 'box-shadow', 'width').join() === '--field-w,--stroke-2' && strokeVarChain(levels, 'box-shadow', 'colour').join() === '--field-c,--stroke-neutral'
     && strokeVarChain([[D('box-shadow', 'inset 0 0 0 2px red')]], 'box-shadow', 'width').length === 0 && strokeVarChain([[D('color', 'red')]], 'box-shadow', 'width').length === 0); }
+// one layer of a box-shadow followed alone: an inner shadow written raw beside a ring written var(--focus) names no var,
+// so the reader never takes the ring's token for it (carbon slider's knob, 2026-12-18)
+{ const { shadowLayerVarChain } = await import('./external.mjs');
+  const levels = [[D('box-shadow', 'inset 0 0 0 2px var(--focus), inset 0 0 0 3px #ffffff'), D('--focus', '#0f62fe')]];
+  const whole = [[D('box-shadow', 'inset 0 0 0 2px var(--focus), var(--inner)'), D('--inner', 'inset 0 0 0 3px var(--white)')]];
+  ok('a box-shadow layer\'s vars are its own layer\'s alone, a whole-layer var followed into it; a count apart from the computed one tells none',
+    shadowLayerVarChain(levels, 'box-shadow', 1, 2).length === 0 && shadowLayerVarChain(levels, 'box-shadow', 0, 2).join() === '--focus'
+    && shadowLayerVarChain(whole, 'box-shadow', 1, 2).join() === '--inner,--white'
+    && shadowLayerVarChain(levels, 'box-shadow', 1, 3).length === 0 && shadowLayerVarChain([[D('color', 'red')]], 'box-shadow', 0, 1).length === 0);
+  // a comma inside a var() fallback or rgba() is no layer's end: a plain split(',') would count six layers and tell none
+  const inner = [[D('box-shadow', 'inset 0 0 0 2px var(--focus, rgba(0, 0, 0, 1)), inset 0 0 0 3px var(--white)')]];
+  ok('a comma inside brackets does not split a box-shadow layer: layer 1 of 2 is the second, layer 0 the first with its fallback',
+    shadowLayerVarChain(inner, 'box-shadow', 1, 2).join() === '--white' && shadowLayerVarChain(inner, 'box-shadow', 0, 2).join() === '--focus'
+    && shadowLayerVarChain([[D('box-shadow', 'inset 0 0 0 2px var(--focus, rgba(0, 0, 0, 1)), inset 0 0 0 3px #fff')]], 'box-shadow', 1, 2).length === 0); }
 ok('an unset custom property draws its fallback: the vars the fallback writes are what the value came through (a focus ring a host may restyle)',
   varChain([[D('outline', 'var(--ds-ring, var(--focus-width) solid var(--focus-colour))'), D('--focus-colour', 'var(--grey-12)')]], 'outline').join() === '--ds-ring,--focus-width,--focus-colour,--grey-12'
   && varChain([[D('outline', 'var(--ds-ring, var(--focus-width))'), D('--ds-ring', '2px solid red')]], 'outline').join() === '--ds-ring'

@@ -389,8 +389,8 @@ test("a line height bound to a variable per mode reaches the stylesheet as each 
   writeDtcg(t, dir);
   const css = (await buildTokens(SD, { tokens: dir, out: '', write: false })).get('_tokens.scss');
   const block = (sel) => css.slice(css.indexOf(sel)).split('}')[0];
-  assert.match(block('[data-responsive-type="desktop"]'), /--heading-lg-leading: 1\.1042;/);
-  assert.match(block('[data-responsive-type="mobile"]'), /--heading-lg-leading: 1\.2143;/);
+  assert.match(block('[data-responsive-type="desktop"]'), /--heading-lg-leading: 1\.104167;/);
+  assert.match(block('[data-responsive-type="mobile"]'), /--heading-lg-leading: 1\.214286;/);
   assert.match(css, /--heading-lg-line-height: var\(--heading-lg-leading\);/);
   assert.doesNotMatch(css, /--heading-lg-leading: [\d.]+rem/, 'the px line height is no length in code');
   assert.doesNotMatch(css, /--heading-lg-line-height: [\d.]+;/, 'no one ratio for every mode');

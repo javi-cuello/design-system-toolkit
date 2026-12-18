@@ -103,6 +103,9 @@ ok('a component measured since the accept is held until accepted; one that came 
   // placed by its Figma key under another name, or by its name in another case, as the drawing resolves it
   { const keyed = { A: { folder: 'a', anatomy: { root: {}, g: { kind: 'instance', component: 'chevron-up', key: 'k1' } }, variants: [{ set: { 'g.component': 'other-name', 'g.key': 'k2' } }] }, 'Icons/chevron-up': { component: 'Icons/chevron-up', folder: 'chev', figma: { key: 'k1' }, anatomy: { root: {} } }, 'Icons/x': { component: 'Icons/x', folder: 'x', figma: { key: 'k2' }, anatomy: { root: {} } }, Lower: { component: 'Lower', folder: 'low', anatomy: { root: {} } }, B: { folder: 'b', anatomy: { root: {}, l: { kind: 'instance', component: 'lower' } } } };
     ok('closureOf: a component placed by its key, or by its name in another case, is placed', JSON.stringify([...closureOf(keyed, ['a'])].sort()) === '["a","chev","x"]' && JSON.stringify([...closureOf(keyed, ['b'])].sort()) === '["b","low"]'); }
+  // a variant that places a part by its key alone, the part's name kept (a copy deleted from the file): that main placed too
+  { const keyOnly = { A: { folder: 'a', anatomy: { root: {}, m: { kind: 'instance', component: 'Menu', key: 'k1' } }, variants: [{ when: { state: 'warning' }, set: { 'm.key': 'k-old' } }] }, Menu: { component: 'Menu', folder: 'menu', figma: { key: 'k1', name: 'Menu' }, anatomy: { root: {} } }, 'Menu (deleted k-old)': { component: 'Menu (deleted k-old)', folder: 'menu-deleted', figma: { key: 'k-old', name: 'Menu' }, anatomy: { root: {} } } };
+    ok('closureOf: a main a variant places by its key alone is placed', JSON.stringify([...closureOf(keyOnly, ['a'])].sort()) === '["a","menu","menu-deleted"]', JSON.stringify([...closureOf(keyOnly, ['a'])])); }
   { const slow = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-')), 'chrome'); fs.writeFileSync(slow, '#!/bin/sh\nsleep 3; echo Chrome 99.0\n'); fs.chmodSync(slow, 0o755);
     const t0 = Date.now(), v = chromeVersion(slow, 300);
     ok('a Chrome that does not answer its version in time is none, never a hang', v === '' && Date.now() - t0 < 2500);
@@ -2622,17 +2625,17 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   { const ca = { ...c, anatomy: { ...c.anatomy, icon: { kind: 'instance', parent: 'root', component: 'Icon', modes: { theme: 'link' } } }, variants: [...c.variants, { when: { state: 'focus' }, add: { icon: { kind: 'instance', parent: 'root', component: 'Icon' } } }] };
     ok('modes a pointer state\'s variant drops by adding the part again are left to code; modes it adds with are, at that value',
       gapOf(ca)('icon.modes', { library: null, drawn: { theme: 'link' }, pointer: true, rest: { theme: 'link' } }) === 'pointer-modes' && ((cb) => gapOf(cb)('icon.modes.theme', { library: null, drawn: 'link', pointer: true, rest: 'link' }) === 'pointer-modes')({ ...ca, variants: [...c.variants, { when: { state: 'focus' }, add: { icon: { kind: 'instance', parent: 'root', component: 'Icon', modes: { d: 'a' } } } }] }) && gapOf(ca)('icon.modes', { library: null, drawn: { theme: 'link' } }) === null); }
-  // (modes of a collection the token build declares nothing under, at any mode (a boolean collection's): the mode changes
-  // nothing code draws, said as such; one of a collection the build declares stays pointer-modes, and with no build to
-  // ask, so does every one)
-  { const built = { modeTokens: { density: { b: [['--gap', '4px', null]] } } };
+  // (modes of a collection the token build declares nothing under, at any mode (a boolean collection's): the sheet states
+  // them at the state as the part's own custom property (to-code pointerModesOf `stated`), read there, so a row there is
+  // a difference; with no build to ask, and at a state with no pseudo-class, it stays pointer-modes)
+  { const { HOUSE } = await import('./to-code.mjs'), built = { ...HOUSE, modeTokens: { density: { b: [['--gap', '4px', null]] } } };
     const gb = gapOf(cm, null, built), gd = gapOf({ ...c, variants: [{ when: { state: 'focus' }, set: { 'root.modes': { theme: 'a', density: 'b' } } }] }, null, built);
-    ok('variable modes a pointer state sets, of a collection the token build writes nothing for, are named for that',
-      gb('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes-no-css' && leftToCode(cm, null, built)('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) && gb('root.modes.theme', { library: 'a', drawn: null, pointer: true, rest: null }) === 'pointer-modes-no-css'
-      && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
+    ok('variable modes a pointer state sets, of a collection the token build writes nothing for, are stated by the sheet, so a row is a difference',
+      gb('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === null && gb('root.modes.theme', { library: 'a', drawn: null, pointer: true, rest: null }) === null
+      && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === null
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
-      && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop', 'hug-binding', 'fill-binding'].every((id) => typeof GAPS[id] === 'string'));
+      && gapOf(cm, null, { ...built, pseudoClasses: {} })('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'); }
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop', 'hug-binding', 'fill-binding'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it

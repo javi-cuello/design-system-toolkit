@@ -320,6 +320,13 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
   const combos = { ...card, variants: [{ when: { style: 'elevated', show: true }, combination: true, set: { 'bg.component': 'Elevated', 'bg.key': 'k-Elevated' } }, { when: { style: 'elevated' }, combination: true, set: { 'bg.component': 'Filled', 'bg.key': 'k-Filled' } }] };
   const rc = toReact(combos, 'card', { naming: CLASS, library: { ...lib, Card: combos } });
   ok('of two combinations that swap it, the more specific that holds is drawn, as expand stacks them', /\{styleOption === "elevated" && show && \(\s*<Elevated/.test(rc) && /!\(styleOption === "elevated" && show\) && \(\s*<Filled/.test(rc), rc);
+  // a variant that places the part by its key alone, the part's name kept (another main of that name the library holds
+  // apart, a copy deleted from the file): that main drawn where it holds, the base's elsewhere, never the base's drawn on
+  const gone = { component: 'Outlined (deleted k-Old)', props: {}, anatomy: { root: { kind: 'container' } }, variants: [], folder: 'outlined-deleted-k-old', figma: { key: 'k-Old', name: 'Outlined' } };
+  const keyOnly = { ...card, variants: [{ when: { style: 'elevated' }, set: { 'bg.key': 'k-Old' } }] };
+  const wk = toElement(keyOnly, 'card', { naming: ELEMENT, library: { ...lib, Card: keyOnly, [gone.component]: gone } });
+  ok('a variant that places a part by its key alone draws the main that key names where it holds, the base\'s elsewhere',
+    /\(styleOption === "elevated"\) && placed\(parts\["bg"\], renderOutlinedDeletedKOld, /.test(wk) && /\(!\(styleOption === "elevated"\)\) && placed\(parts\["bg"\], renderOutlined, /.test(wk), wk);
   // a variant that swaps in a component the library does not hold (a status icon of its own at the error state): marked
   // where it holds, as any such instance is, never the base's component drawn on there
   const foreign = { ...card, variants: [{ when: { style: 'elevated' }, set: { 'bg.component': 'Status/Error', 'bg.key': 'k-Error' } }] };
@@ -494,6 +501,15 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const group = (modes) => ({ root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/row': { kind: 'container', parent: 'box', order: 0, ...(modes && { modes }) } });
   ok('a part of a placed component the design puts in another mode carries that mode over its own', ((insideOf(group({ ai: 'layer-only' }), 'box', boxOf).row || {}).attrs || {})['data-ai'] === 'layer-only');
   ok('…and one at its own modes, or none said, carries nothing', !insideOf(group({ ai: 'no-ai' }), 'box', boxOf).row && !insideOf(group(null), 'box', boxOf).row);
+  // (2026-12-18, a time picker's select menu two deep: an instance that states no layout lays its insides out as its
+  // component's root does, derive's OWN, so a part filling across that column is styled as its own sheet styles it, never
+  // grown down it by a row the instance was taken to be; nested, `sheet` false, as a placed component's placed one is)
+  const col = { component: 'Col', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, items: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row' }, width: 'fill', height: 'hug' } }, variants: [] };
+  const colOf = (n) => ({ Col: col })[n] || null;
+  const two = { root: { kind: 'container' }, base: { kind: 'instance', parent: 'root', component: 'Col', width: 'fill', height: 'hug' }, 'base/items': { kind: 'container', parent: 'base', order: 0, layout: { direction: 'row' }, width: 'fill', height: 'hug' } };
+  const st = (x) => (((insideOf(x, 'base', colOf, { sheet: false }).items || {}).attrs) || {}).style;
+  ok('a part filling across a placed instance that states no layout is styled as its component\'s column lays it out: no grow down it', st(two) === undefined, st(two));
+  ok('…and one whose instance states a row of its own grows along it', /flex: 1 1 0/.test(st({ ...two, base: { ...two.base, layout: { direction: 'row' } } }) || ''), st({ ...two, base: { ...two.base, layout: { direction: 'row' } } }));
   // (second review: its layers are read by their own hooks under the part's, toParity's `added`)
   const pm = toParity(host, 'host', { naming: ELEMENT, library: hostLib, framework: 'web-components' }).layers, gk = Object.keys(pm).find((k) => /Glyph$/.test(k));
   ok('…and its layers are mapped, read by their own hooks under the part it stands in', !!gk && typeof pm[gk] === 'string' && /\[data-part="glyph"\]$/.test(pm[gk]), JSON.stringify(pm));
@@ -1118,6 +1134,31 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     variants: [{ when: { big: true }, add: {} }] };
   const g = toElement(grouped, 'bar', { naming: ELEMENT, library: lib });
   ok('a box it puts there keeps what it holds', /h\("div", \{ "data-part": "group" \},\s*placed\(parts\["[^"]*"\], renderItem, \{ label: "Three" \}/.test(g) && toParity(grouped, 'bar', { naming: ELEMENT, library: lib, framework: 'web-components' }).layers['Menu > List > Group > Item'] === 'ds-bar > [data-part="menu"] > [data-part="list"] > [data-part="group"] > [data-part="menu-list-group-item"]');
+  // (a layer a variant adds inside a placed instance, where no prop of it exposes one, under a path another variant draws
+  // in that instance detached, a frame of its own: read at the instance's own hook too, never only at the frame's, which
+  // matches nothing where the instance is placed, so the added layer read as absent)
+  { const base = { contract: 1, component: 'Base', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'A' } }, variants: [] };
+    const outer = { contract: 1, component: 'Outer', props: { state: { type: 'enum', values: ['rest', 'open', 'fixed'], default: 'rest', figma: 'State' } },
+      anatomy: { root: { kind: 'container' }, base: { kind: 'instance', parent: 'root', component: 'Base', with: {} }, 'base/label': { kind: 'text', parent: 'base', content: 'A' } },
+      variants: [{ when: { state: 'open' }, add: { 'base/box': { kind: 'container', parent: 'base' }, 'base/box/ring': { kind: 'graphic', parent: 'base/box', fill: '#000' } } },
+        { when: { state: 'fixed' }, set: { 'base.kind': 'container', 'base.component': null, 'base.with': null } }] };
+    const L = toParity(outer, 'outer', { naming: ELEMENT, library: { Base: { ...base, folder: 'base' }, Outer: { ...outer, folder: 'outer' } }, framework: 'web-components' }).layers;
+    ok('a layer added inside a placed instance, under a path a variant detaching it also draws, is read at the instance too',
+      L['Base > Box'] === 'ds-outer:is([state="fixed"]) > [data-part="base"] > [data-part="box"], ds-outer > [data-part="base"] > [data-part="box"]'
+      && L['Base > Box > Ring'] === 'ds-outer:is([state="fixed"]) > [data-part="base"] > [data-part="box"] > [data-part="ring"], ds-outer > [data-part="base"] > [data-part="box"] > [data-part="ring"]', JSON.stringify(L)); }
+  // (a layer added inside a placed instance is laid out in that instance's flow, its main's root's: a column there, a fill
+  // width stretches across it, never the flex share along a row the holder's record of the instance does not say)
+  { const col = { contract: 1, component: 'Col', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'A' } }, variants: [] };
+    const holder = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, col: { kind: 'instance', parent: 'root', component: 'Col', with: {} }, 'col/strip': { kind: 'container', parent: 'col', width: 'fill', height: 4, order: 1 } }, variants: [] };
+    const el = toElement(holder, 'holder', { naming: ELEMENT, library: { Col: { ...col, folder: 'col' }, Holder: { ...holder, folder: 'holder' } } }), strip = (/"data-part": "strip", "style": "([^"]*)"/.exec(el) || [])[1] || '';
+    ok('a layer added inside a placed instance is laid out in its main\'s flow, a column\'s fill width a stretch', strip && !/flex: 1 1 0/.test(strip) && /block-size: 0\.25rem/.test(strip), strip || el); }
+  // (and a placed component added there keeps its own place, as the sheet writes a placed instance's: out of the flow at
+  // its insets, never laid in the flow at its component's size)
+  { const menu = { contract: 1, component: 'Menu', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+    const box = { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } } }, variants: [] };
+    const holder = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box', with: {} }, 'box/menu': { kind: 'instance', parent: 'box', component: 'Menu', position: 'absolute', absolute: { x: 0, y: 4, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' }, order: 0 } }, variants: [] };
+    const el = toElement(holder, 'holder', { naming: ELEMENT, library: { Menu: { ...menu, folder: 'menu' }, Box: { ...box, folder: 'box' }, Holder: { ...holder, folder: 'holder' } } }), at = (/renderMenu\(\{\s*\}, (\{[^}]*\})/.exec(el) || [])[1] || '';
+    ok('a placed component added inside a placed instance keeps its own place there', /"style": "[^"]*position: absolute/.test(at) && /inset-block-start: 0\.25rem/.test(at), at || el); }
   const titled = { contract: 1, component: 'Panel', props: { title: { type: 'slot', figma: 'Title' } }, anatomy: { root: { kind: 'container' }, head: { kind: 'slot', parent: 'root', content: '{title}' } }, variants: [] };
   ok('a slot is marked by its contract name, whatever its name in code', /"data-slot": "title"/.test(toElement(titled, 'panel', { naming: ELEMENT, library: {} })));
   // what the design holds in a slot is its fallback, drawn while the caller passes nothing (a <slot>'s own content), each
@@ -2016,7 +2057,9 @@ else {
     variants: [field.variants[0], { when: { small: true }, add: { 'base/items/extra': { kind: 'text', parent: 'base/items', content: 'X', order: 1 } } },
       { when: { state: 'read-only', small: true }, combination: true, set: { 'base.kind': 'instance', 'base.component': 'Base' } }] };
   const bl = { ...lib, Field: { ...back, folder: 'field' } }, bel = toElement(back, 'field', { naming: ELEMENT, library: bl }), bmap = toParity(back, 'field', { naming: ELEMENT, library: bl, framework: 'web-components' }).layers;
-  ok('a layer a detached instance also draws placed is mapped only where the instance is detached', bmap['Base > Items > Extra'] === 'ds-field:is([state="read-only"]):not([state="read-only"][small]:not([small="false"])) > [data-part="base"] > [data-part="items"] > [data-part="extra"]', JSON.stringify(bmap));
+  // (and where the instance is placed, the layer the variant adds inside it is read at the instance's own hook too: the
+  // frame's selector alone matched nothing there, so a layer the design draws read as absent)
+  ok('a layer a detached instance also draws placed is mapped under the frame\'s condition, and at the placed instance', bmap['Base > Items > Extra'] === 'ds-field:is([state="read-only"]):not([state="read-only"][small]:not([small="false"])) > [data-part="base"] > [data-part="items"] > [data-part="extra"], ds-field > [data-part="base"] > [data-part="items"] > [data-part="extra"]', JSON.stringify(bmap));
   ok('a narrower variant that sets a detached instance back places the component there', /\(state === "read-only" && small\) \? false : \(\(state === "read-only"\) \? true : false\)/.test(bel), bel); }
 
 // a part a variant adds inside a box another takes away and a narrower one puts back alone (a field's focus border, added
