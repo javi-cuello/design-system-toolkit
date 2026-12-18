@@ -444,8 +444,12 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     ok('…but a child one side fills it with and the other lacks is a row', rows(child(true), child(false)).some((r) => r.startsWith('s/item')) && rows(child(false), child(true)).some((r) => r.startsWith('s/item')), JSON.stringify(roundTrip(child(true), child(false)).rows));
     ok('a slot\'s filled mark is never a row of its own', roundTrip(held(true), held(false)).rows.length === 0 && roundTrip(held(false), held(true)).rows.length === 0, JSON.stringify(roundTrip(held(true), held(false)).rows)); }
   { const pin = (y) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y } } }, variants: [] });
+    const fin = (end) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y: 0, end } } }, variants: [] });
     const n = (a, b, o = { layoutUnit: true }) => roundTrip(pin(a), pin(b), o).rows.filter((r) => r.at.startsWith('dot.absolute')).length;
     ok('a place within a browser\'s layout unit (1/64 px) of the design\'s is the same place where a browser read it; one further is not, nor any difference between Figma\'s own numbers', n(30.78, 30.77) === 0 && n(-15.76, -15.75) === 0 && n(30.78, 30.75) === 1 && n(30.78, 30.76) === 0 && n(30.78, 30.77, {}) === 1);
+    // (a far edge a browser derives from two places it snapped, its parent less the near offset and the size: within two units, a bun shape's 38.875 read 38.91 on a part scaled with its parent)
+    const far = (a, b, o = { layoutUnit: true }) => roundTrip(fin(a), fin(b), o).rows.filter((r) => r.at.startsWith('dot.absolute.end')).length;
+    ok('a far edge a browser derives from its near offset and size is the same within two layout units, never one further, nor on Figma\'s own numbers', far(38.875, 38.91) === 0 && far(38.91, 38.88) === 0 && far(38.875, 38.8) === 1 && far(38.875, 38.91, {}) === 1);
     // (a size too: a checkbox's mark drawn 8.65 wide lays out at 553/64 px, read back 8.64)
     const box = (w) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', width: w, height: 7.23 } }, variants: [] });
     const m = (a, b, o = { layoutUnit: true }) => roundTrip(box(a), box(b), o).rows.length;

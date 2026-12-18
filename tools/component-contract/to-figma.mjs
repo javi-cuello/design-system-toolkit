@@ -774,9 +774,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a place a browser lays out in its own unit, 1/64 px (Blink's LayoutUnit, FixedPoint<6>: chromium
     // third_party/blink/renderer/platform/geometry/layout_unit.h), read back to two decimals: within that unit, the same place
     // (only where one side is a browser's reading, `layoutUnit`: Figma's own numbers are exact)
-    // (the room about a centred part sums two such places: within two units)
+    // (the room about a centred part sums two such places: within two units; so does a far edge, which a browser gives as the
+    // parent less the near offset and the size, each snapped to the unit: up to two off, as 38.875 read 38.91 on a part scaled with its parent)
     // (and so is an element's size the browser lays out: a mark drawn 8.65 wide is 553/64 px, read 8.64)
-    if (layoutUnit && /(\.absolute\.(x|y|end|bottom|xFromCentre|yFromCentre|xRoom|yRoom)|^[^.]+\.(width|height))$/.test(at) && typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= (/Room$/.test(at) ? 2 : 1) / 64 + 0.005) return;
+    if (layoutUnit && /(\.absolute\.(x|y|end|bottom|xFromCentre|yFromCentre|xRoom|yRoom)|^[^.]+\.(width|height))$/.test(at) && typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= (/(Room|\.absolute\.(end|bottom))$/.test(at) ? 2 : 1) / 64 + 0.005) return;
     // and any size in px a browser's reading gives, which it reads to two decimals (from-code's px): within half its last
     // digit, the same (a corner Figma stores as 7.800317, read 7.8); never an opacity, read as it is
     // (and a turn, which from-code's unturn reads to two decimals too: the walk's -90.000003 is a browser's -90)
