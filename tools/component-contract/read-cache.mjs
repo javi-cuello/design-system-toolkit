@@ -362,7 +362,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
       let byIt = null;
       if (track && byState) {
         if (!fresh) await readNow();
-        if (Object.hasOwn(table, stateKey(kind, text, state))) await readNow();
+        else if (Object.hasOwn(table, stateKey(kind, text, state))) await readNow();
         const sk = stateKey(kind, text, state);
         if (Object.hasOwn(table, sk)) try { byIt = { want: back(table[sk].r), stored: table[sk].r }; } catch { delete table[sk]; }
         if (byIt && !verify) { stats.hits++; stats.byState++; at = k; table[k] = { r: byIt.stored }; dirty = true; return copy(byIt.want); }
