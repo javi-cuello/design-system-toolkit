@@ -56,7 +56,7 @@ import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
-import { stepLeftMs } from '../toolkit-check/check-parallel.mjs';
+import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 
 const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');

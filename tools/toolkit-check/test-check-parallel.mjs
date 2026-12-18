@@ -189,7 +189,7 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
 
 {
   // what a step has left: its ceiling less the time since it began, less a thirtieth kept to clean up
-  const { stepLeftMs } = await import('./check-parallel.mjs');
+  const { stepLeftMs } = await import('./ceiling.mjs');
   const keep = [process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS];
   process.env.TOOLKIT_CHECK_STEP_CEILING_MS = '1800000'; process.env.TOOLKIT_STEP_STARTED = '1000';
   assert.equal(stepLeftMs(1000 * 1000 + 600000), 1800000 - 600000 - 60000, 'ten minutes in: twenty left, less a minute');

@@ -17,7 +17,8 @@ bin/closing                                            # what is open across the
 |---|---|
 | `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
-| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red; stepLeftMs tells a step how much is left, so a long part skips first. Its flags, --workers, --limit, --durations and --state, are explained in the header of the file. |
+| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red; each step is told when it began and its ceiling. Its flags, --workers, --limit, --durations and --state, are explained in the header of the file. |
+| `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part of a step skips before the kill. |
 | `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red is the project's own, a warning. Anything else blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |

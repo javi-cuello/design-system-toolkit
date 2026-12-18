@@ -36,7 +36,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
-import { stepLeftMs } from './check-parallel.mjs';
+import { stepLeftMs } from './ceiling.mjs';
 
 // the same ceiling a step has in the scheduler (check-parallel.mjs, its override included) and in bin/land's re-run; a
 // thirtieth of it (a minute of 30) is kept to stop main's run and clean up before the scheduler kills the step
