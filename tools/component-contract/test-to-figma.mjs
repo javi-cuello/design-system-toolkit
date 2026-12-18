@@ -1931,7 +1931,14 @@ delete globalThis.figma;
       const lib = { component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, ic: { kind: 'instance', parent: 'root', component: 'Icon', key: 'k8', width: 16, height: 16 }, 'ic/vector': { kind: 'graphic', parent: 'ic', width: 14, height: 14, background: 'Icon/primary' } }, variants: [] };
       const red = { component: 'Row', code: { from: 'code' }, props: {}, anatomy: { root: { kind: 'container' }, ic: { kind: 'instance', parent: 'root', component: 'Icon', key: 'k8', width: 16, height: 16, background: 'Icon/primary' } }, variants: [] };
       const r = roundTrip(lib, red, { mains: (n) => (n === 'Icon' ? icon : null), opened: new Set() }).rows.map((x) => x.at);
-      ok('a lone glyph an icon left closed has folded into the colour the reading says on the icon is not filled back from its component beside it', r.length === 0, JSON.stringify(r)); }
+      ok('a lone glyph an icon left closed has folded into the colour the reading says on the icon is not filled back from its component beside it', r.length === 0, JSON.stringify(r));
+      const at = (libV, redBg, iconV) => roundTrip({ ...lib, anatomy: { ...lib.anatomy, ...libV } }, { ...red, anatomy: { ...red.anatomy, ic: { ...red.anatomy.ic, background: redBg } } }, { mains: (n) => (n === 'Icon' ? (iconV ? { ...icon, anatomy: { ...icon.anatomy, ...iconV } } : icon) : null), opened: new Set() }).rows.map((x) => x.at);
+      const d = at({}, 'Icon/danger');
+      ok('a lone glyph folded into the icon\'s colour still raises a row when the colour read differs', d.length > 0, JSON.stringify(d));
+      const b = at({ 'ic/vector': { ...lib.anatomy['ic/vector'], border: { width: 1, color: 'Icon/primary' } } }, 'Icon/primary');
+      ok('a glyph that carries its own border is not folded, so its rows stay', b.length > 0, JSON.stringify(b));
+      const two = at({ 'ic/dot': { kind: 'graphic', parent: 'ic', width: 4, height: 4, background: 'Icon/primary' } }, 'Icon/primary', { dot: { kind: 'graphic', parent: 'root', width: 4, height: 4, background: 'Gray/100' } });
+      ok('an icon with a second vector folds neither, so its rows stay', two.length > 0, JSON.stringify(two)); }
     ok('…but where the instance states no size, nothing gives the part one: the recorded number stays a row',
       JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8)).map((r) => r[0])) === '["s/fill.width"]', JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))));
     ok('…but a size the instance does not give it is still a row',
