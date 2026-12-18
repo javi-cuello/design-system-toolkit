@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -23,6 +23,28 @@ const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-te
 // (the alias key and the roots file, the test's own, never this machine's)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
+
+{ // the outside libraries held to their rounds ledger (report 181bb66f; round-trip's rulings, 2026-12-18)
+  const line = (o) => JSON.stringify({ commit: 'abc123456789', leg: 'self', sameSet: [], ...o });
+  const text = [line({ sameSet: ['old'] }), line({ sameSet: ['a', 'b', 'c'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] }), line({ leg: 'second', sameSet: ['z'] }), 'not json'].join('\n');
+  const last = lastBySet(text);
+  ok('lastBySet: the newest self line per set, the panel\'s and the held-out set\'s; another leg and a line that does not parse left out', last.panel.sameSet.join() === 'a,b,c' && last['held-out'].sameSet.join() === 'h1,h2' && Object.keys(last).length === 2);
+  const same = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c', 'd'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
+  ok('outsideFalls: nothing left out of either sameSet is no fall (one that became the same is none either)', !same.failed && !same.skipped && same.lines.every((l) => /as at the ledger's last self line, abc123456/.test(l)), same.lines.join('\n'));
+  const fell = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
+  ok('a panel component no longer the same is red, named; a held-out one red, counted, never named', fell.failed && fell.lines.some((l) => l === "outside: lib: 2 panel component(s) the same at the ledger's last self line, abc123456, no longer the same: b, c") && fell.lines.some((l) => /1 held-out component\(s\) the same at/.test(l)) && !fell.lines.join().includes('h2'), fell.lines.join('\n'));
+  const excused = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map([['lib/b', 'meant'], ['lib/c', 'meant too']]), new Map([['lib', { n: 1, why: 'honestly different now' }]]));
+  ok('…each panel fall a Reading trailer names, and a held-out count a Reading-held-out trailer states exactly, pass, said', !excused.failed && excused.lines.filter((l) => /as the change says/.test(l)).length === 3, excused.lines.join('\n'));
+  const wrong = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: [] } }, new Map(), new Map([['lib', { n: 1, why: 'one moved' }]]));
+  ok('…a held-out count that is not the count that fell stays red, the stated count said', wrong.failed && wrong.lines.some((l) => /2 held-out component\(s\).*its Reading-held-out trailer says 1/.test(l)), wrong.lines.join('\n'));
+  const unwritten = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] } });
+  ok('a set whose line the copy did not write is a skip, said, never a pass', unwritten.skipped && !unwritten.failed && unwritten.lines.some((l) => /^skip: outside: lib: its held-out set's self line was not written/.test(l)), unwritten.lines.join('\n'));
+  const T = fs.mkdtempSync(path.join(R, 'held-trailers-')), tg = (...a) => spawnSync('git', ['-C', T, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  tg('init', '-q', '-b', 'main'); tg('commit', '-q', '--allow-empty', '-m', 'base');
+  tg('commit', '-q', '--allow-empty', '-m', 'x\n\nReading-held-out: lib: 2: two were the same by luck\nReading-held-out: other: two\nReading-held-out: third: 1: tbd');
+  const h = heldCountExcuses(T, 'HEAD~1');
+  ok('heldCountExcuses: <library>: <n>: <why> read; a count not a number or a why that is a placeholder refused, said', h.named.get('lib').n === 2 && h.named.size === 1 && h.refused.length === 2, JSON.stringify([...h.named, h.refused]));
+}
 
 { // what the gate reads, for land.mjs's blame (--reads; report cc0e6ef0): the reader's code, the gate's own and the re-derive's
   const g = spawnSync(process.execPath, [path.join(HERE, 'reading-gate.mjs'), '--reads', 'HEAD'], { encoding: 'utf8' });
@@ -114,7 +136,7 @@ export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k,
 // (a row's kind, as eval.mjs's rowKinds tags it from the store's facts, never from the row's move: here STORE_KINDS
 // stands in for the store, { at: kind }; an entry of the reading's gap list, given it, generator-unsaid)
 export const rowKinds = (where, folder, rows, unsaid = []) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || (r.unsaid && unsaid.some((u) => u.at === r.at && u.kind === r.unsaid) ? 'generator-unsaid' : null)); };
-export { worseRows, ROW_KINDS } from './eval-real.mjs';
+export { worseRows, ROW_KINDS, roundsFile } from './eval-real.mjs';
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {

@@ -19,7 +19,7 @@
  * moved, the browser leg is not read.
  *
  * For each project with accepted self, second or browser readings under a private root (projects.cjs privateRoots: the
- * projects people own; a public root's libraries are held by their panels and the offline drawing): where
+ * projects people own; a public root's libraries are held to their rounds ledger after them, judgeOutside): where
  * the self legs' code (READER: eval.mjs's and from-code.mjs's import closure and the house settings they read, by git
  * blob id) is its base's, nothing can move and nothing runs; the browser leg is left out of the legs read unless its own
  * code (BROWSER_READER) moved. Otherwise the project is copied into the temp folder
@@ -53,7 +53,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
-import { worseRows, ROW_KINDS } from './eval.mjs';
+import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 
@@ -61,7 +61,7 @@ const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (which roots are private: projects.cjs owns the rule)
-const { privateRoots, archivedHome } = req('../snapshot/projects.cjs');
+const { privateRoots, archivedHome, registeredRoots, publicRoot } = req('../snapshot/projects.cjs');
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
    selfInputs reads by path, not import. Left out: offline-figma.mjs and this gate, and the Figma bridge
@@ -613,6 +613,99 @@ export function limiter(n) {
   const next = () => { if (running >= n || !waiting.length) return; running++; const { f, ok, no } = waiting.shift(); f().then(ok, no).finally(() => { running--; next(); }); };
   return (f) => new Promise((ok, no) => { waiting.push({ f, ok, no }); next(); });
 }
+/* The outside libraries (a public registered root's: projects.cjs publicRoot), held to their own rounds ledger (report
+   181bb66f: 9050dad8 landed green and lost a trailing icon on material3's self leg). Round-trip's rulings, 2026-12-18: the
+   self leg alone ("second leg not read at land"); "last" is the newest self line of the ledger per set (the panel's, no
+   `set`; the held-out set's), and a component in its sameSet that the change's own line leaves out fell. A panel fall is
+   excused by `Reading: <library>/<component>: <why>` (shapeExcuses, the library by its label: it is public); a held-out
+   one is never named, so it is said as a count and excused only by `Reading-held-out: <library>: <n>: <why>` whose n is
+   the count that fell. */
+export const OUTSIDE_LEG = 'self';
+/* The newest line of `leg` per set in a ledger's text: { panel, 'held-out' }, each a line or absent. Pure. */
+export function lastBySet(text, leg = OUTSIDE_LEG) {
+  const last = {};
+  for (const l of String(text || '').split('\n')) {
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    if (o && o.leg === leg && Array.isArray(o.sameSet)) last[o.set || 'panel'] = o;
+  }
+  return last;
+}
+/* What a change says of the held-out falls it means: each `Reading-held-out: <library>: <n>: <why>` trailer since the
+   base. { named: Map(library → { n, why }), refused: [line] }. */
+export function heldCountExcuses(repo, base) {
+  const named = new Map(), refused = [];
+  let out = '';
+  try { out = execFileSync('git', ['-C', repo, 'log', '--format=%(trailers:key=Reading-held-out,valueonly,unfold)%x00', `${base}..HEAD`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* none */ }
+  for (const v of out.split(/[\0\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^([^:\s]+):\s*(\d+):(.*)$/.exec(v), why = m ? m[3].trim() : '';
+    if (!m) { refused.push(`Reading-held-out: ${v} (write <library>: <count>: <why>)`); continue; }
+    if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Reading-held-out: ${v} (no why: say why they move)`); continue; }
+    named.set(m[1], { n: Number(m[2]), why });
+  }
+  return { named, refused };
+}
+/* One outside library judged: its ledger's last lines (`last`, lastBySet) against the change's (`now`), the panel's falls
+   named and the held-out set's counted. `excused`: Map(`<library>/<component>` → why); `heldExcused`: Map(library →
+   { n, why }). { lines, failed, skipped }. Pure. */
+export function outsideFalls(name, last, now, excused = new Map(), heldExcused = new Map()) {
+  const lines = [];
+  let failed = false, skipped = false;
+  for (const set of ['panel', 'held-out']) {
+    if (!last[set]) continue;
+    if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
+    const has = new Set(now[set].sameSet), fell = last[set].sameSet.filter((c) => !has.has(c));
+    const at = `the ledger's last ${OUTSIDE_LEG} line, ${String(last[set].commit || '').slice(0, 9) || 'no commit'}`;
+    if (set === 'panel') {
+      const open = fell.filter((c) => !excused.has(`${name}/${c}`));
+      for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
+      if (open.length) { failed = true; lines.push(`outside: ${name}: ${open.length} panel component(s) the same at ${at}, no longer the same: ${open.join(', ')}`); }
+    } else if (fell.length) {
+      const e = heldExcused.get(name);
+      if (e && e.n === fell.length) lines.push(`outside: ${name}: ${fell.length} held-out component(s) no longer the same, as the change says: ${e.why}`);
+      else { failed = true; lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${e ? ` (its Reading-held-out trailer says ${e.n})` : ''}`); }
+    }
+    if (!fell.length) lines.push(`outside: ${name}: ${set}: ${last[set].sameSet.length} the same, as at ${at}`);
+  }
+  return { lines, failed, skipped };
+}
+/* Every outside library with a ledger, copied and read under this change's eval.mjs, one after another. { lines, failed,
+   skipped, judged } */
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map() } = {}) {
+  const projects = req('../snapshot/projects.cjs'), T = req('../shared/trial.cjs');
+  const evalFile = path.join(HERE, 'eval.mjs');
+  const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land)`];
+  let failed = false, skipped = false, judged = 0;
+  for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
+    const homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home)));
+    for (const h of homes) {
+      const t = Date.now(), last = lastBySet(fs.readFileSync(roundsFile(h.home), 'utf8'));
+      if (!last.panel && !last['held-out']) continue;
+      const into = path.join(work, 'outside', h.name);
+      try {
+        let copied;
+        try { copied = underRoot(root, () => T.copy(h.name, { into, judged: true })).dest; } catch (e) { lines.push(`skip: outside: ${h.name}: it cannot be copied to read (${sentence(e.message)})`); skipped = true; continue; }
+        const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: into, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
+        // (the copy's home where the library's own sits in it, its ledger there)
+        const ledger = roundsFile(path.join(copied, path.relative(path.dirname(h.home), h.home))), before = fs.existsSync(ledger) ? fs.readFileSync(ledger, 'utf8').length : 0;
+        const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t));
+        let bad = null;
+        for (const args of [[`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())], ['--panel', '--held-out', '--diff', '--round']]) {
+          const r = await run([evalFile, '--project', h.name, ...args], { env, timeout: left() });
+          if (r.over) { bad = `its reading took over ${TIMEOUT()} s and was stopped`; break; }
+          if (r.status == null || r.status >= 2) { bad = `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}`; break; }
+        }
+        if (bad) { lines.push(`skip: outside: ${h.name}: ${bad}`); skipped = true; continue; }
+        const now = lastBySet(fs.existsSync(ledger) ? fs.readFileSync(ledger, 'utf8').slice(before) : '');
+        const r = outsideFalls(h.name, last, now, excusedOf(root), heldExcused);
+        lines.push(...r.lines.map((l) => maskHeld(l, (() => { try { return underRoot(root, () => readHeldOut(h.home)) || []; } catch { return []; } })())), `outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
+        if (r.failed) failed = true;
+        if (r.skipped) skipped = true; else judged++;
+      } finally { fs.rmSync(into, { recursive: true, force: true }); }
+    }
+  }
+  return { lines, failed, skipped, judged };
+}
+
 /* The whole gate: 0 every project and component judged and nothing moved unsaid, 1 something did, 77 anything not
    judged (each skip said: a partial green is no green). Every project of every root judged, its
    two sides (the base's, this change's) each one reading, one reading at a time: a reading runs JOBS components at
@@ -636,8 +729,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   for (const r of causes.refused) say(`refused: ${r}`);
   let skippedAny = false, skippedProjects = 0, unjudgedComponents = 0;
   const browserUnjudged = [];
-  // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
-  // offline drawing, and a cold read of one ran past 900 s)
+  // (the private roots here: the projects people own, by what they accepted. A public root's libraries are held to their
+  // rounds ledger after them, the self leg alone: judgeOutside)
   for (const root of privateRoots()) {
     if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; skippedProjects++; continue; }
     underRoot(root, () => {
@@ -685,7 +778,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
     return path.join(to, 'tools');
   })());
-  let judged = 0, failed = false, layoutRed = false, warned = 0;
+  let judged = 0, failed = false, layoutRed = false, warned = 0, outsideJudged = 0;
   // (the projects this change moves and the run judged whole, nothing moved unsaid: those owing a re-pin)
   const moved = [];
   try {
@@ -703,6 +796,15 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (!r.judged) skippedProjects++;
       unjudgedComponents += r.unjudgedComponents || 0;
     }));
+    // (the outside libraries after the projects, one reading at a time: report 181bb66f)
+    const held = heldCountExcuses(repo, base);
+    for (const r of held.refused) say(`refused: ${r}`);
+    const excusedOf = (root) => underRoot(root, () => shapeExcuses(repo, base, (lib) => readHeldOut(projects.layout(null, lib).projectDir) || [], (lib) => lib, () => false, 'Reading').excused);
+    const o = await judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named });
+    if (o.judged || o.skipped) for (const l of o.lines) say(l);
+    if (o.failed) failed = true;
+    if (o.skipped) skippedAny = true;
+    outsideJudged = o.judged;
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
   say(`self, second and browser legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
   // (a project's push holds its readings to the toolkit commit they were read on (eval.mjs --check --pinned), so this
@@ -713,8 +815,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   // (a skip is green to the land, so a browser leg this change's code could move and nothing judged is refused outright)
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
-  if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
-  if (!judged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
+  if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…), an outside one by its label; an outside library\'s held-out falls by their count, "Reading-held-out: <library>: <n>: <why>"'); return 1; }
+  if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }
