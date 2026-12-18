@@ -161,7 +161,7 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   const m = spawn('node', [LOCK, '--run', 'a measure', '--', 'sleep', '2'], { env: e });
   // the probe lets go only once the measure's helper is trying the slots (its argv names slot 0's file; the probe's does not)
   await until(() => spawnSync('pgrep', ['-f', path.join(d, 'toolkit-measure.flock')]).status === 0);
-  await new Promise((r) => setTimeout(r, 50)); probe.kill('SIGKILL'); await new Promise((r) => (probe.exitCode !== null || probe.signalCode ? r() : probe.on('close', r)));
+  await new Promise((r) => setTimeout(r, 1300)); probe.kill('SIGKILL'); await new Promise((r) => (probe.exitCode !== null || probe.signalCode ? r() : probe.on('close', r)));
   await until(() => spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.1.flock')]).status === 1 || spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.flock')]).status === 1);
   const zero = spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.flock')]).status;
   assert.equal(zero, 0, 'a measure that met slot 1 busy for a moment takes slot 1 once free, leaving slot 0');

@@ -45,8 +45,8 @@ const TRY = 'import fcntl,sys\ntry: f=open(sys.argv[1],"a")\nexcept Exception: s
 // the note (argv[2] into argv[3]) is written under the lock, before "held", so a waiter never reads the last holder's
 // argv: the note, then lock file and note file per slot; the first slot free is taken, else every slot is tried again each second
 // a measure (D set) never takes slot 0 (info file Z) while a check or land (a live want note with first) waits for it
-// nor on its first pass: a probe (holder, --who) holds a slot for a moment, so a slot met busy once is tried again
-// every 0.2 s for 1 s before a measure falls back to slot 0 (CI, 2026-12-16: a measure took slot 0 beside a probe of slot
+// nor on its first five passes, 0.2 s apart: a probe (holder, --who) holds a slot for a moment, so slot 0 is open to a
+// measure from about 1.8 s (CI, 2026-12-16: a measure took slot 0 beside a probe of slot
 // 1; 2026-12-18, a land under load: one retry 0.2 s later still met the probe, and the measure took slot 0)
 // a measure takes no slot while an older measure waits (a live want note, not first, with an earlier `at`): slots go to
 // waiters oldest first, and a holder that yields queues behind them (2026-12-18: a slot given up went to whichever waiter
