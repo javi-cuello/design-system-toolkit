@@ -29,7 +29,7 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   // many items alone stay under Claude Code's 10,000 characters a hook string: whole lines, the newest kept, the rest counted
   fs.writeFileSync(pending, Array.from({ length: 500 }, (_, i) => `toolkit: 1 uncommitted: item-${i}-${'q'.repeat(40)}.md`).join('\n') + '\n');
   const many = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
-  assert.ok(many.length < 10000, `${many.length}`);
+  assert.ok(many.length <= 9000 + 400, `${many.length}: within OPEN_ITEMS_CHARS and its frame`);
   assert.match(many, /item-499-q+\.md\n… \d+ older item\(s\) not shown, held for the next prompt; bin\/closing lists them all\.\n\nClose each/);
   assert.doesNotMatch(many, /item-0-/);
   // those held go with the next prompt, an item found again at its newest place
@@ -44,7 +44,7 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.match(huge, /after\.md\n… 1 older item/);
   const cutShort = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
   assert.match(cutShort, /toolkit: huge h+…\n\nClose each/);
-  assert.ok(cutShort.length < 10000, `${cutShort.length}`);
+  assert.ok(cutShort.length <= 9000 + 400, `${cutShort.length}: within OPEN_ITEMS_CHARS and its frame`);
   assert.equal(fs.existsSync(pending), false);
 });
 

@@ -509,7 +509,7 @@ if (mode === 'start') {
     const cwd = payload.cwd || process.cwd();
     const root = (spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout || '').trim() || cwd;
     const settings = [path.join(os.homedir(), '.claude', 'settings.json'), path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json')];
-    hookGap = [g.reviewHookGap(settings), g.briefHookGap(settings)].filter(Boolean).join('\n');
+    hookGap = [g.reviewHookGap(settings), payload.source === 'compact' ? '' : g.briefHookGap(settings)].filter(Boolean).join('\n');
     // the token rules' wiring, apart: a failure here never costs the plans list
     try { hookGap = [hookGap, (await import('./economy.mjs')).economyHookGap(settings)].filter(Boolean).join('\n'); } catch { /* said at the next start */ }
     // MCP servers the project's last sessions never called (economy.mjs idleMcp), with the gaps: one line or none

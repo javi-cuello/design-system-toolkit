@@ -270,8 +270,6 @@ export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${RO
   + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Until then the review is refused and never counted as one.';
 // the refused reviews' trees, those of the repo a push names
 const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
-/* For the start hook: the gate refuses a review only where the edit hook sees Agent calls; elsewhere it can only leave
-   the review uncounted. Says so when a settings file runs hooks.mjs edit and none of them matches Agent. */
 /* The plan's brief is its own UserPromptSubmit entry (hooks.mjs brief): where prompt is wired and brief not, a start
    says so, since nothing else would. */
 export function briefHookGap(files) {
@@ -282,8 +280,10 @@ export function briefHookGap(files) {
     if (cmds.some((c) => /hooks\.mjs"?\s+brief\b/.test(c))) return '';
     if (cmds.some((c) => /hooks\.mjs"?\s+prompt\b/.test(c))) prompt = true;
   }
-  return prompt ? 'The plan\'s brief has no UserPromptSubmit entry, so an open plan\'s Aim method lines and Rulings do not go with each prompt: add `{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs brief", "timeout": 10 }` beside the prompt entry (tools/claude-hooks/README.md).' : '';
+  return prompt ? `The plan's brief has no UserPromptSubmit entry, so an open plan's Aim method lines and Rulings do not go with each prompt: add \`{ "type": "command", "command": "node ${path.join(HERE, 'tools/claude-hooks/hooks.mjs')} brief", "timeout": 10 }\` beside the prompt entry (tools/claude-hooks/README.md).` : '';
 }
+/* For the start hook: the gate refuses a review only where the edit hook sees Agent calls; elsewhere it can only leave
+   the review uncounted. Says so when a settings file runs hooks.mjs edit and none of them matches Agent. */
 export function reviewHookGap(files) {
   let found = false;
   for (const f of files) {
@@ -1301,7 +1301,8 @@ const METHOD_HEAD = new RegExp(`^#+\\s*[*_\`]*${METHOD_WORD}\\b`, 'i');
 // a ruling's stamp, "2026-12-18 11:45" at its start, after the item's marker (a "≤" before the time kept out), or ''
 // where it has none, a date later in the line included: the oldest (review of a31c1596)
 const stamp = (l) => { const m = l.match(/^[\s>*_`+\-|]*(?:\d+[.)]\s*)?[*_`]*(\d{4}-\d{2}-\d{2})(?:[ T,]+[≤<~]?\s*(\d{1,2}:\d{2}))?/); return m ? `${m[1]} ${(m[2] || '').padStart(5, '0')}` : ''; };
-export function planBrief(text, plan, cap = PROMPT_PLAN_CHARS) {
+export function planBrief(text, plan) {
+  const cap = PROMPT_PLAN_CHARS;
   if (!text || planDone(text)) return null;
   const head = headText(text);
   let sub = false;
