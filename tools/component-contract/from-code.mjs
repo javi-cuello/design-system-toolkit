@@ -3267,7 +3267,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   });
   for (const [i, list] of inst) {
     if (!own.has(i)) { const layer = { when: Object.fromEntries(Object.entries(theirs[i]).filter(([k]) => k in (code.props || {}))), set: {} }; vars.push(layer); own.set(i, layer); }
-    for (const [id, dl] of list) { const { __src: _, ...l } = dl; own.get(i).set[`${id}.layout`] = l; }
+    for (const [id, dl] of list) { const { __src: _, ...l } = structuredClone(dl); own.get(i).set[`${id}.layout`] = l; }
   }
   const set = (l, w) => { if (w) l.firstOnTop = true; else delete l.firstOnTop; };
   for (const [s, list] of wants) {
@@ -3277,7 +3277,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
       if (want === w) continue;
       // (said in the code's props alone: a design prop the code has none for would match no combination)
       if (!own.has(i)) { const layer = { when: Object.fromEntries(Object.entries(theirs[i]).filter(([k]) => k in (code.props || {}))), set: {} }; vars.push(layer); own.set(i, layer); }
-      const { __src: _, ...l } = C[i][id].layout;
+      const { __src: _, ...l } = structuredClone(C[i][id].layout);
       set(l, want);
       own.get(i).set[`${id}.layout`] = l;
     }
