@@ -6,13 +6,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { recorder, pageKey, pageCodeFiles, cacheOff, prune, pruneDaily } from './read-cache.mjs';
+import { recorder as realRecorder, pageKey, pageCodeFiles, cacheOff, cacheVerify, prune, pruneDaily, readAround } from './read-cache.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { authoredWidth } from '../parity/external.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 
+// the page's state as a fake tab has it (`state`: its digest, and whether it changed since the last reading), read as
+// read-cache's pageReads reads a real one; a tab with none is a page whose state never changes
+const look = (t) => { const s = t.state || { d: 'page', changed: false }, got = [s.d, s.changed]; s.changed = false; return got; };
+const fakeReads = { read: async (t) => look(t), around: async (t, expr) => { const a = look(t), r = await t.evaluate(expr); return { a, r, b: look(t) }; } };
+const recorder = (o) => realRecorder({ reads: fakeReads, verify: false, ...o });
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, said) => { n++; assert.ok(cond, said === undefined ? name : `${name}: ${said}`); console.log('ok', name); };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'read-cache-'));
 
 // a fake page: evaluate answers by the expression, counting each launch and each question asked of it
@@ -44,10 +49,13 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('a change to the walk\'s arguments misses', otherArgs.launched === 1);
   const otherPage = page(); await run(otherPage, 'k2');
   ok('another page (its key) misses', otherPage.launched === 1);
-  // a question after a changed one misses too: the chain carries every question before it since the render
-  const chain = page(); await run(chain, 'k1', (sel) => document.getElementById(sel));
-  ok('a question after a changed one is asked of the page too (the chain), though its own text is unchanged', chain.asked.length === 2);
-  const kept = page(); await run(kept, 'k1', (sel) => document.getElementById(sel));
+  // a question after a changed one: the chain misses it, the page's state as it was asked finds it
+  ok('a question after a changed walker, of a page the walker left as it found it, is found by the page\'s state: only the walker asked', walked.asked.length === 1 && walked.asked[0].includes('querySelectorAll'));
+  // (a walker that leaves the page otherwise: what follows it is asked)
+  const stamping = () => { const p = page(), live = p.live; p.live = async () => { const t = await live(), ev = t.evaluate; t.state = { d: 'page', changed: false }; t.evaluate = async (e) => { if (e.includes('getElementById')) Object.assign(t.state, { d: 'stamped', changed: true }); return ev(e); }; return t; }; return p; };
+  const chain = stamping(); await run(chain, 'k1', (sel) => document.getElementById(sel));
+  ok('a question after a changed walker that changed the page is asked of the page, though its own text is unchanged', chain.asked.length === 2);
+  const kept = stamping(); await run(kept, 'k1', (sel) => document.getElementById(sel));
   ok('and both are kept after', kept.launched === 0);
 }
 
@@ -222,6 +230,119 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   await rec.reset('c', async () => {});
   await Promise.all(['slow', 'fast'].map((q) => rec.step('eval', q, (t) => t.evaluate(q))));
   ok('…and each is put to the page only once the one asked before it is answered', order.join() === 'ask slow,got slow,ask fast,got fast' && third[0] === false);
+}
+
+// kept by the page's state (2026-12-18: a walker's source in the chain missed every matched-rules question after it, 440
+// of a reading's 729 page-seconds): a page whose state the test sets, its matched rules asked by a send as fetchLevels does
+{
+  const statePage = () => {
+    const p = { launched: 0, asked: [], sent: 0, d: 'page' };
+    p.live = async () => { p.launched++; const t = { state: { d: p.d, changed: true } };
+      t.evaluate = async (e) => { p.asked.push(e); if (e.startsWith('mutate')) Object.assign(t.state, { d: e, changed: true }); if (e.startsWith('touch')) t.state.changed = true; return `answer to ${e}`; };
+      t.send = async () => { p.sent++; return { levels: `of ${t.state.d}` }; };
+      return t; };
+    return p;
+  };
+  const combo = async (p, key, walk, { label = 'c', after = [], verify = false } = {}) => {
+    const rec = recorder({ key, dir, live: p.live, verify });
+    await rec.reset(label, async () => {});
+    const got = [await rec.step('eval', walk, (t) => t.evaluate(walk))];
+    for (const q of after) got.push(q.startsWith('levels') ? await rec.step('levels', q, (t) => t.send('CSS.getMatchedStylesForNode', {})) : await rec.step('eval', q, (t) => t.evaluate(q)));
+    await rec.close();
+    return { got, stats: rec.stats };
+  };
+  const qs = ['levels #a', 'levels #b', 'last'];
+  const cold = statePage(); const c0 = await combo(cold, 'st1', 'walk A', { after: qs });
+  const warm = statePage(); const w = await combo(warm, 'st1', 'walk B', { after: qs });
+  ok('a walker-only change: the walker asked, the matched rules after it found by the page\'s state, never sent, the same answers',
+    warm.launched === 1 && warm.sent === 0 && warm.asked.join() === 'walk B' && w.stats.byState === 3 && JSON.stringify(w.got.slice(1)) === JSON.stringify(c0.got.slice(1)), JSON.stringify([warm, w.stats]));
+  const again = statePage(); const a = await combo(again, 'st1', 'walk B', { after: qs });
+  ok('…and the chain keeps the new walker\'s answers whole after: no Chrome', again.launched === 0 && a.stats.hits === 4);
+  const changed = statePage(); changed.d = 'other DOM'; await combo(changed, 'st1', 'walk C', { after: qs });
+  ok('a page whose DOM or CSS differs (another digest) misses: the matched rules are asked', changed.sent === 2 && changed.asked.includes('last'), JSON.stringify(changed));
+  const moved = statePage(); await combo(moved, 'st1', 'mutate walk', { after: qs });
+  ok('a walker that changes the page: what follows it is asked of the page as the walker left it', moved.sent === 2);
+  // (a question that changes the page is never kept by its state: skipped, the page would not be where its answer left it)
+  const t1 = statePage(); await combo(t1, 'st2', 'walk A', { after: ['touch it', 'last'] });
+  const t2 = statePage(); await combo(t2, 'st2', 'walk B', { after: ['touch it', 'last'] });
+  ok('a question seen to change the page is not kept by the state it was asked in: asked again; what follows it is keyed by the state it left', t2.asked.join() === 'walk B,touch it', JSON.stringify(t2.asked));
+  // (a question asked by a raw send waits for the next reading: at the combination's end, one is taken)
+  const e1 = statePage(); await combo(e1, 'st3', 'walk A', { after: ['levels'] });
+  const e2 = statePage(); await combo(e2, 'st3', 'walk B', { after: ['levels'] });
+  ok('a send-asked question last in its combination is kept by state once a reading at the end says nothing changed', e2.sent === 0);
+  // verify: a hit by state asks the page and holds it to the kept answer
+  const v1 = statePage(); const v = await combo(v1, 'st1', 'walk D', { after: qs, verify: true });
+  ok('verify asks the page at each hit by state and passes where it agrees', v1.sent === 2 && v.stats.verified === 3 && v.stats.byState === 0);
+  const liar = statePage(), live0 = liar.live; liar.live = async () => { const t = await live0(); t.send = async () => ({ levels: 'drifted' }); return t; };
+  const lied = await combo(liar, 'st1', 'walk E', { after: qs, verify: true }).catch((e) => e);
+  ok('…and stops the reading where the page answers otherwise, naming the difference, the combination dropped', lied instanceof Error && /verify.*disagrees.*levels/.test(lied.message) && /drifted/.test(lied.message), String(lied));
+  const after = statePage(); await combo(after, 'st1', 'walk E', { after: qs });
+  ok('…so the next reading asks the page', after.sent === 2);
+  // a send the cache cannot key: nothing after it kept by state either
+  const s1 = statePage(); { const rec = recorder({ key: 'st4', dir, live: s1.live }); await rec.reset('c', async () => {}); await rec.step('eval', 'walk A', (t) => t.evaluate('walk A')); await rec.send('DOM.getDocument', {}); await rec.step('eval', 'last', (t) => t.evaluate('last')); await rec.close(); }
+  const s2 = statePage(); { const rec = recorder({ key: 'st4', dir, live: s2.live }); await rec.reset('c', async () => {}); await rec.step('eval', 'walk B', (t) => t.evaluate('walk B')); await rec.step('eval', 'last', (t) => t.evaluate('last')); await rec.close(); }
+  ok('after a raw send nothing is kept by state', s2.asked.includes('last'));
+  // (review of 2026-12-18) a change between two questions no question made (a timer, an event a frame late): the page is
+  // read again before an answer kept by state is given
+  const late = statePage(), l0 = late.live; let lateTab;
+  late.live = async () => { lateTab = await l0(); return lateTab; };
+  { const rec = recorder({ key: 'st5', dir, live: late.live }); await rec.reset('c', async () => {}); await rec.step('eval', 'walk A', (t) => t.evaluate('walk A')); await rec.step('eval', 'ask', (t) => t.evaluate('ask'));
+    Object.assign(lateTab.state, { d: 'moved by a timer', changed: true });
+    await rec.step('eval', 'other', (t) => t.evaluate('other')); await rec.close(); }
+  const late2 = statePage(), m0 = late2.live; let tab2;
+  late2.live = async () => { tab2 = await m0(); return tab2; };
+  { const rec = recorder({ key: 'st5', dir, live: late2.live }); await rec.reset('c', async () => {}); await rec.step('eval', 'walk B', (t) => t.evaluate('walk B'));
+    Object.assign(tab2.state, { d: 'moved by a timer', changed: true });
+    await rec.step('eval', 'ask', (t) => t.evaluate('ask')); await rec.close(); }
+  ok('a change since the last reading no question made is read before an answer kept by state is given: asked of the page as it stands', late2.asked.join() === 'walk B,ask', JSON.stringify(late2.asked));
+  // a CDP method that may change what no reading sees, sent inside a question (a forced pseudo-class): that question and
+  // all after it kept by the chain alone
+  const forced = (p) => async (rec) => { await rec.step('eval', p, (t) => t.evaluate(p)); await rec.step('drawn-as', 'x', (t) => t.send('CSS.forcePseudoState', {})); await rec.step('eval', 'last', (t) => t.evaluate('last')); };
+  for (const [i, w] of [[1, 'walk A'], [2, 'walk B']]) { const fp = statePage(); const rec = recorder({ key: 'st6', dir, live: fp.live }); await rec.reset('c', async () => {}); await forced(w)(rec); await rec.close(); if (i === 2) ok('a forced pseudo-class sent inside a question: neither it nor what follows it is found by state', fp.sent === 1 && fp.asked.includes('last'), JSON.stringify(fp)); }
+  // verify: a question kept as one that leaves the page as it found it, now changing it, stops the reading
+  const v2 = statePage(), v20 = v2.live; v2.live = async () => { const t = await v20(); const ev = t.evaluate; t.evaluate = async (e) => { if (e === 'last') t.state.changed = true; return ev(e); }; return t; };
+  const vd = await combo(v2, 'st1', 'walk F', { after: qs, verify: true }).catch((e) => e);
+  ok('verify stops the reading where a question kept by state now changes the page', vd instanceof Error && /verify.*changed the page/.test(vd.message), String(vd));
+  ok('TOOLKIT_READ_CACHE=verify turns verify on', (process.env.TOOLKIT_READ_CACHE = 'verify', cacheVerify() && !cacheOff()) && (delete process.env.TOOLKIT_READ_CACHE, !cacheVerify()));
+  ok('a question read around keeps its own text whole, as the page runs a script', readAround('a; "b\'"').includes(JSON.stringify('a; "b\'"')));
+}
+
+// the page's state in a real Chrome: the digest holds while nothing moves and moves with the DOM, a stylesheet's rules, the
+// scroll and an open shadow root; a change undone gives the same digest back
+{
+  const { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
+  const { pageReads } = await import('./read-cache.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read the page\'s state in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://127.0.0.1/', { html: '<style>#a{color:red}</style><div id=a style="height:2000px">x</div><div id=h></div><script>document.getElementById("h").attachShadow({mode:"open"}).innerHTML="<b>s</b>"</script>' });
+      const read = () => pageReads.read(tab), at = async (expr) => { await tab.evaluate(expr); return read(); };
+      const [d0] = await read(), [d1, moved1] = await read();
+      ok('a page left alone reads the same digest, unchanged, and a digest is a SHA-256, never the page\'s text', d1 === d0 && !moved1 && /^[0-9a-f]{64}$/.test(d0), d0.slice(0, 80));
+      const [dom] = await at('document.getElementById("a").textContent = "y"'), [back, movedBack] = await at('document.getElementById("a").textContent = "x"');
+      ok('a DOM change moves the digest, and undone gives it back', dom !== d0 && back === d0 && movedBack);
+      const [rule] = await at('document.styleSheets[0].insertRule("b{color:green}")');
+      const [scroll] = await at('scrollTo(0, 50)'), [shadow] = await at('document.getElementById("h").shadowRoot.firstChild.textContent = "t"');
+      ok('a stylesheet\'s rules, the scroll and an open shadow root each move the digest', new Set([d0, rule, scroll, shadow]).size === 4);
+      const around = await pageReads.around(tab, 'document.getElementById("a").textContent');
+      ok('a question read around answers as asked, the page unchanged before and after it', around.r === 'x' && around.a[0] === shadow && around.b[0] === shadow && !around.b[1]);
+      const nothing = await pageReads.around(tab, 'void 0'), thrown = await pageReads.around(tab, 'throw new Error("boom")').then(() => null, (e) => e);
+      // (review of 2026-12-18) an endless animation holds the digest; a picture loading late is seen as a change
+      await tab.evaluate('document.head.insertAdjacentHTML("beforeend", "<style>@keyframes spin{to{rotate:1turn}} #h{animation:spin 1s linear infinite}</style>")');
+      await new Promise((r) => setTimeout(r, 120)); const [spin] = await read(); await new Promise((r) => setTimeout(r, 120));
+      const [spin2, spun] = await read();
+      ok('an endless animation running holds the digest', spin2 === spin && !spun);
+      await tab.evaluate('new Promise((r) => { const i = new Image(); i.onerror = i.onload = () => setTimeout(r, 50); document.body.append(i); i.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw="; window.__img = i; })');
+      // (an element's load never reaches the window: its path stops at the document; dispatched here so no mutation says it)
+      await tab.evaluate('window.__pic = document.createElement("img"); document.body.append(window.__pic); 0');
+      await read(); await tab.evaluate('window.__pic.dispatchEvent(new Event("load")); 0');
+      const [, loaded] = await read();
+      ok('a picture that loads after a reading is seen as a change at the next', loaded);
+      ok('…an undefined answer stays undefined, and a throw is thrown', !('r' in nothing) && thrown instanceof Error && /boom/.test(thrown.message));
+    } finally { await browser.close(); }
+  }
 }
 
 ok('TOOLKIT_READ_CACHE=off turns it off', (process.env.TOOLKIT_READ_CACHE = 'off', cacheOff()) && (delete process.env.TOOLKIT_READ_CACHE, !cacheOff()));

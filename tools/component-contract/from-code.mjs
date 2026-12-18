@@ -3665,7 +3665,7 @@ export const selfPageCode = ({ draw, live, faces, scheme, name, tier, container 
   JSON.stringify({ name, tier, container, scheme, faces: Object.keys(faces.files || {}).sort().map((f) => [f, createHash('sha1').update(faces.files[f]).digest('hex')]) })].join('\0');
 /* The read cache's line for one reading (a recorder's stats), and its numbers read back from a reading's output, or null
    where it says none: one format, which eval.mjs sums over a leg (cacheLine). */
-export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; the daily prune started beside it (pid ${c.pruned.background})` : ''}`;
+export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.byState ? `; ${c.byState} of the kept found by the page's state` : ''}${c.verified ? `; ${c.verified} kept by the page's state asked again and the same (verify)` : ''}${c.pruned ? `; the daily prune started beside it (pid ${c.pruned.background})` : ''}`;
 export function cacheStatsOf(output) {
   const m = /^read cache: (\d+) answers kept, (\d+) combination\(s\) asked of the page, (\d+) answer\(s\) newly kept; Chrome (launched|not launched)/m.exec(output || '');
   return m && { hits: +m[1], misses: +m[2], kept: +m[3], launched: m[4] === 'launched' };
