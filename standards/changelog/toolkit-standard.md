@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.102.0 (2026-12-19): §D 28: a measured stage over several projects works one at a time, across projects only for a cause completing more there; a reader fix lands alone; projects at the bar guard every land; the full measure at a project's end.
 - 2.101.0 (2026-12-18): §D 14: `browser-facts.json` beside Figma's store; reading and feeding both enforced (first edit, `Figma-facts:`/`Browser-facts:` at commit and land, a probe's fact in its commit).
 - 2.100.4 (2026-12-18): §D 28 Tokens: the plan's brief is its own UserPromptSubmit entry (`hooks.mjs brief`), apart from the closing pass's items, each with a hook string's whole room.
 - 2.100.3 (2026-12-18): §D 28 Tokens: the plan's brief has a fixed room, `PROMPT_PLAN_CHARS` less the items' most, so the items never resize or resend it; an item past `OPEN_ITEMS_CHARS` is cut short.
