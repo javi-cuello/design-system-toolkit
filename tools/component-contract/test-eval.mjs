@@ -1515,6 +1515,29 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     && at('assisted: text-align').finishes === 1 && at('assisted: text-align').finishesSame === 0 && at('name | word → word').finishesSame === 1
     && g[0].key === 'left to code: placed-own-look', g.map((x) => [x.key, x.finishes, x.finishesSame]));
 }
+// a stage's causes and phases (toolkit-standard §D 28): one shape, the unit and the project removed, is one cause
+{ const { stageCauses, stagePhases, shapeKey } = await import('./eval.mjs');
+  const row = (at, library, drawn) => ({ at, library, drawn });
+  const by = {
+    a: { 'a:x': [row('skel/bar.width', 124, null)], 'a:y': [row('box/line.width', 8, null), row('box.with', { s: 1 }, null)] },
+    b: { 'b:z': [row('frame/rule.width', 3, null)], 'b:w': [row('icon/glyph.absolute.xRoom', -4, 12)] },
+    c: { 'c:v': [row('content/slot/text.absolute.xRoom', 331, 331.18)], 'c:t': [row('body/slot/label.absolute.xRoom', 20, 20.5)] } };
+  const sc = stageCauses(by), at = (k) => sc.find((x) => x.key === k);
+  ok('causes: a shape failing in two units or two projects is a mechanism, one in one unit a detail',
+    shapeKey(row('skel/bar.width', 1, null)) === '*/* width | num → none' && shapeKey({ at: '(reading)', mechanism: 'combinations cut' }) === 'combinations cut' && shapeKey(row('name', 'a', 'b')) === 'name | word → word'
+    && at('*/* width | num → none').kind === 'mechanism' && at('*/* width | num → none').units === 3 && at('*/* width | num → none').completes === 2 && JSON.stringify(at('*/* width | num → none').projects) === '["a","b"]'
+    && at('* with | obj → none').kind === 'detail' && at('*/* absolute.xRoom | num → num').kind === 'detail' && at('*/*/* absolute.xRoom | num → num').kind === 'mechanism' && at('*/*/* absolute.xRoom | num → num').units === 2 && sc[0].key === '*/* width | num → none', sc);
+  const ph = Object.fromEntries(stagePhases(['a', 'b', 'c', 'd'], sc).map((x) => [x.project, x.phase]));
+  ok('phases: a project is in detail once its biggest cause covers two units or fewer and none spans projects',
+    ph.a === 'mechanics' && ph.b === 'mechanics' && ph.c === 'detail' && ph.d === 'none'
+    && stagePhases(['a'], stageCauses({ a: by.a }))[0].phase === 'detail'
+    && stagePhases(['a'], stageCauses({ a: { ...by.a, 'a:u': [row('q/r.width', 1, null)] } }))[0].phase === 'mechanics', ph);
+  // (review: a component read on two legs counted as two units, and a prop merged with a part's field of its name)
+  const legs = stageCauses({ a: { 'a:x (self)': [row('k/l.width', 1, null)], 'a:x (second)': [row('k/l.width', 2, null), row('k.with', {}, null)] } });
+  ok('causes: one component on two legs is one unit, complete only when every leg\'s entry is the cause\'s',
+    legs.find((c) => c.key === '*/* width | num → none').units === 1 && legs.find((c) => c.key === '*/* width | num → none').kind === 'detail' && legs.every((c) => c.completes === 0)
+    && shapeKey(row('props.size', 'm', 'l')) === 'props size | word → word' && shapeKey(row('size.size', 'm', 'l')) === '* size | word → word', legs);
+}
 
 
 // a name the library lacks refuses the run, unless the panel lists it; thirty names passed as one word drew nothing and ended 0

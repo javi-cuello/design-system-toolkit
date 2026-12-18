@@ -264,6 +264,46 @@ export function mechanisms(by) {
   const finishesSame = (g, key) => Object.keys(g.per).filter((c) => { const hold = by[c].filter((r) => !r.assist); return hold.length && hold.every((r) => mechanismOf(r) === key); }).length;
   return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), finishesSame: finishesSame(g, key), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.finishesSame - a.finishesSame || b.components - a.components || b.rows - a.rows || byCodePoint(a.key, b.key));
 }
+/* A stage's causes and each project's phase (toolkit-standard §D 28), from { project: { unit: entries } }, each unit's
+   entries as mechanismEntries gives them. A cause is a shape: the row's path pattern (each part's name a `*`, so its depth
+   stays and the unit's own names go), then its field and the kind of each side (mechanismOf); an entry naming its own
+   mechanism (a row left to code, a guess, a reading's blocker) is that mechanism. A cause is a `mechanism` where its shape
+   fails in two units or more, or in two projects or more, otherwise a `detail`; causes rank by the units they complete
+   (every entry of the unit is theirs, a guess included: the strict exit), then the units they touch, then rows, then name. */
+export const shapeKey = (r) => {
+  if (r.mechanism) return r.mechanism;
+  const part = r.at.split('.')[0];
+  // (the component's own props keep their word, so a prop never merges with a part's field of the same name)
+  const pattern = r.at === 'name' ? '' : part === 'props' ? 'props' : part.split('/').map(() => '*').join('/');
+  return `${pattern ? `${pattern} ` : ''}${mechanismOf(r)}`;
+};
+export function stageCauses(byProject) {
+  const out = new Map(), len = new Map();
+  for (const [p, by] of Object.entries(byProject)) for (const [u, rows] of Object.entries(by)) {
+    // (one component read on two legs is one unit: rankReadings keys each leg's reading `label:c (leg)`)
+    const unit = `${p}\0${u.replace(/ \((?:self|second|browser)\)$/, '')}`;
+    len.set(unit, (len.get(unit) || 0) + rows.length);
+    for (const r of rows) {
+      const key = shapeKey(r), g = out.get(key) || { per: new Map(), in: {}, rows: 0 };
+      g.per.set(unit, (g.per.get(unit) || 0) + 1);
+      (g.in[p] ||= new Set()).add(unit);
+      g.rows++;
+      out.set(key, g);
+    }
+  }
+  return [...out].map(([key, g]) => {
+    const projects = Object.keys(g.in).sort(byCodePoint);
+    return { key, units: g.per.size, completes: [...g.per].filter(([u, k]) => k === len.get(u)).length, projects, unitsIn: Object.fromEntries(projects.map((p) => [p, g.in[p].size])), rows: g.rows, kind: g.per.size >= 2 || projects.length >= 2 ? 'mechanism' : 'detail' };
+  }).sort((a, b) => b.completes - a.completes || b.units - a.units || b.rows - a.rows || byCodePoint(a.key, b.key));
+}
+/* Each project's phase from stageCauses' causes: `detail` once the biggest cause among its own units covers two or
+   fewer of them and none of its causes spans projects, `mechanics` otherwise, `none` with no cause left. Whether lands
+   still move units they did not touch, the phase's third condition, takes two measures and is not read here. */
+export const stagePhases = (projects, causes) => projects.map((p) => {
+  const mine = causes.filter((c) => c.unitsIn[p]);
+  const biggest = Math.max(0, ...mine.map((c) => c.unitsIn[p])), spanning = mine.filter((c) => c.projects.length > 1).length;
+  return { project: p, phase: !mine.length ? 'none' : biggest <= 2 && !spanning ? 'detail' : 'mechanics', biggest, spanning, mechanisms: mine.filter((c) => c.kind === 'mechanism').length, causes: mine.length };
+});
 /* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>` (one
    the library's stored file holds as `the library's stored file: <gap>`: it holds out of the same too, so it ranks, labelled
    as nothing the toolkit can fix), and
@@ -2975,7 +3015,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const all = opt('--projects');
   if (all && flag('--mechanisms')) {
     // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
-    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [];
+    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [], byProject = {};
     let asked = 0;
     for (const p of all.split(',')) {
       const w = req('../snapshot/projects.cjs').layout(null, p);
@@ -2986,6 +3026,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const old = staleContracts(w.paths.components, panel);
       if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
       const r = await rankReadings(p, w, panel, legs);
+      byProject[p] = r.by;
       asked += r.asked; Object.assign(by, r.by); stale.push(...r.stale); same.push(...r.same); strict.push(...r.strict); apart.push(...r.apart); held.push(...r.held);
     }
     console.log('(readings ranked against today\'s inputs, as the report measures them: one whose inputs moved since is stale, left out)');
@@ -2994,13 +3035,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
     console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${strict.length} strictly, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back; ${n((r) => !r.mechanism)} rows, ${n((r) => r.mechanism && !r.assist && !(r.gap in STORED_GAPS) && !(r.gap in UNDRAWN))} left to code, ${n((r) => r.gap in STORED_GAPS)} the library's stored file holds, ${n((r) => r.gap in UNDRAWN)} not drawn by the Figma leg, ${n((r) => r.assist)} fields guessed`);
     console.log('  strict    same components  rows  mechanism (strict: components whose every entry is this one; same: every entry but the guesses)');
-    for (const g of mechanisms(by).slice(0, +(opt('--top') || 25))) console.log(`${String(g.finishes).padStart(8)} ${String(g.finishesSame).padStart(7)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
+    const top = +(opt('--top') || 25);
+    for (const g of mechanisms(by).slice(0, top)) console.log(`${String(g.finishes).padStart(8)} ${String(g.finishesSame).padStart(7)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
     // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how
     // many mechanisms they have left, are what an agent is briefed to finish whole
     const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0);
     const near = nearest(by);
     console.log('\nnearest strictly the same (mechanisms left, entries: rows, rows left to code, fields guessed):');
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
+    // the stage's phase per project and its causes, by toolkit-standard §D 28
+    const sc = stageCauses(byProject);
+    console.log('\nphase per project (detail: its biggest cause covers two of its units or fewer and none spans projects; whether lands still move untouched units takes two measures, not read here):');
+    for (const x of stagePhases(Object.keys(byProject), sc)) console.log(`  ${x.project}: ${x.phase} — ${x.causes} cause(s), ${x.mechanisms} mechanism(s), the biggest over ${x.biggest} unit(s), ${x.spanning} spanning projects`);
+    console.log('\ncauses ranked by units completed, strictly (a mechanism: one shape failing in two units or two projects; a detail otherwise):\n  completes  units  rows  kind       projects  shape');
+    for (const c of sc.slice(0, top)) console.log(`${String(c.completes).padStart(11)} ${String(c.units).padStart(6)} ${String(c.rows).padStart(5)}  ${c.kind.padEnd(9)}  ${c.projects.join(',')}  ${c.key}`);
     process.exit(0);
   }
   if (all && flag('--offline-figma')) {
