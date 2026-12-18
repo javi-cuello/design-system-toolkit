@@ -15,7 +15,9 @@
  *                                              a later commit un-readies it until it is marked again. The front's own
  *                                              eval processes (eval.mjs, its worktree their cwd) are stopped, so they let
  *                                              go of their measuring-lock slots (never where that worktree is the main
- *                                              checkout)
+ *                                              checkout). Refused first, exit 2, where a check bin/land runs on the
+ *                                              front's commits is red: their messages (messages-check.sh) and the
+ *                                              offline Figma gate (preflight)
  *   bin/train run [--max 5] [--min 3] [--now] [--watch] [--plan <file>]
  *                                              one batch, oldest ready first, at most --max fronts; under --min it waits
  *                                              for more unless --now. Nothing while a bin/land is in flight or queued
@@ -74,7 +76,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mainOf, link, fresh } from './worktree.mjs';
-import { queued, readsOf, replay, outcomeOf, worktreeOf } from './land.mjs';
+import { queued, readsOf, replay, outcomeOf, worktreeOf, ownMessagesWhy } from './land.mjs';
 import { holder, describe, hold, release } from './lock.mjs';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
 import { currentStages, stageRows, cellOf, exitCommand } from '../claude-hooks/stages.mjs';
@@ -202,6 +204,29 @@ function evalsIn(dir) {
 }
 
 /* ---- ready ---- */
+/* What bin/land's full check would refuse in the front's commit messages, read before it is marked, or null: the same
+   entries bin/check calls, never a copy (tools/toolkit-check/messages-check.sh through land.mjs ownMessagesWhy: a project
+   named, a trailer git does not read, a Knowledge:, Figma-facts: or Browser-facts: trailer missing; then the front's own
+   offline-figma.mjs --check-registered, a Figma shape moved with no Figma-shape: trailer, over the live projects root
+   where bin/check reads a frozen copy). Four lands bounced on these on 2026-12-18, each found 20 minutes in. */
+function preflight(main, wt, sha) {
+  // (bin/land's own entry, after its fetch: only the commits main lacks, so one main holds under another sha is not
+  // read; review of 4915e043)
+  tryGit(main, 'fetch', '-q', 'origin');
+  const msgs = ownMessagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
+  if (msgs) return `its commit messages, as bin/land would read them:\n${msgs.trimEnd()}\n`; // (bin/land's words as they are: its next step is the fix, land read as ready here)
+  // (the front's working tree drawn, so a branch with no worktree, which the review round refuses next, is not)
+  const gate = wt && path.join(wt, 'tools', 'component-contract', 'offline-figma.mjs');
+  if (!gate || !fs.existsSync(gate)) return null; // (or a repo with no Figma leg)
+  const r = spawnSync(process.execPath, [gate, '--check-registered'], { cwd: wt, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 600_000 });
+  if (r.status === 0 || r.status === 77) return null;
+  // (its verdict lines: each library's trailer to paste, a trailer it refused, its closing rule; the last line alone is
+  // a later root's timing where several roots are registered, measured 2026-12-18)
+  const all = `${r.stdout || ''}${r.stderr || ''}`.split('\n').filter((l) => l.trim());
+  const said = [...new Set(all.filter((l) => /^\s*the trailer, where each is meant:|^refused:|^the drawing moved:/.test(l)).map((l) => l.trim()))];
+  return `the Figma leg's drawing moved, as bin/land's offline gate reads it:\n${(said.length ? said : [all.at(-1) || (r.error ? `did not run: ${r.error.code || r.error.message}` : `exit ${r.status ?? r.signal}`)]).map((l) => `  ${l}`).join('\n')}\n`;
+}
+
 export function ready(from, branch) {
   const main = use(mainOf(from));
   branch = branch || git(from, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -211,6 +236,9 @@ export function ready(from, branch) {
   const fr = fresh(main, sha);
   if (fr && !fr.length) { say(`${branch} holds nothing main lacks: nothing to mark`); return 1; }
   const wt = worktreeOf(main, branch), round = wt && reviewRounds(process.env.CLAUDE_CODE_SESSION_ID)[real(wt)];
+  // (first: a reword moves the tree's signature, so the messages are settled before the review round is read)
+  const why = preflight(main, wt, sha);
+  if (why) { say(`not marked: ${why.trimEnd()}`); return 2; }
   if (!round) { say(`not marked: the push gate holds no review round of ${wt || branch} in this session within a day. A front is ready once the tree as it is now was reviewed: its findings built and committed, then reviewed again; a fix under the full-size line lands through bin/land itself`); return 2; }
   // the round must be of the tree as it is now: findings built after it change the tree, so the last round follows them
   if (round.sig !== treeSig(wt)) { say(`not marked: ${wt} has changed since its review round ${round.n} (${round.last}), its findings' build included: ready needs a review of the tree as it is now. next: review it again (a round on the built tree), then bin/train ready`); return 2; }

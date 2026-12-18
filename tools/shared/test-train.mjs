@@ -87,6 +87,21 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   assert.equal(r.code, 0, r.out); assert.match(r.out, /stage: not read \(no plan at/, r.out);
   assert.ok(!fs.existsSync(path.join(env.TOOLKIT_STATE_DIR, 'train')), 'a status read made the state folder'); }
 
+// ready reads the front's commit messages as bin/land's check would (messages-check.sh): a commit touching a file
+// resting on the browser with no Browser-facts: trailer is refused, the check's own finding said, nothing marked; the
+// message reworded, it is marked (2026-12-18: four lands bounced on messages, each found 20 minutes in)
+// (main holds the scan's own file, its start: a branch begun before it is only warned, gate-base.mjs)
+{ edit(main, 'tools/toolkit-check/facts-unread.mjs', '// the scan\'s start\n', 'the facts scan'); git(main, 'push', '-q', 'origin', 'main');
+  const pf = wt('pf'); edit(pf, 'tools/shared/cdp.mjs', '// a driver\n', 'the driver');
+  reviewed(pf);
+  let r = train(pf, 'ready');
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /not marked: its commit messages[^]*with no Browser-facts: trailer/, r.out);
+  assert.match(r.out, /^train: not marked: its commit messages, as bin\/land would read them:/m, r.out); // (bin/land's words as they are, and the one next step)
+  assert.ok(!fs.existsSync(path.join(state, 'ready', 'worktree-pf.json')), 'a refused front was marked');
+  git(pf, 'commit', '-q', '--amend', '-m', 'the driver\n\nBrowser-facts: none — a test driver');
+  reviewed(pf); r = train(pf, 'ready'); assert.equal(r.code, 0, r.out);
+  fs.rmSync(path.join(state, 'ready', 'worktree-pf.json')); }
+
 // ready: refused on main and without the push gate's review round; marked once it holds one, its evals stopped; a later
 // commit un-readies it
 { const a = wt('a'); edit(a, 'tools/a/x.txt', 'a2\n');
