@@ -523,11 +523,11 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // (a glyph's scale both ways kept only below another instance inside this one, left to that one's turn: a part whose
       // nearest instance is this one has its constraints, the component's own, left out as derive's inherit leaves them;
       // a library's dropdown chevron's Chevron--down, filled with a scale the library keeps none of)
-      // (and only as derive's loneGlyph keeps it: the one layer directly inside that instance; a glyph in a group or frame
-      // of it has its scale, its component's own, left out at that instance's turn, so filled without it: an icon swapped
-      // into a placed icon whose glyph sits in a box of its own, kept for a colour, read scale against none)
+      // (and only where the other side's layer states constraints: one that states none (derive's inherit left a glyph's
+      // scale, its component's own, out at that instance's turn, a glyph in a box of a swapped-in icon kept for a colour)
+      // is filled with none, else the fill read scale against none; a reading stating the scale keeps it)
       const nested = (() => { for (let p = x.parent; p && p !== 'root'; p = (M[p] || {}).parent) if ((M[p] || {}).kind === 'instance') return true; return false; })()
-        && (M[x.parent] || {}).kind === 'instance' && Object.keys(M).filter((q) => M[q] && M[q].parent === x.parent).length === 1;
+        && !!y && y.constraints !== undefined;
       if (!f.absolute && !(nested && f.constraints && f.constraints.horizontal === 'scale' && f.constraints.vertical === 'scale')) delete f.constraints;
       // (nor a vector's paths, which the walk records inside no instance (derive's ownInsides holds its layers without
       // them): the library's part stating none says nothing of them)
