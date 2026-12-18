@@ -14,6 +14,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { notBuilt } from './built.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), TOP = path.join(HERE, '..', '..');
 const mk = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
@@ -33,7 +34,7 @@ try {
   const remote = path.join(tmp, 'toolkit.git'), tk = path.join(tmp, 'toolkit');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   execFileSync('git', ['clone', '-q', remote, tk], { stdio: 'ignore' });
-  for (const d of ['tools', 'standards', 'plugins/design-system-snapshot']) fs.cpSync(path.join(TOP, d), path.join(tk, d), { recursive: true, filter: (s) => !/[\\/](node_modules|\.git|tests)$/.test(s) });
+  for (const d of ['tools', 'standards', 'plugins/design-system-snapshot']) fs.cpSync(path.join(TOP, d), path.join(tk, d), { recursive: true, filter: (s) => notBuilt(s) && !/[\\/](\.git|tests)$/.test(s) });
   git(tk, 'add', '.'); git(tk, 'commit', '-qm', 'base'); git(tk, 'push', '-q', 'origin', 'main');
 
   const req = createRequire(path.join(tk, 'tools', 'snapshot', 'x.cjs'));

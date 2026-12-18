@@ -14,6 +14,7 @@ import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, 
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
+import { notBuilt } from '../shared/built.mjs';
 const chrome = chromeMajor();
 
 let n = 0;
@@ -111,7 +112,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
 // measures what it read. A project p under the default root (the folder the copy sits in), its own git repo.
 {
   const repo = path.join(R, 'tk');
-  for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
+  for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: notBuilt });
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));

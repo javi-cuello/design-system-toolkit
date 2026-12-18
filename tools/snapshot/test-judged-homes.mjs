@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { notBuilt } from '../shared/built.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'judged-homes-')));
@@ -257,7 +258,7 @@ try {
   // (PS2 re-review M1: a re-derive past the freeze's budget is stopped with every process it started, and no root returned:
   // a toolkit repo whose base's write.cjs never ends, and starts a child of its own)
   const tk = path.join(tmp, 'toolkit-copy');
-  for (const d of ['tools', 'standards']) fs.cpSync(path.join(ROOT, d), path.join(tk, d), { recursive: true, filter: (f) => !f.includes(`${path.sep}node_modules`) });
+  for (const d of ['tools', 'standards']) fs.cpSync(path.join(ROOT, d), path.join(tk, d), { recursive: true, filter: notBuilt });
   const before = new Set(fs.readdirSync(JD));
   git(tk, 'init', '-q', '-b', 'main'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'tk');
   const pidFile = path.join(tmp, 'orphan.pid');

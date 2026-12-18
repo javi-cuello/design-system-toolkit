@@ -16,6 +16,7 @@ import test from 'node:test';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import contract from './projects.cjs';
+import { notBuilt } from '../shared/built.mjs';
 
 // Deliveries are timed on the machine (deliver.cjs RUNS); a test's go to a scratch file, never the real one.
 process.env.TOOLKIT_SNAPSHOT_RUNS = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-runs-')), 'runs.json');
@@ -2561,7 +2562,7 @@ test('a project made from a library key is one every tool reads, and a taken lab
 test('a module that fails to load is answered, and the router stays up for the next snapshot', async () => {
   // a copy of the tools it loads, so the one being "edited" is not the toolkit's own
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'router-copy-'));
-  for (const d of ['snapshot', 'shared', 'component-contract']) fs.cpSync(path.join(HERE, '..', d), path.join(copy, 'tools', d), { recursive: true, filter: (f) => !f.includes('node_modules') });
+  for (const d of ['snapshot', 'shared', 'component-contract']) fs.cpSync(path.join(HERE, '..', d), path.join(copy, 'tools', d), { recursive: true, filter: notBuilt });
   const { projectsDir } = two();
   const port = 9400 + Math.floor(Math.random() * 500);
   const server = spawn('node', [path.join(copy, 'tools', 'snapshot', 'router.mjs'), '--projects', projectsDir, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SNAPSHOT_QUIET: '1', TOOLKIT_PAIRING: PAIRING } });

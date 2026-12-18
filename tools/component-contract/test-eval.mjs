@@ -16,6 +16,7 @@ import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
 import { selfDrawn, siteFiles, drawnAll, GENERATOR } from './site.mjs';
 import { withoutComments } from './faces.mjs';
 import { isDeepStrictEqual } from 'node:util';
+import { notBuilt } from '../shared/built.mjs';
 
 let n = 0;
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
@@ -2982,7 +2983,7 @@ if (chromeMajor() != null) {
     ok('pinned, real keys: which library holds a component moves its own key', o4.button !== o3.button);
     // (the reader's code moved: a copy of the toolkit whose from-code.mjs differs by a comment, the same project read)
     const tk = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-tk-'));
-    for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE_W, '..', '..', d), path.join(tk, d), { recursive: true, filter: (x) => !x.includes(`${path.sep}node_modules`) });
+    for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE_W, '..', '..', d), path.join(tk, d), { recursive: true, filter: notBuilt });
     fs.appendFileSync(path.join(tk, 'tools', 'component-contract', 'from-code.mjs'), '\n// the reader moved\n');
     const other = await import(path.join(tk, 'tools', 'component-contract', 'eval.mjs'));
     const here = await quiet(() => selfKeys('acme', where)), there = await quiet(() => other.selfKeys('acme', where));

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { notBuilt } from './built.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), TOP = path.join(HERE, '..', '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-contracts-')));
@@ -40,7 +41,7 @@ try {
   const remote = path.join(tmp, 'toolkit.git'), main = path.join(tmp, 'toolkit');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   execFileSync('git', ['clone', '-q', remote, main], { stdio: 'ignore' });
-  for (const d of ['tools', 'standards']) fs.cpSync(path.join(TOP, d), path.join(main, d), { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)$/.test(s) });
+  for (const d of ['tools', 'standards']) fs.cpSync(path.join(TOP, d), path.join(main, d), { recursive: true, filter: (s) => notBuilt(s) && !/[\\/]\.git$/.test(s) });
   fs.mkdirSync(path.join(main, 'bin'));
   fs.copyFileSync(path.join(TOP, 'bin', 'check-lib.sh'), path.join(main, 'bin', 'check-lib.sh'));
   fs.copyFileSync(path.join(TOP, 'bin', 'check'), path.join(main, 'bin', 'check.real'));
