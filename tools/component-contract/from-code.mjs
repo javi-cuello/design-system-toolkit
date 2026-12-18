@@ -1864,6 +1864,31 @@ export function markGlyph(M) {
   return { key: gs[0][0], up, layers: [...up.map((k) => [k, M[k]]), gs[0]] };
 }
 
+/* A colour read on a mark that is the instance of a drawing the library holds (labelGlyphs, asIcon) whose one graphic sits
+   inside boxes (markGlyph): the colour is that graphic's, as the design says it, on the layer under the instance, with
+   the boxes it sits in, so the instance carries none of its own. Where the graphic is at the root the mark's colour is
+   read as it was. Changes the reading in place; true where
+   any moved. `atProps(main, with)` the drawing's anatomy at the instance's props. Tested by test-from-code.mjs. */
+export function markColourInside(fromCode, mainOf, atProps) {
+  let moved = false;
+  const place = (a, id, e) => {
+    const m = e.kind === 'instance' && typeof e.background === 'string' && mainOf(e.component, e.key);
+    const d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
+    if (!d || !d.up.length || Object.keys(a).some((k) => k.startsWith(`${id}/`))) return null;
+    return d;
+  };
+  const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
+  const down = (a, id, e, d) => {
+    for (const [k, g] of d.layers) a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
+    if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
+    delete e.background;
+    moved = true;
+  };
+  const every = [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})];
+  for (const a of every) for (const [id, e] of Object.entries(a)) { const d = place(a, id, e); if (d) down(a, id, e, d); }
+  return moved;
+}
+
 /* Each mark labelGlyphs read as a design component's instance (`said`) that the code sets no colour on of its own (`own`,
    the ids whose color or fill the code authors): the colour read there is the colour around it, no override of the
    icon, so it is taken off, in the base, a variant's added layers and every variant's set of it. The toolkit's sheet
@@ -6494,6 +6519,7 @@ async function main() {
       for (const v of fromCode.variants) for (const [id, e] of Object.entries(v.add || {})) asIcon(id, e, v.when || {});
       swappedMark(fromCode, figmaContract);
       });
+      markColourInside(fromCode, mainOf, atProps);
       // a swap that shows a layer the design shows and swaps: the design's boolean and swap names
       A.take('swap-names', fromCode, () => {
       for (const p of Object.values(fromCode.props)) {
