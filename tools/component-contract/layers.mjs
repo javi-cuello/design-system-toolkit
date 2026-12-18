@@ -61,7 +61,10 @@ export const stacked = (combos) => combos.map((v, i) => [v, i]).sort((a, b) => O
    a list, or none): for a reader that finds them by an index (to-code's selfCheck, over every combination). */
 export function drawLayers(contract, layers, combo) {
   // one copy, every layer applied to it in turn
-  const out = structuredClone((contract && contract.anatomy) || {});
+  // a copy of each part, its field values shared: applyTo replaces a field whole (a clone of the layer's value), never
+  // writes inside one, so only the parts need copying (a whole-anatomy clone was a read's largest cost)
+  const out = Object.fromEntries(Object.entries((contract && contract.anatomy) || {}).map(([id, e]) => [id, { ...e }]));
+  if (process.env.TOOLKIT_FREEZE_PROBE) for (const e of Object.values(out)) for (const v of Object.values(e)) if (v && typeof v === 'object') deepFreeze(v);
   for (const v of layers) prune(applyTo(out, v));
   for (const c of stacked(Array.isArray(combo) ? combo : combo ? [combo] : [])) prune(applyTo(out, c));
   return rooted(out);
@@ -74,6 +77,7 @@ function rootedIn(flat) {
   const there = (id) => { if (memo.has(id)) return memo.get(id); const p = flat[id].parent, y = !p || (!!flat[p] && there(p)); memo.set(id, y); return y; };
   return there;
 }
+const deepFreeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 // after each layer, the parts whose parent is gone go too, so the working copy is what is drawn at every step: left
 // in, a later layer putting the parent back revived them, which no layer said (derive fits each layer to what is drawn)
 function prune(out) {
