@@ -202,8 +202,11 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (h === 'HUG' && n.minHeight == null && Math.abs(n.h - (n.pad[0] + n.pad[2])) > 0.5) at.minHeight = n.h;
     if (Object.keys(at).length) e.hugKept = at;
   }
-  // placed out of the flow, at its point in its parent
-  if (n.absolute) { e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n, up); }
+  // placed out of the flow, at its point in its parent; out of the flow only in an auto layout, the one flow there is
+  // (Figma applies layoutPositioning only to an auto layout's direct children, developers.figma.com/docs/plugins/api/
+  // properties/nodes-layoutpositioning/: in a frame with none, one kept from a layout since removed places nothing, and
+  // code reads no position there either, from-code's unplacedIn)
+  if (n.absolute) { if (!up || up.layout) e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n, up); }
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
   if (n.constraints) { const [h, v] = n.constraints.toLowerCase().split('/'); e.constraints = { horizontal: h, vertical: v }; }
   // a corner bound to a token is said by it even at 0; per corner, a bound corner's token beside the others' numbers

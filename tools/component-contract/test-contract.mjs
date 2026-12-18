@@ -406,6 +406,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a part stretched with its parent is its offsets from both edges, no size; one pinned to the end, its offset from it',
     JSON.stringify(pinned.focusRing.absolute) === '{"x":-4,"y":-4,"end":-4,"bottom":-4}' && pinned.focusRing.width === undefined && pinned.focusRing.height === undefined
     && JSON.stringify(pinned.badge.absolute) === '{"x":71,"y":2,"end":2}' && pinned.badge.width === 8);
+  // out of the flow only in an auto layout: in a frame with none, a layer flagged absolute (kept from a layout since
+  // removed) is placed as every layer there is, by its point and constraints, never said out of the flow, which code
+  // cannot draw apart; in an auto layout it still is
+  const flowless = (layout) => derive({ name: 'Bar', id: '1:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 354, h: 44, ...(layout && { layout }), children: [
+    { name: 'Stops', type: 'FRAME', x: 0, y: 20, w: 354, h: 4, sizing: 'FIXED/FIXED', absolute: true, constraints: 'STRETCH/CENTER' }] }] }).anatomy.stops;
+  ok('a layer flagged absolute in a frame with no auto layout is placed by its point, never said out of the flow; in an auto layout it is',
+    flowless(null).position === undefined && flowless(null).absolute.x === 0 && flowless('HORIZONTAL').position === 'absolute');
   // an icon centred in a 40 box a fraction off its middle (a library's toggleable icon button, 8.3 and 7.75): its far edges
   // too, so the distance of its centre from the parent's, (x - end) / 2, is said whatever sizes code gives either box
   const centred = derive({ name: 'Toggle', id: '1:1', props: {}, variants: [{ name: 'Toggle', type: 'COMPONENT', w: 40, h: 40, children: [
