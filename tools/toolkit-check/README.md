@@ -32,6 +32,7 @@ bin/closing                                            # what is open across the
 | `messages-named.sh` | The commits of a range whose messages name a project. |
 | `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |
 | `knowledge-unread.mjs` | The commits of a range that touch a toolkit interface file without naming their knowledge pages. |
+| `facts-unread.mjs` | The commits of a range that rest on Figma or the browser and name no facts. |
 | `messages-check.sh` | The three message scans, the one entry bin/check, bin/land and the pre-push hook call. |
 | `personal-info.mjs` | No tracked file carries a personal detail. |
 | `research-index.mjs` | `research/index.html` lists every article in `research/`, in step with its text. |

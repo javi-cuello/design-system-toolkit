@@ -1,0 +1,26 @@
+{
+  "about": "What the browser (Chrome, as the reader drives it through tools/shared/cdp.mjs) does that the translation rests on: the code side of figma-facts.json, in the same shape. Each fact is checked (a test that measures it in Chrome, named in source as <test file> \"<test name>\", with its date), derived, believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as browser-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A commit touching a file that rests on the browser names the facts it relied on or added in a Browser-facts: trailer (toolkit-standard §D 14).",
+  "facts": [
+    {
+      "id": "outline-offset-snaps-as-border-width",
+      "fact": "Chrome computes outline-offset rounded as a border width: an offset under 1px in size goes up to 1px and a larger one down to whole px, its sign kept (a written -0.5px computes -1px). A reader comparing a written offset with the computed one snaps the written one first.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says\" (in Chrome); the rule is CSSWG issue #12906, resolved 2026-02 (https://github.com/w3c/csswg-drafts/issues/12906)",
+      "on": "2026-11-26"
+    },
+    {
+      "id": "number-serialised-six-significant-digits",
+      "fact": "Chrome serialises an authored number to six significant digits, in exponent form below 1e-4: 0.9166666875rem comes back 0.916667rem and 0.0000625rem comes back 6.25e-05rem, where CSSOM asks for at most six decimals and no exponent (https://drafts.csswg.org/cssom/#serializing-css-values). A reader takes a length in exponent form as that length, and compares a read number with the design's within that precision.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"the self leg reads a frame 0.001 wide, its length serialised in scientific notation (6.25e-05rem)\" (in Chrome); first probed 2026-12-11",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "outline-zero-radius-stays-square",
+      "fact": "An outline's corners follow the element's border-radius and grow by the offset and the width, but a zero radius does not grow: a box of border-radius 0 with a 6px outline at offset 6 draws square outer corners (so does a 12px spread shadow), while a radius of 1px grows to a rounded corner. Chrome 159.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance\" (in Chrome); knowledge/code/figma-handoff.md, Corners",
+      "on": "2026-12-17"
+    }
+  ]
+}

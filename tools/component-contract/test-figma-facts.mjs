@@ -1,5 +1,6 @@
-/* The Figma facts store (figma-facts.json): every fact well formed, one not checked naming its settling check, and every
-   figma-fact:<id> cited in the toolkit's code and standards an entry there, so an assumption about Figma is never
+/* The Figma facts store (figma-facts.json) and the browser's (browser-facts.json, each checked fact naming the test that
+   measures it in Chrome): every fact well formed, one not checked naming its settling check, and every
+   figma-fact:<id> and browser-fact:<id> cited in the toolkit's code and standards an entry there, so an assumption about Figma or the browser is never
    written from memory and left to drift. A fact a stored-state set-aside cites (STORED_GAPS) keeps a probe that runs
    (probes/<id>.mjs) and its last run (probed); a run older than the newest Figma any probe ran under is warned of:
    re-run them all after a Figma release, node tools/component-contract/probes/probe.mjs --record. */
@@ -9,28 +10,40 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..');
-const { facts } = JSON.parse(fs.readFileSync(path.join(HERE, 'figma-facts.json'), 'utf8'));
 const STATUS = ['checked', 'derived', 'believed', 'unchecked'];
-const ids = new Set();
-for (const f of facts) {
-  assert.match(f.id || '', /^[a-z0-9-]+$/, `a fact's id is kebab-case: ${f.id}`);
-  assert.ok(!ids.has(f.id), `one entry per fact: ${f.id}`); ids.add(f.id);
-  assert.ok(STATUS.includes(f.status), `${f.id}: status is one of ${STATUS.join(', ')}`);
-  assert.ok(f.fact && f.source, `${f.id}: says the fact and where it comes from`);
-  if (f.status === 'checked' || f.status === 'derived') assert.match(f.on || '', /^\d{4}-\d{2}-\d{2}$/, `${f.id}: dated`);
-  if (f.status !== 'checked') assert.ok(f.settles, `${f.id}: ${f.status}, so it names the check that settles it`);
+// both stores, one shape: Figma's (figma-facts.json) and the browser's (browser-facts.json, cited browser-fact:<id>)
+const storeOf = (file) => {
+  const { facts } = JSON.parse(fs.readFileSync(path.join(HERE, file), 'utf8'));
+  const ids = new Set();
+  for (const f of facts) {
+    assert.match(f.id || '', /^[a-z0-9-]+$/, `${file}: a fact's id is kebab-case: ${f.id}`);
+    assert.ok(!ids.has(f.id), `${file}: one entry per fact: ${f.id}`); ids.add(f.id);
+    assert.ok(STATUS.includes(f.status), `${f.id}: status is one of ${STATUS.join(', ')}`);
+    assert.ok(f.fact && f.source, `${f.id}: says the fact and where it comes from`);
+    if (f.status === 'checked' || f.status === 'derived') assert.match(f.on || '', /^\d{4}-\d{2}-\d{2}$/, `${f.id}: dated`);
+    if (f.status !== 'checked') assert.ok(f.settles, `${f.id}: ${f.status}, so it names the check that settles it`);
+  }
+  return { facts, ids };
+};
+const { facts, ids } = storeOf('figma-facts.json'), browser = storeOf('browser-facts.json');
+// a browser fact checked is one a test measures in Chrome: its source names that test, by file and name, and both exist
+for (const f of browser.facts.filter((x) => x.status === 'checked')) {
+  const m = /^(tools\/[\w/.-]+\.mjs) "([^"]+)"/.exec(f.source);
+  assert.ok(m, `${f.id}: a checked browser fact's source names the test that measures it: <test file> "<test name>"`);
+  assert.ok(fs.existsSync(path.join(ROOT, m[1])) && fs.readFileSync(path.join(ROOT, m[1]), 'utf8').includes(m[2]), `${f.id}: its test ${m[1]} "${m[2]}" exists`);
 }
-const cited = [];
+const cited = { figma: [], browser: [] };
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
   if (e.isDirectory()) { if (!/^(node_modules|\..*|_archive)$/.test(e.name)) walk(path.join(d, e.name)); continue; }
-  if (!/\.(mjs|cjs|js|ts|md|html|py|sh|json)$/.test(e.name) || /^(test-figma-facts\.mjs|figma-facts\.json|package-lock\.json)$/.test(e.name)) continue;
+  if (!/\.(mjs|cjs|js|ts|md|html|py|sh|json)$/.test(e.name) || /^(test-figma-facts\.mjs|figma-facts\.json|browser-facts\.json|package-lock\.json)$/.test(e.name)) continue;
   // (a citation is taken whole up to its first character no id holds, so a misspelt one fails rather than vanishes)
-  for (const m of fs.readFileSync(path.join(d, e.name), 'utf8').matchAll(/figma-fact:(?!<id>)[ \t]*([^\s,;)`'"*<>[\]]*)/g)) cited.push([path.relative(ROOT, path.join(d, e.name)), m[1].replace(/[.:]+$/, '')]);
+  for (const m of fs.readFileSync(path.join(d, e.name), 'utf8').matchAll(/(figma|browser)-fact:(?!<id>)[ \t]*([^\s,;)`'"*<>[\]]*)/g)) cited[m[1]].push([path.relative(ROOT, path.join(d, e.name)), m[2].replace(/[.:]+$/, '')]);
 } };
 for (const d of ['tools', 'skills', 'standards', 'plugins', 'knowledge', 'bin']) if (fs.existsSync(path.join(ROOT, d))) walk(path.join(ROOT, d));
-const unknown = cited.filter(([, id]) => id !== '<id>' && !ids.has(id)); // (`<id>`: the form, as a README writes it)
-assert.deepEqual(unknown, [], 'every figma-fact:<id> cited is an entry in figma-facts.json');
-assert.ok(cited.length > 0, 'the store is cited: a store nothing cites is a list, not a check');
+// (`<id>`: the form, as a README writes it)
+assert.deepEqual(cited.figma.filter(([, id]) => id !== '<id>' && !ids.has(id)), [], 'every figma-fact:<id> cited is an entry in figma-facts.json');
+assert.deepEqual(cited.browser.filter(([, id]) => id !== '<id>' && !browser.ids.has(id)), [], 'every browser-fact:<id> cited is an entry in browser-facts.json');
+assert.ok(cited.figma.length > 0 && cited.browser.length > 0, 'each store is cited: a store nothing cites is a list, not a check');
 
 // The set-asides' facts: each with its kept probe and that probe's last run, holding, under a named Figma
 const { STORED_GAPS } = await import('./stored-state.mjs');
@@ -58,4 +71,4 @@ for (const id of leaned.keys()) {
   // (a probe that shows Figma draws the stored state: the set-aside citing it excuses rows Figma does not refuse)
   if (f.refuses === false) console.log(`warning: ${id} says Figma draws the stored state (refuses: false), yet ${leaned.get(id).join(', ')} cites it: that set-aside must excuse no row`);
 }
-console.log(`figma facts: ${facts.length} facts, ${cited.length} citations, all resolve; ${leaned.size} set-aside facts, each probed`);
+console.log(`figma facts: ${facts.length} facts, ${cited.figma.length} citations; browser facts: ${browser.facts.length} facts, ${cited.browser.length} citations; all resolve; ${leaned.size} set-aside facts, each probed`);

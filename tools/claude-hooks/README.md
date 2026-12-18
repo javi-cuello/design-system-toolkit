@@ -93,7 +93,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
-| `knowledge-read.mjs` | the commit gate for unread knowledge pages |
+| `knowledge-read.mjs`, `facts-read.mjs` | commit gates: unread knowledge pages, facts |
 | `rules-read.mjs` | the `Rules:` commit gate |
 | `stop-items.mjs` | hands each open item over once |
 | `owners.mjs` | which session owns a path or commit |
@@ -133,6 +133,7 @@ node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-economy.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
+node tools/claude-hooks/test-facts-read.mjs
 node tools/claude-hooks/test-opened.mjs
 node tools/claude-hooks/test-rules-read.mjs
 node tools/claude-hooks/test-reports.mjs

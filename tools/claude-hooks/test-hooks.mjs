@@ -220,6 +220,36 @@ test('a toolkit interface file is refused once until a design fundamentals page 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the first change to a file resting on Figma or the browser is refused once until its facts store was opened (§D 14)', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-facts`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-facts-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const read = (f) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: f, name: 'Read', input: { file_path: path.join(TOOLKIT, f) } }] } }) + '\n';
+  const go = (file) => {
+    const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, file) } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } });
+    assert.equal(r.status, 0, r.stderr); // a hook that crashed allows nothing it was meant to judge
+    return JSON.parse(r.stdout || '{}').hookSpecificOutput || {};
+  };
+  const reset = () => fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.writeFileSync(transcript_path, read('standards/toolkit-standard.md'));
+  const refused = go('tools/component-contract/to-figma.mjs');
+  assert.equal(refused.permissionDecision, 'deny');
+  assert.match(refused.permissionDecisionReason, /tools\/component-contract\/figma-facts\.json/);
+  assert.notEqual(go('tools/component-contract/to-figma.mjs').permissionDecision, 'deny', 'refused once');
+  reset();
+  // the code side asks for its own store; a file that faces neither asks for none
+  const both = go('tools/component-contract/from-code.mjs');
+  assert.match(both.permissionDecisionReason || '', /figma-facts\.json[\s\S]*browser-facts\.json|browser-facts\.json[\s\S]*figma-facts\.json/);
+  reset();
+  fs.writeFileSync(transcript_path, read('standards/toolkit-standard.md') + read('tools/component-contract/figma-facts.json') + read('tools/component-contract/browser-facts.json'));
+  assert.notEqual(go('tools/component-contract/from-code.mjs').permissionDecision, 'deny');
+  reset();
+  fs.writeFileSync(transcript_path, read('standards/toolkit-standard.md'));
+  assert.notEqual(go('tools/shared/slug.mjs').permissionDecision, 'deny');
+  reset();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('an area whose list a refusal did not show still gets it on the retry (review, 2026-12-13)', () => {
   const session_id = `test-${process.pid}-${Date.now()}-lost`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-lost-'));
@@ -273,6 +303,40 @@ test('a toolkit commit names the rules it applied, each one whose section the se
   // a project's commit, and a commit whose message is typed in an editor, are not judged
   assert.equal(go(commit(''), dir).permissionDecision, undefined);
   assert.equal(go('git commit -- a.md').permissionDecision, undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a toolkit commit\'s facts trailers are judged by the hook, end to end: each fact\'s text read, or the commit refused (§D 14)', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-facts-commit`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'facts-commit-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const go = (command) => {
+    const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path, tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off' } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout || '{}').hookSpecificOutput || {};
+  };
+  const commit = (facts) => `git commit -q -F - -- a.md <<'EOF'\nA change\n\nRules: toolkit-standard §D 13\n${facts}Co-Authored-By: x\nEOF`;
+  const read = (rel, from, n, id) => [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: path.join(TOOLKIT, rel), offset: from, limit: n } }] } }),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: '…' }] }, toolUseResult: { type: 'text', file: { filePath: path.join(TOOLKIT, rel), startLine: from, numLines: n, totalLines: 5000 } } })].join('\n') + '\n';
+  const STD = 'standards/toolkit-standard.md', STORE = 'tools/component-contract/figma-facts.json';
+  const d13 = fs.readFileSync(path.join(TOOLKIT, STD), 'utf8').split('\n').findIndex((l) => l.startsWith('### 13 · ')) + 1;
+  const lines = fs.readFileSync(path.join(TOOLKIT, STORE), 'utf8').split('\n');
+  const id = JSON.parse(lines.join('\n')).facts[0].id, idLine = lines.findIndex((x) => x.includes(`"id": "${id}"`));
+  const factLine = lines.findIndex((l, i) => i > idLine && /^\s*"fact":/.test(l)) + 1;
+  const early = predates(TOOLKIT, 'tools/claude-hooks/facts-read.mjs');
+  const said = (out) => (early ? (assert.notEqual(out.permissionDecision, 'deny'), assert.match(out.additionalContext, /began before the facts check landed/), out.additionalContext) : (assert.equal(out.permissionDecision, 'deny'), out.permissionDecisionReason));
+  fs.writeFileSync(transcript_path, read(STD, d13 + 2, 10, 'rd'));
+  assert.match(said(go(commit(`Figma-facts: ${id}\n`))), new RegExp(`${id} was never opened`));
+  assert.match(said(go(commit('Figma-facts: no-such-fact-here\n'))), /no-such-fact-here is no fact/);
+  assert.match(said(go(commit('Figma-facts: none — a rename\n'))), /was never opened in this session; look there first/);
+  // the id's line alone shown: what the fact is called, not what it says
+  fs.writeFileSync(transcript_path, read(STD, d13 + 2, 10, 'rd') + read(STORE, idLine + 1, 1, 'ri'));
+  assert.match(said(go(commit(`Figma-facts: ${id}\n`))), new RegExp(`${id} was never opened`));
+  // the fact's own text shown: the commit goes through, the facts check silent
+  fs.writeFileSync(transcript_path, read(STD, d13 + 2, 10, 'rd') + read(STORE, factLine - 2, 4, 'rf'));
+  const fine = go(commit(`Figma-facts: ${id}\n`));
+  assert.equal(fine.permissionDecision, undefined);
+  assert.doesNotMatch(fine.additionalContext || '', /facts check|facts trailers/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

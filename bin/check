@@ -772,6 +772,7 @@ skills/humanizer/tests/test-scan-tells.py                        -
 skills/oklch-color-scale-system/tests/test-oklch.js              -
 skills/type-scale/tests/test-generate.mjs                        -
 tools/claude-hooks/test-economy.mjs                              -
+tools/claude-hooks/test-facts-read.mjs                           -
 tools/claude-hooks/test-gates.mjs                                -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
@@ -902,6 +903,7 @@ tools/shared/test-code-inventory.mjs                             -
 tools/shared/test-colour.mjs                                     -
 tools/shared/test-dep-links.mjs                                  -
 tools/shared/test-dialect.mjs                                    -
+tools/shared/test-facts.mjs                                      -
 tools/shared/test-figma-rest.mjs                                 -
 tools/shared/test-free-port.mjs                                  -
 tools/shared/test-kb-facts.mjs                                   tree
@@ -965,6 +967,7 @@ tools/toolkit-check/test-constants.mjs                           -
 tools/toolkit-check/test-conflict-markers.mjs                    -
 tools/toolkit-check/test-content-is-data.mjs                     -
 tools/toolkit-check/test-dependabot.mjs                          -
+tools/toolkit-check/test-facts-unread.mjs                        -
 tools/toolkit-check/test-leftovers.mjs                           -
 tools/toolkit-check/test-local-servers.mjs                       -
 tools/toolkit-check/test-main-guards.mjs                         -

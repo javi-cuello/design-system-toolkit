@@ -216,6 +216,14 @@ if (mode === 'edit') {
       if (bad && bad.length && bad.warnOnly) note = [note, `This branch began before the Rules: gate landed (its base on origin/main has no tools/claude-hooks/rules-read.mjs), so this commit goes through with a warning. ${fix.replace(/, then retry\.$/, '.')} From now on every toolkit commit carries that line; commits after this branch lands are refused without it.`].filter(Boolean).join('\n');
       else if (bad && bad.length) refused = fix;
     } catch (e) { note = [note, `The Rules: check (${SHOWN}/tools/claude-hooks/rules-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
+    // its Figma-facts: and Browser-facts: trailers name facts this session read or added, a none the store opened (§D 14)
+    if (!refused) try {
+      const { factsUnread } = await import('./facts-read.mjs');
+      const bad = factsUnread(payload.tool_input?.command, transcriptOf(payload.agent_id || 'main'), TOOLKIT, payload.cwd || process.cwd());
+      const fix = bad && bad.length && `This toolkit commit's facts trailers name facts this session has not read (toolkit-standard §D 14): ${bad.join('; ')}. Open each fact's entry in its store (a Read reaching its lines, or grep -A on its id), name only the facts the work relied on or added, or "none — <why>" once the store was opened; then retry.`;
+      if (bad && bad.length && bad.warnOnly) note = [note, `This branch began before the facts check landed, so this commit goes through with a warning. ${fix.replace(/; then retry\.$/, '.')}`].filter(Boolean).join('\n');
+      else if (bad && bad.length) refused = fix;
+    } catch (e) { note = [note, `The facts check (${SHOWN}/tools/claude-hooks/facts-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   }
   // the token rules on an Agent call (a model per agent) and a Bash command (a long log read whole): economy.mjs.
   // A mechanical brief on the session's model is refused; the rest is advice, a Bash one once a session.
@@ -297,10 +305,18 @@ if (mode === 'edit') {
   const home = unworktree(TOOLKIT);
   const toolkitUiTouched = changed
     .some((f) => unworktree(f).startsWith(home + path.sep) && areas(f, TOOLKIT, repos).some((a) => a.standard === 'design-standard.md'));
+  // a toolkit file resting on how Figma or the browser works: its facts store, opened before the first change (§D 14)
+  const { facing, KINDS } = await import('../shared/facts.mjs');
+  const factsStores = [...new Set(changed.filter((f) => unworktree(f).startsWith(home + path.sep)).flatMap((f) => {
+    let text = `${payload.tool_input?.content ?? ''}\n${payload.tool_input?.new_string ?? ''}`;
+    try { text += fs.readFileSync(f, 'utf8'); } catch { /* a new file: its content alone */ }
+    return facing(path.relative(home, unworktree(f)), text).map((k) => KINDS[k].store);
+  }))];
   const needs = [
     ...[...pages].filter((p) => p.startsWith('knowledge/ui/components/')).map((p) => ({ kind: 'component', key: p, look: p, show: `${SHOWN}/${p}` })),
     ...[...new Set([...found.values()].map((a) => a.standard))].map((s) => ({ kind: 'standard', key: s, look: `standards/${s}`, show: `${SHOWN}/standards/${s}` })),
     ...(toolkitUiTouched ? [{ kind: 'design', key: 'knowledge/ui/design/', look: 'knowledge/ui/design/', show: `${SHOWN}/knowledge/ui/design/ (visual.md, ux.md, interaction.md, content.md, accessibility.md: one at least)` }] : []),
+    ...factsStores.map((store) => ({ kind: 'facts', key: store, look: store, show: `${SHOWN}/${store}` })),
   ].filter((n) => !seen.has(`kb-refused:${who}:${n.key}`) && !seen.has(`kb-opened:${who}:${n.key}`));
   // the transcript read once for every need (opened.mjs, the one notion of opened the Rules: check shares)
   const seenCalls = needs.length ? calls(own, needs.map((n) => n.look)) : null;
@@ -311,6 +327,7 @@ if (mode === 'edit') {
   if (unopened.length) {
     for (const n of unopened) seen.add(`kb-refused:${who}:${n.key}`);
     const comp = unopened.filter((n) => n.kind === 'component'), std = unopened.filter((n) => n.kind === 'standard'), des = unopened.filter((n) => n.kind === 'design');
+    const fac = unopened.filter((n) => n.kind === 'facts');
     // the areas whose list this refusal shows are handed over; any other keeps its list for the retry (review, 2026-12-13)
     const listed = [...found].filter(([, a]) => std.some((n) => n.key === a.standard));
     for (const [k] of listed) seen.add(k);
@@ -320,6 +337,7 @@ if (mode === 'edit') {
       comp.length ? `Read this component's knowledge page first, then retry: it holds how the component is designed, built in Figma, aligned with code and coded (toolkit-standard §D 21).\n${comp.map((n) => `  ${n.show}`).join('\n')}` : '',
       std.length ? `Open the section of the standard that governs this change before its first edit in this area, then retry (toolkit-standard §D 0): every change of any size starts from its rules, and the change's commit names the ones it applied in a Rules: trailer.\n${listed.map(([, a]) => `${SHOWN}/${areaTitle(a)}:\n${ruleIndex(TOOLKIT, a).map((t) => `  ${t}`).join('\n')}`).join('\n\n') || std.map((n) => `  ${n.show}`).join('\n')}` : '',
       des.length ? `Open a design fundamentals page before the first edit of a toolkit interface file, then retry (toolkit-standard §D 21): ${des[0].show}.` : '',
+      fac.length ? `This file rests on how Figma or the browser works: look in its facts store for what the change relies on before its first edit, then retry (toolkit-standard §D 14). A mechanic found there is cited (figma-fact:<id>, browser-fact:<id>), never probed again; one probed now goes into the store in the same commit; the commit names them in a Figma-facts: or Browser-facts: trailer, or "none — <why>".\n${fac.map((n) => `  ${n.show}`).join('\n')}` : '',
     ].filter(Boolean);
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: lines.join('\n\n') } }));
     process.exit(0);

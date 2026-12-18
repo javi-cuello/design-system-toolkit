@@ -9,7 +9,7 @@
 // messages-check.sh, the one entry bin/check, bin/land and the pre-push hook call.
 import { execFileSync } from 'node:child_process';
 
-const KEYS = ['Toolkit', 'Figma-shape', 'Reading', 'Report', 'Knowledge', 'Rules', 'Co-Authored-By', 'Claude-Session'];
+const KEYS = ['Toolkit', 'Figma-shape', 'Reading', 'Report', 'Knowledge', 'Figma-facts', 'Browser-facts', 'Rules', 'Co-Authored-By', 'Claude-Session'];
 const KEY = new RegExp(`^(${KEYS.join('|')})\\s*:(.*)$`, 'i');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const flat = (s) => s.replace(/\s+/g, ' ').trim();

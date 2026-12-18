@@ -518,7 +518,7 @@ export const ringCorner = (named, radius, clear) => (typeof named === 'string' ?
    the ring layer's own edge, its outline inside it, draws its corner as written (to-code's ringBox `layer`).
    Tested by test-from-code.mjs. */
 export async function ringRadius(o, clear, tok) {
-  // (a square box's ring stays square: a zero radius does not grow under an outline (figma-handoff, Corners, Chrome 159))
+  // (a square box's ring stays square: browser-fact:outline-zero-radius-stays-square)
   if (!o.radius) return 0;
   const css = o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'];
   const by = o.grow ?? clear;
@@ -1241,9 +1241,8 @@ export function elementOfLayer(q, id, kind, rootRe, others) {
    across that edge the line's own 0, as a size read off the box (a share of its parent's, a line scaled with it at
    `0%`) counts the edge in, which the design's line draws across no size. `width`: the stroke's widths per side, read;
    `raw`: as the box measured them. Changes the part in place. Tested by test-from-code.mjs. */
-/* An outline offset as Chrome computes it: rounded as a border width (CSSWG #12906, resolved 2026-02), its size under 1px
-   up to 1px and a larger one down to whole px, its sign kept. The reader's test that a written offset is the one that
-   computed. Tested by test-from-code.mjs. */
+/* An outline offset as Chrome computes it (browser-fact:outline-offset-snaps-as-border-width). The reader's test that a
+   written offset is the one that computed. Tested by test-from-code.mjs. */
 /* A length as written (a calc, a custom property) resolved at an element, in px, through a property Chrome does not
    snap (a text indent, a length alone, on a hidden child no stylesheet names, with the element's font, which inherits its
    custom properties); null where it is no length there, or a CSS-wide keyword (which would resolve against the wrong property).
@@ -5459,10 +5458,8 @@ async function main() {
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
         if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
       };
-      // (the number as Chrome serves it, kept: never rounded further, nor the design's put in its place. Chrome serialises an
-      // authored number to six significant digits, in exponent form below 1e-4 (0.9166666875rem comes back 0.916667rem,
-      // 14.666672 px; 0.0000625rem comes back 6.25e-05rem, 0.001 px; probed 2026-12-11), where CSSOM asks for at most six
-      // decimals and no exponent (https://drafts.csswg.org/cssom/#serializing-css-values); the compare holds the two within
+      // (the number as Chrome serves it, kept: never rounded further, nor the design's put in its place, at the precision
+      // Chrome serialises it (browser-fact:number-serialised-six-significant-digits); the compare holds the two within
       // that (rules.mjs sameAsRead). Only the float noise of the rem's scaling is cut, at twelve significant digits)
       const lengthOf = (v) => { const px = lengthPx(v, C.remPx); return px == null ? null : +px.toPrecision(12); };
       // a minimum or maximum the code writes (a set size is the size's own, read with the sizing below)

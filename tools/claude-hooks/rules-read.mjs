@@ -29,7 +29,7 @@ import { predates } from '../shared/gate-base.mjs';
 const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)].map((m) => m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(["\\$`])/g, '$1') : m[3]));
 
 /* the git commit in the command: its words, the folder it runs in, and the heredoc fed to it */
-function commitOf(command, cwd) {
+export function commitOf(command, cwd) {
   const cmd = String(command || '');
   const at = cmd.search(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b/);
   if (at < 0) return null;
@@ -44,7 +44,7 @@ function commitOf(command, cwd) {
   return { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[2] : null };
 }
 /* the message git would write, or null where it cannot be seen */
-function messageOf(c) {
+export function messageOf(c) {
   const ms = [];
   let file = null;
   for (let i = 0; i < c.words.length; i++) {
@@ -62,31 +62,35 @@ function messageOf(c) {
   if (file) { try { return fs.readFileSync(path.resolve(c.dir, expandHome(file)), 'utf8'); } catch { return null; } }
   return null;
 }
-/* the message's Rules: trailers, as git reads them */
-function rulesTrailers(message) {
+/* the message's trailers of one key (Rules, Figma-facts…), as git reads them */
+export function trailersOf(message, key) {
   const r = spawnSync('git', ['interpret-trailers', '--parse', '--no-divider'], { input: message, encoding: 'utf8' });
-  if (r.status !== 0) return [...message.matchAll(/^\s*Rules:(.*)$/gm)].map((m) => m[1].trim()); // no git: read by hand
-  return r.stdout.split('\n').filter((l) => /^rules\s*:/i.test(l)).map((l) => l.slice(l.indexOf(':') + 1).trim());
+  if (r.status !== 0) return [...message.matchAll(new RegExp(`^\\s*${key}:(.*)$`, 'gmi'))].map((m) => m[1].trim()); // no git: read by hand
+  return r.stdout.split('\n').filter((l) => l.includes(':') && l.slice(0, l.indexOf(':')).trim().toLowerCase() === key.toLowerCase()).map((l) => l.slice(l.indexOf(':') + 1).trim());
+}
+/* the commit's own checkout: the worktree it runs in, else the main one; null where the commit is not the toolkit's */
+export function checkoutOf(c, toolkit) {
+  const home = unworktree(toolkit), dir = real(c.dir);
+  if (unworktree(dir) !== home && !unworktree(dir).startsWith(home + path.sep)) return null;
+  const wt = dir.match(/^(.*\/\.claude\/worktrees\/[^/]+)(?:\/|$)/);
+  return wt ? wt[1] : home;
 }
 const lineAt = (text, i) => text.slice(0, i).split('\n').length;
 
 export function rulesUnread(command, transcript, toolkit, cwd = process.cwd()) {
   const c = commitOf(command, cwd);
   if (!c) return null;
-  const home = unworktree(toolkit), dir = real(c.dir);
-  if (unworktree(dir) !== home && !unworktree(dir).startsWith(home + path.sep)) return null;
+  const root = checkoutOf(c, toolkit);
+  if (!root) return null;
   const message = messageOf(c);
   if (message === null) return null;
-  // the commit's own checkout: the worktree it runs in, else the main one
-  const wt = dir.match(/^(.*\/\.claude\/worktrees\/[^/]+)(?:\/|$)/);
-  const root = wt ? wt[1] : home;
   const out = check(message, transcript, root);
   if (out.length && predates(root, 'tools/claude-hooks/rules-read.mjs')) out.warnOnly = true;
   return out;
 }
 
 function check(message, transcript, root) {
-  const values = rulesTrailers(message);
+  const values = trailersOf(message, 'Rules');
   if (!values.length) return ['it has no Rules: trailer'];
   const cited = values.flatMap((v) => citations(v));
   if (!cited.length) return [`"Rules: ${values[0]}" names no rule handle${/^none\b/i.test(values[0]) ? ': a none names the rule it judged not to apply' : ''}`];
