@@ -1777,6 +1777,11 @@ delete globalThis.figma;
       const cut = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house' } }), mains = D.byComponentName([house]);
       ok('an icon whose glyph is left to its component is coloured as that glyph: its colour stated on the reading is no row, another is',
         roundTrip(cut, code('Gray/100'), { mains }).rows.length === 0 && roundTrip(code('Gray/100'), cut, { mains }).rows.length === 0 && roundTrip(cut, code('Icon/soft'), { mains }).rows.length === 1); }
+    // (a raw shadow's Figma defaults, blend mode NORMAL and no shadow behind the node, are unsaid: a reading from code says
+    // neither; another blend mode stays a row)
+    { const sh = (l) => ic({ ring: { kind: 'container', parent: 'root', shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 0, blur: 0, spread: 2, color: '#0f62fe', ...l }] } } });
+      ok('a shadow layer\'s blend mode NORMAL and showShadowBehindNode false are Figma\'s defaults, no row against a reading saying neither; MULTIPLY is a row',
+        roundTrip(sh({ blendMode: 'NORMAL', showShadowBehindNode: false }), sh({})).rows.length === 0 && roundTrip(sh({ blendMode: 'MULTIPLY' }), sh({})).rows.length === 1); }
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:
     // its colour still folds into the icon, its box stays the glyph's, compared as it is)
     const sc = (x) => figma({ width: 14, height: 14, absolute: { x: 1, y: x }, constraints: { horizontal: 'scale', vertical: 'scale' } });

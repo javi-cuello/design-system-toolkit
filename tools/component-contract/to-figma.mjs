@@ -222,6 +222,20 @@ function glyph(x, mains = null, opened = null) {
 }
 
 
+/* A shadow layer's blend mode NORMAL and its showShadowBehindNode false are Figma's defaults for an effect
+   (plugin-api.d.ts DropShadowEffect: showShadowBehindNode "Defaults to `false`"; to-figma draws NORMAL where none is
+   said), which CSS's box-shadow has no word for: compared as unsaid. Any other value stays, a row where a side lacks it. */
+function shadowDefaults(x) {
+  if (!x) return x;
+  const out = { ...x };
+  for (const [id, e] of Object.entries(x)) {
+    const ls = e && e.shadow && typeof e.shadow === 'object' && Array.isArray(e.shadow.layers) ? e.shadow.layers : null;
+    if (!ls || !ls.some((l) => l && (l.blendMode === 'NORMAL' || l.showShadowBehindNode === false))) continue;
+    out[id] = { ...e, shadow: { ...e.shadow, layers: ls.map((l) => { if (!l) return l; const { blendMode, showShadowBehindNode, ...r } = l; return { ...r, ...(blendMode !== undefined && blendMode !== 'NORMAL' && { blendMode }), ...(showShadowBehindNode !== undefined && showShadowBehindNode !== false && { showShadowBehindNode }) }; }) } };
+  }
+  return out;
+}
+
 /* A line's stroke (a shape no wide or no tall, a divider): Figma draws it whatever its alignment, and code draws the one
    edge (css.mjs), so the alignment shows nowhere and is said by neither: compared without it. */
 function line(x) {
@@ -919,7 +933,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x))))))))), mains, opened)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x)))))))))), mains, opened)), mains));
     const A = expanded[i];
     anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
