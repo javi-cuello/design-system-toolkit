@@ -3213,7 +3213,6 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   combos = combos.flatMap((c) => more.map(() => c));
   const theirs = mapped.flatMap((m) => more.map((e) => ({ ...m, ...e })));
   const C = theirs.map((c) => expand(code, { ...variantDefaults(code), ...c })), D = combos.map((c) => expand(design, { ...variantDefaults(design), ...c }));
-  for (const l of sources) delete l.__src;
   // (inside a placed instance the design lists none of, the layers its own component draws at the instance's props, as
   // the round trip opens them (`mains`): a placed Button's content stacks as the Button's own reading does, never left
   // unread where the reading draws those insides, a mapping naming them)
@@ -3283,6 +3282,9 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
       own.get(i).set[`${id}.layout`] = l;
     }
   }
+  // the marks go last: an expanded layout shares its object with the contract's (layers.mjs drawLayers copies parts,
+  // not their fields), so a mark taken off before C and D are read above would be gone from them too
+  for (const l of sources) delete l.__src;
   return code;
 }
 
