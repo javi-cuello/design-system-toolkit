@@ -469,7 +469,7 @@ function resized(x, side, h, root) {
   return out;
 }
 
-export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false } = {}) {
+export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();
@@ -479,6 +479,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
   // an instance whose insides the library keeps whole (it hides a layer, in any variant: `whole`, wholeHosts over the
   // whole contract) is one the reading keeps whole too (from-code's wholeIn): a part missing there is one code did
   // not draw, never filled
+  let foldedLib = null; const folded = (l) => (foldedLib = foldedLib || glyph(l, mains, opened));
   const missing = Object.keys(library).filter((id) => id.includes('/') && !(id in drawn)).sort((x, y) => x.split('/').length - y.split('/').length);
   for (const id of missing) {
     const segs = id.split('/'), ups = segs.slice(0, -1).map((_, i) => segs.slice(0, i + 1).join('/'));
@@ -487,6 +488,9 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
     // glyph() compares the two: never filled with its component's own colour beside it, an extra vector)
     const y0 = library[id], icon = drawn[y0.parent], lone = Object.keys(library).filter((k) => k.startsWith(`${y0.parent}/`)).length === 1;
     if (icon && icon.kind === 'instance' && icon.background != null && heldGlyph(library[y0.parent], y0, lone)) continue;
+    // (nor one glyph() folds into its icon's colour on the library's side, a lone vector of an icon left closed that says
+    // its box beside the colour: the drawn icon says that colour itself, and the glyph is its component's)
+    if (icon && icon.kind === 'instance' && icon.background != null && lone && !(id in folded(library))) continue;
     // the outermost instance that draws the part wins, as Figma's outermost override does (an Item that restyles its
     // Head's label says that label, not Head's own); an inner one only where no outer one holds the part
     // (an inner one is taken at the props it is placed with, its `with` here, else as the outer one's own places it;
@@ -1020,7 +1024,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
-      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
+      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       unstacked(a, b, mains);
       ringUnplaced(a, b, A, library, when, ringSettings);
