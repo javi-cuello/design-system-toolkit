@@ -710,6 +710,18 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.equal(isPush('cd /repo/.claude/worktrees/w1 && bin/land 2>&1 | tail -5'), true);
   assert.equal(isPush('bin/land --queue'), false, 'listing the queue sends nothing');
   assert.equal(isPush('bin/land worktree-x --queue-later'), true, 'only bin/land --queue itself is a listing');
+  // report 0ff417e7: a withdraw only leaves the queue; each segment is judged alone, the exact word only
+  assert.equal(isPush('bin/land --withdraw'), false, 'a withdraw sends nothing');
+  assert.equal(isPush('cd /repo/.claude/worktrees/w1 && bin/land worktree-w1 --withdraw 2>&1 | tail -3'), false, 'a withdraw naming its branch');
+  assert.equal(isPush('bin/land --withdraw && git push'), true, 'a push beside it is still one');
+  assert.equal(isPush('bin/land --withdraw; bin/land'), true, 'a land beside it is still one');
+  assert.equal(isPush('bin/land --queue; bin/land'), true, 'a land beside a listing is still one');
+  assert.equal(isPush('bin/land --queue-x'), true, 'only --queue itself lists');
+  assert.equal(isPush('bin/land --withdraw-x'), true, 'only --withdraw itself withdraws');
+  assert.equal(isPush('bin/land #--withdraw'), true, 'a comment is not an argument');
+  assert.equal(isPush('bin/land >--withdraw'), true, 'a redirect target is not an argument');
+  assert.equal(isPush('bin/land --withdraw `bin/land`'), true, 'a land inside backticks is still one');
+  assert.equal(isPush('bin/land --withdraw $(bin/land)'), true, 'a land inside $( ) is still one');
   const W1 = path.join(TOOLKIT, '.claude/worktrees/w1');
   const s = session([user('build it'), edit('.claude/worktrees/w1/a.mjs', 200)]);
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
