@@ -50,7 +50,7 @@ export { outlineDrawn };
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary } from './layers.mjs';
+import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
@@ -4103,6 +4103,7 @@ async function selfSource(project, name, { second = false } = {}) {
     for (const v of variants) if (v.set) for (const [id, key] of Object.entries(keys)) if (`${id}.background` in v.set) { v.set[`${key}.background`] = v.set[`${id}.background`]; delete v.set[`${id}.background`]; }
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
+    libraryChanged(library);
   }
   // the toolkit's page names its parts and instances its own way (data-part, ds-<folder>): none of the project's code
   // settings (its framework's components, part and icon classes, code profile) apply to it

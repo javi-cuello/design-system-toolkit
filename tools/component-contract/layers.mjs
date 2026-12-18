@@ -176,13 +176,30 @@ export function contractLibrary(pairs) {
   for (const [folder, c] of pairs) { const x = c.folder ? c : { ...c, folder }; if (x.component in out) out[out[x.component].folder] = out[x.component]; out[x.component] = x; }
   return out;
 }
+/* placedOf's index of a library (its first contract per key, its count per name), built once per library and rebuilt
+   by whoever changes it after (libraryChanged: from-code swaps a held contract in place): a read looked a component up
+   by scanning every contract, thousands of times a reading, its slowest step. */
+const indexes = new WeakMap();
+function indexOf(library) {
+  let x = indexes.get(library);
+  if (x) return x;
+  const byKey = new Map(), names = new Map();
+  for (const c of Object.values(library)) {
+    if (c && c.figma && c.figma.key != null && !byKey.has(c.figma.key)) byKey.set(c.figma.key, c);
+    if (c) names.set(c.component, (names.get(c.component) || 0) + 1);
+  }
+  indexes.set(library, x = { byKey, names });
+  return x;
+}
+export const libraryChanged = (library) => { indexes.delete(library); };
 export function placedOf(library, e) {
   if (!library || !e || !e.component) return null;
-  const keyed = e.key && Object.values(library).find((c) => c && c.figma && c.figma.key === e.key);
+  const I = indexOf(library);
+  const keyed = e.key && I.byKey.get(e.key);
   if (keyed) return keyed;
   const named = library[e.component];
   // (a placer with no key, of a name two contracts hold: neither, as byComponentName and mainsFrom refuse it, never the later)
-  if (!e.key && Object.values(library).filter((c) => c && c.component === e.component).length > 1) return null;
+  if (!e.key && (I.names.get(e.component) || 0) > 1) return null;
   return named && keyMatches(named.figma && named.figma.key, e.key) ? named : null;
 }
 /* The fields a glyph says nothing but its colour by (an icon's one vector): rules.mjs heldGlyph, to-figma glyph.
