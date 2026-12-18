@@ -75,26 +75,22 @@ ok('a measure with no stored source says so, and what it would measure', /not me
 ok('S1: the Figma leg\'s panel lines, held-out left out (8+6 of 20)', /█+░+ +70%/.test(row('S1')) && /2026-11-30/.test(row('S1')), row('S1'));
 ok('S2: strictly, a stale leg counts as not read, an older definition left out (3+2 of 20, two of six legs read)', /25%/.test(row('S2')) && /2\/6 read/.test(row('S2')), row('S2'));
 ok('no reading at all: not measured', /not measured/.test(row('S2b')), row('S2b'));
-ok('the first run has no change to show', !rows.some((l) => /^│ S\d/.test(l) && /[▲▼]/.test(l)));
+ok('the move is from each leg\'s previous reading in the ledger, shown on the first run: lib-a\'s Figma 5 → 8 (55% → 70%)', /▲15/.test(row('S1')), row('S1'));
+ok('a stage whose legs have one reading each shows no move', /│ – +│/.test(row('S2')) || !/[▲▼]/.test(row('S2')), row('S2'));
 ok('Table 1: the current stage\'s fronts only', /F0/.test(out) && /F1/.test(out) && !/F9/.test(out) && !/Not a front/.test(out));
 const t2 = (p) => rows.find((l) => l.startsWith(`│ ${p} `)) || '';
 ok('Table 2: a project per stored ledger, none for a project without', t2('lib-a') && t2('app-b') && !t2('no-readings'));
-ok('Table 2: a leg read is same/of, one never read "–"', /│ 8\/10 +│ 4\/10 +│ – +│ – +│ 60% +│/.test(t2('lib-a')), t2('lib-a'));
-ok('Table 2: an unchecked leg reads unmeasured; the newest definition counts', /│ unmeasured +│ 3\/10 +│/.test(t2('lib-c')), t2('lib-c'));
+ok('Table 2: a leg read is its stage\'s count/of (self: S2\'s, strictly where no tier is recorded, never same), one never read "–"', /│ 8\/10 +│ 3\/10 +│ – +│ – +│ 55% +│/.test(t2('lib-a')), t2('lib-a'));
+ok('Table 2: an unchecked leg reads unmeasured; the newest definition counts', /│ unmeasured +│ 2\/10 +│/.test(t2('lib-c')), t2('lib-c'));
 ok('Table 2: a stale leg reads unmeasured, never its old number, and its stale count shows', /6\/10 +│ unmeasured/.test(t2('app-b')) && /│ +7 +│$/.test(t2('app-b')), t2('app-b'));
 
-// a new reading moves the measure: the next run shows the change since this one
+// a rerun with nothing measured between shows the same move, never 0 (S2, 2026-12-18: every rerun read 0)
+ok('a rerun with no new reading shows the same move', (run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '').includes('▲15'));
+// a new reading moves the measure from the leg's reading before it: app-b's Figma 6 → 9, lib-a's 5 → 8
 fs.appendFileSync(path.join(root, 'app-b', 'figma-design-system', 'round-trip', 'rounds.jsonl'), line({ date: '2026-12-04T10:00:00Z', leg: 'figma', same: 9, strictly: null, measured: 10, stale: 0, of: 10 }) + '\n');
 const second = run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '';
-ok('the change since the last run, in points', /85%/.test(second) && /▲15/.test(second), second);
-
-// the change is against the same plan's last run, and only what is measured now is kept
-const plan2 = path.join(tmp, 'plan2.md');
-fs.writeFileSync(plan2, fs.readFileSync(plan, 'utf8'));
-const other = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan2], { encoding: 'utf8', env }).stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '';
-ok('another plan\'s first run shows no change', !/[▲▼]/.test(other), other);
-const kept = JSON.parse(fs.readFileSync(path.join(state, 'toolkit-status-last.json'), 'utf8'));
-ok('the last run is kept per plan, measured stages only', Object.keys(kept).sort().join() === [plan, plan2].map((p) => path.resolve(p)).sort().join() && Object.keys(kept[path.resolve(plan)]).sort().join() === 'S1,S2', JSON.stringify(kept));
+ok('a new reading: the move from each leg\'s previous one, in points (55% → 85%)', /85%/.test(second) && /▲30/.test(second), second);
+ok('nothing is kept between runs: the ledger holds what moved', !fs.existsSync(path.join(state, 'toolkit-status-last.json')));
 
 // a plan whose stages share the round trip's ids but measure something else takes none of its numbers (report 36302472)
 const plan3 = path.join(tmp, 'plan3.md');
@@ -119,7 +115,7 @@ fs.writeFileSync(plan4, `# Plan
 `);
 const fourth = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan4], { encoding: 'utf8', env }).stdout;
 const r4 = (id) => fourth.split('\n').find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
-ok('an ordered table: rank, blocked-by and unblocks columns, under 80 columns', /│ Stage │ Rank │ Bar \+ % +│ ▲▼ │ Measure +│ Blocked by +│ Unblocks/.test(fourth) && fourth.split('\n').every((l) => [...l].length < 80), fourth);
+ok('an ordered table: rank, blocked-by and unblocks columns, under 80 columns', /│ Stage │ Rank │ Bar \+ % +│ ▲▼ +│ Measure +│ Blocked by +│ Unblocks/.test(fourth) && fourth.split('\n').every((l) => [...l].length < 80), fourth);
 ok('rank 1 for the stage that unblocks most, its dependents and outside entries counted', /^│ S1 +│ 1 +│ █/.test(r4('S1')) && /│ 3: S2, S3,? ?[s…]/.test(r4('S1')) && /█+░* +\d+%/.test(r4('S1')), r4('S1'));
 ok('a blocked stage is skipped, never ranked, and says by what', /^│ S2 +│ – +│/.test(r4('S2')) && /│ S1 /.test(r4('S2')) && /^│ S3 +│ – +│/.test(r4('S3')) && /S2, pers/.test(r4('S3')), r4('S2') + '\n' + r4('S3'));
 ok('the rest rank after, by impact for size', /^│ S4 +│ 2 +│/.test(r4('S4')) && /top unblocked: S1/.test(fourth) && !/warning:/.test(fourth), r4('S4'));
@@ -320,6 +316,42 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('--meets: a line that owes components fails, the count shown and each named', !o.ok && o.rows[0][4] === '2' && /owes badge, card/.test(o.rows[0][5]), JSON.stringify(o));
     ok('--meets: control, nothing owed passes', meets('S1', ['o'], owing([]), owing(null)).ok); }
   ok('--meets: no projects named is refused', spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1'], { encoding: 'utf8', env: menv }).status === 2);
+}
+// Table 3: the current stage's exit count per project × set × leg, against each one's previous reading (S2, 2026-12-18)
+{ const troot = path.join(tmp, 't3'), tenv = { ...env, TOOLKIT_PROJECTS_ROOT: troot };
+  const mk = (label, lines, held = []) => {
+    const home = path.join(troot, label, 'figma-design-system'); fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), '# context\n');
+    fs.writeFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), [...lines, ...held.map((x) => ({ ...x, set: 'held-out' }))].map(line).join('\n') + '\n');
+  };
+  const L = (date, leg, same, apartFromGaps, strictly, of = 30) => ({ date, leg, same, apartFromGaps, strictly, measured: of, stale: 0, of });
+  mk('lib-t', [L('2026-12-01T10:00:00Z', 'self', 16, 14, 13), L('2026-12-01T10:00:00Z', 'second', 25, 24, 24),
+    L('2026-12-02T10:00:00Z', 'self', 18, 15, 14), L('2026-12-02T10:00:00Z', 'second', 25, 22, 22)],
+  [L('2026-12-02T10:00:00Z', 'self', 7, 7, 7, 10), L('2026-12-02T10:00:00Z', 'second', 9, 8, 8, 10)]);
+  mk('lib-u', [L('2026-12-02T10:00:00Z', 'self', 29, 29, 29), { ...L('2026-12-03T10:00:00Z', 'self', 0, 0, 0), measured: 0, stale: 30 }]);
+  const tp = path.join(tmp, 'plan-t3.md');
+  fs.writeFileSync(tp, fs.readFileSync(plan, 'utf8').replace('## Current stage: S0', '## Current stage: S2'));
+  const o = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', tp], { encoding: 'utf8', env: tenv }).stdout, ls = o.split('\n');
+  const r = (p, set, leg) => ls.find((l) => new RegExp(`^│ ${p} +│ ${set} +│ ${leg} +│`).test(l)) || '';
+  ok('Table 3: under the current stage with a target, its count and target named', /^Table 3 · S2 exit count \(apartFromGaps, 95% each\)/m.test(o) && o.split('\n').every((l) => [...l].length < 80), o);
+  ok('Table 3: the exit\'s own count (apartFromGaps 15, not same 18), the previous reading and the move up', /│ 14\/30 +│ 15\/30 +│ ▲1 +│ █████░░░░░ +50% +│$/.test(r('lib-t', 'panel', 'self')), r('lib-t', 'panel', 'self'));
+  ok('Table 3: a move down', /│ 24\/30 +│ 22\/30 +│ ▼2 +│ ███████░░░ +73% +│$/.test(r('lib-t', 'panel', 'second')), r('lib-t', 'panel', 'second'));
+  ok('Table 3: the held-out set a row of its own, no previous reading "–"', /│ – +│ 7\/10 +│ – +│ ███████░░░ +70% +│$/.test(r('lib-t', 'held-out', 'self')), r('lib-t', 'held-out', 'self'));
+  ok('Table 3: a stale last reading is unmeasured, never its number; a leg never read has no row', /│ 29\/30 +│ unmeasured +│ – +│ – +│$/.test(r('lib-u', 'panel', 'self')) && !r('lib-u', 'panel', 'second') && !r('lib-u', 'held-out', 'self'), o);
+  const { legShare, MEASURES } = await import('./status.mjs');
+  const sh = legShare('S2', L('d', 'self', 30, 28.5, 28));
+  ok('legShare: the stage\'s count, floored to a tenth, pass exact (28.5/30 is 95%)', MEASURES.S2.count === 'apartFromGaps' && sh.n === 28.5 && sh.pct === 95 && sh.pass && !legShare('S2', L('d', 'self', 30, 28.4, 28)).pass && legShare('S2', null) === null);
+  const s0 = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan], { encoding: 'utf8', env: tenv }).stdout;
+  ok('Table 3: none while the current stage has no target', !/Table 3/.test(s0), s0);
+  // one label under two roots: the second's rows marked and its root named, never two rows of one name
+  const t2root = path.join(tmp, 't3b'); fs.mkdirSync(path.join(t2root, 'lib-t', 'figma-design-system', 'round-trip'), { recursive: true });
+  fs.writeFileSync(path.join(t2root, 'lib-t', 'figma-design-system', 'design-system-context.md'), '# context\n');
+  fs.writeFileSync(path.join(t2root, 'lib-t', 'figma-design-system', 'round-trip', 'rounds.jsonl'), line(L('2026-12-02T10:00:00Z', 'self', 30, 30, 30)) + '\n');
+  const { tables, ledgers } = await import('./status.mjs');
+  process.env.TOOLKIT_PROJECTS_ROOT = troot; const one = ledgers(); delete process.env.TOOLKIT_PROJECTS_ROOT;
+  const two = one.map((p) => ({ ...p })).concat([{ label: 'lib-t', root: t2root, home: path.join(t2root, 'lib-t', 'figma-design-system'), last: { self: L('d', 'self', 30, 30, 30) }, prev: {} }]);
+  const dup = tables(fs.readFileSync(tp, 'utf8'), two, [], { plan: tp, exits: [] }).out;
+  ok('a label under two roots: the second marked, its root named under the table', /^│ lib-t² /m.test(dup) && dup.replace(/\n  /g, " ").includes(`² under ${t2root}`) && /^│ lib-t +│/m.test(dup), dup);
 }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
 // report 48dce84c: a project a run points at a worktree (TOOLKIT_WORKTREE) is read from that worktree's ledger, never the main
