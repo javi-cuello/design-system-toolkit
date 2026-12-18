@@ -1786,6 +1786,12 @@ delete globalThis.figma;
         const m = D.byComponentName([own, note]);
         ok('a glyph drawn open with its own component\'s outline compares as its colour against a cut copy; another outline is a row',
           roundTrip(cutIn, openIn(P), { mains: m }).rows.length === 0 && roundTrip(cutIn, openIn([{ windingRule: 'NONZERO', data: 'M 0 0 L 2 2 Z' }]), { mains: m }).rows.length > 0); }
+      // (and an open outline's stroke, whose alignment openStroke reads off the outline: the copy cut of its outline keeps
+      // its alignment, the open one compared alike)
+      { const L = [{ windingRule: 'NONE', data: 'M 0 7 L 7 0' }], grip = { contract: 1, component: 'Grip', props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', paths: L, border: { color: 'Icon/soft', align: 'center', width: 1 } } }, variants: [] };
+        const g = (p) => ic({ grip: { kind: 'instance', parent: 'root', component: 'Grip' }, 'grip/vector': { kind: 'graphic', parent: 'grip', border: { color: 'Icon/strong', align: 'center', width: 1 }, ...(p && { paths: p }) } });
+        ok('…and an open outline its component draws, against a copy cut of it, keeps its stroke\'s alignment alike',
+          roundTrip(g(), g(L), { mains: D.byComponentName([grip]) }).rows.length === 0); }
       // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
       const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
       const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });

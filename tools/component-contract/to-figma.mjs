@@ -200,13 +200,7 @@ function glyph(x, mains = null, opened = null) {
       if (colour != null) out[id] = { ...e, background: colour };
       continue;
     }
-    let lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
-    // (a glyph's outline equal to its own component's one glyph's is that component's: a reading drawing the icon open
-    // lists it, a contract cutting the copy does not, so only its colour is left to compare)
-    if (lone && lone.paths && mains && mains(e.component, e.key)) {
-      const M = req('./derive.cjs').atProps(mains(e.component, e.key), e.with || {}), ks = Object.keys(M).filter((k) => k !== 'root');
-      if (ks.length === 1 && M[ks[0]].kind === 'graphic' && JSON.stringify(M[ks[0]].paths) === JSON.stringify(lone.paths)) { const { paths: _, ...rest } = lone; lone = rest; }
-    }
+    const lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
     const kid = lone && opened && !opened.has(id) ? Object.fromEntries(Object.entries(lone).filter(([k]) => !GLYPH_BOX.has(k))) : lone;
     // only a colour (and its opacity) moves up: a glyph that also overrides another field than its scaled box, or an instance with a colour of its own, is compared as it is (rules.mjs heldGlyph)
     // (one painted with nothing in an icon the library does not hold goes, said as its instance's no colour: rules.mjs
@@ -280,6 +274,21 @@ function line(x) {
    records (figma-fact:open-path-stroke-centred), and code draws it so (an SVG's stroke, rules.mjs vectorAsSvg), so the
    alignment shows nowhere: compared without it, as a line's is. */
 const PATH_CLOSED = (d) => String(d).trim().split(/(?=M)/i).every((sub) => /Z\s*$/i.test(sub));
+/* A shape's outline inside an instance equal to its component's own there (at the instance's props) is that component's:
+   a reading drawing the instance open lists it, a contract cutting the copy does not, so it is compared as unsaid on
+   either side, before any reading of the outline (openStroke, glyph). Another outline stays, a row against a side
+   lacking it. */
+function ownOutline(x, mains) {
+  if (!x || !mains) return x;
+  const out = { ...x };
+  for (const [id, e] of Object.entries(x)) {
+    if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths) || !x[e.parent] || x[e.parent].kind !== 'instance') continue;
+    const h = x[e.parent], m = mains(h.component, h.key), own = m && req('./derive.cjs').atProps(m, h.with || {})[id.slice(e.parent.length + 1)];
+    if (own && own.kind === 'graphic' && JSON.stringify(own.paths) === JSON.stringify(e.paths)) { const { paths: _, ...rest } = e; out[id] = rest; }
+  }
+  return out;
+}
+
 function openStroke(x) {
   if (!x) return x;
   const out = { ...x };
@@ -960,7 +969,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x)))))))))), mains), mains, opened)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(ownOutline(x, mains))))))))))), mains), mains, opened)), mains));
     const A = expanded[i];
     anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
