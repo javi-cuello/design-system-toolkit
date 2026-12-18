@@ -1770,6 +1770,13 @@ delete globalThis.figma;
       roundTrip(faded, codeStroked).rows.length === 1 && roundTrip(faded, codeStroked).rows[0].at === 'icon/vector.opacity', JSON.stringify(roundTrip(faded, codeStroked).rows));
     const closedPaths = figma({ border: { color: 'Icon/strong', width: 1 }, collections: { 'Icon/strong': 'Palette' } });
     ok('…its colour\'s collection goes with its colour', !Object.keys(roundTrip(closedPaths, codeStroked).rows).length, JSON.stringify(roundTrip(closedPaths, codeStroked).rows));
+    // (an icon of the library's whose glyph the design leaves to its component, cut as its copy, is coloured as that glyph:
+    // a reading that states that colour on the icon is no row, another colour is)
+    { const D = createRequire(import.meta.url)('./derive.cjs');
+      const house = { contract: 1, component: 'Icon/house', props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', background: 'Gray/100' } }, variants: [] };
+      const cut = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house' } }), mains = D.byComponentName([house]);
+      ok('an icon whose glyph is left to its component is coloured as that glyph: its colour stated on the reading is no row, another is',
+        roundTrip(cut, code('Gray/100'), { mains }).rows.length === 0 && roundTrip(code('Gray/100'), cut, { mains }).rows.length === 0 && roundTrip(cut, code('Icon/soft'), { mains }).rows.length === 1); }
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:
     // its colour still folds into the icon, its box stays the glyph's, compared as it is)
     const sc = (x) => figma({ width: 14, height: 14, absolute: { x: 1, y: x }, constraints: { horizontal: 'scale', vertical: 'scale' } });

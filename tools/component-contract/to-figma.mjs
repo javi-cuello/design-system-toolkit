@@ -184,6 +184,14 @@ function glyph(x, mains = null, opened = null) {
     const inside = Object.keys(x).filter((k) => k.startsWith(`${id}/`));
     // (inside an icon left closed, `opened` given without it, the glyph's box is its component's, whatever a reading says
     // of it: only its colour counts, as glyph goes whole below)
+    // (an icon of the library's whose glyph is left out, as its component draws it (derive cuts such a copy), is coloured
+    // as that glyph is: the colour a side reading the drawn icon states on it)
+    if (!inside.length && e.background == null && mains) {
+      const m = mains(e.component, e.key), M = m && req('./derive.cjs').atProps(m, e.with || {}), ks = M ? Object.keys(M).filter((k) => k !== 'root') : [];
+      const g = ks.length === 1 && M[ks[0]].parent === 'root' ? M[ks[0]] : null;
+      if (g && g.kind === 'graphic' && g.background != null) out[id] = { ...e, background: g.background };
+      continue;
+    }
     const lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
     const kid = lone && opened && !opened.has(id) ? Object.fromEntries(Object.entries(lone).filter(([k]) => !GLYPH_BOX.has(k))) : lone;
     // only a colour (and its opacity) moves up: a glyph that also overrides another field than its scaled box, or an instance with a colour of its own, is compared as it is (rules.mjs heldGlyph)
