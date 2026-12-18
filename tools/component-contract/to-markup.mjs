@@ -628,7 +628,13 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
         const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: unkeyed });
         if (Object.keys(props).length) entry.props = props;
       }
-      if (Object.keys(nested).length) entry.parts = nested;
+      // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no glyph part to set a
+      // fill on: where the design's only difference inside it is the fill of the one graphic it draws, that is the mark's
+      // colour, as a swapped mark's own fill is, swappedLook)
+      const only = Object.entries(nested), markFill = Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk))
+        && Object.values(Lm.anatomy).filter((g) => g && g.kind === 'graphic').length === 1 && only.length === 1 && Object.keys(only[0][1]).join() === 'attrs' && Object.keys(only[0][1].attrs).join() === 'style' && /^background: [^;]+$/.test(only[0][1].attrs.style);
+      if (markFill) entry.attrs = { ...entry.attrs, style: only[0][1].attrs.style.replace(/^background:/, 'color:') };
+      else if (Object.keys(nested).length) entry.parts = nested;
     }
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
     // part's place, as this component draws one of its own; which ones, layers.mjs openForeign says: `opened`)

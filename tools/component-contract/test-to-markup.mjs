@@ -2509,4 +2509,17 @@ else {
   ok('…and two sources recording one name at one size are one record, still drawn in place', !unsaidOf(unsized, withIcons({ Avatar: unsized }, twice)).some((x) => x.kind === 'own-icon'));
 }
 
+{ // a swapped-in drawing the library holds is drawn as a mark by name (swapOf), so what the design sets on the glyph
+  // inside it is the mark's colour, the one thing a mark takes (swappedLook), never a part the mark does not draw
+  const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', order: 0 }, 'box/glyph': { kind: 'graphic', parent: 'box', order: 0, background: 'C/icon' } }, variants: [] };
+  const pic = { component: 'Pic', props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['mark'] } }, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Warn', order: 0 } }, variants: [] };
+  const mainOf = (nm) => ({ Warn: warn, Pic: pic })[nm] || null;
+  const mk = (bg, twin) => ({ root: { kind: 'container' }, pic: { kind: 'instance', parent: 'root', component: 'Pic', with: { Glyph: 'Warn' } }, 'pic/mark': { kind: 'instance', parent: 'pic', component: 'Warn', order: 0 }, 'pic/mark/box': { kind: 'container', parent: 'pic/mark', order: 0 }, 'pic/mark/box/glyph': { kind: 'graphic', parent: 'pic/mark/box', order: 0, background: bg },
+    ...(twin && { 'pic/mark/box/other': { kind: 'graphic', parent: 'pic/mark/box', order: 1, background: bg } }) });
+  const seen = new Set(), got = insideOf(mk('C/inverse'), 'pic', mainOf, { seen, library: { Warn: warn, Pic: pic } });
+  ok('a glyph colour set inside a swapped-in drawing is the mark\'s colour, said once on it, and the layer is carried',
+    /color: var\(--c-inverse\)/.test(((got.mark || {}).attrs || {}).style) && !(got.mark || {}).parts && seen.has('pic/mark/box/glyph'), JSON.stringify(got));
+  ok('…and one the drawing already has is no override', !(insideOf(mk('C/icon'), 'pic', mainOf, { library: { Warn: warn, Pic: pic } }).mark || {}).attrs);
+}
+
 console.log(`${n} passed`);
