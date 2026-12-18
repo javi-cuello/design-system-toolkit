@@ -45,6 +45,7 @@ The detail behind the shared libraries' [README](README.md): what each file give
 | `kb-restated.mjs` | The knowledge-base lines that may restate a rule (§D 21): `candidates(root)` lists them, `ownerless(root)` those weighted `[required]` that name no owner; `--check` exits 1 listing each. |
 | `slug.mjs` | A name as one kebab-case slug, the one every reader names a thing by (a component's folder, a token's path segment, a prop's value id, a layer's selector word), letters of any script kept; no imports, so the contract editor's page loads it. Tested by `test-slug.mjs`. |
 | `work-metrics.mjs` | `node tools/shared/work-metrics.mjs [--days 7] [--since …] [--until …] [--json]`: per land, from git alone, its commits, review fixes and hours; per branch, from the land queue's history, attempts and reds (§D 28); a window the history does not cover says "not recorded", then the part it does cover apart, with where it starts. `--land-speed [--check]`: the last 5 lands' held time (the deciding step under the lock) and queued → landed time, from the `queued` and `held` seconds land.mjs records; `--check` exits 1 unless 5 are recorded and their median held time is ≤768 s (toolkit-standard §D 28, a staged plan's land-speed exit). |
+| `land-gap.mjs` | a module, no CLI: `GAP` (120 s) and `groupLands(rows)`, which group main's first-parent commits into lands. It has no imports, so a folder a skill takes whole can use it |
 
 ## Tests
 

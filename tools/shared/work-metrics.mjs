@@ -21,8 +21,8 @@ import { PROJECTS } from '../claude-hooks/owners.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export { GAP } from './land-gap.mjs'; // seconds between commits of one replayed batch
-import { GAP } from './land-gap.mjs';
+import { GAP, groupLands } from './land-gap.mjs';
+export { GAP };
 const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 5000 }).stdout || '';
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
 export const REVIEW = /\breview\b/i;
@@ -50,14 +50,9 @@ const at0 = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00Z` : d);
 export function lands(main, since, until, ref = 'origin/main') {
   const rows = git(main, 'log', ref, '--first-parent', `--since=${at0(since)}`, `--until=${at0(until)}`, '--format=%ct%x09%at%x09%s')
     .split('\n').filter(Boolean).map((l) => { const [ct, at, ...s] = l.split('\t'); return { ct: +ct, at: +at, s: s.join('\t') }; })
-    .sort((a, b) => a.ct - b.ct);
-  const out = [];
-  for (const r of rows) {
-    const last = out[out.length - 1];
-    if (last && r.ct - last.end <= GAP) { last.end = r.ct; last.first = Math.min(last.first, r.at); last.commits++; last.reviews += +REVIEW.test(r.s); }
-    else out.push({ end: r.ct, first: r.at, commits: 1, reviews: +REVIEW.test(r.s) });
-  }
-  return out.map((l) => ({ at: l.end, commits: l.commits, reviews: l.reviews, hours: (l.end - l.first) / 3600 }));
+    .reverse();
+  return groupLands(rows).map((g) => ({ at: g[g.length - 1].ct, commits: g.length, reviews: g.filter((r) => REVIEW.test(r.s)).length,
+    hours: (g[g.length - 1].ct - Math.min(...g.map((r) => r.at))) / 3600 }));
 }
 
 /* Branches in the window from the queue's history: attempts, reds before landing, landed, worktree age at the end. */

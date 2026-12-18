@@ -15,14 +15,14 @@
  *              top-level code, or a file the scanner cannot cut (`unsure`) is a move; an import line alone is not.
  *              Not seen: a function reached only by a computed name (`T[name]`), and a declaration's initializer side
  *              effect where its name is reached nowhere.
- * A land is work-metrics.mjs's (land-gap.mjs's GAP): first-parent commits on main whose committer times sit within GAP of each other; its
+ * A land is land-gap.mjs's groupLands, as work-metrics.mjs's: first-parent commits on main whose committer times sit within GAP of each other; its
  * base the parent of its first commit (what bin/land merged onto). Deterministic for a given --tip and --n.
  *
  *   node tools/component-contract/reading-gate-replay.mjs [--tip <rev>] [--n 30] [--out <file.json>] [--cross-check]
  *
  * Prints the needless runs (ran and nothing reached moved) out of N. --cross-check says, from the counts cache
- * (~/.toolkit/reading-gate), each land that ran whose reader code no kept reading holds, or that did not run but whose
- * code differs from every kept one: hints, not proof (the cache is pruned and also written by checks off a land).
+ * (~/.toolkit/reading-gate), each land that ran whose reader code no kept reading holds: a hint, not proof (the cache
+ * is pruned and also written by checks off a land).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,7 +30,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { TOOLKIT, keyAt, closureAt, sameKey } from './offline-figma.mjs';
 import { READER, BROWSER_READER } from './reading-gate.mjs';
-import { GAP } from '../shared/land-gap.mjs';
+import { groupLands } from '../shared/land-gap.mjs';
+import { fileURLToPath } from 'node:url';
 
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
 
@@ -39,11 +40,7 @@ const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 
 export function landsAt(repo, tip, n) {
   const rows = git(repo, 'log', '--first-parent', `-${n * 40}`, '--format=%H%x09%P%x09%ct%x09%s', tip).split('\n').filter(Boolean)
     .map((l) => { const [h, p, ct, ...s] = l.split('\t'); return { h, parent: p.split(' ')[0], ct: +ct, s: s.join('\t') }; });
-  const groups = [];
-  for (const r of rows) {
-    const g = groups[groups.length - 1];
-    if (g && Math.abs(g.last.ct - r.ct) <= GAP) { g.first = r; g.last = r; g.commits++; } else groups.push({ tip: r, first: r, last: r, commits: 1 });
-  }
+  const groups = groupLands(rows.reverse()).reverse().map((g) => ({ tip: g[g.length - 1], first: g[0], commits: g.length }));
   return groups.slice(0, Math.min(n, groups.length - 1)).map((g) => ({ commit: g.tip.h, base: g.first.parent, subject: g.tip.s, commits: g.commits }));
 }
 
@@ -61,7 +58,7 @@ export function tokens(src) {
     let j = from;
     while (j < n) {
       const c = src[j];
-      if (c === '\\') { j += 2; continue; }
+      if (c === '\\') { if (src[j + 1] === '\n') { line++; lineStart = j + 2; } j += 2; continue; }
       if (c === '\n') { line++; lineStart = j + 1; }
       if (c === '`') { push('str', src.slice(from - 1, j + 1), from); return { at: j + 1, open: false }; }
       if (c === '$' && src[j + 1] === '{') { push('str', src.slice(from - 1, j + 2), from); return { at: j + 2, open: true }; }
@@ -200,8 +197,10 @@ export function reachOf(repo, rev, key) {
 
 /* One land: the gate's trigger and what moved under it. */
 export function replayLand(repo, land) {
-  const head = closureAt(repo, land.commit, READER), baseClosure = closureAt(repo, land.base, READER) || {};
+  const head = closureAt(repo, land.commit, READER), baseClosure = closureAt(repo, land.base, READER);
   if (!head) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the land' };
+  // (the gate skips a base with no self legs to read: reading-gate.mjs checkRegistered)
+  if (!baseClosure) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the base' };
   const baseKey = keyAt(repo, land.base, Object.keys(head));
   const ran = !sameKey(head, baseKey);
   const bHead = closureAt(repo, land.commit, BROWSER_READER);
@@ -243,7 +242,7 @@ function keptCodes(dir = process.env.TOOLKIT_READING_GATE_CACHE || path.join(os.
   return out;
 }
 
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fs.realpathSync(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const tip = git(TOOLKIT, 'rev-parse', arg('--tip', 'origin/main')).trim(), n = Number(arg('--n', '30')), out = arg('--out', null);
   const rows = landsAt(TOOLKIT, tip, n).map((l) => replayLand(TOOLKIT, l));
