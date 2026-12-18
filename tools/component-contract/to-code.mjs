@@ -1612,9 +1612,12 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // component's where it binds the part, else the placed component's, as for a name the host has no property for; `c`, the host)
   // (the placed part's own words: what it shows at the instance's props, a literal there, else its binding's default)
   const lit = (x) => (x && typeof x.content === 'string' && !/^\{.+\}$/.test(x.content) ? x.content : null);
-  const ownWords = lit(own) ?? (mid && mid.e.content !== undefined ? wordsOf(mid.of, own) : wordsOf(m, own)), wordsAt = (x) => (x === own ? ownWords : x === e ? wordsOf(c, e) ?? ownWords : wordsOf(m, x));
-  // (the parent's border, no size: a part scaled in it takes the size its own far edges give, css.mjs)
-  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: null, height: null, border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
+  let placed = null;
+  const ownWords = lit(own) ?? (mid && mid.e.content !== undefined ? wordsOf(mid.of, own) : wordsOf(m, own)), wordsAt = (x) => (x === own ? ownWords : x === e || x === placed ? wordsOf(c, e) ?? ownWords : wordsOf(m, x));
+  // (the parent's border, and its size where it states a number: a part scaled in it is that share of it, so a glyph the
+  // instance draws at its own size, the component's scaled, is the same share as the component's, never an override)
+  const num = (v) => (typeof v === 'number' ? v : null);
+  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
@@ -1627,7 +1630,10 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // instances": no override of the position of any layer within the component, its constraints or its order): neither
   // what a record says of it is written, nor what it leaves out (derive keeps no place for a layer two deep) unset
   const fixed = (p) => /^(position|inset.*|top|right|bottom|left|translate|order|z-index)$/.test(p);
-  const mine = styled(e, e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent]).filter(([p]) => !fixed(p));
+  // (styled at the component's place too, which the instance cannot change: a glyph scaling both ways, drawn at the
+  // instance's size, is then the same share of its box as the component's)
+  placed = { ...e }; for (const f of ['position', 'absolute', 'constraints']) { if (own[f] !== undefined) placed[f] = own[f]; else delete placed[f]; }
+  const mine = styled(placed, e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent]).filter(([p]) => !fixed(p));
   const said = new Set(mine.map(([p]) => p));
   const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p));
   return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (unlike ownOverride below, whose changed list carries 'unset': here a dropped one is only named, as its 'unset' is written from `removed` at the caller)

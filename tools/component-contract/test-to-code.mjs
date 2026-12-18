@@ -640,6 +640,13 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       const m2 = (q) => (q === 'Stack' ? boxed : null);
       ok('what a placed part\'s override ever changes is answered per settings: the same contract under two, each its own',
         [...everInside(over, 'inst/box', m2, { ...HOUSE, belowZero: [neg] })].length === 0 && [...everInside(over, 'inst/box', m2, { ...HOUSE })].includes('gap')); }
+    // (a glyph that scales both ways in a placed component, the instance drawn smaller and the glyph at the share of it the
+    // component gives, its place left out as the design leaves it: the same share, never a fixed size the instance overrides)
+    { const { everInside } = await import('./to-code.mjs');
+      const av = { contract: 1, component: 'Av', folder: 'av', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 }, glyph: { kind: 'graphic', parent: 'root', order: 0, width: 28, height: 20, constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 6, y: 10 }, background: '#000' } }, variants: [] };
+      const chip = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', order: 0, component: 'Av', key: 'a', width: 24, height: 24 }, 'av/glyph': { kind: 'graphic', parent: 'av', order: 0, width: 16.8, height: 12, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#000' } }, variants: [] };
+      const ps = [...everInside(chip, 'av/glyph', (q) => (q === 'Av' ? av : null))];
+      ok('a glyph scaling both ways in a placed component, drawn at the instance\'s size, overrides no size of it', !ps.includes('inline-size') && !ps.includes('block-size'), ps.join(' ')); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
