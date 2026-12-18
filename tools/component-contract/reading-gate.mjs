@@ -748,11 +748,12 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
   const head = codeKey(repo, codeFiles(HERE, READER));
-  // (a change to the gate's own code runs it once though no reading can move: 80ce81c6 landed an outside read that had
+  // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
   // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
-  const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: [], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
-  if (!ownMoved && sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
-  if (ownMoved && sameKey(head, keyAt(repo, base, Object.keys(head)))) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
+  const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
+  const readerMoved = !sameKey(head, keyAt(repo, base, Object.keys(head)));
+  if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
+  if (!readerMoved) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)
   const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
   const baseCode = closureAt(repo, base, READER);
@@ -856,7 +857,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   // change leaves them current there and moves none unsaid: each project it moves is named, by its alias, as owing the
   // re-pin, its readings read again on the landed commit (eval.mjs --refresh). Each project with accepted self, second or browser
   // readings judged here: one not judged is said as a skip above, never as owing)
-  for (const name of moved.sort()) say(`re-pin owed: ${name}: its readings stay pinned to the toolkit they were read on until read again on this change once landed (eval.mjs --refresh)`);
+  // (none where only the gate's own code moved: the readings' code is the base's, so their pins hold)
+  if (readerMoved) for (const name of moved.sort()) say(`re-pin owed: ${name}: its readings stay pinned to the toolkit they were read on until read again on this change once landed (eval.mjs --refresh)`);
   // (a skip is green to the land, so a browser leg this change's code could move and nothing judged is refused outright)
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
