@@ -83,7 +83,8 @@ export const wrap = (text, max = WIDTH) => {
   }
   return [...out, line].join('\n');
 };
-export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); const f = Math.round((pct / 100) * n); return '█'.repeat(f) + '░'.repeat(n - f) + ` ${String(pct).padStart(3)}%`; };
+// (floored, the cells and the number: a share under a whole-number target never shows it, 94.96 is 94%, and a full bar is 100%)
+export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); const f = Math.floor((pct / 100) * n + 1e-9); return '█'.repeat(f) + '░'.repeat(n - f) + ` ${String(Math.floor(pct + 1e-9)).padStart(3)}%`; };
 
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
    under an older definition than the leg's newest left out (two definitions never compare), and a draw's line
@@ -135,10 +136,24 @@ export function legShare(id, x) {
   return { n, of: x.of, pct: Math.floor((1000 * n) / x.of) / 10, pass: !!m.target && 100 * n >= m.target * x.of };
 }
 
-/* One stage's measure from the ledgers: { pct, label, at } or null (not measured). */
-export function measure(id, all) {
+/* One stage's measure from the ledgers: { pct, label, at } or null (not measured). A stage with a target is its weakest
+   leg × set (panel, and the held-out set's `held`) over every project, by legShare: --meets holds each alone to the
+   target, so a pooled share would show a stage met where one leg is not; one without a target is pooled. */
+export function measure(id, all, held = []) {
   const m = MEASURES[id];
   if (!m) return null;
+  if (m.target) {
+    let low = null, got = 0, oldest = null;
+    for (const [set, ps] of [['panel', all], ['held-out', held]]) for (const p of ps) for (const leg of m.legs) {
+      const s = legShare(id, p.last[leg]);
+      if (!s) continue;
+      got++;
+      if (!low || s.pct < low.pct) low = { pct: s.pct, at: `${p.label} ${set === 'panel' ? '' : 'held-out '}${leg}` };
+      if (!oldest || p.last[leg].date < oldest) oldest = p.last[leg].date;
+    }
+    if (!low) return null;
+    return { pct: low.pct, label: `${low.at} lowest, ${got} read`, at: String(oldest).slice(0, 10) };
+  }
   let num = 0, den = 0, got = 0, oldest = null;
   for (const p of all) for (const leg of m.legs) {
     const x = p.last[leg];
@@ -249,17 +264,17 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
   const order = stageOrder(text, plan, exits, ...(blocks ? [blocks] : []));
   // (the move is against each leg's previous reading in the ledger, where it has one: never against the last time this
   // table was printed, which showed 0 on every rerun with nothing measured between)
-  const before = all.map((p) => ({ ...p, last: { ...p.last, ...p.prev } }));
+  const before = all.map((p) => ({ ...p, last: { ...p.last, ...p.prev } })), heldBefore = held.map((p) => ({ ...p, last: { ...p.last, ...p.prev } }));
   const evalMeasured = (r) => /\beval\b/i.test(cellOf(r, 'Measure') || '');
   const t0 = stageRows(text).map((r) => {
     const cell = cellOf(r, 'Measure') || '';
-    const m = evalMeasured(r) ? measure(r.id, all) : null;
+    const m = evalMeasured(r) ? measure(r.id, all, held) : null;
     let row;
     if (!m) row = [r.id, 'not measured', '–', cell, '–'];
     else {
       // (no leg with a reading before its last: nothing moved from, so "–", never a 0 that reads as "held")
-      const b = all.some((p) => MEASURES[r.id].legs.some((leg) => read(p.prev?.[leg], MEASURES[r.id].count))) && measure(r.id, before);
-      row = [r.id, bar(m.pct), b ? moved(m.pct, b.pct) : '–', m.label, m.at];
+      const b = [...all, ...held].some((p) => MEASURES[r.id].legs.some((leg) => read(p.prev?.[leg], MEASURES[r.id].count))) && measure(r.id, before, heldBefore);
+      row = [r.id, bar(m.pct), b ? moved(Math.floor(m.pct), Math.floor(b.pct)) : '–', m.label, m.at];
     }
     if (!order.shaped) return row;
     const s = order.stages.find((x) => x.id === r.id);

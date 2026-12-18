@@ -24,6 +24,7 @@ function project(label, lines) {
 project('lib-a', [
   { date: '2026-12-01T10:00:00Z', leg: 'figma', same: 5, strictly: null, measured: 10, stale: 0, of: 10 },
   { date: '2026-12-02T10:00:00Z', leg: 'figma', same: 8, strictly: null, measured: 10, stale: 0, of: 10 },
+  { date: '2026-12-01T10:00:00Z', leg: 'figma', same: 0, strictly: null, measured: 5, stale: 0, of: 5, set: 'held-out' },
   { date: '2026-12-02T10:00:00Z', leg: 'figma', same: 1, strictly: null, measured: 5, stale: 0, of: 5, set: 'held-out' },
   { date: '2026-12-02T10:00:00Z', leg: 'self', same: 4, strictly: 3, measured: 10, stale: 0, of: 10 },
   // a draw of two named components after the panel's round: not the library's reading
@@ -72,10 +73,10 @@ ok('box borders, a rule between rows', /┌─/.test(out) && /├─/.test(out) 
 const row = (id) => rows.find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
 ok('every stage of the plan is a row of Table 0', ['S0', 'S1', 'S2', 'S2b'].every((s) => row(s)), out);
 ok('a measure with no stored source says so, and what it would measure', /not measured/.test(row('S0')) && /coverage cells/.test(row('S0')) && !/\d+%/.test(row('S0')), row('S0'));
-ok('S1: the Figma leg\'s panel lines, held-out left out (8+6 of 20)', /█+░+ +70%/.test(row('S1')) && /2026-11-30/.test(row('S1')), row('S1'));
-ok('S2: strictly, a stale leg counts as not read, an older definition left out (3+2 of 20, two of six legs read)', /25%/.test(row('S2')) && /2\/6 read/.test(row('S2')), row('S2'));
+ok('S1: its lowest leg × set, as --meets judges each (lib-a\'s held-out 1/5 under its panel 8/10 and app-b\'s 6/10)', /██░+ +20%/.test(row('S1')) && /lib-a held-out figma lowest/.test(row('S1')) && /2026-11-30/.test(row('S1')), row('S1'));
+ok('S2: a stale leg counts as not read, an older definition left out (lib-c\'s self 2/10 the lower of two read)', /20%/.test(row('S2')) && /lib-c self lowest, 2 read/.test(row('S2')), row('S2'));
 ok('no reading at all: not measured', /not measured/.test(row('S2b')), row('S2b'));
-ok('the move is from each leg\'s previous reading in the ledger, shown on the first run: lib-a\'s Figma 5 → 8 (55% → 70%)', /▲15/.test(row('S1')), row('S1'));
+ok('the move is from each leg\'s previous reading in the ledger, shown on the first run: lib-a\'s held-out 0/5 → 1/5', /│ ▲20 │/.test(row('S1')), row('S1'));
 ok('a stage whose legs have one reading each shows "–", never a 0 that reads as held', /^│ S2 +│ [^│]+│ – +│/.test(row('S2')), row('S2'));
 ok('Table 1: the current stage\'s fronts only', /F0/.test(out) && /F1/.test(out) && !/F9/.test(out) && !/Not a front/.test(out));
 const t2 = (p) => rows.find((l) => l.startsWith(`│ ${p} `)) || '';
@@ -85,11 +86,11 @@ ok('Table 2: an unchecked leg reads unmeasured; the newest definition counts', /
 ok('Table 2: a stale leg reads unmeasured, never its old number, and its stale count shows', /6\/10 +│ unmeasured/.test(t2('app-b')) && /│ +7 +│$/.test(t2('app-b')), t2('app-b'));
 
 // a rerun with nothing measured between shows the same move, never 0 (S2, 2026-12-18: every rerun read 0)
-ok('a rerun with no new reading shows the same move', (run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '').includes('▲15'));
-// a new reading moves the measure from the leg's reading before it: app-b's Figma 6 → 9, lib-a's 5 → 8
-fs.appendFileSync(path.join(root, 'app-b', 'figma-design-system', 'round-trip', 'rounds.jsonl'), line({ date: '2026-12-04T10:00:00Z', leg: 'figma', same: 9, strictly: null, measured: 10, stale: 0, of: 10 }) + '\n');
+ok('a rerun with no new reading shows the same move', (run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '').includes('▲20'));
+// a new reading moves the measure from the legs' readings before theirs: app-b's Figma 6 → 1 the new lowest (10%), from 0%
+fs.appendFileSync(path.join(root, 'app-b', 'figma-design-system', 'round-trip', 'rounds.jsonl'), line({ date: '2026-12-04T10:00:00Z', leg: 'figma', same: 1, strictly: null, measured: 10, stale: 0, of: 10 }) + '\n');
 const second = run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '';
-ok('a new reading: the move from each leg\'s previous one, in points (55% → 85%)', /85%/.test(second) && /▲30/.test(second), second);
+ok('a new reading: the move from each leg\'s previous one, in points (0% → 10%, app-b now the lowest)', / 10% │ ▲10 │ app-b figma lowest/.test(second), second);
 ok('nothing is kept between runs: the ledger holds what moved', !fs.existsSync(path.join(state, 'toolkit-status-last.json')));
 
 // a plan whose stages share the round trip's ids but measure something else takes none of its numbers (report 36302472)
@@ -345,6 +346,17 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const s0 = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan], { encoding: 'utf8', env: tenv }).stdout;
   ok('Table 3: no move where the set\'s size changed (25/30 → 26/31)', /│ 25\/30 +│ 26\/31 +│ – +│/.test(r('lib-v', 'panel', 'second')), r('lib-v', 'panel', 'second'));
   ok('Table 3: none while the current stage has no target', !/Table 3/.test(s0), s0);
+  // Table 0 under a stage with a target: the weakest leg × set any project has, as --meets judges each alone, never pooled
+  const t0 = ls.find((l) => /^│ S2 /.test(l)) || '';
+  ok('Table 0: S2 is the weakest leg × set (lib-t panel self 15/30, 50%), never the pooled share; moved from its lowest before (14/30, 46%)', /│ █████░░░░░ +50% │ ▲4 +│/.test(t0) && /lib-t/.test(t0) && o.split('\n').every((l) => [...l].length < 80), t0);
+  const { bar } = await import('./status.mjs');
+  ok('bar: a share under the target never shows it, nor one at it under it (94.96 is 94%, 95 is 95%)', / 94%$/.test(bar(94.96)) && / 95%$/.test(bar(95)) && !/█{10}/.test(bar(99.9)), `${bar(94.96)} ${bar(95)} ${bar(99.9)}`);
+  const wroot = path.join(tmp, 't3w'), wh = path.join(wroot, 'lib-w', 'figma-design-system');
+  fs.mkdirSync(path.join(wh, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(wh, 'design-system-context.md'), '# context\n');
+  fs.writeFileSync(path.join(wh, 'round-trip', 'rounds.jsonl'), [L('2026-12-02T10:00:00Z', 'self', 142, 142, 142, 150), L('2026-12-02T10:00:00Z', 'second', 150, 150, 150, 150)].map(line).join('\n') + '\n');
+  const ow = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', tp], { encoding: 'utf8', env: { ...env, TOOLKIT_PROJECTS_ROOT: wroot } }).stdout;
+  const w0 = ow.split('\n').find((l) => /^│ S2 /.test(l)) || '';
+  ok('Table 0: 142/150 (94.67%) beside 150/150 shows 94%, not the pooled 97% nor a rounded 95%', / 94% │/.test(w0) && !/9[57]%/.test(w0), w0);
   // one label under two roots: the second's rows marked and its root named, never two rows of one name
   const t2root = path.join(tmp, 't3b'); fs.mkdirSync(path.join(t2root, 'lib-t', 'figma-design-system', 'round-trip'), { recursive: true });
   fs.writeFileSync(path.join(t2root, 'lib-t', 'figma-design-system', 'design-system-context.md'), '# context\n');
