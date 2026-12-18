@@ -682,7 +682,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
    { lines, failed, skipped (count), judged } */
 export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map() } = {}) {
   const projects = req('../snapshot/projects.cjs');
-  const onBase = (c) => spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0;
+  const onBaseOf = new Map(), onBase = (c) => (onBaseOf.has(c) ? onBaseOf.get(c) : onBaseOf.set(c, spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0).get(c));
   const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land), every library at once`];
   const jobs = [];
   for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
@@ -697,13 +697,18 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside). */
 async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused }) {
   const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
-  const t = Date.now(), into = path.join(work, 'outside', h.name), lines = [], out = { lines, failed: false, skipped: 0, judged: 0 };
-  let held = [];
-  try { held = underRoot(root, () => readHeldOut(h.home)) || []; } catch { /* none readable: the copy's read refuses it below */ }
+  // (the copies are made one after another, synchronously: yield first, so the private readings start before them)
+  await null;
+  const t = Date.now(), into = path.join(work, 'outside', sha(`${root}\0${h.name}`).slice(0, 12)), lines = [], out = { lines, failed: false, skipped: 0, judged: 0 };
+  // (every line masked by the held-out set, the live one's and the copy's, which may be the default branch's tip: one
+  // that cannot be read is a skip, said with no name)
+  let held;
+  try { held = underRoot(root, () => readHeldOut(h.home)) || []; } catch { lines.push(`skip: outside: ${h.name}: its held-out set cannot be read: not judged`); out.skipped = 1; return out; }
   const say = (l) => lines.push(maskHeld(l, held));
   const skip = (why) => { say(`skip: outside: ${h.name}: ${why}`); out.skipped = 1; return out; };
   try {
     const c = underRoot(root, () => T.copy(h.name, { into, judged: true }));
+    try { held = [...new Set([...held, ...(underRoot(c.root, () => readHeldOut(c.at(h.home))) || [])])]; } catch { return skip('its copy\'s held-out set cannot be read: not judged'); }
     const ledger = roundsFile(c.at(h.home));
     if (!fs.existsSync(ledger)) return skip('its copy holds no rounds ledger: not judged');
     const text = fs.readFileSync(ledger, 'utf8'), last = lastBySet(text, { onBase });
@@ -801,6 +806,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     return path.join(to, 'tools');
   })());
   let judged = 0, failed = false, layoutRed = false, warned = 0, outsideJudged = 0, outsideSkipped = 0;
+  // (the outside reading, awaited before `work` goes, so no eval is left reading a folder removed under it)
+  let outside = Promise.resolve(null);
   // (the projects this change moves and the run judged whole, nothing moved unsaid: those owing a re-pin)
   const moved = [];
   try {
@@ -816,7 +823,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       for (const r of e.refused) if (hs.some((h) => r.includes(` ${h.name}/`))) say(maskHeld(`refused: ${r}`, heldAll));
       return e.excused;
     })).get(root);
-    const outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named });
+    outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named }).catch((e) => ({ lines: [`skip: outside: not judged (${sentence(e.message)})`], failed: false, skipped: 1, judged: 0 }));
     const limit = limiter(PARALLEL());
     await Promise.all(tasks.map(async (task) => {
       const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit });
@@ -832,11 +839,11 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       unjudgedComponents += r.unjudgedComponents || 0;
     }));
     const o = await outside;
-    if (o.judged || o.skipped) for (const l of o.lines) say(l);
+    if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
     outsideJudged = o.judged; outsideSkipped = o.skipped;
-  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+  } finally { await outside; fs.rmSync(work, { recursive: true, force: true }); }
   say(`self, second and browser legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
   // (a project's push holds its readings to the toolkit commit they were read on (eval.mjs --check --pinned), so this
   // change leaves them current there and moves none unsaid: each project it moves is named, by its alias, as owing the

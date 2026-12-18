@@ -231,6 +231,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const outMeant = gate({ OUTSIDE_FALL: 'rule' });
   git('reset', '-q', '--hard', 'HEAD~1');
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
+  // (two libraries read at once, each in its own copy, each said; and one whose held-out set cannot be read is a skip)
+  fs.cpSync(path.join(pub, 'q'), path.join(pub, 'r'), { recursive: true });
+  const two = gate();
+  ok('two outside libraries are read at once, each held to its own ledger and said', two.status === 0 && /^outside: q: panel: 2 the same/m.test(two.stdout) && /^outside: r: panel: 2 the same/m.test(two.stdout), said(two));
+  fs.writeFileSync(path.join(pub, 'r', 'figma-design-system', 'round-trip', 'held-out.json'), '{ not json');
+  const unreadable = gate();
+  ok('…one whose held-out set cannot be read is a skip, said with no name, never a pass', unreadable.status === 77 && /^skip: outside: r: its held-out set cannot be read: not judged$/m.test(unreadable.stdout) && /^outside: q: panel: 2 the same/m.test(unreadable.stdout), said(unreadable));
+  fs.rmSync(path.join(pub, 'r'), { recursive: true, force: true });
   // (the gate's later cases count the readings it starts: q's ledger leaves, so q is read no more)
   fs.rmSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
