@@ -729,7 +729,10 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   for (const c of ['{ bin/land; }', '! bin/land', 'exec bin/land', 'env X=1 bin/land', 'X=1 bin/land', 'echo x | xargs bin/land']) assert.equal(isPush(c), true, c);
   assert.equal(isPush('bin/land --withdraw >x;bin/land'), true, 'a redirect target stops at the separator');
   assert.equal(isPush('bin/land 2>&1 --withdraw'), false, 'a redirect before the word does not split the segment');
-  for (const c of ['sed -n 1,5p bin/land', 'grep x bin/land', 'cat bin/land | head']) assert.equal(isPush(c), false, `reading the script is no land: ${c}`);
+  for (const c of ['sed -n 1,5p bin/land', 'grep x bin/land', 'cat bin/land | head', 'command -v bin/land', 'node --test tools/shared/test-land.mjs']) assert.equal(isPush(c), false, `reading the script is no land: ${c}`);
+  // the second review: a wrapper, a flag's value, a shell keyword, land.mjs run directly
+  for (const c of ['xargs -n 1 bin/land', 'env -u X bin/land', 'timeout 600 bin/land', 'nice bin/land', 'sh bin/land', 'if true; then bin/land; fi', 'for x in 1; do bin/land; done', 'node tools/shared/land.mjs']) assert.equal(isPush(c), true, c);
+  assert.equal(isPush('node tools/shared/land.mjs --withdraw'), false, 'land.mjs withdrawing is no push');
   const W1 = path.join(TOOLKIT, '.claude/worktrees/w1');
   const s = session([user('build it'), edit('.claude/worktrees/w1/a.mjs', 200)]);
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);

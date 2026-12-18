@@ -461,15 +461,18 @@ const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+([^
 /* A bin/land in one command segment that sends: not one that only withdraws (`--withdraw` anywhere) or lists the
    queue (`--queue` first), as land.mjs dispatches. Read word by word: redirects dropped before the split (so
    `2>&1 --withdraw` stays one segment), comments dropped, quotes and backslashes taken off a word, and the words a
-   command runs through (`{`, `!`, exec, env, xargs, VAR=value, a flag) skipped. bareShell does not read an escaped
+   command runs through (`{`, `!`, if/then/do, exec, env, xargs, timeout, nice, a shell or node, VAR=value, a flag, a
+   number) skipped; land.mjs run directly is bin/land. bareShell does not read an escaped
    quote, so a command with a backslash never earns the exemption (report 0ff417e7: a withdraw was refused as a push;
    the --queue test read the whole string, so `bin/land --queue; bin/land` passed; an independent review found
-   `bin/land''`, `2>\'; echo \' --withdraw` and `{ bin/land; }` too). */
-const LAND_LEAD = /^(?:\{|!|exec|env|xargs|time|nohup|command|\w+=\S*|-\S*)$/;
+   `bin/land''`, `2>\'; echo \' --withdraw` and `{ bin/land; }` too). Not read: a quoted name (`'bin/land'`) and a `<<` bareShell takes for a here-doc;
+   the gate holds an agent's slip, not a command written to get past it. */
+const LAND_LEAD = /^(?:\{|!|if|then|do|else|exec|env|xargs|time|timeout|nice|nohup|sh|bash|zsh|node|\w+=\S*|-\S*|\d+[smhd]?)$/;
 const landSends = (seg, escaped) => {
   const w = seg.replace(/(?:^|\s)#.*$/, '').replace(/['"\\]/g, '').trim().split(/\s+/);
-  let i = 0; while (i < w.length && LAND_LEAD.test(w[i])) i++;
-  if (!/^(?:\S*\/)?bin\/land$/.test(w[i] || '')) return false;
+  const isLand = (x) => /^(?:\S*\/)?(?:bin\/land|tools\/shared\/land\.mjs)$/.test(x || '');
+  let i = 0; while (i < w.length && LAND_LEAD.test(w[i])) i += /^-\w$/.test(w[i]) && !isLand(w[i + 1]) ? 2 : 1; // a short flag takes a value (`env -u X`)
+  if (!isLand(w[i])) return false;
   const a = w.slice(i + 1);
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
