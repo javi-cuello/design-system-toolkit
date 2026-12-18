@@ -272,6 +272,18 @@ export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${RO
 const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
 /* For the start hook: the gate refuses a review only where the edit hook sees Agent calls; elsewhere it can only leave
    the review uncounted. Says so when a settings file runs hooks.mjs edit and none of them matches Agent. */
+/* The plan's brief is its own UserPromptSubmit entry (hooks.mjs brief): where prompt is wired and brief not, a start
+   says so, since nothing else would. */
+export function briefHookGap(files) {
+  let prompt = false;
+  for (const f of files) {
+    let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
+    const cmds = (j?.hooks?.UserPromptSubmit || []).flatMap((e) => (e.hooks || []).map((h) => h.command || ''));
+    if (cmds.some((c) => /hooks\.mjs"?\s+brief\b/.test(c))) return '';
+    if (cmds.some((c) => /hooks\.mjs"?\s+prompt\b/.test(c))) prompt = true;
+  }
+  return prompt ? 'The plan\'s brief has no UserPromptSubmit entry, so an open plan\'s Aim method lines and Rulings do not go with each prompt: add `{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs brief", "timeout": 10 }` beside the prompt entry (tools/claude-hooks/README.md).' : '';
+}
 export function reviewHookGap(files) {
   let found = false;
   for (const f of files) {
@@ -1273,10 +1285,11 @@ function close(session, st, keepSince = false) {
   const plan = planPath(session);
   try { if (fs.existsSync(plan) && planDone(fs.readFileSync(plan, 'utf8'))) fs.renameSync(plan, plan.replace(/\.md$/, `-${Date.now()}.done.md`)); } catch { /* left in place: it still holds */ }
 }
-/* What goes with every prompt of a session whose plan is open (hooks.mjs prompt): the Aim's lines that carry the agreed
+/* What goes with every prompt of a session whose plan is open (hooks.mjs brief): the Aim's lines that carry the agreed
    method (a line opening with method, execution, exits or success and a colon or a bracket, whole, and the body of an
    Aim sub-heading so named), then the head's Rulings section, each ruling whole (a top-level item with the lines under
-   it), the whole within PROMPT_PLAN_CHARS: the Aim first, then the rulings newest first by their stamp, those that do
+   it), the whole within PROMPT_PLAN_CHARS, its own hook string (hooks.mjs brief) under Claude Code's 10,000
+   characters a string: the Aim first, then the rulings newest first by their stamp, those that do
    not fit left out, and what is left out is named with where to read it. A plan read only at the start and a
    compaction let a mid-run ask be answered from chat alone: the Aim's agreed execution strategy was missed and a fresh
    one proposed (the person, 2026-12-18). Null where the plan is done or holds neither. */

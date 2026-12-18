@@ -29,22 +29,22 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   // many items alone stay under Claude Code's 10,000 characters a hook string: whole lines, the newest kept, the rest counted
   fs.writeFileSync(pending, Array.from({ length: 500 }, (_, i) => `toolkit: 1 uncommitted: item-${i}-${'q'.repeat(40)}.md`).join('\n') + '\n');
   const many = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
-  assert.ok(many.length < 5000, `${many.length}`);
+  assert.ok(many.length < 10000, `${many.length}`);
   assert.match(many, /item-499-q+\.md\n… \d+ older item\(s\) not shown, held for the next prompt; bin\/closing lists them all\.\n\nClose each/);
   assert.doesNotMatch(many, /item-0-/);
   // those held go with the next prompt, an item found again at its newest place
   fs.appendFileSync(pending, 'toolkit: 1 uncommitted: item-0-' + 'q'.repeat(40) + '.md\n');
   const next = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
-  assert.match(next, /item-399-q+\.md\n[\s\S]*item-0-q+\.md\n… /);
+  assert.match(next, /item-\d+-q+\.md\n[\s\S]*item-0-q+\.md\n… /);
   assert.doesNotMatch(next, /item-499-/);
   while (fs.existsSync(pending)) run('prompt', { session_id });
   // an item longer than the items' whole room is cut short and goes, never holding the queue behind it
-  fs.writeFileSync(pending, `toolkit: huge ${'h'.repeat(5000)}\ntoolkit: 1 uncommitted: after.md\n`);
+  fs.writeFileSync(pending, `toolkit: huge ${'h'.repeat(12000)}\ntoolkit: 1 uncommitted: after.md\n`);
   const huge = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
   assert.match(huge, /after\.md\n… 1 older item/);
   const cutShort = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
   assert.match(cutShort, /toolkit: huge h+…\n\nClose each/);
-  assert.ok(cutShort.length < 4500, `${cutShort.length}`);
+  assert.ok(cutShort.length < 10000, `${cutShort.length}`);
   assert.equal(fs.existsSync(pending), false);
 });
 
@@ -65,8 +65,9 @@ test("every prompt of a session whose plan is open carries the Aim's method line
   const session_id = `test-${process.pid}-${Date.now()}-brief`;
   const plan = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`);
   const pending = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-pending-${session_id}`);
-  const call = (prompt, extra = {}, env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'prompt'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, prompt, ...extra }), encoding: 'utf8', env: { ...process.env, ...env } });
-  const go = (prompt, extra, env) => JSON.parse(call(prompt, extra, env).stdout || '{}').hookSpecificOutput?.additionalContext || '';
+  const call = (mode, prompt, extra = {}, env = {}) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id, cwd: TOOLKIT, prompt, ...extra }), encoding: 'utf8', env: { ...process.env, ...env } });
+  const said_ = (mode) => (prompt, extra, env) => JSON.parse(call(mode, prompt, extra, env).stdout || '{}').hookSpecificOutput?.additionalContext || '';
+  const go = said_('brief'), list = said_('prompt'); // the brief's entry and the closing pass's, each its own hook string
   const fresh = () => run('start', { session_id, cwd: os.tmpdir(), source: 'compact' }); // a new context: the brief goes whole again
   const body = ['# A plan', '', '## Aim', 'The end state in the world.', 'success: the table reads 95%.', 'Success is prose, not a line of method.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', 'Other prose about the aim.', '### Method', 'tick: each piece answers it.', '### Notes', 'a note under a later sub-heading.', '```', '## Rulings', '- fenced, never a ruling.', '```', '', '## Goal', 'method: not the Aim\'s.', '', '## Rulings-free notes', '- not the Rulings.', '',
     '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy,', 'wrapped at the margin, used unchanged.', '- an undated ruling.', '| 2026-12-17 | a table ruling |', '- see the 2026-12-30 entry, undated itself, and longer than any gap a dated ruling leaves: ' + 'w'.repeat(100), '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
@@ -89,25 +90,24 @@ test("every prompt of a session whose plan is open carries the Aim's method line
     // a machine notice is a result, not an ask; a person's prompt opening "Caveat:" is an ask
     for (const n of ['<task-notification>\n<task-id>a1</task-id>\n</task-notification>', '<teammate-message from="x">done</teammate-message>', '<local-command-stdout>ok</local-command-stdout>']) assert.equal(go(n), '', n);
     assert.match(go('Caveat: does this fall under a ruling?'), /^Before answering/);
-    // with the closing pass's items, both go, the two within the cap together, the brief in its own room: the same
-    // brief with the items or without, so each ruling that fits it arrives, and the items' coming and going never
-    // sends it again (review of 5c9da364)
-    fresh();
-    const items = Array.from({ length: 60 }, (_, i) => `toolkit: 1 uncommitted: file-${i}-${'z'.repeat(40)}.md`);
+    // the closing pass's items are their own hook string, each within its own cap under Claude Code's 10,000 a
+    // string: the brief is the same with them or without, every ruling it has room for arrives, and their coming and
+    // going never sends it again (review of 353e9821)
+    const items = Array.from({ length: 300 }, (_, i) => `toolkit: 1 uncommitted: file-${i}-${'z'.repeat(40)}.md`);
     const many = Array.from({ length: 400 }, (_, i) => `- 2026-12-01 ${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}, ruling ${i}: ${'x'.repeat(60)}`);
     fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
-    fs.writeFileSync(pending, items.join('\n') + '\n');
-    const both = go('carry on');
-    assert.match(both, /^Before answering[\s\S]*\nThe closing pass[\s\S]*file-59-/);
-    assert.ok(both.length <= PROMPT_PLAN_CHARS, `${both.length}`);
-    const withItems = both.slice(0, both.indexOf('\nThe closing pass'));
-    assert.match(withItems, /ruling 399: x+\n[\s\S]*… not shown: \d+ of the rulings that did not fit/);
-    assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context/);
     fresh();
-    assert.equal(go('carry on'), withItems);
+    const alone = go('carry on');
+    fresh();
     fs.writeFileSync(pending, items.join('\n') + '\n');
-    assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context.*\n\nThe closing pass/);
-    fs.rmSync(pending, { force: true });
+    assert.equal(go('carry on'), alone);
+    assert.ok(alone.length <= PROMPT_PLAN_CHARS && alone.length > PROMPT_PLAN_CHARS - 200, `${alone.length}: the brief has its whole room`);
+    const open = list('carry on');
+    assert.match(open, /^The closing pass[\s\S]*file-299-[\s\S]*held for the next prompt/);
+    assert.doesNotMatch(open, /Before answering/);
+    assert.ok(open.length < 10000, `${open.length}`);
+    assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context/);
+    while (fs.existsSync(pending)) list('carry on');
     // capped alone: the Aim first, then the newest rulings, each whole; the oldest go (a short one may fill what is left), and what went is named
     fresh();
     fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
@@ -125,10 +125,12 @@ test("every prompt of a session whose plan is open carries the Aim's method line
     assert.doesNotMatch(long, /yyyy/);
     assert.match(long, /wrapped at the margin, used unchanged/);
     assert.match(long, /… not shown: 1 of the Aim's method lines;/);
-    // an unreadable plan is advice lost, never the closing pass's items
+    // an unreadable plan is advice lost, never an error, and the closing pass's items go by their own entry
     fs.rmSync(plan); fs.mkdirSync(plan);
     fs.writeFileSync(pending, 'toolkit: 1 uncommitted: b.md\n');
-    assert.match(go('carry on'), /^The closing pass[\s\S]*b\.md/);
+    const unread = call('brief', 'carry on');
+    assert.equal(unread.status, 0); assert.equal(unread.stdout, '');
+    assert.match(list('carry on'), /^The closing pass[\s\S]*b\.md/);
     fs.rmSync(plan, { recursive: true });
     // an agent, an eval copy, the gates off, a folder outside the toolkit, a done plan, a plan with neither, no plan: nothing
     fs.writeFileSync(plan, body.join('\n') + '\n# changed\n');

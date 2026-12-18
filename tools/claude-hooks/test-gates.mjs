@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -662,6 +662,17 @@ test('the start hook says when the edit hook does not see Agent calls, so the re
   assert.equal(reviewHookGap([put('c.json', 'Bash'), put('d.json', 'Agent')]), '', 'one settings file that matches is enough');
   assert.equal(reviewHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
   fs.rmSync(d, { recursive: true, force: true });
+});
+
+test("the start hook says when the plan's brief has no UserPromptSubmit entry of its own beside the prompt entry", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  const put = (name, ...modes) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: modes.map((m) => ({ type: 'command', command: `node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs ${m}` })) }] } })); return f; };
+  try {
+    assert.match(briefHookGap([put('a.json', 'prompt')]), /hooks\.mjs brief/);
+    assert.equal(briefHookGap([put('b.json', 'prompt', 'brief')]), '');
+    assert.equal(briefHookGap([put('c.json', 'prompt'), put('d.json', 'brief')]), '', 'one settings file that has it is enough');
+    assert.equal(briefHookGap([path.join(d, 'none.json')]), '', 'no prompt hook installed: nothing to say');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('feedback gate: a turn that ran a review ends with the toolkit question answered', () => {
