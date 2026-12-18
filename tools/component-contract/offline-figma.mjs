@@ -793,9 +793,10 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   for (const folder of panel) {
     if (!folders.includes(folder)) { out[folder] = { error: 'no stored figma.json' }; continue; }
     let c;
-    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), records = new Map();
-    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, cut: cutBy, swapKeys, groups, records }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
-    const p = T.plan(c, { axisOrder: settings.axisOrder }), arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name)), want = T.needs(p, isVar, mains, arrangement && arrangement.set);
+    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), records = new Map(), ownCut = new Map();
+    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, cut: cutBy, ownCut, swapKeys, groups, records }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
+    const ownParts = ownCut.size ? T.ownPartsByName(ownCut) : null;
+    const p0 = T.plan(c, { axisOrder: settings.axisOrder }), p = T.withOwnParts(p0, ownParts), arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name)), want = T.needs(p, isVar, mains, arrangement && arrangement.set);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
     // (a contract read from a walk asks the library file for no text style or icon by name, as drawingOf: none made up for it)
@@ -815,7 +816,11 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     if (groups.size) keys.groups = T.groupsByName(groups);
-    if (unkeyed.length) keys.unkeyed = unkeyed;
+    if (ownParts) keys.ownParts = ownParts;
+    // (what only a layer cut as a component's own needs, said where one is drawn, as drawingOf)
+    const split = ownParts && T.ownUnkeyed ? T.ownUnkeyed(unkeyed, T.needs(p0, isVar, mains, arrangement && arrangement.set)) : { unkeyed, own: [] };
+    if (split.unkeyed.length) keys.unkeyed = split.unkeyed;
+    if (split.own.length) keys.ownUnkeyed = split.own;
     // (what the walk recorded by id and key, as drawingOf hands a drawing: derive's records and the spec's tables, byIds)
     if (T.byIds && c.figma && c.figma.id && (c.code || {}).from !== 'code') {
       if (records.size) keys.records = T.recordsByName(records);
@@ -1014,6 +1019,12 @@ export function baseDrawings(repo, base, inputs) {
 export const underTemp = (dir) => req('../shared/trial.cjs').underTemp(dir);
 
 /* What moved between two components' drawings: rows { at, field, was, now }, a node gone or new as its whole shape. */
+// a property id the stand-in numbers itself (`${name}#${++ids}:0`) and a swap's default, a node's own id
+// (`${type[0]}:${++ids}`), both its own node counter's, are renumbered whenever the drawing makes another count of nodes
+// before them: compared by the name, and as some node of that type, so a drawing upstream is no move here. Its limit: a
+// library's own property id of the same `#n:0` shape is read by its name too, so a reference moved between two
+// properties of one name is not seen
+const unnumbered = (v) => JSON.stringify(v ?? null).replace(/#\d+:0(?=")/g, '#').replace(/("defaultValue":)"([A-Z]):\d+"/g, '$1"$2:"');
 export function shapeDiff(was, now) {
   const rows = [];
   if (was && was.error !== now?.error && (was.error || now?.error)) rows.push({ at: '', field: 'error', was: was.error ?? null, now: now?.error ?? null });
@@ -1022,7 +1033,7 @@ export function shapeDiff(was, now) {
     if (!(at in b)) { rows.push({ at, field: '(node)', was: a[at].type, now: null }); continue; }
     if (!(at in a)) { rows.push({ at, field: '(node)', was: null, now: b[at].type }); continue; }
     for (const f of [...new Set([...Object.keys(a[at]), ...Object.keys(b[at])])].sort()) {
-      const x = JSON.stringify(a[at][f] ?? null), y = JSON.stringify(b[at][f] ?? null);
+      const x = unnumbered(a[at][f]), y = unnumbered(b[at][f]);
       if (x !== y) rows.push({ at, field: f, was: a[at][f] ?? null, now: b[at][f] ?? null });
     }
   }

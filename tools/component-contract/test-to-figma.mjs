@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
+import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -1278,6 +1278,46 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const hid = await drawnOffline(part('_Part'), { variants: { _Part: { _Part: 'k-p' } } }, { known: { 'k-p': { ...known['k-p'], name: '_Part' } } });
   const pub = await drawnOffline(part('Part'), { variants: { Part: { Part: 'k-p' } } }, { known });
   ok('a component hidden from publishing is never imported in another file, said; a published one is', hid.missing.some((m) => /^_Part .*hidden from publishing/.test(m)) && !pub.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hid.missing, pub.missing]));
+}
+{ // (2026-12-18: derive cut a hidden menu item's keyboard shortcut icon as its component's own, so the box standing in for
+  // the item, which draws nothing of its own, drew no icon: a part the design draws, gone. keys.ownParts, derive's ownCut)
+  const part = (component) => bare({ p: { kind: 'instance', parent: 'root', component, key: 'k-p' } });
+  // (derive's cut, by the variant's when, as drawingOf names it: the one variant's empty when, the plan's one name)
+  const own = ownPartsByName(new Map([[JSON.stringify({}), { 'p/mark': { kind: 'container', parent: 'p', width: 8, height: 8, order: 0, name: 'Mark' },
+    'p/mark/dot': { kind: 'container', parent: 'p/mark', width: 4, height: 4, order: 0, name: 'Dot' }, 'p/mark/label': { kind: 'text', parent: 'p/mark', content: 'Hi', typography: 'Body', order: 1, name: 'Label' } }]]));
+  const named = (r, n) => Object.keys(r.shape).filter((k) => k.endsWith(`/${n}`));
+  const said = (r) => r.missing.filter((m) => /^text style Body /.test(m));
+  const draw = (name, more = {}) => drawnOffline(part(name), { variants: { [name]: { [name]: 'k-p' } }, ownParts: own, ownUnkeyed: ['text style Body'], ...more }, { known: { 'k-p': { name, key: 'k-p' } } });
+  const boxed = await draw('_Part'), placed = await draw('Part');
+  ok('a layer derive cut as its component\'s own is drawn in the box standing in for that component, with the layers under it, and never where the component is placed',
+    plan(part('_Part')).variants[0].name in own && named(boxed, 'Mark').length === 1 && boxed.shape[named(boxed, 'Mark')[0]].type === 'FRAME' && boxed.shape[named(boxed, 'Mark')[0]].width === 8
+    && named(boxed, 'Mark/Dot').length === 1 && named(placed, 'Mark').length === 0 && named(placed, 'Dot').length === 0 && !placed.missing.some((m) => /Mark|Dot|Label/.test(m)), JSON.stringify([Object.keys(boxed.shape), Object.keys(placed.shape), placed.missing]));
+  ok('…a text style the walk keys by name alone that only such a layer needs is said where the box draws it, never where the component is placed',
+    said(boxed).length === 1 && said(placed).length === 0, JSON.stringify([boxed.missing, placed.missing]));
+  const lost = await drawnOffline(part('_Part'), { variants: { _Part: { _Part: 'k-p' } }, ownParts: { 'State=Gone': own[''] } }, { known: { 'k-p': { name: '_Part', key: 'k-p' } } });
+  ok('…and the layers cut in a variant the plan draws none of are said, never dropped unsaid', lost.missing.some((m) => /cut as a component's own in State=Gone .*not drawn/.test(m)) && named(lost, 'Mark').length === 0, JSON.stringify(lost.missing));
+  // (a boolean is a property of the plan's variant, not a variant: derive's variant with it shown, `Badge=true`, gives
+  // the plan's variant its layers, as the drawing reads derive's whole and cut; two that cut one layer differently give none)
+  const flagged = { ...part('_Part'), props: { badge: { type: 'boolean', figma: 'Badge', default: false } } };
+  const onP = plan(flagged), mark = own['']['p/mark'];
+  const shownOwn = withOwnParts(onP, { 'Badge=true': { 'p/mark': mark } }), clashed = withOwnParts(onP, { '': { 'p/mark': mark }, 'Badge=true': { 'p/mark': { ...mark, width: 9 } } });
+  ok('…a layer cut where a boolean is shown is the plan variant\'s own layer; one cut differently there and without it is taken from neither, and said',
+    onP.booleans.length === 1 && !!shownOwn.variants[0].anatomy['p/mark'] && shownOwn.variants[0].anatomy['p/mark'].own && ownUnmatched(onP, { 'Badge=true': {} }).length === 0
+    && !clashed.variants[0].anatomy['p/mark'] && JSON.stringify(clashed.variants[0].ownClash) === '["p/mark"]', JSON.stringify([onP.booleans, shownOwn.variants[0], clashed.variants[0].ownClash]));
+}
+{ // (review of 4207b1a1: a layer cut differently in two of derive's variants went, but the layers under it stayed, drawn
+  // nowhere and unsaid, their styles still asked for; and a variant took the layers cut with a boolean off and with it on,
+  // drawing a hint and a badge at once, which no state of the component shows)
+  const flagged = { ...bare({ p: { kind: 'instance', parent: 'root', component: '_Part', key: 'k-p' } }), props: { badge: { type: 'boolean', figma: 'Badge', default: false } } };
+  const onP = plan(flagged), mark = { kind: 'container', parent: 'p', width: 8, height: 8, order: 0, name: 'Mark' }, dot = { kind: 'text', parent: 'p/mark', content: 'x', typography: 'Body', order: 0, name: 'Dot' };
+  const clashed = withOwnParts(onP, { '': { 'p/mark': mark, 'p/mark/dot': dot }, 'Badge=true': { 'p/mark': { ...mark, width: 9 }, 'p/mark/dot': dot } });
+  ok('a layer cut differently in two of derive\'s variants goes from the plan variant with every layer under it, the layer said',
+    !clashed.variants[0].anatomy['p/mark'] && !clashed.variants[0].anatomy['p/mark/dot'] && JSON.stringify(clashed.variants[0].ownClash) === '["p/mark"]', JSON.stringify(clashed.variants[0]));
+  const both = withOwnParts(onP, { 'Badge=false': { 'p/hint': { ...mark, name: 'Hint' } }, 'Badge=true': { 'p/badge': { ...mark, name: 'Badge' } } });
+  const lostOff = ownUnmatched(onP, { 'Badge=false': { 'p/hint': mark }, 'Badge=true': { 'p/badge': mark } });
+  ok('…a plan variant, drawn with its booleans shown, takes only the layers cut with them shown; one cut only with a boolean off is said, never drawn beside them',
+    !!both.variants[0].anatomy['p/badge'] && !both.variants[0].anatomy['p/hint'] && JSON.stringify(lostOff) === JSON.stringify([{ name: 'Badge=false', ids: ['p/hint'] }]), JSON.stringify([both.variants[0].anatomy, lostOff]));
+  ok('…one cut with a boolean off that it also cuts with it shown is drawn there, and not said', ownUnmatched(onP, { 'Badge=false': { 'p/mark': mark }, 'Badge=true': { 'p/mark': mark } }).length === 0);
 }
 { // (2026-12-08: a split button's padding named "⚠️ Space025", no slash and not in the tokens, was left as it was in silence)
   const pad = (start) => bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', padding: { top: 4, end: 4, bottom: 4, start } } } } });
@@ -3457,6 +3497,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       refusedAt !== 'held' && !kids.some((c) => c.type === 'INSTANCE') && box.type === 'FRAME' && box.width === 40 && box.height === 20 && !box.children.length
       && refusedAt.missing.filter((m) => /drawn as a box/.test(m)).length === 1 && refusedAt.missing.includes("Cell's parts (inside a box: not drawn)") && !refusedAt.missing.some((m) => /^Icon /.test(m)),
       { missing: refusedAt.missing, kids: kids.map((c) => [c.type, c.name, c.width, c.height]) });
+    // (review of 4207b1a1: a layer cut as the component's own of one boxed for its font is not drawn, as its parts are not;
+    // nothing is said of it, neither the box's parts nor a style it alone needs)
+    refuseAppend = true;
+    const fontCell = { cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', width: 40, height: 20, with: {} } };
+    const fontOwn = await draw('Hi', fontCell, {}, { ownParts: { '': { 'cell/mark': { kind: 'text', parent: 'cell', name: 'Mark', content: 'x', typography: 'Body', order: 0 } } }, ownUnkeyed: ['text style Body'] });
+    const fontBare = await draw('Hi', fontCell).finally(() => { refuseAppend = false; });
+    ok('…a layer cut as its component\'s own under one boxed for its font is not drawn, and says nothing the box without it does not, nor its style',
+      fontOwn !== 'held' && fontOwn.missing.filter((m) => /drawn as a box/.test(m)).length === 1 && JSON.stringify(fontOwn.missing) === JSON.stringify(fontBare.missing), [fontOwn.missing || fontOwn, fontBare.missing]);
     // a box's parts are not the box: no link of a part's prop lands on it, and a part kept whole under it is said as inside
     // a box, never as not found again
     refuseAppend = true; comps.length = 0;
@@ -3775,6 +3823,12 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('…its layers\' constraints, stated for the frame that holds the group, said to apply to it now', hr.missing.some((x) => /^Cluster's layers' constraints \(/.test(x)), JSON.stringify(hr.missing));
     const pinned = await draw(grouped(false, true, { constraints: { horizontal: 'max', vertical: 'min' } }), one);
     ok('…a group made of one that had constraints of its own says they are dropped', pinned.missing.some((x) => /^Cluster's constraints \(a group has none/.test(x)), JSON.stringify(pinned.missing));
+    // (2026-12-18: derive gives a group the word every layer of it states, groupConstraints; nothing is dropped then)
+    const theirs = grouped(false, true, { constraints: { horizontal: 'scale', vertical: 'scale' } });
+    for (const k of ['g/a', 'g/b']) theirs.anatomy[k] = { ...theirs.anatomy[k], constraints: { horizontal: 'scale', vertical: 'scale' } };
+    const tr = await draw(theirs, one);
+    // a group's constraints, as derive writes them
+    ok('…one whose every layer states its constraints is no constraint to drop', !tr.missing.some((x) => /^Cluster's constraints/.test(x)), JSON.stringify(tr.missing));
     // (review: a layer with no point recorded, in a group, was centred on the group, not on the frame that holds it)
     const lone = grouped(false); lone.anatomy['g/c'] = { kind: 'graphic', parent: 'g', order: 2, name: 'C', shape: 'rectangle', width: 10, height: 10, position: 'absolute', placeUnrecorded: true };
     const lc = await draw(lone, one), c = lc.shape[pathOf(lc, 'C')];

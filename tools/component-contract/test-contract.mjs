@@ -1010,6 +1010,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('derive\'s cut, per variant: a nested instance cut to its overrides under one found kept whole there; none where that one is not found, nor one outside it, nor one its mains do not resolve',
     JSON.stringify(both.found) === JSON.stringify({ F: ['chip'], T: [] }) && JSON.stringify(both.cut) === JSON.stringify({ F: ['chip/tag'], T: [] })
     && JSON.stringify(noTag.cut) === JSON.stringify({ F: [], T: [] }), [both, noTag]);
+  // `ownCut` says, by the same `when`, each layer cut as its component's own, as the design states it, so a drawing that
+  // cannot place that component draws it in the box standing in (to-figma withOwnParts); none of them is in the contract
+  { const oc = new Map(), c = derive(hid, ['Chip', 'Tag'], { mains: mainsFrom({ Chip: chip, Tag: tag }), ownCut: oc });
+    const all = [...oc.values()].flatMap((parts) => Object.entries(parts)), inContract = (id) => id in c.anatomy || (c.variants || []).some((v) => v.add && id in v.add);
+    ok('derive\'s ownCut: each layer cut as its component\'s own, by when, with what the design states of it, and none of them in the contract',
+      all.length > 0 && all.some(([id]) => id.startsWith('tag/')) && all.every(([id, e]) => e && e.kind && e.parent && !inContract(id)), [...oc]); }
   // a host swapped to another component in one variant is held to that component there: kept whole for what it hides
   // in its own variant, it lists in the other what that one's component draws, never a layer the first one hides
   const badge = { name: 'Badge', id: '9:9', props: {}, variants: [{ name: 'Badge', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [text] }] };
@@ -1411,8 +1417,27 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const m = (x) => (x === 'Icon' ? main : null);
   const same = read('C/a'), other = read('C/b'), design = read('C/a');
   ownInsides(same, m, { partial: true, reading: true }); ownInsides(other, m, { partial: true, reading: true }); ownInsides(design, m, { partial: true });
-  ok('in a reading, a layer inside an instance that differs from its component\'s only in place and constraints is the component\'s; one of another fill is kept, and a design keeps its rule',
-    !same['i/box'] && !same['i/box/check'] && other['i/box/check'].background === 'C/b' && !!other['i/box'] && !!design['i/box/check']);
+  ok('in a reading, a layer inside an instance that differs from its component\'s only in place and constraints is the component\'s; one of another fill is kept',
+    !same['i/box'] && !same['i/box/check'] && other['i/box/check'].background === 'C/b' && !!other['i/box']);
+  // in a design, its component's part is held to what the walk records inside an instance (flatten's place): no point,
+  // and constraints only scaled both ways, which the walk keeps (a design without them, as `design` above, differs). A
+  // library's Icon's 14x14 box at 1, 1 was kept as the design's own, its glyph cut, so code drew a mark with no insides
+  const walked = read('C/a'); walked['i/box/check'].constraints = { horizontal: 'scale', vertical: 'scale' };
+  const unscaled = JSON.parse(JSON.stringify(main)); delete unscaled.anatomy['box/check'].constraints;
+  const boxed = read('C/a'); ownInsides(walked, m, { partial: true }); ownInsides(boxed, (x) => (x === 'Icon' ? unscaled : null), { partial: true });
+  // one placed out of an auto layout's flow keeps its point in the walk: a design stating another point there is kept
+  const outMain = JSON.parse(JSON.stringify(main)); outMain.anatomy['box/check'].position = 'absolute';
+  const out = (at) => { const x = read('C/a'); Object.assign(x['i/box/check'], { position: 'absolute', absolute: at, constraints: { horizontal: 'scale', vertical: 'scale' } }); ownInsides(x, (n) => (n === 'Icon' ? outMain : null), { partial: true }); return !!x['i/box/check']; };
+  ok('in a design, a layer inside an instance at its component\'s look as the walk records it there is the component\'s; one without the scale it keeps, or out of the flow at another point, is kept',
+    !!design['i/box/check'] && !walked['i/box/check'] && !walked['i/box'] && !boxed['i/box/check'] && out({ x: 3, y: 3 }) && !out({ x: 1, y: 1 }));
+  // and one absolutely positioned in a frame with no auto layout (no position said, element's): the walk keeps its point
+  // there, so a design stating one is held to the component's whole
+  const stale = (at) => { const x = read('C/a'); Object.assign(x['i/box/check'], { absolute: at, constraints: { horizontal: 'scale', vertical: 'scale' } }); ownInsides(x, m, { partial: true }); return !!x['i/box/check']; };
+  // one out of the flow at no point the walk records (no x) keeps no constraints there but a scale both ways
+  const pointless = JSON.parse(JSON.stringify(main)); Object.assign(pointless.anatomy['box/check'], { position: 'absolute', constraints: { horizontal: 'stretch', vertical: 'stretch' } }); delete pointless.anatomy['box/check'].absolute;
+  const noPoint = read('C/a'); noPoint['i/box/check'].position = 'absolute'; ownInsides(noPoint, (n) => (n === 'Icon' ? pointless : null), { partial: true });
+  ok('in a design, a layer inside an instance stating a point is held to its component\'s point: another kept, its own cut; one out of the flow at no point is held without constraints',
+    stale({ x: 3, y: 3 }) && !stale({ x: 1, y: 1 }) && !noPoint['i/box/check']);
   // one the reading places elsewhere than its component does is a difference the reading states, kept; at the component's
   // own place, the component's
   const moved = read('C/a'), atOwn = read('C/a');
@@ -1925,6 +1950,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const g = image.anatomy['icon/glyph'], box = image.anatomy.icon;
   // covers derive: group position-xy
   ok('a group\'s child is placed in the group\'s box, the group at its own point in the frame', JSON.stringify(box.absolute) === '{"x":1,"y":1}' && JSON.stringify(g.absolute) === '{"x":0,"y":0}', JSON.stringify([box.absolute, g.absolute]));
+  // (2026-12-18: an icon's group round a glyph scaled both ways was drawn a fixed box, so the glyph scaled in it never
+  // followed an instance resized: 13.06 read where Figma drew 9.80. Figma states no constraints on a group, its box the
+  // union of its children's: where every child states one word on both axes, the group follows its frame by it too;
+  // children differing on an axis, or a child stating none, leave the group with none, as before)
+  // covers derive: constraint-scale
+  ok('…a group whose every child scales both ways scales with its frame', JSON.stringify(box.constraints) === '{"horizontal":"scale","vertical":"scale"}', JSON.stringify(box));
   const row = derive({ name: 'Chip', id: '9:6', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', pad: [0, 0, 0, 12], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', w: 26, h: 16, children: [
     { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 12, y: 1, sizing: 'FIXED/FIXED', children: [{ ...glyph, x: 13, y: 2, constraints: 'MIN/MIN' }] }] }] });
   // covers derive: group position-xy auto-layout-frame
@@ -1948,6 +1979,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [{ ...bar(120), name: 'Size=md' }, { ...bar(400), name: 'Size=md, Show extra=False' }] };
   const bc = derive(grown), knob = bc.anatomy['track/knob'], knobFlipped = expand(bc, { size: 'md', showExtra: false })['track/knob'];
   // covers derive: group boolean-visibility
+  // a group's constraints: none stated
+  ok('…a group whose children differ on an axis states no constraints, nor one whose children are pinned both ways (Figma\'s default, unsaid)', !bc.anatomy.track.constraints && !nest.anatomy.outer.constraints && !nest.anatomy['outer/inner'].constraints, JSON.stringify([bc.anatomy.track, nest.anatomy.outer]));
+  const nest2 = derive({ name: 'Nest', id: '9:5', props: {}, variants: [{ name: 'Nest', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [
+    { name: 'Outer', type: 'GROUP', w: 30, h: 30, x: 5, y: 5, sizing: 'FIXED/FIXED', children: [
+      { name: 'Inner', type: 'GROUP', w: 20, h: 20, x: 10, y: 10, sizing: 'FIXED/FIXED', children: [{ ...dot, constraints: 'MAX/CENTER' }] }] }] }] });
+  const stretched = derive({ name: 'Bar', id: '9:3', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [
+    { name: 'Track', type: 'GROUP', w: 30, h: 10, x: 5, y: 5, sizing: 'FIXED/FIXED', children: [{ ...dot, w: 30, h: 10, x: 5, y: 5, constraints: 'STRETCH/MIN' }] }] }] });
+  // a group's constraints: none stated
+  ok('…nor one whose children stretch: its length kept, as to-figma draws a group\'s stretched layers by it', !stretched.anatomy.track.constraints && stretched.anatomy.track.width === 30, JSON.stringify(stretched.anatomy.track));
+  // covers derive: constraint-max constraint-center
+  ok('…a group in a group takes its child group\'s', JSON.stringify(nest2.anatomy.outer.constraints) === '{"horizontal":"max","vertical":"center"}' && JSON.stringify(nest2.anatomy['outer/inner'].constraints) === '{"horizontal":"max","vertical":"center"}', JSON.stringify(nest2.anatomy));
   ok('…a child flipped in a group whose box grows with the root keeps its point in that box', JSON.stringify(knob.absolute) === '{"x":80,"y":0,"end":0}' && JSON.stringify(knobFlipped.absolute) === '{"x":80,"y":0,"end":0}' && !knobFlipped.placeUnrecorded, JSON.stringify([knob, knobFlipped])); }
 { // the frames only Figma's legacy auto layout holds, beside the contract (derive's `legacy`): below its padding, a lone layer
   // spaced between stored centred, layers overrunning a frame spaced between stored overlapping, fills stored at equal shares whose strokes differ, centre-stroked lines given room; each library frame to clone named by variant and place

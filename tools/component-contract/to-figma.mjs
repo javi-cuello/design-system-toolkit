@@ -1465,7 +1465,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // 58, 60; a screen's are toolkit-general's)
   const byIds = !!P.walked && !P.screen;
   // (each name the tokens or the library file give two styles or sets of, keyed by neither: said, no-guess audit row 58)
-  for (const u of K.unkeyed || []) missing.add(`${u} (the walk records it by name alone, and no name is looked up in the library file: not drawn until the walk keys it)`);
+  const unkeyedSaid = (u) => missing.add(`${u} (the walk records it by name alone, and no name is looked up in the library file: not drawn until the walk keys it)`);
+  for (const u of K.unkeyed || []) unkeyedSaid(u);
+  for (const n of P.ownUnmatched || []) missing.add(`${n.ids.join(', ')}, cut as a component's own in ${n.name || 'its one variant'} (no variant drawn shows them: not drawn)`);
   for (const a of K.ambiguous || []) missing.add(`${a} (two of that name with different keys: which one is not stated, none taken)`);
   // what this run made, kept here and not in the page's record alone: a run the runner gave up on records nothing
   // there, and its parts were left on the page for the next drawing to refuse
@@ -2246,10 +2248,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const solid = async (n) => { const v = await V(n); const c = colourOf((K.values || {})[n] ?? n); if (!v && !c) { if (![...missing].some((m) => typeof m === 'string' && m.startsWith(`${n} (`))) missing.add(`${n} (neither a colour nor a variable found: not painted)`); return null; } const p = { type: 'SOLID', color: c ? { r: c.rgb[0], g: c.rgb[1], b: c.rgb[2] } : { r: 0.5, g: 0.5, b: 0.5 }, opacity: c && !v ? c.a : 1 }; return v ? figma.variables.setBoundVariableForPaint(p, 'color', v) : p; };
   // a size in pixels: a contract also says one as fill, hug or a token, which are set once the part is placed
   const px = (x) => (typeof x === 'number' ? Math.max(x, 0.01) : null);
+  // (each box standing in, so the layers derive cut as its component's own (`own`) are drawn in it, and in no instance)
+  const standIns = new Set();
   // a box standing in for a component not drawn, at the size the contract states on each axis; an axis it states none for
   // is left at Figma's new frame's 100 ("width and height both at 100", plugin-api.d.ts createFrame) and said, never a
   // size of the drawing's own (24, or its width for its height: no-guess audit rows 42 and 65)
   const standIn = (n, e) => {
+    standIns.add(n);
     const w = px(e.width), h = px(e.height);
     if (w || h) n.resize(w || n.width, h || n.height);
     const unsaid = ['width', 'height'].filter((k) => e[k] == null);
@@ -2938,8 +2943,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (a placed instance Figma would not place for a font of its words not loaded, a box in its place: its parts, which
     // are its layers, are not drawn, never drawn loose inside the box)
     const boxed = new Set();
+    // (a layer derive cut as its component's own, `own`: that component draws it where it is placed, so it is drawn only
+    // where the nearest instance above it is a box standing in for it; elsewhere it is no part of this variant, nor in a
+    // box Figma left for a font not loaded, where the instance is the part said, and nothing of it is drawn)
+    const ownElsewhere = new Set();
+    for (const id of variant.ownClash || []) missing.add(`${id} in ${variant.name} (cut as a component's own differently where its booleans are shown: not drawn)`);
     for (const id of ids) {
       const e = variant.anatomy[id];
+      if (e.own) { let h = e.parent; while (h && variant.anatomy[h] && variant.anatomy[h].kind !== 'instance') h = variant.anatomy[h].parent; if (!h || !nodes[h] || !standIns.has(nodes[h]) || boxed.has(h)) { ownElsewhere.add(id); continue; } for (const u of [e.typography && `text style ${e.typography}`, e.asset && `icon ${e.asset}`]) if (u && (K.ownUnkeyed || []).includes(u)) unkeyedSaid(u); }
       if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); inner.add(id); continue; }
       doing.part = id; step();
       // (the collections its bound names come from, for V: each part drawn whole before the next)
@@ -3418,6 +3429,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.bound && n.type === 'INSTANCE') toBound.push([n, e]);
       nodes[id] = n;
     }
+    if (ownElsewhere.size) { for (let i = ids.length; i--;) if (ownElsewhere.has(ids[i])) ids.splice(i, 1); for (const id of ownElsewhere) delete variant.anatomy[id]; }
     // a layer the library drew as a group (`group`): drawn as a frame to hold its layers, then made a group of them where
     // the frame stood (figma-fact:group-in-component), deepest first, its look given it and the frame gone. Its box is its
     // layers'; their points, which the contract states in the group's box (derive's inGroup, as code draws it), are
@@ -3458,7 +3470,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
       if (!e.absolute) for (const q of mine) inFlow.push([q, g]);
       if (absolute) g.layoutPositioning = 'ABSOLUTE';
-      if (pinned(e.constraints)) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
+      // (none lost where every layer of it states the group's word on both axes: derive took the group's from theirs,
+      // groupConstraints, and Figma's group follows them)
+      const theirs = (q) => { const c = q[1].constraints || {}; return c.horizontal === e.constraints.horizontal && c.vertical === e.constraints.vertical; };
+      if (pinned(e.constraints) && !(mine.length && mine.length === g.children.length && mine.every(theirs))) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
       for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
       g.name = f.name; if (f.blendMode !== g.blendMode) g.blendMode = f.blendMode; if (f.isMask) g.isMask = true; if (f.effects.length) g.effects = f.effects;
       if (e.visible) await num(g, 'visible', e.visible);
@@ -4035,6 +4050,59 @@ export function keptWhole(anatomy, mains) {
   return [...req('./derive.cjs').wholeIn(anatomy, mains)];
 }
 
+/* The layers derive cut as an instance's component's own (its `ownCut`, by the variant's name as groupsByName gives it),
+   added to a plan's variants marked `own`: the drawing draws one only where the nearest instance above it is a box standing
+   in for that component, which draws nothing of its own, so a part the design draws is drawn; where the component is
+   placed it draws them. One the variant states is its own. Named as the plan names a part (its id's name where it
+   carries none). A plan variant, drawn with every boolean shown (plan), takes derive's variant of its own name and each
+   that differs from it only by booleans shown (true), as the drawing reads derive's whole and cut (wholeOf's shownAt);
+   never one with a boolean off, whose layers no state shows beside those (a hint and a badge at once). A layer two of
+   those cut differently is taken from none with every layer under it, and said (`ownClash`). */
+const ownNorm = (n) => String(n).split(',').map((y) => y.trim()).sort().join(', ');
+const ownPairs = (s) => Object.fromEntries(String(s).split(',').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+const ownNamesOf = (p, v, ownParts) => {
+  const here = ownPairs(v.name), bools = new Set((p.booleans || []).map((b) => b.figma));
+  return Object.keys(ownParts || {}).filter((k) => {
+    if (k === ownNorm(v.name)) return true;
+    const w = ownPairs(k), extra = Object.keys(w).filter((a) => !(a in here));
+    return extra.length > 0 && extra.every((a) => bools.has(a) && /^true$/i.test(w[a])) && Object.entries(here).every(([a, x]) => (w[a] ?? (p.axisDefaults || {})[a]) === x);
+  });
+};
+export function withOwnParts(p, ownParts) {
+  if (!ownParts) return p;
+  return { ...p, variants: p.variants.map((v) => {
+    const by = {}, clash = new Set();
+    for (const k of ownNamesOf(p, v, ownParts)) for (const [id, e] of Object.entries(ownParts[k])) {
+      if (id in v.anatomy) continue;
+      if (id in by && JSON.stringify(by[id]) !== JSON.stringify(e)) clash.add(id); else by[id] = e;
+    }
+    // (with every layer under one: a part cut as a component's own with its parent gone is drawn nowhere, asked for nothing)
+    const under = (id) => { for (let up = by[id] && by[id].parent; up; up = by[up] && by[up].parent) if (clash.has(up)) return true; return false; };
+    for (const id of Object.keys(by).filter((x) => clash.has(x) || under(x))) delete by[id];
+    return { ...v, anatomy: { ...v.anatomy, ...Object.fromEntries(Object.entries(by).map(([id, e]) => [id, { ...e, name: e.name ?? partName(id), own: true }])) }, ...(clash.size && { ownClash: [...clash] }) };
+  }) };
+}
+
+/** derive's variants a component's own layers were cut in that no plan variant takes (one with a boolean off, or of
+   values the plan draws none of), each with the layers of it no plan variant of the same values draws: drawn nowhere, so
+   the drawing says so, never drops them unsaid. { name, ids } each. */
+export const ownUnmatched = (p, ownParts) => {
+  if (!ownParts) return [];
+  const bools = new Set((p.booleans || []).map((b) => b.figma)), drawn = withOwnParts(p, ownParts);
+  const valuesOf = (k) => Object.fromEntries(Object.entries(ownPairs(k)).filter(([a]) => !bools.has(a)));
+  return Object.keys(ownParts).filter((k) => !p.variants.some((v) => ownNamesOf(p, v, { [k]: 1 }).length)).flatMap((k) => {
+    const w = valuesOf(k), at = drawn.variants.find((v) => { const here = ownPairs(v.name); return Object.keys(w).every((a) => a in here) && Object.entries(here).every(([a, x]) => (w[a] ?? (p.axisDefaults || {})[a]) === x); });
+    const ids = Object.keys(ownParts[k]).filter((id) => !(at && at.anatomy[id]));
+    return ids.length ? [{ name: k, ids }] : [];
+  });
+};
+
+/** Of the text styles and icons a walk records by name alone (`unkeyed`), those only a layer cut as a component's own
+   needs, `own`: said where such a layer is drawn, never for a drawing that draws none (it draws them in a box alone). */
+export function ownUnkeyed(unkeyed, bare) {
+  const has = new Set([...bare.styles.map((n) => `text style ${n}`), ...bare.icons.map((n) => `icon ${n}`)]);
+  return { unkeyed: unkeyed.filter((u) => has.has(u)), own: unkeyed.filter((u) => !has.has(u)) };
+}
 /* The plan as the plugin gets it: each distinct element once, a variant's anatomy its indices. */
 /* The option of a placed component's variant axis `k` that shows an image where the code does: the settings'
    `imageVariant` for that component ([axis, option]; null, none) where they say; unsaid, none, and a Content axis with
@@ -4065,7 +4133,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   // two layers answer to with different records, null. A variant drawn with a boolean on that restyles, an axis of the
   // plan the library's variant has as a boolean, takes the one record whose pairs its own hold and whose other pairs are
   // those booleans' alone, as the library has it: that variant's component, its layers the same by id)
-  const { swapKeys = null, groups = null, legacy = null, records = null, ...K } = keys || {};
+  const { swapKeys = null, groups = null, legacy = null, records = null, ownParts = null, ...K } = keys || {};
   const recordsFor = (v) => {
     if (!records) return null;
     if (records[norm(v.name)]) return records[norm(v.name)];
@@ -4122,7 +4190,8 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
       .filter((k) => !kept.includes(k) && v.anatomy[k] && v.anatomy[k].kind === 'instance' && !v.anatomy[k].open) : [];
     return { whole: kept, ...(cutHere.length && { cut: cutHere }) };
   };
-  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(!screen && contract.figma && typeof contract.figma.id === 'string' && { figmaId: contract.figma.id, ...(contract.figma.key && { figmaKey: contract.figma.key }) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
+  const pOwn = withOwnParts(p, ownParts);
+  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(!screen && contract.figma && typeof contract.figma.id === 'string' && { figmaId: contract.figma.id, ...(contract.figma.key && { figmaKey: contract.figma.key }) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v, i) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(pOwn.variants[i].anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])), ...(pOwn.variants[i].ownClash && { ownClash: pOwn.variants[i].ownClash }) })), ...(ownUnmatched(p, ownParts).length && { ownUnmatched: ownUnmatched(p, ownParts) }) };
   // the image variant of each component placed, [axis, option] (null, none), as its library states it for that
   // component (projects.cjs forComponent); one it leaves unsaid is not listed
   if (imageVariant) {
@@ -5549,6 +5618,8 @@ export const preferredKeys = (c) => [...new Set(Object.values((c && c.props) || 
 /* derive's groups (the variant's `when` as JSON → its ids) by the variant's name as the plan gives it, as `whole` is. */
 /* derive's records (a `when` as JSON → part id → record) by the variant's name as the plan gives it: keys.records. */
 export const recordsByName = (records) => Object.fromEntries([...records].map(([when, m]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), Object.fromEntries(m)]));
+/* derive's ownCut (the variant's `when` as JSON → { id: the layer cut }) by the variant's name likewise. */
+export const ownPartsByName = (cut) => Object.fromEntries([...cut].map(([when, parts]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), parts]));
 export const groupsByName = (groups) => Object.fromEntries([...groups].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), [...ids].sort()]));
 /* A stored screen (store.cjs readScreen: { name, id, page, tree }) as a contract the drawing draws (the screens leg,
    eval.mjs --screens): its tree is the snapshot's walk, the same as a lone component's `default`, so derive reads it as
@@ -5608,7 +5679,31 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const p = plan(c, { axisOrder });
   // a new drawing takes the library's arrangement of the set where its stored spec places every variant
   const arrangement = arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
-  const want = needs(p, isVar, mains, arrangement && arrangement.set);
+  // (derive's word on the library's own contract, run once: the instances it keeps whole and cut, and what the drawing
+  // is handed beside, `derived`, set on the keys below)
+  const { whole, cut, derived } = (() => {
+    const stored = read('figma.json'), own = read('contract.json');
+    // only for the library's own contract: another (a report from code) names its parts its own way
+    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return { whole: null, cut: null, derived: {} };
+    const derived = {}, found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), legacy = new Map(), ownCut = new Map();
+    // (a derive that throws refuses the drawing, said with its throw: drawn without what it finds, the drawing would cut
+    // instances its own way, no-guess audit row 64)
+    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, cut: cutBy, ownCut, swapKeys, groups, legacy }); } catch (e) { throw new Error(`${c.component}: not drawn, deriving its stored spec threw (${String((e && e.message) || e).split('\n')[0]})`); }
+    if (swapKeys.size) derived.swapKeys = Object.fromEntries(swapKeys);
+    // (and the parts the library drew as groups, drawn as groups: keys.groups)
+    if (groups.size) derived.groups = groupsByName(groups);
+    // (and the layers it cut as an instance's component's own, drawn where a box stands in for that component: keys.ownParts)
+    if (ownCut.size) derived.ownParts = ownPartsByName(ownCut);
+    // (and the frames the library holds on the legacy auto layout, drawn from a clone of one: keys.legacy, and the library's
+    // own such frames to clone, by the stored set's id, in the library's own file alone, where that id is its node)
+    const seeds = legacy.get('$seeds') || []; legacy.delete('$seeds');
+    if (legacy.size) { derived.legacy = groupsByName(legacy); derived.legacySeeds = !!libKey && into === libKey && stored.id ? { set: stored.id, seeds } : null; }
+    // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
+    return { whole: Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids])), cut: groupsByName(cutBy), derived };
+  })();
+  // (the layers cut as a component's own are drawn where a box stands in for it: their styles, variables and components
+  // are wanted too)
+  const want = needs(withOwnParts(p, derived.ownParts), isVar, mains, arrangement && arrangement.set);
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf, { screen: !!c.screen });
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
@@ -5617,6 +5712,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // order, a guess where two answer (no-guess audit row 58). Refused and said instead, `unkeyed`, until the walk keys them)
   if (c.figma && c.figma.id && (c.code || {}).from !== 'code' && !c.screen) {
     keys.unkeyed = [...inStore.missing.styles.map((n) => `text style ${n}`), ...inStore.missing.icons.map((n) => `icon ${n}`)];
+    if (derived.ownParts) { const { unkeyed, own } = ownUnkeyed(keys.unkeyed, needs(p, isVar, mains, arrangement && arrangement.set)); keys.unkeyed = unkeyed; if (own.length) keys.ownUnkeyed = own; }
     inStore.missing.styles = []; inStore.missing.icons = [];
   }
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
@@ -5644,7 +5740,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.variants = inStore.variants;
   // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
   // took it from
-  keys.textVars = textVarsOf(p, tokenFile);
+  keys.textVars = textVarsOf(withOwnParts(p, derived.ownParts), tokenFile);
   // the keys of the variables hidden from publishing, which the drawing never imports (importVar)
   keys.hiddenVars = hiddenVarKeys(tokenFile, [...Object.values(keys.vars || {}), ...Object.values(keys.held || {}), ...Object.values(keys.textVars || {}).map((t) => t && t.key)]);
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
@@ -5664,24 +5760,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
       Object.assign(keys, byIds(stored, tokenFile, want, keys.textVars));
     } else keys.idsRecorded = false;
   }
-  const { whole, cut } = (() => {
-    const stored = read('figma.json'), own = read('contract.json');
-    // only for the library's own contract: another (a report from code) names its parts its own way
-    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return { whole: null, cut: null };
-    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), legacy = new Map();
-    // (a derive that throws refuses the drawing, said with its throw: drawn without what it finds, the drawing would cut
-    // instances its own way, no-guess audit row 64)
-    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, cut: cutBy, swapKeys, groups, legacy }); } catch (e) { throw new Error(`${c.component}: not drawn, deriving its stored spec threw (${String((e && e.message) || e).split('\n')[0]})`); }
-    if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
-    // (and the parts the library drew as groups, drawn as groups: keys.groups)
-    if (groups.size) keys.groups = groupsByName(groups);
-    // (and the frames the library holds on the legacy auto layout, drawn from a clone of one: keys.legacy, and the library's
-    // own such frames to clone, by the stored set's id, in the library's own file alone, where that id is its node)
-    const seeds = legacy.get('$seeds') || []; legacy.delete('$seeds');
-    if (legacy.size) { keys.legacy = groupsByName(legacy); keys.legacySeeds = keys.ownFile && stored.id ? { set: stored.id, seeds } : null; }
-    // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
-    return { whole: Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids])), cut: groupsByName(cutBy) };
-  })();
+  Object.assign(keys, derived);
   return { p, want, isVar, pageName, keys, missing: inStore.missing, opts: { axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement } };
 }
 /* What a Figma reading was drawn from, as one hash: the plugin code a new drawing of `c` runs, less what the library

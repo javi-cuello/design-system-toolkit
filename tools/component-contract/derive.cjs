@@ -88,6 +88,20 @@ function textFace(n, e) {
   if (typeof n.paragraphIndent === 'number') e.paragraphIndent = n.paragraphIndent;
   for (const k of ['hangingPunctuation', 'hangingList']) if (n[k] === true) e[k] = true;
 }
+/* A group's constraints by its children's (element): per axis, the one word every child states (a child group by its own
+   children's); none where either axis has no one word (a constraint is stated on both axes or neither), or that word is
+   stretch. Tested by test-contract.mjs. */
+function groupConstraints(n) {
+  if (!n || n.type !== 'GROUP' || n.constraints || !(n.children || []).length) return null;
+  const words = n.children.map((c) => { if (c.constraints) { const [h, v] = String(c.constraints).toLowerCase().split('/'); return { horizontal: h, vertical: v }; } return groupConstraints(c) || {}; });
+  const out = {};
+  for (const axis of ['horizontal', 'vertical']) { const w = words[0][axis]; if (w && words.every((x) => x[axis] === w)) out[axis] = w; }
+  // (MIN on both, Figma's default, left unsaid as the walk leaves a layer's out)
+  // (nor stretch on either axis: stretched, derive's place drops the group's length for its insets, and to-figma draws a
+  // group's stretched layers by that length, which a group cannot pin; left unsaid, the group keeps its box, as before)
+  if (out.horizontal === 'stretch' || out.vertical === 'stretch') return null;
+  return out.horizontal && out.vertical && !(out.horizontal === 'min' && out.vertical === 'min') ? out : null;
+}
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -209,6 +223,13 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.absolute) { if (!up || up.layout) e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n, up); }
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
   if (n.constraints) { const [h, v] = n.constraints.toLowerCase().split('/'); e.constraints = { horizontal: h, vertical: v }; }
+  // a group's, which Figma never states (GroupNode has none: "to change the constraints of a group via the API, you must
+  // iterate through the group's children", developers.figma.com/docs/plugins/api/GroupNode/; "a group will inherit its
+  // bounds from the layers contained within it", help.figma.com/hc/en-us/articles/360039957734): its box is its
+  // children's union, so where every child states one word on an axis, the group follows its frame by that word too
+  // (an icon's group round a glyph scaled both ways scales with the instance, 13.06 wide in a 16 main, 9.80 in a 12
+  // instance; code drew the group at its fixed 13.06). A child stating none, or children differing on either axis, leave it unsaid, as before
+  else { const g = groupConstraints(n); if (g) e.constraints = g; }
   // a corner bound to a token is said by it even at 0; per corner, a bound corner's token beside the others' numbers
   const four = (bound, own) => (Array.isArray(bound) ? bound.map((t, i) => t ?? (Array.isArray(own) ? own[i] : own ?? 0)) : bound ?? own);
   if (n.radius || b.radius) e.radius = four(b.radius, n.radius);
@@ -698,7 +719,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // instance cannot override them (figma-fact: no-nested-position-override), so they are the component's, and code reads
       // none there (one placed absolutely in an auto layout keeps them, with the position it states)
       // (but a glyph's scale both ways, which ownGlyph reads after to fold an icon's insides into the icon)
-      if (inInstance && !e.absolute && !(e.constraints && e.constraints.horizontal === 'scale' && e.constraints.vertical === 'scale')) delete e.constraints;
+      if (inInstance && !e.absolute) asInInstance(e);
       // its far edges where it follows its parent's (a focus ring 4 outside its box, all round): how far from the
       // parent's end and bottom, as CSS's right and bottom say it; stretched, its size is its parent's less both
       // offsets, never a number measured at one label's width; centred, both edges say how far its centre stands from
@@ -1038,7 +1059,7 @@ function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } =
 const FOLDED = new WeakMap();
 // (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
 const HELD = new WeakMap();
-function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, cut = null) {
+function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, cut = null, ownCut = null) {
   // (each tree read as the variant it is of: a boolean's flipped tree as the one it was flipped from, the variant a
   // record's `variants` names)
   const variantOf = (t) => (t.from != null && t.from >= 0 && trees[t.from] ? trees[t.from].tree.name : t.tree.name);
@@ -1170,7 +1191,10 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       // (an empty list alone is no hide: an older walk, or a read that failed, records one too; only where the walk
       // recorded a visibility override in it)
       const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
-      const here = new Set(), fo = new Set(), cuts = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      const here = new Set(), fo = new Set(), cuts = new Set(), parts = ownCut ? new Map() : null; ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts, cutParts: parts }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      // (`ownCut`: by the same `when`, each layer cut as its component's own, as the design states it: what a drawing
+      // draws where that component cannot be placed and a box stands in for it, so a part the design draws is drawn)
+      if (ownCut && parts.size) ownCut.set(JSON.stringify(f.when), Object.fromEntries(parts));
       // (`cut`: by the same `when`, the instances under one `found` kept whole there that their own turn cut to their
       // overrides: a layer of one the contract does not list is its component's own, showing, though the outer one lists
       // in full. derive's word, as only its own `mains` says which it cut: a drawing resolving more never guesses. Under
@@ -1543,9 +1567,15 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
+/* A layer as the walk records it inside an instance, where its own point is unsaid (flatten's place; ownInsides holds a
+   component's part to it): no point, as no instance can override one (figma-fact: no-nested-position-override), and no
+   constraints either, but a glyph's scale both ways, which ownGlyph reads after to fold an icon's insides into the icon.
+   In place. */
+const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'scale';
+const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1812,7 +1842,12 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // Checkbox icon's box at 1, 1, scaled), so their absence is the component's own; one the reading does state is
       // compared, so a part code places elsewhere stays a difference (a design's are compared as walked, above)
       const unstated = (m, by) => { const r = { ...m }; for (const f of ['absolute', 'constraints']) if (by[f] === undefined) delete r[f]; return r; };
-      return reading && look(arcForm(sized(y))) === look(arcForm(unstated(sized(x), y)));
+      if (reading) return look(arcForm(sized(y))) === look(arcForm(unstated(sized(x), y)));
+      // a design's: its component's part as the walk records it inside an instance (asInInstance), where the walk keeps
+      // no point of its own: one placed out of an auto layout's flow at a point keeps it and its constraints there
+      // (element), so is compared whole (one the design states at the component's point is its own above, any other kept)
+      const walked = (m) => (m.absolute && m.position === 'absolute' ? m : asInInstance({ ...m }));
+      return look(arcForm(y)) === look(arcForm(walked(x)));
     };
     // (and a slot the instance fills holds what its caller put there, every layer of it said, one like a sample too: a
     // drawing then holds the slot to them alone, its samples taken out, which a cut one would be, to-figma's slotsHeld)
@@ -1823,7 +1858,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const alike = (k) => { const e = anatomy[k], x = stateOf(k); return !!e && !!x && e.kind === 'instance' && x.kind === 'instance' && e.component === x.component && keyMatches(e.key, x.key) && !swapped.includes(match[k.slice(id.length + 1)]) && sorted(e.with || {}) === sorted(x.with || {}); };
     for (const k of kept) { let ok = !!stateOf(k); for (let up = anatomy[k].parent; ok && up && up !== id; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') ok = alike(up); if (ok) keptOver.add(k); }
 
-    for (const k of inner) if (!kept.has(k)) { if ([...kept].some((x) => x.startsWith(k + '/'))) held.add(k); else { delete anatomy[k]; cutAsOwn.add(k); } }
+    for (const k of inner) if (!kept.has(k)) { if ([...kept].some((x) => x.startsWith(k + '/'))) held.add(k); else { if (cutParts) cutParts.set(k, anatomy[k]); delete anatomy[k]; cutAsOwn.add(k); } }
     // a layer kept for another field whose variable modes are its component's part's there: those modes are that
     // component's, as the walk leaves them unsaid inside an instance (it records a placed layer's modes only where
     // overridden), so a reading's, drawn as the component draws them, are left out too (a reading's only: the design's
@@ -2182,7 +2217,7 @@ function deriveWith(...args) {
   SAID = { gaps: new Map(), assisted: {} };
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
-function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [] } = {}, turned = null) {
+function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
@@ -2191,7 +2226,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   if (records) recordsOf(trees, records);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
-  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, cut);
+  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, cut, ownCut);
   const addresses = new Map();
   for (const t of trees) for (const e of t.list) addresses.set(keyOf(e.segs), e.segs);
   const base = flat[0];

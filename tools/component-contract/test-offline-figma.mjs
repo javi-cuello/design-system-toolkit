@@ -71,6 +71,14 @@ try {
   ok('a line drawn without its stroke is a change, the line\'s path and its strokes named', new RegExp(`${line[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} strokes: \\[`).test(out), out);
   ok('…and a clip turned off, the node and clipsContent true → false', /\/Box clipsContent: true → false/.test(out), out);
   ok('…a node gone or new, or a drawing that failed, is a change', shapeDiff({ shape: { a: { type: 'FRAME' } } }, { shape: {} })[0].field === '(node)' && shapeDiff({ shape: {} }, { error: 'boom' })[0].field === 'error');
+  // (a property id the stand-in numbers itself, `<name>#<n>:0`, is its own counter's: renumbered when the drawing makes
+  // another count of nodes before it, and no change of what is drawn; its name, or a library's id, still is)
+  const refs = (k, props = {}) => ({ shape: { a: { type: 'FRAME', componentPropertyReferences: { visible: k }, props } } });
+  ok('…a property id the stand-in\'s counter renumbers is no change; another name is', shapeDiff(refs('Show label#358:0', { 'Show label#358:0': true }), refs('Show label#344:0', { 'Show label#344:0': true })).length === 0
+    && shapeDiff(refs('Show label#358:0'), refs('Show value#358:0')).length === 1 && shapeDiff(refs('Show label#12:7'), refs('Show label#12:8')).length === 1, shapeDiff(refs('Show label#358:0'), refs('Show label#344:0')));
+  const swapDef = (id) => ({ shape: { a: { type: 'COMPONENT_SET', defs: { Icon: { type: 'INSTANCE_SWAP', defaultValue: id } } } } });
+  ok('…and a swap\'s default, a node of the stand-in\'s own numbering, renumbered is no change; another type of node, or a library\'s id, is',
+    shapeDiff(swapDef('C:548'), swapDef('C:596')).length === 0 && shapeDiff(swapDef('C:548'), swapDef('I:548')).length === 1 && shapeDiff(swapDef('12:3'), swapDef('12:4')).length === 1 && shapeDiff({ shape: { a: { type: 'TEXT', characters: 'A:1' } } }, { shape: { a: { type: 'TEXT', characters: 'A:2' } } }).length === 1, shapeDiff(swapDef('C:548'), swapDef('C:596')));
 } finally {
   if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
   if (wasRoots === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = wasRoots;
@@ -679,8 +687,11 @@ try {
     // (derive read with mains that do not resolve the Tag: the same contract, kept whole the same, no cut)
     const blind = (f) => { const x = opts(f), m = x.mains; return { ...x, mains: (n, k) => (n === 'Tag' ? null : m(n, k)) }; };
     const b = T.drawingOf(c, where, args(blind));
+    // (the layers derive cut as a component's own travel apart, as keys.ownParts, and what they need beside the rest
+    // (a text style keyed by name alone, ownUnkeyed, said where such a layer is drawn): what one derive cut, the other did not)
+    const own = ({ ownParts, ownUnkeyed, ...k }) => k;
     ok('drawingOf carries derive\'s cut beside whole, by the variant\'s name; one derive did not cut is in none', Object.values(d.opts.cut || {}).flat().includes('chip/tag')
-      && JSON.stringify(d.opts.whole) === JSON.stringify(b.opts.whole) && JSON.stringify(d.keys) === JSON.stringify(b.keys) && !Object.values(b.opts.cut || {}).flat().length, [d.opts, b.opts]);
+      && JSON.stringify(d.opts.whole) === JSON.stringify(b.opts.whole) && JSON.stringify(own(d.keys)) === JSON.stringify(own(b.keys)) && !Object.values(b.opts.cut || {}).flat().length && !b.keys.ownParts && Object.keys((d.keys.ownParts || {})[d.p.variants[0].name] || {}).length > 0 && (d.keys.ownUnkeyed || []).every((u) => !(d.keys.unkeyed || []).includes(u)), [d.opts, b.opts, d.keys.ownParts, d.keys.unkeyed, d.keys.ownUnkeyed]);
     ok('drawingKey moves with the cut alone', T.drawingKey(c, where, args(opts)) !== T.drawingKey(c, where, args(blind)) && T.drawingKey(c, where, args(opts)) === T.drawingKey(c, where, args(opts)));
   } finally { process.env.TOOLKIT_PROJECTS_ROOT = wasRoot; for (const f of Object.keys(specs)) fs.rmSync(path.join(comps, f), { recursive: true, force: true }); }
 }

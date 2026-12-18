@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, designHugsOn } from './from-code.mjs';
+import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -541,6 +541,8 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     stretchedLength(354, 0, 350, { positioned: true, box: 4 }) === 4 && stretchedLength(354, 0, 350, { positioned: true, box: 4.04 }) === 4 && stretchedLength(40, 2.5, 2.5, { positioned: true, box: 35.0156 }) === 35
     && [stretchedLength(354, 0, 350, { box: 4 }), stretchedLength(354, 0, 350, { positioned: true, border: true, box: 4 }), stretchedLength(null, 0, 350, { positioned: true, box: 4 }),
       stretchedLength(354, null, 350, { positioned: true, box: 4 }), stretchedLength(354, 0, 350, { positioned: true }), stretchedLength(354, 0, 350, { positioned: true, box: 4.06 }), stretchedLength(10, 8, 8, { positioned: true, box: 0 })].every((v) => v === null));
+  ok('…and insets stretch only a box placed absolute: a fixed one is placed against the viewport, never its parent',
+    insetsStretch('absolute') && insetsStretch(' absolute ') && !insetsStretch('fixed') && !insetsStretch('relative') && !insetsStretch(null));
   // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
   // padding box where the reading holds its content length only (16 of content plus 4 of padding: 7.13 rendered), keeps the box
   // 2026-12-11 (S2 F21): the parent is laid out in 1/64 px too, so the box is off the share by its own 1/64 and the
@@ -996,6 +998,22 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
     !writtenAs('--ds-color-background-brand', 'Color/Background/Brand') && writtenAs('--color-background-brand', 'Color/Background/Brand') && !writtenAs('--brand', 'Color/Background/Brand') && !writtenAs('--size-8', 'Spacing/8')
     && !writtenAs('--theme-brandPrimary', 'brand primary') && writtenAs(cssName('Semantic', 'Color/Border/Focus'), 'Color/Border/Focus', 'Semantic'));
 }
+// a token's property worked out once per reading's names (kept, slugs), not once per var at every field: namedBy asked
+// tokenProperty of every row for every var, 10.8 s of a 36 s warm reading (a slider's second trip, 2026-12-18); the
+// answer is the build's name still, and another reading's names are asked again
+{ const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Group ${i % 40}/Tone ${i}`, '#123456', null, 'Theme']), vars = ['--a', '--b', '--c', '--d'];
+  // (tokenProperty is counted by the one lookup of `slugs` it makes per call, `<collection>\0<name>`: never by time)
+  let asked = 0;
+  const names = { kept: new Set(['theme\0colour.group-1.tone-1']), slugs: new Proxy({ Theme: 'theme' }, { get: (t, k) => { if (typeof k === 'string' && k.includes('\0')) asked++; return t[k]; } }) };
+  namedBy('background', '#123456', table, vars, names);
+  const first = asked;
+  for (let i = 0; i < 5; i++) namedBy('background', '#123456', table, vars, names);
+  ok('namedBy asked again under the same names answers from the properties it worked out, not the build\'s naming again', first > 0 && asked === first, { first, asked });
+  const css = tokenProperty('Colour/Group 1/Tone 1', 'Theme', names.kept, names.slugs).css;
+  ok('…naming the build\'s property still, and under other names the property those names give',
+    namedBy('background', '#123456', table, [css], names) === 'Colour/Group 1/Tone 1'
+    && namedBy('background', '#123456', table, [css], { kept: new Set(), slugs: null }) === null
+    && namedBy('background', '#123456', table, ['--colour-group-1-tone-1'], { kept: new Set(), slugs: null }) === 'Colour/Group 1/Tone 1', css); }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
 { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
@@ -3437,6 +3455,34 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-12-18 (review of ca5a9a57): a frame placed absolute and pinned top and bottom writes no length; a part scaled
+// inside it (50% of it, 25% down) resolves against the room its insets leave, 100.123 less 3.3 and 4.4, never the box
+// Chrome rounds it to: its point read off that room, 23.11 of the contract's 23.106, not 23.09 off the box (writtenRoom)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stretch-room-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const room = 100.123 - 3.3 - 4.4;
+    const frame = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 10, height: room, absolute: { x: 4, y: 3.3, end: 30, bottom: 4.4 }, constraints: { horizontal: 'min', vertical: 'stretch' }, background: '#00ff00' };
+    const line = { kind: 'container', parent: 'frame', order: 0, position: 'absolute', width: 2, height: room / 2, absolute: { x: 4, y: room / 4, end: 4, bottom: room / 4 }, constraints: { horizontal: 'min', vertical: 'scale' }, background: '#ff0000' };
+    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 100.123, background: '#ffffff' }, frame, 'frame/line': line }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
+    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 100.123, sizing: 'FIXED/FIXED', children: [{ name: 'Frame', type: 'FRAME', w: 10, h: room, children: [{ name: 'Line', type: 'RECTANGLE', w: 2, h: room / 2 }] }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a part inside a stretched frame in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, l = a['frame/line'] || {};
+      ok('a part scaled inside a frame stretched between two insets, in a positioned parent, resolves its share against the room the insets leave, not the frame\'s rounded box',
+        r.status === 0 && a.frame && Math.abs(a.frame.height - room) < 0.005 && (a.frame.constraints || {}).vertical === 'stretch' && l.absolute && l.absolute.y === +(room / 4).toFixed(2) && Math.abs(l.height - room / 2) < 0.005,
+        JSON.stringify([r.status, a.frame, l, r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // 2026-12-17 (report c0995e3f): a placed part turned a quarter and scaled is drawn in its placed wrapper, the wrapper's
 // insets and size shares of the parent: read back, its own sizes from the wrapper's, swapped (its length the share of
 // the parent's written length, shareOf), its point and far edge as the contract states them (and the far edge a scaled
@@ -5079,6 +5125,49 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   // stands in the swap's place, not the own part's
   ok('passedSwaps: the same component as an own part, passed into the swap, is the swap\'s value',
     JSON.stringify(passedSwaps(bar, 'bar', [{ id: 'bar/content/textLarge', kind: 'instance', parent: 'bar/content', slug: 'title' }, { id: 'bar/content/title', kind: 'instance', parent: 'bar/content', slug: 'title' }], (sl) => lib[sl], byName)) === '{"Image":"Text Large"}'); }
+{ // a drawing swapped for another drawing, walked under the name Figma gives a swapped layer, the component swapped in
+  // (an icon's iconIcon, by default Image, given Search, walked as its search): the swap's value where the design says
+  // that prop swaps the layer read there (`swapped`, swapLayerOf by withKeys); a drawing beside it the design does not
+  // say so of is none
+  const image = { component: 'Image', props: {}, anatomy: { root: { kind: 'container' }, g: { kind: 'graphic', parent: 'root' } } }, search = { ...image, component: 'Search (remote 837dd0)', figma: { name: 'Search' } };
+  const icon = { component: 'Icon', props: { icon: { type: 'instance', figma: '<icon>', swaps: ['iconIcon'] } }, anatomy: { root: { kind: 'container' }, iconIcon: { kind: 'instance', parent: 'root', component: 'Image' } }, variants: [] };
+  const lib = { image, search }, byName = (nm) => Object.values(lib).find((y) => y.component === nm);
+  const got = (raw, swapped) => JSON.stringify(passedSwaps(icon, 'ic', raw, (sl) => lib[sl], byName, {}, swapped));
+  const read = [{ id: 'ic/search', kind: 'instance', parent: 'ic', slug: 'search' }];
+  ok('passedSwaps: a drawing in a swapped layer Figma names after the component swapped in is the swap\'s value, where the design says that prop swaps it',
+    got(read, (k, f) => k === 'ic/search' && f === '<icon>') === '{"<icon>":"Search"}' && got(read) === '{}' && got(read, (k, f) => k === 'ic/search' && f === '<other>') === '{}'
+    && got([{ id: 'ic/image', kind: 'instance', parent: 'ic', slug: 'image' }], () => true) === '{}', got(read, (k, f) => k === 'ic/search' && f === '<icon>')); }
+{ // which layer a placed component's prop swaps, by the design's withKeys at the placement (Figma names a swapped layer
+  // after the component swapped in): that prop's key, by one entry of its bare name (any case), on the one layer of that
+  // key directly under the swap's parent, at some combination of fc's placement (the base, a variant's add or set), and
+  // at none given to another prop; else no
+  const icon = { component: 'Icon', props: { icon: { type: 'instance', figma: '<icon>', swaps: ['iconIcon'] }, badge: { type: 'instance', figma: '<badge>', swaps: ['badge'] } }, anatomy: { root: { kind: 'container' }, iconIcon: { kind: 'instance', parent: 'root', component: 'Image' } }, variants: [] };
+  const design = (withKeys, component = 'Icon', more = {}, variants = []) => ({ component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, ic: { kind: 'instance', parent: 'root', component, ...(withKeys && { withKeys }) },
+    'ic/search': { kind: 'instance', parent: 'ic', component: 'Search', key: 'ks' }, other: { kind: 'instance', parent: 'root', component: 'Search', key: 'kq' }, ...more }, variants });
+  const real = design({ '<icon>#1:2': 'ks' }), at = (d, k = 'ic/search', prop = '<icon>', under = 'ic') => swapLayerOf(d, 'ic', k, icon, prop, under);
+  ok('swapLayerOf: the layer the design\'s withKeys give that prop\'s key, inside that component\'s placement; else no',
+    at(real) && at(design({ '<ICON>#1:2': 'ks' })) && !at(real, 'ic/search', '<badge>') && !at(design(null)) && !at(real, 'ic/search', '<unknown>')
+    && !at(design({ '<icon>': 'ks', '<badge>': 'ks' })) && !at(design({ '<icon>': 'ks' }, 'Other')) && !at(design({ '<icon>': 'kq' }), 'other', '<icon>', 'root'));
+  ok('…two entries of one bare name, two layers of that key under the parent, a layer deeper than the parent, or one not an instance or keyless: no',
+    !at(design({ '<icon>#1:2': 'ks', '<icon>#5:6': 'ks' })) && !at(design({ '<icon>': 'ks' }, 'Icon', { 'ic/search2': { kind: 'instance', parent: 'ic', component: 'Search', key: 'ks' } }))
+    && !at(design({ '<icon>': 'ks' }, 'Icon', { 'ic/x': { kind: 'container', parent: 'ic' }, 'ic/x/deep': { kind: 'instance', parent: 'ic/x', key: 'ks' } }), 'ic/x/deep')
+    && !at(design({ '<icon>': 'ks' }, 'Icon', { 'ic/g': { kind: 'graphic', parent: 'ic', key: 'kg' } }), 'ic/g') && !at(design({ '<icon>': 'ks' }, 'Icon', { 'ic/n': { kind: 'instance', parent: 'ic' } }), 'ic/n'));
+  // (a variant's own placement: its withKeys set, its component set, its own key of the layer; and one variant giving the
+  // key to another prop makes it no prop's)
+  const vSet = design(null, 'Icon', {}, [{ when: { s: 'on' }, set: { 'ic.withKeys': { '<icon>': 'kv' }, 'ic/search.key': 'kv' } }]);
+  const vAdd = { ...design(null), anatomy: { root: { kind: 'container' } }, variants: [{ when: { s: 'on' }, add: { ic: { kind: 'instance', parent: 'root', component: 'Icon', withKeys: { '<icon>': 'ks' } }, 'ic/search': { kind: 'instance', parent: 'ic', key: 'ks' } } }] };
+  ok('…a variant\'s placement says it as the base\'s does: its sets over its adds over the base; one variant giving that key to another prop, or setting another component, no',
+    at(vSet) && at(vAdd) && !at(design({ '<icon>': 'ks' }, 'Icon', {}, [{ when: { s: 'on' }, set: { 'ic.withKeys': { '<badge>': 'ks' } } }]))
+    && !at(design(null, 'Icon', {}, [{ when: { s: 'on' }, set: { 'ic.withKeys': { '<icon>': 'ks' }, 'ic.component': 'Other' } }])));
+  // and through passedSwaps, the read drawing there is that prop's value, by what the code drew; a drawing the design
+  // does not place there (the code drew close where the design swaps in search) reads none, as Figma's name for it is
+  // unknown here: no value, never a guess
+  const image = { component: 'Image', props: {}, anatomy: { root: { kind: 'container' }, g: { kind: 'graphic', parent: 'root' } } }, search = { ...image, component: 'Search (remote ks)', figma: { name: 'Search' } }, close = { ...image, component: 'Close', figma: { name: 'Close' } };
+  const lib = { image, search, close }, byName = (nm) => Object.values(lib).find((y) => y.component === nm), sw = (d) => (k, f, under) => swapLayerOf(d, 'ic', k, icon, f, under);
+  const read = [{ id: 'ic/search', kind: 'instance', parent: 'ic', slug: 'search' }], got = (d, r = read, f = icon) => JSON.stringify(passedSwaps(f, 'ic', r, (sl) => lib[sl], byName, {}, sw(d)));
+  const withBadge = { ...icon, anatomy: { ...icon.anatomy, search: { kind: 'instance', parent: 'root', component: 'Search (remote ks)' } } };
+  ok('passedSwaps with swapLayerOf: the drawing the code draws in the layer the design says <icon> swaps is its value; no withKeys, another drawing, or the component\'s own part there, none',
+    got(real) === '{"<icon>":"Search"}' && got(design(null)) === '{}' && got(real, [{ id: 'ic/close', kind: 'instance', parent: 'ic', slug: 'close' }]) === '{}' && got(real, read, withBadge) === '{}'); }
 { // a part placed absolutely inside a placed component, added at one prop and moved at another (a picker's menu, open at
   // focus, lower at compact): the move is kept, judged by the part as the variant where it is drawn adds it, never by
   // another variant's add of it (one the design rules out, which draws it in flow)
@@ -5688,5 +5777,26 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('…a colour the drawing already draws its graphic in is no override, left as read', !markColourInside(same, mains, atP) && same.anatomy['icon/mark'].background === 'C/icon');
   const had = read(); had.anatomy['icon/mark/box/glyph'] = { kind: 'graphic', parent: 'icon/mark', background: 'C/own' };
   ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, atP) && had.anatomy['icon/mark'].background === 'C/inverse');
+  const other = read(); delete other.anatomy['icon/mark'].collections; warn.anatomy['box/glyph'].collections = { 'C/icon': 'Main colours' };
+  markColourInside(other, mains, atP); delete warn.anatomy['box/glyph'].collections;
+  ok('…the graphic keeps none of its main\'s collections, which name the main\'s own colour, not the one read', !other.anatomy['icon/mark/box/glyph'].collections, JSON.stringify(other.anatomy['icon/mark/box/glyph']));
+  const varied = read(); varied.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn', 'icon/mark.collections': { 'C/warn': 'Color' }, 'icon/flat.background': 'C/warn' } }];
+  markColourInside(varied, mains, atP);
+  const vs = varied.variants[0].set;
+  ok('…a variant\'s colour on a mark whose colour went inside goes to the same graphic, its collections with it; a mark left as read keeps its variant\'s',
+    vs['icon/mark/box/glyph.background'] === 'C/warn' && vs['icon/mark/box/glyph.collections']['C/warn'] === 'Color' && !('icon/mark.background' in vs) && !('icon/mark.collections' in vs) && vs['icon/flat.background'] === 'C/warn', JSON.stringify(vs));
+  const swapped = read(); swapped.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.component': 'Flat', 'icon/mark.background': 'C/warn' } }];
+  markColourInside(swapped, mains, atP);
+  ok('…but one whose variant places another component there keeps the colour on the mark, as its graphic is not the one read under it', swapped.variants[0].set['icon/mark.background'] === 'C/warn', JSON.stringify(swapped.variants[0].set));
+  const readded = read(); readded.variants = [{ when: { tone: 'a' }, add: { 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Flat' } }, set: { 'icon/mark.background': 'C/warn' } }, { when: { tone: 'b' }, remove: ['icon/mark'], set: { 'icon/mark.background': 'C/warn' } }];
+  markColourInside(readded, mains, atP);
+  ok('…nor one whose variant adds its own layer there or removes it', readded.variants.every((v) => v.set['icon/mark.background'] === 'C/warn'), JSON.stringify(readded.variants));
+  const two = read(); two.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn', 'icon/mark.collections': { 'C/warn': 'Color', 'C/line': 'Lines' } } }];
+  markColourInside(two, mains, atP);
+  ok('…and only the colour\'s own collection goes with it, any other staying on the mark', JSON.stringify(two.variants[0].set['icon/mark/box/glyph.collections']) === '{"C/warn":"Color"}' && JSON.stringify(two.variants[0].set['icon/mark.collections']) === '{"C/line":"Lines"}', JSON.stringify(two.variants[0].set));
+  const bare = read(); bare.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn' } }];
+  markColourInside(bare, mains, atP);
+  ok('…and a variant\'s colour with no collection of its own clears the base colour\'s on the graphic, which names the base colour, not this one',
+    bare.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && bare.variants[0].set['icon/mark/box/glyph.background'] === 'C/warn' && Object.hasOwn(bare.variants[0].set, 'icon/mark/box/glyph.collections') && bare.variants[0].set['icon/mark/box/glyph.collections'] === null, JSON.stringify(bare.variants[0].set));
 }
 console.log(`${n}/${n} passed`);

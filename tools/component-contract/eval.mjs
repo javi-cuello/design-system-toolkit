@@ -80,7 +80,7 @@ import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
-import { closureOf } from './site.mjs';
+import { closureOf, closuresOf } from './site.mjs';
 import { facesOf } from './faces.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
@@ -355,9 +355,9 @@ export const GAPS = {
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
   'inside-foreign': 'the insides of a component the library does not hold, where the markup leaves it closed (a prop swaps it, or it sits in a held component): one it draws open is compared',
   'foreign-own': 'the props, layout and clipping of a component the library does not hold, where the markup leaves it closed',
-  // (Figma keeps the binding on a hugging instance and sizes it by the word: figma-fact:hug-ignores-bound-size; on one that
-  // fills, figma-fact:size-binding-inert-under-fill)
-  'hug-binding': 'a size the design binds to a token on an instance that hugs or fills it (derive `bound`): the drawing sizes it by the word and the binding draws nothing, so no sheet writes it',
+  // (a binding beside fill draws nothing, figma-fact:size-binding-inert-under-fill, a fact with no kept probe, so left to
+  // code; one beside hug on every axis is the library's stored file, stored-state.mjs `hug-binding`)
+  'fill-binding': 'a size the design binds to a token on an instance that fills it on an axis it binds (derive `bound`), hugging the rest: the drawing sizes it by the word and the binding draws nothing, so no sheet writes it',
   'unbound-prop': 'a prop the placed component declares that drives no layer of it (no layer references it, the snapshot\'s links): the library\'s defect, a prop bound to nothing, so the design draws the same whatever it is given and no markup has a layer to pass it to',
 };
 /* The props a component declares that drive no layer, by the stored spec (snapshot `figma.json`): a text, boolean or
@@ -674,14 +674,16 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // drawing sizes it by the word, the binding drawing nothing, so no sheet writes it; only where the reading drew none
   const hugBound = (at, row) => {
     const m = /^(.+)\.bound(?:\.(width|height))?$/.exec(at);
-    if (!m || row.drawn != null) return false;
+    if (!m || row.drawn != null) return null;
     const axes = m[2] ? [m[2]] : row.library && typeof row.library === 'object' ? Object.keys(row.library) : [];
-    return axes.length > 0 && rowAnatomies(row).every((A) => { const e = A !== NONE && A[m[1]]; return !!e && e.kind === 'instance' && axes.every((k) => e[k] === 'hug' || e[k] === 'fill'); });
+    if (!(axes.length > 0 && rowAnatomies(row).every((A) => { const e = A !== NONE && A[m[1]]; return !!e && e.kind === 'instance' && axes.every((k) => e[k] === 'hug' || e[k] === 'fill'); }))) return null;
+    // (hug on every bound axis at every combination: the library's stored file; any fill: left to code)
+    return rowAnatomies(row).every((A) => axes.every((k) => A[m[1]][k] === 'hug')) ? 'hug-binding' : 'fill-binding';
   };
   const unwritten = (at, row) => (!row ? null : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
     : Array.isArray(row.library) && row.drawn == null && /\.vertexRadii$/.test(at) && onPath(at.slice(0, -'.vertexRadii'.length)) ? 'path-radius'
     : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && isBoolean(row.library) && !visibilityWritten(at.slice(0, -'.visible'.length), row.library) ? 'unwritten-visibility'
-    : hugBound(at, row) ? 'hug-binding'
+    : hugBound(at, row) ? hugBound(at, row)
     : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) && oneToken(at.split('.')[0], row.library, row.drawn) ? 'one-css-name' : null);
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
   // the props this component's pointer state alone sets on it (a slider's item Active at hover): no markup holds either,
@@ -898,7 +900,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '13c82be8f8dea16f75bf5c402b7c6ece1da1057d', 61: '7ab7ca959ac6b401cafe26338e497f7d97243d6c', 62: 'a37e37cd41338e2236d1efac41d17224d63bef03' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '13c82be8f8dea16f75bf5c402b7c6ece1da1057d', 61: '7ab7ca959ac6b401cafe26338e497f7d97243d6c', 62: 'a37e37cd41338e2236d1efac41d17224d63bef03', 63: '14095c855ba559844551642594aac03b7af2ffe6' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY], NAMED_GAPS],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, isSameApartFromGaps, rowKinds, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1110,7 +1112,10 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   // settings the self leg draws with)
   // (a markup the generator refuses to draw at all, its refusal thrown, is one such: `refused`, never a reading counted clean)
   // (and each name its generated type requires from the caller, to-markup requiredIn: listed, never unsaid)
-  const unsaidLeg = (contract, folder) => { try { const required = requiredIn(contract, { library }); return { unsaid: unsaidIn(contract, { library, settings: settingsOf(folder) }).map(({ at, kind }) => ({ at, kind })), ...(required.length && { required }) }; } catch (e) { return { unsaid: [{ at: 'root', kind: 'refused', why: e.message }] }; } };
+  // (worked out once a folder, as the self and second legs both carry it of the same contract: the generator's build is
+  // most of a measure's time)
+  const unsaidAt = new Map(), unsaidLeg = (contract, folder) => { if (!unsaidAt.has(folder)) unsaidAt.set(folder, unsaidOnce(contract, folder)); return structuredClone(unsaidAt.get(folder)); };
+  const unsaidOnce = (contract, folder) => { try { const required = requiredIn(contract, { library }); return { unsaid: unsaidIn(contract, { library, settings: settingsOf(folder) }).map(({ at, kind }) => ({ at, kind })), ...(required.length && { required }) }; } catch (e) { return { unsaid: [{ at: 'root', kind: 'refused', why: e.message }] }; } };
   // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
   let figmaCtx = null;
   // (and a walked drawing's compare kept between reports, under all it reads: the drawing, its contract, every
@@ -2437,10 +2442,14 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
     for (const s of f.sets) for (const [c, why] of Object.entries(s.stale)) if (of(s.set)) of(s.set).stale[`figma ${c}`] = why;
   }
   const code = legs.filter((l) => l === 'self' || l === 'second');
-  if (code.length) {
-    const now = await today(folders);
+  // (only the sets' components, and what they place, keyed and measured: a component no set names is reported by none,
+  // and keying and measuring every one was most of the run, 2026-12-18; no set naming one, nothing is, as an empty
+  // `only` reads as every component to todayOf and measure)
+  const named = [...new Set(out.flatMap((s) => s.names))];
+  if (code.length && named.length) {
+    const now = await today(named);
     if (now.selfUnchecked) unchecked.push(`${code.join(', ')}: ${now.selfUnchecked}`);
-    const before = readingKeysNow(where.projectDir), m = withReadings(where.projectDir, measure(where, folders, now, { legs: code, older: true }), before), taken = readTaken(where.projectDir).self || {};
+    const before = readingKeysNow(where.projectDir), m = withReadings(where.projectDir, measure(where, named, now, { legs: code, older: true }), before), taken = readTaken(where.projectDir).self || {};
     for (const s of out) for (const c of s.names) {
       for (const leg of code) { const x = m.legs[leg][c]; if (!x) continue; if (!x.rows) s.unread[`${leg} ${c}`] = x.skipped || 'not read'; else { s.readings[`${leg} ${c}`] = x.reading || null; if (x.stale) s.stale[`${leg} ${c}`] = x.stale; } }
       const own = m.legs.self && m.legs.self[c];
@@ -2460,8 +2469,12 @@ async function todayOfAll(label, where, only, log, figma = true) {
 /* Whether every rule of a sheet names its element (`ds-x`), so it styles nothing outside it: its selectors, at-rules aside. */
 export function scopedTo(css, root) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const m of bare.matchAll(/([^{};]+)\{/g)) {
-    const sel = m[1].trim();
+  // (each run between braces and semicolons that a brace opens, split once: matching `([^{};]+)\{` tried every start of
+  // a run that ends in `;` or `}` again, quadratic in a sheet's declarations, a quarter of --stale-today's time, 2026-12-18)
+  const runs = bare.split(/([{};])/), named = new RegExp(`(^|[^\\w-])${root}(?![\\w-])`);
+  for (let r = 0; r < runs.length - 1; r += 2) {
+    if (runs[r + 1] !== '{' || !runs[r]) continue;
+    const sel = runs[r].trim();
     // a name every sheet shares (an animation's, a registered property's, a font's) is no element's: unscoped
     if (/^@(keyframes|property|font-face|counter-style)\b/.test(sel)) return false;
     if (!sel || sel.startsWith('@') || /^(from|to|\d+%)(\s*,\s*(from|to|\d+%))*$/.test(sel)) continue;
@@ -2469,7 +2482,7 @@ export function scopedTo(css, root) {
     const list = []; let depth = 0, at = 0;
     for (let i = 0; i < sel.length; i++) { const ch = sel[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { list.push(sel.slice(at, i)); at = i + 1; } }
     list.push(sel.slice(at));
-    if (list.some((x) => !new RegExp(`(^|[^\\w-])${root}(?![\\w-])`).test(x))) return false;
+    if (list.some((x) => !named.test(x))) return false;
   }
   return true;
 }
@@ -2479,8 +2492,8 @@ export function scopedTo(css, root) {
    what all share: so a change to one moves it and what places it, nothing else. */
 export function closureHashes(library, own, shared, only = []) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
-  return Object.fromEntries(Object.keys(byFolder).filter((f) => !only.length || only.includes(f)).map((f) => [f, hash([shared, ...[...closureOf(library, [f])].sort().map((g) => `${g}:${own[g]}`)])]));
+  const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex'), closure = closuresOf(library);
+  return Object.fromEntries(Object.keys(byFolder).filter((f) => !only.length || only.includes(f)).map((f) => [f, hash([shared, ...[...closure([f])].sort().map((g) => `${g}:${own[g]}`)])]));
 }
 
 /* The read cache's line for a run, summed from each reading's output (from-code's `read cache: …` line): answers kept

@@ -3161,6 +3161,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       { name: 'Glyph', type: 'VECTOR', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'], paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 14 0 L 14 14 Z' }] }] }] }] });
   const css = toCss(c, 'image'), rule = (sel) => (css.split(sel + ' {')[1] || '').split('}')[0];
   // covers to-code: group position-xy
-  ok('a group\'s child is drawn in the group\'s box at its own point there, the group at its point in the frame',
-    /inset-inline-start: 0\.0625rem;/.test(rule('.image > .image__icon')) && /inset-inline-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')) && /inset-block-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')), css); }
+  // (2026-12-18: the group scaling with its frame as its glyph does, derive's groupConstraints, its point and size a share
+  // of the frame's: 1 of 16, 14 of 16, so an instance drawn smaller draws the glyph smaller, as Figma does)
+  ok('a group\'s child is drawn in the group\'s box at its own point there, the group at its point in the frame, scaled with it',
+    /inset-inline-start: 6\.25%;/.test(rule('.image > .image__icon')) && /inline-size: 87\.5%;/.test(rule('.image > .image__icon')) && /inset-inline-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')) && /inset-block-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')), css); }
 console.log(`${n} passed`);

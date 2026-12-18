@@ -1483,8 +1483,18 @@ export function strokeProps(border, field, side = null) {
    token's words (`--ds-color-background-primary` for Color/Background/Primary) is another name the code chose, never
    this token's: read as the value it holds, which the compare holds to the design's token by value. */
 export function writtenAs(custom, token, collection = '', { kept = null, slugs = null } = {}) {
-  const r = tokenProperty(token, collection || null, kept && kept.size ? kept : null, slugs);
-  return !!r.css && custom === r.css;
+  return custom === propertyOf(token, collection || null, kept && kept.size ? kept : null, slugs);
+}
+/* tokenProperty's css, or null where it names none, kept per `kept` and `slugs` (each held by the reading, never
+   changed after it is made) and per token and collection: namedBy asks it of every row of the table for every var at
+   every field, 10.8 s of a 36 s warm reading. */
+const PROPERTIES = new WeakMap(), NO_NAMES = {};
+function propertyOf(token, collection, kept, slugs) {
+  const byKept = PROPERTIES.get(kept || NO_NAMES) || PROPERTIES.set(kept || NO_NAMES, new WeakMap()).get(kept || NO_NAMES);
+  const memo = byKept.get(slugs || NO_NAMES) || byKept.set(slugs || NO_NAMES, new Map()).get(slugs || NO_NAMES);
+  const k = JSON.stringify([token, collection]);
+  if (!memo.has(k)) memo.set(k, tokenProperty(token, collection, kept, slugs).css || null);
+  return memo.get(k);
 }
 /* The token a value's vars name (`vars`, outermost first, authoredVars), where one is that token's own property
    (writtenAs) and the token holds the value in one of its modes (a contextual field token is one colour on the
@@ -1890,7 +1900,7 @@ export function markGlyph(M) {
 /* A colour read on a mark that is the instance of a drawing the library holds (labelGlyphs, asIcon) whose one graphic sits
    inside boxes (markGlyph): the colour is that graphic's, as the design says it, on the layer under the instance, with
    the boxes it sits in, so the instance carries none of its own. Where the graphic is at the root the mark's colour is
-   read as it was. Changes the reading in place; true where
+   read as it was. A variant that sets another colour on such a mark sets it on the same graphic. Changes the reading in place; true where
    any moved. `atProps(main, with)` the drawing's anatomy at the instance's props. Tested by test-from-code.mjs. */
 export function markColourInside(fromCode, mainOf, atProps) {
   let moved = false;
@@ -1902,14 +1912,38 @@ export function markColourInside(fromCode, mainOf, atProps) {
   };
   const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
   const down = (a, id, e, d) => {
-    // (the drawing's own geometry, absolute, constraints, paths, is its main's: an instance's insides record none of it)
-    for (const [k, { absolute, constraints, paths, ...g }] of d.layers) a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
+    // (the drawing's own geometry, absolute, constraints, paths, is its main's: an instance's insides record none of it;
+    // nor its graphic's collections, which name the main's own colour, not the one read)
+    for (const [k, { absolute, constraints, paths, ...g }] of d.layers) {
+      if (k === d.key) delete g.collections;
+      a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
+    }
     if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
     delete e.background;
     moved = true;
   };
-  const every = [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})];
-  for (const a of every) for (const [id, e] of Object.entries(a)) { const d = place(a, id, e); if (d) down(a, id, e, d); }
+  const base = fromCode.anatomy || {}, inside = {};
+  for (const [id, e] of Object.entries(base)) { const d = place(base, id, e); if (d) { down(base, id, e, d); inside[id] = at(id, d.key); } }
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) { const d = place(v.add, id, e); if (d) down(v.add, id, e, d); }
+  // a variant's colour on a mark whose base colour went inside goes to the same graphic, its collections with it, where
+  // the variant places the same drawing there (no other component, key or props of it, whose graphic is not that one)
+  for (const v of fromCode.variants || []) {
+    const s = v.set;
+    if (s) for (const [id, g] of Object.entries(inside)) {
+      // (nor where the variant adds its own layer there or removes it: that layer is not the base's drawing)
+      if (!Object.hasOwn(s, `${id}.background`) || ['component', 'key', 'with'].some((f) => Object.hasOwn(s, `${id}.${f}`))
+        || Object.hasOwn(v.add || {}, id) || (v.remove || []).includes(id)) continue;
+      const bg = s[`${id}.background`], c = s[`${id}.collections`];
+      s[`${g}.background`] = bg; delete s[`${id}.background`];
+      // (only the colour's own collection goes with it; any other stays on the mark, as the base keeps it)
+      if (c && typeof c === 'object' && Object.hasOwn(c, bg)) {
+        s[`${g}.collections`] = { [bg]: c[bg] };
+        const rest = Object.fromEntries(Object.entries(c).filter(([k]) => k !== bg));
+        if (Object.keys(rest).length) s[`${id}.collections`] = rest; else delete s[`${id}.collections`];
+      } else s[`${g}.collections`] = null; // (none of its own: the base colour's, which the graphic took in the base, is not this one's)
+      moved = true;
+    }
+  }
   return moved;
 }
 
@@ -2684,6 +2718,10 @@ export const windingOf = (rule, self) => (['NONZERO', 'EVENODD'].includes(rule) 
    rendered (`box`, read to two decimals) within 1/64 px of the share, plus the half hundredth that reading rounds to; a
    min or max size, or a padding the reading's length leaves out, moves the box further and the box stands. Else null. Tested by
    test-from-code.mjs. */
+/* Whether a box's insets stretch it between its parent's edges: only one placed absolute (CSS 2.2 §10.3.7, §10.6.4);
+   a fixed one's containing block is the viewport, never its parent (CSS 2.2 §10.1). Tested by test-from-code.mjs. */
+export const insetsStretch = (position) => /^absolute$/.test(String(position || '').trim());
+
 export function shareOf(written, room, { positioned = false, border = false, box = null } = {}) {
   const m = /^\s*((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%\s*$/.exec(String(written ?? ''));
   if (!m || !positioned || border || typeof room !== 'number' || !Number.isFinite(room) || typeof box !== 'number') return null;
@@ -4669,13 +4707,38 @@ export function restOf(design) {
   const p = design && Object.values(design.props || {}).find((q) => q.role === 'interaction');
   return p && p.default !== 'rest' && (p.values || []).includes('rest') ? p.default : 'rest';
 }
+/** Whether the design's layer `k`, under `under` inside the instance of `fc` it places at `at`, is the one `fc`'s instance
+ * prop `prop` (its Figma name) swaps there: Figma names a swapped layer after the component swapped in, so its id says
+ * nothing, and the design's withKeys say it. At some combination (the base, or a variant's own placement, its sets over
+ * its adds over the base) the placement is `fc`'s component and its withKeys give `prop`, by one entry of that bare name,
+ * the key `k` holds there; at none is that key given to another instance prop of `fc`; and `k` is an instance directly
+ * under `under` (the placement or a layer inside it), the one layer there holding that key. None recorded, two entries of one name, or two props given the
+ * key, says no. Tested by test-from-code.mjs. */
+export function swapLayerOf(design, at, k, fc, prop, under) {
+  const base = design.anatomy || {}, vs = design.variants || [], low = (x) => String(x).toLowerCase();
+  const of = (v, el, f) => (v && `${el}.${f}` in (v.set || {}) ? setValue(v.set[`${el}.${f}`]) : v && (v.add || {})[el] ? v.add[el][f] : base[el] && base[el][f]);
+  const there = (v, el) => !!(base[el] || (v && (v.add || {})[el]));
+  const names = Object.values(fc.props || {}).filter((p) => p && p.type === 'instance' && p.figma).map((p) => p.figma);
+  if (!names.includes(prop) || (under !== at && !String(under).startsWith(`${at}/`))) return false;
+  const given = (wk, f, key) => { const xs = Object.keys(wk || {}).filter((y) => low(bareProp(y)) === low(f)); return xs.length === 1 && wk[xs[0]] === key; };
+  const combos = [null, ...vs].filter((v) => there(v, at) && there(v, k));
+  const hits = combos.map((v) => {
+    const key = of(v, k, 'key'), wk = of(v, at, 'withKeys');
+    if (of(v, k, 'kind') !== 'instance' || !key || of(v, k, 'parent') !== under || of(v, at, 'component') !== fc.component) return null;
+    const layers = new Set([...Object.keys(base), ...Object.keys((v && v.add) || {})]);
+    if ([...layers].filter((x) => there(v, x) && of(v, x, 'parent') === under && of(v, x, 'key') === key).length !== 1) return null;
+    return { mine: given(wk, prop, key), other: names.some((f) => f !== prop && given(wk, f, key)) };
+  });
+  return hits.some((h) => h && h.mine) && !hits.some((h) => h && h.other);
+}
 /** What a placed component's swap of a drawing (a placeholder in its layer, a picker's options slot, a list item's
  * divider) is given, read from what the page draws there: a component of the library's under the swapped layer's parent
  * in place of the placeholder, or a drawing as the swapped layer itself (its own id, never a sibling drawing in that box,
- * which may be drawn where the swap's layer is hidden), by the name Figma's swap gives it (its contract's figma.name),
+ * which may be drawn where the swap's layer is hidden; or the layer the design says the prop swaps there, `swapped`,
+ * which Figma names after the component swapped in), by the name Figma's swap gives it (its contract's figma.name),
  * else its last name. None where it is the drawing the layer places at the instance's props (`w`, by Figma's names: a
  * variant's own, else the base's). `bySlug` and `byName` find a contract. Tested by test-from-code.mjs. */
-export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}) {
+export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false) {
   const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) }, here = atProps(fc, w0 || {});
   for (const q of Object.values(fc.props || {})) {
     if (q.type !== 'instance' || !q.figma) continue;
@@ -4689,9 +4752,11 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}) {
       // (a drawing passed is a value as any component is: a list item's divider, full-width by default, given the
       // middle-inset one; only the drawing the layer places at these props is none, S2 I9), by the name Figma's swap gives
       // it (the walked contract's figma.name, Horizontal/Middle-inset, a group path the last name drops), else its last
-      // name; a drawing only as the swapped layer itself, `${id}/${sp}`, never another drawing in its box
+      // name; a drawing only as the swapped layer itself, `${id}/${sp}`, or the layer the design says this prop swaps
+      // there (`swapped(id, figma, parent)`, swapLayerOf: Figma names a swapped layer after the component swapped in, an icon's
+      // iconIcon given Search walked as its search), never another drawing in its box
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
-      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).find(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}`))?.[1];
+      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).find(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
     }
   }
@@ -5570,7 +5635,19 @@ async function main() {
         if (!(u.id in shown)) return written ? null : u[axis];
         // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
         const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const px = lengthPx(w, C.remPx); return px != null && px >= 0 ? px : null; };
-        return len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles })) ?? (written ? null : u[axis]);
+        const own = len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles }));
+        if (own != null) return own;
+        // (one written no length but placed absolute and stretched between two insets it writes, in a positioned
+        // parent: that parent's written room less both, where its box confirms it (stretchedLength), a frame pinned top and
+        // bottom whose line is 100% of it; insets only stretch an absolutely positioned box, CSS 2 §10.3.7; a fixed one is placed against the viewport, not its
+        // parent, so it is none. Each inset the
+        // logical property first, as css.mjs writes it, else the physical one, as insetsOf reads)
+        const up = raw.find((r) => r.id === u.parent), ends = axis === 'width' ? [['inset-inline-start', 'left'], ['inset-inline-end', 'right']] : [['inset-block-start', 'top'], ['inset-block-end', 'bottom']];
+        const placed = insetsStretch(await authoredWidth(L.tab, sel, 'position', { raw: true, cache: styles }));
+        const inset = async ([l, ph]) => lengthOf(String(await authoredWidth(L.tab, sel, l, { raw: true, cache: styles }) ?? '')) ?? lengthOf(String(await authoredWidth(L.tab, sel, ph, { raw: true, cache: styles }) ?? ''));
+        const [near, far] = placed ? await Promise.all(ends.map(inset)) : [null, null];
+        const between = up && near != null && far != null ? stretchedLength(await writtenRoom(up, axis, { written: true }), near, far, { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: u.box ? u.box[axis === 'width' ? 0 : 1] : null }) : null;
+        return between ?? (written ? null : u[axis]);
       };
       // (whether a part's parent is positioned, so the containing block a share of it resolves against: shareOf)
       const positionedUp = async (u) => u.id in shown && /^(relative|absolute|fixed|sticky)$/.test(String(await authoredWidth(L.tab, boxSelector(u.id, shown[u.id][0]), 'position', { raw: true, cache: styles }) || '').trim());
@@ -5809,7 +5886,7 @@ async function main() {
           // size, never both; a prop no drawn layer of which it drives is left its default
           if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs)) { w[f] = g; glyphOf.push(f); }
           // and content it is passed into a placeholder swap (passedSwaps)
-          if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w))) if (w[f] === undefined) w[f] = g;
+          if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)))) if (w[f] === undefined) w[f] = g;
           // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
           // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
           // hidden layer. S2 I9)

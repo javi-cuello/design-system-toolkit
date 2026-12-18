@@ -11,6 +11,7 @@ const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../s
 export const STORED_GAPS = {
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
   'stored-bound-value': 'a corner an instance stores bound to a variable at a value the variable does not hold, which Figma reads as the variable\'s once a drawing binds it, in whatever order (figma-fact:bound-radius-reads-its-variable): the library\'s stored value',
+  'hug-binding': 'a size the design binds to a token on an instance that hugs on every axis it binds (derive `bound`), which Figma keeps and draws nothing of, the instance the size of its contents or its minimum whatever the variable holds (figma-fact:hug-ignores-bound-size): the library\'s stored binding, which no sheet writes',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words, and a part a boolean shows there its default visibility (with the slot\'s hug and centred place that move by it)',
 };
 

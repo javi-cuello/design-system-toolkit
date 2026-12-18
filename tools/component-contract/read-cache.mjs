@@ -282,6 +282,8 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
     if (pool(v)) { const text = JSON.stringify(v), h = hash(text); if (!pooled.has(h)) { if (!fs.existsSync(poolOf(h))) write(poolOf(h), text); else { const n = new Date(); try { fs.utimesSync(poolOf(h), n, n); } catch { /* pruned since: written again */ write(poolOf(h), text); } } pooled.set(h, v); } return { $pool: h }; }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, out(x)]));
   };
+  // (an answer as kept, rebuilt whole: every part a new object and a pooled one copied, so it is handed out as it is,
+  // and what a caller changes in it reaches nothing kept; copied again, a warm reading spent 7 s of its 36 in copies)
   const back = (v) => {
     if (Array.isArray(v)) return v.map(back);
     if (!v || typeof v !== 'object') return v;
@@ -329,7 +331,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
     const again = Object.assign(Object.create(t), { send: (method, params) => { if (!READS_ONLY.test(method)) blind = true; return t.send(method, params); } });
     for (const s of log) {
       const got = await s.ask(again);
-      if (!same(got, s.want)) {
+      if (!same(got, back(s.stored))) {
         if (scope) fs.rmSync(fileOf(scope), { force: true });
         table = {}; dirty = false;
         throw new Error(`read cache: the page's answer disagrees with the kept one (${s.kind}, combination ${scope ? scope.slice(0, 12) : 'before the first render'}, question ${log.indexOf(s) + 1} of ${log.length}, ${String(s.text).slice(0, 60).replace(/\s+/g, ' ')}…, first at ${firstDiff(s.want, got)}): the combination is dropped; read again, or with TOOLKIT_READ_CACHE=off`);
@@ -357,7 +359,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
       // (a pooled part gone missing is a miss, never an error)
       let want, hit = !isLive && Object.hasOwn(table, k);
       if (hit) try { want = back(table[k].r); } catch { hit = false; delete table[k]; }
-      if (hit) { stats.hits++; at = k; log.push({ kind, ask, want, text }); return copy(want); }
+      if (hit) { stats.hits++; at = k; log.push({ kind, ask, stored: table[k].r, text }); return want; }
       if (!isLive) { stats.misses++; await goLive(); }
       const t = await page(), chain = keep && scope, track = chain && !blind;
       // kept by the page's state as it stands: read where nothing says it yet, and again before an answer so kept is
@@ -369,7 +371,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
         else if (!settled && Object.hasOwn(table, stateKey(kind, text, state))) await readNow();
         const sk = stateKey(kind, text, state);
         if (Object.hasOwn(table, sk)) try { byIt = { want: back(table[sk].r), stored: table[sk].r, settled }; } catch { delete table[sk]; }
-        if (byIt && !verify) { stats.hits++; stats.byState++; at = k; table[k] = { r: byIt.stored }; dirty = true; return copy(byIt.want); }
+        if (byIt && !verify) { stats.hits++; stats.byState++; at = k; table[k] = { r: byIt.stored }; dirty = true; return byIt.want; }
       }
       const q = { kind, text, started: false, dirty: false };
       const r = await ask(track ? tracked(t, q) : t);

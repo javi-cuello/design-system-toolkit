@@ -411,6 +411,17 @@ ok('a component measured since the accept is held until accepted; one that came 
     ok('staleToday: inputs not computed today said, the legs named', un.unchecked === 'self, second: no build', JSON.stringify(un));
     const fg = await at(cur, ['figma']);
     ok('staleToday: the Figma leg by figmaStaleToday, keyed by leg, the self leg not asked', fg.sets[0].stale['figma tag'] === 'the walk changed since' && !fg.sets[0].unrepeated.length && Object.keys(fg.sets[0].stale).length === 1, JSON.stringify(fg));
+    // (today's inputs keyed for the sets' components alone: a component no set names is reported by none, and keying every
+    // one of a library's was most of the run, 2026-12-18)
+    fs.mkdirSync(path.join(where.paths.components, 'other'), { recursive: true });
+    fs.writeFileSync(path.join(where.paths.components, 'other', 'contract.json'), JSON.stringify({ ...c, component: 'Other' }));
+    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['tag'] }));
+    const keyed = [], one = await staleToday(where, 'x', ['self', 'second'], { today: async (names) => { keyed.push(names); return cur; } });
+    ok('staleToday: today\'s inputs keyed for the sets\' components alone, never a component no set names', JSON.stringify(keyed) === '[["tag"]]' && JSON.stringify(one.sets.map((s) => s.names)) === '[["tag"]]' && !one.sets[0].stale['self tag'], JSON.stringify([keyed, one]));
+    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['nobody'] }));
+    const none = [], empty = await staleToday(where, 'x', ['self', 'second'], { today: async (names) => { none.push(names); return cur; } });
+    ok('staleToday: no set naming a component, no inputs keyed and nothing measured (an empty list is never read as every one)', !none.length && !empty.sets.length && !empty.unchecked, JSON.stringify([none, empty]));
+    fs.rmSync(path.join(where.paths.components, 'other'), { recursive: true }); fs.rmSync(path.join(home, 'round-trip', 'panel.json'));
     fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', reader: 'r1', chrome: 158 } } })); }
   // --mechanisms ranks against today's inputs, as the report does (2026-12-04 audit: it ranked readings as stored, so one
   // whose inputs moved was ranked and counted the same)
@@ -2540,11 +2551,18 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   // (a size bound to a token on an instance that hugs or fills it, derive's `bound`: the drawing sizes it by the word and
   // the binding draws nothing, so no sheet writes it; only where the reading drew none and the part sizes that axis by
   // its word: one sized in units, or a binding the reading drew, is a difference) (S2 F20, a top nav's end slot)
-  const hb = { ...c, anatomy: { ...c.anatomy, end: { kind: 'instance', parent: 'root', component: 'Slot', width: 'hug', height: 32, bound: { width: 'Min width' } }, box: { kind: 'instance', parent: 'root', component: 'Slot', width: 120, bound: { width: 'Min width' } } } };
+  const hb = { ...c, anatomy: { ...c.anatomy, end: { kind: 'instance', parent: 'root', component: 'Slot', width: 'hug', height: 32, bound: { width: 'Min width' } }, box: { kind: 'instance', parent: 'root', component: 'Slot', width: 120, bound: { width: 'Min width' } }, full: { kind: 'instance', parent: 'root', component: 'Slot', width: 'fill', bound: { width: 'Min width' } } } };
   ok('a size bound on an instance that hugs or fills it is hug-binding where the reading drew none; on an axis sized in units, or drawn, a difference',
     gapOf(hb)('end.bound', { library: { width: 'Min width' }, drawn: null }) === 'hug-binding' && leftToCode(hb)('end.bound', { library: { width: 'Min width' }, drawn: null }) && gapOf(hb)('end.bound.width', { library: 'Min width', drawn: null }) === 'hug-binding'
     && gapOf(hb)('box.bound', { library: { width: 'Min width' }, drawn: null }) === null && gapOf(hb)('end.bound', { library: { width: 'Min width' }, drawn: { width: 'Other' } }) === null
     && gapOf(hb)('end.bound', { library: { width: 'Min width', height: 'Tall' }, drawn: null }) === null && typeof GAPS['hug-binding'] === 'string');
+  // (one hugging on every axis it binds is the library's stored file, which Figma keeps and draws nothing of
+  // (figma-fact:hug-ignores-bound-size, a kept probe): counted apart, never strict; one filling is left to code, its fact
+  // kept no probe)
+  const only = (gap) => ({ rows: [], left: [{ at: 'end.bound', gap, library: { width: 'Min width' }, drawn: null }] });
+  ok('…a hugging one is the library\'s stored file, a component held by it alone the same apart from the library and not strictly; a filling one stays left to code',
+    gapOf(hb)('full.bound', { library: { width: 'Min width' }, drawn: null }) === 'fill-binding' && leftToCode(hb)('full.bound', { library: { width: 'Min width' }, drawn: null }) && isSameApartFromLibrary(only('hug-binding')) && !isSame(only('hug-binding'))
+    && !isSameApartFromLibrary(only('fill-binding')) && typeof GAPS['fill-binding'] === 'string');
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
@@ -2613,7 +2631,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop', 'hug-binding'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop', 'hug-binding', 'fill-binding'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it

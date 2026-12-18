@@ -69,6 +69,19 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   const q = page(), rec2 = recorder({ key: 'k3', dir, live: q.live });
   await rec2.reset('c', async () => {});
   ok('an answer is kept as the page gave it, not as the reader edited it', JSON.stringify(await rec2.step('eval', 'x', async () => null)) === '{"list":[1]}' && q.launched === 0);
+  // (a kept answer handed out as rebuilt, not copied again: the reader's edits to a hit, a pooled part's too, reach
+  // neither the next hit nor the replay a miss after it holds the page to)
+  const pool = (o) => Array.isArray(o.cssProperties), answer = () => ({ a: { cssProperties: [1] }, list: [1] }), own = fs.mkdtempSync(path.join(os.tmpdir(), 'read-cache-'));
+  const seed = recorder({ key: 'k3p', dir: own, live: page().live, pool });
+  await seed.reset('c', async () => {}); for (const q of ['x', 'x']) await seed.step('eval', q, async () => answer()); await seed.close();
+  let launched = 0;
+  const rec3 = recorder({ key: 'k3p', dir: own, live: async () => { launched++; return { evaluate: async (e) => (e === 'x' ? answer() : 'z') }; }, pool });
+  await rec3.reset('c', async () => {});
+  const hit = await rec3.step('eval', 'x', (t) => t.evaluate('x')); hit.list.push(2); hit.a.cssProperties.push(2);
+  const hit2 = await rec3.step('eval', 'x', (t) => t.evaluate('x')); const kept = JSON.stringify(hit2); hit2.list.push(3);
+  ok('…and a hit the reader edits, a pooled part of it too, reaches neither the next hit nor the replay a miss after it holds the page to',
+    launched === 0 && kept === JSON.stringify(answer()) && (await rec3.step('eval', 'z', (t) => t.evaluate('z'))) === 'z' && launched === 1);
+  await rec3.close(); fs.rmSync(own, { recursive: true, force: true });
 }
 
 // a part every combination shares (the tokens' :root rule, inherited by every element) is kept once, by its content
