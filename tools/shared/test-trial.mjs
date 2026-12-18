@@ -198,11 +198,12 @@ try {
   // the copy: every repo the project's paths lie in, its routing pointed at the copy, and only the routing block's repo
   // (beside it, a copy of a branch since deleted, a hand-named copy with no mark, and one of a branch still live: S62)
   const trialDir = path.join(tmp, 'temp', 'trial'), mk2 = (n, b) => { fs.mkdirSync(path.join(trialDir, n), { recursive: true }); if (b) fs.writeFileSync(path.join(trialDir, n, '.trial-branch'), b); };
-  mk2('worktree-gone', 'worktree-gone'); mk2('hand-named'); mk2('main', 'main');
+  mk2('worktree-gone', 'worktree-gone'); mk2('hand-named'); mk2('main', 'main'); mk2('shared', 'gone-a\nmain\n'); mk2('HEAD');
   const c = node([trialCjs, 'copy', 'pc']);
   const root = (c.stdout.match(/^TOOLKIT_PROJECTS_ROOT=(.*)$/m) || [])[1];
   ok('copy: a marked copy whose branch is gone is removed; an unmarked one and a live branch\'s are kept', c.status === 0 && !fs.existsSync(path.join(trialDir, 'worktree-gone')) && fs.existsSync(path.join(trialDir, 'hand-named')) && fs.existsSync(path.join(trialDir, 'main')), fs.readdirSync(trialDir));
-  ok('copy: a branch\'s copy is marked with its branch', root && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x', said(c));
+  ok('copy: a copy two branches wrote is kept while either lives; a detached HEAD\'s, unmarked, is kept', fs.existsSync(path.join(trialDir, 'shared')) && fs.existsSync(path.join(trialDir, 'HEAD')), fs.readdirSync(trialDir));
+  ok('copy: a branch\'s copy is marked with its branch, once however often it copies', root && node([trialCjs, 'copy', 'pc']).status === 0 && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x\n', said(c));
   const copied = root && fs.readFileSync(path.join(root, 'pc', 'figma-design-system', 'design-system-context.md'), 'utf8');
   ok('copy: the project goes under temp/trial/<branch>/, the root to run under is printed', c.status === 0 && root === path.join(tmp, 'temp', 'trial', 'trial-x'), said(c));
   ok('copy: its routed code repo is copied too, and the routing names the copy', fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'figma.json')) && copied.includes(JSON.stringify(path.join(root, '_repos', 'pc', 'code'))), copied);
@@ -244,7 +245,9 @@ try {
   fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{}');
   git(tmp, 'init', '-q', '-b', 'main', 'shared-libs'); git(shared, 'add', '.'); git(shared, 'commit', '-qm', 'start');
   const into = fs.mkdtempSync(path.join(os.tmpdir(), 'trial-into-'));
+  mk2('gone-into', 'gone-z');
   const ci = node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).copy('la', { into: ${JSON.stringify(into)} })))`], { TOOLKIT_PROJECTS_ROOT: shared });
+  ok('copy into a folder named: no mark written, no sweep run', ci.status === 0 && fs.existsSync(path.join(trialDir, 'gone-into')) && !fs.existsSync(path.join(into, '.trial-branch')), fs.readdirSync(trialDir));
   ok('copy into a folder named: a project inside a larger repo lands as itself there, its neighbours left out', ci.status === 0 && JSON.parse(ci.stdout).root === into && fs.existsSync(path.join(into, 'la', 'figma-design-system', 'design-system-context.md')) && fs.readdirSync(into).join() === 'la', said(ci) + fs.readdirSync(into).join());
   ok('copy: a file list past 1 MB is taken whole, its last file too', ci.status === 0 && fs.existsSync(path.join(into, 'la', 'zz-last.json')) && fs.readdirSync(path.join(into, 'la', 'previews', 'p'.repeat(200))).length === 3200, said(ci));
   fs.rmSync(into, { recursive: true, force: true });

@@ -61,7 +61,9 @@ const TRIAL = path.join(DEFAULT_ROOT, 'temp', 'trial');
 
 // (a library's file list runs to megabytes, past spawnSync's 1 MB default, which cut it without a word: a copy lacked
 // a third of its files, 2026-12-08)
-const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 });
+// (a hook's GIT_DIR and the like set aside: under one, -C would read the hook's repo, not dir)
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(k)));
+const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30, env: gitEnv });
 /* A path in its on-disk spelling, a part not there yet kept as given after the nearest folder that is: a case-blind disk
    reaches ~/projects/… as ~/Projects/… whether or not the file exists yet. */
 function real(p) {
@@ -402,9 +404,10 @@ function offDefault(label) {
 const homeOf = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(os.homedir(), p.slice(1)) : p);
 const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
 
-/* A branch's copy (copy() without `into`) carries its branch in MARK; each marked copy whose branch is gone is removed at
-   the next such copy, its land being over (S62: 102 of them, 57 GB, pruned by hand 2026-12-18). A copy with no mark (a
-   hand-named one, `into`'s) is never touched. Returns the names removed. */
+/* A branch's copy (copy() without `into`) carries in MARK each branch that wrote it, a line each (two names can sanitise to
+   one folder); a marked copy whose every branch is gone is removed at the next such copy, its land being over (S62: 102
+   of them, 57 GB, pruned by hand 2026-12-18). A copy with no mark (a hand-named one, `into`'s, a detached HEAD's) is
+   never touched. Returns the names removed. */
 const MARK = '.trial-branch';
 function sweepTrial() {
   const refs = git(TOOLKIT, 'for-each-ref', '--format=%(refname:short)', 'refs/heads');
@@ -412,8 +415,8 @@ function sweepTrial() {
   const live = new Set(refs.stdout.split('\n').filter(Boolean)), gone = [];
   let names = []; try { names = fs.readdirSync(TRIAL); } catch { return gone; /* no trial folder yet */ }
   for (const e of names) {
-    let b = ''; try { b = fs.readFileSync(path.join(TRIAL, e, MARK), 'utf8').trim(); } catch { continue; /* unmarked: never ours */ }
-    if (b && !live.has(b)) { fs.rmSync(path.join(TRIAL, e), { recursive: true, force: true }); gone.push(e); }
+    let bs = []; try { bs = fs.readFileSync(path.join(TRIAL, e, MARK), 'utf8').split('\n').filter(Boolean); } catch { continue; /* unmarked: never ours */ }
+    if (bs.length && !bs.some((b) => live.has(b))) { fs.rmSync(path.join(TRIAL, e), { recursive: true, force: true }); gone.push(e); }
   }
   return gone;
 }
@@ -422,7 +425,12 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const branch = standing().branch;
   const root = into || path.join(TRIAL, branch.replace(/[^\w.-]+/g, '-'));
-  if (!into) { sweepTrial(); fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, MARK), branch); }
+  if (!into && branch !== 'HEAD') {
+    sweepTrial(); fs.mkdirSync(root, { recursive: true });
+    const mark = path.join(root, MARK);
+    let had = []; try { had = fs.readFileSync(mark, 'utf8').split('\n').filter(Boolean); } catch { /* the first mark */ }
+    if (!had.includes(branch)) fs.writeFileSync(mark, [...had, branch].join('\n') + '\n');
+  }
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other
