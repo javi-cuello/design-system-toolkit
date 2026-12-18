@@ -647,13 +647,16 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       const chip = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', order: 0, component: 'Av', key: 'a', width: 24, height: 24 }, 'av/glyph': { kind: 'graphic', parent: 'av', order: 0, width: 16.8, height: 12, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#000' } }, variants: [] };
       const ps = [...everInside(chip, 'av/glyph', (q) => (q === 'Av' ? av : null))];
       ok('a glyph scaling both ways in a placed component, drawn at the instance\'s size, overrides no size of it', !ps.includes('inline-size') && !ps.includes('block-size'), ps.join(' ')); }
-    // (and the instance's size its own: one that states none has no number known here, so a part it draws narrower than the component's
-    // keeps its own length, never a share of the component's size)
+    // (and the instance's size its own: one that fills has no number known here, so a part it draws narrower than the component's
+    // keeps its own length, never a share of the component's size; one that states none is at its component's size, as Figma
+    // draws it, so a part scaling with it keeps the component's share and is overridden in no size)
     { const naming = { kind: 'class', prefix: 'ds-', part: '__' };
       const row = { contract: 1, component: 'Row', folder: 'row', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 56, layout: { direction: 'row' } }, wash: { kind: 'graphic', parent: 'root', order: 0, width: 360, height: 56, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#000' } }, variants: [] };
-      const list = { contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container', width: 312, layout: { direction: 'column' } }, r: { kind: 'instance', parent: 'root', order: 0, component: 'Row', key: 'r' }, 'r/wash': { kind: 'graphic', parent: 'r', order: 0, width: 312, height: 56, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#000' } }, variants: [] };
-      const out = toCss(list, 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
-      ok('a part of a placed component that states no size of its own, drawn narrower than the component\'s, keeps its own length', /19\.5rem/.test(out) && !/86\.66/.test(out)); }
+      const listOf = (width, wash) => ({ contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container', width: 312, layout: { direction: 'column' } }, r: { kind: 'instance', parent: 'root', order: 0, component: 'Row', key: 'r', ...(width && { width }) }, 'r/wash': { kind: 'graphic', parent: 'r', order: 0, height: 56, constraints: { horizontal: 'scale', vertical: 'scale' }, ...wash } }, variants: [] });
+      const out = toCss(listOf('fill', { width: 312, background: '#000' }), 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
+      ok('a part of a placed component that fills, drawn narrower than the component\'s, keeps its own length', /19\.5rem/.test(out) && !/86\.66/.test(out));
+      const at = toCss(listOf(null, { width: 360, background: '#f00' }), 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
+      ok('…one in an instance stating no size, at its component\'s, recoloured, is overridden in its colour alone', /wash__background/.test(at) && !/wash__(inline|block)-size/.test(at), at); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
