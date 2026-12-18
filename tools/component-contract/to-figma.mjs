@@ -457,9 +457,14 @@ function resized(x, side, h, root) {
   for (const [k, axis, a, b] of [['width', 'horizontal', 'x', 'end'], ['height', 'vertical', 'y', 'bottom']]) {
     const c = ((x.constraints || {})[axis]), own = root[k], up = side[e.parent || 'root'] || {}, at = e.absolute || {};
     const size = typeof e[k] === 'number' ? e[k] : (e.constraints || {})[axis] === 'stretch' && typeof at[a] === 'number' && typeof at[b] === 'number' && typeof up[k] === 'number' ? up[k] - at[a] - at[b] : null;
-    if (typeof x[k] !== 'number' || typeof own !== 'number' || !own || size == null || size === own) continue;
-    if (c === 'scale') out[k] = +(x[k] * size / own).toFixed(2);
-    else if (c === 'stretch') out[k] = +(x[k] + size - own).toFixed(2);
+    // (a part the component pins to both edges of its root states no size of its own: its size is the root's between its
+    // insets, the number the walk records it at, Figma laying it out so; the same where the instance draws it at the
+    // component's own size, said then as the component's)
+    const pin = x.absolute || {}, xk = typeof x[k] === 'number' ? x[k] : c === 'stretch' && typeof own === 'number' && typeof pin[a] === 'number' && typeof pin[b] === 'number' ? +(own - pin[a] - pin[b]).toFixed(2) : null;
+    if (xk == null || typeof own !== 'number' || !own || size == null) continue;
+    if (size === own) { if (typeof x[k] !== 'number') out[k] = xk; continue; }
+    if (c === 'scale') out[k] = +(xk * size / own).toFixed(2);
+    else if (c === 'stretch') out[k] = +(xk + size - own).toFixed(2);
   }
   return out;
 }
@@ -549,7 +554,8 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
   // reading reads every other layer there as drawn, but a nested instance's styling still only where this component
   // writes it (from-code's INSTANCE_CSS)
   const LOOKS = ['layout', 'radius', 'background', 'border', 'shadow', 'overflow', 'opacity'], theirs = new Map();
-  for (const id of Object.keys(library).filter((k) => k.includes('/') && k in drawn && drawn[k] && library[k] && LOOKS.some((f) => library[k][f] !== undefined && drawn[k][f] === undefined))) {
+  const SIZES = ['width', 'height'];
+  for (const id of Object.keys(library).filter((k) => k.includes('/') && k in drawn && drawn[k] && library[k] && (LOOKS.some((f) => library[k][f] !== undefined && drawn[k][f] === undefined) || SIZES.some((f) => typeof library[k][f] === 'number' && drawn[k][f] === undefined)))) {
     const segs = id.split('/'), ups = segs.slice(0, -1).map((_, i) => segs.slice(0, i + 1).join('/'));
     if (library[id].kind !== 'instance' && ups.some((h) => whole.has(h))) continue;
     // (at the props the library places it with: where the reading's differ, that is a row of its own)
@@ -562,6 +568,18 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (x.kind === y.kind && (x.kind !== 'instance' || String(x.component).toLowerCase() === String(y.component).toLowerCase())) {
         const f = { ...out[id] };
         for (const k of LOOKS) if (y[k] !== undefined && f[k] === undefined && x[k] !== undefined) f[k] = x[k];
+        // (and a size, where the part is the component's direct one: its own at the instance's size, as Figma resizes it)
+        if (!x.parent || x.parent === 'root') for (const [k, v] of Object.entries(resized(x, library, h, atProps(m, library[h].with || {}).root || (m.anatomy || {}).root || {}))) if (typeof y[k] === 'number' && f[k] === undefined) f[k] = v;
+        // (an instance with no number to give on an axis, filling or pinned between insets in a parent of no stated size: a
+        // part its component pins to both edges there is as large as the instance is, whatever that is, so the number the
+        // walk recorded for it is that size and says no more)
+        const rootOf = atProps(m, library[h].with || {}).root || (m.anatomy || {}).root || {};
+        // (not a child an auto layout root places: Figma ignores its constraints there, as resized() does)
+        if ((!x.parent || x.parent === 'root') && !(rootOf.layout && rootOf.layout.direction && x.position !== 'absolute')) for (const [k, axis, a, b] of [['width', 'horizontal', 'x', 'end'], ['height', 'vertical', 'y', 'bottom']]) {
+          const pin = x.absolute || {};
+          const ie = library[h], unsized = typeof ie[k] !== 'number' && (ie[k] === 'fill' || ((ie.constraints || {})[axis] === 'stretch' && typeof (ie.absolute || {})[a] === 'number' && typeof (ie.absolute || {})[b] === 'number'));
+          if (unsized && typeof x[k] !== 'number' && (x.constraints || {})[axis] === 'stretch' && typeof pin[a] === 'number' && typeof pin[b] === 'number' && typeof y[k] === 'number' && f[k] === undefined) f[k] = y[k];
+        }
         out[id] = f;
       }
       break;

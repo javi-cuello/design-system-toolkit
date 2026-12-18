@@ -1915,6 +1915,31 @@ delete globalThis.figma;
     const flowing = { ...thumb, anatomy: { root: { ...thumb.anatomy.root, layout: { direction: 'row' } }, img: { ...thumb.anatomy.img, absolute: undefined }, edge: { ...thumb.anatomy.edge, position: 'absolute' } } };
     ok('a component laying its parts out in auto layout resizes only a part placed absolutely by its constraints, never one in the flow',
       JSON.stringify(filled(556, flowing)) === '[278,548]', filled(556, flowing)); }
+  // 2026-12-18 (S2, carbon): a part the placed component pins to both edges of its root (constraints stretch, offsets
+  // 0) has no size of its own in the component; the design's walk records the number Figma lays it out at in the
+  // instance (a skeleton's fill 63 by 8 in a 63 by 8 instance). A reading says a size only where this component writes
+  // one, so the part it leaves unsaid is the component's own there, at the instance's size: the same, never a row;
+  // a size the instance's own cannot give is still a row
+  { const skel = { component: 'Skel', props: {}, anatomy: { root: { kind: 'container', width: 160, height: 16 }, fill: { kind: 'container', parent: 'root', background: 'Skeleton/bg', constraints: { horizontal: 'stretch', vertical: 'stretch' }, absolute: { x: 0, y: 0, end: 0, bottom: 0 } } }, variants: [] };
+    const host = (lib, w, h, sized) => ({ component: 'Row', ...(!lib && { code: { from: 'code' } }), props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Skel', key: 'k9', width: w, height: h }, 's/fill': { kind: 'container', parent: 's', background: 'Skeleton/bg', ...(sized && { width: sized[0], height: sized[1] }) } }, variants: [] });
+    const rows = (l, d) => roundTrip(l, d, { mains: (n) => (n === 'Skel' ? skel : null) }).rows.map((x) => [x.at, x.library, x.drawn]);
+    ok('a part its component pins to both edges, sized by the library at the instance\'s size and left unsaid by a reading, is the component\'s own: no row',
+      JSON.stringify(rows(host(true, 63, 8, [63, 8]), host(false, 63, 8))) === '[]', JSON.stringify(rows(host(true, 63, 8, [63, 8]), host(false, 63, 8))));
+    ok('…at the component\'s own size too',
+      JSON.stringify(rows(host(true, 160, 16, [160, 16]), host(false, 160, 16))) === '[]');
+    ok('…and where the instance fills, whatever number the library records for the part it pins is the instance\'s own',
+      JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))) === '[]', JSON.stringify(rows(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8))));
+    { const pinned = (w) => { const o = host(true, w, 8, [83, 8]); o.anatomy.s = { ...o.anatomy.s, constraints: { horizontal: 'stretch', vertical: 'stretch' }, absolute: { x: 1, y: 0, end: -1, bottom: 0 }, position: 'absolute' }; delete o.anatomy.s.width; return o; };
+      const d = host(false, 63, 8); d.anatomy.s = { ...pinned().anatomy.s };
+      ok('…and where the instance is itself pinned between insets in a parent of no stated size, the same',
+        JSON.stringify(rows(pinned(), d)) === '[]', JSON.stringify(rows(pinned(), d))); }
+    { const flow = JSON.parse(JSON.stringify(skel)); flow.anatomy.root.layout = { direction: 'horizontal' }; delete flow.anatomy.fill.absolute;
+      const r = roundTrip(host(true, 'fill', 8, [83, 8]), host(false, 'fill', 8), { mains: (n) => (n === 'Skel' ? flow : null) }).rows.map((x) => x.at);
+      ok('…never a child an auto layout root places, which Figma does not pin', r.includes('s/fill.width'), JSON.stringify(r)); }
+    ok('…but a size the instance does not give it is still a row',
+      JSON.stringify(rows(host(true, 63, 8, [50, 8]), host(false, 63, 8)).map((r) => r[0])) === '["s/fill.width"]', JSON.stringify(rows(host(true, 63, 8, [50, 8]), host(false, 63, 8))));
+    ok('…and a reading stating another size is still a row',
+      JSON.stringify(rows(host(true, 63, 8, [63, 8]), host(false, 63, 8, [40, 8])).map((r) => r[0])) === '["s/fill.width"]'); }
   // S2 I9: a layer inside an instance the contract keeps open (derive `open`: mains did not resolve it when derived) states
   // its fill whole, so one stating none has none, as to-figma draws it (unpaintOpen): a slider's track dot whose fill the
   // design removed, read as none, was held to no fill at all, a difference
