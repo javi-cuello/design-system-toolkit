@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.100.1 (2026-12-18): §D 28 Tokens: the plan's brief and the closing pass's items share `PROMPT_PLAN_CHARS` (9,000), under Claude Code's 10,000-character hook limit; its evidence written.
 - 2.100.0 (2026-12-18): §D 28 Tokens: an open plan's Aim method lines and Rulings go with every prompt, whole once a context and on each change, within `PROMPT_PLAN_CHARS` (`planBrief`).
 - 2.99.0 (2026-12-18): §D 28: a measured stage runs its mechanics first, then its details, each cause ranked by the exit units it completes; `eval.mjs --mechanisms` prints each project's phase; the phase is each project's, one component on two legs is one unit.
 - 2.98.0 (2026-12-18): §D 28 Tokens: before a compaction the main session saves its rulings and lessons to its plan and prunes it (`saveAsk`, at `SAVE_AT`; plan size against `PLAN_LINES`); the start after it reads those sections first.

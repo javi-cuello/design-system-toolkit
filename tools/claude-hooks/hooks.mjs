@@ -352,7 +352,8 @@ if (mode === 'prompt') {
     try {
       const g = await import('./gates.mjs');
       const plan = g.planPath(payload.session_id);
-      const whole = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan) : null;
+      // the brief and the closing pass's items share one string, under Claude Code's 10,000 characters (PROMPT_PLAN_CHARS)
+      const whole = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan, g.PROMPT_PLAN_CHARS - (open ? open.length + 1 : 0)) : null;
       if (whole) {
         hash = createHash('sha1').update(whole).digest('hex');
         brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? g.planBriefAgain(plan) : whole;

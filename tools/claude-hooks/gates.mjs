@@ -998,11 +998,19 @@ const settle = (st, list) => { st.settled ||= {}; for (const f of list) if (st.t
 
 /* What the plan lacks: a missing section, a Measure without `before:`, a Budget without `appetite:`, a staged plan
    without its `success:` line, or a bin/check run in the transcript. */
-const section = (text, h) => {
-  const m = text.match(new RegExp(`^(#+)\\s*${h}\\b[^\\n]*\\n`, 'im'));
-  if (!m) return '';
-  const rest = text.slice(m.index + m[0].length), end = rest.search(new RegExp(`^#{1,${m[1].length}}\\s`, 'm'));
-  return end < 0 ? rest : rest.slice(0, end);
+// the heading named exactly (its name, then a space, bracket or punctuation, never "Rulings-free"), outside fences, to
+// the next heading of its level or above outside fences (review of 3a990798)
+export const section = (text, h) => {
+  const named = new RegExp(`^(#+)\\s*${h}(?![\\w-])`, 'i'), out = [];
+  let fence = false, level = 0;
+  for (const l of String(text || '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; if (level) out.push(l); continue; }
+    const head = !fence && l.match(/^(#+)\s/);
+    if (level) { if (head && head[1].length <= level) break; out.push(l); continue; }
+    const m = !fence && l.match(named);
+    if (m) level = m[1].length;
+  }
+  return out.length ? out.join('\n') + '\n' : '';
 };
 // each repo's check ends on one of these: the toolkit's ("green…", "== N FAILED…"), and the projects' own
 // ("== all green", "== FAILURES above", "RED")
@@ -1272,7 +1280,7 @@ function close(session, st, keepSince = false) {
    go when it is full, and what is left out is named with where to read it. A plan read only at the start and a
    compaction let a mid-run ask be answered from chat alone: the Aim's agreed execution strategy was missed and a fresh
    one proposed (the person, 2026-12-18). Null where the plan is done or holds neither. */
-export const PROMPT_PLAN_CHARS = 12000;
+export const PROMPT_PLAN_CHARS = 9000;
 export const PROMPT_PLAN_ASK = 'Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new.';
 const METHOD_WORD = '(?:method|execution|exits|success)';
 const METHOD_LINE = new RegExp(`^[\\s>*_\`+-]*(?:\\d+[.)]\\s*)?[*_\`]*${METHOD_WORD}[*_\`]*\\s*[:(]`, 'i');
@@ -1287,30 +1295,31 @@ export function planBrief(text, plan, cap = PROMPT_PLAN_CHARS) {
     if (/^#+\s/.test(l)) sub = METHOD_HEAD.test(l);
     return l.trim() && (sub || METHOD_LINE.test(l));
   }).map((l) => [l]);
+  // a ruling is a list item with every line under it that opens no item: indented, or wrapped at the margin
   const rulings = [];
   for (const l of section(head, 'Rulings').split('\n').filter((x) => x.trim())) {
-    if (rulings.length && /^\s/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
+    if (rulings.length && !/^([-*+]|\d+[.)])\s/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
   }
   if (!aim.length && !rulings.length) return null;
   const lead = [PROMPT_PLAN_ASK, `From the plan at ${plan}:`];
   const len = (e) => e.join('\n').length + 1;
   // the labels and the closing note are counted before any entry, so the whole stays within the cap
-  const note = (n) => `… ${n} more of the plan's Aim method lines and rulings not shown (the oldest rulings first): read them in ${plan} before answering.`;
-  let used = len(lead) + len(['Aim (its method lines):', 'Rulings:']) + len([note(aim.length + rulings.length)]);
+  const note = (a, r) => `… not shown: ${[a && `${a} of the Aim's method lines`, r && `${r} of the rulings, the oldest that did not fit`].filter(Boolean).join(' and ')}; read them in ${plan} before answering.`;
+  let used = len(lead) + len(['Aim (its method lines):', 'Rulings:']) + len([note(aim.length, rulings.length)]);
   const kept = new Set();
   const order = [...aim, ...rulings.map((e, i) => ({ e, i })).sort((x, y) => stamp(y.e[0]).localeCompare(stamp(x.e[0])) || x.i - y.i).map((x) => x.e)];
   for (const e of order) if (used + len(e) <= cap) { kept.add(e); used += len(e); }
   const shown = (list, label) => { const k = list.filter((e) => kept.has(e)); return k.length ? [label, ...k.flat()] : []; };
   const out = [...lead, ...shown(aim, 'Aim (its method lines):'), ...shown(rulings, 'Rulings:')];
-  const left = aim.length + rulings.length - kept.size;
-  if (left) out.push(note(left));
+  const leftA = aim.filter((e) => !kept.has(e)).length, leftR = rulings.filter((e) => !kept.has(e)).length;
+  if (leftA || leftR) out.push(note(leftA, leftR));
   return out.join('\n') + '\n';
 }
 /* The same, once already handed over in this context and unchanged: one line pointing back at it. */
 export const planBriefAgain = (plan) => `${PROMPT_PLAN_ASK} The plan's Aim method lines and Rulings were handed over earlier in this context, unchanged since (${plan}).\n`;
 /* A notice the harness hands in as a prompt (a background task's result, an agent's or a teammate's message, a
    reminder, a local command's output): a result, never an ask. */
-const NOTICE = /^\s*(<(teammate-message|local-command-(stdout|stderr|caveat)|bash-(input|stdout|stderr))|Caveat:)/;
+const NOTICE = /^\s*<(teammate-message|local-command-(stdout|stderr|caveat)|bash-(input|stdout|stderr))>?/;
 export const machinePrompt = (text) => SYSTEM.test(String(text || '')) || NOTICE.test(String(text || ''));
 
 // a line that says only that ("Status: done"), never a sentence about when it will be
