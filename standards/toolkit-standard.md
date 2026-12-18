@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.96.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.97.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -435,8 +435,9 @@ portable until it has read a second project.
 **A fix, a trap or a rule found while working in a project reaches the toolkit
 as a report, at the moment of discovery, and the toolkit fixes it.** A project
 session that finds a toolkit tool wrong or missing files it with `bin/report
-open` (the tool, where, the command that shows it, what it should give and what
-it gives); it never works around a mechanic in its own code or config, and
+open` (the tool, where, the command that shows it, what it should give, what
+it gives, and its impact: blocks, wrong, slow or minor, with the work it blocks),
+ranked by that impact; it never works around a mechanic in its own code or config, and
 makes no toolkit fix of its own. A toolkit session that finds a gap in a path
 another session owns (one writer per path) files it the same way, as the
 reporter `toolkit`, rather than by message; settled, it is done, with no

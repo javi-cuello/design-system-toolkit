@@ -610,9 +610,13 @@ test('a report says its impact: required, the worst given ranks it, an old one r
   // (a join that says it blocks: the worst given wins, and what waits is named)
   O({ tool: 'ti', where: 'blocks.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'blocks', blocking: 'every reader land' }, { project: 'q', head: 'h', at: 3, same: blocks });
   fs.appendFileSync(R.storePath(), JSON.stringify({ at: 0, kind: 'open', v: 2, id: 'a1d0beef', tool: 'tools/ti', where: 'tools/ti/old.mjs', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }) + '\n');
+  // (a reporter already on it raises it, and names more waiting work: folded in, on one line)
+  O({ tool: 'ti', where: 'slow.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'wrong', blocking: 'the S2 · exit\nrun' }, { project: 'p', head: 'h', at: 4, same: slow });
   const all = R.fold(R.events());
   assert.equal(all.get(blocks).impact, 'blocks');
-  assert.deepEqual(R.ranked(all).map((r) => r.id), [blocks, slow, 'a1d0beef'], 'blocks, then slow, then none given (older though it is)');
+  assert.equal(all.get(slow).impact, 'wrong', 'its own reporter raised it');
+  assert.deepEqual(all.get(slow).blocking, ['the S2; exit run']);
+  assert.deepEqual(R.ranked(all).map((r) => r.id), [blocks, slow, 'a1d0beef'], 'blocks, then wrong, then none given (older though it is)');
   const said = R.lines(R.ranked(all));
   assert.match(said[0], /impact: blocks \(blocking: every reader land\)/);
   assert.match(said[2], /impact: not given/);

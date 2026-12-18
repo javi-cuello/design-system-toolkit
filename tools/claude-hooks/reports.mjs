@@ -270,6 +270,8 @@ export const current = (id) => resolve(stored(), id);
    Where open or settled reports sit on the same tool and file, the reporter says which: `same` joins one (reopening
    it once settled, closed as wrong, or ruled and confirmed), `isNew` opens another. Nothing is guessed from wording. */
 const SCRUBBED = ['repro', 'expected', 'actual', 'fix'];
+// (the waiting work on one line, never the listing's separator: a line per report)
+const oneLine = (t) => String(t).replace(/\s+/g, ' ').replace(/ · /g, '; ').trim();
 export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main, triage } = {}) {
   if (triage && !CLASSES.includes(triage.class)) throw new Error(`triage takes one of ${CLASSES.join('|')}`);
   for (const k of ['where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
@@ -283,7 +285,7 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   if (!triage && !IMPACTS.includes(raw.impact)) throw new Error(`--impact is required, one of ${IMPACTS.join('|')}: blocks (work waits on it), wrong (a wrong result), slow (a cost in time), minor; --blocking "<the work waiting on it>" may say what waits`);
   main ??= readMain(toolkit);
   const all = stored(main.commits);
-  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), ...(raw.impact ? { impact: raw.impact } : {}), ...(String(raw.blocking || '').trim() ? { blocking: unlabel(String(raw.blocking).trim(), dir) } : {}), project, head, ...extra });
+  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), ...(raw.impact ? { impact: raw.impact } : {}), ...(String(raw.blocking || '').trim() ? { blocking: unlabel(oneLine(raw.blocking), dir) } : {}), project, head, ...extra });
   if (same) {
     const r = need(all, same);
     same = r.id;
@@ -291,7 +293,10 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
     if (r.settledBy && !holds(toolkit, r.settledBy)) throw new Error(`${same} was settled by ${r.settledBy}, which this toolkit checkout does not have: pull the toolkit first, then rerun the repro`);
     const reopened = r.status === 'settled' || r.status === 'closed' || (r.status === 'routed' && r.done);
     const added = !r.reporters.includes(project);
-    if (added) entry(same);
+    // (a reporter already on it who gives a worse impact or new waiting work says so again: it is folded in, never dropped)
+    const worse = IMPACTS.includes(raw.impact) && (!r.impact || IMPACTS.indexOf(raw.impact) < IMPACTS.indexOf(r.impact));
+    const waits = String(raw.blocking || '').trim() && !(r.blocking || []).includes(unlabel(oneLine(raw.blocking), dir));
+    if (added || worse || waits) entry(same);
     if (reopened) append({ at, kind: 'reopen', id: same, project, ...(main.unread ? {} : { before: main.commits.filter((c) => c.ids.includes(same)).map((c) => c.sha) }) });
     return { id: same, joined: added, reopened, near: [], session: r.session };
   }
