@@ -666,7 +666,7 @@ test('the start hook says when the edit hook does not see Agent calls, so the re
 
 test("the start hook says when the plan's brief has no UserPromptSubmit entry of its own beside the prompt entry", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
-  const put = (name, ...modes) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: modes.map((m) => ({ type: 'command', command: `node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs ${m}` })) }] } })); return f; };
+  const put = (name, ...modes) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: modes.map((m) => ({ type: 'command', command: `node /toolkit/tools/claude-hooks/hooks.mjs ${m}` })) }] } })); return f; };
   try {
     assert.match(briefHookGap([put('a.json', 'prompt')]), /hooks\.mjs brief/);
     assert.equal(briefHookGap([put('b.json', 'prompt', 'brief')]), '');

@@ -85,3 +85,18 @@ A full context compacts at 200k tokens and carries on by itself (toolkit-standar
 - Between compactions, the prompt hook hands over the plan's Aim method lines and Rulings whole once a context and on each change, and a one-line pointer otherwise, from its own entry (`hooks.mjs brief`), within `PROMPT_PLAN_CHARS`; the closing pass's items go from `prompt`, within `OPEN_ITEMS_CHARS`, each a hook string of its own (`planBrief`).
 - The start says when the window or the hook is missing.
 - A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 200k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").
+
+## The plan brief
+
+While a session's plan is open, every prompt carries the plan's agreed method and the person's rulings. A mid-run ask is then checked against them, not answered from chat alone.
+
+| What | Where it is set |
+|---|---|
+| What goes: the Aim's method, execution, exits and success lines, then the newest rulings; what is left out is named | `planBrief` in [`gates.mjs`](gates.mjs) |
+| Room: 9,000 characters, under Claude Code's 10,000 a hook string | `PROMPT_PLAN_CHARS` |
+| Its own hook entry, so the closing pass's open items keep their own room | `hooks.mjs brief` |
+| The open items: the newest whole, the older held for the next prompt | `OPEN_ITEMS_CHARS` in [`hooks.mjs`](hooks.mjs) |
+| Sent whole once a context and when it changes; else one line pointing back | `planBriefAgain` |
+| Not sent with a machine notice, such as a task's result | `machinePrompt` |
+
+A session start says when the `brief` entry is missing from the settings.

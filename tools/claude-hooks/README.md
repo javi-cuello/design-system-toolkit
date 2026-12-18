@@ -27,7 +27,7 @@ They act only inside the toolkit or a project repo ([Where they act](REFERENCE.m
 
 ## The plan beside every ask
 
-While a session's plan is open (no `Status: done`), every prompt carries the plan's agreed method and the person's rulings, so a mid-run ask is checked against them, not answered from chat alone. That is the Aim's lines that open with `method`, `execution`, `exits` or `success` and a colon or bracket, and each ruling of the Rulings section in the plan's head. They are kept whole, within `PROMPT_PLAN_CHARS` (9,000 characters, about 2.3k tokens), under Claude Code's 10,000 characters a hook string, past which the hook's text is filed away behind a 2,000-character preview. The brief is its own UserPromptSubmit entry (`hooks.mjs brief`), apart from the closing pass's open items (`hooks.mjs prompt`), because the limit is per string: each gets the whole room. The items keep within `OPEN_ITEMS_CHARS` (9,000), the newest whole and the older counted and held for the next prompt; a start says when the `brief` entry is missing. The Aim goes first, then the newest rulings, and what is left out is named. They come headed by one line: check the ask against these, and name the ruling or Aim line it falls under, or say it is new (`planBrief` in [`gates.mjs`](gates.mjs)). They go whole once a context and again whenever they change; an unchanged repeat is that line alone, pointing back (`planBriefAgain`), and each session start, a compaction's included, sends them whole again. A scheduled prompt, such as a sweep, carries them too, since it acts on the plan. A machine notice, such as a task's result or an agent's message, does not (`machinePrompt`): it is a result, not an ask.
+Each prompt carries an open plan's method and rulings ([The plan brief](REFERENCE.md#the-plan-brief)).
 
 ## The gates, for full-size work
 
@@ -68,7 +68,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |
 | Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses while any is due |
 
-The tool is read from the file. The Stop hook leaves a held claim alone for a day. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest is in [`reports.mjs`](reports.mjs)'s header.
 
 A project's start also says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
 
