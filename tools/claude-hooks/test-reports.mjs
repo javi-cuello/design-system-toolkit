@@ -49,9 +49,9 @@ function O(f, opts = {}) {
   const file = path.join(tk, String(f.where).split(/[:#\s]/)[0]);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (!fs.existsSync(file)) fs.writeFileSync(file, '');
-  return R.open(f, { toolkit: tk, ...opts });
+  return R.open('impact' in f ? f : { impact: 'minor', ...f }, { toolkit: tk, ...opts });
 }
-const OPEN = ['open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:10', '--repro', 'node tools/parity/run.mjs', '--expected', '4px', '--actual', '5px'];
+const OPEN = ['open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:10', '--repro', 'node tools/parity/run.mjs', '--expected', '4px', '--actual', '5px', '--impact', 'wrong'];
 
 test('open refuses without a repro, an expected or an actual', () => {
   fresh();
@@ -181,7 +181,7 @@ test('the toolkit lists open reports by reporters, then age, stale past 14 days'
   const all = R.fold(R.events(), [], { now });
   assert.deepEqual(R.ranked(all).map((r) => r.id), [many, old, young]);
   const lines = R.lines(R.ranked(all), now);
-  assert.match(lines[0], new RegExp(`^${many} · tools/t · tools/t/many · 2 reporters · 2d`));
+  assert.match(lines[0], new RegExp(`^${many} · tools/t · tools/t/many · impact: minor · 2 reporters · 2d`));
   assert.match(lines[1], /stale/);
   assert.doesNotMatch(lines[2], /stale/);
 });
@@ -335,7 +335,7 @@ test('each report is routed to the toolkit session that fixes it, and the start 
   assert.match(kit.join('\n'), new RegExp(kb));
   assert.doesNotMatch(kit.join('\n'), new RegExp(`${rt}|${gen}`));
   assert.match(kit.at(-1), /2 others/);
-  assert.match(cli(repo('p2'), 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:1', '--repro', 'r', '--expected', 'e', '--actual', 'a').stdout, /round-trip/);
+  assert.match(cli(repo('p2'), 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:1', '--repro', 'r', '--expected', 'e', '--actual', 'a', '--impact', 'minor').stdout, /round-trip/);
 });
 
 test('a gap seen again after its fix: --same reopens it, and only a later fix settles it', () => {
@@ -442,7 +442,7 @@ test('a report names a toolkit tool and a file the toolkit has, as the toolkit n
 test('the reporter\'s folder never reaches what a report says; a place in the project and a folder outside git are refused', () => {
   fresh();
   const p = repo('acme-site');
-  const r = cli(p, 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:4', '--repro', `cd ${p} && node eval.mjs`, '--expected', `${p}/src/a.css: 4px`, '--actual', `5px (${p})`);
+  const r = cli(p, 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:4', '--repro', `cd ${p} && node eval.mjs`, '--expected', `${p}/src/a.css: 4px`, '--actual', `5px (${p})`, '--impact', 'minor');
   assert.equal(r.status, 0, r.stderr);
   const got = R.fold(R.events()).get(r.stdout.slice(0, 8));
   assert.deepEqual([got.repro, got.expected, got.actual], ['cd <project> && node eval.mjs', '<project>/src/a.css: 4px', '5px (<project>)']);
@@ -456,7 +456,7 @@ test('the reporter\'s folder never reaches what a report says; a place in the pr
   // a toolkit session files a gap in another session's path like a project, under `toolkit`, its own files not refused
   // (its own folder named in --where and --repro: not refused, not scrubbed)
   const kit = path.resolve(HERE, '../..');
-  const own = cli(kit, 'open', '--tool', 'parity', '--where', `${kit}/tools/parity/run.mjs:10`, '--repro', `cd ${kit} && node tools/parity/run.mjs`, '--expected', '4px', '--actual', '5px', '--new'); // acme-site's report above sits on the same file
+  const own = cli(kit, 'open', '--tool', 'parity', '--where', `${kit}/tools/parity/run.mjs:10`, '--repro', `cd ${kit} && node tools/parity/run.mjs`, '--expected', '4px', '--actual', '5px', '--impact', 'minor', '--new'); // acme-site's report above sits on the same file
   assert.equal(own.status, 0, own.stderr);
   const filed = R.fold(R.events()).get(own.stdout.slice(0, 8));
   assert.deepEqual([filed.reporters, filed.where, filed.repro], [['toolkit'], 'tools/parity/run.mjs:10', `cd ${kit} && node tools/parity/run.mjs`]);
@@ -510,7 +510,7 @@ test('the tool is read from the place: a new report on a file an old one names i
   // an old report, its tool written freely
   fs.writeFileSync(R.storePath(), JSON.stringify({ at: 1, kind: 'open', id: 'abcd0001', tool: 'from-code', where: 'tools/component-contract/from-code.mjs:3363', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }) + '\n');
   assert.equal(R.fold(R.events()).get('abcd0001').tool, 'tools/component-contract');
-  const f = { where: 'tools/component-contract/from-code.mjs:10', repro: 'r', expected: 'e', actual: 'a' };
+  const f = { where: 'tools/component-contract/from-code.mjs:10', repro: 'r', expected: 'e', actual: 'a', impact: 'minor' };
   const asked = R.open(f, { project: 'q', head: 'h', toolkit: FIX });
   assert.equal(asked.id, null);
   assert.deepEqual(asked.near.map((r) => r.id), ['abcd0001']);
@@ -596,4 +596,26 @@ test('the log folds in time order, as two machines merged by git interleave it (
   // the other machine's release (later) lands in the file before this machine's claim (earlier)
   fs.appendFileSync(R.storePath(), JSON.stringify({ kind: 'release', id, session: 'sess-m', at: 2000 }) + '\n' + JSON.stringify({ kind: 'claim', id, session: 'sess-m', at: 1000 }) + '\n');
   assert.equal(R.fold(R.events(), [], { now: 2500, activeAt: () => 2500 }).get(id).claimedBy, null, 'released after it was claimed');
+});
+
+test('a report says its impact: required, the worst given ranks it, an old one reads "not given" and ranks last', () => {
+  fresh();
+  const p = repo('proj-i');
+  const i = OPEN.indexOf('--impact');
+  const none = cli(p, ...OPEN.slice(0, i), ...OPEN.slice(i + 2));
+  assert.equal(none.status, 1); assert.match(none.stderr, /--impact is required, one of blocks\|wrong\|slow\|minor/);
+  assert.equal(cli(p, ...OPEN.slice(0, i), '--impact', 'urgent').status, 1, 'a word outside the four is refused');
+  const slow = O({ tool: 'ti', where: 'slow.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'slow' }, { project: 'p', head: 'h', at: 1 }).id;
+  const blocks = O({ tool: 'ti', where: 'blocks.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'minor' }, { project: 'p', head: 'h', at: 2 }).id;
+  // (a join that says it blocks: the worst given wins, and what waits is named)
+  O({ tool: 'ti', where: 'blocks.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'blocks', blocking: 'every reader land' }, { project: 'q', head: 'h', at: 3, same: blocks });
+  fs.appendFileSync(R.storePath(), JSON.stringify({ at: 0, kind: 'open', v: 2, id: 'a1d0beef', tool: 'tools/ti', where: 'tools/ti/old.mjs', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }) + '\n');
+  const all = R.fold(R.events());
+  assert.equal(all.get(blocks).impact, 'blocks');
+  assert.deepEqual(R.ranked(all).map((r) => r.id), [blocks, slow, 'a1d0beef'], 'blocks, then slow, then none given (older though it is)');
+  const said = R.lines(R.ranked(all));
+  assert.match(said[0], /impact: blocks \(blocking: every reader land\)/);
+  assert.match(said[2], /impact: not given/);
+  // (the toolkit's own notices, ruled back at once, take none)
+  assert.ok(O({ tool: 'ti', where: 'n.mjs', repro: 'r', expected: 'e', actual: 'a', impact: undefined }, { project: 'p', head: 'h', isNew: true, triage: { class: 'ruling' } }).id);
 });

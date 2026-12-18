@@ -5,6 +5,11 @@
  * and the toolkit's sessions take it up from there (bin/report).
  *
  *   bin/report open --where <toolkit file[:line or row]> [--tool <its tool folder>] --repro "<command>" --expected "…" --actual "…" [--fix "…"]
+ *                   --impact blocks|wrong|slow|minor [--blocking "<the work waiting on it>"]
+ *                                                 how much it costs, so triage ranks it: blocks (work waits on it), wrong (a
+ *                                                 wrong result), slow (a cost in time), minor. A join gives its own: the
+ *                                                 report ranks by the worst given; one filed before 2026-12-18 reads
+ *                                                 "impact: not given" and ranks after minor
  *                   [--same <id> | --new]          run in the project. A report is known by its tool and file (the line
  *                                                 aside) and a random part, never by its wording: where open or settled ones
  *                                                 sit on that tool and file, open lists them and asks for --same <id> (join
@@ -48,6 +53,8 @@ const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 // a report open this long is said to be stale at every start; it is never dropped
 export const STALE = 14 * DAY;
 export const CLASSES = ['fact', 'mechanic', 'ruling', 'gap'];
+// how much a report costs, worst first: ranked by it (the user's ruling, relayed by round-trip 2026-12-18)
+export const IMPACTS = ['blocks', 'wrong', 'slow', 'minor'];
 /* Which of the toolkit's standing sessions fixes a report, by the folder its tool or place is in (the user's
    sessions: round-trip, toolkit-kb, toolkit-general). The first folder that holds it wins; the rest is general's. */
 export const ROUTES = [
@@ -208,6 +215,9 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
       if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.v === 2 ? e.tool : oldTool(e, toolkit), where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
       if (e.project && !r.reporters.includes(e.project)) r.reporters.push(e.project);
       if (e.triage) r.triage = { class: e.triage.class, note: e.triage.note || '' };
+      // (the worst impact any reporter gave, and every waiting work named)
+      if (IMPACTS.includes(e.impact) && (!r.impact || IMPACTS.indexOf(e.impact) < IMPACTS.indexOf(r.impact))) r.impact = e.impact;
+      if (e.blocking) (r.blocking ||= []).includes(e.blocking) || r.blocking.push(e.blocking);
       continue;
     }
     // a report renamed once to an id of the current shape (bin/report migrate): its history moves with it
@@ -269,9 +279,11 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   f.where = whereOf(raw.where, toolkit); f.tool = toolFromWhere(f.where);
   // a tool named must be the one the place is in: the place decides
   if (String(raw.tool || '').trim() && toolOf(raw.tool, toolkit) !== f.tool) throw new Error(f.tool === '(root)' ? `--tool ${raw.tool}: ${f.where} is in no tool's folder (a root file, a README): leave --tool out` : `--tool ${raw.tool} is not the tool ${f.where} is in (${f.tool}): leave --tool out, or name that one`);
+  // (the toolkit's own notices, ruled back at once (triage), are a project's to act on, never ranked: they take none)
+  if (!triage && !IMPACTS.includes(raw.impact)) throw new Error(`--impact is required, one of ${IMPACTS.join('|')}: blocks (work waits on it), wrong (a wrong result), slow (a cost in time), minor; --blocking "<the work waiting on it>" may say what waits`);
   main ??= readMain(toolkit);
   const all = stored(main.commits);
-  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head, ...extra });
+  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), ...(raw.impact ? { impact: raw.impact } : {}), ...(String(raw.blocking || '').trim() ? { blocking: unlabel(String(raw.blocking).trim(), dir) } : {}), project, head, ...extra });
   if (same) {
     const r = need(all, same);
     same = r.id;
@@ -350,13 +362,14 @@ export function migrate() {
   return out;
 }
 
-// the toolkit's to fix: open, most reporters first, then the oldest
-export const ranked = (all) => [...all.values()].filter((r) => r.status === 'open').sort((a, b) => b.reporters.length - a.reporters.length || a.opened - b.opened);
+// the toolkit's to fix: open, the worst impact first (none given after minor), then most reporters, then the oldest
+const impactRank = (r) => (r.impact ? IMPACTS.indexOf(r.impact) : IMPACTS.length);
+export const ranked = (all) => [...all.values()].filter((r) => r.status === 'open').sort((a, b) => impactRank(a) - impactRank(b) || b.reporters.length - a.reporters.length || a.opened - b.opened);
 // a project's to confirm: settled or ruled back to it, not yet confirmed there
 export const forProject = (all, label) => [...all.values()].filter((r) => (r.status === 'settled' || r.status === 'routed') && r.reporters.includes(label) && !r.confirmed.includes(label));
 
 const age = (ms) => (ms >= DAY ? `${Math.floor(ms / DAY)}d` : `${Math.max(0, Math.floor(ms / HOUR))}h`);
-export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r.tool} · ${r.where} · ${r.reporters.length} reporter${r.reporters.length === 1 ? '' : 's'} · ${age(now - r.opened)}${r.stale ? ' (stale: open past 14 days)' : ''}${r.claimedBy ? ` · claimed by ${r.claimedBy.slice(0, 8)}` : ''}${r.held ? ` · held: ${r.held}` : ''}`);
+export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r.tool} · ${r.where} · impact: ${r.impact || 'not given'}${r.blocking?.length ? ` (blocking: ${r.blocking.join('; ')})` : ''} · ${r.reporters.length} reporter${r.reporters.length === 1 ? '' : 's'} · ${age(now - r.opened)}${r.stale ? ' (stale: open past 14 days)' : ''}${r.claimedBy ? ` · claimed by ${r.claimedBy.slice(0, 8)}` : ''}${r.held ? ` · held: ${r.held}` : ''}`);
 // a project reads its own report with its label put back
 const withLabel = (text, label) => (label ? text.replace(/<project>/g, label) : text);
 /* The toolkit's upgrade notices to a project (upgrade-notices.mjs): filed under the project, ruled back to it at once, so
@@ -539,7 +552,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       const own = isToolkit(process.cwd(), TOOLKIT);
       const label = own ? TOOLKIT_REPORTER : labelOf(process.cwd()), dir = own ? null : rootOf(process.cwd());
       if (!own && label === TOOLKIT_REPORTER) throw new Error(`a project repo named ${label} cannot report: that name is the toolkit's own reporter; rename the folder`);
-      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
+      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix, impact: o.impact, blocking: o.blocking }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
       if (!r.id) {
         console.error(`bin/report: reports already sit on this tool and file; say which:\n${lines(r.near).map((l, i) => `  ${l} · ${r.near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id> (joins it; reopens it once settled)\n  another gap: bin/report open … --new`);
         process.exit(3);

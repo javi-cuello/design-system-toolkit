@@ -51,7 +51,7 @@ Fourth, a writing turn ends with an `Open:` line, held against what the session 
 A project session reports a gap it finds in a toolkit tool, never working around it in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
 
 ```sh
-bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"
+bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…" --impact wrong
 ```
 
 | Step | Who | Command |
