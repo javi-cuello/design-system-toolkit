@@ -722,6 +722,14 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.equal(isPush('bin/land >--withdraw'), true, 'a redirect target is not an argument');
   assert.equal(isPush('bin/land --withdraw `bin/land`'), true, 'a land inside backticks is still one');
   assert.equal(isPush('bin/land --withdraw $(bin/land)'), true, 'a land inside $( ) is still one');
+  // the independent review's commands: an escaped quote bareShell misreads, a quoted or continued name, a land run through another word
+  assert.equal(isPush("bin/land 2>\\'; echo \\' --withdraw"), true, 'a backslash never earns the exemption');
+  assert.equal(isPush("bin/land''"), true, 'an empty quote glued to the name is still bin/land');
+  assert.equal(isPush('bin/land\\\n--withdraw'), true, 'a continued line never earns the exemption');
+  for (const c of ['{ bin/land; }', '! bin/land', 'exec bin/land', 'env X=1 bin/land', 'X=1 bin/land', 'echo x | xargs bin/land']) assert.equal(isPush(c), true, c);
+  assert.equal(isPush('bin/land --withdraw >x;bin/land'), true, 'a redirect target stops at the separator');
+  assert.equal(isPush('bin/land 2>&1 --withdraw'), false, 'a redirect before the word does not split the segment');
+  for (const c of ['sed -n 1,5p bin/land', 'grep x bin/land', 'cat bin/land | head']) assert.equal(isPush(c), false, `reading the script is no land: ${c}`);
   const W1 = path.join(TOOLKIT, '.claude/worktrees/w1');
   const s = session([user('build it'), edit('.claude/worktrees/w1/a.mjs', 200)]);
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);

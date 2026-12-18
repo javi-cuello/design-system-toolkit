@@ -459,17 +459,22 @@ const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|
 // bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
 const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+([^\s;&|()-][^\s;&|()]*))?/;
 /* A bin/land in one command segment that sends: not one that only withdraws (`--withdraw` anywhere) or lists the
-   queue (`--queue` first), as land.mjs dispatches. Read word by word, comments and redirect targets dropped, so
-   `bin/land #--withdraw`, `bin/land >--withdraw` and `--withdraw-x` still land (report 0ff417e7: a withdraw was
-   refused as a push; the --queue test then read the whole string, so `bin/land --queue; bin/land` passed). */
-const landSends = (seg) => {
-  const w = seg.replace(/(?:^|\s)#.*$/, '').replace(/\d*[<>]+&?\s*\S*/g, ' ').trim().split(/\s+/);
-  const i = w.findIndex((x) => /(?:^|\/)bin\/land$/.test(x));
-  if (i < 0) return false;
+   queue (`--queue` first), as land.mjs dispatches. Read word by word: redirects dropped before the split (so
+   `2>&1 --withdraw` stays one segment), comments dropped, quotes and backslashes taken off a word, and the words a
+   command runs through (`{`, `!`, exec, env, xargs, VAR=value, a flag) skipped. bareShell does not read an escaped
+   quote, so a command with a backslash never earns the exemption (report 0ff417e7: a withdraw was refused as a push;
+   the --queue test read the whole string, so `bin/land --queue; bin/land` passed; an independent review found
+   `bin/land''`, `2>\'; echo \' --withdraw` and `{ bin/land; }` too). */
+const LAND_LEAD = /^(?:\{|!|exec|env|xargs|time|nohup|command|\w+=\S*|-\S*)$/;
+const landSends = (seg, escaped) => {
+  const w = seg.replace(/(?:^|\s)#.*$/, '').replace(/['"\\]/g, '').trim().split(/\s+/);
+  let i = 0; while (i < w.length && LAND_LEAD.test(w[i])) i++;
+  if (!/^(?:\S*\/)?bin\/land$/.test(w[i] || '')) return false;
   const a = w.slice(i + 1);
-  return !a.includes('--withdraw') && a[0] !== '--queue';
+  return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
-export const isPush = (cmd) => { const b = bareShell(cmd); if (LAND.test(b) && b.split(/[\n;&|()`]/).some(landSends)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
+const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
+export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
 /* The repo a push sends: its -C folder, else where the command runs. */
 const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd); if (!l[1]) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
