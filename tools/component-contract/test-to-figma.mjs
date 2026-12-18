@@ -2038,7 +2038,13 @@ delete globalThis.figma;
     const within = (w) => { const h = holder(w); h.anatomy['action/in'] = { parent: 'action', kind: 'instance', component: 'Icon/x' }; return h; };
     const m = { mains: (n) => (n === 'Button' ? two : null) };
     ok('a swap that drives no layer is unstated where the instance drawn inside is at a layer another swap drives; that other swap stays stated',
-      roundTrip(within({ 'Icon 2': 'y' }), within({ 'Icon 2': 'x' }), m).rows.length === 0 && roundTrip(within({ 'Icon 1': 'y' }), within(null), m).rows.length === 1); }
+      roundTrip(within({ 'Icon 2': 'y' }), within({ 'Icon 2': 'x' }), m).rows.length === 0 && roundTrip(within({ 'Icon 1': 'y' }), within(null), m).rows.length === 1);
+    // (and its key, derive's withKeys, goes with it: a reading that keys the unstated swap by the glyph drawn inside, the
+    // first icon's, says no more of it than its value does; the stated swap's key stays held)
+    const keyed = (w, ks) => { const h = within(w); h.anatomy.action.withKeys = ks; return h; };
+    const keyRows = roundTrip(keyed({ 'Icon 1': 'x', 'Icon 2': 'y' }, { 'Icon 1': 'kx', 'Icon 2': 'ky' }), keyed({ 'Icon 1': 'x', 'Icon 2': 'x' }, { 'Icon 1': 'kx', 'Icon 2': 'kx' }), m).rows;
+    ok('a swap that drives no layer is unstated by its key too (withKeys); a stated swap\'s key that differs is still a row',
+      keyRows.length === 0 && roundTrip(keyed({ 'Icon 1': 'x' }, { 'Icon 1': 'kx' }), keyed({ 'Icon 1': 'x' }, { 'Icon 1': 'kz' }), m).rows.length === 1, JSON.stringify(keyRows)); }
   { // (a layer a variant adds again under the base's id, without the base's tie: the swap the base ties to it still drives it)
     const again = { component: 'Button', props: { icon: { type: 'instance', figma: 'Icon' }, big: { type: 'boolean', default: false, figma: 'Big' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon/house', swappedBy: 'icon' } }, variants: [{ when: { big: true }, add: { i: { kind: 'instance', parent: 'root', component: 'Icon/house' } } }] };
     ok('a swap tied to a base layer a variant adds again stays stated', roundTrip(holder({ Icon: 'x' }), holder(null), { mains: (n) => (n === 'Button' ? again : null) }).rows.length === 1); }

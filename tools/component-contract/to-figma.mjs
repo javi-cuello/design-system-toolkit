@@ -639,6 +639,7 @@ function atDefault(x, mains) {
     const swapsNothing = (q, key) => mains.linked !== false && !(q.swaps || []).length && !layers.some((y) => y.swappedBy === key)
       && !(main.variants || []).some((v) => Object.entries(v.set || {}).some(([sk, y]) => sk.endsWith('.swappedBy') && y === key))
       && !Object.entries(x).some(([k, y]) => k.startsWith(`${id}/`) && y && y.kind === 'instance' && !another(k.slice(id.length + 1), key));
+    const onNothing = new Set();
     const rest = Object.fromEntries(Object.entries(e.with).filter(([k, v]) => {
       const q = byFigma[low(k)];
       // a swap at the icon its component draws there (Icon (16): house where the part is Icon/house) is its default too
@@ -647,12 +648,12 @@ function atDefault(x, mains) {
         const part = (q.swaps || [])[0], M = part && req('./derive.cjs').atProps(main, e.with);
         const key = Object.keys(main.props).find((kk) => main.props[kk] === q);
         // a swap that drives no layer draws nothing, whatever it names: an override on nothing, which no code can say
-        if (swapsNothing(q, key)) return false;
+        if (swapsNothing(q, key)) { onNothing.add(k); return false; }
         // (a layer said to be its own at these props is the one it drives)
         const mine = (q.swaps || []).filter((sp) => M[sp] && M[sp].swappedBy === key);
         // a swap another prop drives the layer for at these props (Icon (20) on a button drawn at xs, whose icon Icon (16)
         // swaps) draws nothing: Figma keeps its override, which no code can say
-        if (!mine.length && part && M[part] && M[part].swappedBy && M[part].swappedBy !== key) return false;
+        if (!mine.length && part && M[part] && M[part].swappedBy && M[part].swappedBy !== key) { onNothing.add(k); return false; }
         // (a swap the design ties to several layers, none of them said to be its alone: the icon any of them draws there,
         // as which layer it drives at these props is the design's own tie, no value code reads back; a later layer only
         // as drawn at these props)
@@ -675,7 +676,14 @@ function atDefault(x, mains) {
       // a word of an option is one in any case; a text's words are its own
       return q.type === 'enum' || q.type === 'boolean' ? !words.includes(low(v)) : String(v) !== String(q.default);
     }));
+    // (a swap that draws nothing takes its key with it, derive's withKeys: the key says by key what its value says, so a
+    // reading that keys such a swap by the glyph another swap draws inside says no more of it than its value does; a swap
+    // at its default keeps its key, which still tells two components of one name apart)
     const { with: _, ...bare } = e;
+    if (onNothing.size && e.withKeys && typeof e.withKeys === 'object') {
+      const keys = Object.fromEntries(Object.entries(e.withKeys).filter(([k]) => !onNothing.has(k)));
+      if (Object.keys(keys).length) bare.withKeys = keys; else delete bare.withKeys;
+    }
     out[id] = Object.keys(rest).length ? { ...bare, with: rest } : bare;
   }
   return out;
