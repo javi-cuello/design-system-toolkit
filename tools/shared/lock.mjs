@@ -47,7 +47,10 @@ const TRY = 'import fcntl,sys\ntry: f=open(sys.argv[1],"a")\nexcept Exception: s
 // a measure (D set) never takes slot 0 (info file Z) while a check or land (a live want note with first) waits for it
 // nor on its first pass: a probe (holder, --who) holds a slot for a moment, so a slot met busy once is tried again
 // 0.2 s later before a measure falls back to slot 0 (CI, 2026-12-16: a measure took slot 0 beside a probe of slot 1)
-const HOLD = 'import fcntl,sys,time,glob,json,os\nn=sys.argv[1]; D=sys.argv[2]; Z=sys.argv[3]; p=sys.argv[4:]; fs=[]\nfor i in range(0,len(p),2):\n  try: fs.append((open(p[i],"a"),p[i+1]))\n  except Exception: pass\nif not fs:\n  print("nolock",flush=True); sys.exit(0)\ndef landing():\n  for g in glob.glob(os.path.join(D,"want-*.json")):\n    try:\n      w=json.load(open(g))\n      if not w.get("first") or time.time()-os.path.getmtime(g)>180: continue\n      os.kill(int(w["pid"]),0); return True\n    except PermissionError: return True\n    except Exception: pass\n  return False\nsaid=False; tries=0\nwhile True:\n  for f,w in fs:\n    if D and w==Z and (landing() or (tries==0 and len(fs)>1)): continue\n    try: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\n    except OSError: continue\n    try: open(w,"w").write(n)\n    except Exception: pass\n    print("held "+p[p.index(w)-1],flush=True); sys.stdin.read(); sys.exit(0)\n  tries+=1\n  if tries==1 and D and len(fs)>1: time.sleep(0.2); continue\n  if not said: print("busy",flush=True); said=True\n  time.sleep(1)\n';
+// a measure takes no slot while an older measure waits (a live want note, not first, with an earlier `at`): slots go to
+// waiters oldest first, and a holder that yields queues behind them (2026-12-18: a slot given up went to whichever waiter
+// asked first, and a 2-component read waited 75 min behind later ones)
+const HOLD = 'import fcntl,sys,time,glob,json,os\nn=sys.argv[1]; D=sys.argv[2]; Z=sys.argv[3]; p=sys.argv[4:]; fs=[]\nfor i in range(0,len(p),2):\n  try: fs.append((open(p[i],"a"),p[i+1]))\n  except Exception: pass\nif not fs:\n  print("nolock",flush=True); sys.exit(0)\nme=json.loads(n)\ndef older():\n  for g in glob.glob(os.path.join(D,"want-*.json")):\n    try:\n      w=json.load(open(g))\n      if w.get("first") or w["pid"]==me["pid"] or time.time()-os.path.getmtime(g)>180 or (w["at"],w["pid"])>(me["at"],me["pid"]): continue\n      os.kill(int(w["pid"]),0); return True\n    except PermissionError: return True\n    except Exception: pass\n  return False\ndef landing():\n  for g in glob.glob(os.path.join(D,"want-*.json")):\n    try:\n      w=json.load(open(g))\n      if not w.get("first") or time.time()-os.path.getmtime(g)>180: continue\n      os.kill(int(w["pid"]),0); return True\n    except PermissionError: return True\n    except Exception: pass\n  return False\nsaid=False; tries=0\nwhile True:\n  wait=D and older()\n  for f,w in fs:\n    if wait: break\n    if D and w==Z and (landing() or (tries==0 and len(fs)>1)): continue\n    try: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\n    except OSError: continue\n    try: open(w,"w").write(n)\n    except Exception: pass\n    print("held "+p[p.index(w)-1],flush=True); sys.stdin.read(); sys.exit(0)\n  tries+=1\n  if tries==1 and D and len(fs)>1: time.sleep(0.2); continue\n  if not said: print("busy",flush=True); said=True\n  time.sleep(1)\n';
 
 /* The live session's name, from Claude Code's registry (~/.claude/sessions/<pid>.json), else its id. */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -82,9 +85,19 @@ export function holder({ first = false } = {}) {
   }
   return held.sort((a, b) => a.at - b.at)[0] || null;
 }
+/* The waits for the measuring lock longer than `min` minutes, one line each, oldest first: who waits (its want note),
+   since when, and for whom, read of the lock now (holder), for bin/status and the closing pass. */
+export function longWaits(min = 10, now = Date.now()) {
+  const ws = waiters().sort((a, b) => a.at - b.at), long = ws.filter((w) => now - w.at > min * 60000);
+  const held = { true: long.some((w) => w.first) && holder({ first: true }), false: long.some((w) => !w.first) && holder() };
+  // no holder: a slot is kept for a waiting check or land (slot 0), or for an older measure, or is changing hands now
+  const kept = (w) => { const k = (!w.first && ws.find((x) => x.first)) || (!w.first && ws.find((x) => !x.first && x.at < w.at));
+    return k ? `a slot kept for ${describe(k)}` : 'a slot changing hands now'; };
+  return long.map((w) => `measuring lock: ${describe(w)} has waited ${Math.round((now - w.at) / 60000)} min, for ${held[!!w.first] ? describe(held[!!w.first]) : kept(w)}`);
+}
 export const describe = (h) => `${h.what} (pid ${h.pid}${h.session ? `, ${sessionName(h.session)}` : ''}, since ${new Date(h.at).toTimeString().slice(0, 5)})`;
 
-let child = null, slotHeld = null, lostAt = 0;
+let child = null, slotHeld = null, lostAt = 0, worked_ = false;
 /* Whether the helper of the hold in force died while held (the kernel freed the flock: someone else may hold it now). */
 export const lockLost = () => lostAt > 0;
 /* Who waits (a want-<pid>.json in the lock dir while a hold is busy), so a long holder can give its slot up between
@@ -101,9 +114,14 @@ export function waiters() {
     // (a note its waiter has not touched for three minutes is no one either: a waiter touches it each minute)
     .filter((w) => { if (w && (!alive(w.pid) || Date.now() - w.mtime > 180000)) { try { fs.rmSync(wantFile(w.pid), { force: true }); } catch { /* gone */ } return false; } return w && w.pid !== process.pid; });
 }
-/* Whether a live waiter could take the slot this process holds (a first-only waiter, bin/check or bin/land, only slot 0). */
+/* A piece of work done under the slot held now (eval.mjs: a component read): until one is, the slot is not given up.
+   2026-12-18: a holder that took a slot back yielded again at once while anyone waited, and every waiter was such a
+   holder, so the slots went round and no component was read: a 2-component read took 75 min at 4% CPU. */
+export const worked = () => { worked_ = true; };
+/* Whether a live waiter could take the slot this process holds (a first-only waiter, bin/check or bin/land, only slot 0),
+   once a piece of work has been done under it (worked). */
 export function wanted() {
-  if (process.env.TOOLKIT_LOCK_HELD !== String(process.pid) || !slotHeld) return null;
+  if (process.env.TOOLKIT_LOCK_HELD !== String(process.pid) || !slotHeld || !worked_) return null;
   return waiters().find((w) => !w.first || slotHeld === lockFile(0)) || null;
 }
 /* Between pieces of work, with none running: when someone could take this slot, let it go, give the waiter time to
@@ -128,7 +146,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
     let timer = null, poll = null, buf = '', done = false;
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
-    const note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: Date.now() });
+    const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start });
     child = spawn('python3', ['-c', HOLD, note, first ? '' : lockDir(), infoFile(0), ...order(first).map((i) => [lockFile(i), infoFile(i)]).flat()], { stdio: ['pipe', 'pipe', 'ignore'] });
     child.on('error', (e) => finish(false, `python3 could not run (${e.code || e.message})`));
     child.on('close', () => finish(false, 'the lock holder stopped before taking it')); // after its output is read
@@ -138,19 +156,23 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
       for (let i; (i = buf.indexOf('\n')) >= 0;) {
         const l = buf.slice(0, i); buf = buf.slice(i + 1);
         if (l === 'busy') {
+          // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
+          // holder read live, longWaits)
           const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},`)); } catch { /* unsaid: no one yields to it */ } };
           want();
           const tell = () => {
             // (a note gone, removed as stale after a sleep, is written again)
             try { const s = new Date(); fs.utimesSync(wantFile(), s, s); } catch { want(); }
-            const h = holder({ first }), l = !h && !first && waiters().find((w) => w.first);
+            const h = holder({ first }), ws = !h && waiters(), l = ws && !first && ws.find((w) => w.first);
+            const o = ws && !first && ws.filter((w) => !w.first && w.at < start).sort((a, b) => a.at - b.at)[0];
             if (h) say(`measuring lock: waiting for ${describe(h)}`); else if (l) say(`measuring lock: slot 0 is kept for ${describe(l)}`);
+            else if (o) say(`measuring lock: a slot is free, and goes first to ${describe(o)}, waiting longer`);
           };
           tell(); timer = setInterval(tell, 60000);
           if (stop) poll = setInterval(() => { let s = false; try { s = stop(); } catch { /* asked again in 2 s */ } if (s) finish(null); }, 2000);
         } else if (l === 'nolock') finish(false, `cannot open ${lockFile()}`);
         else if (l.startsWith('held')) {
-          slotHeld = l.slice(5) || null;
+          slotHeld = l.slice(5) || null; worked_ = false;
           process.env.TOOLKIT_LOCK_HELD = String(process.pid);
           try { os.setPriority(10); } catch { /* not allowed: run at the priority given */ }
           // the child must not keep this process alive: when this process ends, its pipe closes and the lock goes

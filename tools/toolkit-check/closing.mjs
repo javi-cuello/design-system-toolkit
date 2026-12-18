@@ -459,6 +459,8 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       for (const l of so.items) flag(l);
       if (so.unread) say(`  (sessions not read: ${so.unread})`);
       if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
+      // (a wait for the measuring lock past ten minutes, its holder named: said, not owed, lock.mjs longWaits)
+      if (name === 'toolkit') try { for (const l of (await import('../shared/lock.mjs')).longWaits()) out(BRIEF ? `${name}: ${l}` : `  ${l}`); } catch { /* unread: bin/status says it */ }
       // other machines' wip branches on project origins (PS6), as the daily review last read them: said every session
       // while any is listed, with the list's age, never by reading origin here
       if (name === 'toolkit') { const w = seenLine(readSeen(path.join(stateDir(), SEEN))); if (w) flag(w); }

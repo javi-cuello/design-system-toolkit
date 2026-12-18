@@ -678,15 +678,15 @@
     },
     {
       "id": "vertex-radius-circular-arc",
-      "fact": "A vector vertex rounded by its cornerRadius (corner smoothing 0) is a circular arc of that radius: each of its two straight sides is cut back by r / tan(θ/2), θ the angle between them, and the cut points joined by one cubic Bézier whose handles run along the sides 4/3 · tan(φ/4) · r long (φ = π − θ), the usual cubic for a circular arc. fillGeometry draws the rounding; vectorPaths keeps the square vertex. So a code path that cuts the sides by r / tan(θ/2) and joins them with an SVG arc of radius r (rules.mjs roundPaths) draws the corner Figma draws.",
+      "fact": "A vector vertex rounded by its cornerRadius (corner smoothing 0) is a circular arc of that radius: each of its two straight sides is cut back by r / tan(θ/2), θ the angle between them, and the cut points joined by one cubic Bézier whose handles run along the sides 4/3 · tan(φ/4) · r long (φ = π − θ), the usual cubic for a circular arc. fillGeometry draws the rounding; vectorPaths keeps the square vertex. Where the outline passes through the vertex along one line (a smooth join, a curved side taking its direction from its handle) that cut is nothing: fillGeometry is the path as it stands, though the network keeps the radius and cornerRadius reads mixed, so a contract leaves such a radius out (rules.mjs roundingRadii). So a code path that cuts the sides by r / tan(θ/2) and joins them with an SVG arc of radius r (rules.mjs roundPaths) draws the corner Figma draws.",
       "status": "checked",
-      "source": "the kept probe (probe, probed), 2026-12-11; developers.figma.com/docs/plugins/api/VectorVertex (cornerRadius), developers.figma.com/docs/plugins/api/properties/nodes-fillgeometry",
+      "source": "the kept probe (probe, probed), 2026-12-11, its smooth join 2026-12-18; developers.figma.com/docs/plugins/api/VectorVertex (cornerRadius), developers.figma.com/docs/plugins/api/properties/nodes-fillgeometry",
       "on": "2026-12-11",
       "probe": "tools/component-contract/probes/vertex-radius-circular-arc.mjs",
       "probed": {
-        "result": "holds: r 6 at (40,0): fill M0 0 L28.7889 0 C33.5811 0 36.4394 5.34087 33.7812 9.3282 L20 30 L0 0 Z, the circular cut's corner within 0.00003; r 8 at (40,0): fill M0 0 L38.1115 0 C39.3534 0 40.5783 0.289161 41.6892 0.844582 L60 10 L0 30 L0 0 Z, the circular cut's corner within 0.00004",
-        "figma": "126.13.4",
-        "on": "2026-12-11"
+        "result": "holds: r 30 at the smooth joins (40,0) and (80,40): fill unchanged; r 10 at that path's corner (0,0): fill M0 10 C0 4.47715 4.47715 0 10 0 L40 0 C60 0 80 20 80 40 C80 60 60 80 40 80 L0 80 L0 10 Z; r 6 at (40,0): fill M0 0 L28.7889 0 C33.5811 0 36.4394 5.34087 33.7812 9.3282 L20 30 L0 0 Z, the circular cut's corner within 0.00003; r 8 at (40,0): fill M0 0 L38.1115 0 C39.3534 0 40.5783 0.289161 41.6892 0.844582 L60 10 L0 30 L0 0 Z, the circular cut's corner within 0.00004",
+        "figma": "126.13.5",
+        "on": "2026-12-18"
       }
     },
     {

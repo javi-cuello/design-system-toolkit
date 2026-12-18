@@ -80,6 +80,21 @@ const v = (name, children) => ({ name, type: 'COMPONENT', children });
   expect('and it produces no edge', g.uses.has('screen'), false);
 }
 
+// ---- a main placed by a key the store does not hold is named, even where a name guessed its edge ----
+{
+  const g = graphOf({ specs: [
+    { name: 'Select menu', folder: 'select-menu', key: 'k-held', id: '9:1', variants: [] },
+    { name: 'Picker', folder: 'picker', key: 'k-p', id: '9:2', variants: [
+      v('Rest', [inst('Select menu', { instanceOf: 'Select menu / Size=Large', instanceOfKey: 'k-other', instanceOfId: '2:5' }),
+        inst('Held', { instanceOf: 'Select menu / Size=Large', instanceOfKey: 'k-held', instanceOfId: '9:1' }),
+        inst('Glyph', { instanceOf: 'Add', instanceOfKey: 'k-icon-elsewhere' }),
+        inst('Keyless', { instanceOf: 'Old / Size=md', instanceOfKey: 'k-old-key', instanceOfId: '9:3' })]) ] },
+    { name: 'Old', folder: 'old', id: '9:3', variants: [] },
+  ], icons: [{ name: 'Add', page: 'Icons' }] });
+  expect('a key no stored component has is unstored, the name\'s guess notwithstanding; a held key, a spec held by its id and an icon drawn by its name are not',
+    g.unstored, [{ from: 'picker', file: null, instanceOf: 'Select menu / Size=Large', key: 'k-other', id: '2:5' }]);
+}
+
 // ---- nameOf on its own --------------------------------------------------
 expect('nameOf takes the longest known name', nameOf('A - B / C / Size=md', ['A - B', 'A - B / C']), 'A - B / C');
 expect('and falls back to the first segment when nothing is known', nameOf('Thing / Size=md', []), 'Thing');

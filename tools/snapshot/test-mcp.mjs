@@ -134,9 +134,16 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   const j = join([last(['kb']), head, part(['ka', 'kb']), last(['ka'], true)]);
   ok('join: the parts\' sets first, then another library\'s components the last calls walked', j.components.map((c) => c.name).join() === 'Chip,Lent kb,Lent ka' && j.components.slice(1).every((c) => c.remote === true), JSON.stringify(j.components.map((c) => c.name)));
   let left = null; try { join([head, part(['ka', 'kb']), last(['ka'], true)]); } catch (e) { left = e.message; }
-  ok('…one a part met that no call walked is refused, saying the call to make again', /no call walked 1 of another library's component the parts met \(kb\)/.test(left || '') && left.includes(REMOTE_CALL), left);
+  ok('…one a part met that no call walked is refused, saying the call to make again', /no call walked 1 of another library's or deleted component the parts met \(kb\)/.test(left || '') && left.includes(REMOTE_CALL), left);
   let twice = null; try { join([head, part(['ka']), last(['ka'], true), last(['ka'])]); } catch (e) { twice = e.message; }
-  ok('…and one walked twice', /another library's ka walked more than once/.test(twice || ''), twice);
+  ok('…and one walked twice', /another library's or deleted ka walked more than once/.test(twice || ''), twice);
+  // (0.141.0: the file's own mains deleted from it but still placed ride the same calls: met by key, or by id where they
+  // have none, walked last, kept marked orphan on their own page, never remote; one met and left unwalked refused alike)
+  const gone = (walked) => ({ sets: [], remoteMet: walked, remoteWalked: walked, unrecorded: [], unreadable: [], unanswered: 0, components: walked.map((k) => ({ id: k, name: 'Gone ' + k, orphan: true, page: 'Deleted from the file', variants: [{ name: 'x' }] })) });
+  const o = join([head, part(['ka', 'km', '29:9']), last(['ka']), gone(['km', '29:9'])]);
+  ok('join: a main deleted from the file the parts met, by its key or its id, is kept as the last calls walked it, marked orphan on its own page, never remote', o.components.map((c) => c.name).join() === 'Chip,Lent ka,Gone km,Gone 29:9' && o.components.slice(2).every((c) => c.orphan === true && !c.remote && c.page === 'Deleted from the file'), JSON.stringify(o.components.map((c) => [c.name, c.orphan, c.remote])));
+  let orphanLeft = null; try { join([head, part(['ka', '29:9']), last(['ka'])]); } catch (e) { orphanLeft = e.message; }
+  ok('…and one a part met that no call walked is refused the same way', /no call walked 1 of another library's or deleted component the parts met \(29:9\)/.test(orphanLeft || ''), orphanLeft);
   const sliced = joinSlices([{ sets: ['2:1'], remoteMet: ['ka'], remoteWalked: [], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '2:1', variants: [{ name: 'a' }], slice: [0, 1, 2] }] }, { sets: ['2:1'], remoteMet: ['kb'], remoteWalked: [], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '2:1', variants: [{ name: 'b' }], slice: [1, 2, 2] }] }]);
   ok('…a set walked in slices keeps what each slice met', JSON.stringify(sliced[0].remoteMet) === '["ka","kb"]', JSON.stringify(sliced[0].remoteMet));
   const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }];

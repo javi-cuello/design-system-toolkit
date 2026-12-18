@@ -1499,8 +1499,9 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // both draw a Button, and one folder per name would let the second file
   // overwrite the first.
   // Another library's components the library places (marked `remote`, snapshot 0.139.0): each kept where no routed
-  // file holds it itself, under a name of its own (remoteKept)
-  if (p.components.some((c) => c.remote)) {
+  // file holds it itself, under a name of its own (remoteKept); and so are the file's own mains deleted from it but
+  // still placed (marked `orphan`, snapshot 0.141.0), stored as the file's
+  if (p.components.some((c) => c.remote || c.orphan)) {
     const sources = { ...reported };
     for (const i of thisFile) delete sources[i];
     sources[fileRef] = { owns: { icons: p.iconSets || [], iconPage: p.iconPage || null } };
@@ -1510,7 +1511,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     const taken = new Set(Object.entries(index.components || {}).filter(([, e]) => !thisFile.has(e.file || e.via)).map(([s]) => s));
     const r = remoteKept(p.components, { icons, held, taken, folder: (n) => folderOf(n, platform) });
     p = { ...p, components: r.components };
-    if (r.passed.length) say('passed over', `${r.passed.length} of another library's component(s) the library places, held otherwise`, r.passed);
+    if (r.passed.length) say('passed over', `${r.passed.length} of another library's or deleted component(s) the library places, held otherwise`, r.passed);
   }
   const specsBefore = {}, specsAfter = {};
   const mine = new Set(), changed = [], noContract = [];
@@ -1883,11 +1884,13 @@ function keepLog(dir, kind, text, now) {
    routed file stores has (`held`: that library is read itself); one whose folder (`folder`) another component of the
    payload's takes, or another file's stored component holds (`taken`, its folders), is named `<name> (remote <key's
    first 6>)`, its Figma name kept as figmaName, so no two share a folder and each is still found by its key. Returns
-   { components, passed }, the payload's order kept. Tested by test-router.mjs. */
+   { components, passed }, the payload's order kept. A main deleted from the file but still placed (`orphan: true`, on
+   its ORPHAN_PAGE, snapshot 0.141.0) is passed over and named apart the same way, `<name> (deleted <key's first 6>)`
+   (its id's where it has no key): its own page says it is no other library's. Tested by test-router.mjs. */
 function remoteKept(components, { icons = new Set(), held = new Set(), taken = new Set(), folder = (n) => n } = {}) {
   const passed = [];
   const kept = components.filter((c) => {
-    if (!c.remote) return true;
+    if (!c.remote && !c.orphan) return true;
     const own = c.figmaName || c.name;
     if (icons.has(own)) { passed.push(`${own} — the project's own icon by its name`); return false; }
     if (c.key && held.has(c.key)) { passed.push(`${own} — another routed file's own component, by its key`); return false; }
@@ -1895,7 +1898,7 @@ function remoteKept(components, { icons = new Set(), held = new Set(), taken = n
   });
   const count = {};
   for (const c of kept) count[folder(c.name)] = (count[folder(c.name)] || 0) + 1;
-  return { components: kept.map((c) => (c.remote && (count[folder(c.name)] > 1 || taken.has(folder(c.name))) ? { ...c, name: `${c.name} (remote ${String(c.key || '').slice(0, 6)})`, figmaName: c.figmaName || c.name } : c)), passed };
+  return { components: kept.map((c) => ((c.remote || c.orphan) && (count[folder(c.name)] > 1 || taken.has(folder(c.name))) ? { ...c, name: `${c.name} (${c.orphan ? 'deleted' : 'remote'} ${String(c.key || c.id || '').slice(0, 6)})`, figmaName: c.figmaName || c.name } : c)), passed };
 }
 
 /* Why Figma's REST API says each placed component no library the project reads holds is not in one: key → { status:

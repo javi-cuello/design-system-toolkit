@@ -2,6 +2,14 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.122] - 2026-12-18
+### Changed
+- The code it shares with the snapshot plugin (0.141.1) is regenerated: a main inside a frame deleted with it is read as deleted too, and a deleted main Figma refuses to read is said, never the end of the run.
+
+## [0.25.121] - 2026-12-18
+### Changed
+- The code it shares with the snapshot plugin (0.141.0) is regenerated: a main deleted from the file but still placed is read after the file's own pages, on the page Deleted from the file, marked orphan.
+
 ## [0.25.120] - 2026-12-17
 ### Changed
 - The components audit it shares is regenerated (figma-components-audit 2.70.0): it no longer asks an icon-only component for an accessible name, which is its caller's in code (figma-standard rule 40).

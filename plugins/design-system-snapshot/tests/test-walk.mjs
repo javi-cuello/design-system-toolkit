@@ -1989,4 +1989,53 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", "9:40"], ["kd", "9:20"]] });
   ok("…and its preview with it, the rest's kept", kept.map((c) => c.name).join() === "Dot" && shown.map((g) => g.name).join() === "Dot", JSON.stringify([kept.map((c) => c.name), shown.map((g) => g.name)]));
 }
+// 0.141.0: a main deleted from the file but kept for the instances still placed (no parent, not remote, on no page) is
+// walked the same way, on the page Deleted from the file, marked orphan, never remote: by its key, by its id where it has
+// none (one library copy placed 16 such mains, a 63-variant Select menu among them, read as unstored, 2026-12-18)
+{
+  const inst = (name, main) => ({ ...box(name, "INSTANCE", []), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [], componentProperties: {} });
+  const menuSet = { type: "COMPONENT_SET", name: "Select menu", id: "29:1", key: "km", remote: false, parent: null, width: 40, height: 20, boundVariables: {}, componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "S", variantOptions: ["S"] } } };
+  const menuS = { ...box("Size=S", "COMPONENT", []), id: "29:2", key: "km-s", remote: false, parent: menuSet, componentPropertyDefinitions: {} };
+  menuSet.children = [menuS]; menuSet.defaultVariant = menuS;
+  const draft = { type: "COMPONENT", name: "Draft", id: "29:9", remote: false, parent: null, width: 4, height: 4, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: [], componentPropertyDefinitions: {} };
+  const field = { ...box("Field", "COMPONENT", [inst("Menu", menuS), inst("Draft", draft)]), id: "1:1", componentPropertyDefinitions: {} };
+  const page = { type: "PAGE", id: "p1", name: "Field", children: [field] }; field.parent = page;
+  page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+  const nodes = { "1:1": field, "29:1": menuSet, "29:9": draft };
+  const ff = { ...figma, root: { children: [page] }, getNodeByIdAsync: async (id) => nodes[id] || null };
+  const run = vm.runInContext(src + "\n;({ collectComponents, met: () => [...remoteMet], walked: () => remoteWalked })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const menu = whole.find((c) => c.name === "Select menu"), d = whole.find((c) => c.name === "Draft");
+  ok("a snapshot's run walks a main deleted from the file that it places after its own pages, on the page Deleted from the file, marked orphan, never remote, with its key and variants", whole.map((c) => c.name).join() === "Field,Select menu,Draft" && menu.orphan === true && !("remote" in menu) && menu.page === "Deleted from the file" && menu.key === "km" && menu.variants.length === 1, JSON.stringify(whole.map((c) => [c.name, c.page, c.orphan, c.remote])));
+  ok("…one that never had a key noted by its id", d.orphan === true && d.page === "Deleted from the file" && JSON.stringify(run.walked()) === '["km","29:9"]', JSON.stringify(run.walked()));
+}
+// (review of 0.141.0: deleted is no page above it, so a main inside a frame or section deleted with it is walked too, a
+// live main on a page of its own is never noted, nor one on a page this call does not walk; a part call (remote null)
+// notes what it met and walks none; a deleted main whose read throws is said in unreadable, never the snapshot's end, and
+// one met but gone says the page Deleted from the file)
+{
+  const inst = (name, main) => ({ ...box(name, "INSTANCE", []), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [], componentProperties: {} });
+  const main = (name, id, key, parent) => ({ type: "COMPONENT", name, id, ...(key ? { key } : {}), remote: false, parent, width: 4, height: 4, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: [], componentPropertyDefinitions: {} });
+  const goneFrame = { type: "FRAME", name: "Old", id: "40:0", parent: null };
+  const inFrame = main("Inside", "40:1", "kin", goneFrame);
+  const icons = { type: "PAGE", id: "p2", name: "Parts", children: [] };
+  const live = main("Live", "41:1", "klive", icons); icons.children = [live];
+  const broken = main("Broken", "42:1", "kbroken", null);
+  Object.defineProperty(broken, "children", { get() { throw new Error("Figma refused it"); } });
+  const field = { ...box("Field", "COMPONENT", [inst("A", inFrame), inst("B", live), inst("C", broken), inst("D", main("Gone", "43:1", null, null))]), id: "1:1", componentPropertyDefinitions: {} };
+  const page = { type: "PAGE", id: "p1", name: "Field", children: [field] }; field.parent = page;
+  for (const pg of [page, icons]) { pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type)); }
+  const nodes = { "1:1": field, "40:1": inFrame, "41:1": live, "42:1": broken };
+  const ff = { ...figma, root: { children: [page, icons] }, getNodeByIdAsync: async (id) => nodes[id] || null };
+  const mk = () => vm.runInContext(src + "\n;({ collectComponents, met: () => [...remoteMet], said: () => unreadable })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
+  const part = mk();
+  await part.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: /^Field$/ });
+  ok("a main inside a frame deleted with it is noted as deleted, a live one on a page this call does not walk is not, and a part call walks none", JSON.stringify(part.met().map(([k]) => k)) === '["kin","kbroken","43:1"]', JSON.stringify(part.met()));
+  const run = mk();
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const said = run.said();
+  ok("…a snapshot's run walks the one in the deleted frame as deleted, the live one once on its own page, never deleted", whole.find((c) => c.name === "Inside")?.orphan === true && whole.filter((c) => /Live$/.test(c.name)).length === 1 && !whole.find((c) => /Live$/.test(c.name)).orphan, JSON.stringify(whole.map((c) => [c.name, c.page, c.orphan])));
+  ok("…a deleted main whose read throws is said in unreadable on the page Deleted from the file and left out, the run carried on", !whole.some((c) => c.name === "Broken") && said.some((x) => x.name === "Broken" && x.page === "Deleted from the file" && /deleted component left unread: Figma refused it/.test(x.reason)), JSON.stringify(said));
+  ok("…one met but gone says the page Deleted from the file", said.some((x) => x.name === "43:1" && x.page === "Deleted from the file"), JSON.stringify(said));
+}
 console.log(n + "/" + n + " passed");

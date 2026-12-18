@@ -538,8 +538,38 @@ export function unexposed(c, id, mainOf) {
   // (one drawn only in a variant is held, as one of its base, to the part the component draws at the instance's props)
   const added = passing.some((v) => (v.add || {})[rel]);
   const placedAt = added ? atProps(main, he.with)[rel] : undefined;
-  const own = (main.anatomy || {})[rel] || placedAt;
+  // (one inside a drawing (to-code isDrawing) a prop of this one swaps in, the instance placed there under that drawing's
+  // name: held to that drawing's own, as the instance places it (placedAs), the swap the prop's to pass; at the first
+  // combination, the default's or a variant's, where placedAs finds it so. One swapped in by a prop of an instance nested
+  // in this one is held there the same way, one instance deeper each time, only where that instance's own override is
+  // one the markup passes or one to forward (an exposed instance's): inside one overridden otherwise, it stays the override)
+  const within = (A, h, hm, r) => {
+    let P;
+    try { P = placedAs(A, h, hm, mainOf); } catch { return undefined; }
+    const inner = Object.fromEntries(Object.keys(A).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), A[k]]));
+    const mk = placedMatch(P.M, inner)[r], b = mk && (P.back[mk] || mk);
+    const sw = b && Object.values(hm.props || {}).flatMap((q) => (q.type === 'instance' ? q.swaps || [] : [])).find((x) => b === x || b.startsWith(`${x}/`));
+    if (sw) {
+      const rk = mk.split('/').slice(0, sw.split('/').length).join('/'), X = P.M[rk] || {}, D = X.kind === 'instance' && mainOf(X.component, X.key);
+      return D && isDrawing(D) ? { ...P.M[mk], name: P.M[mk].name ?? partName(mk) } : undefined;
+    }
+    const s = r.split('/'), i = s.findIndex((_, j) => j > 0 && (A[`${h}/${s.slice(0, j).join('/')}`] || {}).kind === 'instance');
+    const at = i > 0 && `${h}/${s.slice(0, i).join('/')}`, nm = at && mainOf(A[at].component, A[at].key), hop = nm && unexposed(c, at, mainOf);
+    return nm && (!hop || /^exposed/.test(hop)) ? within(A, at, nm, s.slice(i).join('/')) : undefined;
+  };
+  const swappedIn = () => {
+    const d = variantDefaults(c);
+    for (const w of [d, ...(c.variants || []).map((v) => ({ ...d, ...v.when }))]) {
+      const A = expand(c, w), got = A[id] && A[host] && within(A, host, main, rel);
+      if (got) return got;
+    }
+    return undefined;
+  };
+  const swap = !(main.anatomy || {})[rel] && !placedAt && !added ? swappedIn() : undefined;
+  const own = (main.anatomy || {})[rel] || placedAt || swap;
   if (added && !own) return false;
+  // (its layer named otherwise than the swap names it, a name no prop passes: a field only the web component's parts carry)
+  if (swap && (part.e.name ?? partName(id)) !== swap.name) return 'field';
   // (a variant that adds the part draws a field it names only at that value: it passes this one only where it is ours)
   const varied = (f) => passing.some((v) => `${rel}.${f}` in (v.set || {}) || ((v.add || {})[rel] && JSON.stringify(v.add[rel][f] ?? null) === JSON.stringify(part.e[f] ?? null) && v.add[rel][f] !== undefined));
   // a part the component does not draw at all: nothing in the markup can pass it ('part', its insides with it)
@@ -628,12 +658,11 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
         const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: unkeyed });
         if (Object.keys(props).length) entry.props = props;
       }
-      // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no glyph part to set a
-      // fill on: where the design's only difference inside it is the fill of the one graphic it draws, that is the mark's
-      // colour, as a swapped mark's own fill is, swappedLook)
-      const only = Object.entries(nested), markFill = Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk))
-        && Object.values(Lm.anatomy).filter((g) => g && g.kind === 'graphic').length === 1 && only.length === 1 && Object.entries(Lm.anatomy).some(([gk, g]) => g && g.kind === 'graphic' && gk.split('/').pop() === only[0][0]) && Object.keys(only[0][1]).join() === 'attrs' && Object.keys(only[0][1].attrs).join() === 'style' && /^background: var\(--[^)]+\)$/.test(only[0][1].attrs.style);
-      if (markFill) entry.attrs = { ...entry.attrs, style: only[0][1].attrs.style.replace(/^background:/, 'color:') };
+      // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no part to set anything
+      // on: what the design sets inside it that the mark says (markSays) is said on the mark)
+      const onMark = Object.keys(nested).length && Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk))
+        && markSays(Lm, boxOf(L, X, M, e), nested, Object.keys(a).filter((k) => k.startsWith(`${at}/`)).map((k) => a[k]));
+      if (onMark) { if (Object.keys(onMark).length) entry.attrs = { ...entry.attrs, ...onMark }; }
       else if (Object.keys(nested).length) entry.parts = nested;
     }
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
@@ -730,6 +759,60 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     const drawn = new Set(Object.values(match)), shown = new Set(Object.values(m.props || {}).filter((q) => q.type === 'boolean' && q.shows).flatMap((q) => q.shows));
     for (const mk of Object.keys(M)) if (own(mk) && !shown.has(back[mk] || mk) && !drawn.has(mk) && (!M[mk].parent || M[mk].parent === 'root' || drawn.has(M[mk].parent))) put(mk, { hidden: true });
   }
+  return out;
+}
+
+/* The box a placed part `L` (its placed component's own part `X`, in that one's anatomy `M`, placed as the instance `e`)
+   is drawn at, each way: its own size, the placed component's where it states none, or where it fills its parent, the
+   parent's between its padding (the root's, the instance's size); null a way none says. */
+function boxOf(L, X, M, e) {
+  const up = (X && X.parent) || 'root', P = M[up] || {}, pad = (P.layout && P.layout.padding) || {}, out = {};
+  for (const [f, a, b] of [['width', 'start', 'end'], ['height', 'top', 'bottom']]) {
+    const was = L[f] === undefined ? (X || {})[f] : L[f], room = up === 'root' && typeof (e || {})[f] === 'number' ? e[f] : P[f];
+    // (a padding stated as a token, not a number, leaves the box unknown)
+    const inset = [pad[a], pad[b]].every((x) => x === undefined || typeof x === 'number') ? (pad[a] || 0) + (pad[b] || 0) : NaN;
+    const at = typeof was === 'number' ? was : was === 'fill' && typeof room === 'number' ? room - inset : null;
+    out[f] = Number.isFinite(at) ? at : null;
+  }
+  return out;
+}
+
+/* What the design sets inside a drawing drawn as a mark (`Lm`, drawn at `box`, boxOf), as insideOf's `nested` says it by the
+   drawing's part names, said on the mark instead, the one element it draws: the fill of its one graphic as the mark's
+   colour (a token, or currentColor, the colour around it: CSS Color 4, currentcolor on `color` is the inherited value),
+   a mode the design's layers under the instance set, as the mark's, and a size of a box or of the graphic that is only the drawing's own at
+   the mark's box (the mark draws the whole drawing at that box, as an SVG's viewBox scales its content: a 16 icon
+   placed at 12 draws each layer at 12/16). Attributes for the mark ({ } where nothing is left to say); null where
+   anything else is set inside it, left to insideOf's parts and named as a gap. `layers` the design's layers under the
+   instance, whose modes are the ones a mode attribute may name. Tested by test-to-markup.mjs. */
+function markSays(Lm, box, nested, layers) {
+  const A = Lm.anatomy || {}, R = A.root || {}, graphics = Object.keys(A).filter((k) => A[k] && A[k].kind === 'graphic');
+  if (graphics.length !== 1) return null;
+  const byPart = Object.fromEntries(Object.keys(A).filter((k) => k !== 'root').map((k) => [partSeg(Lm, k), k]));
+  const modeAttrs = Object.assign({}, ...layers.map((y) => MODES.attributesOf(y && y.modes)));
+  const px = (v) => { const n = /^(-?[\d.]+)(rem|px)$/.exec(String(v).trim()); return n ? +n[1] * (n[2] === 'rem' ? 16 : 1) : null; };
+  const out = {}, sized = new Map();
+  for (const [seg, x] of Object.entries(nested)) {
+    const id = byPart[seg], own = id && A[id];
+    if (!own || Object.keys(x).join() !== 'attrs') return null;
+    for (const [k, v] of Object.entries(x.attrs)) {
+      if (k === 'style') continue;
+      if (id !== graphics[0] || modeAttrs[k] !== v) return null;
+      out[k] = v;
+    }
+    for (const d of String(x.attrs.style || '').split(';').map((s) => s.trim()).filter(Boolean)) {
+      const [p, ...rest] = d.split(':'), v = rest.join(':').trim(), prop = p.trim();
+      const axis = { 'inline-size': ['width'], 'block-size': ['height'] }[prop];
+      if (axis) {
+        const [f] = axis, at = typeof box[f] === 'number' && typeof R[f] === 'number' && R[f] && typeof own[f] === 'number' ? own[f] * box[f] / R[f] : null;
+        if (at == null || px(v) == null || Math.abs(px(v) - at) > 0.01) return null;
+        sized.set(id, [...(sized.get(id) || []), f]);
+      } else if (prop === 'background' && id === graphics[0] && /^(var\(--[^)]+\)|currentcolor)$/i.test(v)) out.style = `color: ${v}`;
+      else return null;
+    }
+  }
+  // (the mark scales both ways: a part sized one way only, its other a size the box rescales, is set otherwise than it draws)
+  for (const [id, fs] of sized) for (const f of ['width', 'height']) if (!fs.includes(f) && typeof A[id][f] === 'number' && typeof box[f] === 'number' && typeof R[f] === 'number' && box[f] !== R[f]) return null;
   return out;
 }
 
@@ -1429,8 +1512,12 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // the swap at its default (a snippet takes no markup from its caller: there the slot stays)
       // (each layer the swap drives, and as a variant swaps that instance for another of the library's: instanceOut)
       if (!lang.php && e.kind === 'instance' && slot.p.type === 'instance' && ((slot.placed || {}).parts || []).includes(id) && placedOf(library, e)) {
-        const given = `${ref(slot.name)} != null`, gone = `${ref(slot.name)} == null`, and = (t) => (when ? `(${when}) && ${t}` : t);
-        return [{ when: and(given), node: out }, ...instanceOut(and(gone))];
+        // (a name passed, a holder's own swap to a drawing (placedItem's valueOf passes the component's name): marked by
+        // that name in the layer's place, as a swap that takes content marks one, never written as the layer's words: an
+        // instance swap's value is a component, so any string passed here is one's name, never text for it)
+        const r = ref(slot.name), given = `${r} != null && typeof ${r} !== "string"`, gone = `${r} == null`, and = (t) => (when ? `(${when}) && ${/&&|\|\|/.test(t) ? `(${t})` : t}` : t);
+        const mark = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', { code: r }]], children: [] };
+        return [{ when: and(given), node: out }, { when: and(`typeof ${r} === "string"`), node: mark }, ...instanceOut(and(gone))];
       }
     } else if (e.kind === 'instance') {
       // an instance a variant detaches (Figma's detach: a frame of its own with the layers listed under it, a field's

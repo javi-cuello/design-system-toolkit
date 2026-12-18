@@ -29,7 +29,9 @@
  * taken for another change, since no mutation or event says it: a form control's checked or value, or an element's
  * scroll, set by script with no event dispatched (hosts.mjs dispatches its own), a shadow root attached, a custom
  * element defined, a sheet's rules replaced or a declaration edited in place with the rule count unchanged, and what a
- * question changes after its reading after it (a programmatic scroll's event a frame later). A question read around is
+ * question changes after its reading after it (a programmatic scroll's event a frame later); the page is read again
+ * before the first answer kept by state after a question, not before each of a run of them, so the answers in a run
+ * are given by the state read before it. A question read around is
  * run as the page runs a script (an indirect eval inside an async function): a top-level const or let it declares no
  * longer outlives it, and its error reads "Uncaught (in promise)". TOOLKIT_READ_CACHE=verify asks the page at each such
  * hit and stops the reading on any difference.
@@ -263,7 +265,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
   // whether this combination keeps any answer by state (`byState`: none, and no reading is spent to look one up)
   // (`blind`: a CDP method sent that may change what no reading sees, a forced pseudo-class or an emulation: nothing
   // after it in the combination is kept or found by state)
-  let state = null, fresh = false, waiting = [], byState = false, blind = false;
+  let state = null, fresh = false, settled = false, waiting = [], byState = false, blind = false;
   const fileOf = (k) => path.join(dir, k.slice(0, 2), `${k}.json.gz`);
   const write = (f, text) => {
     const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
@@ -301,26 +303,27 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
   // asked, once it has touched the page); nothing changed keeps what waited, under the state they were asked in
   const reading = ([d, changed], q = null) => {
     if (changed) { if (q && q.started) q.dirty = true; } else for (const w of waiting) keepByState(w, d);
-    waiting = []; state = d; fresh = true;
+    waiting = []; state = d; fresh = true; settled = false;
   };
-  const readNow = async () => reading(await reads.read(await page()));
+  // (settled: read on its own, nothing asked of the page since)
+  const readNow = async () => { reading(await reads.read(await page())); settled = true; };
   // the tab a question is asked through: each evaluation read around in the same round trip, a raw send leaving the
   // state unknown until the next reading
   const tracked = (t, q) => Object.assign(Object.create(t), {
     evaluate: async (expr) => {
       let got;
-      try { got = await reads.around(t, expr); } catch (e) { q.dirty = true; waiting = []; fresh = false; throw e; }
+      try { got = await reads.around(t, expr); } catch (e) { q.dirty = true; waiting = []; fresh = settled = false; throw e; }
       reading(got.a, q); q.started = true; reading(got.b, q);
       return got.r;
     },
-    send: (method, params) => { q.started = true; fresh = false; if (!READS_ONLY.test(method)) { q.dirty = true; blind = true; waiting = []; } return t.send(method, params); },
+    send: (method, params) => { q.started = true; fresh = settled = false; if (!READS_ONLY.test(method)) { q.dirty = true; blind = true; waiting = []; } return t.send(method, params); },
   });
   // the page brought to where the chain stands: the combination rendered, each question since asked again and held to
   // its kept answer
   const goLive = async () => {
     if (isLive) return;
     const t = await page();
-    state = null; fresh = false; waiting = [];
+    state = null; fresh = settled = false; waiting = [];
     if (render) await render(t);
     // (a question asked again here that sends what may change the page unseen blinds the state as it did when first asked)
     const again = Object.assign(Object.create(t), { send: (method, params) => { if (!READS_ONLY.test(method)) blind = true; return t.send(method, params); } });
@@ -345,7 +348,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
       flush();
       scope = at = hash(key, 'render', label);
       table = load(scope); log = []; render = renderIt; isLive = false; keep = true;
-      state = null; fresh = false; waiting = []; blind = false; byState = Object.values(table).some((e) => e && e.s);
+      state = null; fresh = settled = false; waiting = []; blind = false; byState = Object.values(table).some((e) => e && e.s);
       // (read: its date says so to prune)
       if (Object.keys(table).length) try { const t = new Date(); fs.utimesSync(fileOf(scope), t, t); } catch { /* gone meanwhile */ }
     }),
@@ -358,13 +361,14 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
       if (!isLive) { stats.misses++; await goLive(); }
       const t = await page(), chain = keep && scope, track = chain && !blind;
       // kept by the page's state as it stands: read where nothing says it yet, and again before an answer so kept is
-      // given, so a change since the last reading (an event a frame late, a timer) is seen
+      // given after a question was asked of the page, so a change since (an event a frame late, a timer) is seen; a
+      // run of answers so given shares the one reading before it, nothing asked of the page between them
       let byIt = null;
       if (track && byState) {
         if (!fresh) await readNow();
-        else if (Object.hasOwn(table, stateKey(kind, text, state))) await readNow();
+        else if (!settled && Object.hasOwn(table, stateKey(kind, text, state))) await readNow();
         const sk = stateKey(kind, text, state);
-        if (Object.hasOwn(table, sk)) try { byIt = { want: back(table[sk].r), stored: table[sk].r }; } catch { delete table[sk]; }
+        if (Object.hasOwn(table, sk)) try { byIt = { want: back(table[sk].r), stored: table[sk].r, settled }; } catch { delete table[sk]; }
         if (byIt && !verify) { stats.hits++; stats.byState++; at = k; table[k] = { r: byIt.stored }; dirty = true; return copy(byIt.want); }
       }
       const q = { kind, text, started: false, dirty: false };
@@ -380,12 +384,15 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false, veri
           throw new Error(`read cache (verify): the page's answer disagrees with the one kept by its state (${kind}, combination ${scope.slice(0, 12)}, ${String(text).slice(0, 60).replace(/\s+/g, ' ')}…, ${why}): the combination is dropped`);
         }
         stats.verified++;
+        // (verify gives the next answer kept by state on the reading it would be given on unverified: the question asked
+        // again left the page as it found it, a send among its asks one that reads only)
+        if (!q.dirty) { fresh = true; settled = byIt.settled; }
       }
       return r;
     }),
     send: (method, params) => serial(async () => {
       await goLive();
-      keep = false; waiting = [];
+      keep = false; waiting = []; settled = false;
       return (await page()).send(method, params);
     }),
     close: () => serial(async () => { if (waiting.length && isLive && keep) await readNow(); flush(); }),

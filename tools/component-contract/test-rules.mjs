@@ -231,6 +231,23 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     && plain.decls.some(([p]) => p === 'clip-path') && !plain.decls.some(([p]) => p === 'mask')
     && !stroked.decls.some(([p]) => p === 'mask' || p === 'clip-path') && stroked.unread.some((u) => /^paths/.test(u))); }
 
+{ // a vertex radius at a join the outline passes through smoothly draws nothing (figma-fact:vertex-radius-circular-arc): left out, curves' handles giving the sides' directions
+  const { roundingRadii } = await import('./rules.mjs');
+  const p = (data) => [{ windingRule: 'NONZERO', data }];
+  const smooth = p('M 0 0 C 5 0 10 5 10 10 C 10 15 5 20 0 20 Z'), kink = p('M 0 0 C 5 0 10 5 10 10 C 15 10 20 15 20 20 L 0 20 Z'), line = p('M 0 0 L 10 0 L 20 0.0001 L 20 10 Z');
+  ok('roundingRadii: a radius at a smooth curve-to-curve join, or a near-straight one whose cut is under a hundredth of a px, is left out; one at a corner, at no vertex, or over paths not read is kept',
+    roundingRadii(smooth, [[10, 10, 50]]).length === 0 && roundingRadii(kink, [[10, 10, 2]]).length === 1 && roundingRadii(line, [[10, 0, 5]]).length === 0
+    && roundingRadii(line, [[20, 0, 5]]).length === 1 && roundingRadii(smooth, [[3, 3, 1]]).length === 1 && roundingRadii(p('M 0 0 X 1'), [[0, 0, 1]]).length === 1 && roundingRadii(undefined, [[0, 0, 1]]).length === 1);
+  // (review of bf0f47a9: a vertex the paths also touch where no join is read, a second subpath's start, an implicit close, keeps its radius)
+  ok('roundingRadii: …but kept where the paths touch the vertex at a point whose join is not read too',
+    roundingRadii([...smooth, ...p('M 10 10 L 20 10 L 20 20 Z')], [[10, 10, 2]]).length === 1 && roundingRadii(p('M 10 10 C 15 10 20 15 20 20 L 0 20 Z'), [[10, 10, 2]]).length === 1
+    && roundingRadii(p('M 10 10 L 20 10 L 20 20 L 10 10 Z'), [[10, 10, 2]]).length === 1);
+  // (review of 316ef4dc: an arc is no side, a subpath after Z with no M is not read, and a radius not above 0 is no rounding to judge)
+  ok('roundingRadii: …and kept over an arc, a subpath after Z with no M, or a radius not above 0',
+    roundingRadii(p('M 0 0 L 10 0 A 5 5 0 0 1 20 0 L 20 20 Z'), [[10, 0, 3]]).length === 1
+    && roundingRadii(p('M 10 10 L 20 10 L 20 20 L 0 20 L 0 10 L 10 10 Z L 10 0 L -5 0 L -5 10 L 10 10 Z'), [[10, 10, 3]]).length === 1
+    && roundingRadii(smooth, [[10, 10, -1]]).length === 1); }
+
 { // 2026-12-11 (S2 F21): a vector's corners rounded vertex by vertex (derive's vertexRadii) drawn in its paths as arcs
   // (an arrow's tip, read back as square: left to code as path-radius), and read back off them
   const { roundPaths, unroundPaths, share } = await import('./rules.mjs');

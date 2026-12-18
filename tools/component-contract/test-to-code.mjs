@@ -1691,15 +1691,18 @@ const require = createRequire(import.meta.url);
     const ds = toCss(deep, 'slider', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: mainsD });
     ok('…and two levels down, both instances dropped, the same', has(ds, /data-zero[^{]*> \.ds-stops2__pair-stop-dot$/, { 'background': 'var(--c-on)' }), ds);
     ok('a glyph cleared inside a placed component colours its instance transparent, never an undefined token', !/var\(--none\)/.test(ss) && has(ss, /\.ds-slider > \.ds-slider__stops > \.ds-stops__stop-root$/, { 'color': 'transparent' })); }
-  // a variant that places another component there and drops the override (drawn as that component draws it): nothing of
-  // the base's override reaches it, as nothing does where it keeps the layer (a selected menu item's trailing element)
+  // a variant that places another component there: the base's override, set through the recorded component's hook, goes
+  // back there; where the variant keeps the layer, its value is set through the placed component's own hook, which its
+  // sheet reads (a selected menu item's trailing element; a menu's chevron swapped up when open, its colour lost, S2 M2)
   const tagSel = { ...tag, component: 'Tag selected' };
   const mains2 = (n) => (n === 'Tag' ? tag : n === 'Tag selected' ? tagSel : null);
   const swapped = { ...loud, variants: [{ when: { loud: true }, set: { 'tag.component': 'Tag selected' }, remove: ['tag/text'] }] };
   const kept = { ...loud, variants: [{ when: { loud: true }, set: { 'tag.component': 'Tag selected' } }] };
-  const at = (x) => sheetRules(toCss(x, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: mains2 })).filter((r) => /data-loud[^{]*> \.ds-tag__text$/.test(r.sel));
-  ok('an override a variant drops where it places another component goes back there, as where it keeps the layer',
-    at(swapped).length === 1 && at(swapped)[0].d.color === 'unset' && JSON.stringify(at(swapped)) === JSON.stringify(at(kept)) && selfCheck(swapped, rulesOf(swapped, mains2).rules, mains2).length === 0);
+  const at = (x) => Object.assign({}, ...sheetRules(toCss(x, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: mains2 })).filter((r) => /data-loud[^{]*> \.ds-card__tag$/.test(r.sel)).map((r) => r.raw));
+  ok('an override a variant drops where it places another component goes back there; where it keeps the layer, it is set through the placed component\'s own hook',
+    at(swapped)['--ds-tag__text__color'] === 'var(--ds-card__tag-text__color,)' && !('--ds-tag-selected__text__color' in at(swapped))
+    && at(kept)['--ds-tag__text__color'] === 'var(--ds-card__tag-text__color)' && at(kept)['--ds-tag-selected__text__color'] === 'var(--ds-card__tag-text__color, var(--c-danger))'
+    && [swapped, kept].every((x) => selfCheck(x, rulesOf(x, mains2).rules, mains2).length === 0), JSON.stringify([at(swapped), at(kept)]));
   // an override a variant adds where the defaults have none, which a combination sets back to the component's own value:
   // that value is written there, never unset, which would undo the component's own (a library's slider, disabled and
   // large, its active track's corners 0, 2026-11-24)
@@ -2050,6 +2053,34 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('an override on a swapped placeholder drawing is set as the placing component\'s own part\'s hook, which its sheet reads at the mark; never the drawing\'s root hook',
     /var\(--c-edge\)/.test(at['--ds-banner__slot__outline'] || '') && reads.some((x) => /^var\(--ds-banner__slot__outline, /.test(x.outline || ''))
     && !/--ds-slot__root__/.test(pageCss + bannerCss), JSON.stringify([at, reads])); }
+// a part reached through a placing a variant changes (placingAt): the override set through the hook of the component that
+// combination places, never refused, and never on a box the variant detaches (a menu item's chevron swapped up when
+// open, a select's chevron inside a base the read-only state detaches: their colour lost, S2 M2)
+{ const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', background: 'C/a', width: 4, height: 4 } }, variants: [] };
+  const box = { contract: 1, component: 'Box', folder: 'box', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', with: {} } }, variants: [] };
+  const library = { Dot: dot, Up: { ...dot, component: 'Up', folder: 'up' }, Box: box }, naming = { kind: 'element', prefix: 'ds-' }, mains = (x) => library[x] || null;
+  const on = { type: 'boolean', default: false, axis: true, figma: 'On' };
+  const item = { contract: 1, component: 'Item', folder: 'item', props: { on }, anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', with: {} }, 'dot/mark': { kind: 'graphic', parent: 'dot', background: 'C/b', width: 4, height: 4 } }, variants: [{ when: { on: true }, set: { 'dot.component': 'Up', 'dot/mark.background': 'C/c' } }] };
+  const field = { contract: 1, component: 'Field', folder: 'field', props: { on }, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box', with: {} }, 'box/dot': { kind: 'instance', parent: 'box', component: 'Dot', with: {} }, 'box/dot/mark': { kind: 'graphic', parent: 'box/dot', background: 'C/b', width: 4, height: 4 } }, variants: [{ when: { on: true }, set: { 'box.kind': 'container', 'box/dot/mark.background': 'C/c' } }] };
+  const hooks = (x) => Object.assign({}, ...sheetRules(toCss(x, x.folder, { naming, library })).filter((r) => !r.hook && /\[on\]/.test(r.sel)).map((r) => r.raw));
+  const i = hooks(item), f = hooks(field), itemCss = toCss(item, 'item', { naming, library });
+  ok('an override inside a drawing a variant swaps is set through the swapped-in component\'s hook, never refused', i['--ds-up__mark__background'] === 'var(--ds-item__dot-mark__background, var(--c-c))' && !/Not written/.test(itemCss), JSON.stringify(i));
+  ok('…and one inside a drawing whose holder a variant detaches, on the drawing\'s own element, never through the detached box\'s hook, its forward the one a placer of the holder sets by the records', f['--ds-dot__mark__background'] === 'var(--ds-field__box-dot-mark__background, var(--c-c))' && !/c-c/.test(f['--ds-box__dot-mark__background'] || ''), JSON.stringify(f));
+  ok('…both read back as drawn', [item, field].every((x) => selfCheck(x, rulesOf(x, mains).rules, mains).length === 0));
+  // (the recorded component's hook there goes back to no value, so a drawing of it inside the swapped-in one keeps its
+  // own colour, never an empty one inherited; and the swapped-in drawing's geometry is its own, its mask never emptied
+  // by a record stating no paths: a checkbox's check drawn as a solid box, review)
+  ok('…the recorded component\'s hook there unset to no value, never emptied', i['--ds-dot__mark__background'] === 'var(--ds-item__dot-mark__background)', JSON.stringify(i));
+  const paths = [{ windingRule: 'NONZERO', data: 'M 0 0 L 4 0 L 4 4 Z' }];
+  const scaled = (x) => ({ contract: 1, component: x, folder: x.toLowerCase(), props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, mark: { kind: 'graphic', parent: 'root', background: 'C/a', width: 12, height: 8, constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 2, y: 4 }, paths } }, variants: [] });
+  const sized = { ...item, anatomy: { ...item.anatomy, dot: { ...item.anatomy.dot, width: 12, height: 12 }, 'dot/mark': { kind: 'graphic', parent: 'dot', background: 'C/b', width: 9, height: 6 } }, variants: [{ when: { on: true }, set: { 'dot.component': 'Up' } }] };
+  const pc = toCss(sized, 'item', { naming, library: { Dot: scaled('Dot'), Up: scaled('Up') } });
+  ok('…and the drawing placed there keeps its own geometry: its mask never emptied', !/__mask: var\(--[\w-]+,\)/.test(pc) && /--ds-up__mark__background: var\(--ds-item__dot-mark__background, var\(--c-b\)\)/.test(pc), pc);
+  // (a pointer state that takes the part away where that placing stands is hidden through the same hooks, review)
+  const state = { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' };
+  const hovered = { ...item, props: { on, state }, variants: [...item.variants, { when: { on: true, state: 'hover' }, remove: ['dot/mark'] }] };
+  const h = Object.assign({}, ...sheetRules(toCss(hovered, 'item', { naming, library })).filter((r) => !r.hook && /\[on\].*:hover/.test(r.sel)).map((r) => r.raw));
+  ok('…and a pointer state that takes the part away there hides it through the swapped-in component\'s hook', h['--ds-up__mark__display'] === 'var(--ds-item__dot-mark__display, none)', JSON.stringify(h)); }
 // two deep: the outer sets the middle component's forward for the one instance it means, and the middle sets the inner
 // hook on that instance from it, `var(<its forward>, <its own value>)` where it overrides there too, so the outer's
 // override stands as its crossing rule did (figma-fact:override-back-kept, below) and reaches no other instance of the
@@ -2468,6 +2499,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     has(css, /data-off[^{]*> \.ds-tip__info$/, { 'color': 'var(--icon-off)' }) && !sets(css, 'background', /ds-tip__v$/), css.split('\n').filter((l) => /off|tip__/.test(l)).join('\n'));
   const tipCss = toCss(tip, 'tip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: box2 } });
   ok('…and the held component\'s own sheet colours the icon, its glyph painting currentColor', has(tipCss, /\.ds-tip__info$/, { 'color': 'var(--icon-soft)' }) && has(tipCss, /\.ds-tip__v$/, { 'background': 'currentColor' }), tipCss);
+  // (where a variant swaps the held component for another, the icon's colour is set through the swapped-in one's hook,
+  // keyed by that placing as the glyph is, never under the recorded one's names: S2 M2 review)
+  const swapped = { ...box2, variants: [{ when: { off: true }, set: { 'tip.component': 'Hint', 'tip/info/v.background': 'Icon/off' } }] };
+  const sw = toCss(swapped, 'box', { naming: { kind: 'element', prefix: 'ds-' }, library: { Tip: tip, Hint: { ...tip, component: 'Hint', folder: 'hint' }, Box: swapped } });
+  const offAt = Object.assign({}, ...sheetRules(sw).filter((r) => !r.hook && /\[off\]/.test(r.sel)).map((r) => r.raw));
+  ok('…and inside a held component a variant swaps, through the swapped-in component\'s hook', offAt['--ds-hint__info__color'] === 'var(--ds-box__tip-info__color, var(--icon-off))' && !/--icon-off/.test(offAt['--ds-tip__info__color'] || ''), JSON.stringify(offAt));
 }
 { // another library's icon drawn open, its one glyph saying only its colour beside the box it scales in: the colour is the
   // icon's own (color on the icon's element), the glyph painting currentColor, so a project that renders the icon as its own

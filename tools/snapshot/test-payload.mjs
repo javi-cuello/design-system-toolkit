@@ -43,6 +43,8 @@ test('each broken field is named', () => {
     [(p) => { p.tokens.textStyles[0].size = '16'; }, 'tokens.textStyles[0]: needs name, family, size and lineHeight'],
     [(p) => { p.components[0].props.Icon = 'BOOL'; }, 'components[0].props["Icon"]'],
     [(p) => { p.components[0].description = 42; }, 'components[0].description: must be text when present'],
+    [(p) => { p.components[0].remote = true; p.components[0].orphan = true; }, 'components[0]: is remote or orphan (true when present), never both'],
+    [(p) => { p.components[0].orphan = 'yes'; }, 'components[0]: is remote or orphan (true when present), never both'],
     [(p) => { p.components[0].variants = []; }, 'components[0].variants: must hold at least one variant'],
     [(p) => { delete p.components[0].variants[0].children[0].type; }, 'components[0].variants[0].children[0]'],
     [(p) => { p.previews[0].png = null; }, 'previews[0]: needs name, w, h and png'],

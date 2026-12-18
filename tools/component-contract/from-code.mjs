@@ -1791,7 +1791,8 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
    glyph to another the module names (in the base, or added by a variant whose when agrees with its own), that component
    with its key; a mark named bare (menu, as a holder passes a swap's
    value to a placed component) is the one glyph the module names whole that ends so; a variant that draws as a mark the
-   very component the base places there stays that instance. What icon-as-instance takes from the design, read from
+   very component the base places there stays that instance; and an instance whose swap names a glyph a child of it is
+   read as, that glyph's key beside the swap (withKeys). What icon-as-instance takes from the design, read from
    the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
    by test-from-code.mjs. */
 export function labelGlyphs(fromCode, glyphs = {}) {
@@ -1823,6 +1824,29 @@ export function labelGlyphs(fromCode, glyphs = {}) {
       if (!on.length || !on.every((e) => out.has(e)) || `${id}.kind` in s) continue;
       s[`${id}.component`] = n; s[`${id}.key`] = keyOf(n); delete s[k];
     }
+  }
+  // (an instance given a glyph the module names, by a swap whose layer it draws as that very component (a child of it
+  // read so): the swap's key beside it, derive's withKeys, as the walk records one, so a markup written from this reading
+  // passes the swap on, to-markup keyOfSwap)
+  // (the children read where the swap holds: the base's for the base, the base's and its own add's for an add, and for a
+  // set the base's and each add that may hold with it, as the set leaves their component and key)
+  const kids = (els, set = {}) => els.flatMap((a) => Object.entries(a)).map(([k, e]) => e && { parent: e.parent, kind: set[`${k}.kind`] || e.kind, component: `${k}.component` in set ? set[`${k}.component`] : e.component, key: `${k}.key` in set ? set[`${k}.key`] : e.key });
+  const keysOf = (id, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => [f, whole(v)])
+    .filter(([, n]) => n && under.some((e) => e && e.parent === id && e.kind === 'instance' && e.component === n && e.key === keyOf(n))).map(([f, n]) => [f, keyOf(n)]));
+  const base = fromCode.anatomy || {};
+  const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
+  for (const [id, e] of Object.entries(base)) give(id, e, kids([base]));
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) give(id, e, kids([base, v.add]));
+  for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {})) {
+    if (!k.endsWith('.with')) continue;
+    const id = k.slice(0, -'.with'.length), on = landsOn(id, v), w = v.set[k] && typeof v.set[k] === 'object' ? v.set[k] : {};
+    const ks = keysOf(id, w, kids([base, ...(fromCode.variants || []).filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
+    // (a set's keys stand for the base's (to-markup keysStated): so where any element it lands on is keyed, it states them
+    // all, a value it keeps keeping its key and one it changes with no child drawing it keyed none, never the base's)
+    const had = on.map((e) => e.withKeys).find((x) => x && typeof x === 'object');
+    if (!Object.keys(ks).length && !had) continue;
+    const kept = Object.fromEntries(Object.entries(had || {}).filter(([f]) => on.some((e) => (e.with || {})[f] === w[f])));
+    v.set[`${id}.withKeys`] = { ...kept, ...ks };
   }
   return out;
 }
@@ -2687,6 +2711,21 @@ export function turnedBack(at, width, height) {
   return out;
 }
 
+/* Whether a contract hugs its layer `id` on `axis` at some combination: in its anatomy, as a variant adds it or as a
+   variant sets it (`<id>.<axis>`, as drawnAtZero reads a set), so a hug only one variant states is not read as a number.
+   Tested by test-from-code.mjs. */
+export function designHugsOn(c, id, axis) {
+  return !!c && [((c.anatomy || {})[id] || {})[axis], ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.${axis}`], ((v.add || {})[id] || {})[axis]])].some((x) => x === 'hug');
+}
+
+/* The length a part stretched on an axis takes there where it sits unplaced inside a placed component (unplacedIn): derive
+   keeps no constraints there, and so drops no length (derive.cjs place), stating the one the instance renders it at. Read so:
+   the length the sheet writes (`written`, px), else the share of its parent it writes (`share`), else the box it renders at
+   (auto between two insets is their length, CSS 2.2 §10.3.7, §10.6.4); 'hug' only where the sheet writes no size (`auto`)
+   and the design's part hugs there (`hugs`), as derive keeps Figma's word for it. A skeleton's fill stretched over an
+   instance that fills a button: the design states its 124, the reading said none (2026-12-18). Tested by test-from-code.mjs. */
+export const unplacedLength = (written, share, box, { auto = false, hugs = false } = {}) => auto && hugs ? 'hug' : written ?? share ?? (typeof box === 'number' ? box : null);
+
 export function stretchedLength(room, near, far, { positioned = false, border = false, box = null } = {}) {
   if (!positioned || border || ![room, near, far, box].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const length = room - near - far;
@@ -3534,11 +3573,11 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
 }
 
 /* asFigma's `figmaNames` from the official contracts: stored name → Figma name, only where the store named a component
-   apart as another library's (store.cjs remoteKept: `<name> (remote <key's first 6>)`), which derive names by its Figma
+   apart as another library's or a deleted main (store.cjs remoteKept: `<name> (remote|deleted <key's first 6>)`), which derive names by its Figma
    name. A local component stored under another name than its Figma one (`Art/cloud`, Figma `cloud`) derive names as
    stored, so it is left out. */
-export const figmaNamesOf = (officials) => Object.fromEntries([...officials].filter((c) => c.figma && c.figma.name && c.figma.key
-  && c.component !== c.figma.name && c.component.endsWith(` (remote ${String(c.figma.key).slice(0, 6)})`)).map((c) => [c.component, c.figma.name]));
+export const figmaNamesOf = (officials) => Object.fromEntries([...officials].filter((c) => c.figma && c.figma.name && (c.figma.key || c.figma.id)
+  && c.component !== c.figma.name && ['remote', 'deleted'].some((w) => c.component.endsWith(` (${w} ${String(c.figma.key || c.figma.id).slice(0, 6)})`))).map((c) => [c.component, c.figma.name]));
 
 /* ---- where the code is opened ---- */
 
@@ -3587,10 +3626,12 @@ export async function drawnAsSeen(tab, targets) {
   for (const x of targets) {
     const before = await look(x.selector);
     if (!before) continue;
-    // (the placed element alone: a holder forced along with it would take its own state's rules into what is compared)
+    // (the placed element and those around it up to its own host, never its holder: a holder forced along with it would
+    // take its own state's rules into what is compared, and the placed one's own sheet keys its look on its host's state,
+    // a button's `ds-button:hover > button`)
     let after;
     try {
-      await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, alone: true }]);
+      await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, toHost: true }]);
       await (await import('../parity/hosts.mjs')).settled(tab, `${x.pseudo} on ${x.selector}`);
       after = await look(x.selector);
     } finally { await releaseStates(tab); }
@@ -5586,6 +5627,15 @@ async function main() {
             // height; not known so, none. In its wrapper, each of the parent's axes is its own other one: `own`, and its box's)
             for (const [axis, to, i] of [['width', place.constraints.horizontal, 0], ['height', place.constraints.vertical, 1]]) {
               const own = wrapped ? (axis === 'width' ? 'height' : 'width') : axis, j = wrapped ? 1 - i : i;
+              if (to === 'stretch' && unplaced) {
+                // (a turned part's wrapper's length on the parent's axis is its own other side, as in the wrapper's branch below)
+                const w = String(pos[axis === 'width' ? 'inline-size' : 'block-size'] ?? pos[axis] ?? '').trim();
+                const share = /%\s*$/.test(w) && up ? shareOf(w, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : null;
+                const hugs = designHugsOn(figmaContract, e.id, own);
+                const v = unplacedLength(lengthOf(w), share, e.box ? e.box[j] : null, { auto: autoSized(w), hugs });
+                if (v != null) e[own] = v; else delete e[own];
+                continue;
+              }
               if (to === 'stretch') {
                 const [n, f] = axis === 'width' ? [o.x, o.end] : [o.y, o.bottom];
                 const said = quarter(e.rotation) && up ? stretchedLength(await writtenRoom(up, axis, { written: true }), lengthOf(n), lengthOf(f), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[j] : null }) : null;
@@ -5608,7 +5658,7 @@ async function main() {
               // length it renders at
               // (as text shrinks to fit its words, and a placed component its own main, which sizes it, where the design's
               // part hugs on that axis: else the size it renders at, so one drawn at the wrong size still shows)
-              const designHugs = (e.kind === 'instance' || mark.has(e.id)) && figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((w) => w.add || {})].some((a) => a[e.id] && a[e.id][axis] === 'hug');
+              const designHugs = (e.kind === 'instance' || mark.has(e.id)) && designHugsOn(figmaContract, e.id, axis);
               // (a share of the parent the sheet writes, a scale constraint's 35.625%, is that share of the parent's length, never
               // the box the engine rounds it to: shareOf)
               const share = /%\s*$/.test(v) && up ? shareOf(v, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;

@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength } from './from-code.mjs';
+import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, designHugsOn } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -418,8 +418,8 @@ const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm
 // (only a name the store gave apart, `<Figma name> (remote <key's first 6>)`, maps back: a local component stored under a
 // longer name than its Figma one (`Art/cloud`, Figma `cloud`) is named by derive as stored, so it keeps it. 2026-12-17:
 // the reading gate's self strict 0 → 2 at a placed graphic in two libraries)
-{ const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }]);
-  ok('only a placed component the store named apart as another library\'s maps back to its Figma name', JSON.stringify(m) === JSON.stringify({ 'Checkbox (remote de4880)': 'Checkbox' }), JSON.stringify(m)); }
+{ const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
+  ok('only a placed component the store named apart as another library\'s, or as a deleted main, maps back to its Figma name', JSON.stringify(m) === JSON.stringify({ 'Checkbox (remote de4880)': 'Checkbox', 'Resizer (deleted k0ldre)': 'Resizer' }), JSON.stringify(m)); }
 ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
 ok('…and it still rebuilds what the code drew, in the new words',
   expand(shaped.contract, { feedback: 'success' }).root.background === 'Color/Background/Feedback/Success/primary'
@@ -528,6 +528,13 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     shareOf('35.625%', 16, { positioned: true, box: 5.69 }) === 5.7 && shareOf(' 62.5% ', 16, { positioned: true, box: 10 }) === 10 && shareOf('87.6875%', 16, { positioned: true, box: 14.02 }) === 14.03);
   ok('shareOf: a length, a parent not positioned, one with a border, one with no length of its own, or no box says nothing',
     [shareOf('5.7px', 16, { positioned: true, box: 5.7 }), shareOf('35.625%', 16, { box: 5.69 }), shareOf('35.625%', 16, { positioned: true, border: true, box: 5.69 }), shareOf('35.625%', 'hug', { positioned: true, box: 5.69 }), shareOf('calc(50% - 1px)', 16, { positioned: true, box: 7 }), shareOf('35.625%', 16, { positioned: true })].every((x) => x === null));
+  { const c = { anatomy: { a: { width: 'hug' }, b: { width: 120 }, c: { width: 120 } }, variants: [{ when: { size: 'sm' }, add: { d: { height: 'hug' } } }, { when: { size: 'lg' }, set: { 'b.width': 'hug', 'c.height': 40 } }] };
+    ok('designHugsOn: a contract hugs a layer on an axis where its anatomy, a variant\'s add or a variant\'s set says hug there; a set to a number, another axis, another layer or no contract is no hug',
+      designHugsOn(c, 'a', 'width') && designHugsOn(c, 'd', 'height') && designHugsOn(c, 'b', 'width')
+      && !designHugsOn(c, 'c', 'width') && !designHugsOn(c, 'c', 'height') && !designHugsOn(c, 'a', 'height') && !designHugsOn(c, 'z', 'width') && !designHugsOn(null, 'a', 'width')); }
+  ok('unplacedLength: a part stretched where it sits unplaced in a placed component keeps a length, as derive does: the written one, else its share, else the box it renders at; hug only where its size is auto and the design hugs there (derive keeps Figma\'s word); none where nothing says one',
+    unplacedLength(124, null, 120) === 124 && unplacedLength(null, 62, 61.99) === 62 && unplacedLength(null, null, 124) === 124 && unplacedLength(null, null, null) === null
+    && unplacedLength(null, null, 124, { auto: true, hugs: true }) === 'hug' && unplacedLength(null, null, 124, { auto: true, hugs: false }) === 124 && unplacedLength(124, null, 120, { auto: false, hugs: true }) === 124);
   // 2026-12-17 (S2 B1): a part turned a quarter and stretched between both insets, its size auto, is its positioned
   // parent's written length less both (CSS 2.2 §10.6.4), where its box confirms it: a slider's row of stops, 4 of 354
   ok('stretchedLength: a positioned parent\'s length less both insets, its box within the layout\'s rounding, is the length; anything not known so says nothing',
@@ -686,6 +693,16 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   labelGlyphs(open, { 'Icons/check': 'kc', 'Icons/close': 'kx' });
   ok('labelGlyphs: a set whose when leaves the add\'s prop open lands on that add: the component with its key',
     open.variants[1].set['m.component'] === 'Icons/close' && open.variants[1].set['m.key'] === 'kx' && !('m.asset' in open.variants[1].set), JSON.stringify(open.variants));
+  // (an instance given a glyph by a swap, the glyph drawn inside it as that component: the swap's key beside it, so a
+  // markup written from the reading passes it on; a value no child draws, or a words prop, keyed none)
+  const swapKeyed = { anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon', with: { '<icon>': 'Cross', label: 'Plus' } }, 'icon/cross': { kind: 'graphic', parent: 'icon', asset: 'Cross' } },
+    variants: [{ when: { open: true }, add: { more: { kind: 'instance', parent: 'root', component: 'Icon', with: { '<icon>': 'Plus' } }, 'more/plus': { kind: 'graphic', parent: 'more', asset: 'Plus' }, 'icon/plus': { kind: 'graphic', parent: 'icon', asset: 'Plus' } } },
+      { when: { open: false }, set: { 'icon.with': { '<icon>': 'Plus' } } },
+      { when: { open: false, big: true }, set: { 'icon.with': { '<icon>': 'Plus' }, 'icon/cross.asset': 'Plus' } }] };
+  labelGlyphs(swapKeyed, { Cross: 'kx', Plus: 'kp' });
+  ok('labelGlyphs: a swap whose glyph is drawn inside the instance as that component records its key (withKeys), in the base, an add and a set; a value nothing inside draws keyed none, never the base\'s key (review: nor by a child only a variant that cannot hold with it adds)',
+    JSON.stringify(swapKeyed.anatomy.icon.withKeys) === '{"<icon>":"kx"}' && JSON.stringify(swapKeyed.variants[0].add.more.withKeys) === '{"<icon>":"kp"}'
+    && JSON.stringify(swapKeyed.variants[1].set['icon.withKeys']) === '{}' && JSON.stringify(swapKeyed.variants[2].set['icon.withKeys']) === '{"<icon>":"kp"}', JSON.stringify(swapKeyed));
   ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
   // a said mark the code sets no colour on of its own takes the colour around it: taken off, everywhere; one it colours kept
   const col = { anatomy: { root: { kind: 'container' }, a: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, b: { kind: 'graphic', parent: 'root', asset: 'Icon/warn', background: 'Red' } },
@@ -3989,6 +4006,43 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const first = await ask(), kept = await ask();
       fs.rmSync(dir, { recursive: true, force: true });
       ok('…asked as one question the read cache keeps: a reading from the cache takes it at that value, the page never asked', first.length === 1 && JSON.stringify(kept) === JSON.stringify(first) && launched === 1, JSON.stringify([first, kept, launched]));
+    } finally { await browser.close(); await site.close(); }
+  }
+}
+// 2026-12-18: the same where the placed component is a native control drawn inside its host (its library's Button a
+// <button>), its own sheet keying its pointer look on the host (`ds-button:hover > button`): forced on the inner element
+// alone, its look fell to its rest's, and every such reading lost its State (a tile's button at Hover, 16 combinations)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
+  const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
+  const { drawnAsSeen } = await import('./from-code.mjs');
+  const btn = { contract: 1, component: 'Button', folder: 'button', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }] };
+  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, btn: { kind: 'instance', parent: 'root', component: 'Button', with: { State: 'Rest' } } },
+    variants: [{ when: { shown: true }, set: { 'btn.with': { State: 'Hover' } } }] };
+  const own = { ...HOUSE, elements: { Button: 'button' } };
+  for (const c of [btn, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
+  const library = { Card: card, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => own });
+  const sel = selfMapping(card, { library, settings: own }).byId.btn;
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a placed button\'s pointer look in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({}), site = await serveSite(files);
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
+      const at = (shown) => call(tab, ([q, v]) => { const s = document.createElement('section'); s.append(window.R.card({ shown: v })); document.getElementById('stage').replaceChildren(s); const n = document.querySelector(q); return [n.localName, getComputedStyle(n).backgroundColor]; }, [sel, shown]);
+      const hint = drawnAsOf(card, { shown: true }, heldOf(library), own).find((x) => x.id === 'btn'), asked = [{ id: 'btn', selector: sel, pseudo: hint && hint.pseudo }];
+      const off = await at(false), offSeen = await drawnAsSeen(tab, asked), on = await at(true);
+      // (each element forced while it is read, by its tag: the button and its host, never the card holding them)
+      const named = [], send = tab.send.bind(tab);
+      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) named.push(send('DOM.describeNode', { nodeId: params.nodeId }).then((r) => r.node.localName)); return send(method, params); };
+      const onSeen = await drawnAsSeen(tab, asked);
+      tab.send = send;
+      const forced = [...new Set(await Promise.all(named))].sort();
+      ok('a placed native control\'s own pointer value nothing forwards, its sheet keyed on its host: read at that value where the page draws it so, forced on it and its host, never its holder',
+        off[0] === 'button' && on[1] === 'rgb(255, 0, 0)' && onSeen.length === 1 && offSeen.length === 0 && JSON.stringify(forced) === '["button","ds-button"]', JSON.stringify([off, on, sel, onSeen, offSeen, forced]));
     } finally { await browser.close(); await site.close(); }
   }
 }

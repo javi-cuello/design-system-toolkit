@@ -1644,7 +1644,11 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const wholes = e.parent === host ? Object.fromEntries([['width', 'x', 'end'], ['height', 'y', 'bottom']].map(([k, n, f]) => [k, typeof parent[k] === 'number' ? null : flush(k, n, f)]).filter(([, v]) => v !== null)) : {};
   const mine = styled(placed, { ...parent, ...wholes }).filter(([p]) => !fixed(p));
   const said = new Set(mine.map(([p]) => p));
-  const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p));
+  // (nor what the component's paths draw, its mask or clip, where the record states no paths: a drawing's geometry is its
+  // own, which a record of the layer, a swapped-in drawing's among them, states none of; its mask never emptied there,
+  // a checkbox's check and minus drawn as solid boxes, S2 M2 review)
+  const geometry = (p) => !e.paths && /^(mask|clip-path)$/.test(p);
+  const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p) && !geometry(p));
   return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (unlike ownOverride below, whose changed list carries 'unset': here a dropped one is only named, as its 'unset' is written from `removed` at the caller)
 }
 
@@ -1904,9 +1908,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (inside one placed inside another: the inner one is reached as the outer one's own part, or not at all)
       if (!m || (hostOf(a, host, true) && !hostIn(c, host, mains, false, true))) continue;
       const rel = id.slice(host.length + 1);
-      // the selector names the part by the component the instance places in its base (chain): a variant that places
-      // another there is said, not written under the first one's names
-      if ((ALL[host] || {}).component !== a[host].component) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside ${a[host].component}, which a variant places where ${(ALL[host] || {}).component} is`] }; continue; }
+      // the selector names the part by what the contract records placing it (chain): where this combination places a box
+      // up its chain otherwise, a variant swapping the instance for another component or detaching one around it, the
+      // part is keyed by this combination's placing (placingAt), so its hooks are the ones the element drawn here reads;
+      // one that placing cannot reach is said, not written under the recorded one's names
+      const placing = placingAt(c, a, id);
+      if (placing && !placingReaches(c, `${id}${placing}`, mains)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside ${a[host].component}, placed here otherwise than the contract records it`] }; continue; }
       // a numbered copy takes its first's class and place (nth-child), and its first's rule styles every copy: an
       // override on one of them is said, not written on all
       if (copyOf(c, host) || Object.keys(a).some((k) => k !== host && copyOf(c, k) === host)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside one of several copies of ${a[host].component}`] }; continue; }
@@ -1914,7 +1921,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (!over) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, a layer ${a[host].component} has under no such name (renamed in the instance, or gone)`] }; continue; }
       // what differs here, and what differs at the defaults (the base rule writes it, so every combination says it: where
       // it no longer differs, the placed component's own value, not the base's override)
-      const at = B[id] && overrideOf(B, host, rel, m, mains, B, c, t), base = new Set(at ? at.changed.map(([p]) => p) : []);
+      // (a part keyed by this combination's placing is no part the base rule writes: nothing of the defaults' to restate)
+      const at = !placing && B[id] && overrideOf(B, host, rel, m, mains, B, c, t), base = new Set(at ? at.changed.map(([p]) => p) : []);
       // what the component declares that the instance does not goes back to what an undeclared property is (unset)
       // (and what the defaults override that neither draws here, a fill the base sets and this combination takes away
       // where the component has none: unset, or the base's override would stand)
@@ -1947,12 +1955,22 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const og = !!OA && openGlyph(OA, mk), gk = OA && !og && OA[mk] && OA[mk].foreign === true && Object.keys(OA).find((k) => OA[k] && OA[k].parent === mk && openGlyph(OA, k));
       const placedKey = (k) => Object.keys(PA.back || {}).find((x) => PA.back[x] === k) || k;
       // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
-      if (og) glyphPairs.set(e.parent, { glyph: id, icon: OA[OA[mk].parent], own: OA[mk] });
-      else if (gk) glyphPairs.set(id, { glyph: `${id}/${placedKey(gk).slice(pk.length + 1)}`, icon: OA[mk], own: OA[gk] });
+      // (each keyed by this combination's placing, as the glyph is below: the icon's colour set through the hooks of the
+      // component drawn here, never the recorded one's; review)
+      const iconKey = og ? `${e.parent}${placingAt(c, a, e.parent)}` : null;
+      if (og) glyphPairs.set(iconKey, { glyph: `${id}${placing}`, icon: OA[OA[mk].parent], own: OA[mk] });
+      else if (gk) glyphPairs.set(`${id}${placing}`, { glyph: `${id}/${placedKey(gk).slice(pk.length + 1)}${placing}`, icon: OA[mk], own: OA[gk] });
       const up = og ? decls.filter(([p]) => p === 'background') : [];
-      if (up.length) glyphUp.push([e.parent, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
+      if (up.length) {
+        glyphUp.push([iconKey, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
+        if (iconKey !== e.parent) out[e.parent] ||= { decls: new Map(), unread: [], back: true };
+      }
       const rest = up.length ? decls.filter(([p]) => p !== 'background') : decls;
-      if (rest.length) out[id] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
+      // (and the recorded placing's own key, drawn here with nothing: what a rule before this one set through it goes back
+      // to no value, `back`, so the hook falls to each reader's own, never an empty one inherited by what the element
+      // holds: a drawing of the recorded component inside the swapped-in one keeps its own colour, S2 M2 review)
+      if (placing) out[id] ||= { decls: new Map(), unread: [], back: true };
+      if (rest.length) out[`${id}${placing}`] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
       continue;
     }
     // a slot's first child says where any child a caller puts there sits, as the slot's every child (`> *`), and not
@@ -2489,8 +2507,11 @@ function pointerGone(c, full, dflt, mains, t = HOUSE, draw = drawn) {
   // (a part inside a placed component is drawn at rest only where it overrides the component: one that says only the
   // component's own values, given, is the component's part, and a pointer state that drops it draws it as the component)
   // (one inside a placed component by its edge key, EDGE, said there too: hidden through that component's hooks)
-  const own = (id) => id.replace(EDGE, '');
-  return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[own(id)] && !nowA[own(id)] && (!id.includes('::') || id.endsWith(EDGE)) && (!restA[own(id)].parent || restA[own(id)].parent === 'root' || nowA[restA[own(id)].parent]));
+  // (one keyed by its placing, AT, said there too where this combination places its boxes alike: hidden through the hooks
+  // of the component that placing draws)
+  const own = (id) => (id.includes(AT) ? id.slice(0, id.indexOf(AT)) : id.replace(EDGE, ''));
+  const placedAlike = (id) => id.includes(AT) && placingAt(c, { ...nowA, [own(id)]: restA[own(id)] }, own(id)) === id.slice(id.indexOf(AT));
+  return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[own(id)] && !nowA[own(id)] && (!id.includes('::') || id.endsWith(EDGE) || placedAlike(id)) && (!restA[own(id)].parent || restA[own(id)].parent === 'root' || nowA[restA[own(id)].parent]));
 }
 
 // the parts a pointer state puts in (to-markup's partsOf `pointerShown`), whether the rest of the grid draws them too or
@@ -2526,13 +2547,14 @@ export function rulesOf(c, mains, t = HOUSE) {
     // (the parts a pointer state takes away here, hidden below)
     const gone = new Set(withTurns(c, pointerGone(c, full, dflt, mains, t, draw)));
     const parts = {};
-    for (const [id, { decls, unread: u }] of Object.entries(now)) {
+    for (const [id, { decls, unread: u, back }] of Object.entries(now)) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
       const given = cascadeOf(held, id);
       const own = new Map();
       for (const [p, d] of decls) if (d.given ? given.has(p) && !sameDecl(given.get(p), d) : !given.has(p) || !sameDecl(given.get(p), d)) own.set(p, d);
       // a property the rules before it set that this combination does not draw goes back to the element's own
-      for (const [p] of given) if (!decls.has(p) && given.get(p).v !== 'unset') own.set(p, { v: 'unset' });
+      // (to no value at all, `initial`, where the part is keyed afresh by another placing there: drawn's `back`)
+      for (const [p] of given) if (!decls.has(p) && given.get(p).v !== 'unset') own.set(p, back ? { v: 'unset', given: true } : { v: 'unset' });
       if (own.size) parts[id] = own;
     }
     // a part a pointer state takes away (a field's chevron at focus, where another stands): the markup holds it at every
@@ -2783,6 +2805,38 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
 /* A placed drawing alone the library holds (isDrawing) that an instance swap of `c`'s takes at `id` (a slot's
    placeholder): to-markup draws it as a mark (data-icon, swapOf), which no sheet of the drawing's own draws. */
 const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
+/* Where a combination places a part's boxes otherwise than the contract records them (chain reads each box's record,
+   the anatomy's or the variant's that adds it): a variant that swaps a placed instance for another component, or
+   detaches one around the part (layers.mjs expand). The part is then keyed by that placing, `::at=` and each such box
+   as this combination draws it, so its hooks are named as the element drawn there reads them (edgeOf); '' where every
+   box is placed as recorded. */
+export const AT = '::at=';
+function placingAt(c, a, id) {
+  const moved = [];
+  for (let p = a[id] && a[id].parent; p && p !== 'root' && a[p]; p = a[p].parent) {
+    const x = a[p], r = c.anatomy[p] || findAdded(c, p);
+    if (r && (x.kind !== r.kind || (x.kind === 'instance' && (x.component !== r.component || (x.key ?? null) !== (r.key ?? null))))) moved.push([p, x.kind, x.kind === 'instance' ? x.component : null, x.kind === 'instance' ? x.key ?? null : null]);
+  }
+  return moved.length ? `${AT}${JSON.stringify(moved)}` : '';
+}
+/* The contract with each such box recorded as that placing draws it, once per contract and placing. */
+const PLACED_AT = new WeakMap();
+function placedAt(c, moved) {
+  const memo = PLACED_AT.get(c) || PLACED_AT.set(c, new Map()).get(c);
+  if (!memo.has(moved)) {
+    const anatomy = { ...c.anatomy }, variants = (c.variants || []).map((v) => ({ ...v, ...(v.add && { add: { ...v.add } }), ...(v.set && { set: { ...v.set } }) }));
+    for (const [p, kind, component, key] of JSON.parse(moved)) {
+      const as = (r) => { const x = { ...r, kind }; delete x.component; delete x.key; return kind === 'instance' ? { ...x, component, ...(key != null && { key }) } : x; };
+      if (anatomy[p]) anatomy[p] = as(anatomy[p]);
+      // (the box as this placing draws it at every combination: no variant swaps or detaches it again)
+      for (const v of variants) { if (v.add && v.add[p]) v.add[p] = as(v.add[p]); if (v.set) for (const k of ['kind', 'component', 'key']) delete v.set[`${p}.${k}`]; }
+    }
+    memo.set(moved, { ...c, anatomy, variants });
+  }
+  return memo.get(moved);
+}
+/* Whether a part keyed by its placing (AT) is reached through a placed component's hooks there: else it is said. */
+const placingReaches = (c, id, mains) => !!edgeOf(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {});
 export const isDrawing = (m) => !!m && !Object.keys(m.props || {}).length && Object.values(m.anatomy || {}).every((x) => x && ['container', 'graphic'].includes(x.kind));
 export const nestedSelector = (c, n, id, mains, library = {}) => (hostIn(c, id, mains) ? chain(c, n, id, '', mains, library) : null);
 /* The same for a part inside a placed component this one draws in its own slot's sample (a card's avatar, a rail's
@@ -2844,6 +2898,18 @@ const pathsOf = (path, mains) => {
   return m && !swappedDrawing(last.m, last.key, e, mains) ? [[path, 'place'], ...pathsOf([...path, { m, key: 'root' }], mains)] : [[path, 'part']];
 };
 function edgeOf(c, n, id, rootCond, mains, library) {
+  // (a part keyed by its placing, placingAt: its hooks those of the components that placing draws, set on the instance's
+  // element as the markup names it, by the records: a box detached around it keeps the names its component gave it)
+  const at = id.indexOf(AT);
+  // (its forwards named as the recorded placing names them, `named`, the deepest legs alike: a component placing this
+  // one sets the forward of the layer as its records reach it, whatever box this combination draws around it)
+  if (at >= 0) {
+    const E = edgeOf(placedAt(c, id.slice(at + AT.length)), n, `${id.slice(0, at)}${EDGE}`, rootCond, mains, library);
+    if (!E) return null;
+    const O = edgeOf(c, n, `${id.slice(0, at)}${EDGE}`, rootCond, mains, library);
+    const named = (P) => { const o = O && O.paths[O.paths.length - E.paths.length + E.paths.findIndex(([x]) => x === P)]; return o ? [O.host, o[0]] : [E.host, P]; };
+    return { ...E, sel: hostSel(c, n, E.host, rootCond, mains, library), named };
+  }
   if (id.endsWith(EDGE)) {
     const info = {};
     chain(c, n, id.slice(0, -EDGE.length), '', mains, library, info);
@@ -3095,13 +3161,16 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
-        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, E.host, P, q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
+        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
           return `${nextHook(prefix, P, q)}: ${v};`; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
         if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', FORCED_OUTLINE));
         continue;
       }
+      // (a part keyed by its placing, AT, that no placed component reaches with this library: no selector names it, and
+      // drawn says it unread where its own library cannot reach it either, placingReaches)
+      if (id.includes(AT)) continue;
       // (a part inside a placed component this one passes in, its own: keyed apart, written as it is)
       const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id.replace(EDGE, ''), rootCond, mains, library);
       // (the rule's own lines, written only where it holds any: one that only sets a property under test writes none)

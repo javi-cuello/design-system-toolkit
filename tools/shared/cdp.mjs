@@ -214,7 +214,8 @@ export async function attach(page) {
     for (const [, w] of waiting) w.rej(dead);
     waiting.clear();
   };
-  ws.addEventListener('close', () => bury('the browser closed the DevTools connection mid-run'));
+  // (its connection closed, what forceState held on it goes with it: HELD below)
+  ws.addEventListener('close', () => { HELD.delete(page.id); bury('the browser closed the DevTools connection mid-run'); });
   ws.addEventListener('error', () => bury('the DevTools connection failed mid-run'));
   /* What the browser said went wrong since the last navigation — a request
      that failed, an exception, a console error — so a page that never rendered
@@ -333,7 +334,8 @@ export async function navigate(tab, url, { until = 'load', timeout = 30_000, htm
  * ancestors. `targets` is `[{ selector, pseudo, within? }]`: every element
  * `selector` matches inside `within` (the document by default), and its
  * ancestors up to `within`, so one section of a batched page never hovers its
- * neighbours. Forcing the one node, which is what a DevTools toggle does,
+ * neighbours; `toHost` stops them at the element's own custom element (it
+ * included; none where it has none), `alone` holds none. Forcing the one node, which is what a DevTools toggle does,
  * left every rule keyed on an ancestor unfired.
  *
  * All targets in one call: the document is fetched once, and fetching it again
@@ -359,7 +361,7 @@ export async function forceState(tab, targets) {
   const grew = new Set();
   const hold = (nodeId, classes) => { const was = held.get(nodeId) || [], now = [...new Set([...was, ...classes])]; if (now.length !== was.length) { held.set(nodeId, now); grew.add(nodeId); } };
   // (a throw lets go of what it forced first)
-  try { for (const { selector, pseudo, within = null, optional = false, alone = false } of targets) {
+  try { for (const { selector, pseudo, within = null, optional = false, alone = false, toHost = false } of targets) {
     const focus = /^focus/.test(pseudo);
     const { result } = await tab.send('Runtime.evaluate', {
       expression: `(() => {
@@ -367,7 +369,20 @@ export async function forceState(tab, targets) {
         const hit = scope ? [...scope.querySelectorAll(${JSON.stringify(selector)})] : [];
         const stop = ${within ? 'scope' : 'null'};
         const above = new Set();
-        for (const el of hit) for (let n = el.parentElement; n && n !== stop; n = n.parentElement) above.add(n);
+        for (const el of hit) {
+          // (toHost: up to the element's own custom element, it included; none where the element is one, or has none.
+          // Its own is one with another custom element above it, its holder: the only one above is the holder itself)
+          const chain = [];
+          let host = !${toHost};
+          if (!(${toHost} && el.localName.includes('-'))) for (let n = el.parentElement; n && n !== stop; n = n.parentElement) {
+            chain.push(n);
+            if (${toHost} && n.localName.includes('-')) {
+              for (let m = n.parentElement; m && m !== stop; m = m.parentElement) if (m.localName.includes('-')) { host = true; break; }
+              break;
+            }
+          }
+          if (host) chain.forEach((n) => above.add(n));
+        }
         return [hit, [...above]];
       })()`,
     });
@@ -375,14 +390,17 @@ export async function forceState(tab, targets) {
     const [hit, above] = await Promise.all(['0', '1'].map((i) => nodes(pair.find((x) => x.name === i).value.objectId)));
     if (!hit.length && optional) { missed.push(selector); await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {}); continue; }
     if (!hit.length) throw new Error(`state selector matched no element: ${selector}${within ? ` in ${within}` : ''}`);
-    // (`alone`: the element by itself, none of the states real hover or focus would give the ones around it)
+    // (`alone`: the element by itself, none of the states real hover or focus would give the ones around it; `toHost`:
+    // those around it up to its own custom element's host, the nearest one with a hyphen in its tag that has another
+    // above it, it included, and none above that: a placed component's inner element, its own sheet keyed on its host's
+    // state, never its holder's; one whose only custom element above is its holder, alone)
     if (!alone) for (const n of above) hold(n, [focus ? 'focus-within' : pseudo]);
     for (const n of hit) hold(n, focus ? ['focus', 'focus-visible'] : [pseudo]);
     await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
     // (each recorded before it is forced, so a throw between the two leaves nothing held unrecorded)
     for (const n of grew) {
-      if (!HELD.has(tab)) HELD.set(tab, new Map());
-      HELD.get(tab).set((await tab.send('DOM.describeNode', { nodeId: n })).node.backendNodeId, held.get(n));
+      if (!HELD.has(heldKey(tab))) HELD.set(heldKey(tab), new Map());
+      HELD.get(heldKey(tab)).set((await tab.send('DOM.describeNode', { nodeId: n })).node.backendNodeId, held.get(n));
       await tab.send('CSS.forcePseudoState', { nodeId: n, forcedPseudoClasses: held.get(n) });
     }
     grew.clear();
@@ -390,8 +408,11 @@ export async function forceState(tab, targets) {
   return { missed };
 }
 
-/* What forceState holds on each tab, by backend node id (which a refetch of the document leaves as it is). */
-const HELD = new WeakMap();
+/* What forceState holds on each tab, by backend node id (which a refetch of the document leaves as it is). Keyed by
+   the tab's target id, not its object, so a wrapper of the tab (the read cache hands each question its own) releases
+   what another forced. */
+const HELD = new Map();
+const heldKey = (tab) => tab.id ?? tab; // (a stand-in tab with no id keyed by itself)
 
 /* Lets go of every state forceState holds on the tab, each element restyled unforced. Fetching the document again is
    no release: it drops the states from the browser's record, so the page stops matching them, but leaves a style
@@ -399,8 +420,8 @@ const HELD = new WeakMap();
    restyles nothing (seen in Chrome 2026-11-29); so each is forced again and then cleared. A node gone from the page
    holds nothing. Tested by test-cdp.mjs. */
 export async function releaseStates(tab) {
-  const held = HELD.get(tab);
-  HELD.delete(tab);
+  const held = HELD.get(heldKey(tab));
+  HELD.delete(heldKey(tab));
   if (!held || !held.size) return;
   await tab.send('DOM.getDocument', { depth: 0 }); // (node ids are pushed only once the document is requested)
   const { nodeIds } = await tab.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: [...held.keys()] });

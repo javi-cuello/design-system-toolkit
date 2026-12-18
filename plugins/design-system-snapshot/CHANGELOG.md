@@ -1,6 +1,14 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.141.1] - 2026-12-18
+### Fixed
+- Deleted is now no page above the main, so a main inside a frame or section deleted with it is read too, where 0.141.0 took only one with no parent and the unstored probe would ask for a re-take for ever. A deleted main whose read Figma refuses is said in unreadable and left out, never the snapshot's end, and one met but gone is said on the page `Deleted from the file`, not `Another library`.
+
+## [0.141.0] - 2026-12-18
+### Added
+- A main component deleted from the file but kept by Figma for the instances still placed (no parent, not remote, on no page) is read too: each instance's such main is noted as the walk meets it, by its key (its id where it has none), and walked after the file's own pages, on the page `Deleted from the file`, marked `orphan`, in the same calls as another library's components. One library copy placed 16 such mains, read before as components no snapshot held. Retake needed for it to show.
+
 ## [0.140.0] - 2026-12-15
 ### Added
 - Each preview carries its component's `id` and `key`, so the receiver files it under that component's folder by key, never by the order of two components of one name, which one failed export would shift onto the wrong set. Retake needed for it to show.

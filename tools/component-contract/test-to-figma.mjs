@@ -1824,6 +1824,12 @@ delete globalThis.figma;
     // library's button icon a prop swaps read its glyph's box missing beside the mark, 2026-11-27)
     ok('…only where the icon is drawn open (`opened`): a closed one\'s glyph goes whole, its colour on the icon',
       roundTrip(sc(1), code('Icon/strong'), { opened: new Set() }).rows.length === 0 && roundTrip(sc(1), code('Icon/strong'), { opened: new Set(['icon']) }).rows.length > 0 && scRows(1, 2).length === 1);
+    // (and a closed icon's glyph read with a shape of its own (a reading's rectangle), its drawing its component's: folded
+    // as the design's glyph is, its opacity with it; drawn open, the shape is compared)
+    ok('…a closed icon\'s glyph read with a shape of its own folds as the design\'s does; open, the shape is a row',
+      roundTrip(figma({ opacity: 0.64 }), figma({ opacity: 0.64, shape: 'rectangle' }), { opened: new Set() }).rows.length === 0
+      && roundTrip(figma({ opacity: 0.64 }), figma({ opacity: 0.64, shape: 'rectangle' }), { opened: new Set(['icon']) }).rows.length > 0,
+      JSON.stringify(roundTrip(figma({ opacity: 0.64 }), figma({ opacity: 0.64, shape: 'rectangle' }), { opened: new Set() }).rows));
     // (and a glyph read with its box in pixels, no scale said, inside an icon left closed: its colour still the icon's, its box
     // the component's; a held toggletip's info glyph read under the checkbox placing it)
     const px = { ...figma({ width: 14, height: 14 }) };
@@ -2867,6 +2873,32 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const lib2 = { ...lib, 'bar/lead': { ...lib['bar/lead'], with: { Icon: 'star', Size: 'l' } }, 'bar/lead/icon': { ...lib['bar/lead/icon'], component: 'Icons/star' } };
   const out2 = ownInPlaced(lib2, { root: lib.root, bar: lib.bar, 'bar/lead': lib2['bar/lead'] }, mains2);
   ok('…but only the prop that swaps it: another prop restated leaves a different part missing', !('bar/lead/icon' in out2), JSON.stringify(out2)); }
+{ // (2026-12-18) a 16 drawing swapped into an icon's 12 slot, its layers a box and a glyph: a reading from code draws it as a
+  // mark at 12 and says none of its insides, so each is filled at the drawing's own size at that box (12/16), as the
+  // mark draws the whole drawing, never at its own 16; a drawing placed at its own box keeps its sizes
+  const { ownInPlaced } = await import('./to-figma.mjs');
+  const chev = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, box: { kind: 'container', parent: 'root', width: 13, height: 7, order: 0 }, 'box/glyph': { kind: 'graphic', parent: 'box', width: 13, height: 7, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/icon', order: 0 } }, variants: [] };
+  const icon = { component: 'Icon', props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['slot'] } }, anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', component: 'Chev', width: 12, height: 12, order: 0 } }, variants: [] };
+  const mains = (n) => ({ Chev: chev, Icon: icon })[n] || null;
+  const lib = { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon', order: 0 }, 'i/slot': { kind: 'instance', parent: 'i', component: 'Chev', width: 12, height: 12, order: 0 }, 'i/slot/box': { kind: 'container', parent: 'i/slot', width: 9.75, height: 5.25, order: 0 }, 'i/slot/box/glyph': { kind: 'graphic', parent: 'i/slot/box', width: 9.75, height: 5.25, background: 'C/icon', order: 0 } };
+  const out = ownInPlaced(lib, { root: lib.root, i: lib.i, 'i/slot': lib['i/slot'] }, mains);
+  // (review of 2026-12-18: a part the walk states no constraint for is MIN, the walk omitting MIN/MIN, and MIN keeps its
+  // size (figma-fact resize-moves-absolute-by-constraint); one inside a box that kept its size is not resized either)
+  ok('a drawing placed at another box than its own: a part of default constraints keeps its own size, and so does what it holds',
+    out['i/slot/box'].width === 13 && out['i/slot/box'].height === 7 && out['i/slot/box/glyph'].width === 13 && out['i/slot/box/glyph'].height === 7, JSON.stringify(out));
+  const scaled = { ...chev, anatomy: { ...chev.anatomy, box: { ...chev.anatomy.box, constraints: { horizontal: 'scale', vertical: 'scale' } } } };
+  const sc = ownInPlaced(lib, { root: lib.root, i: lib.i, 'i/slot': lib['i/slot'] }, (n) => ({ Chev: scaled, Icon: icon })[n] || null);
+  ok('…and a part that scales, with what scales in it, is filled at that box\'s share of its root',
+    sc['i/slot/box'].width === 9.75 && sc['i/slot/box'].height === 5.25 && sc['i/slot/box/glyph'].width === 9.75 && sc['i/slot/box/glyph'].height === 5.25, JSON.stringify(sc));
+  const at16 = { ...lib, 'i/slot': { ...lib['i/slot'], width: 16, height: 16 } };
+  const own = ownInPlaced(at16, { root: lib.root, i: lib.i, 'i/slot': at16['i/slot'] }, mains);
+  ok('…and one placed at its own box keeps its own sizes', own['i/slot/box'].width === 13 && own['i/slot/box/glyph'].height === 7, JSON.stringify(own));
+  // (review of 2026-12-18: the drawing placed itself, a part's constraint scale one way and min the other: scaled that
+  // way alone; a min both ways keeps its own size)
+  const held = (h, v) => ({ ...chev, anatomy: { ...chev.anatomy, box: { ...chev.anatomy.box, constraints: { horizontal: h, vertical: v } } } });
+  const placed = (c) => { const ms = (n) => ({ Chev: c })[n] || null, L = { root: { kind: 'container' }, c: { kind: 'instance', parent: 'root', component: 'Chev', width: 12, height: 12, order: 0 }, 'c/box': { kind: 'container', parent: 'c', width: 1, height: 1, order: 0 } }; return ownInPlaced(L, { root: L.root, c: L.c }, ms)['c/box']; };
+  const sm = placed(held('scale', 'min')), mm = placed(held('min', 'min'));
+  ok('…by scale only the way its constraint scales; a min way keeps its own size', sm.width === 9.75 && sm.height === 7 && mm.width === 13 && mm.height === 7, JSON.stringify([sm, mm])); }
 { // (2026-12-15, report 946f171c, a side panel section's pagination) a reading from code places an icon button given Icon
   // (16) arrow-right, an icon the library holds no contract for; the design walks the swapped-in icon under its own name
   // (content/arrowRight) and its lone glyph in the colour the button gives it. The part filled by place is followed down:

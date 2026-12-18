@@ -1,4 +1,4 @@
-// Design system snapshot — v0.140.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.141.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.140.0';
+const VERSION = '0.141.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1939,8 +1939,14 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // so an instance of Graphic/Switch is not read as the Switch control
     const owner = mc && mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
     o.instanceOf = mc ? componentName(owner) + (owner !== mc ? ' / ' + mc.name : '') : null;
-    // (another library's main, noted for collectComponents to walk: remoteMet; a flag that throws is said below)
-    try { if (mc && mc.remote && !wholeAt && owner.key && !remoteMet.has(owner.key)) remoteMet.set(owner.key, owner.id); } catch (e) { /* said where `foreign` is read */ }
+    // (another library's main, or one deleted from the file (no page above it: Figma keeps it for its instances, 0.141.0;
+    // itself deleted, or inside a frame or section deleted), noted for collectComponents to walk: remoteMet, by key, by
+    // id where it has none; a flag that throws is said below)
+    try {
+      let top = owner; while (top && top.parent) top = top.parent;
+      const met = mc && !wholeAt && (mc.remote ? owner.key : top && top.type !== 'PAGE' && top.type !== 'DOCUMENT' && (owner.key || owner.id));
+      if (met && !remoteMet.has(met)) remoteMet.set(met, owner.id);
+    } catch (e) { /* said where `foreign` is read */ }
     /*
      * The component's IDENTITY, beside its name.
      *
@@ -2587,11 +2593,15 @@ const FOREIGN_BUDGET = 50000; let foreignLeft = FOREIGN_BUDGET;
    two versions: the first met is read). collectComponents walks them after the file's own pages (0.139.0), each as one
    of the library's own sets on REMOTE_PAGE, marked `remote`: their library cannot be opened by every account (REST
    403), so the copy the file holds is the only one a snapshot can read, and no file key is known for them. A main met
-   inside one is walked too. A reading of a drawing (WHOLE_AT) meets every library component as remote: none noted. */
+   inside one is walked too. A reading of a drawing (WHOLE_AT) meets every library component as remote: none noted.
+   A main deleted from the file but kept by Figma for the instances still placed (no parent, not remote: no page walk
+   reaches it) is met the same way, by its key (its id where it has none), and walked on ORPHAN_PAGE, marked `orphan`
+   (0.141.0): one library copy placed 16 such mains, a Select menu set of 63 variants among them, read as unstored. */
 /** @type {Map<string, string>} */ let remoteMet = new Map();
 /** @type {string[]} */ let remoteWalked = [];
 /** Whether a call's walk of `remoteMet` stopped for its time with some left. */ let remoteLeft = false;
 const REMOTE_PAGE = 'Another library';
+const ORPHAN_PAGE = 'Deleted from the file';
 /** @type {Map<string, string>|null} */ let localKeys = null;
 async function preferredName(/** @type {any} */ x) {
   const key = typeof x === 'string' ? x : x && x.key;
@@ -2659,7 +2669,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   let read = 0;
   /* One set walked: its variants, each boolean flipped on each, its props, slots, links and preview, pushed to
      `components` (filed under `pageName`); `until`, the time past which it stops before its next walk (0: never). */
-  const walkSet = async (/** @type {any} */ s, /** @type {string} */ pageName, /** @type {number} */ until, remoteOne = false) => {
+  const walkSet = async (/** @type {any} */ s, /** @type {string} */ pageName, /** @type {number} */ until, /** @type {'remote'|'orphan'|null} */ lent = null) => {
     if (cutShort) return;
     // (its name too: a large one holds the count a while, and the window says which)
     say(`reading components: ${s.name}`, read++, count);
@@ -2966,7 +2976,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     // which variant Figma treats as the default, so a contract's defaults are Figma's
     if (s.type === 'COMPONENT_SET' && s.defaultVariant) base.defaultVariant = s.defaultVariant.name;
     if (s.key) base.key = s.key;
-    if (remoteOne) base.remote = true;
+    if (lent) base[lent] = true;
     components.push(own === display ? base : Object.assign({ name: display, figmaName: own }, base));
   };
   // each list is its page's: the page a component is filed under (0.65.0 dropped it, and every library snapshot
@@ -2987,15 +2997,22 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       if (until && walkedHere && Date.now() > until) { remoteLeft = true; break; }
       done.add(key); remoteWalked.push(key);
       const s = await nodeById(id).catch(() => null);
-      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: REMOTE_PAGE, reason: `another library's component ${id}, met placed, is not in the file to read` }); continue; }
+      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: key === id ? ORPHAN_PAGE : REMOTE_PAGE, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
+      // (one of the file's own, deleted: its page and mark its own, never another library's)
+      const lent = s.remote ? 'remote' : 'orphan', at = s.remote ? REMOTE_PAGE : ORPHAN_PAGE;
       count++; walkedHere++;
       // (one whose read left a lookup unanswered is left unread and said, its lookups and preview taken back: a lent main Figma is
       // slow to give, never the reason the library's own snapshot is refused (2 of 216 lent mains of one copy, 2026-12-15).
       // Its timeouts stay counted: past three, the rest are not asked, each said the same way)
       const was = { unanswered, unread: unread.length, n: components.length, previews: previews.length };
-      await walkSet(s, REMOTE_PAGE, 0, true);
-      if (unanswered > was.unanswered) {
-        unreadable.push({ name: componentName(s), page: REMOTE_PAGE, reason: `another library's component left unread: ${unanswered - was.unanswered} lookup(s) inside it went unanswered` });
+      // (a deleted main Figma refuses to read, or to place for a flip, is said and taken back, never the snapshot's end)
+      let threw = null;
+      try { await walkSet(s, at, 0, lent); } catch (e) { if (!s.remote) threw = e; else throw e; }
+      if (threw) {
+        unreadable.push({ name: componentName(s), page: at, reason: `a deleted component left unread: ${message(threw)}` });
+        components.length = was.n; previews.length = was.previews; unanswered = was.unanswered; unread.length = was.unread;
+      } else if (unanswered > was.unanswered) {
+        unreadable.push({ name: componentName(s), page: at, reason: `${s.remote ? "another library's" : 'a deleted'} component left unread: ${unanswered - was.unanswered} lookup(s) inside it went unanswered` });
         components.length = was.n; previews.length = was.previews; unanswered = was.unanswered; unread.length = was.unread;
       }
     }

@@ -1085,6 +1085,36 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('…but one the walk opened with nothing showing in it is not cut as its own: what it hides is found', [...f2.values()].flat().length > 0, JSON.stringify([...f2])); }
 }
 
+// a layer an outer instance's turn finds its component's own, left only as the path to one kept inside it, goes when a
+// nested instance's turn then cuts that one: the same cut as where the reading held nothing below it (a reading that
+// maps one more layer must not keep a path to nothing). One the outer turn kept as differing from what its component
+// draws there stays, with its path, where every instance on the way is placed at the props that component places it
+// at: the outer component's word on it is the last, whatever the nested instance's own component draws
+{
+  const c = (component, anatomy) => ({ contract: 1, component, props: {}, anatomy, variants: [] });
+  const M = {
+    List: c('List', { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Row' }, 'item/layer': { kind: 'container', parent: 'item', width: 'fill', height: 56 }, 'item/layer/tail': { kind: 'instance', parent: 'item/layer', component: 'Tail' }, 'item/layer/tail/text': { kind: 'text', parent: 'item/layer/tail', color: 'C/a' } }),
+    Row: c('Row', { root: { kind: 'container' }, layer: { kind: 'container', parent: 'root', width: 'fill', height: 'fill' }, 'layer/tail': { kind: 'instance', parent: 'layer', component: 'Tail' }, 'layer/tail/text': { kind: 'text', parent: 'layer/tail', color: 'C/b' } }),
+    Tail: c('Tail', { root: { kind: 'container' }, text: { kind: 'text', parent: 'root', color: 'C/c' } }),
+  };
+  const read = (deep, color = 'C/a') => ({ root: { kind: 'container' }, l: { kind: 'instance', parent: 'root', component: 'List' }, 'l/item': { kind: 'instance', parent: 'l', component: 'Row' }, 'l/item/layer': { kind: 'container', parent: 'l/item', width: 'fill', height: 56 },
+    ...(deep ? { 'l/item/layer/tail': { kind: 'instance', parent: 'l/item/layer', component: 'Tail' }, 'l/item/layer/tail/text': { kind: 'text', parent: 'l/item/layer/tail', color } } : {}) });
+  const cut = (deep, reading, color) => { const A = read(deep, color); ownInsides(A, (n) => M[n] || null, { partial: true, reading }); return JSON.stringify(Object.keys(A)); };
+  ok('a path an outer turn held for a layer a nested turn then cut goes too, as where nothing was read below it', [true, false].every((r) => cut(true, r) === cut(false, r) && cut(false, r) === JSON.stringify(['root', 'l'])), JSON.stringify([cut(true, true), cut(false, true)]));
+  ok('…and a layer the outer turn kept as differing stays, its path with it, though the nested instance\'s own component draws it so', [true, false].every((r) => cut(true, r, 'C/c') === JSON.stringify(['root', 'l', 'l/item', 'l/item/layer', 'l/item/layer/tail', 'l/item/layer/tail/text'])), cut(true, true, 'C/c'));
+  { const large = (m, k) => c(m.component, { ...m.anatomy, [k]: { ...m.anatomy[k], with: { Size: 'Large' } } });
+    const N = { ...M, List: large(M.List, 'item/layer/tail'), Row: large(M.Row, 'layer/tail') };
+    const A = read(true, 'C/c'); ownInsides(A, (n) => N[n] || null, { partial: true, reading: true });
+    ok('…but not where an instance on the way is placed at other props than that component places it at: its own turn decides', !A['l/item/layer/tail/text'], JSON.stringify(Object.keys(A))); }
+  // (and a layer the outer component never states, matched to none there, is no word of it: the nested turn decides)
+  { const N = { Card: c('Card', { root: { kind: 'container' }, btn: { kind: 'instance', parent: 'root', component: 'Btn' } }), Btn: c('Btn', { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', color: 'C/x' }, icon: { kind: 'graphic', parent: 'root', background: 'C/y', width: 10, height: 10 } }) };
+    for (const reading of [true, false]) {
+      const A = { root: { kind: 'container' }, c: { kind: 'instance', parent: 'root', component: 'Card' }, 'c/btn': { kind: 'instance', parent: 'c', component: 'Btn' }, 'c/btn/label': { kind: 'text', parent: 'c/btn', color: 'C/x' }, 'c/btn/icon': { kind: 'graphic', parent: 'c/btn', background: 'C/z', width: 10, height: 10 } };
+      ownInsides(A, (n) => N[n] || null, { partial: true, reading });
+      ok(`…nor where the outer component never states the layer (reading ${reading})`, !A['c/btn/label'] && !!A['c/btn/icon'], JSON.stringify(Object.keys(A)));
+    } }
+}
+
 // a placed component's part named for the boolean that shows it (showIconIcon, its layer Icon) or renamed in the
 // instance (Glyph) is matched to the layer the instance records: equal, it goes; an override on it stays
 {
@@ -2331,6 +2361,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Carat', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, radius: 'mixed', vertexRadii: [[7.5, 0, 2]], paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], fills: ['C/x'] }] }] }).anatomy;
   // covers derive: vector-shape
   ok('a vector\'s per-vertex radii are carried beside its paths', JSON.stringify(d.carat.vertexRadii) === '[[7.5,0,2]]' && d.carat.radius === 'mixed', JSON.stringify(d.carat));
+}
+// …save a radius at a vertex its outline passes through smoothly (the side into it and the side out of it along one
+// line): Figma's rounding cuts each side back by r / tan(θ/2) (figma-fact:vertex-radius-circular-arc), nothing at a
+// straight angle, so its fill is the path as it stands; left
+// out, and the radius read mixed with it where it rounded nothing else
+{
+  const at = (vertexRadii) => derive({ name: 'Leaf', props: {}, variants: [{ name: 'Leaf', type: 'COMPONENT', w: 30, h: 20, children: [
+    { name: 'Shape', type: 'VECTOR', w: 30, h: 20, x: 0, y: 0, radius: 'mixed', vertexRadii, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 C 20 0 30 10 30 20 L 0 20 L 0 0 Z' }], fills: ['C/x'] }] }] }).anatomy.shape;
+  const both = at([[10, 0, 5], [30, 20, 3]]), smooth = at([[10, 0, 5]]), corner = at([[0, 0, 4]]), astray = at([[5, 5, 2]]);
+  // covers derive: vector-shape
+  ok('a vector\'s per-vertex radius at a smooth join draws nothing and is left out; the radius mixed with it only where another vertex is rounded',
+    JSON.stringify(both.vertexRadii) === '[[30,20,3]]' && both.radius === 'mixed' && smooth.vertexRadii === undefined && smooth.radius === undefined
+    && JSON.stringify(corner.vertexRadii) === '[[0,0,4]]' && corner.radius === 'mixed' && JSON.stringify(astray.vertexRadii) === '[[5,5,2]]', JSON.stringify({ both, smooth, corner, astray }));
 }
 // corner smoothing as Figma draws it (figma-fact:smoothing-capped-by-side): cut to the room the shorter side leaves, none on a pill
 {

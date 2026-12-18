@@ -9,7 +9,8 @@
  *                                            reading; and, where the table orders its stages, rank, blocked-by, unblocks;
  *                                            the current stage "unvalidated" until its re-validation is written), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale), Table 3 (a current stage with a target: its exit
- *                                            count per project × set × leg, its previous reading, the move and a bar)
+ *                                            count per project × set × leg, its previous reading, the move and a bar); first, any wait for the
+ *                                            measuring lock past ten minutes, with its holder (lock.mjs longWaits)
  *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
  *                                            (MEASURES), nothing stale by today's inputs (eval.mjs --figma-stale) and
@@ -386,6 +387,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const w of [d.unread && `settling not read (${d.unread}): settled reports may show as due; report it and stop, do not loop`, d.unrouted].filter(Boolean)) console.error(`status: ${w}`);
     process.exit(d.due.length ? 1 : d.unread || d.unrouted ? 2 : 0);
   }
+  // a wait for the measuring lock past ten minutes, named with its holder (lock.mjs longWaits), plan or none: a read held
+  // behind others is said while it waits, never found an hour later (2026-12-18)
+  if (!a.includes('--exit')) for (const l of (await import('./lock.mjs')).longWaits()) console.log(wrap(l));
   const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
   const stage = opt('--exit');

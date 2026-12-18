@@ -23,6 +23,7 @@ import { near } from '../parity/schema.mjs';
 const req = createRequire(import.meta.url);
 const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease, strokeEffect, drawsStroke, STROKE_FIELDS, smoothingEffect } = req('../snapshot/spec.cjs');
 const { knownFor } = req('../snapshot/store.cjs');
+import { cornersDrawn } from './rules.mjs';
 
 /* The walk keeps two decimals (code.js round()): one value read twice can land a step apart across a rounding edge. */
 export const TOLERANCE = 0.01;
@@ -438,6 +439,8 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   const row = (at, l, d, why, undrawn) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }), ...(undrawn && { undrawn }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
   const fields = (x, y, at, loose = false) => {
+    // (corners as Figma draws them: vertex radii that round nothing, and a radius read mixed for such alone, are none)
+    x = cornersDrawn(x); y = cornersDrawn(y);
     // (an instance whose main is the library's, imported by key, states no glyph: the library's store says it by that key and variant, glyphsIn)
     if (y.type === 'INSTANCE' && y.glyph === undefined && x.glyph !== undefined && glyphOf) { const g = glyphOf(y); if (g) y = { ...y, ...g }; }
     // (paths that say nothing beyond each side's box, a line along it, are that box however each

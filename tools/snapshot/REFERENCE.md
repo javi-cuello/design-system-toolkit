@@ -90,7 +90,7 @@ and is taken up the same way. `bridge` does this itself. A part of several sets 
 of memory is split by hand: its call ends `(pages, [set ids])`; make it twice,
 each with half of the ids in their order (where it says `null`, every set on
 those pages: take their ids from the plan). The last call walks another library's components the parts met
-placed (plugin 0.139.0): make it again while it answers `more: true`. Collect every holder the calls
+placed (plugin 0.139.0), and the file's own mains deleted from it but still placed (0.141.0): make it again while it answers `more: true`. Collect every holder the calls
 return, the tokens one included (the first call has none), in one `collect`. It refuses unless the parts walked every set the tokens call found, each once, in its
 order, and the last calls every component of another library the parts met, each once. The parts send no icon files, graphics or previews.
 Make them one at a time: parts run at once ran Figma out of memory.

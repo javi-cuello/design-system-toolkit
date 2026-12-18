@@ -12,7 +12,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
 fs.mkdirSync(state);
-const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off' };
+const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_LOCK_DIR: path.join(state, 'lock') };
+// a long wait for the measuring lock, so its line is read: a waiter (this test's pid, alive) since 15 minutes ago
+fs.mkdirSync(path.join(state, 'lock'), { recursive: true });
+fs.writeFileSync(path.join(state, 'lock', `want-${process.pid}.json`), JSON.stringify({ pid: process.pid, what: 'bin/land worktree-a-rather-long-branch-name-for-the-test', session: 'b3ff7920-0000-0000-0000-000000000000', at: Date.now() - 15 * 60000 }));
 delete env.CLAUDE_CODE_SESSION_ID;
 const line = (o) => JSON.stringify({ commit: 'c', definition: 1, mechanisms: [], ...o });
 function project(label, lines) {
@@ -68,6 +71,7 @@ let n = 0; const ok = (name, cond, more = '') => { n++; assert.ok(cond, `${name}
 const first = run();
 ok('it prints, exit 0', first.status === 0, first.stderr + first.stdout);
 const out = first.stdout, rows = out.split('\n');
+ok('a long wait for the measuring lock is said', /measuring lock: .* has waited 1[45] min/s.test(out.replace(/\n  /g, ' ')), out);
 ok('every line is under 80 columns', rows.every((l) => [...l].length < 80), rows.filter((l) => [...l].length >= 80).join('\n'));
 ok('box borders, a rule between rows', /┌─/.test(out) && /├─/.test(out) && /└─/.test(out));
 const row = (id) => rows.find((l) => new RegExp(`^│ ${id} `).test(l)) || '';

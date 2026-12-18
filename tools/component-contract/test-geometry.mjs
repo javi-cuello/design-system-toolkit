@@ -588,5 +588,14 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…and the set\'s size beside them is still a row of its own', at(set(look), { ...set(look), set: { ...set(look).set, w: 280 } }, { libraryRelease: '0.135.0' }).some((r) => r.at === 'Button.set' && !r.undrawn));
   ok('every name a row is set aside by is said', ['unstored-glyph', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'undrawn-set-look'].every((k) => typeof UNDRAWN[k] === 'string' && UNDRAWN[k].length > 40));
 }
+// vertex radii at joins the outline passes through smoothly draw nothing (figma-fact:vertex-radius-circular-arc), so a
+// library that records them and a drawing without them are one shape, as derive reads both (rules.mjs roundingRadii);
+// one at a corner stays a row
+{ const vec = (extra) => ({ name: 'Shape', type: 'VECTOR', w: 80, h: 80, x: 0, y: 0, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 40 0 C 60 0 80 20 80 40 C 80 60 60 80 40 80 L 0 80 L 0 0 Z' }], ...extra });
+  const spec = (v) => ({ name: 'Leaf', key: 'k', variants: [{ name: 'Leaf', type: 'COMPONENT', w: 80, h: 80, children: [v] }] });
+  const smooth = geometry(spec(vec({ radius: 'mixed', vertexRadii: [[40, 0, 30], [80, 40, 30]] })), spec(vec({})));
+  ok('vertex radii that round nothing are no row, nor the radius read mixed for them', smooth.length === 0, smooth);
+  const corner = geometry(spec(vec({ radius: 'mixed', vertexRadii: [[40, 0, 30], [0, 0, 10]] })), spec(vec({})));
+  ok('…but one at a corner is', corner.some((r) => /vertexRadii/.test(r.at)), corner); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

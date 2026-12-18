@@ -916,6 +916,14 @@ test('another library\'s components are stored marked remote, named apart where 
   assert.deepEqual(r.passed, ["Close — the project's own icon by its name", "Logo — another routed file's own component, by its key"]);
   // (a folder another file's stored component holds: renamed off it too, never written over it delivery after delivery)
   assert.deepEqual(remoteKept([ring], { taken: new Set(['focus-ring']), folder: (n) => n.toLowerCase().replace(/ /g, '-') }).components.map((c) => [c.name, c.figmaName]), [['Focus ring (remote KRING)', 'Focus ring']], 'another file\'s folder: named apart');
+  // (0.141.0: a main deleted from the file but still placed, `orphan`, named apart the same way as deleted, by its key,
+  // else its id; one the project's icons name passed over; one of a free folder kept as it is)
+  const gone = { name: 'Resizer', id: '8:1', key: 'KOLDRESIZE', orphan: true, page: 'Deleted from the file', props: {}, variants: [] };
+  const keyless = { name: 'Resizer', id: '8:22', orphan: true, page: 'Deleted from the file', props: {}, variants: [] };
+  const lone = { name: 'Tag', id: '8:3', key: 'KTAG', orphan: true, page: 'Deleted from the file', props: {}, variants: [] };
+  const o = remoteKept([local, gone, keyless, lone, { ...icon, remote: undefined, orphan: true }], { icons: new Set(['Close']) });
+  assert.deepEqual(o.components.map((c) => [c.name, c.figmaName || null]), [['Resizer', null], ['Resizer (deleted KOLDRE)', 'Resizer'], ['Resizer (deleted 8:22)', 'Resizer'], ['Tag', null]], 'a deleted main: named apart as deleted, by its key, else its id');
+  assert.deepEqual(o.passed, ["Close — the project's own icon by its name"]);
   // through a delivery: stored, indexed, and resolved by key
   const json = (status, body) => ({ status, json: async () => body });
   const asked = [];
@@ -935,12 +943,14 @@ test('another library\'s components are stored marked remote, named apart where 
   try {
     const png = Buffer.from('x').toString('base64');
     // (a preview of a component this file does not write, another library's passed over: never written)
-    const p = { ...lib('IDL', { components: [bar, { ...local, variants: [leaf('Resizer')] }, { ...ring, variants: [leaf('Focus ring')] }, { ...twin, variants: [leaf('Resizer')] }] }), previews: [{ name: 'Focus ring', w: 1, h: 1, png }, { name: 'Logo', w: 1, h: 1, png }] }; p.tokens._meta.fileKey = 'KEYL';
+    const p = { ...lib('IDL', { components: [bar, { ...local, variants: [leaf('Resizer')] }, { ...ring, variants: [leaf('Focus ring')] }, { ...twin, variants: [leaf('Resizer')] }, { ...gone, variants: [leaf('Resizer')] }] }), previews: [{ name: 'Focus ring', w: 1, h: 1, png }, { name: 'Logo', w: 1, h: 1, png }] }; p.tokens._meta.fileKey = 'KEYL';
     assert.equal((await deliver(project, 'library', p, { say: () => {}, under: () => {} })).result, 'written');
     const index = JSON.parse(fs.readFileSync(P.index, 'utf8')).components;
     const entry = Object.values(index).find((e) => e.name === 'Focus ring');
     assert.deepEqual(entry, { name: 'Focus ring', page: 'Another library', remote: true, key: 'KRING', via: 'KEYL' }, 'marked remote, its key and the file that read it, no file');
     assert.ok(Object.values(index).some((e) => e.name === 'Resizer (remote KRESIZ)' && e.remote) && Object.values(index).some((e) => e.name === 'Resizer' && e.file === 'KEYL'), JSON.stringify(index));
+    // (a deleted main is the file's own: filed under it, on its own page, never marked remote)
+    assert.deepEqual(Object.values(index).find((e) => e.name === 'Resizer (deleted KOLDRE)'), { name: 'Resizer (deleted KOLDRE)', page: 'Deleted from the file', file: 'KEYL' }, JSON.stringify(index));
     const spec = JSON.parse(fs.readFileSync(path.join(P.components, Object.keys(index).find((s) => index[s].name === 'Focus ring'), 'figma.json'), 'utf8'));
     assert.ok(spec.remote === true && spec.key === 'KRING', 'its spec says remote, with its key');
     assert.deepEqual(asked, ['KGONE'], 'only the key no stored component holds is asked: the two lent ones resolve by key');
@@ -949,7 +959,7 @@ test('another library\'s components are stored marked remote, named apart where 
     // a delivery that no longer places it removes it, as a component of the library's own
     const q = lib('IDL', { components: [{ ...bar, variants: [{ ...bar.variants[0], children: [] }] }] }); q.tokens._meta.fileKey = 'KEYL';
     assert.equal((await deliver(project, 'library', q, { say: () => {}, under: () => {} })).result, 'written');
-    assert.ok(!Object.values(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).some((e) => e.remote), 'gone with its placer');
+    assert.ok(!Object.values(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).some((e) => e.remote || e.page === 'Deleted from the file'), 'gone with its placer');
   } finally {
     globalThis.fetch = saved.fetch;
     if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;

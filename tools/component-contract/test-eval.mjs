@@ -2287,6 +2287,34 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const rounded = { rows: [row(331, 331.18)], kinds: ['text-width-rounded'], assisted: {}, combinations: 2, unsaid: [] };
     ok('text-width-rounded: proven by its figma fact and probe, a component held back by such rooms alone is the same apart from named gaps, never strictly',
       Object.hasOwn(NAMED_GAPS, 'text-width-rounded') && isSameApartFromGaps(rounded) && !isStrict(rounded) && !isSameApartFromGaps({ ...rounded, kinds: ['raw-against-token'] }) && !isSameApartFromGaps(rounded, {}), NAMED_GAPS); }
+  // (a part scaled with a box that auto-width texts alone make as wide: the same rounding, through the part's share)
+  { const { scaledTextWidthRounded: sw } = await import('./eval.mjs');
+    const at = (kids = [{ kind: 'text', parent: 'p', width: 'hug', autoResize: 'width_and_height' }], p = {}, s = {}) => new Map([
+      ['p', { kind: 'container', width: 'hug', layout: { direction: 'row' }, ...p }],
+      ['p/s', { kind: 'graphic', parent: 'p', width: 20, position: 'absolute', absolute: { x: 10, end: 10 }, constraints: { horizontal: 'scale', vertical: 'scale' }, ...s }],
+      ...kids.map((k, i) => ['p/k' + i, { parent: 'p', ...k }])]);
+    const row = (where, library, drawn) => ({ at: 'p/s.' + where, library, drawn });
+    const text = { kind: 'text', parent: 'p', width: 'hug', autoResize: 'width_and_height' }, badge = { kind: 'instance', component: 'B', width: 'hug' };
+    const fixed = () => new Map([['root', { kind: 'container', width: 'hug', layout: { direction: 'row' } }], ['root/d', { kind: 'container', parent: 'root', width: 6 }]]);
+    const worded = () => new Map([['root', { kind: 'container', width: 'hug', layout: { direction: 'row' } }], ['root/t', { ...text, parent: 'root' }]]);
+    ok('text-width-rounded through a share: a part scaled with a box whose width is its auto-width texts\' alone, wider in code by that share of less than 1 px a text (figma-fact:auto-width-text-rounds-up); never past it, narrower, the same, a fixed or filled-free box, a text that wraps, a part not scaled, nor an instance whose own width rests on words',
+      !!sw([at()], row('width', 20, 20.1)) && !!sw([at()], row('absolute.x', 10, 10.05)) && !!sw([at()], row('absolute.end', 10, 10.05))
+      && !!sw([at([text, text])], row('width', 20, 20.9)) && !sw([at([text, text], { layout: { direction: 'column' } })], row('width', 20, 20.9))
+      && !sw([at()], row('width', 20, 20.6)) && !sw([at()], row('width', 20, 19.9)) && !sw([at()], row('width', 20, 20)) && !sw([at()], row('width', 20, 20.001))
+      && !sw([at(undefined, { width: 40 })], row('width', 20, 20.1)) && !sw([at([{ ...text, autoResize: 'height' }])], row('width', 20, 20.1))
+      && !sw([at(undefined, { minWidth: 30 })], row('width', 20, 20.1)) && !sw([at(undefined, {}, { constraints: { horizontal: 'min' } })], row('width', 20, 20.1))
+      && !!sw([at([text, badge])], row('width', 20, 20.1), fixed) && !sw([at([text, badge])], row('width', 20, 20.1), worded) && !sw([at([text, badge])], row('width', 20, 20.1))
+      && !!sw([at(), at([text, text])], row('width', 20, 20.1)) && !sw([at(), at(undefined, { width: 40 })], row('width', 20, 20.1)) && !sw([], row('width', 20, 20.1)));
+    // (a box filling a parent that hugs it alone is as wide as its own flow; one sharing that parent's flow is not)
+    const filled = (sib) => { const m = at(undefined, { parent: 'r', width: 'fill' }); m.set('r', { kind: 'container', width: 'hug', layout: { direction: 'column' } }); if (sib) m.set('q', { kind: 'container', parent: 'r', width: 30 }); return m; };
+    ok('text-width-rounded through a share: …a box that fills a hugging parent alone counts as its own flow; one with a sibling does not',
+      !!sw([filled(false)], row('width', 20, 20.1)) && !sw([filled(true)], row('width', 20, 20.1)));
+    // (review of a775ec7e: a combination where the part has the row's value but is not scaled is one the row may stand for, so it is no gap)
+    ok('text-width-rounded through a share: …never where another combination holds the part at that value unscaled',
+      !sw([at(), at(undefined, { width: 40 }, { constraints: { horizontal: 'min', vertical: 'min' } })], row('width', 20, 20.1))
+      && !sw([at(), new Map([['p', { kind: 'container', width: 'hug' }], ['p/s', { kind: 'graphic', parent: 'p', width: 20 }]])], row('width', 20, 20.1)));
+    ok('text-width-rounded through a share: …never where a text or the hugging parent a box fills has a min or max width',
+      !sw([at([{ ...text, minWidth: 12 }])], row('width', 20, 20.1)) && !sw([(() => { const m = filled(false); m.set('r', { ...m.get('r'), maxWidth: 300 }); return m; })()], row('width', 20, 20.1))); }
   // (review of bb3af663: a gap list's own entry kept as a row is tagged generator-unsaid whatever the list allows; its own kind must be allowed)
   const entryRow = { rows: [{ at: 'a', unsaid: true }], kinds: ['generator-unsaid'], unsaid: [], assisted: {}, combinations: 2 };
   const entryRowKind = { ...entryRow, rows: [{ at: 'a', unsaid: true, kind: 'element' }] };

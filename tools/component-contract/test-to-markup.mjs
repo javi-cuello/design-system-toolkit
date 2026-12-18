@@ -281,8 +281,10 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
   const group = { component: 'Group', props: { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] } }, anatomy: { root: { kind: 'container' }, button: { kind: 'instance', parent: 'root', component: 'Btn', with: { Label: 'One' } } }, variants: [], folder: 'group' };
   const lib = { Btn: btn, Group: group }, w = toElement(group, 'group', { naming: ELEMENT, library: lib }), r = toReact(group, 'group', { naming: CLASS, library: lib });
   const sw = propsOf(group, lib).find((x) => x.name === 'button1');
-  ok('a swap of a library component draws the caller\'s content where given, the design\'s instance where not',
-    /\(button1 != null\) && h\("span", \{ "data-part": "button"/.test(w) && /\(button1 == null\) && placed\(parts\["[^"]*"\], renderBtn, \{ label: "One" \}, \{ "data-part": "button"/.test(w) && /\{button1 == null && \(\s*<Btn className="ds-group__button" label="One"/.test(r)
+  // (a name given, a holder's swap to a drawing passed on by name (placedItem): marked by it in the layer's place, never
+  // its words)
+  ok('a swap of a library component draws the caller\'s content where given, a mark of the component it names where given a name, the design\'s instance where not',
+    /\(button1 != null && typeof button1 !== "string"\) && h\("span", \{ "data-part": "button"/.test(w) && /\(typeof button1 === "string"\) && h\("span", \{ "data-part": "button", "data-icon": button1 \}\)/.test(w) && /\(button1 == null\) && placed\(parts\["[^"]*"\], renderBtn, \{ label: "One" \}, \{ "data-part": "button"/.test(w) && /\{button1 == null && \(\s*<Btn className="ds-group__button" label="One"/.test(r)
     && sw.type === 'node' && JSON.stringify(sw.placed.parts) === '["button"]' && sw.placed.component === 'Btn', w);
   // a swap layer only a variant adds (its third button at count 3): the same, under that variant's condition
   const three = { ...group, props: { ...group.props, count: { type: 'enum', values: ['2', '3'], figmaValues: ['2', '3'], default: '2', figma: 'count' }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] } },
@@ -590,6 +592,33 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
       variants: [{ when: { size: 'small' }, add: { sw: { kind: 'instance', parent: 'root', component: 'Switch', with: { Toggled: 'False' }, ...(exposed && { exposed: true }) } } }] });
     const tog = { component: 'Toggle', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', with: { Size: 'Small' } }, 'item/sw': { kind: 'instance', parent: 'item', component: 'Switch', with: { Toggled: 'True' } } }, variants: [] };
     ok('an instance a variant adds exposed is one to forward; added unexposed, the library\'s', unexposed(tog, 'item/sw', (n) => (n === 'Item' ? item(true) : null)) === 'exposed-field' && unexposed(tog, 'item/sw', (n) => (n === 'Item' ? item(false) : null)) === 'field'); }
+  // 2026-12-18: a drawing a prop of the placed component swaps in, its layer named after it (Figma names a swapped
+  // instance's layer by its component): it and its insides are the swapped-in one's own, passed by the swap, so its
+  // rows are compared; one no prop swaps in stays the override no markup passes
+  { const dot = { component: 'Dot', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16 } }, variants: [] };
+    const chev = { ...dot, component: 'Chev' };
+    const ico = (swaps) => ({ component: 'Icon', props: { icon: { type: 'instance', figma: '<icon>', swaps } }, anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', component: 'Dot' } }, variants: [] });
+    const btn = { component: 'Btn', props: {}, variants: [], anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon', with: { '<icon>': 'Chev' } }, 'i/chev': { kind: 'instance', parent: 'i', component: 'Chev' }, 'i/chev/glyph': { kind: 'graphic', parent: 'i/chev', width: 16, height: 16 } } };
+    const of = (swaps) => (n) => ({ Icon: ico(swaps), Dot: dot, Chev: chev })[n] || null;
+    const kept = { ...btn, anatomy: { ...btn.anatomy, 'i/chev': { ...btn.anatomy['i/chev'], name: 'Slot' } } };
+    ok('a drawing a prop swaps in and its insides are the swap\'s to pass; its layer renamed, a name no prop passes; with no prop swapping it, an override',
+      unexposed(kept, 'i/chev', of(['slot'])) === false && unexposed(btn, 'i/chev', of(['slot'])) === 'field' && unexposed(btn, 'i/chev/glyph', of(['slot'])) === false && unexposed(btn, 'i/chev', of([])) === 'part');
+    // (one instance deeper: the drawing swapped in by a prop of an instance the placed component nests, held there)
+    const wrap = { component: 'Wrap', props: {}, variants: [], anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon', exposed: true } } };
+    const deep = { component: 'Split', props: {}, variants: [], anatomy: { root: { kind: 'container' }, w: { kind: 'instance', parent: 'root', component: 'Wrap' }, 'w/i': { kind: 'instance', parent: 'w', component: 'Icon', with: { '<icon>': 'Chev' } }, 'w/i/slot': { kind: 'instance', parent: 'w/i', component: 'Chev' }, 'w/i/slot/glyph': { kind: 'graphic', parent: 'w/i/slot', width: 16, height: 16 } } };
+    const of2 = (swaps) => (n) => ({ Wrap: wrap, Icon: ico(swaps), Dot: dot, Chev: chev })[n] || null;
+    ok('…and one swapped in by a prop of an instance nested in the placed one, held there the same way',
+      unexposed(deep, 'w/i/slot', of2(['slot'])) === false && unexposed(deep, 'w/i/slot/glyph', of2(['slot'])) === false && unexposed(deep, 'w/i/slot', of2([])) === 'part');
+    // (review of 2026-12-18: inside a nested instance not exposed, its swap overridden, it stays the override; a swap
+    // named by a path is matched by it; a component of more than boxes and graphics swapped in is held as before)
+    const shut = (n) => ({ Wrap: { ...wrap, anatomy: { ...wrap.anatomy, i: { ...wrap.anatomy.i, exposed: false } } }, Icon: ico(['slot']), Dot: dot, Chev: chev })[n] || null;
+    const icoDeep = { component: 'Icon', props: { icon: { type: 'instance', figma: '<icon>', swaps: ['row/slot'] } }, anatomy: { root: { kind: 'container' }, row: { kind: 'container', parent: 'root' }, 'row/slot': { kind: 'instance', parent: 'row', component: 'Dot' } }, variants: [] };
+    const btnDeep = { ...btn, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon', with: { '<icon>': 'Chev' } }, 'i/row': { kind: 'container', parent: 'i' }, 'i/row/slot': { kind: 'instance', parent: 'i/row', component: 'Chev' }, 'i/row/slot/glyph': { kind: 'graphic', parent: 'i/row/slot', width: 16, height: 16 } } };
+    const txt = { ...chev, anatomy: { ...chev.anatomy, label: { kind: 'text', parent: 'root', content: 'a' } } };
+    ok('…not through a nested instance its holder overrides unexposed; by a swap named by its path; never for a component that is not a drawing',
+      unexposed(deep, 'w/i/slot/glyph', shut) === 'part'
+      && unexposed(btnDeep, 'i/row/slot/glyph', (n) => ({ Icon: icoDeep, Dot: dot, Chev: chev })[n] || null) === false
+      && unexposed(btn, 'i/chev/glyph', (n) => ({ Icon: ico(['slot']), Dot: dot, Chev: txt })[n] || null) === 'part'); }
   // (and the markup's gaps name a component swapped into an exposed instance once, as one to forward, its insides not again)
   { const item = { component: 'Item', folder: 'item', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', exposed: true } }, variants: [] };
     const tog = { component: 'Toggle', folder: 'toggle', props: {}, variants: [], anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item' }, 'item/sw': { kind: 'instance', parent: 'item', component: 'Checkbox' }, 'item/sw/box': { kind: 'container', parent: 'item/sw', width: 16 } } };
@@ -1115,7 +1144,10 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
       const out = toElement(es, 'empty', { naming: ELEMENT, library: lib });
       ok('a swap of a drawing with no props of its own is taken by name, its default drawn', /graphic = "Graphic\/ghost"/.test(out) && /"data-icon": graphic/.test(out) && !/data-slot/.test(out));
       const worded = { 'Graphic/ghost': { ...lib['Graphic/ghost'], anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } } };
-      ok('a component with no props but words of its own is no drawing: placed by the caller', !/"data-icon": graphic/.test(toElement(es, 'empty', { naming: ELEMENT, library: worded }))); }
+      // (its name no default of the prop: the design's instance drawn where nothing is passed; a name passed still marks
+      // the component it names, as any placed swap given one does)
+      const placedOut = toElement(es, 'empty', { naming: ELEMENT, library: worded });
+      ok('a component with no props but words of its own is no drawing: placed by the caller', !/graphic = "Graphic\/ghost"/.test(placedOut) && /\(graphic == null\) && /.test(placedOut), placedOut); }
     ok('a second part beside the slot\'s own is not the slot again', (toElement(beside, 'panel', { naming: ELEMENT, library: {} }).match(/"data-slot": "title"/g) || []).length === 1); }
   ok('the mapping reads them under that slot', toParity(bar, 'bar', { naming: ELEMENT, library: lib, framework: 'web-components' }).layers['Menu > List > Item'] === 'ds-bar > [data-part="menu"] > [data-part="list"] > [data-part="item"]');
 }
@@ -2520,6 +2552,27 @@ else {
   ok('a glyph colour set inside a swapped-in drawing is the mark\'s colour, said once on it, and the layer is carried',
     /color: var\(--c-inverse\)/.test(((got.mark || {}).attrs || {}).style) && !(got.mark || {}).parts && seen.has('pic/mark/box/glyph'), JSON.stringify(got));
   ok('…and one the drawing already has is no override', !(insideOf(mk('C/icon'), 'pic', mainOf, { library: { Warn: warn, Pic: pic } }).mark || {}).attrs);
+  // (2026-12-18: a drawing swapped into a 12 slot, its layers drawn at 12/16 and its glyph recoloured, given modes: the
+  // sizes are the mark's box, the fill its colour, currentColor too, the modes its attributes; any other size a gap)
+  const sized = { ...warn, anatomy: { root: { kind: 'container', width: 16, height: 16 }, box: { kind: 'container', parent: 'root', order: 0, width: 14, height: 14 }, 'box/glyph': { kind: 'graphic', parent: 'box', order: 0, width: 14, height: 14, background: 'C/icon' } } };
+  const slot = { ...pic, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Warn', order: 0, width: 12, height: 12 } } };
+  const lib2 = { Warn: sized, Pic: slot }, main2 = (nm) => lib2[nm] || null;
+  const at12 = (side, bg, modes) => ({ root: { kind: 'container' }, pic: { kind: 'instance', parent: 'root', component: 'Pic', with: { Glyph: 'Warn' } }, 'pic/mark': { kind: 'instance', parent: 'pic', component: 'Warn', order: 0, width: 12, height: 12 }, 'pic/mark/box': { kind: 'container', parent: 'pic/mark', order: 0, width: side, height: side }, 'pic/mark/box/glyph': { kind: 'graphic', parent: 'pic/mark/box', order: 0, width: side, height: side, background: bg, ...(modes && { modes }) } });
+  const scaledGot = insideOf(at12(10.5, 'C/inverse', { tone: 'danger' }), 'pic', main2, { library: lib2 });
+  ok('a drawing drawn at its slot\'s box with its glyph recoloured and given modes: the colour and the modes on the mark, the sizes its box, no parts',
+    ((scaledGot.mark || {}).attrs || {}).style === 'color: var(--c-inverse)' && scaledGot.mark.attrs['data-tone'] === 'danger' && !scaledGot.mark.parts, JSON.stringify(scaledGot));
+  const keyword = insideOf(at12(10.5, 'currentColor'), 'pic', main2, { library: lib2 });
+  ok('…a glyph filled with currentColor is the mark\'s color: currentColor, the colour around it', ((keyword.mark || {}).attrs || {}).style === 'color: currentColor', JSON.stringify(keyword));
+  const resized = insideOf(at12(11, 'C/inverse'), 'pic', main2, { library: lib2 });
+  ok('…and a size that is not the drawing\'s own at that box is no mark\'s to say: left as parts, a gap', !!(resized.mark || {}).parts && !/color:/.test(JSON.stringify((resized.mark || {}).attrs || {})), JSON.stringify(resized));
+  // (review of 2026-12-18: a part sized one way alone, the other left the drawing's own, is not what the mark draws; a
+  // box filling a slot padded by a token is not known, so no size there is the mark's)
+  const oneWay = at12(10.5, 'C/inverse'); oneWay['pic/mark/box'].height = 14; oneWay['pic/mark/box/glyph'].height = 14;
+  const oneGot = insideOf(oneWay, 'pic', main2, { library: lib2 });
+  const padded = { ...slot, anatomy: { root: { kind: 'container', width: 12, height: 12, layout: { direction: 'row', padding: { start: 'Spacing/1', end: 'Spacing/1', top: 'Spacing/1', bottom: 'Spacing/1' } } }, mark: { kind: 'instance', parent: 'root', component: 'Warn', order: 0, width: 'fill', height: 'fill' } } };
+  const lib3 = { Warn: sized, Pic: padded }, padAt = at12(3, 'C/inverse'); padAt['pic/mark'].width = 'fill'; padAt['pic/mark'].height = 'fill';
+  const padGot = insideOf(padAt, 'pic', (nm) => lib3[nm] || null, { library: lib3 });
+  ok('…nor a size stated one way alone, nor one at a box a token padding leaves unknown', !!(oneGot.mark || {}).parts && !!(padGot.mark || {}).parts, JSON.stringify([oneGot, padGot]));
 }
 
 console.log(`${n} passed`);

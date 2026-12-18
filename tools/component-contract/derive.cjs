@@ -46,7 +46,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, CLEARED, UNCLIPPED, UNBLENDED } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, UNBLENDED } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -279,7 +279,10 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.paths) e.paths = n.paths.map((p) => ({ ...p }));
   // and its corners rounded vertex by vertex (snapshot 0.107.0), [x, y, radius] in its paths' coordinates: a radius read
   // "mixed" says none of them
-  if (n.vertexRadii) e.vertexRadii = n.vertexRadii.map((v) => [...v]);
+  // (each one that rounds anything: one at a vertex the outline passes through smoothly draws nothing, and a radius
+  // mixed for such alone says none, rules.mjs cornersDrawn)
+  // (a rules.mjs a long-running router loaded before cornersDrawn: the radii as walked, never a throw)
+  if (n.vertexRadii) { const c = typeof cornersDrawn === 'function' ? cornersDrawn(n) : n; if (c.vertexRadii && c.vertexRadii.length) e.vertexRadii = c.vertexRadii.map((v) => [...v]); else if (n.vertexRadii.length && e.radius === 'mixed' && c.radius === undefined) delete e.radius; }
   if (n.type === 'RECTANGLE') e.shape = 'rectangle';
   if (n.rotation) e.rotation = n.rotation;
   // a mirror, as the snapshot takes it out of the matrix (x: horizontal, y: vertical)
@@ -1552,6 +1555,14 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
   // (the layers an outer instance's turn cut as its component's own: drawn, so a nested instance's turn never takes one
   // for hidden (a slider item's active rail, its left rail's bar cut at the rail's turn))
   const cutAsOwn = new Set();
+  // (a layer an instance's turn finds its component's own, left only as the path to one inside it kept: `held`)
+  const held = new Set();
+  // (a layer an outer instance's turn kept as differing from what its component draws there, every instance on its way
+  // down placed at the props that component places it at: the outer component's word on that layer is the last, so a
+  // nested instance's own turn, which compares it to its own component's, never cuts it (a list's trailing text set
+  // otherwise than the list sets it, alike to the text's own component). One on the way at other props draws its own
+  // component's there, so the nested turns decide: `keptOver`)
+  const keptOver = new Set();
   for (const id of Object.keys(anatomy)) {
     const e = anatomy[id];
     if (!e || e.kind !== 'instance' || !e.component) continue;
@@ -1806,9 +1817,13 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // (and a slot the instance fills holds what its caller put there, every layer of it said, one like a sample too: a
     // drawing then holds the slot to them alone, its samples taken out, which a cut one would be, to-figma's slotsHeld)
     const fillsSlot = (k) => { const p = anatomy[k].parent, mp = p && p.startsWith(id + '/') && match[p.slice(id.length + 1)]; return !!mp && !!M[mp] && M[mp].kind === 'slot' && filled(mp); };
-    const kept = new Set(inner.filter((k) => stated.has(k) || fillsSlot(k) || !own(k)));
+    const kept = new Set(inner.filter((k) => stated.has(k) || fillsSlot(k) || keptOver.has(k) || !own(k)));
+    // (a component's part it states: one it never states, matched to none, is no word of it to keep)
+    const stateOf = (k) => M[match[k.slice(id.length + 1)]];
+    const alike = (k) => { const e = anatomy[k], x = stateOf(k); return !!e && !!x && e.kind === 'instance' && x.kind === 'instance' && e.component === x.component && keyMatches(e.key, x.key) && !swapped.includes(match[k.slice(id.length + 1)]) && sorted(e.with || {}) === sorted(x.with || {}); };
+    for (const k of kept) { let ok = !!stateOf(k); for (let up = anatomy[k].parent; ok && up && up !== id; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') ok = alike(up); if (ok) keptOver.add(k); }
 
-    for (const k of inner) if (!kept.has(k) && ![...kept].some((x) => x.startsWith(k + '/'))) { delete anatomy[k]; cutAsOwn.add(k); }
+    for (const k of inner) if (!kept.has(k)) { if ([...kept].some((x) => x.startsWith(k + '/'))) held.add(k); else { delete anatomy[k]; cutAsOwn.add(k); } }
     // a layer kept for another field whose variable modes are its component's part's there: those modes are that
     // component's, as the walk leaves them unsaid inside an instance (it records a placed layer's modes only where
     // overridden), so a reading's, drawn as the component draws them, are left out too (a reading's only: the design's
@@ -1821,6 +1836,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     sayStopped(kept);
     inherit();
   }
+  // one so held whose every layer a nested instance's own turn then cut is its component's own with nothing to lead to:
+  // cut too, deepest first, as it is where none was kept below it, whatever a nested turn made of it (a list's row's
+  // state layer, its list's own, kept for a trailing text the row's turn then found the row's own)
+  for (const k of [...held].sort((a, b) => b.split('/').length - a.split('/').length)) if (anatomy[k] && !Object.keys(anatomy).some((x) => x.startsWith(k + '/'))) delete anatomy[k];
 }
 
 /* A component's parts keyed as an instance of it names them: its own contract names a part by its layer's address, and

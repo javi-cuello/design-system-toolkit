@@ -898,7 +898,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '13c82be8f8dea16f75bf5c402b7c6ece1da1057d', 61: '7ab7ca959ac6b401cafe26338e497f7d97243d6c' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f', 51: '1cb337dbaec73e43534ca72e0567a9ce5c6a1630', 52: '65a801341d3672deb9173db266643e4562bf7a29', 53: 'ae81f8a4880c21c9b7aa61cc72e272125c2dabcb', 54: '4f499d8652a63434dd4c0b1a83a8ad1452cfb16b', 55: 'a55da2f3f1c6254e1d0b244692e2770355720363', 56: 'c684a24f9aab71e38e7ef646ea1526b3c3af9bc2', 57: '56c4faba30784748c6487ba1122e98bc4768ee81', 58: 'd0b323c43f486f89cb671ddab55bb0118ce34279', 59: 'f3ff077079175b9ee26b959f0f14f5a69bd4020f', 60: '13c82be8f8dea16f75bf5c402b7c6ece1da1057d', 61: '7ab7ca959ac6b401cafe26338e497f7d97243d6c', 62: 'a37e37cd41338e2236d1efac41d17224d63bef03' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY], NAMED_GAPS],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, isSameApartFromGaps, rowKinds, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1291,7 +1291,7 @@ export const ROW_KINDS = {
   'generator-unsaid': 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names',
   'raw-against-token': 'a row where one side names a token and the other holds a plain number or colour, the value the code wrote with no var naming that token (from-code keeps it raw, S2 NG-a), which the compare could not hold to the token by its value there',
   'zero-token-assisted': 'an entry the reading marks assisted by design-zero-token (from-code: a zero the code wrote raw, given the design\'s zero token at that place, counted in the strict count, never a value of its own)',
-  'text-width-rounded': 'a row at a box\'s xRoom, the box hugging auto-width texts alone, wider in code than in the design by less than 1 px a text along the box (a column: 1): Figma rounds each such text\'s width up to a whole px, the browser keeps its fraction (figma-fact:auto-width-text-rounds-up; textWidthRounded)',
+  'text-width-rounded': 'a row at a box\'s xRoom, the box hugging auto-width texts alone, wider in code than in the design by less than 1 px a text along the box (a column: 1), or a part scaled with such a box by that share of it: Figma rounds each such text\'s width up to a whole px, the browser keeps its fraction (figma-fact:auto-width-text-rounds-up; textWidthRounded, scaledTextWidthRounded)',
 };
 /* Whether a row is a box's room that the rounding of its texts' widths alone accounts for (text-width-rounded): at
    `<box>.absolute.xRoom`, both sides numbers, code's (drawn) wider than the design's (library) by more than 0 and less
@@ -1323,6 +1323,67 @@ export function textWidthRounded(anatomies, r) {
   }
   const over = r.drawn - r.library;
   return most.size === 1 && over > 0.005 && over < [...most][0];
+}
+/* The auto-width texts a layer's width is made of, where nothing else in it can vary: `{ n, texts }`, `n` the px the
+   rounding of their widths can add along it (a row: each text; a column: its widest, 1), `texts` their ids; or null.
+   A number is fixed (none); a text hugging its words (width_and_height) is one; a box hugging its width, no minimum
+   or maximum, sums its flow's (a row) or takes their most (a column), each fixed or so made; a box filling a parent
+   that hugs it alone takes its own flow's, as that parent's width is then this one's own. A placed instance is its
+   own component's at its props (`placed(e)`: that contract's anatomy at them, or null), whose texts are another's
+   words, never counted: it adds a text or is null. */
+function widthOfTexts(A, id, placed = () => null, seen = 0) {
+  const e = A.get(id);
+  if (!e || seen > 12) return null;
+  if (typeof e.width === 'number') return { n: 0, texts: [] };
+  // (a min or max width on any box on the way bounds it otherwise than its texts: none counted)
+  if (e.minWidth != null || e.maxWidth != null) return null;
+  if (e.kind === 'text') return e.autoResize === 'width_and_height' && e.width === 'hug' ? { n: 1, texts: [id] } : null;
+  const flowOf = (G, at) => [...G].filter(([, x]) => x && x.parent === at && !x.absolute && x.position !== 'absolute' && x.visible !== false);
+  const boxOf = (G, at, b) => {
+    if (!b || !b.layout || !['row', 'column'].includes(b.layout.direction) || b.minWidth != null || b.maxWidth != null) return null;
+    const kids = flowOf(G, at);
+    if (!kids.length) return null;
+    const each = kids.map(([k]) => widthOfTexts(G, k, placed, seen + 1));
+    if (each.some((x) => !x)) return null;
+    return { n: b.layout.direction === 'row' ? each.reduce((a, x) => a + x.n, 0) : Math.max(...each.map((x) => x.n)), texts: each.flatMap((x) => x.texts) };
+  };
+  if (e.kind === 'instance') {
+    const P = placed(e);
+    if (!P || !P.get('root')) return null;
+    const r = typeof P.get('root').width === 'number' ? { n: 0 } : boxOf(P, 'root', P.get('root'));
+    return r && r.n === 0 && (e.width === 'hug' || e.width === undefined) ? { n: 0, texts: [] } : null;
+  }
+  if (e.width === 'hug') return boxOf(A, id, e);
+  if (e.width === 'fill') {
+    const up = A.get(e.parent);
+    return up && up.width === 'hug' && up.minWidth == null && up.maxWidth == null && flowOf(A, e.parent).length === 1 && flowOf(A, e.parent)[0][0] === id ? boxOf(A, id, e) : null;
+  }
+  return null;
+}
+/* Whether a row is a part scaled with its parent (Figma's scale constraint, a share of the parent in code) that the
+   rounding of the parent's texts' widths alone moves (text-width-rounded too, the same fact seen through a share): at
+   `<part>.width`, `.absolute.x` or `.absolute.end`, both sides numbers, in a combination (`anatomies`) whose part
+   states that value, scaled horizontally, its x, width and end numbers, so its parent as wide as their sum; the
+   parent's width made of auto-width texts alone (widthOfTexts); the code's value that share of a parent wider than the
+   design's by more than 0 and less than 1 px a text along it. Returns the texts, or null. Only the self leg's rows. */
+export function scaledTextWidthRounded(anatomies, r, placed = () => null) {
+  const m = r && typeof r.at === 'string' && /^(.+)\.(width|absolute\.x|absolute\.end)$/.exec(r.at);
+  if (!m || typeof r.library !== 'number' || typeof r.drawn !== 'number' || Math.abs(r.library) < 0.5) return null;
+  const valueOf = (e) => (m[2] === 'width' ? e.width : e.absolute[m[2] === 'absolute.x' ? 'x' : 'end']);
+  let texts = null;
+  for (const A of anatomies || []) {
+    // (a combination whose part has the row's value is one the row may stand for: one not scaled there, or not placed
+    // by numbers, makes the row a difference of its own)
+    const e = A.get(m[1]), placedBy = !!e && !!e.absolute && [e.width, e.absolute.x, e.absolute.end].every((v) => typeof v === 'number');
+    if (!e || !(placedBy ? Math.abs(valueOf(e) - r.library) <= 0.01 : m[2] === 'width' && e.width === r.library)) continue;
+    if (!placedBy || !e.constraints || e.constraints.horizontal !== 'scale') return null;
+    const P = e.absolute.x + e.width + e.absolute.end, w = widthOfTexts(A, e.parent, placed);
+    if (!w || !w.n || P <= 0) return null;
+    const over = (r.drawn * P) / r.library - P;
+    if (!(over > 0.005 && over < w.n)) return null;
+    texts = [...new Set([...(texts || []), ...w.texts])];
+  }
+  return texts;
 }
 /* Every combination of a contract's enum and boolean props, each anatomy as layers.mjs expand resolves it (its parts by
    id), or null past 512 combinations (none tagged then, never a sample). */
@@ -1368,6 +1429,20 @@ export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
   const gapProps = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && u.at.startsWith('props.')).map((u) => u.at.slice(6)).filter((k) => (contract.props || {})[k]));
   const gapFigma = new Set([...gapProps].map((k) => contract.props[k].figma || k)), gapParts = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && !u.at.startsWith('props.')).map((u) => u.at)), gapText = new Set();
   for (const k of gapProps) { for (const s of contract.props[k].sets || []) gapText.add(s); for (const [pid, e] of parts) if (e.content === `{${k}}`) gapText.add(pid); }
+  // (a placed instance's own anatomy at the props it is given, by its contract's Figma names and values; null where one
+  // does not map)
+  const placedAt = (e) => {
+    const c = placedOf(held, e);
+    if (!c || !c.props) return null;
+    const when = {};
+    for (const [name, v] of Object.entries(e.with || {})) {
+      const [k, p] = Object.entries(c.props).find(([k, p]) => p && (p.figma === name || k === name)) || [];
+      if (!p) return null;
+      if (p.type === 'enum') { const i = (p.figmaValues || []).indexOf(v); when[k] = i >= 0 ? p.values[i] : (p.values || []).includes(v) ? v : undefined; if (when[k] === undefined) return null; }
+      else if (p.type === 'boolean') when[k] = v === true || v === 'true';
+    }
+    return new Map(Object.entries(expand(c, { ...variantDefaults(c), ...when })));
+  };
   let combined;
   const anatomies = () => (combined === undefined ? (combined = combinationAnatomies(contract)) : combined);
   return rows.map((r) => {
@@ -1393,6 +1468,9 @@ export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
       const kids = [...parts].filter(([, e]) => e && e.parent === el);
       if (!kids.some(([id, e]) => ownText.has(id) || gapText.has(id) || placedText(e))) return 'text-width-rounded';
     }
+    // (and a part scaled with a box such texts alone make as wide: the same rounding, through its share)
+    const scaled = leg === 'self' && scaledTextWidthRounded(anatomies(), r, placedAt);
+    if (scaled && !scaled.some((id) => ownText.has(id) || gapText.has(id))) return 'text-width-rounded';
     return null;
   });
 }
@@ -2530,7 +2608,8 @@ export async function readSelf(where, label, only, second = false, { changed = f
   await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, queue.length)) }, async () => {
     while (queue.length && !stopped) {
       if (pausing || lock.wanted()) { await pause(); continue; }
-      running++; try { await one(queue.shift()); } finally { running--; }
+      // (a component read is a piece of work: until one is, a slot just taken is not given up, lock.mjs worked)
+      running++; try { await one(queue.shift()); } finally { running--; lock.worked(); }
     }
   }));
   // what the read cache answered over the run, one line (each reading says its own on a stdout no one sees)

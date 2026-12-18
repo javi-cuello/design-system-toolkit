@@ -2,7 +2,9 @@
    Figma as a circular arc: each of its two straight sides cut back by r / tan(θ/2), θ the angle between them, and the cut
    points joined by one cubic Bézier whose handles run along the sides 4/3 · tan(φ/4) · r long (φ = π − θ, the arc's
    sweep), the usual cubic for a circular arc. Read off fillGeometry, which draws the rounding (vectorPaths keeps the
-   square vertex). An acute and an obtuse vertex. Run by probe.mjs. */
+   square vertex). An acute and an obtuse vertex; and a vertex the outline passes through smoothly (a line into a curve
+   along its handle, a curve into a curve), where that cut is nothing and the fill is the path as it stands, beside a
+   corner of the same path that does round. Run by probe.mjs. */
 export const code = `
 const draw = async (pts, at, r) => {
   const v = figma.createVector(); page.appendChild(v);
@@ -10,7 +12,17 @@ const draw = async (pts, at, r) => {
   v.fills = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }];
   return { pts, at, r, smoothing: v.cornerSmoothing, fill: v.fillGeometry.map((g) => g.data), paths: v.vectorPaths.map((p) => p.data) };
 };
-return [await draw([[0, 0], [40, 0], [20, 30]], 1, 6), await draw([[0, 0], [40, 0], [60, 10], [0, 30]], 1, 8)];`;
+const smooth = async (radii) => {
+  const v = figma.createVector(); page.appendChild(v);
+  v.vectorPaths = [{ windingRule: 'NONZERO', data: 'M 0 0 L 40 0 C 60 0 80 20 80 40 C 80 60 60 80 40 80 L 0 80 Z' }];
+  v.fills = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }];
+  const bare = v.fillGeometry.map((g) => g.data).join(' ');
+  const net = JSON.parse(JSON.stringify(v.vectorNetwork));
+  net.vertices = net.vertices.map((x) => { const r = radii.find(([vx, vy]) => Math.abs(vx - x.x) < 0.01 && Math.abs(vy - x.y) < 0.01); return r ? { ...x, cornerRadius: r[2] } : x; });
+  await v.setVectorNetworkAsync(net);
+  return { smooth: true, radii, set: net.vertices.filter((x) => x.cornerRadius > 0).length, bare, fill: v.fillGeometry.map((g) => g.data).join(' '), smoothing: v.cornerSmoothing };
+};
+return [await draw([[0, 0], [40, 0], [20, 30]], 1, 6), await draw([[0, 0], [40, 0], [60, 10], [0, 30]], 1, 8), await smooth([[40, 0, 30], [80, 40, 30]]), await smooth([[0, 0, 10]])];`;
 
 /* The corner as the fact says it: the two cut points and the cubic's two handles. */
 export function expected({ pts, at, r }) {
@@ -21,9 +33,12 @@ export function expected({ pts, at, r }) {
   return [p1, [p1[0] - a[0] * k, p1[1] - a[1] * k], [p2[0] - b[0] * k, p2[1] - b[1] * k], p2];
 }
 
-export function holds(cases) {
-  const said = [];
-  const ok = cases.every((c) => {
+export function holds(all) {
+  const said = [], cases = all.filter((c) => !c.smooth), [joins, corner] = all.filter((c) => c.smooth);
+  // (the smooth joins' radii leave the fill as it was; the same path's corner changes it, so a rounding is seen at all)
+  const still = !!joins && !!corner && joins.set === 2 && joins.fill === joins.bare && corner.set === 1 && corner.fill !== corner.bare && joins.smoothing === 0;
+  said.push(`r 30 at the smooth joins (40,0) and (80,40): fill ${joins && joins.fill === joins.bare ? 'unchanged' : joins && joins.fill}; r 10 at that path's corner (0,0): fill ${corner && corner.fill}`);
+  const ok = still && cases.every((c) => {
     const want = expected(c), nums = (c.fill[0].match(/C\s*([-\d.e\s]+)/) || [])[1];
     const got = nums ? nums.trim().split(/\s+/).map(Number) : [];
     // (the cubic's start is the L before it: the first cut point)

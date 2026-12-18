@@ -81,11 +81,16 @@ await Promise.all(lands.map((s) => new Promise((r) => s.on('close', r))));
 assert.ok(Date.now() - t3 > 4500, 'two lands run in turn, though a measure holds only one of two slots');
 await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
 // a long holder gives its slot to a waiter between pieces of work, and gets it back: no run keeps a slot for hours
-{ const { yieldIfWanted, wanted, holder: who } = await import('./lock.mjs');
+{ const { yieldIfWanted, wanted, worked, waiters: waiting, holder: who } = await import('./lock.mjs');
   assert.equal(await hold('long run'), true, 'the long run holds the one slot');
   assert.equal(wanted(), null, 'no one waits yet');
   const w = spawn('node', [LOCK, '--run', 'short run', '--', 'sh', '-c', 'echo ran; sleep 1'], { env });
   let wOut = ''; w.stdout.on('data', (d) => { wOut += d; });
+  // a slot just taken is not given up before a piece of work is done under it (2026-12-18: holders taking a slot back
+  // gave it up at once while anyone waited, and no component was read for an hour)
+  await until(() => waiting().length);
+  assert.equal(wanted(), null, 'a waiter does not take a slot from a holder that has done no work under it');
+  worked();
   await until(() => wanted());
   assert.match(wanted().what, /short run/, 'the waiter is seen');
   const said = []; const t4 = Date.now();
@@ -94,6 +99,14 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.match(said.join('\n'), /giving the slot to short run/, 'and the yield is said');
   assert.equal(who()?.what, 'long run', 'the holder has the slot again');
   assert.ok(Date.now() - t4 < 15000, 'promptly');
+  const w2 = spawn('node', [LOCK, '--run', 'second run', '--', 'true'], { stdio: 'ignore', env });
+  await until(() => waiting().length);
+  assert.equal(wanted(), null, 'and owes a piece of work under it before it yields again');
+  worked();
+  await until(() => wanted());
+  assert.equal(await yieldIfWanted('long run'), true, 'which done, it yields to the next waiter');
+  await new Promise((r) => (w2.exitCode !== null ? r() : w2.on('close', r)));
+  worked();
   assert.equal(await yieldIfWanted('long run'), false, 'with no one waiting it keeps the slot');
   release(); await new Promise((r) => (w.exitCode !== null ? r() : w.on('close', r)));
   fs.writeFileSync(path.join(process.env.TOOLKIT_LOCK_DIR, 'want-999999.json'), JSON.stringify({ pid: 999999, what: 'gone', first: false, at: 0 }));
@@ -153,4 +166,60 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   const zero = spawnSync('python3', ['-c', 'import fcntl,sys\nf=open(sys.argv[1],"a")\ntry: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\nexcept OSError: sys.exit(1)', path.join(d, 'toolkit-measure.flock')]).status;
   assert.equal(zero, 0, 'a measure that met slot 1 busy for a moment takes slot 1 once free, leaving slot 0');
   await new Promise((r) => (m.exitCode !== null ? r() : m.on('close', r))); }
-console.log('test-lock: 41 assertions passed');
+// slots go to waiters oldest first: a measure takes no free slot while an older measure waits (2026-12-18: a slot given
+// up went to whichever waiter asked first, and a 2-component read waited 75 min behind later ones)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-fifo-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '2' };
+  const older = spawn('sleep', ['30']); // stands for a measure waiting since a minute ago
+  const note = path.join(d, `want-${older.pid}.json`);
+  fs.writeFileSync(note, JSON.stringify({ first: false, pid: older.pid, what: 'an older read', at: Date.now() - 60000 }));
+  const m = spawn('node', [LOCK, '--run', 'a newer read', '--', 'echo', 'newer'], { env: e });
+  let mOut = '', mErr = ''; m.stdout.on('data', (x) => { mOut += x; }); m.stderr.on('data', (x) => { mErr += x; });
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(mOut, '', 'a newer measure leaves a free slot to an older waiter');
+  assert.match(mErr, /a slot is free, and goes first to an older read/, 'and says whom it lets go first');
+  fs.rmSync(note); older.kill();
+  await new Promise((r) => (m.exitCode !== null ? r() : m.on('close', r)));
+  assert.equal(mOut.trim(), 'newer', 'and takes it once that waiter is gone'); }
+// each wait is written where bin/status and the closing pass read it, who waits and since when, and one past ten
+// minutes is named with its holder, read of the lock then (longWaits)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-waits-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '1' };
+  const h = spawn('node', [LOCK, '--run', 'the holder', '--', 'sleep', '30'], { stdio: 'ignore', env: e });
+  await until(() => fs.existsSync(path.join(d, 'toolkit-measure.holder.json')));
+  const w = spawn('node', [LOCK, '--run', 'a waiting read', '--', 'true'], { env: e });
+  const wNote = path.join(d, `want-${w.pid}.json`), read = () => { try { return JSON.parse(fs.readFileSync(wNote, 'utf8')); } catch { return null; } };
+  await until(() => read());
+  const was = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = d;
+  const { longWaits } = await import('./lock.mjs');
+  assert.deepEqual(longWaits(), [], 'a wait under ten minutes is not named');
+  const lines = longWaits(10, Date.now() + 11 * 60000);
+  assert.equal(lines.length, 1, 'one past ten minutes is');
+  assert.match(lines[0], /a waiting read \(pid \d+.*has waited 1[01] min, for the holder \(pid \d+/, 'with how long and its holder');
+  // bin/status says it, plan or none
+  const st = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', path.join(d, 'no-plan.md')], { env: { ...e, TOOLKIT_LOCK_DIR: d }, encoding: 'utf8' });
+  assert.doesNotMatch(st.stdout, /measuring lock/, 'bin/status names no wait under ten minutes');
+  const n = read(); fs.writeFileSync(wNote, JSON.stringify({ ...n, at: n.at - 11 * 60000 }));
+  const st2 = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', path.join(d, 'no-plan.md')], { env: { ...e, TOOLKIT_LOCK_DIR: d }, encoding: 'utf8' });
+  assert.match(st2.stdout.replace(/\n  /g, ' '), /measuring lock: a waiting read .* has waited 1[01] min, for the holder/, 'bin/status names a wait past ten minutes and its holder');
+  process.env.TOOLKIT_LOCK_DIR = was;
+  h.kill(); await new Promise((r) => (w.exitCode !== null ? r() : w.on('close', r))); }
+// under load (tools/shared/busy.mjs), three measures sharing one slot each read on every turn of it, and all finish: no
+// slot goes round with nothing read
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-load-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '1' };
+  const { busy } = await import('./busy.mjs');
+  const stop = busy(Math.max(2, Math.floor(os.cpus().length / 2)), { seconds: 90 });
+  // eval.mjs's loop, a piece a turn: wanted() before each piece, yieldIfWanted, worked() after it
+  const measure = (name) => spawn(process.execPath, ['--input-type=module', '-e', `const l = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))}); const say = () => {};
+    await l.hold(${JSON.stringify(name)}, { say }); let empty = 0, since = 0;
+    for (let i = 0; i < 3;) { if (l.wanted()) { if (!since) empty++; if (await l.yieldIfWanted(${JSON.stringify(name)}, { say })) { since = 0; continue; } }
+      const t = Date.now() + 400; while (Date.now() < t); i++; since++; l.worked?.(); }
+    l.release(); console.log(JSON.stringify({ empty }));`], { env: e, stdio: ['ignore', 'pipe', 'inherit'] });
+  const t7 = Date.now();
+  const outs = await Promise.all(['one', 'two', 'three'].map((n) => { const c = measure(n); let o = ''; c.stdout.on('data', (x) => { o += x; }); return new Promise((r) => c.on('close', () => r(o))); }));
+  stop();
+  const empties = outs.map((o) => { try { return JSON.parse(o.trim()).empty; } catch { return -1; } });
+  assert.deepEqual(empties, [0, 0, 0], 'no measure gives up a turn of the slot before reading on it');
+  assert.ok(Date.now() - t7 < 80000, 'and all three finish'); }
+console.log('test-lock: 53 assertions passed');

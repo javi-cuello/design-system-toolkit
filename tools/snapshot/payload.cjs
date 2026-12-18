@@ -93,6 +93,8 @@ function component(c, where = 'component') {
   need(isStr(c.id), `${where}.id`, 'must be the node id');
   need(isStr(c.page), `${where}.page`, 'must name the page, marker included');
   need(c.description === undefined || isStr(c.description), `${where}.description`, 'must be text when present');
+  // (another library's (`remote`, 0.139.0) or one deleted from the file but still placed (`orphan`, 0.141.0): never both)
+  need((c.remote === undefined || c.remote === true) && (c.orphan === undefined || c.orphan === true) && !(c.remote && c.orphan), `${where}`, 'is remote or orphan (true when present), never both');
   if (need(isObj(c.props), `${where}.props`, 'must be an object')) {
     for (const [k, v] of Object.entries(c.props)) {
       need((Array.isArray(v) && v.every(isStr)) || PROP_TYPES.has(v), `${where}.props[${JSON.stringify(k)}]`,

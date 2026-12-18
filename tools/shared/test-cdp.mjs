@@ -143,6 +143,18 @@ try {
   // `alone`: the element forced by itself, never the ones around it
   await within(5000, forceState(tab, [{ selector: '#fh > i.r', pseudo: 'hover', alone: true }]), 'forceState alone');
   ok('forceState alone forces the element and none around it', await tab.evaluate(`document.querySelector('#fh > i.r:hover') !== null && document.querySelector('#fh:hover') === null`));
+  // `toHost`: the element and those around it up to its own custom element's host, none above it
+  await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<div id="th"><x-holder><x-host><b><i id="thi">i</i></b></x-host></x-holder></div>')`);
+  await within(5000, forceState(tab, [{ selector: '#thi', pseudo: 'hover', toHost: true }]), 'forceState toHost');
+  ok('forceState toHost forces the element and those around it up to its custom element\'s host, never its holder', await tab.evaluate(`document.querySelector('#th x-host:hover > b:hover > #thi:hover') !== null && document.querySelector('#th:hover, #th x-holder:hover') === null`));
+  // (review of 614517aa: an element with no host of its own, set straight in its holder's custom element, forces itself
+  // alone: the nearest custom element above it is its holder, which forcing it alone never did)
+  await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<div id="tp"><x-holder><b><i id="tpi">i</i></b></x-holder></div>')`);
+  await within(5000, forceState(tab, [{ selector: '#tpi', pseudo: 'hover', toHost: true }]), 'forceState toHost, holder only');
+  ok('…and one whose only custom element above is its holder, the element alone, never the holder', await tab.evaluate(`document.querySelector('#tpi:hover') !== null && document.querySelector('#tp x-holder:hover, #tp b:hover, #tp:hover') === null`));
+  await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<div id="tn"><b><i id="tni">i</i></b></div>')`);
+  await within(5000, forceState(tab, [{ selector: '#tni', pseudo: 'hover', toHost: true }]), 'forceState toHost, no host');
+  ok('…and with no custom element above it, the element alone, never the page around it', await tab.evaluate(`document.querySelector('#tni:hover') !== null && document.querySelector('#tn b:hover, #tn:hover') === null`));
   await tab.send('DOM.getDocument', { depth: 0 });
 
   // an entry's ::placeholder rules, read by parity's fetchLevels, keep their states: a :hover one counts on the hovered
@@ -171,14 +183,15 @@ try {
   await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<style>#ro #rt { color: rgb(0, 0, 0) } #ro:hover #rt { color: rgb(255, 0, 0) }</style><div id="ro"><main id="rs"><b id="rt">t</b></main></div>')`);
   const colour = () => tab.evaluate(`getComputedStyle(document.querySelector('#rt')).color`);
   const released = [];
-  for (const refetch of [false, true]) {
-    await within(5000, forceState(tab, [{ selector: '#rt', pseudo: 'hover' }]), 'forceState to release');
+  // (and through two wrappers of one tab, as the read cache hands each question its own)
+  for (const [refetch, wrap] of [[false, (t) => t], [true, (t) => t], [false, (t) => Object.create(t)]]) {
+    await within(5000, forceState(wrap(tab), [{ selector: '#rt', pseudo: 'hover' }]), 'forceState to release');
     const forced = await colour();
     if (refetch) await tab.send('DOM.getDocument', { depth: 0 });
-    await within(5000, releaseStates(tab), 'releaseStates');
+    await within(5000, releaseStates(wrap(tab)), 'releaseStates');
     released.push([forced, await colour(), await tab.evaluate(`document.querySelector('#ro:hover') === null`)]);
   }
-  ok('releaseStates lets go of what forceState held: an ancestor\'s rule computes unforced, released at once or after a refetch', released.every(([f, c, gone]) => f === 'rgb(255, 0, 0)' && c === 'rgb(0, 0, 0)' && gone), JSON.stringify(released));
+  ok('releaseStates lets go of what forceState held: an ancestor\'s rule computes unforced, released at once, after a refetch, or through another wrapper of the tab', released.every(([f, c, gone]) => f === 'rgb(255, 0, 0)' && c === 'rgb(0, 0, 0)' && gone), JSON.stringify(released));
 
   await within(5000, forceState(tab, [{ selector: '#rt', pseudo: 'hover' }]), 'forceState before navigating');
   await within(10_000, navigate(tab, `${SITE}/late`), 'navigate load, late fetch');

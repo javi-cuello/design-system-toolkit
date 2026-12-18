@@ -942,6 +942,7 @@ tools/snapshot/test-router.mjs                                   -
 tools/snapshot/test-rulings-log.mjs                              -
 tools/snapshot/test-spec.cjs                                     -
 tools/snapshot/test-unpack.mjs                                   -
+tools/snapshot/test-unstored.mjs                                 -
 tools/system-mcp/test-server.mjs                                 -
 tools/system-mcp/test-validate.mjs                               -
 tools/tokens/test-build-tokens.mjs                               -

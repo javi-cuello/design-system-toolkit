@@ -61,10 +61,13 @@ function nameOf(instanceOf, known = []) {
  * caller resolves, because a delta variant can swap an instance and reading a
  * delta flat is a trap the parity skill already documents.
  *
- * Returns `{ uses, usedBy, unresolved, byName, guessed }`:
+ * Returns `{ uses, usedBy, unresolved, unstored, guessed, ambiguous }`:
  *   uses    Map<component, [{ name, kind, via }]>   what it is built from
  *   usedBy  Map<component, [component]>              what places it
  *   unresolved  [{ from, instanceOf }]               edges to nothing stored
+ *   unstored    [{ from, file, instanceOf, key, id }] placed by a key no stored component or icon has, though a name
+ *               may have guessed an edge: the main the instance records was never walked (tools/snapshot/unstored.mjs
+ *               asks Figma why)
  *   guessed     number                               edges resolved by NAME
  */
 function graphOf({ specs = [], icons = [] } = {}) {
@@ -111,7 +114,7 @@ function graphOf({ specs = [], icons = [] } = {}) {
     if (ns && !String(i.name).startsWith(ns)) byName.set(ns + '/' + i.name, i.name);
   }
 
-  const uses = new Map(), usedBy = new Map(), unresolved = [];
+  const uses = new Map(), usedBy = new Map(), unresolved = [], unstored = [];
   let guessed = 0;
   const known = [...byName.keys()];
 
@@ -135,6 +138,8 @@ function graphOf({ specs = [], icons = [] } = {}) {
                 else if (guess && !ambiguous.has(guess) && byName.has(guess)) { to = byName.get(guess); via = 'name'; guessed++; }
                 else if (k.instanceOf) unresolved.push({ from: idOf(s), name: s.name, instanceOf: k.instanceOf });
               }
+              // (one held by its id, a spec stored without its key, is held; an icon, stored by its name alone, the store draws by it)
+              if (k.instanceOfKey && !byKey.has(k.instanceOfKey) && via !== 'id' && kindOf.get(to) !== 'icon') unstored.push({ from: idOf(s), file: s.file || null, instanceOf: k.instanceOf, key: k.instanceOfKey, id: k.instanceOfId || null });
               if (to && to !== idOf(s) && !seen.has(to)) {
                 seen.add(to);
                 if (!uses.has(idOf(s))) uses.set(idOf(s), []);
@@ -171,7 +176,7 @@ function graphOf({ specs = [], icons = [] } = {}) {
   }
   for (const list of uses.values()) list.sort((a, b) => compareNames(a.name, b.name));
   for (const list of usedBy.values()) list.sort((a, b) => compareNames(a.name, b.name));
-  return { uses, usedBy, unresolved, guessed, ambiguous: [...ambiguous] };
+  return { uses, usedBy, unresolved, unstored, guessed, ambiguous: [...ambiguous] };
 }
 
 /** Resolve a stored spec, the way every reader of this store must. */

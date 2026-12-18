@@ -538,8 +538,9 @@ export function calls(plan, settings = {}) {
     { call: REMOTE_CALL, code: partCode({ pages: null, scope: null }), remote: true },
   ];
 }
-/* The call that walks another library's components a run in parts met (code.js remoteMet): a part of no pages. */
-export const REMOTE_CALL = "another library's components the parts met (made again while it answers more: true)";
+/* The call that walks another library's components a run in parts met, and the file's own mains deleted from it but
+   still placed (code.js remoteMet, 0.141.0): a part of no pages. */
+export const REMOTE_CALL = "another library's and deleted components the parts met (made again while it answers more: true)";
 
 /* The holders of one run in parts, joined into the payload one whole run gives (with no icon files, graphics or
    previews: the parts name icons, as a run with icons off does). Refused unless the parts walked every set the
@@ -562,12 +563,12 @@ export function join(found) {
   const unplanned = walked.filter((id) => !at.has(id));
   if (unplanned.length) throw new Error(`${list(unplanned)} walked but not in the file the tokens call read: run the plan and its calls again`);
   if (walked.some((id, i) => at.get(id) !== i)) throw new Error('the parts do not follow the plan\'s order: make the calls `parts <plan.json>` gives');
-  // (another library's components: every key a part met walked by the last calls, once; a holder before 0.139.0 says neither)
+  // (another library's and deleted components: every key a part met walked by the last calls, once; a holder before 0.139.0 says neither)
   const metKeys = [...new Set(parts.flatMap((p) => p.remoteMet || []))], got = parts.flatMap((p) => p.remoteWalked || []);
   const unwalked = metKeys.filter((k) => !got.includes(k));
-  if (unwalked.length) throw new Error(`no call walked ${unwalked.length} of another library's component${unwalked.length > 1 ? 's' : ''} the parts met (${list(unwalked)}): make the last call (${REMOTE_CALL}) until it answers no more, then collect every holder`);
+  if (unwalked.length) throw new Error(`no call walked ${unwalked.length} of another library's or deleted component${unwalked.length > 1 ? 's' : ''} the parts met (${list(unwalked)}): make the last call (${REMOTE_CALL}) until it answers no more, then collect every holder`);
   const again = [...new Set(got.filter((k, i) => got.indexOf(k) !== i))];
-  if (again.length) throw new Error(`another library's ${list(again)} walked more than once: collect each call's holder once`);
+  if (again.length) throw new Error(`another library's or deleted ${list(again)} walked more than once: collect each call's holder once`);
   const { tokens } = head;
   // as the whole walk keeps them: each node's in its order while fewer than 200 are kept, then the first 40 kinds
   const kept = [];

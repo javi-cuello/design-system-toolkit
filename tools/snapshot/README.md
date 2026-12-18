@@ -43,6 +43,8 @@ node tools/snapshot/deliver.cjs <project> --pin                    # re-read the
 node tools/snapshot/deliver.cjs <project> --pinned                 # is what is stored at the release?
 node tools/snapshot/backfill-changes.cjs <label> [--out <file>] [--write] [--grades-only [--regrade]] [--projects <dir>]
 node tools/snapshot/graph.cjs --project <label>               # the component dependency graph
+node tools/snapshot/unstored.mjs --project <label>            # mains placed by a key the store lacks, and Figma's why
+node tools/snapshot/unstored.mjs --project <label> --offline  # the list alone, from the store, without asking Figma
 node tools/snapshot/check-specs.cjs <components dir>          # every stored spec is compact and round-trips
 node tools/snapshot/check-specs.cjs <components dir> --against <base> [--label <project>]   # bin/check's: contracts the change re-derives listed, not red
 node tools/snapshot/check-specs.cjs <components dir>... --against <base> [--contracts] --json   # bin/land's, every store at once
@@ -77,6 +79,7 @@ A file no project claims is refused. When a write fails, the router keeps the pa
 | `guidance.cjs` | reads a description as guidance |
 | `tokens.cjs` | a token's value by name and mode |
 | `graph.cjs` | the component dependency graph |
+| `unstored.mjs` | the mains stored components place by a key the store does not hold, and why (asked of Figma, read-only) |
 | `check-specs.cjs` | checks every stored spec |
 | `check-stamps.cjs` | checks each change log's stamped notes (a warning in bin/check) |
 | `backfill-changes.cjs` | rebuilds the changes log from git |

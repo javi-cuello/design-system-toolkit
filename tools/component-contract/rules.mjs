@@ -596,6 +596,55 @@ function joinsAt(segs, x, y) {
   }
   return out;
 }
+/* The vertex radii that round anything (derive's vertexRadii kept): Figma cuts each side back from a rounded vertex by
+   r / tan(θ/2), θ the angle between the sides there (figma-fact:vertex-radius-circular-arc), the sides' tangents where
+   they curve; where the outline passes through the vertex along one line that cut is nothing, and its fill is the path
+   as it stands. So a radius whose cut is under the walk's
+   hundredth of a px at every join at its vertex is left out; one at no vertex of the paths, or paths not read, kept. */
+export function roundingRadii(paths, vertexRadii) {
+  if (!Array.isArray(vertexRadii)) return vertexRadii;
+  const all = Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? segmentsOf(p.data) : null)) : [];
+  // (paths not read as joins of sides: an arc, read as its chord, or a subpath after Z with no M of its own)
+  if (!all.length || all.some((s) => !s || s.some((g, i) => g.c === 'A' || (i > 0 && s[i - 1].c === 'Z' && g.c !== 'M')))) return vertexRadii;
+  const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? [x / l, y / l] : null; };
+  // (a segment's direction leaving its start, from the point before it, and arriving at its end: a curve's first and
+  // last handles that stand apart from the point)
+  const leaving = (s, from) => { const pts = s.c === 'C' ? [[s.v[0], s.v[1]], [s.v[2], s.v[3]], [s.v[4], s.v[5]]] : s.c === 'Q' ? [[s.v[0], s.v[1]], [s.v[2], s.v[3]]] : [endOf(s)]; for (const q of pts) { const u = unit(q[0] - from[0], q[1] - from[1]); if (u) return u; } return null; };
+  const arriving = (s, from) => { const end = endOf(s), pts = s.c === 'C' ? [[s.v[2], s.v[3]], [s.v[0], s.v[1]], from] : s.c === 'Q' ? [[s.v[0], s.v[1]], from] : [from]; for (const q of pts) { const u = unit(end[0] - q[0], end[1] - q[1]); if (u) return u; } return null; };
+  const near = (p, x, y) => p && Math.abs(p[0] - x) <= 0.01 && Math.abs(p[1] - y) <= 0.01;
+  // (every point of the paths at the vertex is measured, or the radius is kept: a subpath's start or end whose join is
+  // not read here, an implicit close, a second subpath from it, may be a corner it rounds)
+  const cuts = (x, y, r) => {
+    const out = [];
+    let touches = 0, read = 0;
+    for (const segs of all) for (let i = 0; i < segs.length; i++) {
+      if (segs[i].c === 'Z' || !near(endOf(segs[i]), x, y)) continue;
+      touches++;
+      if (segs[i].c === 'M' || i === 0) continue;
+      const from = endOf(segs[i - 1]);
+      let next = segs[i + 1], start = endOf(segs[i]), closing = false;
+      // (a closed subpath's last point back at its first: the side out of it is the subpath's first after its M)
+      if (!next || next.c === 'Z' || next.c === 'M') { const m = moveOf(segs, i); if (!next || next.c !== 'Z' || m < 0 || !near(endOf(segs[m]), x, y)) continue; next = segs[m + 1]; closing = true; }
+      if (!from || !next || next.c === 'M' || next.c === 'Z') continue;
+      const a = arriving(segs[i], from), b = leaving(next, start);
+      if (!a || !b) return null;
+      const theta = Math.acos(Math.max(-1, Math.min(1, -(a[0] * b[0] + a[1] * b[1]))));
+      out.push(theta >= Math.PI - 1e-12 ? 0 : r / Math.tan(theta / 2));
+      read += closing ? 2 : 1;
+    }
+    return read < touches ? null : out;
+  };
+  return vertexRadii.filter((t) => { if (!Array.isArray(t) || t.length !== 3 || !(t[2] > 0)) return true; const c = cuts(...t); return !c || !c.length || c.some((d) => d >= 0.01); });
+}
+/* A walked layer's corners as Figma draws them (derive's and geometry's one reading): its vertex radii that round
+   anything (roundingRadii), none where none does, and a radius read "mixed" for such alone said none. */
+export function cornersDrawn(n) {
+  if (!n || !Array.isArray(n.vertexRadii)) return n;
+  const kept = roundingRadii(n.paths, n.vertexRadii);
+  if (kept.length === n.vertexRadii.length) return n;
+  const { vertexRadii: _, radius, ...rest } = n;
+  return { ...rest, ...(kept.length ? { vertexRadii: kept, radius } : radius !== 'mixed' && radius !== undefined ? { radius } : {}) };
+}
 export function roundPaths(paths, vertexRadii) {
   if (!Array.isArray(paths) || !Array.isArray(vertexRadii) || !vertexRadii.length) return null;
   const all = paths.map((p) => (p && typeof p.data === 'string' ? segmentsOf(p.data) : null));

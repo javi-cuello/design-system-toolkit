@@ -44,7 +44,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
-import { turnedParts, ringOf, ringOver, runsUncarried } from './to-code.mjs';
+import { turnedParts, ringOf, ringOver, runsUncarried, isDrawing } from './to-code.mjs';
 import { geometry, TOLERANCE, knownOf, mainsIn, glyphsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -174,8 +174,9 @@ function pinned(x, other, oneSided = null) {
    the instance (an svg filled with currentColor). Compared as the instance's: the glyph's colour moves up to an
    instance that has none, and the glyph, whose shape is its component's, goes. Only where the instance holds that one
    graphic and nothing else. Its opacity goes up with it, times the instance's own (rules.mjs heldOpacity). `opened`:
-   the icons drawn open (layers.mjs foreignOpened), where the glyph's box stays; elsewhere the glyph goes whole, its
-   component's (null: every icon keeps it). */
+   the icons drawn open (layers.mjs foreignOpened), where the glyph's box stays; in any instance left closed, an icon or not, the glyph goes whole, its
+   component's, its drawing too (a shape or paths a reading gives it: GLYPH_DRAWING) (null: every icon keeps it). */
+const GLYPH_DRAWING = new Set(['shape', 'paths']);
 function glyph(x, mains = null, opened = null) {
   if (!x) return x;
   const out = { ...x };
@@ -201,7 +202,7 @@ function glyph(x, mains = null, opened = null) {
       continue;
     }
     const lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
-    const kid = lone && opened && !opened.has(id) ? Object.fromEntries(Object.entries(lone).filter(([k]) => !GLYPH_BOX.has(k))) : lone;
+    const kid = lone && opened && !opened.has(id) ? Object.fromEntries(Object.entries(lone).filter(([k]) => !GLYPH_BOX.has(k) && !GLYPH_DRAWING.has(k))) : lone;
     // only a colour (and its opacity) moves up: a glyph that also overrides another field than its scaled box, or an instance with a colour of its own, is compared as it is (rules.mjs heldGlyph)
     // (one painted with nothing in an icon the library does not hold goes, said as its instance's no colour: rules.mjs
     // bareGlyph)
@@ -214,7 +215,7 @@ function glyph(x, mains = null, opened = null) {
       if (!lone || lone.kind !== 'graphic' || typeof lone.background !== 'string' || e.background != null) continue;
       const { background, fillStyle, collections: _c, ...rest } = lone;
       out[id] = { ...e, background, ...(fillStyle && { fillStyle }) };
-      const keep = opened && !opened.has(id) ? Object.fromEntries(Object.entries(rest).filter(([k]) => !GLYPH_BOX.has(k) && k !== 'paths')) : rest;
+      const keep = opened && !opened.has(id) ? Object.fromEntries(Object.entries(rest).filter(([k]) => !GLYPH_BOX.has(k) && !GLYPH_DRAWING.has(k))) : rest;
       if (Object.keys(keep).every((k) => ['kind', 'parent', 'name', 'order'].includes(k))) delete out[inside[0]]; else out[inside[0]] = keep;
       continue;
     }
@@ -469,6 +470,35 @@ function resized(x, side, h, root) {
   return out;
 }
 
+/* A part `rel` of a placed component's anatomy `M` (placedAs, the instance `h` in `side`, of `m`) that sits inside a
+   drawing, `m` itself or one placed in it (an instance of a component of boxes and graphics alone, to-code isDrawing: a 16 icon swapped into an
+   icon's 12 slot), at the box that drawing is placed at: its size as the drawing states it, each way by the box's share
+   of the drawing's root, as the mark that draws it in code scales the whole drawing to its box (to-markup markSays: an
+   SVG's viewBox scales its content so). The box as `side` states it, else as `M` does; { } where the part sits in no
+   drawing, a size is not known, or the box is the drawing's own. From the drawing's own part, never `M`'s, so a scale
+   placedAs gave a direct part of it is not taken twice. */
+function drawingAt(M, rel, h, side, mains, m) {
+  let nk = null;
+  for (let p = (M[rel] || {}).parent; p && p !== 'root'; p = (M[p] || {}).parent) if ((M[p] || {}).kind === 'instance') { nk = p; break; }
+  const D = nk ? mains(M[nk].component, M[nk].key) : m, out = {};
+  if (!D || !isDrawing(D)) return out;
+  const own = (D.anatomy || {})[nk ? rel.slice(nk.length + 1) : rel], R = (D.anatomy || {}).root || {}, placed = side[nk ? `${h}/${nk}` : h] || {};
+  // (only one no auto layout places: Figma ignores the constraints of a child an auto layout places, resized's limit)
+  if (!own) return out;
+  for (let p = own.parent || 'root'; p; p = p === 'root' ? null : ((D.anatomy || {})[p] || {}).parent || 'root') if ((((D.anatomy || {})[p] || {}).layout || {}).direction) return out;
+  // (nor a way it, or a box above it in the drawing, holds otherwise than by scale: a box that keeps its size resizes
+  // nothing in it, and no constraint stated is MIN, which the walk omits and which keeps the size, figma-fact
+  // resize-moves-absolute-by-constraint)
+  const chain = []; for (let x = own, k = nk ? rel.slice(nk.length + 1) : rel; x && k !== 'root'; k = x.parent || 'root', x = (D.anatomy || {})[k]) chain.push(x);
+  const scales = { width: chain.every((x) => (x.constraints || {}).horizontal === 'scale'), height: chain.every((x) => (x.constraints || {}).vertical === 'scale') };
+  for (const f of ['width', 'height']) {
+    if (!scales[f]) continue;
+    const box = typeof placed[f] === 'number' ? placed[f] : nk ? M[nk][f] : null;
+    if (typeof box === 'number' && typeof R[f] === 'number' && R[f] && typeof own[f] === 'number' && box !== R[f]) out[f] = +(own[f] * box / R[f]).toFixed(6);
+  }
+  return out;
+}
+
 export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
@@ -545,7 +575,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // (a direct part of the component that scales or stretches with it is the size Figma resizes it to in the instance,
       // as the walk records it: the instance's size, stated or between the insets it is stretched by, against the
       // component's own)
-      if (!x.parent || x.parent === 'root') Object.assign(f, resized(x, out, h, atProps(m, out[h].with || {}).root || m.anatomy.root || {}));
+      // (else, one inside a drawing placed at another box than its own, this one or one placed in it: drawingAt)
+      { const r = !x.parent || x.parent === 'root' ? resized(x, out, h, atProps(m, out[h].with || {}).root || m.anatomy.root || {}) : {};
+        // (each way: what resized says, a constraint's own size, wins; drawingAt fills the way it leaves unsaid)
+        Object.assign(f, drawingAt(M, rel, h, out, mains, m), r); }
       out[id] = f;
       if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
       break;

@@ -256,6 +256,12 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   const warm = statePage(); const w = await combo(warm, 'st1', 'walk B', { after: qs });
   ok('a walker-only change: the walker asked, the matched rules after it found by the page\'s state, never sent, the same answers',
     warm.launched === 1 && warm.sent === 0 && warm.asked.join() === 'walk B' && w.stats.byState === 3 && JSON.stringify(w.got.slice(1)) === JSON.stringify(c0.got.slice(1)), JSON.stringify([warm, w.stats]));
+  for (const [walk, verify] of [['walk F', false], ['walk G', true]]) {
+    const counted = statePage(), r = { n: 0 }, rec = recorder({ key: 'st1', dir, live: counted.live, verify, reads: { ...fakeReads, read: async (t) => { r.n++; return fakeReads.read(t); } } });
+    await rec.reset('c', async () => {}); await rec.step('eval', walk, (t) => t.evaluate(walk));
+    for (const q of qs) await (q.startsWith('levels') ? rec.step('levels', q, (t) => t.send('CSS.getMatchedStylesForNode', {})) : rec.step('eval', q, (t) => t.evaluate(q)));
+    await rec.close();
+    ok(`…a run of answers kept by state shares the one reading taken before it, nothing asked of the page between them (one more read before the walker)${verify ? ', verified as given' : ''}`, (verify ? rec.stats.verified : rec.stats.byState) === 3 && r.n === 2, JSON.stringify([rec.stats, r])); }
   const again = statePage(); const a = await combo(again, 'st1', 'walk B', { after: qs });
   ok('…and the chain keeps the new walker\'s answers whole after: no Chrome', again.launched === 0 && a.stats.hits === 4);
   const changed = statePage(); changed.d = 'other DOM'; await combo(changed, 'st1', 'walk C', { after: qs });
