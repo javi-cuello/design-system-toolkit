@@ -21,7 +21,8 @@ import { PROJECTS } from '../claude-hooks/owners.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const GAP = 120; // seconds between commits of one replayed batch
+export { GAP } from './land-gap.mjs'; // seconds between commits of one replayed batch
+import { GAP } from './land-gap.mjs';
 const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 5000 }).stdout || '';
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
 export const REVIEW = /\breview\b/i;

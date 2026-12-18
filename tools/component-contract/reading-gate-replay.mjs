@@ -15,7 +15,7 @@
  *              top-level code, or a file the scanner cannot cut (`unsure`) is a move; an import line alone is not.
  *              Not seen: a function reached only by a computed name (`T[name]`), and a declaration's initializer side
  *              effect where its name is reached nowhere.
- * A land is work-metrics.mjs's: first-parent commits on main whose committer times sit within GAP of each other; its
+ * A land is work-metrics.mjs's (land-gap.mjs's GAP): first-parent commits on main whose committer times sit within GAP of each other; its
  * base the parent of its first commit (what bin/land merged onto). Deterministic for a given --tip and --n.
  *
  *   node tools/component-contract/reading-gate-replay.mjs [--tip <rev>] [--n 30] [--out <file.json>] [--cross-check]
@@ -30,7 +30,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { TOOLKIT, keyAt, closureAt, sameKey } from './offline-figma.mjs';
 import { READER, BROWSER_READER } from './reading-gate.mjs';
-import { GAP } from '../shared/work-metrics.mjs';
+import { GAP } from '../shared/land-gap.mjs';
 
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
 
