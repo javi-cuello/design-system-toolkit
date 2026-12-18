@@ -207,6 +207,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  // (a change to the gate alone runs it once: report 181bb66f's outside read reached main never run inside a land)
+  const onlyGateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), onlyGateWas = fs.readFileSync(onlyGateFile, 'utf8');
+  fs.appendFileSync(onlyGateFile, '\n// a gate change\n'); git('commit', '-qam', 'gate');
+  const gateOnly = gate();
+  ok('a land that changes the gate alone runs it once, said, and judges each project', /the gate's own code moved since its base/.test(gateOnly.stdout) && !/no reading can move\)?$/m.test(gateOnly.stdout.split('\n').find((l) => l.startsWith('the self legs')) || '') && fs.existsSync(cache), said(gateOnly));
+  fs.writeFileSync(onlyGateFile, onlyGateWas); git('commit', '-qam', 'gate back'); fs.rmSync(cache, { recursive: true, force: true });
 
   // (a public root, registered and marked: its library q, accepted on both legs, is never judged as a private project;
   // its ledger's self line on the base holds it instead, read on a copy: judgeOutside)

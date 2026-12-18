@@ -605,7 +605,7 @@ s_offline_figma() {
 
 # The round trip's self and second legs at land (tools/component-contract/reading-gate.mjs): the readings of the
 # toolkit's own rendering, which run in Node and Chrome, so a land can measure them. On 2026-12-02 a land moved two
-# projects' accepted readings unseen. Where the self legs' code (eval.mjs's and from-code.mjs's closure) is its base's
+# projects' accepted readings unseen. Where the self legs' code (eval.mjs's and from-code.mjs's closure) and the gate's own are its base's
 # nothing runs. Otherwise each project with accepted self or second readings under a private root (projects.cjs
 # privateRoots; a public root's libraries are held to their rounds ledger, the self leg alone, judgeOutside) is copied into the temp folder and read on the legs it accepted under this change's code and its base's (its
 # counts cached by the base's code, the project's files and accepted counts, and the Chrome major), one reading at a

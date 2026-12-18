@@ -748,7 +748,11 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
   const head = codeKey(repo, codeFiles(HERE, READER));
-  if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
+  // (a change to the gate's own code runs it once though no reading can move: 80ce81c6 landed an outside read that had
+  // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
+  const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: [], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
+  if (!ownMoved && sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
+  if (ownMoved && sameKey(head, keyAt(repo, base, Object.keys(head)))) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)
   const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
   const baseCode = closureAt(repo, base, READER);
