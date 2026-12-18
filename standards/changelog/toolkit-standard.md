@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.100.3 (2026-12-18): §D 28 Tokens: the plan's brief has a fixed room, `PROMPT_PLAN_CHARS` less the items' most, so the items never resize or resend it; an item past `OPEN_ITEMS_CHARS` is cut short.
 - 2.100.2 (2026-12-18): §D 28 Tokens: the closing pass's items in a prompt keep within `OPEN_ITEMS_CHARS`, the newest whole and the older held for the next prompt.
 - 2.100.1 (2026-12-18): §D 28 Tokens: the plan's brief and the closing pass's items share `PROMPT_PLAN_CHARS` (9,000), under Claude Code's 10,000-character hook limit; its evidence written.
 - 2.100.0 (2026-12-18): §D 28 Tokens: an open plan's Aim method lines and Rulings go with every prompt, whole once a context and on each change, within `PROMPT_PLAN_CHARS` (`planBrief`).

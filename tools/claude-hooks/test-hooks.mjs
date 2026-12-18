@@ -38,6 +38,14 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.match(next, /item-399-q+\.md\n[\s\S]*item-0-q+\.md\n… /);
   assert.doesNotMatch(next, /item-499-/);
   while (fs.existsSync(pending)) run('prompt', { session_id });
+  // an item longer than the items' whole room is cut short and goes, never holding the queue behind it
+  fs.writeFileSync(pending, `toolkit: huge ${'h'.repeat(5000)}\ntoolkit: 1 uncommitted: after.md\n`);
+  const huge = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(huge, /after\.md\n… 1 older item/);
+  const cutShort = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(cutShort, /toolkit: huge h+…\n\nClose each/);
+  assert.ok(cutShort.length < 4500, `${cutShort.length}`);
+  assert.equal(fs.existsSync(pending), false);
 });
 
 test('a start sweeps the brief and save marks of sessions untouched for a fortnight', () => {
@@ -81,7 +89,10 @@ test("every prompt of a session whose plan is open carries the Aim's method line
     // a machine notice is a result, not an ask; a person's prompt opening "Caveat:" is an ask
     for (const n of ['<task-notification>\n<task-id>a1</task-id>\n</task-notification>', '<teammate-message from="x">done</teammate-message>', '<local-command-stdout>ok</local-command-stdout>']) assert.equal(go(n), '', n);
     assert.match(go('Caveat: does this fall under a ruling?'), /^Before answering/);
-    // with the closing pass's items, both go, the two within the cap together
+    // with the closing pass's items, both go, the two within the cap together, the brief in its own room: the same
+    // brief with the items or without, so each ruling that fits it arrives, and the items' coming and going never
+    // sends it again (review of 5c9da364)
+    fresh();
     const items = Array.from({ length: 60 }, (_, i) => `toolkit: 1 uncommitted: file-${i}-${'z'.repeat(40)}.md`);
     const many = Array.from({ length: 400 }, (_, i) => `- 2026-12-01 ${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}, ruling ${i}: ${'x'.repeat(60)}`);
     fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
@@ -89,9 +100,14 @@ test("every prompt of a session whose plan is open carries the Aim's method line
     const both = go('carry on');
     assert.match(both, /^Before answering[\s\S]*\nThe closing pass[\s\S]*file-59-/);
     assert.ok(both.length <= PROMPT_PLAN_CHARS, `${both.length}`);
-    // the items gone, the same plan is the brief already handed over: the pointer, never the brief again at a new size
-    fs.rmSync(pending, { force: true });
+    const withItems = both.slice(0, both.indexOf('\nThe closing pass'));
+    assert.match(withItems, /ruling 399: x+\n[\s\S]*… not shown: \d+ of the rulings that did not fit/);
     assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context/);
+    fresh();
+    assert.equal(go('carry on'), withItems);
+    fs.writeFileSync(pending, items.join('\n') + '\n');
+    assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context.*\n\nThe closing pass/);
+    fs.rmSync(pending, { force: true });
     // capped alone: the Aim first, then the newest rulings, each whole; the oldest go (a short one may fill what is left), and what went is named
     fresh();
     fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
