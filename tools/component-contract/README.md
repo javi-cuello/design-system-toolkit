@@ -69,6 +69,7 @@ node tools/component-contract/eval.mjs --project <label> --second --changed --jo
 node tools/component-contract/eval.mjs --project <label> --panel --held-out --diff --round   # the held-out set's self and second lines apart from the panel's
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
+node tools/component-contract/integrate-read.mjs [--bisect [--onto <ref>]] --tree <worktree> --base <log dir> [--root <dir>] [--out <dir>] <label>=<component,…>…
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run, up to 3 libraries at once (--jobs 1–4), each draw holding its file's lock
 node tools/component-contract/eval.mjs --project <label> --adopt-legacy <scratch fileKey>   # (or --projects a,b: each draw.scratch) private plugin-data records copied to shared, through the Bridge, once per file; the cloud draw asks for it
 node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   # the Figma leg's drawing in Node, no Figma; --check against the base's
@@ -94,7 +95,7 @@ node tools/component-contract/official.mjs --project <label>
 node tools/component-contract/contract-rows.mjs --live <project> <page name…> --file <library key>
 ```
 
-Each script's header comment gives its full usage. The [modules](REFERENCE.md#modules) section of the reference says what every flag does.
+Each script's header gives its usage; [modules](REFERENCE.md#modules) says what every flag does.
 
 ## What it reads and writes
 
@@ -124,6 +125,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
+| `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
@@ -143,7 +145,7 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
 - [contract-editor](../contract-editor/README.md) writes a contract before anyone draws the component.
-- "Contract" here means the component's. The routing contract in `tools/snapshot/projects.cjs` is a different thing.
+- "Contract" here means the component's, not the routing contract in `tools/snapshot/projects.cjs`.
 
 ## Working the round trip
 
