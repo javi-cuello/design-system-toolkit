@@ -1757,6 +1757,13 @@ delete globalThis.figma;
     const codeStroked = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house', background: 'Icon/strong' }, 'icon/vector': { kind: 'graphic', parent: 'icon', border: { color: 'Icon/strong', width: 1 } } });
     ok('a glyph that also says a stroke folds its colour into the icon as code draws it; its stroke compared as the glyph\'s',
       roundTrip(stroked, codeStroked).rows.length === 0 && roundTrip(stroked, code('Icon/strong')).rows.length === 1 && roundTrip(stroked, code('Icon/soft')).rows.length === 2, JSON.stringify(roundTrip(stroked, code('Icon/strong')).rows));
+    // (review: its opacity stays the glyph's, as to-code moves it only where heldGlyph holds; and its colour's collection
+    // goes with its colour, so a closed icon's glyph leaves no part the drawing lacks)
+    const faded = figma({ border: { color: 'Icon/strong', width: 1 }, opacity: 0.5 });
+    ok('…a stroked glyph\'s opacity stays on the glyph, never moved onto the icon',
+      roundTrip(faded, codeStroked).rows.length === 1 && roundTrip(faded, codeStroked).rows[0].at === 'icon/vector.opacity', JSON.stringify(roundTrip(faded, codeStroked).rows));
+    const closedPaths = figma({ border: { color: 'Icon/strong', width: 1 }, collections: { 'Icon/strong': 'Palette' } });
+    ok('…its colour\'s collection goes with its colour', !Object.keys(roundTrip(closedPaths, codeStroked).rows).length, JSON.stringify(roundTrip(closedPaths, codeStroked).rows));
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:
     // its colour still folds into the icon, its box stays the glyph's, compared as it is)
     const sc = (x) => figma({ width: 14, height: 14, absolute: { x: 1, y: x }, constraints: { horizontal: 'scale', vertical: 'scale' } });

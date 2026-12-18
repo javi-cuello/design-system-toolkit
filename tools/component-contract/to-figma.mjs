@@ -191,12 +191,13 @@ function glyph(x, mains = null, opened = null) {
     // bareGlyph)
     if (bareGlyph(x, id, mains)) { delete out[inside[0]]; continue; }
     if (!heldGlyph(e, kid, !!kid)) {
-      // (to-code colours the instance with any coloured graphic straight under it (its color, the glyph in currentColor),
-      // whatever else the glyph says: folded the same here, one rule both sides; the rest stays the glyph's, compared as
-      // it is, but a closed icon's shape and box, which are its component's)
+      // (to-code colours the instance with the colour of a coloured graphic straight under it (its color, the glyph in
+      // currentColor), whatever else the glyph says: a lone one's colour folded the same here, one rule both sides; the
+      // rest stays the glyph's, compared as it is, its opacity too (to-code moves that only where heldGlyph holds), but a
+      // closed icon's shape and box, which are its component's)
       if (!lone || lone.kind !== 'graphic' || typeof lone.background !== 'string' || e.background != null) continue;
-      const { background, fillStyle, opacity: _o, ...rest } = lone, opacity = heldOpacity(e, lone);
-      out[id] = { ...e, background, ...(fillStyle && { fillStyle }), ...(opacity !== undefined && { opacity }) };
+      const { background, fillStyle, collections: _c, ...rest } = lone;
+      out[id] = { ...e, background, ...(fillStyle && { fillStyle }) };
       const keep = opened && !opened.has(id) ? Object.fromEntries(Object.entries(rest).filter(([k]) => !GLYPH_BOX.has(k) && k !== 'paths')) : rest;
       if (Object.keys(keep).every((k) => ['kind', 'parent', 'name', 'order'].includes(k))) delete out[inside[0]]; else out[inside[0]] = keep;
       continue;
