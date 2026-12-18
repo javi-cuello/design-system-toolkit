@@ -200,7 +200,13 @@ function glyph(x, mains = null, opened = null) {
       if (colour != null) out[id] = { ...e, background: colour };
       continue;
     }
-    const lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
+    let lone = inside.length === 1 && x[inside[0]].parent === id ? x[inside[0]] : null;
+    // (a glyph's outline equal to its own component's one glyph's is that component's: a reading drawing the icon open
+    // lists it, a contract cutting the copy does not, so only its colour is left to compare)
+    if (lone && lone.paths && mains && mains(e.component, e.key)) {
+      const M = req('./derive.cjs').atProps(mains(e.component, e.key), e.with || {}), ks = Object.keys(M).filter((k) => k !== 'root');
+      if (ks.length === 1 && M[ks[0]].kind === 'graphic' && JSON.stringify(M[ks[0]].paths) === JSON.stringify(lone.paths)) { const { paths: _, ...rest } = lone; lone = rest; }
+    }
     const kid = lone && opened && !opened.has(id) ? Object.fromEntries(Object.entries(lone).filter(([k]) => !GLYPH_BOX.has(k))) : lone;
     // only a colour (and its opacity) moves up: a glyph that also overrides another field than its scaled box, or an instance with a colour of its own, is compared as it is (rules.mjs heldGlyph)
     // (one painted with nothing in an icon the library does not hold goes, said as its instance's no colour: rules.mjs

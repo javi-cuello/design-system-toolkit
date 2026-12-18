@@ -1777,6 +1777,15 @@ delete globalThis.figma;
       const cut = ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house' } }), mains = D.byComponentName([house]);
       ok('an icon whose glyph is left to its component is coloured as that glyph: its colour stated on the reading is no row, another is',
         roundTrip(cut, code('Gray/100'), { mains }).rows.length === 0 && roundTrip(code('Gray/100'), cut, { mains }).rows.length === 0 && roundTrip(cut, code('Icon/soft'), { mains }).rows.length === 1);
+      // (a glyph listed open with its own component's outline is that component's: only its colour counts against a copy
+      // cut inside a held instance; another outline stays a row)
+      { const P = [{ windingRule: 'NONZERO', data: 'M 0 0 L 1 1 Z' }], own = { contract: 1, component: 'Icon/house', props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', background: 'Gray/100', paths: P } }, variants: [] };
+        const note = { contract: 1, component: 'Note', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/strong' } }, variants: [] };
+        const cutIn = ic({ note: { kind: 'instance', parent: 'root', component: 'Note' }, 'note/info': { kind: 'instance', parent: 'note', component: 'Icon/house' } });
+        const openIn = (p) => ic({ note: { kind: 'instance', parent: 'root', component: 'Note' }, 'note/info': { kind: 'instance', parent: 'note', component: 'Icon/house' }, 'note/info/vector': { kind: 'graphic', parent: 'note/info', background: 'Icon/strong', paths: p } });
+        const m = D.byComponentName([own, note]);
+        ok('a glyph drawn open with its own component\'s outline compares as its colour against a cut copy; another outline is a row',
+          roundTrip(cutIn, openIn(P), { mains: m }).rows.length === 0 && roundTrip(cutIn, openIn([{ windingRule: 'NONZERO', data: 'M 0 0 L 2 2 Z' }]), { mains: m }).rows.length > 0); }
       // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
       const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
       const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });
