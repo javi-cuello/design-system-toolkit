@@ -43,7 +43,8 @@
  *
  *   node tools/shared/trial.cjs copy <label>   copies the tracked files of every repo the project's paths lie in to
  *                                              <projects root>/temp/trial/<branch>/, points the copy's routing at them,
- *                                              and prints the TOOLKIT_PROJECTS_ROOT to run under
+ *                                              and prints the TOOLKIT_PROJECTS_ROOT to run under; the copy is marked
+ *                                              with its branch, and each marked copy whose branch is gone goes
  */
 const fs = require('fs');
 const os = require('os');
@@ -401,9 +402,27 @@ function offDefault(label) {
 const homeOf = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(os.homedir(), p.slice(1)) : p);
 const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
 
+/* A branch's copy (copy() without `into`) carries its branch in MARK; each marked copy whose branch is gone is removed at
+   the next such copy, its land being over (S62: 102 of them, 57 GB, pruned by hand 2026-12-18). A copy with no mark (a
+   hand-named one, `into`'s) is never touched. Returns the names removed. */
+const MARK = '.trial-branch';
+function sweepTrial() {
+  const refs = git(TOOLKIT, 'for-each-ref', '--format=%(refname:short)', 'refs/heads');
+  if (refs.status !== 0) return [];
+  const live = new Set(refs.stdout.split('\n').filter(Boolean)), gone = [];
+  let names = []; try { names = fs.readdirSync(TRIAL); } catch { return gone; /* no trial folder yet */ }
+  for (const e of names) {
+    let b = ''; try { b = fs.readFileSync(path.join(TRIAL, e, MARK), 'utf8').trim(); } catch { continue; /* unmarked: never ours */ }
+    if (b && !live.has(b)) { fs.rmSync(path.join(TRIAL, e), { recursive: true, force: true }); gone.push(e); }
+  }
+  return gone;
+}
+
 function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
-  const root = into || path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
+  const branch = standing().branch;
+  const root = into || path.join(TRIAL, branch.replace(/[^\w.-]+/g, '-'));
+  if (!into) { sweepTrial(); fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, MARK), branch); }
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other

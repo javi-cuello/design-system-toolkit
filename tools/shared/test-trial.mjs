@@ -196,8 +196,13 @@ try {
   ok('…and no other project', /^refused:/.test(asked(path.join(code, 'src', 'x.css'), { TOOLKIT_WRITE_REPO: repo })));
 
   // the copy: every repo the project's paths lie in, its routing pointed at the copy, and only the routing block's repo
+  // (beside it, a copy of a branch since deleted, a hand-named copy with no mark, and one of a branch still live: S62)
+  const trialDir = path.join(tmp, 'temp', 'trial'), mk2 = (n, b) => { fs.mkdirSync(path.join(trialDir, n), { recursive: true }); if (b) fs.writeFileSync(path.join(trialDir, n, '.trial-branch'), b); };
+  mk2('worktree-gone', 'worktree-gone'); mk2('hand-named'); mk2('main', 'main');
   const c = node([trialCjs, 'copy', 'pc']);
   const root = (c.stdout.match(/^TOOLKIT_PROJECTS_ROOT=(.*)$/m) || [])[1];
+  ok('copy: a marked copy whose branch is gone is removed; an unmarked one and a live branch\'s are kept', c.status === 0 && !fs.existsSync(path.join(trialDir, 'worktree-gone')) && fs.existsSync(path.join(trialDir, 'hand-named')) && fs.existsSync(path.join(trialDir, 'main')), fs.readdirSync(trialDir));
+  ok('copy: a branch\'s copy is marked with its branch', root && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x', said(c));
   const copied = root && fs.readFileSync(path.join(root, 'pc', 'figma-design-system', 'design-system-context.md'), 'utf8');
   ok('copy: the project goes under temp/trial/<branch>/, the root to run under is printed', c.status === 0 && root === path.join(tmp, 'temp', 'trial', 'trial-x'), said(c));
   ok('copy: its routed code repo is copied too, and the routing names the copy', fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'figma.json')) && copied.includes(JSON.stringify(path.join(root, '_repos', 'pc', 'code'))), copied);
