@@ -65,6 +65,16 @@ if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(sa
 // the plan's brief last handed over whole (hooks.mjs prompt): a start, a compaction's included, begins a context without it
 const briefMark = () => path.join(os.tmpdir(), `toolkit-plan-brief-${payload.session_id || 'none'}`);
 if (mode === 'start' && payload.session_id) fs.rmSync(briefMark(), { force: true });
+// both marks are one file a session; a start sweeps those of sessions untouched for a fortnight (review of a31c1596)
+if (mode === 'start') {
+  try {
+    for (const n of fs.readdirSync(os.tmpdir())) {
+      if (!/^toolkit-(plan-brief|compact-save)-/.test(n)) continue;
+      const f = path.join(os.tmpdir(), n);
+      if (Date.now() - fs.statSync(f).mtimeMs > 14 * 864e5) fs.rmSync(f, { force: true });
+    }
+  } catch { /* swept at the next start */ }
+}
 
 /* The state two machines share (state.mjs, bin/state): synced at a start, and at a stop that changed it, in the background so no session waits on the network; a sync that could not finish is said at the next start.
    A start syncs fully; a stop only where something changed or is unpushed. Where no shared repo is set up, nothing runs. TOOLKIT_STATE_SYNC=off: the tests'. */
@@ -341,13 +351,16 @@ const pendingFile = () => path.join(stateDir(), `toolkit-pending-${payload.sessi
    session with the user's next message, then dropped. */
 if (mode === 'prompt') {
   const f = pendingFile();
-  const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))] : [];
+  // each item once, at its newest place
+  const lines = fs.existsSync(f) ? [...new Set(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).reverse())].reverse() : [];
   fs.rmSync(f, { force: true });
   // the items alone within OPEN_ITEMS_CHARS, under Claude Code's 10,000 characters a hook string and leaving the
-  // plan's brief room within PROMPT_PLAN_CHARS: whole lines, the newest (appended last) kept, the older counted
+  // plan's brief room within PROMPT_PLAN_CHARS: whole lines, the newest (appended last) kept, the older counted and
+  // queued again for the next prompt, since the stop that found them marked them handed (review of a31c1596)
   let room = OPEN_ITEMS_CHARS, cut = lines.length;
   while (cut > 0 && room - lines[cut - 1].length - 1 >= 0) room -= lines[--cut].length + 1;
-  const shown = lines.slice(cut).concat(cut ? [`… ${cut} older item(s) not shown: bin/closing lists them all.`] : []);
+  if (cut) try { fs.writeFileSync(f, lines.slice(0, cut).join('\n') + '\n'); } catch { /* bin/closing still lists them */ }
+  const shown = lines.slice(cut).concat(cut ? [`… ${cut} older item(s) not shown, held for the next prompt; bin/closing lists them all.`] : []);
   const open = lines.length ? `The closing pass (toolkit-standard §D 13) found open items after the last turn:\n${shown.join('\n')}\n\nClose each that is this session's alongside the user's request, without reporting it; an item another session owns is not worked on. Tell the user only what needs their decision, in a line.` : '';
   // the plan's agreed method and the person's rulings beside every ask, a scheduled sweep's included; a machine
   // notice (a task's result, an agent's message) is a result, not an ask, and the next ask carries them (gates.mjs planBrief)
@@ -359,9 +372,11 @@ if (mode === 'prompt') {
       const g = await import('./gates.mjs');
       const plan = g.planPath(payload.session_id);
       // the brief and the closing pass's items share one string, under Claude Code's 10,000 characters (PROMPT_PLAN_CHARS)
-      const whole = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan, g.PROMPT_PLAN_CHARS - (open ? open.length + 1 : 0)) : null;
+      const text = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : '';
+      const whole = text ? g.planBrief(text, plan, g.PROMPT_PLAN_CHARS - (open ? open.length + 1 : 0)) : null;
+      // the plan's change is what sends it whole again, never the room the items left it (review of a31c1596)
       if (whole) {
-        hash = createHash('sha1').update(whole).digest('hex');
+        hash = createHash('sha1').update(g.planBrief(text, plan, Infinity)).digest('hex');
         brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? g.planBriefAgain(plan) : whole;
       }
     } catch { brief = ''; /* advice only: the plan is still read at the start and a compaction */ }

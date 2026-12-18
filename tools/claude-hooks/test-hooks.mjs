@@ -30,8 +30,26 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   fs.writeFileSync(pending, Array.from({ length: 500 }, (_, i) => `toolkit: 1 uncommitted: item-${i}-${'q'.repeat(40)}.md`).join('\n') + '\n');
   const many = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
   assert.ok(many.length < 5000, `${many.length}`);
-  assert.match(many, /item-499-q+\.md\n… \d+ older item\(s\) not shown: bin\/closing lists them all\.\n\nClose each/);
+  assert.match(many, /item-499-q+\.md\n… \d+ older item\(s\) not shown, held for the next prompt; bin\/closing lists them all\.\n\nClose each/);
   assert.doesNotMatch(many, /item-0-/);
+  // those held go with the next prompt, an item found again at its newest place
+  fs.appendFileSync(pending, 'toolkit: 1 uncommitted: item-0-' + 'q'.repeat(40) + '.md\n');
+  const next = JSON.parse(run('prompt', { session_id }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(next, /item-399-q+\.md\n[\s\S]*item-0-q+\.md\n… /);
+  assert.doesNotMatch(next, /item-499-/);
+  while (fs.existsSync(pending)) run('prompt', { session_id });
+});
+
+test('a start sweeps the brief and save marks of sessions untouched for a fortnight', () => {
+  const old = Array.from(['plan-brief', 'compact-save'], (k) => path.join(os.tmpdir(), `toolkit-${k}-test-${process.pid}-old`));
+  const young = path.join(os.tmpdir(), `toolkit-plan-brief-test-${process.pid}-young`);
+  try {
+    for (const f of [...old, young]) fs.writeFileSync(f, 'x\n');
+    for (const f of old) fs.utimesSync(f, new Date(Date.now() - 15 * 864e5), new Date(Date.now() - 15 * 864e5));
+    run('start', { session_id: `test-${process.pid}-sweep`, cwd: os.tmpdir() });
+    for (const f of old) assert.equal(fs.existsSync(f), false, f);
+    assert.equal(fs.existsSync(young), true);
+  } finally { for (const f of [...old, young]) fs.rmSync(f, { force: true }); }
 });
 
 test("every prompt of a session whose plan is open carries the Aim's method lines and the Rulings, capped; a done plan, a machine notice and a folder outside the toolkit none", async () => {
@@ -43,13 +61,13 @@ test("every prompt of a session whose plan is open carries the Aim's method line
   const go = (prompt, extra, env) => JSON.parse(call(prompt, extra, env).stdout || '{}').hookSpecificOutput?.additionalContext || '';
   const fresh = () => run('start', { session_id, cwd: os.tmpdir(), source: 'compact' }); // a new context: the brief goes whole again
   const body = ['# A plan', '', '## Aim', 'The end state in the world.', 'success: the table reads 95%.', 'Success is prose, not a line of method.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', 'Other prose about the aim.', '### Method', 'tick: each piece answers it.', '### Notes', 'a note under a later sub-heading.', '```', '## Rulings', '- fenced, never a ruling.', '```', '', '## Goal', 'method: not the Aim\'s.', '', '## Rulings-free notes', '- not the Rulings.', '',
-    '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy,', 'wrapped at the margin, used unchanged.', '- an undated ruling.', '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
+    '## Rulings (the person\'s)', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy,', 'wrapped at the margin, used unchanged.', '- an undated ruling.', '| 2026-12-17 | a table ruling |', '- see the 2026-12-30 entry, undated itself, and longer than any gap a dated ruling leaves: ' + 'w'.repeat(100), '', '## Lessons', '- not handed over.', '', '# Log', '## Rulings, older', '- an old one.'];
   try {
     fs.writeFileSync(plan, body.join('\n') + '\n');
     fresh();
     const said = go('make the cadence automated');
     assert.match(said, /^Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new\.\n/);
-    for (const l of ['success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', '### Method', 'tick: each piece answers it.', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy,', 'wrapped at the margin, used unchanged.', '- an undated ruling.'])
+    for (const l of ['success: the table reads 95%.', '- **method** (the person): research, then brainstorm.', '+ execution: one cause per front, merged at once.', '1. exits: a named gap only.', '### Method', 'tick: each piece answers it.', '- 2026-12-18 15:55: "more automated cadence" → bin/train.', '  its enforcer: the sweep.', '- 2026-12-18 11:55: one execution strategy,', 'wrapped at the margin, used unchanged.', '- an undated ruling.', '| 2026-12-17 | a table ruling |', '- see the 2026-12-30 entry, undated itself, and longer than any gap a dated ruling leaves: ' + 'w'.repeat(100)])
       assert.ok(said.includes(l + '\n'), l);
     for (const l of ['The end state in the world.', 'Success is prose', 'Other prose about the aim.', '### Notes', 'a note under a later sub-heading', 'fenced, never a ruling', "method: not the Aim's.", 'not the Rulings.', 'not handed over.', 'an old one.', 'not shown']) assert.ok(!said.includes(l), l);
     assert.ok(said.includes(plan), 'names the plan');
@@ -71,15 +89,20 @@ test("every prompt of a session whose plan is open carries the Aim's method line
     const both = go('carry on');
     assert.match(both, /^Before answering[\s\S]*\nThe closing pass[\s\S]*file-59-/);
     assert.ok(both.length <= PROMPT_PLAN_CHARS, `${both.length}`);
+    // the items gone, the same plan is the brief already handed over: the pointer, never the brief again at a new size
+    fs.rmSync(pending, { force: true });
+    assert.match(go('carry on'), /^Before answering, check the ask against these; .*handed over earlier in this context/);
     // capped alone: the Aim first, then the newest rulings, each whole; the oldest go (a short one may fill what is left), and what went is named
-    fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n\n');
+    fresh();
+    fs.writeFileSync(plan, body.join('\n').replace('## Lessons', many.join('\n') + '\n\n## Lessons') + '\n');
     const capped = go('carry on');
     assert.ok(capped.length <= PROMPT_PLAN_CHARS, `${capped.length}`);
     assert.match(capped, /execution: one cause per front/);
     assert.match(capped, /"more automated cadence"/);
     assert.match(capped, /ruling 399: x+\n/);
-    assert.doesNotMatch(capped, /ruling 0: /);
-    assert.match(capped, /\n… not shown: \d+ of the rulings, the oldest that did not fit; read them in .*toolkit-plan-/);
+    assert.doesNotMatch(capped, /ruling 0: |undated itself/); // a date later in the line is no stamp: it sorts oldest
+    assert.match(capped, /\| 2026-12-17 \| a table ruling \|\n/); // a table row is its own ruling, never the line above's
+    assert.match(capped, /\n… not shown: \d+ of the rulings that did not fit; read them in .*toolkit-plan-/);
     // a line longer than the cap is left out, never everything after it, and the note says it was an Aim line
     fs.writeFileSync(plan, body.join('\n').replace('1. exits: a named gap only.', `exits: ${'y'.repeat(PROMPT_PLAN_CHARS)}`) + '\n');
     const long = go('carry on');

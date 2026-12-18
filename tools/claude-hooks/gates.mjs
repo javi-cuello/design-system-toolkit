@@ -1276,8 +1276,8 @@ function close(session, st, keepSince = false) {
 /* What goes with every prompt of a session whose plan is open (hooks.mjs prompt): the Aim's lines that carry the agreed
    method (a line opening with method, execution, exits or success and a colon or a bracket, whole, and the body of an
    Aim sub-heading so named), then the head's Rulings section, each ruling whole (a top-level item with the lines under
-   it), the whole within PROMPT_PLAN_CHARS: the Aim first, then the rulings newest first by their stamp, so the oldest
-   go when it is full, and what is left out is named with where to read it. A plan read only at the start and a
+   it), the whole within PROMPT_PLAN_CHARS: the Aim first, then the rulings newest first by their stamp, those that do
+   not fit left out, and what is left out is named with where to read it. A plan read only at the start and a
    compaction let a mid-run ask be answered from chat alone: the Aim's agreed execution strategy was missed and a fresh
    one proposed (the person, 2026-12-18). Null where the plan is done or holds neither. */
 export const PROMPT_PLAN_CHARS = 9000;
@@ -1285,8 +1285,9 @@ export const PROMPT_PLAN_ASK = 'Before answering, check the ask against these; n
 const METHOD_WORD = '(?:method|execution|exits|success)';
 const METHOD_LINE = new RegExp(`^[\\s>*_\`+-]*(?:\\d+[.)]\\s*)?[*_\`]*${METHOD_WORD}[*_\`]*\\s*[:(]`, 'i');
 const METHOD_HEAD = new RegExp(`^#+\\s*[*_\`]*${METHOD_WORD}\\b`, 'i');
-// a ruling's stamp, "2026-12-18 11:45" (a "≤" before the time kept out), or '' where it has none: the oldest
-const stamp = (l) => { const m = l.match(/(\d{4}-\d{2}-\d{2})(?:[ T,]+[≤<~]?\s*(\d{1,2}:\d{2}))?/); return m ? `${m[1]} ${(m[2] || '').padStart(5, '0')}` : ''; };
+// a ruling's stamp, "2026-12-18 11:45" at its start, after the item's marker (a "≤" before the time kept out), or ''
+// where it has none, a date later in the line included: the oldest (review of a31c1596)
+const stamp = (l) => { const m = l.match(/^[\s>*_`+\-|]*(?:\d+[.)]\s*)?[*_`]*(\d{4}-\d{2}-\d{2})(?:[ T,]+[≤<~]?\s*(\d{1,2}:\d{2}))?/); return m ? `${m[1]} ${(m[2] || '').padStart(5, '0')}` : ''; };
 export function planBrief(text, plan, cap = PROMPT_PLAN_CHARS) {
   if (!text || planDone(text)) return null;
   const head = headText(text);
@@ -1295,16 +1296,17 @@ export function planBrief(text, plan, cap = PROMPT_PLAN_CHARS) {
     if (/^#+\s/.test(l)) sub = METHOD_HEAD.test(l);
     return l.trim() && (sub || METHOD_LINE.test(l));
   }).map((l) => [l]);
-  // a ruling is a list item with every line under it that opens no item: indented, or wrapped at the margin
+  // a ruling is a list item with every line under it that opens no item: indented, or wrapped at the margin; a table
+  // row and a heading are each their own
   const rulings = [];
   for (const l of section(head, 'Rulings').split('\n').filter((x) => x.trim())) {
-    if (rulings.length && !/^([-*+]|\d+[.)])\s/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
+    if (rulings.length && !/^(([-*+]|\d+[.)])\s|\s*\||#)/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
   }
   if (!aim.length && !rulings.length) return null;
   const lead = [PROMPT_PLAN_ASK, `From the plan at ${plan}:`];
   const len = (e) => e.join('\n').length + 1;
   // the labels and the closing note are counted before any entry, so the whole stays within the cap
-  const note = (a, r) => `… not shown: ${[a && `${a} of the Aim's method lines`, r && `${r} of the rulings, the oldest that did not fit`].filter(Boolean).join(' and ')}; read them in ${plan} before answering.`;
+  const note = (a, r) => `… not shown: ${[a && `${a} of the Aim's method lines`, r && `${r} of the rulings that did not fit`].filter(Boolean).join(' and ')}; read them in ${plan} before answering.`;
   let used = len(lead) + len(['Aim (its method lines):', 'Rulings:']) + len([note(aim.length, rulings.length)]);
   const kept = new Set();
   const order = [...aim, ...rulings.map((e, i) => ({ e, i })).sort((x, y) => stamp(y.e[0]).localeCompare(stamp(x.e[0])) || x.i - y.i).map((x) => x.e)];
