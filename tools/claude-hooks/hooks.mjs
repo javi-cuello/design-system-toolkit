@@ -49,6 +49,19 @@ const mode = process.argv[2];
 const STARTED = Date.now();
 let payload = {};
 try { payload = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { process.exit(0); }
+// the once-a-compaction-cycle mark of the ask to save rulings before a compaction (economy.mjs saveAsk)
+const saveMark = () => payload.session_id ? path.join(os.tmpdir(), `toolkit-compact-save-${payload.session_id}`) : '';
+// the ask itself, for the main session only; its mark is written by the caller once the ask is printed
+async function saveAsk() {
+  if (payload.agent_id || !saveMark() || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return '';
+  try {
+    const [{ planPath }, e, st] = await Promise.all([import('./state-dir.mjs'), import('./economy.mjs'), import('./stages.mjs')]);
+    return e.saveAsk({ transcript: payload.transcript_path, plan: planPath(payload.session_id), mark: saveMark(), head: st.headLines, headBudget: st.HEAD_LINES });
+  } catch { return ''; /* advice only */ }
+}
+const saveSaid = () => { try { fs.writeFileSync(saveMark(), 'asked\n'); } catch { /* asked again next call */ } };
+// the start after a compaction opens a new cycle, before anything slow can cut it off
+if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(saveMark(), { force: true });
 
 /* The state two machines share (state.mjs, bin/state): synced at a start, and at a stop that changed it, in the background so no session waits on the network; a sync that could not finish is said at the next start.
    A start syncs fully; a stop only where something changed or is unpushed. Where no shared repo is set up, nothing runs. TOOLKIT_STATE_SYNC=off: the tests'. */
@@ -149,6 +162,8 @@ if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
     const whole = payload.tool_name === 'Read' && !fs.existsSync(said) && e.readAdvice(payload.tool_input || {});
     if (whole) { note = [note, whole].filter(Boolean).join('\n\n'); try { fs.writeFileSync(said, 'read\n'); } catch { /* said again next call */ } }
   } catch { /* advice only */ }
+  const save = await saveAsk();
+  if (save) { note = [note, save].filter(Boolean).join('\n\n'); saveSaid(); }
   if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
   process.exit(0);
 }
@@ -205,6 +220,8 @@ if (mode === 'edit') {
       }
     } catch { economy = ''; /* advice only: a check that fails never blocks */ }
   }
+  // the main session nearing a compaction saves its rulings and prunes its plan first, once a cycle (marked in say)
+  const save = !refused ? await saveAsk() : '';
   if (refused) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }));
     process.exit(0);
@@ -215,7 +232,8 @@ if (mode === 'edit') {
   if (broken && seen.has('gate-broken')) broken = '';
   const say = (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
-    const all = [broken, note, economy, text].filter(Boolean).join('\n\n');
+    const all = [broken, note, economy, save, text].filter(Boolean).join('\n\n');
+    if (save) saveSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
     process.exit(0);
@@ -413,6 +431,10 @@ if (mode === 'precompact') {
 
 if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a stop that follows a block keeps nothing the closing pass finds (below), so it is not run inside the hook's 30 s
+// a turn that ends near a compaction saves first, if no tool call asked it (saveAsk): a stop after another gate's
+// block asks here, so that block never skips it; a plain stop asks below, once its items are handed over
+const saveStop = async () => { const save = await saveAsk(); if (save) { saveSaid(); console.log(JSON.stringify({ decision: 'block', reason: save })); process.exit(0); } };
+if (mode === 'stop' && payload.stop_hook_active) await saveStop();
 if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(); process.exit(0); }
 // a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout
 // leaves no older record for the next /clear to read as its own; an eval copy's or gates-off start records nothing
@@ -487,6 +509,7 @@ async function handOver() {
 }
 if (mode === 'stop') {
   await handOver();
+  await saveStop();
   await looseEnds();
   process.exit(0);
 }

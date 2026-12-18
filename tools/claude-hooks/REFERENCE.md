@@ -80,6 +80,7 @@ A full context compacts at 200k tokens and carries on by itself (toolkit-standar
 
 - `autoCompactWindow: 200000` sets where Claude Code compacts. A model's own window in `modelSettings`, which `/autocompact` saves, beats the top-level key, so set it to 200000 there too or remove it.
 - The PreCompact hook (`hooks.mjs precompact`) prints what the summary keeps: the step in flight, the plan, each worktree and land, each background task, uncommitted files, the `Open:` items and the person's rulings.
-- The start after a compaction tells the session to carry on with that step, re-reading its plan and git status first.
+- At 160k tokens (`SAVE_AT`), once before each compaction, the main session is asked to write its rulings and lessons into its plan's Rulings and Lessons sections and prune the plan to `# Log`, told its head against `HEAD_LINES` and its whole against `PLAN_LINES` (`saveAsk`). It comes with the first tool call the hooks see past that line, else as a block when the turn ends, a stop after another gate's block included. The summary is lossy; the plan is not.
+- The start after a compaction tells the session to carry on with that step, re-reading its plan's Rulings and Lessons first, then git status.
 - The start says when the window or the hook is missing.
 - A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 200k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").

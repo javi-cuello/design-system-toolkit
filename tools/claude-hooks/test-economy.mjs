@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT, saveAsk, SAVE_AT, PLAN_LINES } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -309,6 +309,48 @@ test('a full context compacts and carries on: the summary keeps the work in flig
   assert.match(start, /unless the person's last message asks for something else/, 'a /compact typed before other work is not overruled');
   assert.doesNotMatch(compactResume({ plan: path.join(state, 'none.md') }), /none\.md/, 'a plan that does not exist is not named');
   fs.writeFileSync(path.join(state, 'p.md'), '# P\n');
-  assert.match(compactResume({ plan: path.join(state, 'p.md') }), /p\.md\) and git status/);
+  assert.match(compactResume({ plan: path.join(state, 'p.md') }), /p\.md\), its Rulings and Lessons first, then git status/, 'the saved rulings are read first');
   assert.doesNotMatch(run('start', { session_id: 'cy', transcript_path: path.join(state, 'cy.jsonl'), cwd: TOOLKIT, source: 'startup' }, { TOOLKIT_STATE_DIR: state }).stdout, /compacted just now/, 'a plain start says nothing of it');
+});
+
+test('near a compaction, the session saves its rulings and prunes its plan first, once a cycle', async () => {
+  const { headLines, HEAD_LINES } = await import('./stages.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-save-'));
+  const at = (tokens) => { const f = path.join(d, `t${tokens}.jsonl`); fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 2, cache_read_input_tokens: tokens - 2 } } }) + '\n'); return f; };
+  const plan = path.join(d, 'plan.md'), mark = path.join(d, 'mark'), ask = (t, p = plan) => saveAsk({ transcript: at(t), plan: p, mark, head: headLines, headBudget: HEAD_LINES });
+  fs.writeFileSync(plan, `# P\n${lines(PLAN_LINES)}`);
+  assert.equal(ask(SAVE_AT - 1), '', 'below SAVE_AT: nothing');
+  const said = ask(SAVE_AT);
+  for (const kept of [/160k of the 200k/, /plan \(.*plan\.md\)/, /every ruling the person gave[\s\S]*"## Rulings"[\s\S]*"## Lessons"/, /below its "# Log" heading/, /rulings in force and open items with their blockers stay/, new RegExp(`\\d+ head lines and ${PLAN_LINES + 1} non-blank lines in all: a head over its ${HEAD_LINES} and a whole over its ${PLAN_LINES}`)]) assert.match(said, kept);
+  assert.ok(!fs.existsSync(mark), 'the caller marks it, once printed');
+  fs.writeFileSync(mark, 'asked\n');
+  assert.equal(ask(SAVE_AT + 9000), '', 'asked once a cycle');
+  fs.rmSync(mark);
+  fs.writeFileSync(plan, `# P\n${lines(10)}\n# Log\n${lines(100)}\n`);
+  assert.match(ask(SAVE_AT), /10 head lines and 112 non-blank lines in all \(at most/, 'a prune below # Log shortens the head, the whole is told too');
+  assert.match(ask(SAVE_AT, path.join(d, 'none.md')), /plan \(.*none\.md\)[\s\S]*not written yet/, 'a plan not yet written is still named');
+  // a compaction since the last request: no usage known yet, nothing asked
+  const after = at(SAVE_AT); fs.appendFileSync(after, JSON.stringify({ type: 'system', subtype: 'compact_boundary' }) + '\n');
+  assert.equal(saveAsk({ transcript: after, plan, mark }), '');
+  // through the hooks
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-save-state-'));
+  const sid = `save-${process.pid}`, tmark = path.join(os.tmpdir(), `toolkit-compact-save-${sid}`), env = { TOOLKIT_STATE_DIR: state, TOOLKIT_RULES: 'off' };
+  const call = (tool, extra = {}) => run('edit', { session_id: sid, transcript_path: at(SAVE_AT), cwd: TOOLKIT, tool_name: tool, tool_input: tool === 'Bash' ? { command: 'ls' } : { file_path: '/x', pattern: 'x' }, ...extra }, env).stdout;
+  const stop = (extra = {}) => run('stop', { session_id: sid, transcript_path: at(SAVE_AT), cwd: TOOLKIT, ...extra }, { ...env, TOOLKIT_VALIDATE: 'off' }).stdout;
+  fs.rmSync(tmark, { force: true });
+  assert.doesNotMatch(call('Bash', { agent_id: 'a1' }), /## Rulings/, "an agent's call: the main session saves");
+  assert.ok(!fs.existsSync(tmark), "and an agent's call marks nothing");
+  assert.match(call('Bash'), /additionalContext[\s\S]*## Rulings/, 'a Bash call of the main session: advice');
+  assert.ok(fs.existsSync(tmark), 'marked once printed');
+  assert.doesNotMatch(call('Bash'), /## Rulings/, 'then not again');
+  assert.doesNotMatch(stop(), /## Rulings/, 'nor at the stop');
+  run('start', { session_id: sid, transcript_path: path.join(state, 'x.jsonl'), cwd: TOOLKIT, source: 'compact' }, env);
+  assert.ok(!fs.existsSync(tmark), 'the start after a compaction clears the mark');
+  assert.match(call('Read'), /additionalContext[\s\S]*## Rulings/, 'a Read call asks it too');
+  fs.rmSync(tmark, { force: true });
+  assert.match(stop({ stop_hook_active: true }), /"decision":"block"[\s\S]*## Rulings/, "a stop after another gate's block still asks");
+  fs.rmSync(tmark, { force: true });
+  assert.match(stop(), /"decision":"block"[\s\S]*## Rulings/, 'a plain stop blocks on it');
+  assert.doesNotMatch(run('edit', { transcript_path: at(SAVE_AT), cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'ls' } }, env).stdout, /## Rulings/, 'no session id: nothing, no shared mark');
+  fs.rmSync(tmark, { force: true });
 });

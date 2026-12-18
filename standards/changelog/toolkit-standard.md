@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.98.0 (2026-12-18): §D 28 Tokens: before a compaction the main session saves its rulings and lessons to its plan and prunes it (`saveAsk`, at `SAVE_AT`; plan size against `PLAN_LINES`); the start after it reads those sections first.
 - 2.97.0 (2026-12-18): §D 8: a report says its impact (blocks, wrong, slow or minor) and may name the work it blocks; open reports rank by it (the user's ruling).
 - 2.96.0 (2026-12-17): §D 25: a project's one memory file is `project-state.md`; the memory check refuses another name outside the toolkit's own folder.
 - 2.95.0 (2026-12-17): §D 28 Tokens: a full context compacts at 200k and carries on (`autoCompactWindow`, a PreCompact hook, a resuming start); the 200k stop and its /clear hand-off are gone.

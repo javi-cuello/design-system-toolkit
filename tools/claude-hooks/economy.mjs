@@ -32,6 +32,11 @@ export const LONG_CONTEXT = 100000;
 // the auto-compact window: the person's ruling of 2026-12-17, "auto compact and auto carry on every time context hits
 // 200k" (settings' autoCompactWindow, a token count, code.claude.com/docs/en/settings)
 export const COMPACT_WINDOW = 200000;
+// chosen: the save is asked 40k below the window, room for the turn that writes it and for any margin Claude Code
+// keeps below autoCompactWindow, which its docs do not state
+export const SAVE_AT = 160000;
+// chosen: a whole plan past 150 lines keeps history below # Log that git log already holds (round-trip's grew past 290)
+export const PLAN_LINES = 150;
 // verbs with their object, so a message that only mentions a rebase ("the rebase dropped the fix") is not refused
 export const MECHANICAL = /\b(?:rebase (?:onto|on|it|the|your|this)|re-?queue|(?:re-?)?run (?:the |its |your |all )?(?:suites?|tests?|land)|land log|bin\/land|retry the land)\b/i;
 
@@ -207,9 +212,27 @@ export function compactInstructions({ plan }) {
   return `This session carries on after the summary as if nothing happened, so keep in it, exactly: the task in flight and the very next step; this session's plan (${plan}) and the stage it is on; every worktree and branch it made, with what is committed and whether it is landed, landing (its task id) or waiting on what; every background task and agent still running, its id, what it does and where its result lands; each file edited and not yet committed; the Open: items with their blockers; the person's rulings and requests of this session, in their words; and what is already done, so it is not done twice.`;
 }
 
+/* Before a compaction, the session saves what the summary would lose: the summary is lossy, and rulings given across a
+   night never reached a plan (round-trip, 2026-12-18, a ruling asked again after the reset). PreCompact gives the
+   session no turn (its stdout instructs the summariser), so the ask comes at SAVE_AT tokens, once per compaction
+   cycle: the caller writes `mark` once the ask is printed, and the start after a compaction removes it. The main session only.
+   The head is counted by `head` and held to `headBudget` (stages.mjs headLines and HEAD_LINES, passed by the caller); the whole by PLAN_LINES. */
+export function saveAsk({ transcript, plan, mark, head: count = null, headBudget = 0 }) {
+  if (!transcript || !mark || fs.existsSync(mark)) return '';
+  const tokens = lastContext(transcript);
+  if (tokens === null || tokens < SAVE_AT) return '';
+  let size = ' It is not written yet.';
+  if (plan && fs.existsSync(plan)) {
+    const text = fs.readFileSync(plan, 'utf8'), n = text.split('\n').filter((l) => l.trim()).length, head = count ? count(text) : null;
+    const over = [head !== null && head > headBudget && `a head over its ${headBudget}`, n > PLAN_LINES && `a whole over its ${PLAN_LINES}`].filter(Boolean);
+    size = ` It has ${head !== null ? `${head} head lines and ` : ''}${n} non-blank lines in all${over.length ? `: ${over.join(' and ')}` : ` (at most ${headBudget} and ${PLAN_LINES})`}.`;
+  }
+  return `This session's context is at ${Math.round(tokens / 1000)}k of the ${COMPACT_WINDOW / 1000}k compaction window, and the summary a compaction writes is lossy (toolkit-standard §D 28, Tokens). Now, before more work: write into this session's plan (${plan}) every ruling the person gave and every lesson learnt since it last changed, rulings in their words under "## Rulings" and lessons under "## Lessons". Then prune it: closed pieces and dated progress notes move below its "# Log" heading, or go where git log already holds them; rulings in force and open items with their blockers stay; older rulings and lessons move below "# Log" when the head runs over.${size} Then carry on with the work.`;
+}
+
 /* SessionStart with source "compact": the session goes on with the step in flight, as the summary names it. */
 export function compactResume({ plan }) {
-  const read = plan && fs.existsSync(plan) ? `this session's plan (${plan}) and ` : '';
+  const read = plan && fs.existsSync(plan) ? `this session's plan (${plan}), its Rulings and Lessons first, then ` : '';
   return `This session was compacted just now (toolkit-standard §D 28, Tokens): carry on with the step in flight the summary names, at once, without asking, unless the person's last message asks for something else. Before the next edit, re-read ${read}git status in each worktree the summary names; a background task it names reports here when it finishes, so never start it again.`;
 }
 
