@@ -1851,6 +1851,19 @@ export function labelSlots(props, said = {}) {
 /* Whether a read slot holds every field of the design's slot `sp` but the code prop the reading keeps (labelSlots'). */
 export const slotSaid = (p, sp) => Object.entries(sp).every(([f, v]) => f === 'code' || JSON.stringify(p[f]) === JSON.stringify(v));
 
+/* The one graphic a placed drawing (a component of boxes and one graphic, no text, no placed part) is made of, whose
+   fill the colour on its mark names: `key` it, `up` the boxes it sits in from the root down, `layers` them and it, each
+   `[key, layer]` with its parent as the drawing's own. Null where it draws more than one graphic, any other kind, or a
+   graphic with no token fill, so a colour on the mark names no one layer. `M` the drawing's anatomy at the instance's
+   props. Tested by test-from-code.mjs. */
+export function markGlyph(M) {
+  const all = Object.entries(M || {}).filter(([k, g]) => k !== 'root' && g), gs = all.filter(([, g]) => g.kind === 'graphic');
+  if (gs.length !== 1 || typeof gs[0][1].background !== 'string' || all.some(([, g]) => g.kind !== 'container' && g.kind !== 'graphic')) return null;
+  const up = [];
+  for (let p = gs[0][1].parent; p && p !== 'root'; p = (M[p] || {}).parent) { if (!M[p] || M[p].kind !== 'container') return null; up.unshift(p); }
+  return { key: gs[0][0], up, layers: [...up.map((k) => [k, M[k]]), gs[0]] };
+}
+
 /* Each mark labelGlyphs read as a design component's instance (`said`) that the code sets no colour on of its own (`own`,
    the ids whose color or fill the code authors): the colour read there is the colour around it, no override of the
    icon, so it is taken off, in the base, a variant's added layers and every variant's set of it. The toolkit's sheet
@@ -6013,13 +6026,14 @@ async function main() {
       for (const [hid, h] of Object.entries(anatomy)) {
         const hm = h.kind === 'instance' && mainOf(h.component, h.key);
         if (!hm || Object.keys(anatomy).some((k) => k.startsWith(`${hid}/`))) continue;
-        const M = atProps(hm, h.with || {}), gs = Object.entries(M).filter(([, g]) => g && g.kind === 'graphic');
-        if (gs.length !== 1 || gs[0][1].parent !== 'root' || typeof gs[0][1].background !== 'string' || Object.values(M).filter((g) => g && g.kind !== 'container' && g.kind !== 'graphic').length) continue;
+        const M = atProps(hm, h.with || {});
+        const drawing = markGlyph(M);
+        if (!drawing) continue;
         const q = `[data-contract-id="${hid}"]`, written = await authoredWidth(L.tab, q, 'color', { raw: true, cache: styles });
         if (!written || !/var\(/.test(written)) continue;
         const shown = await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, q);
         const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid);
-        if (typeof t === 'string' && !/^rgba?\(/.test(t)) { const { parent: _, ...g } = gs[0][1]; anatomy[`${hid}/${g.name ? camel(g.name) : gs[0][0]}`] = { ...g, parent: hid, background: t }; }
+        if (typeof t === 'string' && !/^rgba?\(/.test(t)) for (const [k, g] of drawing.layers) anatomy[`${hid}/${k === drawing.key && g.name && drawing.up.length === 0 ? camel(g.name) : k}`] = k === drawing.key ? { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}`, background: t } : { ...g, parent: g.parent === 'root' ? hid : `${hid}/${g.parent}` };
       }
       inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);
       // each combination in the one spelling, and a placed instance's own styling left to its component, as derive does
