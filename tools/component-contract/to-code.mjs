@@ -1636,10 +1636,10 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (its parent's size the instance's own: one that fills is drawn at no number known here, so a part it draws narrower
   // keeps its own length; one that states none is at its component's, as Figma draws it, so a part scaling with it keeps
   // the component's share)
-  // (a part the instance states flush to its parent's both edges on an axis the component scales with it, its near offset
+  // (a part the instance states by both edges on an axis the component scales with it, its near offset
   // and far edge together with its size the parent's, is the whole of the parent there however it is sized, so that sum is
   // the parent's size: a share of it, the component's own, where the parent's own is no number, a fill)
-  const flush = (k, near, far) => { const at = e.absolute || {}, sc = (own.constraints || {})[k === 'width' ? 'horizontal' : 'vertical'] === 'scale'; return sc && [at[near], at[far], e[k]].every((v) => typeof v === 'number') ? +(at[near] + e[k] + at[far]).toFixed(2) : null; };
+  const flush = (k, near, far) => { const at = e.absolute || {}, sc = (own.constraints || {})[k === 'width' ? 'horizontal' : 'vertical'] === 'scale'; return sc && [at[near], at[far], e[k]].every((v) => typeof v === 'number') ? +(at[near] + e[k] + at[far]).toFixed(6) : null; };
   const parent = e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent];
   const wholes = e.parent === host ? Object.fromEntries([['width', 'x', 'end'], ['height', 'y', 'bottom']].map(([k, n, f]) => [k, typeof parent[k] === 'number' ? null : flush(k, n, f)]).filter(([, v]) => v !== null)) : {};
   const mine = styled(placed, { ...parent, ...wholes }).filter(([p]) => !fixed(p));
@@ -2015,7 +2015,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const at = p.absolute || {};
       if (p.parent && (p.constraints || {})[axis] === 'stretch' && typeof at[near] === 'number' && typeof at[far] === 'number') {
         const whole = sizeOf(p.parent, k, depth + 1);
-        return typeof whole === 'number' ? +(whole - at[near] - at[far]).toFixed(2) : null;
+        return typeof whole === 'number' ? +(whole - at[near] - at[far]).toFixed(6) : null;
       }
       // (or one that states no number, a hug: the size a part of its own placed by both its edges gives, its near offset,
       // its size and its far offset, as derive records them for a part centred or pinned to both edges at the design's size)

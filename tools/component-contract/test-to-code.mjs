@@ -660,7 +660,9 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       // (but a part the instance states pinned flush to both edges of a scaling parent, offsets and far edges 0, is the whole
       // of it however the instance is sized: 100%, the component's own share, never the length it measured)
       const flush = toCss(listOf('fill', { width: 312, height: 56, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, background: '#000' }), 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
-      ok('a part a filling instance states flush to its parent on both edges is no fixed length', !/wash__inline-size/.test(flush), flush); }
+      ok('a part a filling instance states flush to its parent on both edges is no fixed length', !/wash__inline-size/.test(flush), flush);
+      const third = toCss(listOf('fill', { width: 333.333333, height: 56, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, background: '#000' }), 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
+      ok('…and its share is not drifted by rounding the parent\'s size', !/100\.0001%/.test(third) && !/wash__inline-size/.test(third), third); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
