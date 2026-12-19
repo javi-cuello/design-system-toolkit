@@ -78,9 +78,10 @@ export function autoLined(c, lineOf) {
 }
 
 /* A library (layers.mjs contractLibrary: by component name, and its symbol keys, the project's icons) with each
-   contract autoLined, one contract under two names still one. */
+   contract autoLined, one contract under two names still one. Copied with its descriptors: the icons' key is defined
+   unenumerable (to-markup withProjectIcons), and a spread drops it, so every icon drew as a bare span. */
 export function autoLinedLibrary(library, faces) {
-  const lineOf = autoLines(faces), seen = new Map(), out = { ...library };
+  const lineOf = autoLines(faces), seen = new Map(), out = Object.defineProperties({}, Object.getOwnPropertyDescriptors(library));
   for (const [k, c] of Object.entries(library)) { if (!seen.has(c)) seen.set(c, autoLined(c, lineOf)); out[k] = seen.get(c); }
   return out;
 }

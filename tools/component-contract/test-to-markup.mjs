@@ -939,9 +939,11 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
     lined.anatomy.label.typography === 'literal 12/16 regular Synthetic Line' && lined.variants[0].set['label.typography'] === 'literal 5/7 regular Synthetic Line'
     && lined.anatomy.set.typography === 'literal 12/18 regular Synthetic Line' && said === 'bold, lost, slant, typo'
     && /line-height: 1rem;/.test(rule('label')) && /line-height: normal;/.test(rule('bold')), JSON.stringify([said, rule('label'), rule('bold'), lined.anatomy.label.typography]));
-  const L = { Lines: c, lines: c, [Symbol.for('x')]: 1 }, LL = autoLinedLibrary(L, faces);
-  ok('…a library so resolved keeps one contract under two names one, and its symbol keys; a contract nothing moves is itself',
-    LL.Lines === LL.lines && LL.Lines !== c && LL[Symbol.for('x')] === 1 && autoLined(c, () => null) === c);
+  // (its icons' key defined unenumerable, as withProjectIcons defines it: a spread dropped it, and every icon of a project
+  // with its own icons drew as a bare span on the self leg, 2026-12-19)
+  const L = Object.defineProperty({ Lines: c, lines: c, [Symbol.for('x')]: 1 }, Symbol.for('icons'), { value: 'I' }), LL = autoLinedLibrary(L, faces);
+  ok('…a library so resolved keeps one contract under two names one, and its symbol keys, an unenumerable one too; a contract nothing moves is itself',
+    LL.Lines === LL.lines && LL.Lines !== c && LL[Symbol.for('x')] === 1 && LL[Symbol.for('icons')] === 'I' && autoLined(c, () => null) === c);
   // (a library's own settings, carried on the contract under a symbol (projects.cjs recordSettings), stay on the
   // contract resolved: a root a "fill" library stretches is still stretched, never read under the house's)
   const own = { ...HOUSE, rootWidth: 'fill' }, fill = PROJECTS.recordSettings({ component: 'Wide', folder: 'wide', props: {},
