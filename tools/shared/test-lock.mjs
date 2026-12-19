@@ -58,9 +58,10 @@ const t2 = Date.now();
 const s1 = spawn('node', [LOCK, '--run', 'slot one', '--', 'sleep', '3'], { env: env2 });
 const s2 = spawn('node', [LOCK, '--run', 'slot two', '--', 'sleep', '3'], { env: env2 });
 await until(() => spawnSync('node', [LOCK, '--who'], { env: env2, encoding: 'utf8' }).stdout.startsWith('2 of 2 slots held'));
-const t1 = Date.now();
 const s3 = spawnSync('node', [LOCK, '--run', 'third', '--', 'echo', 'third'], { env: env2, encoding: 'utf8', timeout: 20000 });
-assert.ok(Date.now() - t1 > 1000, 'a third run waits while both slots are held');
+// (timed from before the holders started: neither frees a slot until its 3 s sleep ends, so the third cannot end
+// sooner, however long the machine took to show both slots held; timed from that sight, a loaded land saw <1 s, 2026-12-19)
+assert.ok(Date.now() - t2 >= 3000, 'a third run waits while both slots are held');
 assert.match(s3.stderr, /waiting for slot (one|two)/, 'and names a holder');
 await Promise.all([s1, s2].map((s) => new Promise((r) => (s.exitCode !== null ? r() : s.on('close', r)))));
 assert.ok(Date.now() - t2 < 5500, 'the two ran side by side, not in turn');
