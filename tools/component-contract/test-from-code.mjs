@@ -5603,6 +5603,9 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const kw = expand(keyed, { size: 'md', tone: 'warn' }).st;
   ok('…and where a narrower variant reads the held one again, its key and props are the held one\'s as read there, never null',
     kw.kind === 'instance' && kw.key === 'kB' && JSON.stringify(kw.with) === '{"Size":"Medium"}' && expand(keyed, { tone: 'warn' }).st.key === 'kX', JSON.stringify([keyed.variants[2].set, kw]));
+  // (and its kind there is the base's, said once: the opener's container gone, a narrower variant restating `instance`
+  // says nothing the base does not, and a sheet would unset the held one's own styling there for it)
+  ok('…and where it reads the held one again, its kind is the base\'s, never restated', !('st.kind' in keyed.variants[2].set) && kw.kind === 'instance', JSON.stringify(keyed.variants[2].set));
   // (one still drawn open there, its frame saying no key: no key there, never the held one's)
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);

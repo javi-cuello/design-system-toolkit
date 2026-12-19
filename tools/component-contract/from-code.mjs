@@ -3061,6 +3061,11 @@ export function foreignAsInstance(fromCode) {
       else v.set[`${m[1]}.with`] = x && typeof x === 'object' && Object.keys(x).length ? x : null;
     }
   }
+  // (and there its kind is the base's: the opener's container gone, a narrower variant's `instance` says nothing the base
+  // does not, and a sheet would unset the held one's own styling there for it)
+  for (const [i, v] of (fromCode.variants || []).entries()) for (const id of Object.keys(v.set || {}).filter((k) => k.endsWith('.kind')).map((k) => k.slice(0, -5))) {
+    if (heldAgain.has(`${i} ${id}`) && v.set[`${id}.kind`] === 'instance' && ((fromCode.anatomy || {})[id] || {}).kind === 'instance') delete v.set[`${id}.kind`];
+  }
   return ids;
 }
 
