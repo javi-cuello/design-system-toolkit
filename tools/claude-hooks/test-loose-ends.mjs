@@ -858,8 +858,8 @@ test('a turn that shows a failure blocks once until a "lesson:" line is in the r
     assert.match((await check([note('completed', 'Agent "Front 3" completed\nIt did not commit: the time limit hit.')])).failures.join(), /did not finish/);
     assert.deepEqual((await check([note('completed', 'Agent "Front 3" completed')])).failures, [], 'a finished agent is none');
     const review = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Findings: two Medium')];
-    assert.deepEqual((await check(review, { '/w': { n: 1 } })).failures, [], 'a first review round is none');
-    assert.match((await check(review, { '/w': { n: 2 } })).failures.join(), /second round/, 'findings arriving a second time on a tree');
+    assert.deepEqual((await check(review, { '/w': { n: 1, ids: ['u1'] } })).failures, [], 'a first review round is none');
+    assert.match((await check(review, { '/w': { n: 2, ids: ['u1'] } })).failures.join(), /second round/, 'findings arriving a second time on a tree');
     const planned = await check([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'Exit code 1', true), use('u2', 'Edit', { file_path: path.join(dir, 'plans', 'p.md'), new_string: '## Lessons\nlesson: none — a flaky remote, retried' })]);
     assert.equal(planned.lesson, true, 'a lesson written to the plan this turn');
     const failed = { failures: ['a red run: bin/land'], lesson: false };
@@ -879,7 +879,8 @@ test('an Open: item waiting on the session\'s own agent, lock or land is blocked
   assert.match(stopCheck(msg, { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
   assert.equal(stopCheck(msg, { wrote: false, stepped: true, turn: 't1', ctx }), null, 'a turn that took a step');
   assert.equal(stopCheck('Done.\nOpen:\n- the merge — waits on another session', { wrote: false, stepped: false, turn: 't1', ctx }), null, 'another\'s work is a real blocker');
-  assert.match(stopCheck('x\nOpen:\n- land — waits on the lock', { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
+  assert.equal(stopCheck('x\nOpen:\n- land — waits on the lock', { wrote: false, stepped: false, turn: 't1', ctx }), null, 'the lock may be another session\'s: a real blocker');
+  assert.match(stopCheck('x\nOpen:\n- land — waits on its land', { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-step-'));
   try {
     const f = path.join(dir, 't.jsonl'), p = { type: 'user', uuid: 'p1', message: { role: 'user', content: [{ type: 'text', text: 'status?' }] } };
@@ -887,5 +888,58 @@ test('an Open: item waiting on the session\'s own agent, lock or land is blocked
     assert.equal((await lastTurn(f)).stepped, false);
     fs.appendFileSync(f, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'u', name: 'Read', input: { file_path: '/x' } }] } }) + '\n');
     assert.equal((await lastTurn(f)).stepped, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('failureCheck reads only what failed: a refusal, a mention, a stop on purpose, a read-only report or another tree\'s round is none', async () => {
+  const { failureCheck } = await import('./loose-ends.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-fail2-'));
+  try {
+    const person = (uuid, text) => ({ type: 'user', uuid, message: { role: 'user', content: [{ type: 'text', text }] } });
+    const use = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const res = (id, content, is_error = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
+    const note = (status, summary, { result = '', use: u = 'x0' } = {}) => ({ type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>${u}</tool-use-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n<result>${result}</result>\n</task-notification>` } });
+    const handback = (text) => ({ type: 'user', message: { role: 'user', content: `<agent-message from="a1">\n[Subagent hand-back]\n${text}\n</agent-message>` } });
+    let n = 0;
+    const file = (recs) => { const f = path.join(dir, `t${n++}.jsonl`); fs.writeFileSync(f, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
+    const check = (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: 'p1', rounds });
+    const none = async (recs, why, rounds) => assert.deepEqual((await check(recs, rounds)).failures, [], why);
+    const some = async (recs, re, why, rounds) => assert.match((await check(recs, rounds)).failures.join(), re, why);
+    // 1. a red run is bin/land or bin/check run, never a refusal of it or a command that names it
+    await none([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'PreToolUse:Bash hook error: Not pushed: review first', true)], 'a gate\'s refusal');
+    await none([use('u1', 'Bash', { command: "git commit -F - <<'EOF'\nfix\nbin/land red\nEOF" }), res('u1', 'Exit code 1', true)], 'a commit heredoc naming bin/land');
+    await none([use('u1', 'Bash', { command: 'git commit -m "a; bin/land"' }), res('u1', 'Exit code 1', true)], 'a quoted mention');
+    await none([use('u1', 'Bash', { command: "sed -i '' 's/x/y/' bin/check" }), res('u1', 'Exit code 1', true)], 'sed on the script');
+    await none([use('u1', 'Bash', { command: 'grep -n refused bin/land' }), res('u1', 'Exit code 1', true)], 'grep finding nothing');
+    await some([use('u1', 'Bash', { command: 'bin/land > ~/log; echo "exit $?"' }), res('u1', 'exit 1')], /a red run/, 'an exit echoed');
+    await some([use('u1', 'Bash', { command: 'cd /r && ./bin/land' }), res('u1', 'land: the branch does not apply on main')], /a red run/, 'a land that does not apply');
+    await some([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'land: refused, the lock is held')], /a red run/, 'a land refused');
+    await none([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'landed abc123')], 'a green land');
+    // 2. a stop the session made on purpose is none
+    await none([note('killed', 'Background command "x" was stopped')], 'killed');
+    await none([note('stopped', 'Agent "Front" was stopped by Claude')], 'stopped by Claude');
+    await some([note('failed', 'Background command "Land" failed with exit code 1')], /background job failed/);
+    // 3. unfinished is read in the status, the summary and a handback's first two lines, never the whole report
+    await none([note('completed', 'Agent "Review" completed', { result: 'Read-only: I did not commit anything.' })], 'a read-only reviewer');
+    await none([use('u1', 'Agent', { description: 'Audit' }), res('u1', 'Report.\nAll checks green.\nThe old front was unfinished when I looked.')], 'a report about unfinished work');
+    await none([handback('Done: the fix landed.\nTests green.\nThe earlier run did not finish, as noted.')], 'a handback\'s third line');
+    await some([handback('Unfinished: ran out of time at front 3.\nWhat is left: two cases.')], /did not finish/, 'a handback that says it');
+    await some([note('completed', 'Agent "Land" completed\nThe deadline would block the land.')], /did not finish/, 'a deadline that blocks');
+    await some([note('completed', 'Agent "Land" completed\nThe branch does not apply on main.')], /did not finish/, 'a branch that does not apply');
+    // 4. the round is the reviewed tree's: the review's own call opened or joined a second round
+    const review = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Findings: one Low')];
+    await none(review, 'another tree\'s second round', { '/a': { n: 2, ids: ['u7'] }, '/b': { n: 1, ids: ['u1'] } });
+    await some(review, /second round/, 'its own tree', { '/a': { n: 2, ids: ['u1'] } });
+    await none([use('u1', 'Agent', { description: 'Apply the review fixes', subagent_type: 'general-purpose' }), res('u1', 'done')], 'an implementer is no review', { '/a': { n: 2, ids: ['u1'] } });
+    await some([note('completed', 'Agent "Review the diff" completed', { use: 'u5' })], /second round/, 'a background review by its call', { '/a': { n: 2, ids: ['u5'] } });
+    await none([note('completed', 'Agent "Review the diff" completed', { use: 'u5' })], 'a background review in a first round', { '/a': { n: 1, ids: ['u5'] } });
+    // 5. a lesson a shell writes to the plan counts, and the ask has its own fix text
+    const red = [use('u0', 'Bash', { command: 'bin/land' }), res('u0', 'Exit code 1', true)];
+    assert.equal((await check([...red, use('u2', 'Bash', { command: "cat >> ~/s/plans/p.md <<'EOF'\nlesson: none — a flaky remote\nEOF" })])).lesson, true, 'a heredoc');
+    assert.equal((await check([...red, use('u2', 'Bash', { command: `python3 -c 'open("/s/plans/p.md","a").write("lesson: report ab12cd34 — the rebase\\n")'` })])).lesson, true, 'python');
+    assert.equal((await check([...red, use('u2', 'Bash', { command: "cat >> /s/notes.md <<'EOF'\nlesson: none — x\nEOF" })])).lesson, false, 'not a plan file');
+    const blocks = stopCheck('Fixed.', { wrote: true, turn: 't9', ctx, failed: { failures: ['a red run: bin/land'], lesson: false } });
+    assert.doesNotMatch(blocks.reason, /name it under "Open:"/, 'an Open: item does not meet a lesson ask');
+    assert.match(blocks.reason, /lesson:/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -419,11 +419,14 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   if (state) found.push(...stateFindings(state, open, wrote));
   const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
   if (!fresh.length) return null;
+  // (a failure's lesson has its own fix: an Open: item does not meet it)
+  const lesson = fresh.some((f) => f.key.startsWith('lesson|')), rest = fresh.length > (lesson ? 1 : 0);
   return {
     keys: fresh.map((f) => f.key),
     reason: `Loose ends in this turn (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
-      + 'Close each now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); '
-      + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. '
+      + (lesson ? 'Write the failure\'s "lesson:" line itself, in the reply or the plan: naming the failure under Open: does not meet it. ' : '')
+      + (rest ? `Close ${lesson ? 'each other one' : 'each'} now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); `
+      + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. ' : '')
       + (fresh.some((f) => f.key.startsWith('research|')) ? `${RESEARCH_FIX} ` : '')
       + 'Then end again. Each is said once.',
   };
@@ -432,18 +435,24 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
 /* ── failure ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const FAIL = VOCAB.failure;
-const UNFINISHED = re(FAIL.unfinished, 'i'), RED_COMMAND = re(FAIL.redCommand), ERROR = re(FAIL.error, 'm'), TIMEOUT = re(FAIL.timeout, 'm');
-const REVIEW = re(FAIL.review, 'i'), PLAN_FILE = re(FAIL.planFile);
+const UNFINISHED = re(FAIL.unfinished, 'i'), RED_COMMAND = re(FAIL.redCommand), ERROR = re(FAIL.error, 'im'), TIMEOUT = re(FAIL.timeout, 'm');
+const LAND_RED = re(FAIL.landRed, 'i'), REFUSAL = re(FAIL.refusal);
+const PLAN_PATH = re(`(?:^|/)${FAIL.planFile}$`), PLAN_NAMED = re(`(?:^|[\\s/'"=])${FAIL.planFile}\\b`);
 const LESSON_SAID = re(FAIL.lesson, 'im');
+// a shell or script write's text as lines: quotes and escaped newlines break a line, so a python write's string is read
+const lessonIn = (cmd) => LESSON_SAID.test(String(cmd).replace(/\\n|["']/g, '\n'));
+// the first two lines of a hand-back that follow its marker, in a text or a record's raw line
+const HANDBACK = /\[Subagent hand-back\][ \t]*\n?([^\n]*)\n?([^\n]*)/g;
 
 /* What in the turn since the person's message `turn` shows a failure (loose-ends.json failure), read back from the
    transcript's end to that message: { failures: [what, said in a few words], lesson: whether the turn wrote a lesson
-   line into a plan file }. `rounds` is the push gate's review rounds ({ tree: { n } }, gates.mjs reviewRounds): a
-   review's result counts only while a tree is at its second round or later. No transcript: none. */
+   line into a plan file }. `rounds` is the push gate's review rounds ({ tree: { n, ids } }, gates.mjs reviewRounds): a
+   review's result counts only when its own call is in a round at its second or later. No transcript: none. */
 export async function failureCheck(transcript, { turn = '', rounds = {} } = {}) {
   const out = { failures: [], lesson: false };
   if (!transcript || !fs.existsSync(transcript)) return out;
   const { linesBackward, backgroundOutcomes, backgroundId, mayEnd } = await import('./stop-items.mjs');
+  const { isReview, ownLines } = await import('./gates.mjs');
   const calls = new Map(), results = [], notes = [];
   for (const line of linesBackward(fs, transcript)) {
     if (turn && line.includes(`"uuid":"${turn}"`)) break;
@@ -458,26 +467,35 @@ export async function failureCheck(transcript, { turn = '', rounds = {} } = {}) 
     }
   }
   const said = (x) => out.failures.push(x);
-  const second = Object.values(rounds).some((r) => r && r.n >= 2);
-  for (const n of notes) for (const { status, summary, body: b } of backgroundOutcomes(n)) {
-    const what = summary.split('\n')[0].slice(0, 100);
-    if (FAIL.statuses.includes(status)) said(`a background job ${status}: ${what}`);
-    else if (UNFINISHED.test(b)) said(`a background job did not finish: ${what}`);
-    else if (second && /\bAgent\b/.test(summary) && REVIEW.test(summary)) said(`a review's findings again, a tree at its second round: ${what}`);
+  // (a review's call in a tree's second round or later: the round is the reviewed tree's, by the call's id)
+  const second = (id) => !!id && Object.values(rounds).some((r) => r && r.n >= 2 && (r.ids || []).includes(id));
+  const head = (t) => String(t || '').split('\n').slice(0, 2).join('\n');
+  for (const n of notes) {
+    for (const { status, summary, body: b } of backgroundOutcomes(n)) {
+      const what = summary.split('\n')[0].slice(0, 100), use = (b.match(/<tool-use-id>([^<]+)<\/tool-use-id>/) || [])[1];
+      if (FAIL.statuses.includes(status)) said(`a background job ${status}: ${what}`);
+      else if (UNFINISHED.test(summary)) said(`a background job did not finish: ${what}`);
+      else if (second(use)) said(`a review's findings again, a tree at its second round: ${what}`);
+    }
+    for (const [, a, b] of n.matchAll(HANDBACK)) if (UNFINISHED.test(`${a}\n${b}`)) said(`an agent did not finish: ${a.slice(0, 100)}`);
   }
   for (const r of results) {
     const c = calls.get(r.tool_use_id), text = typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '';
-    if (!c) continue;
-    const cmd = String(c.input?.command || ''), launched = backgroundId(c.name, text) !== null;
+    if (!c || REFUSAL.test(text)) continue; // (a gate's refusal: the call never ran)
+    const cmd = String(c.input?.command || ''), launched = backgroundId(c.name, text) !== null, agent = c.name === 'Agent' || c.name === 'Task';
+    // (the commands it runs: heredoc bodies and quoted text dropped, then split at each separator)
+    const runs = c.name === 'Bash' ? ownLines(cmd).split(/[;&|\n()]+/).map((s) => (s.match(RED_COMMAND) || [])[1]).filter(Boolean) : [];
     if (c.name === 'Bash' && TIMEOUT.test(text)) said(`a command killed by its timeout: ${cmd.split('\n')[0].slice(0, 80)}`);
-    else if (c.name === 'Bash' && RED_COMMAND.test(cmd) && (r.is_error || ERROR.test(text))) said(`a red run: ${cmd.split('\n')[0].slice(0, 80)}`);
-    else if ((c.name === 'Agent' || c.name === 'Task') && !launched && UNFINISHED.test(text)) said(`an agent did not finish: ${String(c.input?.description || '').slice(0, 80)}`);
-    else if (second && (c.name === 'Agent' || c.name === 'Task') && REVIEW.test(c.input?.description || '') && !launched) said(`a review's findings again, a tree at its second round: ${String(c.input?.description || '').slice(0, 80)}`);
+    else if (runs.length && (r.is_error || ERROR.test(text) || (runs.includes('land') && LAND_RED.test(text)))) said(`a red run: ${cmd.split('\n')[0].slice(0, 80)}`);
+    else if (agent && !launched && UNFINISHED.test(head(text))) said(`an agent did not finish: ${String(c.input?.description || '').slice(0, 80)}`);
+    else if (agent && !launched && isReview(c) && second(c.id)) said(`a review's findings again, a tree at its second round: ${String(c.input?.description || '').slice(0, 80)}`);
   }
-  // (a lesson written to the plan's Lessons this turn: an Edit or Write to a plan file whose text holds the line)
+  // (a lesson written to the plan this turn: an Edit or Write to a plan file whose text holds the line, or a shell
+  // command naming a plan file whose text holds it, a heredoc or a script's write)
   for (const c of calls.values()) {
     const i = c.input || {}, put = [i.new_string, i.content, ...(i.edits || []).map((e) => e.new_string)].filter((x) => typeof x === 'string').join('\n');
-    if (PLAN_FILE.test(String(i.file_path || '')) && LESSON_SAID.test(put)) out.lesson = true;
+    if (PLAN_PATH.test(String(i.file_path || '')) && LESSON_SAID.test(put)) out.lesson = true;
+    if (c.name === 'Bash' && PLAN_NAMED.test(String(i.command || '')) && lessonIn(i.command)) out.lesson = true;
   }
   return out;
 }

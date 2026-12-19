@@ -57,7 +57,7 @@ const FLAGS = String.raw`(?:\s+-[^\s<]*)*?`;
 export const INLINE_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s+(?:-[A-Za-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
 const HEREDOC_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s*<<(?!<)|<<(?!<)[^\n|]*\|\s*` + INTERP_NAME + FLAGS + String.raw`\s*(?:$|[;&|>])`, 'm');
 // the command's own lines: each heredoc body dropped, its opening line kept, quoted text emptied
-const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
+export const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
 export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(ownLines(cmd));
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).
@@ -133,10 +133,10 @@ const load = (session) => {
   return { ...fresh(), closedAt: at ? new Date(at).toISOString() : '' };
 };
 /* The push gate's review rounds of a session, read only (bin/train ready asks it): { <tree's real path>: { n, last, sig,
-   diff } }, each within the day the gate keeps a round (a lapsed one, not yet pruned, is none), its sig the tree's state
-   as the round opened (treeSig), its diff a hash of what it changes against origin/main then (diffSig). */
+   diff, ids } }, each within the day the gate keeps a round (a lapsed one, not yet pruned, is none), its sig the tree's state
+   as the round opened (treeSig), its diff a hash of what it changes against origin/main then (diffSig), its ids the review calls in the round (loose-ends.mjs failureCheck ties a result to its tree by them). */
 export function reviewRounds(session, now = Date.now()) {
-  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(statePath(session), 'utf8')).rounds || {}).filter(([, r]) => isRound(r) && now - Date.parse(r.last) < DAY).map(([t, r]) => [t, { n: r.n, last: r.last, sig: r.sig, diff: r.diff || '' }])); } catch { return {}; }
+  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(statePath(session), 'utf8')).rounds || {}).filter(([, r]) => isRound(r) && now - Date.parse(r.last) < DAY).map(([t, r]) => [t, { n: r.n, last: r.last, sig: r.sig, diff: r.diff || '', ids: r.ids || [] }])); } catch { return {}; }
 }
 const save = (session, st) => { try { fs.writeFileSync(statePath(session), JSON.stringify(st)); } catch { /* read-only tmp: recomputed next call */ } };
 
