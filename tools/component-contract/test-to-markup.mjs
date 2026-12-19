@@ -88,6 +88,11 @@ const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids
   const alike = { ...flag, variants: flag.variants.map((v) => ({ ...v, add: { close: { ...v.add.close, modes: { theme: 'inverse' } } } })) };
   const both = [await drawFlag(alike, 'warning'), await drawFlag(alike, 'info')];
   ok('…and where they all draw it alike, carries it at each', both.every((t) => t === 'inverse'), JSON.stringify(both));
+  // (2026-12-20, a form message's icon: a base part a variant adds again with modes, none set, carries them there, as
+  // the add replaces the part whole)
+  const based = { ...flag, anatomy: { root: { kind: 'container' }, close: { kind: 'container', parent: 'root', order: 0 } }, variants: [flag.variants[1]] };
+  const rebased = [await drawFlag(based, 'warning'), await drawFlag(based, 'info')];
+  ok('a base part a variant adds again with modes carries them there, and none elsewhere', rebased[0] === 'inverse' && !rebased[1], JSON.stringify(rebased));
   delete globalThis.document; fs.rmSync(fdir, { recursive: true, force: true });
   ok('…and where the rest draws the part there too, the rest\'s modes stay', /data-theme="link"/.test(toReact(kept, 'mode-link', { naming: CLASS, library: {}, stylesheet: '../styles/mode-link.css' })));
 }

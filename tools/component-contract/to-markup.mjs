@@ -1293,10 +1293,11 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // (as expand() layers them: a combination last, over the rest)
     // (and a part only variants draw, where they draw it with different modes, a flag's close button toned only at one
     // appearance: each variant's own, the modes its add gives, none where it gives none)
-    // (where a variant sets them, a variant that adds the part again gives it the modes it names, none where it names
-    // none, a base part's too: the add replaces the part whole, as expand applies it)
+    // (a variant that adds the part again gives it the modes it names, none where it names none, a base part's too,
+    // where no variant sets them as much: the add replaces the part whole, as expand applies it, a form message's icon
+    // toned only where it is valid)
     const setAny = (c.variants || []).some((v) => v.set && `${id}.modes` in v.set && !pointerWords(c, v.when));
-    const own = (v) => id !== 'root' && (setAny || !((parts.get(id) || {}).base)) && (v.add || {})[id] && !pointerWords(c, v.when);
+    const own = (v) => id !== 'root' && (v.add || {})[id] && !pointerWords(c, v.when);
     const apart = setAny || (c.variants || []).some((v) => own(v) && !MODES.sameModes(v.add[id].modes, e.modes));
     const named = (c.variants || []).filter((v) => (v.set && `${id}.modes` in v.set) || (apart && own(v)))
       .map((v) => (v.set && `${id}.modes` in v.set ? v : { ...v, set: { [`${id}.modes`]: v.add[id].modes || {} } }));
