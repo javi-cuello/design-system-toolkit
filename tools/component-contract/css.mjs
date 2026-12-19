@@ -207,6 +207,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // or its parent wraps: there the content size is where a line breaks, and at 0 no item would ever wrap)
     if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
     put(prop, len(v), literal(v));
+    // a size below its padding on that axis, which a library's frame on Figma's legacy auto layout keeps
+    // (figma-fact:fixed-size-clamped-to-padding: an overflow frame 0.001 tall in 4 of padding), takes up only its size
+    // in its parent's flow: CSS's box cannot be smaller than its padding, so its far margin gives the excess back
+    const pad = l && l.padding, ends = k === 'width' ? [pad?.start, pad?.end] : [pad?.top, pad?.bottom];
+    const over = typeof v === 'number' && ends.every((p) => p === undefined || typeof p === 'number') ? ends.reduce((a, p) => a + (p || 0), 0) - v : 0;
+    if (over > 0 && !root && e.position !== 'absolute' && !e.absolute) put(k === 'width' ? 'margin-inline-end' : 'margin-block-end', `-${len(+over.toFixed(6))}`);
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
     if (keeps) put('flex', 'none');
