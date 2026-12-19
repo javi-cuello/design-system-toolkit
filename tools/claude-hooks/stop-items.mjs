@@ -137,13 +137,14 @@ export function* linesBackward(fs, file) {
   } finally { fs.closeSync(fd); }
 }
 
-/* The turn since the person's last message, read back from the end: { wrote, turn }, `turn` that message's uuid (a
+/* The turn since the person's last message, read back from the end: { wrote, stepped, turn }, `stepped` whether it made
+   any tool call, `turn` that message's uuid (a
    key that stays one turn's across the stops a block makes). A hook's own text (a Stop block's feedback, isMeta) and a
    tool's result are not the person: a block does not start a turn afresh. No transcript: wrote, as before. */
 export async function lastTurn(transcript) {
   const { default: fs } = await import('node:fs');
-  if (!transcript || !fs.existsSync(transcript)) return { wrote: true, turn: '' };
-  let wrote = false;
+  if (!transcript || !fs.existsSync(transcript)) return { wrote: true, stepped: true, turn: '' };
+  let wrote = false, stepped = false;
   for (const line of linesBackward(fs, transcript)) {
     // (only a line that may be the person's or a write is parsed: the rest of a long turn, a tool's output above all,
     // is skipped unread; a person's text that names `"type":"tool_result"` is escaped in the line, so never this)
@@ -153,12 +154,13 @@ export async function lastTurn(transcript) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec.message?.content;
-    if (rec.type === 'user' && person(rec)) return { wrote, turn: rec.uuid || rec.promptId || '' };
+    if (rec.type === 'user' && person(rec)) return { wrote, stepped, turn: rec.uuid || rec.promptId || '' };
     if (wrote || rec.type !== 'assistant' || !Array.isArray(content)) continue;
+    if (content.some((c) => c.type === 'tool_use')) stepped = true;
     for (const c of content) if (c.type === 'tool_use' && (written(c, rec.cwd || process.cwd()).length || /\bgit\s+(commit|push)\b|writeFileSync|open\([^)]*['"][wa]['"]/.test(c.input?.command || ''))) wrote = true;
   }
   // (no person's message in the whole file: the file is one turn)
-  return { wrote, turn: 'start' };
+  return { wrote, stepped, turn: 'start' };
 }
 
 /* Whether a user record is the person speaking: text or an image they sent, never a hook's text (isMeta), a compact's
@@ -221,6 +223,12 @@ export function backgroundEnds(text) {
   }
   for (const m of t.matchAll(/agent-message from=\\?"([\w-]+)\\?">(?:\\n|\s)*\[Subagent hand-back\]/g)) out.push({ task: m[1], use: null });
   return out;
+}
+
+/* What each task notification in a text says of how its job ended: [{ status, summary, body }], `body` the whole
+   notification (its result included), for loose-ends.mjs failureCheck. */
+export function backgroundOutcomes(text) {
+  return [...String(text || '').matchAll(/<task-notification>([\s\S]*?)(?:<\/task-notification>|$)/g)].map(([, b]) => ({ status: (b.match(/<status>(\w+)<\/status>/) || [])[1] || '', summary: (b.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '', body: b }));
 }
 
 /* Whether an item is this session's: a file item only when the session wrote

@@ -275,6 +275,7 @@ const CLOSER = re(VOCAB.openSection.closers);
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const BLOCKER = re(`\\b(${VOCAB.openSection.blockers.join('|')})\\b`, 'i');
 const BULLET = /^\s*([-*+]|\d+[.)])\s+/;
+const SELF_WAIT = re(VOCAB.openSection.selfWait, 'i');
 /* Whether an Open: item names what blocks it, in one of openSection.blockers' forms. */
 export const blocked = (text) => BLOCKER.test(text);
 
@@ -398,9 +399,13 @@ export function reportCheck(text, seen = new Set()) {
    what is still open and named in no reply of the session is stateFindings'. Only a turn that wrote: one that answered
    a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
    and line, an item by its text, an empty `Open:` once per turn (the person's message). → { reason, keys } or null */
-export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx(), state = null } = {}) {
+export function stopCheck(message, { wrote, stepped = true, turn = '', seen = new Set(), ctx = defaultCtx(), state = null, failed = null } = {}) {
   const found = [];
   const open = openItems(message);
+  // (an item waiting on the session's own agent, lock or land is blocked only if the turn took a step: one that only
+  // waits has stopped, and stepped is false only on a turn with no tool call, so it never wrote)
+  if (!stepped) for (const it of open.items) if (blocked(it.text) && SELF_WAIT.test(it.text)) found.push({ key: `self-wait|${turn}|${it.text}`, say: `an Open: item that waits on this session's own background work, on a turn that took no step, line ${it.line}: ${it.text.slice(0, 120)}. Take the step it allows now (read its output, check the lock or the land), or end only once it reports` });
+  if (failed && failed.failures.length && !failed.lesson && !LESSON_SAID.test(String(message))) found.push({ key: `lesson|${turn}`, say: `this turn shows a failure (${failed.failures.join('; ').slice(0, 300)}) and no lesson was written: say "lesson: report <id> — <the mistake that would repeat, one line>" (a report opened with bin/report open) or "lesson: none — <why it cannot repeat>" in the reply or the plan's Lessons (§D 28)` });
   if (wrote) {
     for (const h of scanMessage(message, ctx)) {
       found.push(h.kind === VOCAB.deferral.kind
@@ -422,6 +427,59 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
       + (fresh.some((f) => f.key.startsWith('research|')) ? `${RESEARCH_FIX} ` : '')
       + 'Then end again. Each is said once.',
   };
+}
+
+/* ── failure ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const FAIL = VOCAB.failure;
+const UNFINISHED = re(FAIL.unfinished, 'i'), RED_COMMAND = re(FAIL.redCommand), ERROR = re(FAIL.error, 'm'), TIMEOUT = re(FAIL.timeout, 'm');
+const REVIEW = re(FAIL.review, 'i'), PLAN_FILE = re(FAIL.planFile);
+const LESSON_SAID = re(FAIL.lesson, 'im');
+
+/* What in the turn since the person's message `turn` shows a failure (loose-ends.json failure), read back from the
+   transcript's end to that message: { failures: [what, said in a few words], lesson: whether the turn wrote a lesson
+   line into a plan file }. `rounds` is the push gate's review rounds ({ tree: { n } }, gates.mjs reviewRounds): a
+   review's result counts only while a tree is at its second round or later. No transcript: none. */
+export async function failureCheck(transcript, { turn = '', rounds = {} } = {}) {
+  const out = { failures: [], lesson: false };
+  if (!transcript || !fs.existsSync(transcript)) return out;
+  const { linesBackward, backgroundOutcomes, backgroundId, mayEnd } = await import('./stop-items.mjs');
+  const calls = new Map(), results = [], notes = [];
+  for (const line of linesBackward(fs, transcript)) {
+    if (turn && line.includes(`"uuid":"${turn}"`)) break;
+    if (!line.includes('"tool_use"') && !line.includes('"tool_result"') && !mayEnd(line)) continue;
+    let rec; try { rec = JSON.parse(line); } catch { continue; /* a cut line */ }
+    const content = rec.message?.content;
+    if (typeof content === 'string') { notes.push(content); continue; }
+    for (const c of content || []) {
+      if (c.type === 'tool_use') calls.set(c.id, c);
+      else if (c.type === 'tool_result') results.push(c);
+      else if (c.type === 'text' && c.text) notes.push(c.text);
+    }
+  }
+  const said = (x) => out.failures.push(x);
+  const second = Object.values(rounds).some((r) => r && r.n >= 2);
+  for (const n of notes) for (const { status, summary, body: b } of backgroundOutcomes(n)) {
+    const what = summary.split('\n')[0].slice(0, 100);
+    if (FAIL.statuses.includes(status)) said(`a background job ${status}: ${what}`);
+    else if (UNFINISHED.test(b)) said(`a background job did not finish: ${what}`);
+    else if (second && /\bAgent\b/.test(summary) && REVIEW.test(summary)) said(`a review's findings again, a tree at its second round: ${what}`);
+  }
+  for (const r of results) {
+    const c = calls.get(r.tool_use_id), text = typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '';
+    if (!c) continue;
+    const cmd = String(c.input?.command || ''), launched = backgroundId(c.name, text) !== null;
+    if (c.name === 'Bash' && TIMEOUT.test(text)) said(`a command killed by its timeout: ${cmd.split('\n')[0].slice(0, 80)}`);
+    else if (c.name === 'Bash' && RED_COMMAND.test(cmd) && (r.is_error || ERROR.test(text))) said(`a red run: ${cmd.split('\n')[0].slice(0, 80)}`);
+    else if ((c.name === 'Agent' || c.name === 'Task') && !launched && UNFINISHED.test(text)) said(`an agent did not finish: ${String(c.input?.description || '').slice(0, 80)}`);
+    else if (second && (c.name === 'Agent' || c.name === 'Task') && REVIEW.test(c.input?.description || '') && !launched) said(`a review's findings again, a tree at its second round: ${String(c.input?.description || '').slice(0, 80)}`);
+  }
+  // (a lesson written to the plan's Lessons this turn: an Edit or Write to a plan file whose text holds the line)
+  for (const c of calls.values()) {
+    const i = c.input || {}, put = [i.new_string, i.content, ...(i.edits || []).map((e) => e.new_string)].filter((x) => typeof x === 'string').join('\n');
+    if (PLAN_FILE.test(String(i.file_path || '')) && LESSON_SAID.test(put)) out.lesson = true;
+  }
+  return out;
 }
 
 /* ── state ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */

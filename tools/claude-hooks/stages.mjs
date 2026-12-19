@@ -462,7 +462,7 @@ export const startFile = () => path.join(stateDir(), 'toolkit-piece-start.jsonl'
 const UNIT = { m: 60 * 1000, h: 3600 * 1000, d: 24 * 3600 * 1000 };
 /* The appetite's duration in ms, or null where the line names none (only rounds or usage). */
 export function appetiteMs(budget) {
-  const line = (String(budget || '').match(/^\W*appetite\W*:(.*)$/im) || [])[1];
+  const line = (String(budget || '').match(/^\W*appetite\W*(?:\([^)\n]*\)\W*)?:(.*)$/im) || [])[1];
   const m = line && line.match(/(\d+(?:\.\d+)?)\s*(min(?:ute)?s?|m|h(?:ours?|rs?)?|days?|d)(?![a-z])/i);
   return m ? Number(m[1]) * UNIT[m[2][0].toLowerCase()] : null;
 }

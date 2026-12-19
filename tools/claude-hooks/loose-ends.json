@@ -86,8 +86,9 @@
     "open": "(?:^\\s*(?:[-+]\\s+)?[*_>#-]*\\s*|[.!?]\\s+[*_]*)(?:Left |Still )?Open(?: items)?\\s*[*_]*\\s*:"
   },
   "openSection": {
-    "_": "An `Open:` section, when a writing turn's last message has one (LE3; none is needed when nothing open goes unnamed, the person's ruling of 2026-12-19): each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections). A line opening another closing label (`closers`: Docs:, Toolkit:, Measure:, Needed from you: …) ends the section.",
+    "_": "An `Open:` section, when a writing turn's last message has one (LE3; none is needed when nothing open goes unnamed, the person's ruling of 2026-12-19): each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections). An item whose blocker is the session's own background work (`selfWait`: its agent, the lock, its land) is blocked only on a turn that also took a step (a tool call): a turn that only waits has stopped (the person's ruling of 2026-12-19). A line opening another closing label (`closers`: Docs:, Toolkit:, Measure:, Needed from you: …) ends the section.",
     "nothing": "^[\\W_]*(?:nothing|none|n/?a)(?![a-z])|^[\\s*_—–-]+$",
+    "selfWait": "\\bwait(?:s|ing)? (?:on|for) (?:its|this session's|my|the) (?:own )?(?:agents?|lock|land|background (?:work|task|job|agent)s?)\\b",
     "blockers": [
       "blocked (?:by|on)",
       "wait(?:s|ing)? (?:on|for|until)",
@@ -142,6 +143,17 @@
       "test": "(?:^|[^\\w/.-])(?:[\\w.-]+/)+(?:(?:tests?|probes)/(?:[\\w.-]+/)*[\\w.-]+|(?:test|probe)-[\\w.-]+)\\.(?:mjs|cjs|js|ts|sh|py)\\b",
       "fact": "\\bfigma-fact[:]\\s?[a-z0-9][\\w-]*"
     }
+  },
+  "failure": {
+    "_": "What in a turn shows a failure, so the Stop hook asks for its lesson that turn (failureCheck; §D 28, the person's ruling of 2026-12-19): a background job's notification with one of `statuses`, or whose summary or result matches `unfinished`; a command matching `redCommand` whose result ended in an error; a shell result matching `timeout`; a review agent's result (`review`, read against its description or notification summary) while the gate's review rounds hold a tree at its second round or later. The ask is met by `lesson` in the reply, or in a plan file (`planFile`) the turn wrote.",
+    "statuses": ["failed", "killed", "stopped"],
+    "unfinished": "\\b(?:did(?: not|n't) (?:finish|complete|commit)|not committed|unfinished|ran out of time|deadline (?:passed|hit|reached)|past (?:its|the) deadline|time limit (?:hit|reached))\\b",
+    "redCommand": "(?:^|[\\s/])bin/(?:land|check)\\b",
+    "error": "^\\s*Exit code [1-9]\\d*\\b",
+    "timeout": "^\\s*Command timed out\\b",
+    "review": "review",
+    "planFile": "(?:^|/)(?:toolkit-plan-[^/]*|plans/[^/]+)\\.md$",
+    "lesson": "^\\W*lesson\\W*:[ \\t*_`\"]*(?:report\\s+[\\w-]+|none)\\s*(?:—|–|-|:)\\s*\\S"
   },
   "state": {
     "_": "The Stop hook's state checks (LE3's second piece): where a temp file lives (`tmp`, besides $TMPDIR), the scratchpad a session may write in freely, the folder a temp file worth keeping moves to, and how an Open: item names a land.",

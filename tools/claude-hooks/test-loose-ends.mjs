@@ -381,11 +381,11 @@ test('the person is not a notification, a local command\'s output or a compact\'
       { type: 'user', uuid: 'n', message: { content: [{ type: 'text', text: '<local-command-stdout>ok</local-command-stdout>' }] } },
       { type: 'user', uuid: 'n', isCompactSummary: true, message: { content: 'This session is being continued' } },
       { type: 'user', uuid: 'n', message: { content: [{ type: 'tool_result', tool_use_id: 'c', content: 'x' }, { type: 'text', text: 'a reminder' }] } },
-    ]) { w(ask, edit, machine); assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' }, JSON.stringify(machine).slice(0, 60)); }
+    ]) { w(ask, edit, machine); assert.deepEqual(await lastTurn(f), { wrote: true, stepped: true, turn: 'ask' }, JSON.stringify(machine).slice(0, 60)); }
     w(ask, edit, { type: 'user', uuid: 'img', message: { content: [{ type: 'image', source: {} }] } });
-    assert.deepEqual(await lastTurn(f), { wrote: false, turn: 'img' });
+    assert.deepEqual(await lastTurn(f), { wrote: false, stepped: false, turn: 'img' });
     w(edit);
-    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'start' }, 'no person\'s message: the file is one turn');
+    assert.deepEqual(await lastTurn(f), { wrote: true, stepped: true, turn: 'start' }, 'no person\'s message: the file is one turn');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -423,13 +423,13 @@ test('the turn is read back to the person\'s message: its writes, its key, and a
   try {
     const f = path.join(dir, 't.jsonl');
     transcript(f);
-    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' });
+    assert.deepEqual(await lastTurn(f), { wrote: true, stepped: true, turn: 'ask' });
     transcript(f, { write: false });
-    assert.deepEqual(await lastTurn(f), { wrote: false, turn: 'ask' }, 'an earlier turn\'s write is not this one\'s');
+    assert.deepEqual(await lastTurn(f), { wrote: false, stepped: true, turn: 'ask' }, 'an earlier turn\'s write is not this one\'s');
     // lines straddling the 4 MB read blocks still parse
     transcript(f, { calls: 6, pad: 3e6 });
-    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' });
-    assert.deepEqual(await lastTurn(path.join(dir, 'none.jsonl')), { wrote: true, turn: '' });
+    assert.deepEqual(await lastTurn(f), { wrote: true, stepped: true, turn: 'ask' });
+    assert.deepEqual(await lastTurn(path.join(dir, 'none.jsonl')), { wrote: true, stepped: true, turn: '' });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -832,4 +832,60 @@ test('a report owner stands where no report is held, and is judged where they ar
   assert.equal(reportsHeld(() => ({ all: new Map([['abcdef12', { status: 'open' }]]) })), true);
   assert.equal(ownerResolves('report 1234abcd', { ...ctx, report: () => 'unknown' }), true, 'unknown: it stands');
   assert.equal(ownerResolves('report 0badc0de', ctx), false, 'held and settled: it does not');
+});
+
+/* ── a failure asks for its lesson that turn (failureCheck; §D 28, the person's ruling of 2026-12-19) ────────────────── */
+
+test('a turn that shows a failure blocks once until a "lesson:" line is in the reply or a plan file; a clean turn is untouched', async () => {
+  const { failureCheck } = await import('./loose-ends.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-fail-'));
+  try {
+    const person = (uuid, text) => ({ type: 'user', uuid, message: { role: 'user', content: [{ type: 'text', text }] } });
+    const use = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const res = (id, content, is_error = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
+    const note = (status, summary) => ({ type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>b1</task-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n</task-notification>` } });
+    let n = 0;
+    const file = (recs) => { const f = path.join(dir, `t${n++}.jsonl`); fs.writeFileSync(f, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
+    const old = [person('p0', 'earlier'), use('u0', 'Bash', { command: 'bin/land' }), res('u0', 'Exit code 1\nred', true)];
+    const check = (recs, rounds) => failureCheck(file([...old, person('p1', 'go'), ...recs]), { turn: 'p1', rounds });
+    assert.deepEqual((await check([use('u1', 'Bash', { command: 'ls' }), res('u1', 'a b')])).failures, [], 'a clean turn shows none; an earlier turn\'s red is not this one\'s');
+    assert.match((await check([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'Exit code 1\nland: red', true)])).failures.join(), /a red run: bin\/land/);
+    assert.match((await check([use('u1', 'Bash', { command: 'cd x && bin/check --quick' }), res('u1', 'Exit code 2', true)])).failures.join(), /a red run/);
+    assert.deepEqual((await check([use('u1', 'Bash', { command: 'bin/check' }), res('u1', 'all green')])).failures, [], 'a green check is none');
+    assert.deepEqual((await check([use('u1', 'Bash', { command: 'grep x' }), res('u1', 'Exit code 1', true)])).failures, [], 'another command\'s error is none');
+    assert.match((await check([use('u1', 'Bash', { command: 'node slow.mjs' }), res('u1', 'Command timed out after 2m 0.0s', true)])).failures.join(), /killed by its timeout/);
+    assert.match((await check([note('failed', 'Background command "Land" failed with exit code 1')])).failures.join(), /background job failed/);
+    assert.match((await check([note('completed', 'Agent "Front 3" completed\nIt did not commit: the time limit hit.')])).failures.join(), /did not finish/);
+    assert.deepEqual((await check([note('completed', 'Agent "Front 3" completed')])).failures, [], 'a finished agent is none');
+    const review = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Findings: two Medium')];
+    assert.deepEqual((await check(review, { '/w': { n: 1 } })).failures, [], 'a first review round is none');
+    assert.match((await check(review, { '/w': { n: 2 } })).failures.join(), /second round/, 'findings arriving a second time on a tree');
+    const planned = await check([use('u1', 'Bash', { command: 'bin/land' }), res('u1', 'Exit code 1', true), use('u2', 'Edit', { file_path: path.join(dir, 'plans', 'p.md'), new_string: '## Lessons\nlesson: none — a flaky remote, retried' })]);
+    assert.equal(planned.lesson, true, 'a lesson written to the plan this turn');
+    const failed = { failures: ['a red run: bin/land'], lesson: false };
+    const blocks = stopCheck('Fixed.', { wrote: true, turn: 't9', ctx, failed });
+    assert.match(blocks.reason, /shows a failure \(a red run: bin\/land\)[^]*lesson: report <id>/);
+    assert.equal(stopCheck('Fixed.', { wrote: true, turn: 't9', ctx, failed, seen: new Set(blocks.keys) }), null, 'once');
+    assert.equal(stopCheck('Fixed.\nlesson: report abcdef12 — the land ran before the rebase', { wrote: true, turn: 't9', ctx, failed }), null);
+    assert.equal(stopCheck('Fixed.\nlesson: none — a flaky remote', { wrote: false, turn: 't9', ctx, failed }), null);
+    assert.ok(stopCheck('Fixed.', { wrote: false, turn: 't9', ctx, failed }), 'a turn that wrote nothing is asked too');
+    assert.equal(stopCheck('Fixed.', { wrote: true, turn: 't9', ctx, failed: { ...failed, lesson: true } }), null, 'the plan holds it');
+    assert.equal(stopCheck('Fixed.', { wrote: true, turn: 't9', ctx, failed: { failures: [], lesson: false } }), null, 'no failure, no ask');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an Open: item waiting on the session\'s own agent, lock or land is blocked only when the turn took a step', async () => {
+  const msg = 'Working.\nOpen:\n- front 3 — waits on its agent';
+  assert.match(stopCheck(msg, { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
+  assert.equal(stopCheck(msg, { wrote: false, stepped: true, turn: 't1', ctx }), null, 'a turn that took a step');
+  assert.equal(stopCheck('Done.\nOpen:\n- the merge — waits on another session', { wrote: false, stepped: false, turn: 't1', ctx }), null, 'another\'s work is a real blocker');
+  assert.match(stopCheck('x\nOpen:\n- land — waits on the lock', { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-step-'));
+  try {
+    const f = path.join(dir, 't.jsonl'), p = { type: 'user', uuid: 'p1', message: { role: 'user', content: [{ type: 'text', text: 'status?' }] } };
+    fs.writeFileSync(f, JSON.stringify(p) + '\n' + JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'running' }] } }) + '\n');
+    assert.equal((await lastTurn(f)).stepped, false);
+    fs.appendFileSync(f, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'u', name: 'Read', input: { file_path: '/x' } }] } }) + '\n');
+    assert.equal((await lastTurn(f)).stepped, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

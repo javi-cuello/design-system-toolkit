@@ -481,7 +481,8 @@ if (mode === 'stop') {
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
    an empty Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
    made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
-   nothing" while its background task runs. Run last, after the closing pass has handed its items over, and on a stop after a
+   nothing" while its background task runs; a failure the turn shows (failureCheck) with no "lesson:" line in the reply or
+   the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
    wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
@@ -492,12 +493,15 @@ async function looseEnds() {
   try {
     if (!payload.transcript_path || !fs.existsSync(payload.transcript_path)) return;
     const { lastTurn } = await import('./stop-items.mjs');
-    const { stopCheck, sessionState } = await import('./loose-ends.mjs');
+    const { stopCheck, sessionState, failureCheck } = await import('./loose-ends.mjs');
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
     const turn = await lastTurn(payload.transcript_path);
     // (the lines a turn added are read only for a turn that wrote: a question answered costs no git call)
     const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote });
-    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state });
+    // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
+    let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
+    const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds });
+    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made
     if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
   } catch (e) {

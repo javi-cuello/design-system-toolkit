@@ -1725,6 +1725,12 @@ test('the closing gate refuses a piece that closes on a corrected course without
   fs.rmSync(plan); s.clean();
 });
 
+test('appetiteMs reads a duration after "appetite", a parenthesised label between it and its colon included', () => {
+  assert.equal(appetiteMs('appetite (s2-preflight): 40 min'), 2400000);
+  assert.equal(appetiteMs('appetite: 1h'), 3600000);
+  assert.equal(appetiteMs('none'), null);
+});
+
 test('piece appetite: once its duration is spent, the plan gate refuses a new agent or worktree until the outcome says land or park; edits and a run already started go on (§D 28)', () => {
   assert.equal(appetiteMs('appetite: 3 hours, two review rounds'), 3 * 3600 * 1000, 'hours');
   assert.equal(appetiteMs('appetite: 45 min'), 45 * 60 * 1000, 'minutes');
