@@ -109,7 +109,7 @@ exit $FAIL
   const wt = path.join(main, '.claude', 'worktrees', 'moved');
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-moved', wt, 'origin/main');
   fs.appendFileSync(path.join(wt, 'tools', 'component-contract', 'derive.cjs'), '\n{ const d0 = module.exports.derive; module.exports.derive = (...a) => ({ ...d0(...a), movedByTheChange: true }); }\n');
-  git(wt, 'commit', '-qam', 'derive: a field every contract carries', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic');
+  git(wt, 'commit', '-qam', 'derive: a field every contract carries', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic');
   const r = await quiet(() => land(wt));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /landed worktree-moved/, r.out);
