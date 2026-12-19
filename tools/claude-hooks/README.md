@@ -46,9 +46,9 @@ Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
 
 At every stop the hooks check four more things, each blocking the turn once. First, a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`).
 
-Second, the session's uncommitted files. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
+Second, the session's uncommitted files ([The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends)). Third, in a project with a built docs site, the turn's code goes through the system's checker ([The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn)).
 
-Fourth, what a turn leaves open is named once under `Open:`, with its blocker. See [The turn's last message](REFERENCE.md#the-turns-last-message).
+Fourth, what a turn leaves open is named once under `Open:`, with its blocker ([The turn's last message](REFERENCE.md#the-turns-last-message)).
 
 ## Reports from projects
 
@@ -92,7 +92,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `gates.mjs` | the plan, review, push and feedback gates |
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `deadline.mjs` | a subagent past its plan's `agent:` minutes starts no new work (§D 28) |
-| `events.mjs` | a failed land's or check's own record, read by the Stop hook (§D 28) |
+| `events.mjs` | failures the Stop hook reads |
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
