@@ -81,7 +81,10 @@ export function check(root) {
       const printed = [...src.matchAll(/(['"`])usage: (?:\\[\s\S]|(?!\1)[^\\])*\1/gi)].map((m) => m[0]).join('\n');
       // read as an argument (includes('--x'), opt('--x')), against a list (['--a', '--b'].includes(a)), compared, or a case
       const reads = new Set();
-      for (const m of src.matchAll(/\b(?:includes|indexOf|opt|arg|flag|has|startsWith)\(\s*['"](--[a-z][\w-]*)|[!=]==\s*['"](--[a-z][\w-]*)['"]|\bcase\s+['"](--[a-z][\w-]*)['"]/g)) reads.add(m[1] || m[2] || m[3]);
+      // a list the script fills from elsewhere (another program's flags, a file) is not its argv: a receiver assigned only from
+      // something naming neither argv nor args is skipped, one never assigned here (a parameter) still counts (report 9d760c53)
+      const notArgv = (r) => { if (!r) return false; const as = [...src.matchAll(new RegExp('(?<![\\w$.])' + r.replace(/[$]/g, '\\$&') + '\\s*=(?![=>])([^;\\n]*)', 'g'))]; return as.length > 0 && !as.some((x) => /argv|args/i.test(x[1])); };
+      for (const m of src.matchAll(/(?:([\w$]+)\.)?\b(?:includes|indexOf|opt|arg|flag|has|startsWith)\(\s*['"](--[a-z][\w-]*)|[!=]==\s*['"](--[a-z][\w-]*)['"]|\bcase\s+['"](--[a-z][\w-]*)['"]/g)) if (!notArgv(m[1])) reads.add(m[2] || m[3] || m[4]);
       for (const m of src.matchAll(/\[((?:\s*['"]--[a-z][\w-]*['"]\s*,?)+)\]\.includes\(/g)) for (const f of m[1].match(/--[a-z][\w-]*/g)) reads.add(f);
       if (printed) for (const flag of reads) {
         if (!new RegExp(flag + '(?![\\w-])').test(printed)) found.push(`tools/${t}/${n}: reads ${flag}, which its usage line does not offer`);

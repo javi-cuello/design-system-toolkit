@@ -19,6 +19,7 @@ const out = check(tree({
   'install.sh': 'echo "install Node 22.12 or later"\n',
   'tools/toolkit-check/restated.json': reg,
   'tools/x/run.mjs': "if (argv.includes('--fast')) go();\n",
+  'tools/x/other.mjs': "die('usage: other.mjs [--own]');\nlet flags;\nflags = (await import('./eval.mjs')).STANDING_FLAGS || [];\nconst args = process.argv.slice(2);\nif (flags.includes('--theirs') && args.includes('--own')) go();\nif (args.includes('--undeclared')) go();\n",
   'tools/x/helper.mjs': "console.error('usage: node tools/x/helper.mjs [--fast] [--hidden]');\nif (argv.includes('--fast') || argv.includes('--secret')) go();\nif (['--listed', '--fast'].includes(a)) go();\nswitch (a) { case '--cased': go(); }\nadopt('--adopted');\n",
   'tools/x/esc.mjs': "die('usage: esc.mjs it\\'s two lines\\n  esc.mjs --after');\nif (argv.includes('--after')) go();\n",
   'tools/x/scan.mjs': "const re = /usage: [^\\n]*/;\nif (argv.includes('--z')) go();\n",
@@ -32,6 +33,7 @@ const out = check(tree({
 }));
 ok('a flag the script reads passes', !out.some((l) => l.includes('--fast')));
 ok('…one no script beside it reads is refused', out.some((l) => /run\.mjs --slow: no script/.test(l)));
+ok('a flag read from another program\'s list is not the script\'s own, one read from its argv still is (report 9d760c53)', !out.some((l) => /other\.mjs: reads --theirs/.test(l)) && out.some((l) => /other\.mjs: reads --undeclared/.test(l)));
 ok('a command whose file is gone is refused', out.some((l) => /runs tools\/gone\/y\.mjs, which does not exist/.test(l)));
 ok('a tool README that leaves out a script is refused, a test file is not owed', out.some((l) => /does not name helper\.mjs/.test(l)) && !out.some((l) => /test-run\.mjs/.test(l)));
 ok('a flag a script\'s usage line offers and its README never names is refused; one it names passes',
