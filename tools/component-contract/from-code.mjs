@@ -51,7 +51,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
-import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
+import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -2414,6 +2414,11 @@ export function markWithRead(fromCode) {
    colours (to-markup's data-icon), its last compound naming the very component the element marks: to-code's rule of
    a swapped drawing's own colour (`::icon=`), that drawing's own wherever it is drawn, never an override this
    component writes on the part. Self-contained: it runs in the page. Tested by test-from-code.mjs. */
+/* Whether a placed icon's colour at one render is the code's rule keyed to its mark alone (markOwn, `byMark` { color,
+   fill }: that property set by such a rule) and no rule of the component's own (`own`): the swapped drawing's own colour,
+   which to-code writes on the mark's rule and an override on the part's, so no override of the instance is read there.
+   Tested by test-from-code.mjs. */
+export const markOwnOnly = (own, byMark) => !own && !!byMark && (!!byMark.color || !!byMark.fill);
 export function markOwn(parts, elSel) {
   const el = document.querySelector(elSel), icon = el && el.getAttribute('data-icon');
   if (!icon) return false;
@@ -3001,8 +3006,9 @@ export function dropAround(id, e, variants, mainOf) {
 export const glyphKnown = (e, mainOf) => !!e && e.kind === 'instance' && !!e.component && typeof mainOf === 'function' && typeof mainOf.glyphOf === 'function'
   && !mainOf(e.component, e.key) && !!mainOf.glyphOf(e.component, e.key, e.with);
 /* Whether the walk keeps the colour around a placed icon at one combination as its colour: where the code sets one on it
-   (`own`), where there is no design to hold it to (`here` null), or where the design states one there. */
-export const iconHere = (own, here, id, mainOf = () => null) => !!own || !here || !unstatedHere(here, id, mainOf);
+   (`own`), where there is no design to hold it to (`here` null), or where the design states one there; never where the
+   code's rule keyed to the mark alone sets it (`byMark`, markOwnOnly): the swapped drawing's own colour, no override. */
+export const iconHere = (own, here, id, mainOf = () => null, byMark = null) => !markOwnOnly(own, byMark) && (!!own || !here || !unstatedHere(here, id, mainOf));
 
 /* Whether a read element may keep room about its glyph (to-code markRoom: its minimum over its content box, no minimum
    of its own): a mark, or another library's instance drawn open (data-component), which a swap's fallback styles as the
@@ -4216,6 +4222,53 @@ export async function slotsDrawn(tab, args, wait) {
   } finally { for (const off of offs) off(); }
 }
 
+/* The second trip's contract with an icon's colour, said on the instance as the first reading compares it, back on the
+   one glyph inside, as the design says it and as the sheet writes it (to-figma's glyph, undone): `anatomy` and each
+   variant's add and set, changed in place, beside `mainOf`, the library's mains. Tested by test-from-code.mjs. */
+export function glyphsDown(anatomy, variants, mainOf, props = {}) {
+  const opened = variants.flatMap((v) => Object.keys(v.add || {}));
+  // (keyed as the main names its one glyph; an icon, which the library holds no contract for, as the snapshot names
+  // an icon's vector, `icon`: the sheet writes the colour whatever the key. A main that is anything but its root and
+  // that one glyph is left as read: a colour on its instance cannot be told from a fill of its own)
+  const glyphOf = (id, e, scope) => {
+    // (a part inside it, here or added by a variant: it is open, and its glyph is read as it is)
+    if (!e || e.kind !== 'instance' || [...Object.keys(scope), ...opened].some((k) => k.startsWith(`${id}/`))) return null;
+    const m = mainOf(e.component, e.key);
+    if (!m) return [`${id}/icon`, {}];
+    const rest = Object.entries(m.anatomy).filter(([k]) => k !== 'root');
+    if (rest.length !== 1 || rest[0][1].kind !== 'graphic' || rest[0][1].parent !== 'root') return null;
+    // (the main's glyph whole, its colour too where the instance says none, so the sheet finds nothing of it
+    // overridden but the colour)
+    const { parent: _, ...g } = rest[0][1];
+    return [`${id}/${g.name ? camel(g.name) : rest[0][0]}`, g];
+  };
+  // a glyph for every instance a colour lands on (its own, or a variant's set), so a set has a part to land on
+  // (or one a scope colours, the anatomy's or a variant's that adds it: where another adds it with no colour, its glyph
+  // is added there too with none, so the colour another scope gave it does not stay on it, and to-code draws the
+  // drawing's own colour there: drawn's markColours)
+  const addColoured = new Set([anatomy, ...variants.map((v) => v.add || {})].flatMap((s) => Object.entries(s).filter(([, e]) => e && e.background != null).map(([id]) => id)));
+  const coloured = (id) => addColoured.has(id) || variants.some((v) => v.set && `${id}.background` in v.set);
+  const down = (scope) => {
+    const keys = {};
+    for (const [id, e] of Object.entries(scope)) {
+      const g = glyphOf(id, e, scope);
+      if (!g || (e.background == null && !coloured(id))) continue;
+      const [key, own] = g;
+      keys[id] = key;
+      const { background, ...rest } = e;
+      // (a scope that leaves it no colour, where another colours it, leaves the glyph none too: the main's own colour
+      // there is its drawing's own, which to-code's drawn says on the mark's rule, never an override on the part's; only
+      // a drawing an instance swap takes, swappedDrawing, the one to-code draws so: any other keeps the main's colour)
+      const { background: _own, collections: _cols, ...bare } = own;
+      const strip = background == null && swappedDrawing({ props }, id, e, mainOf);
+      scope[id] = rest; scope[key] = { kind: 'graphic', order: 0, ...(strip ? bare : own), parent: id, ...(background != null && { background }) };
+    }
+    return keys;
+  };
+  const keys = down(anatomy);
+  for (const v of variants) if (v.add) Object.assign(keys, down(v.add));
+  for (const v of variants) if (v.set) for (const [id, key] of Object.entries(keys)) if (`${id}.background` in v.set) { v.set[`${key}.background`] = v.set[`${id}.background`]; delete v.set[`${id}.background`]; }
+}
 /*
  * The library as the toolkit itself renders it (--self): each component's web component and sheet, from its contract,
  * on site.mjs's page, with no project code. Read like a governed mapping (governedReading over to-markup's toParity),
@@ -4258,44 +4311,11 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // (a string with no default draws its layer's words in the design: the reading binds the layer to it, so the words
     // are the design's, kept as its default)
     const props = Object.fromEntries(Object.entries(c.props || {}).map(([k, p]) => { const t = p.type === 'string' && p.default == null && (c.anatomy[(p.sets || [])[0]] || {}).content; return [k, typeof t === 'string' && !/^\{.+\}$/.test(t) ? { ...p, default: t } : p]; }));
-    // (an icon's colour, said on the instance as the reading compares it, goes back on the one glyph inside, as the
-    // design says it and as the sheet writes it; to-figma's glyph, undone)
+    // (an icon's colour back on its one glyph: glyphsDown)
     const mainOf = req('./derive.cjs').byComponentName(Object.values(library));
-    // (keyed as the main names its one glyph; an icon, which the library holds no contract for, as the snapshot names
-    // an icon's vector, `icon`: the sheet writes the colour whatever the key. A main that is anything but its root and
-    // that one glyph is left as read: a colour on its instance cannot be told from a fill of its own)
-    const glyphOf = (id, e, scope) => {
-      // (a part inside it, here or added by a variant: it is open, and its glyph is read as it is)
-      if (!e || e.kind !== 'instance' || [...Object.keys(scope), ...opened].some((k) => k.startsWith(`${id}/`))) return null;
-      const m = mainOf(e.component, e.key);
-      if (!m) return [`${id}/icon`, {}];
-      const rest = Object.entries(m.anatomy).filter(([k]) => k !== 'root');
-      if (rest.length !== 1 || rest[0][1].kind !== 'graphic' || rest[0][1].parent !== 'root') return null;
-      // (the main's glyph whole, its colour too where the instance says none, so the sheet finds nothing of it
-      // overridden but the colour)
-      const { parent: _, ...g } = rest[0][1];
-      return [`${id}/${g.name ? camel(g.name) : rest[0][0]}`, g];
-    };
     const anatomy = { ...placedLooks(first.anatomy, mainOf) }, variants = inDesignStates(JSON.parse(JSON.stringify(first.variants || [])), first, c);
     for (const v of variants) if (v.add) v.add = placedLooks(v.add, mainOf, { ...anatomy, ...v.add }, v.set || {});
-    const opened = variants.flatMap((v) => Object.keys(v.add || {}));
-    // a glyph for every instance a colour lands on (its own, or a variant's set), so a set has a part to land on
-    const coloured = (id) => variants.some((v) => v.set && `${id}.background` in v.set);
-    const down = (scope) => {
-      const keys = {};
-      for (const [id, e] of Object.entries(scope)) {
-        const g = glyphOf(id, e, scope);
-        if (!g || (e.background == null && !coloured(id))) continue;
-        const [key, own] = g;
-        keys[id] = key;
-        const { background, ...rest } = e;
-        scope[id] = rest; scope[key] = { kind: 'graphic', order: 0, ...own, parent: id, ...(background != null && { background }) };
-      }
-      return keys;
-    };
-    const keys = down(anatomy);
-    for (const v of variants) if (v.add) Object.assign(keys, down(v.add));
-    for (const v of variants) if (v.set) for (const [id, key] of Object.entries(keys)) if (`${id}.background` in v.set) { v.set[`${key}.background`] = v.set[`${id}.background`]; delete v.set[`${id}.background`]; }
+    glyphsDown(anatomy, variants, mainOf, c.props);
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);
@@ -6081,11 +6101,17 @@ async function main() {
           // (on the toolkit's own page, a colour its rule keys to the mark, a swapped drawing's own (to-code's `::icon=`),
           // is that drawing's, no colour this component sets: markOwn)
           const keyed = async (p) => { const sel = L.self && await authoredSelector(L.tab, at, p, styles); return !!sel && await call(L.tab, markOwn, selectorParts(sel), at); };
-          const own = (sets(await authoredValue(L.tab, at, 'color', styles)) && !(await keyed('color'))) || (sets(await authoredValue(L.tab, at, 'fill', styles)) && !(await keyed('fill')));
+          const said = { color: sets(await authoredValue(L.tab, at, 'color', styles)), fill: sets(await authoredValue(L.tab, at, 'fill', styles)) };
+          const byMark = { color: said.color && await keyed('color'), fill: said.fill && await keyed('fill') };
+          const own = (said.color && !byMark.color) || (said.fill && !byMark.fill);
           if (own) ownIcon.add(id);
           // (and at a combination where the design leaves a placed icon of another library its own colour, one the code
           // sets none on there either has none read there: the colour around it is no override, unstatedHere)
-          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf)) { x.background = icon; if (boxFill != null) boxGone.add(id); }
+          // (nor where the colour drawn there is the code's rule keyed to the mark alone, the swapped drawing's own colour
+          // (to-code's `::icon=`): the code states it is no override there, so none is read, markOwnOnly)
+          // (its own box fill is the mark's drawing there too, never kept as the mark's own colour: boxGone)
+          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) { x.background = icon; if (boxFill != null) boxGone.add(id); }
+          else if (boxFill != null && markOwnOnly(own, byMark)) boxGone.add(id);
         }
         if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)

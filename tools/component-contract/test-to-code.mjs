@@ -2806,7 +2806,15 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const css = toCss(toned, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, toned]) });
     const rules = sheetRules(css), own = rules.findIndex((r) => /data-icon/.test(r.sel) && r.d.color === 'var(--c-slot)'), over = rules.findIndex((r) => /data-tone="b"/.test(r.sel) && r.d.color === 'var(--c-other)');
     ok('…and a variant\'s override, written after the drawing\'s own colour, wins over it: the mark\'s key adds no weight',
-      own >= 0 && over > own && /:where\(\[data-icon="Slot"\]\)/.test(rules[own].sel), css); } }
+      own >= 0 && over > own && /:where\(\[data-icon="Slot"\]\)/.test(rules[own].sel), css); }
+  // (a combination whose glyph keeps no colour, where another gives it one (from-code --second draws an icon's colour on
+  // its one glyph), is the drawing's own colour there: said on the mark's rule, so a reading reads no override there;
+  // 2026-12-19, a tag's icon read back as its drawing's colour taken from the design)
+  { const toned = { ...host, props: { ...host.props, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, anatomy: { ...host.anatomy, 'slot/background': { kind: 'graphic', parent: 'slot', background: 'C/other' } }, variants: [{ when: { tone: 'b' }, set: { 'slot/background.background': null } }] };
+    const css = toCss(toned, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, toned]) });
+    const rules = sheetRules(css), own = rules.findIndex((r) => /data-tone="b"/.test(r.sel) && /data-icon="Slot"/.test(r.sel) && r.d.color === 'var(--c-slot)');
+    ok('…and a combination whose glyph keeps no colour where another gives it one says the drawing\'s own colour on the mark\'s rule there',
+      own >= 0 && rules.some((r) => !/data-icon/.test(r.sel) && r.d.color === 'var(--c-other)'), css); } }
 // an icon of another library inside a held component, its room about the glyph changed by this one (a split button's
 // chevron padded 6 where the icon button pads it 4): that room is the mark's layout, which the held component's sheet
 // writes on it, so the override is written too, never dropped as the placed instance's own look (2026-11-28)

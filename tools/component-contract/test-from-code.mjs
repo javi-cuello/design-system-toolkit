@@ -163,6 +163,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     const here = { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Alert--solid' } }, none = byComponentName([]);
     ok('the colour around a placed icon is kept where the code sets one or the design states one there; dropped where neither does',
       iconHere(true, here, 'i', none) && !iconHere(false, here, 'i', none) && iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none) && iconHere(false, null, 'i', none));
+    ok('the colour around a placed icon that only the rule keyed to its mark sets is no override, even where the design states one; the component\'s own rule, or no rule, keeps the old answer',
+      !iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none, { color: true }) && !iconHere(false, null, 'i', none, { fill: true })
+      && iconHere(true, here, 'i', none, { color: true }) && iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none, {}));
     ok('a fill reads as currentColor where the design names it so and the page paints the colour the box inherits; else the colour measured',
       keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'currentColor') && !keywordFill('rgb(12, 102, 228)', 'rgb(0, 0, 0)', 'currentColor')
       && !keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'color/text/selected') && !keywordFill('rgb(12, 102, 228)', null, 'currentColor')); }
@@ -1647,6 +1650,23 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('a one-sided join: a two-valued code prop\'s other value is false, another glyph still true; both sides alike say nothing',
       at(two, 'Hidden') === false && at(two, 'Shown') === true && at(many, 'plus', { show: { arg: 'x', values: { true: 'house' } } }) === true
       && at(two, 'a', { show: { arg: 'x', values: { true: 'a', false: 'a' } } }) === true); }
+  // the second trip's glyph for an icon the library holds (its main one drawing glyph): a variant that adds the icon with
+  // no colour, where another adds it coloured, leaves the glyph uncoloured there too, never the main's own colour, which
+  // to-code drew on the part's own rule and the reading took back from the design (2026-12-19, a tag's moon at small gray)
+  { const { glyphsDown } = await import('./from-code.mjs');
+    const moon = { anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', background: 'Own', collections: { Own: 'Palette' } } } };
+    const mainOf = (n) => (n === 'Moon' ? moon : null);
+    const variants = [{ when: { icon: true }, add: { 'w/moon': { kind: 'instance', parent: 'w', component: 'Moon', background: 'Tag' } } },
+      { when: { icon: true, size: 's' }, add: { 'w/moon': { kind: 'instance', parent: 'w', component: 'Moon' } } }];
+    const fixed = JSON.parse(JSON.stringify(variants));
+    glyphsDown({}, variants, mainOf, { icon: { type: 'instance', swaps: ['w/moon'] } });
+    const [on, off] = variants.map((v) => v.add['w/moon/vector']);
+    ok('…a variant adding a held icon with no colour gives its glyph none, the main\'s own colour left to its own sheet',
+      !!on && on.background === 'Tag' && !!off && off.background === undefined && off.collections === undefined && off.kind === 'graphic', JSON.stringify(variants));
+    // (review: only a drawing an instance swap takes, which to-code draws on its mark's rule; a fixed icon keeps the
+    // main's own colour, else nothing would write any)
+    glyphsDown({}, fixed, mainOf, {});
+    ok('…a fixed icon (no swap takes it) keeps the main\'s own colour on its glyph', fixed[1].add['w/moon/vector'].background === 'Own', JSON.stringify(fixed)); }
   // the second trip draws the first reading's layers against the design's props: a combination layer's rest (a library's
   // Select, a toggletip at no label, inline, small) held nowhere under the design's `enabled`, and the part a hover also
   // adds was hidden at rest by the sheet (log14, second leg +1)
@@ -2591,6 +2611,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     ok('a colour keyed to the mark it colours (data-icon, its own component) is that drawing\'s; on the part\'s rule, another mark\'s or an element no mark, it is not',
       own('.b > .b__slot[data-icon="Slot"]') && !own('.b > .b__slot') && !own('.b > .b__slot[data-icon="Other"]') && !own('[data-icon="Slot"] > .x[data-icon="Slot"]') && !own('.b > .b__slot[data-icon="Slot"]', 'plain'));
     globalThis.document = was2; }
+  // (a render whose glyph colour only the mark's own rule sets reads no override there, from the code alone; one the
+  // component's own rule sets, or none sets, is left to iconHere)
+  { const { markOwnOnly } = await import('./from-code.mjs');
+    ok('a placed icon coloured only by the rule keyed to its mark reads its drawing\'s own colour, no override; the component\'s own rule, or no rule, is not that',
+      markOwnOnly(false, { color: true, fill: false }) && markOwnOnly(false, { color: false, fill: true }) && !markOwnOnly(true, { color: true, fill: false }) && !markOwnOnly(false, { color: false, fill: false }) && !markOwnOnly(false, null)); }
   ok('every field a placed instance\'s styling is read into names the CSS it is read from', ['background', 'layout', 'radius', 'border', 'shadow', 'overflow'].every((f) => INSTANCE_CSS[f] && INSTANCE_CSS[f].length));
   // a padding that differs between start and end is written logically (to-code), so whose rule wrote it is asked of those too
   ok('a placed instance\'s layout names the logical padding to-code writes, block, inline and each start and end', ['padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'].every((p) => INSTANCE_CSS.layout.includes(p)));

@@ -1948,7 +1948,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // (2026-12-15: a button's icon at Secondary drew the inherited black where the design leaves it its own colour))
   for (const [id, e] of Object.entries(a)) {
     const handedBack = e.foreign === true && !Object.values(a).some((x) => x && x.parent === id);
-    if ((e.kind !== 'instance' && !handedBack) || Object.values(a).some((x) => x.parent === id && x.kind === 'graphic') || insideAny(id)) continue;
+    // (a swapped drawing whose glyph is recorded with no colour at this combination, the colour it is given elsewhere
+    // left off here (from-code --second draws an icon's colour on its one glyph), is that drawing's own colour here too:
+    // its mark's rule says it, so a reading tells it from an override, never the part's own rule's colour)
+    const glyphs = Object.values(a).filter((x) => x.parent === id && x.kind === 'graphic');
+    if ((e.kind !== 'instance' && !handedBack) || (glyphs.length && !(glyphs.length === 1 && glyphs[0].background == null && swappedDrawing(c, id, e, mains))) || insideAny(id)) continue;
     // (its main's own, else, for an icon the library holds no contract for, the colour the contracts placing it record)
     const glyph = ownGlyphOf(mains, e.component, e.key, e.with);
     if (!glyph) continue;
@@ -2933,7 +2937,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
 /* A component that is a drawing alone: no props, nothing but boxes and shapes (a placeholder slot, a mark). */
 /* A placed drawing alone the library holds (isDrawing) that an instance swap of `c`'s takes at `id` (a slot's
    placeholder): to-markup draws it as a mark (data-icon, swapOf), which no sheet of the drawing's own draws. */
-const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
+export const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 /* Where a combination places a part's boxes otherwise than the contract records them (chain reads each box's record,
    the anatomy's or the variant's that adds it): a variant that swaps a placed instance for another component, or
    detaches one around the part (layers.mjs expand). The part is then keyed by that placing, `::at=` and each such box
