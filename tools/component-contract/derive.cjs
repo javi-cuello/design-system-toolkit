@@ -736,9 +736,13 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       const frame = up && up.type === 'GROUP' && !inGroup ? framesAbove(byKey, segs)[0] : up;
       if (e.absolute && e.constraints && frame && frame.w != null && node.w != null) {
         const at = (v) => +v.toFixed(6);
+        // (the frame's element as this place reads it: the copy set aside outside an instance keeps the frame's own
+        // stretch, which the one inside it drops, asInInstance; a group's child reads the frame holding the group)
+        let fs = parent;
+        while (fs && nodeAt.get(keyOf(fs)) !== frame) fs = (byKey.get(keyOf(fs)) || {}).parent;
+        const upEl = fs ? (!inInstance && aside.get(idOf(fs))) || out[idOf(fs)] : null;
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
           const c = e.constraints[axis];
-          const upEl = frame === up && parent != null ? out[idOf(parent)] : null;
           const stretchedUp = !!upEl && !!upEl.absolute && (upEl.constraints || {})[axis] === 'stretch' && typeof upEl[size] !== 'number';
           const unfixed = c === 'scale' && !QUARTER(frame.rotation) && (stretchedUp || /^(HUG|FILL)$/.test(String(frame.sizing || '').split('/')[axis === 'horizontal' ? 0 : 1] || ''));
           if (c !== 'stretch' && c !== 'max' && c !== 'center' && !unfixed) continue;

@@ -440,6 +440,24 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a part scaled with a parent stretched in its own is its offsets from both edges on each axis that parent stretches along, its point alone on the other',
     JSON.stringify(both['box/shine'].absolute) === '{"x":-160,"y":0,"end":160,"bottom":0}' && JSON.stringify(tall['box/shine'].absolute) === '{"x":-160,"y":0,"bottom":0}'
     && both.box.width === undefined && tall.box.width === 160, [both, tall]);
+  // a part scaled in a fixed frame that stretches in its own parent (a spacing block's frame stretched top to bottom in a
+  // root 160 high, a rule scaled in it): the frame's height is dropped as its insets say it, so the rule's far edge is
+  // said too, else the share is stated nowhere and the compare leaves it out (2026-12-18); on the axis the frame is fixed
+  // on, its width says the share and none is written; a frame stretched but turned a quarter keeps its size and writes
+  // none; and one inside an instance drawn open gets it back with the place set aside, read against the frame's own
+  // stretch there, not the instance's copy that drops it
+  const rule = { name: 'Rule', type: 'RECTANGLE', x: 20, y: 10, w: 100, h: 140, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/x'] };
+  const stretchFrame = (frameTurn) => ({ name: 'Frame', type: 'FRAME', x: 0, y: 0, w: 160, h: 160, sizing: 'FIXED/FIXED', constraints: 'MIN/STRETCH', ...(frameTurn && { rotation: frameTurn }), children: [rule] });
+  const block = (frameTurn) => derive({ name: 'Block', id: '1:1', props: {}, variants: [{ name: 'Block', type: 'COMPONENT', w: 160, h: 160, children: [stretchFrame(frameTurn)] }] }).anatomy;
+  const stretchedUp = block(null), turnedUp = block(90);
+  const emptyMain = { name: 'Foreign', id: '9:9', props: {}, variants: [{ name: 'Foreign', type: 'COMPONENT', w: 160, h: 160, sizing: 'FIXED/FIXED', children: [] }] };
+  const openRule = derive({ name: 'Host', id: '1:2', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'VERTICAL', children: [
+    { name: 'Foreign', type: 'INSTANCE', instanceOf: 'Foreign', w: 160, h: 160, sizing: 'FIXED/FIXED', children: [stretchFrame(null)] }] }] }, ['Foreign'], { mains: mainsFrom({ Foreign: emptyMain }) }).anatomy['foreign/frame/rule'];
+  // covers derive: constraint-scale
+  ok('a part scaled in a frame stretched on that axis, its size dropped, is its offsets from both edges there, not on the axis the frame is fixed on; a frame turned a quarter writes none; inside an instance drawn open, the same',
+    stretchedUp.frame.height === undefined && JSON.stringify(stretchedUp['frame/rule'].absolute) === '{"x":20,"y":10,"bottom":10}'
+    && turnedUp['frame/rule'].absolute.bottom === undefined
+    && !!openRule && !!openRule.absolute && openRule.absolute.bottom === 10 && openRule.absolute.end === undefined, [stretchedUp, turnedUp, openRule]);
   // covers derive: vector-shape
   ok('a vector keeps its paths, Figma\'s own, and not their digest', JSON.stringify(A1['free/line'].paths) === '[{"windingRule":"NONE","data":"M 0 0 L 8 0"}]' && !('outline' in A1['free/line']));
   // a path that says nothing beyond the layer's box is no shape: a line along a box of no height (or width), which the
