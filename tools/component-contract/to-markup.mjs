@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract, wordsOf as sheetWords } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -700,8 +700,13 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || { ...e, layout: e.layout || (M.root || {}).layout };
       // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
       const vector = vectorSvgOf(m, back[mk] || mk, settings);
-      const css = (y, par) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
-      const mine = css(L, up(rel)), theirs = css(X, M[X.parent] || M.root || {});
+      const css = (y, par, words = y.kind === 'text' ? y.content : null) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
+      // (the placed part as its own sheet writes it: words bound to its property are that property's default there, never
+      // the words this instance passes, so white space the passed words keep and the default does not is this one's to say:
+      // to-code wordsOf, css.mjs kept)
+      const raw = X.kind === 'text' && [m.anatomy || {}, ...(m.variants || []).map((v) => v.add || {})].map((A) => A[back[mk] || mk]).find(Boolean);
+      const bound = raw && raw.kind === 'text' && typeof raw.content === 'string' && /^\{.+\}$/.test(raw.content);
+      const mine = css(L, up(rel)), theirs = bound ? css({ ...X, content: raw.content }, M[X.parent] || M.root || {}, sheetWords(m, raw)) : css(X, M[X.parent] || M.root || {});
       const placing = /^(position|inset|top|right|bottom|left|order|z-index|translate)/;
       // (and a paint the placed part draws that the design takes away, unset)
       const gone = [...theirs.keys()].filter((k) => !mine.has(k) && /^(background|border|box-shadow|outline)/.test(k) && !/radius/.test(k)).map((k) => `${k}: unset`);

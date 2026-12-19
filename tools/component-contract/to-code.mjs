@@ -1600,8 +1600,9 @@ export function turnedParts(c) {
 }
 
 /* What a text bound to a text property of `contract` shows: that property's default (css.mjs `words`, which says its
-   white space from it); null for any other layer. */
-const wordsOf = (contract, x) => {
+   white space from it); null for any other layer. Shared with to-markup, which says what an instance's override changes
+   against the sheet this writes. */
+export const wordsOf = (contract, x) => {
   const b = x && x.kind === 'text' && typeof x.content === 'string' && /^\{(.+)\}$/.exec(x.content), d = b && contract && contract.props && contract.props[b[1]] ? contract.props[b[1]].default : null;
   return typeof d === 'string' ? d : null;
 };

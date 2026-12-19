@@ -523,6 +523,15 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const st = (x) => (((insideOf(x, 'base', colOf, { sheet: false }).items || {}).attrs) || {}).style;
   ok('a part filling across a placed instance that states no layout is styled as its component\'s column lays it out: no grow down it', st(two) === undefined, st(two));
   ok('…and one whose instance states a row of its own grows along it', /flex: 1 1 0/.test(st({ ...two, base: { ...two.base, layout: { direction: 'row' } } }) || ''), st({ ...two, base: { ...two.base, layout: { direction: 'row' } } }));
+  // (2026-12-19, a tag's overflow popover listing its names one per line: the words an instance passes a placed component's
+  // text property keep newlines its default does not, so the placed sheet, written from the default, collapses them; the
+  // override says the white space, nested, `sheet` false, as a placed component's placed one is)
+  const tip = { component: 'Tip', props: { label: { type: 'string', default: 'Tip', sets: ['words'] } }, anatomy: { root: { kind: 'container' }, words: { kind: 'text', parent: 'root', order: 0, width: 'hug', height: 'hug', autoResize: 'width_and_height', content: '{label}' } }, variants: [] };
+  const tipOf = (n) => ({ Tip: tip })[n] || null;
+  const said2 = { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', component: 'Tip', with: { label: 'A\nB' } }, 'tip/words': { kind: 'text', parent: 'tip', order: 0, width: 'hug', height: 'hug', autoResize: 'width_and_height', content: 'A\nB' } };
+  const ws = (x) => (((insideOf(x, 'tip', tipOf, { sheet: false }).words || {}).attrs) || {}).style || '';
+  ok('words an instance passes a placed text, keeping newlines its default does not, say their white space over the placed sheet\'s', /white-space: pre\b/.test(ws(said2)), ws(said2));
+  ok('…and words with none say nothing of it', !/white-space/.test(ws({ ...said2, tip: { ...said2.tip, with: { label: 'A B' } }, 'tip/words': { ...said2['tip/words'], content: 'A B' } })));
   // (second review: its layers are read by their own hooks under the part's, toParity's `added`)
   const pm = toParity(host, 'host', { naming: ELEMENT, library: hostLib, framework: 'web-components' }).layers, gk = Object.keys(pm).find((k) => /Glyph$/.test(k));
   ok('…and its layers are mapped, read by their own hooks under the part it stands in', !!gk && typeof pm[gk] === 'string' && /\[data-part="glyph"\]$/.test(pm[gk]), JSON.stringify(pm));
