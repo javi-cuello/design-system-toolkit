@@ -1665,6 +1665,26 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: size-hug
   ok('…a child turned a quarter fills along by its sizing on the parent\'s axes', turnedFill.anatomy.root.width === 60 && JSON.stringify(turnedFill.hugHeld) === '{"root.width":[{}]}'
     && turnedFixed.anatomy.root.width === 'hug' && !('hugHeld' in turnedFixed), JSON.stringify([turnedFill.anatomy.root.width, turnedFill.hugHeld, turnedFixed.anatomy.root.width, turnedFixed.hugHeld]));
+  // (2026-12-19: an instance of a component the library holds no contract for hugs what only its component holds; the
+  // walk records none of it, so code drew it empty and it hugged to 0, a skeleton stretched over it 0 high where Figma
+  // has 48: it keeps its drawn size, said held. One whose component is held hugs its component's layers, as drawn)
+  const placedHug = (of) => ({ name: 'P', id: '9:9', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 100, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG',
+    children: [{ name: 'Base', type: 'INSTANCE', instanceOf: of, w: 100, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FILL/HUG', children: [] }] }] });
+  const heldMain = { name: 'Held', id: '9:10', props: {}, variants: [{ name: 'Held', type: 'COMPONENT', w: 100, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG', children: [{ name: 'T', type: 'TEXT', text: 'x', w: 100, h: 48, sizing: 'FIXED/FIXED' }] }] };
+  const unheld = derive(placedHug('Unheld'), ['Held'], { mains: mainsFrom({ Held: heldMain }) }), ownHeld = derive(placedHug('Held'), ['Held'], { mains: mainsFrom({ Held: heldMain }) });
+  // covers derive: size-hug
+  ok('an instance hugging insides no contract holds keeps its drawn size, said held; one whose component is held hugs',
+    unheld.anatomy.base.height === 48 && JSON.stringify(unheld.hugHeld) === '{"base.height":[{}]}' && ownHeld.anatomy.base.height === 'hug' && !(ownHeld.hugHeld || {})['base.height'],
+    JSON.stringify([unheld.anatomy.base.height, unheld.hugHeld, ownHeld.anatomy.base.height, ownHeld.hugHeld]));
+  // (…not inside another instance, whose layers its own component's contract says: a list title's tag inside its actions
+  // instance read 24 by 18 against the hug its actions component draws, 4 rows)
+  const nestedIn = (outer) => derive({ name: 'N', id: '9:11', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 100, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG',
+    children: [{ name: 'Outer', type: 'INSTANCE', instanceOf: outer, w: 100, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG', children: placedHug('Unheld').variants[0].children }] }] }, ['Held'], { mains: mainsFrom({ Held: heldMain }) });
+  const nested = nestedIn('Held'), nestedUnheld = nestedIn('Unheld2');
+  // covers derive: size-hug
+  ok('…but not one inside another instance whose component\'s contract says its layers; inside one no contract holds, it is held', !(nested.hugHeld || {})['outer/base.height'] && nested.anatomy['outer/base'].height === 'hug'
+    && nestedUnheld.anatomy['outer/base'].height === 48 && JSON.stringify(nestedUnheld.hugHeld) === '{"outer/base.height":[{}]}',
+    JSON.stringify([nested.anatomy['outer/base'], nested.hugHeld, nestedUnheld.anatomy['outer/base'], nestedUnheld.hugHeld]));
   // (a minimum or maximum bounding it there: its hug is theirs, not held; a badge 16 to 34 wide round its filling label)
   const badge = (b) => derive({ ...rowOf({ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }), variants: [{ ...rowOf(null).variants[0], w: 16, h: 16, pad: [0, 4, 0, 4], sizing: 'HUG/HUG', ...b, children: [{ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }] }] });
   const bounded = badge({ minWidth: 16, maxWidth: 34 }), capped = badge({ maxWidth: 34 });

@@ -174,6 +174,15 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
       // drawing hugs where the library does and code, which reads the number, is not compared by it; anatomies moves it)
       if (held.length) e.hugHeld = held;
     }
+    // an instance that hugs while the walk records nothing it holds hugs its component's layers: where no contract the
+    // library holds is that component (anatomies, by `mains`), nothing would say them, and code would hug to 0 (a search's
+    // hidden base 48 high, a skeleton stretched over it); its drawn size is kept, Figma still hugging there (hugHeld)
+    if (n.type === 'INSTANCE' && n.layout && !kids.length) {
+      const at = {};
+      if (e.width === 'hug' && typeof n.w === 'number') at.width = b.w ?? n.w;
+      if (e.height === 'hug' && typeof n.h === 'number') at.height = b.h ?? n.h;
+      if (Object.keys(at).length) e.insidesHug = at;
+    }
     // one that hugs along its direction while a layer in its flow fills there has no size of its own to hug: Figma makes
     // such a frame fixed on that axis, and one that still says it hugs keeps the size it was drawn at (a card 402 high,
     // its content filling it, stays 402 with its preview hidden), so that size is the part's, held as above; at 0 in
@@ -1076,6 +1085,14 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds, characters.slots, variantOf(t)) }));
   // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
   // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
+  // (an instance hugging insides the walk does not record, element's insidesHug: its drawn size where no contract of the
+  // library is its component, else it hugs its component's layers; never inside another instance, whose layers its own
+  // component's contract says; inside an instance of a component no contract holds, it is held as if outside)
+  const inInstance = (a, k) => { for (let p = a[k] && a[k].parent; p; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance' && mains(a[p].component, a[p].key || null)) return true; return false; };
+  for (const f of flat) for (const [k, x] of Object.entries(f.anatomy)) if (x && x.insidesHug) {
+    if (mains && x.component && !inInstance(f.anatomy, k) && !mains(x.component, x.key || null)) { Object.assign(x, x.insidesHug); x.hugHeld = [...new Set([...(x.hugHeld || []), ...Object.keys(x.insidesHug)])]; }
+    delete x.insidesHug;
+  }
   for (const f of flat) { const m = new Map(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugHeld) { m.set(k, x.hugHeld); delete x.hugHeld; } if (m.size) HELD.set(f, m); }
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
   // variant's, but for its place (a flip is walked from a detached instance, whose sizes are its own: a root 420 wide)
