@@ -30,7 +30,7 @@ ok('stepsOf: a project with no repo has its token build said skipped', stepsOf('
 // (a fake status.mjs meets for one project: its row and whether its shares meet the bar; `bar(p, n)` says it for the
 // project's nth ask)
 const meetsFake = (bar = () => false, asked = []) => async (p) => { const n = asked.filter((x) => x === p).length; asked.push(p); const b = bar(p, n);
-  return { ok: b && n > 0, rows: [[p, b ? '96% / 97%' : '80% / 90%', b ? '95% / 95%' : '85% / 85%', '0', '0', b && n > 0 ? 'pass' : b ? 'not read twice the same (eval.mjs --self --twice): x' : 'panel low, held-out low']], bars: [b] }; };
+  return { ok: b && n > 0, rows: [[p, b ? '96% / 97%' : '80% / 90%', b ? '95% / 95%' : '85% / 85%', '0', '0', b && n > 0 ? 'pass' : b ? 'not read twice the same (eval.mjs --self --twice): x' : 'panel low, held-out low']], bars: [b], under: [!b] }; };
 const go = async (projects, rcOf = () => 0, opts = {}) => {
   const out = fs.mkdtempSync(path.join(tmp, 'out-')), ran = [], said = [], events = [];
   let live = 0, most = 0;
@@ -114,6 +114,11 @@ ok('measureAll: a project this checkout may not write is refused, before any ste
 { const fails = new Set(), meetsOf = async (p) => { if (p === 'lib-a' && !fails.has(p)) { fails.add(p); throw new Error('no ledger'); } return { ok: false, rows: [[p, 'not measured', 'not measured', '0', '0', 'no panel, no held-out']], bars: [false] }; };
   const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf });
   ok('measureAll guard: a last reading that cannot be read, or none yet, blocks nothing', t.rc === 0 && t.ran.length === 10 && !t.said.some((l) => /waits on/.test(l)), t.said.join('\n')); }
+// (a front landed since: its reading stale by today's inputs, under the bar; meets' `under` false, `bars` false)
+{ const meetsOf = async (p) => (p === 'lib-a' ? { ok: false, rows: [[p, '80% / 90%', '85% / 85%', '2', '0', 'panel low, held-out low, stale']], bars: [false], under: [false] }
+    : { ok: false, rows: [[p, '96% / 97%', '95% / 95%', '0', '0', 'not read twice the same']], bars: [true], under: [false] });
+  const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf });
+  ok('measureAll guard: a reading under the bar but stale or unread since a front landed blocks nothing (the re-measure reads it)', t.rc === 0 && t.ran.length >= 10 && !t.said.some((l) => /waits on/.test(l)), t.said.join('\n')); }
 { const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf: meetsFake(() => true) });
   ok('measureAll guard: control, every project at the bar runs them all', t.rc === 0 && !t.said.some((l) => /waits on/.test(l)) && t.ran.some((r) => r.log.endsWith('/lib-b-round.log')), t.said.join('\n')); }
 ok('optionsOf: --anyway is taken, else off', optionsOf({ root: 'r', projects: 'a,b', rest: ['--anyway'] }).anyway === true && optionsOf({ root: 'r', projects: 'a,b' }).anyway === false);

@@ -298,6 +298,15 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     assert.match(sw, /measure of stage S7 at [0-9a-f]{8} since \d\d:\d\d: waiting on lib-b, under the bar: a whole-stage re-measure waits on their fronts/, sw);
     assert.doesNotMatch(sw, /re-plan due/, sw);
     assert.match(summaryLine(main), /; measure waiting on lib-b \(bin\/train status\)$/);
+    // control: an exit 2 with a plain refusal (a usage error, an unknown label), not the wait line, is a measure ended
+    fs.writeFileSync(path.join(tmp, 'refused.sh'), '#!/bin/sh\necho "no context document for nope"\nexit 2\n', { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/refused.sh\``, `\`sh ${tmp}/exit.sh\``));
+    const k8 = wt('k8'); edit(k8, 'tools/a/k8.txt', 'k8\n'); reviewed(k8); assert.equal(train(k8, 'ready').code, 0);
+    r = train(main, 'run', '--now', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    const sr = await until(() => { const s = train(main, 'status', '--plan', plan).out; return /re-plan due/.test(s) && s; });
+    assert.match(sr, /: ended; measure `sh .*refused\.sh` exit 2/, sr); assert.doesNotMatch(sr, /waiting on/, sr);
+    assert.match(sr, /re-plan due: (flat: )?the full measure of \d\d:\d\d /, sr);
+    train(main, 'replanned');
     fs.writeFileSync(plan, table(`\`sh ${tmp}/measure.sh\` prose`, `\`sh ${tmp}/exit.sh\` 0`)); }
   // a land still queued: no measure starts, said, since its land would move main under the measure
   reset();

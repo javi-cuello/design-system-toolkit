@@ -176,7 +176,8 @@ export function measure(id, all, held = []) {
    reading today (`unread`) fails it, a line's `of` counting only what was read; under a stage that `repeats`, so does a
    self reading not seen read the same twice (`unrepeated`). A line that still `owes` its base a component (eval.mjs
    roundFlips: flipped, or not drawn) fails it too, the components named. Without `staleNow`, the lines' own counts.
-   → { ok, rows: [[project, panel, held-out, stale, owed, verdict]], bars: [shares at the target, per project] } */
+   → { ok, rows: [[project, panel, held-out, stale, owed, verdict]], bars: [shares at the target, per project], under:
+   [both shares read, fresh by today's inputs and under the target, per project: what blocks a whole-stage re-measure] } */
 export function meets(id, projects, panelLedgers, heldLedgers, root = null, { staleNow = null } = {}) {
   const m = MEASURES[id];
   if (!m?.target) throw new Error(`stage ${id} has no target in MEASURES`);
@@ -223,15 +224,18 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const gapsOf = (xs) => { const by = {}; for (const x of xs) for (const [k, n] of Object.entries((x && x[m.gaps]) || {})) by[k] = (by[k] || 0) + n;
       const l = Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)); return l.length ? l.map(([k, n]) => `${k} ${n}`).join(', ') : 'none'; };
     const note = m.gaps && (a || b) ? `${label}, named gaps set aside: panel ${a ? gapsOf(pa) : 'not measured'}; held-out ${b ? gapsOf(pb) : 'not measured'}` : null;
-    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, note, bar: !!a && !!b && a.pass && b.pass };
+    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, note, bar: !!a && !!b && a.pass && b.pass,
+      // (under: both shares read, fresh by today's inputs (nothing stale, unread, unchecked or read since its round line),
+      // and under the target; a stale or unread one is the re-measure's to read, never a blocker of it)
+      under: !!a && !!b && !(a.pass && b.pass) && !stale && !unchecked && !unread.length && !unbound.length };
   });
   // (`bars`: per project, its panel and held-out shares at the target, whatever else fails it: measure.mjs reads the
   // self leg twice on it)
-  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean), bars: rows.map((r) => !!r.bar) };
+  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean), bars: rows.map((r) => !!r.bar), under: rows.map((r) => !!r.under) };
 }
-/* What blocks a stage not met, from meets' result: the projects read under the bar (a share read, `bars` false), the
-   line naming them, else ''. A project not measured is no blocker of a re-measure: measuring it is the remedy. */
-export const underBar = (r) => { const ps = r.rows.filter((row, i) => !r.bars[i] && row[1] !== 'not measured' && row[2] !== 'not measured').map((row) => row[0]);
+/* What blocks a stage not met, from meets' result: the projects whose fresh reading is under the bar (meets `under`),
+   the line naming them, else ''. One not measured, stale or unread is no blocker of a re-measure: reading it is the remedy. */
+export const underBar = (r) => { const ps = r.rows.filter((row, i) => r.under[i]).map((row) => row[0]);
   return ps.length ? `\nblocked by ${ps.join(', ')}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refuses it; one alone, --projects <it>, runs)` : ''; };
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
 export function foundIn(panelLedgers, label, root = null) {

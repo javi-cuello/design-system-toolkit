@@ -206,6 +206,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   mk('exact', [f(19, 20), held(19, 20)]);        // 95% on both
   mk('under', [f(19, 20), held(949, 1000)]);     // 94.9% held-out
   mk('stale', [f(20, 20), held(20, 20, { stale: 1, measured: 19 })]);
+  mk('staleunder', [f(20, 20), held(15, 20, { stale: 1, measured: 19 })]);
   mk('nohold', [f(20, 20)]);
   mk('older', [f(20, 20, { definition: 2 }), f(1, 20, { definition: 1 }), held(20, 20, { definition: 2 })]);
   mk('olderheld', [f(20, 20, { definition: 2 }), held(20, 20, { definition: 1 })]);
@@ -219,6 +220,8 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: not met, the project under the bar named as the blocker a whole-stage re-measure waits on, the one at the bar not',
     /^blocked by under, under the bar: a whole-stage re-measure waits on their fronts/m.test(under.stdout) && !/blocked by .*exact/.test(under.stdout), under.stdout);
   const stale = meet('stale');
+  const staleUnder = meet('staleunder');
+  ok('--meets: a reading under the bar but stale by today is no blocker (the re-measure reads it)', staleUnder.status === 1 && /held-out low/.test(staleUnder.stdout) && !/blocked by/.test(staleUnder.stdout), staleUnder.stdout);
   ok('--meets: control, a stale reading at the bar names no project under the bar; met names no blocker', !/blocked by/.test(stale.stdout) && !/blocked by/.test(pass.stdout), stale.stdout + pass.stdout);
   ok('--meets: a stale reading fails even at 100%', stale.status === 1 && /stale/.test(stale.stdout) && !/S1: met/.test(stale.stdout), stale.stdout);
   const nohold = meet('nohold');

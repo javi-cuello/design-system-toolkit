@@ -14,7 +14,7 @@
  *   node tools/component-contract/measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs 4] [--out <dir>] [--anyway]
  *
  * More than one project: before any step, each one's last reading is read (status.mjs meets, as the share is). Where one
- * reads under the stage's bar (meets `bars`), the stage cannot exit whatever the others read, so the run is refused,
+ * reads under the stage's bar, fresh by today's inputs (meets `under`; a stale or unread one blocks nothing), the stage cannot exit whatever the others read, so the run is refused,
  * exit 2, each such project named with its share and why (waitLine, the line bin/train reads as waiting): a
  * whole-stage re-measure waits on its fronts, a one-project run (--projects <it>) is allowed, and --anyway skips the
  * guard. A project whose last reading cannot be read, or has none, blocks nothing.
@@ -100,10 +100,12 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
   const bad = projects.map((p) => ws[p].error || refusal(p)).filter(Boolean);
   if (bad.length) { for (const b of bad) say(b); return 2; }
   // (several projects, one under the bar by its last reading: the stage cannot exit whatever the others read, so the
-  // whole-stage run waits on that one's fronts; a reading that cannot be read, or none yet, blocks nothing)
+  // whole-stage run waits on that one's fronts; only a fresh reading blocks (meets `under`): one stale or unread since a
+  // front landed is the re-measure's to read, else the train's re-measure is refused for ever; one that cannot be read,
+  // or none yet, blocks nothing)
   if (projects.length > 1 && !anyway) {
     const under = (await Promise.all(projects.map(async (p) => { try { const m = await meetsOf(p), r = m.rows[0];
-      return m.bars[0] || r[1] === 'not measured' || r[2] === 'not measured' ? null : `  ${p}: panel ${r[1]}, held-out ${r[2]}; ${r[5]}`; } catch { return null; } }))).map((l, i) => l && [projects[i], l]).filter(Boolean);
+      return !m.under?.[0] ? null : `  ${p}: panel ${r[1]}, held-out ${r[2]}; ${r[5]}`; } catch { return null; } }))).map((l, i) => l && [projects[i], l]).filter(Boolean);
     if (under.length) {
       say(`${waitLine(under.map(([p]) => p))}, under the ${STAGE} bar by the last reading, so the stage cannot exit whatever the others read:`);
       for (const [, l] of under) say(l);
