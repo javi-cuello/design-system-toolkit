@@ -2267,6 +2267,33 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('required: a name the generated type requires from the caller keeps no reading out of strict, and the headline says it apart',
     isStrict(x) && unsaidNote([['a', x], ['b', { ...x, required: [{ at: 'close', name: 'closeLabel' }, { at: 'more', name: 'moreLabel' }] }], ['c', { rows: [] }]]) === '; 3 names required from the caller (2 components)'
     && unsaidNote([['a', { ...x, unsaid: [{ at: 'p', kind: 'element' }] }]]) === '; 1 with something no source states, left unwritten (element 1); 1 name required from the caller (1 component)', unsaidNote([['a', x]])); }
+// (2026-12-19: the strict count said how many fell short, never which nor why; each one short is said under it and kept
+// on the round's line, notStrict, so a later read names it without reading again; one not tagged is not known strictly,
+// so in neither)
+{ const { report, roundLines, notStrictOf } = await import('./eval.mjs');
+  const legs = { self: { a: { rows: [], assisted: {} }, b: { rows: [{ at: 'x' }, { at: 'y' }], assisted: { 'text-align': ['t'] }, left: [{ at: 'z', gap: 'inside-foreign' }], unsaid: [{ at: 'p', kind: 'element' }, { at: 'q', kind: 'element' }, { at: 'r', kind: 'unread-library' }] }, c: { rows: [], assisted: {}, unsaid: [{ at: 'p', kind: 'element' }] }, d: { rows: [], untagged: true }, e: { skipped: 'no code' } } };
+  const said = [], log = console.log; console.log = (...a) => said.push(a.join(' '));
+  try { report('lib', { legs }, null, false); } finally { console.log = log; }
+  const line = roundLines('lib', { legs }, { commit: 'c0', date: 'd' })[0];
+  ok('notStrict: each component short of strict is said under the strict count with its rows, rows left, fields guessed and unsaid kinds, and kept on the round line; a strict, an untagged and an unread one in neither',
+    typeof notStrictOf === 'function' && JSON.stringify(notStrictOf(Object.entries(legs.self))) === JSON.stringify([{ name: 'b', rows: 2, left: 1, assisted: 1, unsaid: ['element', 'element', 'unread-library'] }, { name: 'c', rows: 0, left: 0, assisted: 0, unsaid: ['element'] }])
+    && said.includes('  not strict: b · rows 2 · left 1 · assisted 1 · unsaid element 2, unread-library 1') && said.includes('  not strict: c · rows 0 · left 0 · assisted 0 · unsaid element 1')
+    && said.filter((l) => l.startsWith('  not strict:')).length === 2 && said.findIndex((l) => /^lib self: strictly 1 of 5/.test(l)) === said.findIndex((l) => l.startsWith('  not strict:')) - 1
+    && JSON.stringify(line.notStrict) === JSON.stringify(notStrictOf(Object.entries(legs.self))), { said, line }); }
+// (round 1 review of the above: a reading held out of strict by what it was not compared on said all zeros; each line
+// names at least one cause, the reading's own: stale, predicted, and the rest compared() and isSame check)
+{ const { report, notStrictOf, roundLines, reportRoundLines } = await import('./eval.mjs');
+  const legs = { self: { s: { rows: [], assisted: {}, stale: 'its inputs changed since' }, u: { rows: [], assisted: {}, predicted: 'unknown' }, p: { rows: [], assisted: {}, predicted: 3, cut: 2, combinations: 0, lacks: 'geometry', notCompared: ['x.h'], skippedCombinations: 1 }, n: { rows: [] } } };
+  const said = [], log = console.log; console.log = (...a) => said.push(a.join(' '));
+  try { report('lib', { legs }, null, false); } finally { console.log = log; }
+  const e = Object.fromEntries(notStrictOf(Object.entries(legs.self)).map((x) => [x.name, x.held]));
+  const ns = said.filter((l) => l.startsWith('  not strict: '));
+  ok('notStrict: a reading held out of strict by what it was not compared on names that, never all zeros: stale, predicted (a number or unknown), cut, none compared, lacks, fields not compared, combinations skipped, no tags',
+    JSON.stringify(e.s) === '["stale: its inputs changed since"]' && JSON.stringify(e.u) === '["predicted unknown"]'
+    && JSON.stringify(e.p) === '["predicted 3","cut 2","no combination compared","lacks geometry","1 field not compared","1 combination skipped"]' && JSON.stringify(e.n) === '["not tagged"]'
+    && ns.length === 4 && ns.includes('  not strict: s · rows 0 · left 0 · assisted 0 · unsaid none · stale: its inputs changed since') && ns.includes('  not strict: u · rows 0 · left 0 · assisted 0 · unsaid none · predicted unknown'), { e, ns });
+  ok('notStrict: a held-out line names no component, so keeps none; the panel\'s line keeps it',
+    !('notStrict' in reportRoundLines('lib', { legs }, { commit: 'c', date: 'd' }, [{ set: 'held-out', names: ['s', 'u', 'p', 'n'], whole: true }])[0]) && roundLines('lib', { legs }, { commit: 'c', date: 'd' })[0].notStrict.length === 4); }
 // S2's tier (the person's ruling, 2026-12-15, the round trip's plan, Rulings "S2's tier"): the same apart from named
 // gaps counts a component whose only differing rows are generator-unsaid, its gap list of NAMED_GAPS' kinds, and no guess;
 // strict is unchanged beside it, and any other row, a row left to code or a guess keeps it out of both
@@ -2535,7 +2562,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const said2 = []; console.log = (l) => said2.push(l);
   try { (await import('./eval.mjs')).report('bare', { legs: { self: { a: { rows: [], assisted: {}, foreign: { none: 'no library' } } } } }); } finally { console.log = log; }
   ok('with no library, another library\'s instances are said not counted, never counted', /another library's instances not counted \(no library\)/.test(said2[0]) && !/drawn open/.test(said2[0]), said2);
-  ok('the headline says each gap\'s rows and another library\'s instances drawn open and left closed, on its one line', said.length === 1 && /2 rows left to code \(inside-foreign 1, pointer-only-part 1\); another library's instances 1 drawn open, 3 left closed/.test(said[0]), said); }
+  ok('the headline says each gap\'s rows and another library\'s instances drawn open and left closed, on its one line (each component short of strict said under it)', said.filter((l) => !l.startsWith('  not strict: ')).length === 1 && /2 rows left to code \(inside-foreign 1, pointer-only-part 1\); another library's instances 1 drawn open, 3 left closed/.test(said[0]), said); }
 // each excuse of leftToCode is a named gap with an id
 { const c = { contract: 1, component: 'Pick', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
     anatomy: { root: { kind: 'container' }, slot: { kind: 'slot', parent: 'root' }, 'slot/sample': { kind: 'text', parent: 'slot', content: 'x' }, tip: { kind: 'graphic', parent: 'root', width: 15, height: 9, radius: 'mixed' } },

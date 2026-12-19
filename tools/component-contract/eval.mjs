@@ -882,6 +882,16 @@ export const unsaidNote = (m) => {
   const req = m.filter(([, x]) => x.required && x.required.length), r = req.reduce((k, [, x]) => k + x.required.length, 0);
   return `${n ? `; ${n} with something no source states, left unwritten (${Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}${r ? `; ${r} name${r === 1 ? '' : 's'} required from the caller (${req.length} component${req.length === 1 ? '' : 's'})` : ''}`;
 };
+/* Each reading short of strictly the same, by name, and why: its rows, rows left to code, fields guessed from the design
+   and the kinds left unwritten (strictCount's parts), as [[name, reading]] gives them; one not tagged is not known
+   strictly, so none. Said under the strict count (report) and kept on the round's line (roundLines), so a later read
+   names it without reading again. Tested by test-eval.mjs. */
+export const notStrictOf = (m) => m.filter(([, x]) => x.rows && !x.untagged && !isStrict(x)).map(([name, x]) => ({ name, rows: x.rows.length, left: (x.left || []).length, assisted: assistedFields(x), unsaid: (x.unsaid || []).map((u) => u.kind), ...(heldOf(x).length && { held: heldOf(x) }) }));
+// (and what else holds it out, compared() and isSame's own tests, so no line reads all zeros: round 1 review, 2026-12-19)
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const heldOf = (x) => [x.stale && `stale: ${x.stale}`, x.predicted && `predicted ${x.predicted}`, x.cut && `cut ${x.cut}`, x.combinations === 0 && 'no combination compared',
+  x.lacks && `lacks ${x.lacks}`, x.notCompared && x.notCompared.length && `${plural(x.notCompared.length, 'field')} not compared`,
+  x.skippedCombinations && `${plural(x.skippedCombinations, 'combination')} skipped`, !x.assisted && 'not tagged'].filter(Boolean);
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
 
 /* The measuring rule's versions, recorded on every line of the rounds ledger (roundLines), so a trend never compares two
@@ -1579,8 +1589,9 @@ export function checkOutcome(was, now, legs) {
 
 /* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
    accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
-// (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component in them: it is watched, never
-// worked; its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
+// (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component in them, nor keeps the ones
+// short of strict, notStrict: it is watched, never worked;
+// its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
 /* The Figma round a draw is held to: the last line of the leg and set (null, the panel; 'held-out') whose commit is on
    origin/main (onMain), so a round drawn from a branch or a trial copy is never the base, nor a draw of part of the set
    (`partial`), nor a line whose own flips were not judged (`unjudged`), nor a report's line holding stale readings (`stale`,
@@ -1673,7 +1684,7 @@ export async function drawLedger(sets, { lineOf, baseOf, excusedOf = async () =>
   }
   return { lines, flipped, said };
 }
-export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(route && { route }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
+export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map(({ notStrict, ...l }) => ({ ...l, at, ...(route && { route }), ...(!set && notStrict && { notStrict }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
 /* A fixed panel of components to measure a library on, so a trend compares the same components run to run: those
    already read from the toolkit's own rendering first (the measure so far stays comparable), then one page at a time
@@ -1822,6 +1833,8 @@ export function report(label, { legs }, fields, byCause) {
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
     console.log(`${label} ${leg}: ${m.length && untagged === m.length ? `not known strictly; ${m.filter(([, x]) => isSame(x)).length} of ${all} the same counting guesses` : `strictly ${m.filter(([, x]) => isStrict(x)).length} of ${all} the same; ${m.filter(([, x]) => isSame(x)).length} counting guesses`}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${unsaidNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${byGap ? `; ${byGap}` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    for (const e of notStrictOf(m)) { const k = {}; for (const u of e.unsaid) k[u] = (k[u] || 0) + 1;
+      console.log(`  not strict: ${e.name} · rows ${e.rows} · left ${e.left} · assisted ${e.assisted} · unsaid ${Object.entries(k).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([u, v]) => `${u} ${v}`).join(', ') || 'none'}${e.held ? ` · ${e.held.join(', ')}` : ''}`); }
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (under a push, the readings held to the toolkit they were read on: counted, each pin and what moved said, never a
     // refusal; read again on today's toolkit (--refresh, run unpinned) to move the pin)
@@ -2730,6 +2743,8 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }),
       // (a self or second line names each reading it counted by its own key: --meets holds the readings judged today to them)
+      // (and each counted short of strictly, by name and why: notStrictOf)
+      ...(tagged && { notStrict: notStrictOf(Object.entries(cs)) }),
       ...((leg === 'self' || leg === 'second') && { read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
   });
 }
@@ -2737,7 +2752,7 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
    (ledgerSets), each set its own lines as a draw's are (setLines: `partial` where the set was not measured whole), the
    held-out set's marked `set` and without a Figma line, the held-out Figma reading being the draw's alone. Pure. */
 export const reportRoundLines = (label, m, at, sets = null) => (!sets ? roundLines(label, m, at)
-  : setLines(sets, (names, set) => roundLines(label, { legs: Object.fromEntries(Object.entries(m.legs).filter(([leg]) => !set || leg !== 'figma').map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => names.includes(c)))])) }, at).map((l) => (set ? { ...l, set } : l))));
+  : setLines(sets, (names, set) => roundLines(label, { legs: Object.fromEntries(Object.entries(m.legs).filter(([leg]) => !set || leg !== 'figma').map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => names.includes(c)))])) }, at).map(({ notStrict, ...l }) => (set ? { ...l, set } : { ...l, ...(notStrict && { notStrict }) }))));
 /* The round a report appends (--diff --round): reportRoundLines over the sets the library's files put the scope in
    (ledgerSets, librarySets) where the run took --held-out (`held`), else one line per leg as before. */
 export const reportRound = (where, label, m, at, scope, held, before = null) => reportRoundLines(label, withKinds(where, withReadings(where.projectDir, m, before)), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
