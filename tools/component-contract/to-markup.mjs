@@ -1319,11 +1319,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const expanded = new Map(), expandAt = (w) => { const k = JSON.stringify(w); if (!expanded.has(k)) expanded.set(k, expand(c, w)); return expanded.get(k); };
   const insideOfAt = (id, e, when) => {
     let a = expandAt({ ...D, ...when });
-    // (one the design places only at a pointer state's value, which the markup draws at the values it holds (a menu list
-    // drawn while open, the design opening it only at focus): its insides as the design sets them there, at the first
-    // such value that places it)
-    if (!a[id]) {
-      const at = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.pointer || []).map((v) => ({ ...when, [k]: v })) : [])).find((w) => expandAt({ ...D, ...w })[id]);
+    // (one the markup holds only for a pointer state (partsOf `pointerHeld`: a menu list drawn while open, the design
+    // opening it only at focus), at the values it holds: its insides as the design sets them at the state that places
+    // it (its `pointerAdds`). Never where `when` names a pointer state already (a copy for that state, pointerWithOf):
+    // what it draws there is that state's)
+    const ptr = (k, x) => ((c.props || {})[k] || {}).role === 'interaction' && (c.props[k].pointer || []).includes(x);
+    const held = (parts.get(id) || {}).pointerHeld && parts.get(id).pointerAdds;
+    if (!a[id] && held && !Object.entries(when).some(([k, x]) => ptr(k, x))) {
+      const at = held.flatMap((w) => Object.entries(w).filter(([k, x]) => ptr(k, x)).map(([k, x]) => ({ ...when, [k]: x }))).find((w) => expandAt({ ...D, ...w })[id]);
       if (at) { when = at; a = expandAt({ ...D, ...when }); }
     }
     if (!a[id] || a[id].kind !== 'instance' || placedOf(library, a[id]) !== placedOf(library, e)) return {};
