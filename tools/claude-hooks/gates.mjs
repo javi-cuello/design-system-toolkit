@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText } from './stages.mjs';
+import { phaseGaps, currentStages, headText, progressGaps, logProgress } from './stages.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1419,6 +1419,10 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
       if (planDone(text) && remeasured(text) && !concluded(text)) return `The plan at ${plan} is marked done but says no outcome: add an "outcome:" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28). Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
       return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and an \"outcome:\" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28); update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
     }
+    // a staged plan's piece says what it moved of its stage's Exit, and three that moved nothing replan (§D 28)
+    const owes = text !== null && !planDone(text) ? progressGaps(text, section(text, 'Goal'), plan) : [];
+    if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
+    if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
     // the work is closed: the next full-size piece reviews the kept plan before it starts
     st.owed = false; close(session, st);
   }

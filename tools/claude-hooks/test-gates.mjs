@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -1626,4 +1626,31 @@ test("a file another session writes during this session's read-only call is neve
     const s = session([user('go'), at(withId(bg, 'bg1'), t0 - 10000), at(result('bg1', false), t0 - 9000), at(withId(call('Bash', { command: `ls ${dir}` }), 'poll'), t0), at(result('poll', false), t0 + 5000)], { checked: false });
     try { advance(s.id, s.file, REPOS); assert.equal(f in scriptWritten(s.id), true, "a read while this session's background job runs still credits the job's writes"); } finally { s.clean(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the progress ledger: a staged piece says what it moved, and three that moved nothing replan (§D 28)', () => {
+  const file = path.join(process.env.TMPDIR, 'ledger.jsonl'), plan = path.join(process.env.TMPDIR, 'staged.md');
+  const staged = (goal, reval = 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: f; holds') => `# P\n## Aim\nx\nsuccess: y\nCurrent stage: S2\n${reval}\n## Goal\n${goal}\n`;
+  const gaps = (t) => progressGaps(t, t.split('## Goal\n')[1], plan, file);
+  assert.deepEqual(progressGaps('# P\n## Goal\nx\n', 'x\n', plan, file), [], 'a plan with no stage is not accounted');
+  assert.match(gaps(staged('Stage: S2')).join(), /"progress:" line under Goal/, 'a staged piece with no progress line is refused');
+  for (const [i, p] of ['none — read only', 'none — a rebase'].entries()) { const t = staged(`Stage: S2\nprogress: ${p}`); assert.deepEqual(gaps(t), [], `piece ${i + 1} moved nothing, under the stall count`); logProgress(t, t.split('## Goal\n')[1], plan, file); }
+  assert.match(gaps(staged('Stage: S2\nprogress: none — a rebase')).join(), /a new "progress:"/, 'a progress line logged for an earlier piece is not this piece\'s');
+  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix')).join(), /a replan: 3 pieces in a row moved nothing/, 'the third piece in a row that moved nothing is refused until a replan');
+  assert.deepEqual(gaps(staged('Stage: S2\nprogress: exit 92→95 (eval --meets S2)')), [], 'a piece that moved the exit closes, stall or not');
+  const replanned = staged('Stage: S2\nprogress: none — a doc fix', 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: three pieces moved nothing; adjusted: next piece is the reader');
+  assert.deepEqual(gaps(replanned), [], 'a new Revalidated line starts the count again');
+  fs.rmSync(file);
+});
+
+test('the closing gate holds a staged piece to the progress ledger and logs it', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]);
+  const close = DONE + '\nDocs: README.md still right.';
+  const base = PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nCurrent stage: S1');
+  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land'));
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /owes a "progress:" line/, 'the close is refused until the piece says what it moved');
+  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land\nprogress: S1 exit 1 of 9 differ, was 3 (node eval.mjs)'));
+  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a piece that says what it moved closes');
+  assert.match(fs.readFileSync(progressFile(), 'utf8'), /"stage":"S1".*"moved":true/, 'and is logged to the ledger by stage');
+  fs.rmSync(planPath(s.id)); s.clean();
 });
