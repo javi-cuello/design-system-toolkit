@@ -82,8 +82,9 @@ export function check(root) {
       // read as an argument (includes('--x'), opt('--x')), against a list (['--a', '--b'].includes(a)), compared, or a case
       const reads = new Set();
       // a list the script fills from elsewhere (another program's flags, a file) is not its argv: a receiver assigned only from
-      // something naming neither argv nor args is skipped, one never assigned here (a parameter) still counts (report 9d760c53)
-      const notArgv = (r) => { if (!r) return false; const as = [...src.matchAll(new RegExp('(?<![\\w$.])' + r.replace(/[$]/g, '\\$&') + '\\s*=(?![=>])([^;\\n]*)', 'g'))]; return as.length > 0 && !as.some((x) => /argv|args/i.test(x[1])); };
+      // something naming neither argv nor args is skipped, one never assigned here (a parameter, one with a default too) still counts;
+      // a file-wide name match, scope not read; an empty right side reads the next line (report 9d760c53)
+      const notArgv = (r) => { if (!r) return false; const as = [...src.matchAll(new RegExp('(?<![\\w$.]|[(,]\\s*)' + r.replace(/[$]/g, '\\$&') + '\\s*=(?![=>])([^;\\n]*\\n?[^;\\n]*)', 'g'))]; return as.length > 0 && !as.some((x) => /argv|args/i.test(x[1])); };
       for (const m of src.matchAll(/(?:([\w$]+)\.)?\b(?:includes|indexOf|opt|arg|flag|has|startsWith)\(\s*['"](--[a-z][\w-]*)|[!=]==\s*['"](--[a-z][\w-]*)['"]|\bcase\s+['"](--[a-z][\w-]*)['"]/g)) if (!notArgv(m[1])) reads.add(m[2] || m[3] || m[4]);
       for (const m of src.matchAll(/\[((?:\s*['"]--[a-z][\w-]*['"]\s*,?)+)\]\.includes\(/g)) for (const f of m[1].match(/--[a-z][\w-]*/g)) reads.add(f);
       if (printed) for (const flag of reads) {
