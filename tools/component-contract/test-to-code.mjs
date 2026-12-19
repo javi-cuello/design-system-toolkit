@@ -2062,6 +2062,16 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const empty = sheetRules(css).find((r) => /ds-thumb__ring:not\(:has\(\*\)\)$/.test(r.sel));
   ok('a placed instance sized by its own number unsets its component\'s empty-only minimum on that axis, and only there',
     !!empty && empty.raw['min-inline-size'] === 'unset' && !('min-block-size' in empty.raw), css);
+  // …and one stretched on an axis between numeric insets on both edges states its size there as surely (Figma draws
+  // it at its parent's size less the insets), so the empty-only minimum is unset on that axis too (a radio's focus ring,
+  // stretched 4 outside its 16 box, drew at the ring component's 69×40 empty minimum)
+  const box = { contract: 1, component: 'Box', folder: 'box', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 },
+    ring: { kind: 'instance', parent: 'root', component: 'Ring', with: {}, constraints: { horizontal: 'stretch', vertical: 'stretch' }, absolute: { x: -4, y: -4, end: -4, bottom: -4 } } }, variants: [] };
+  const boxEmpty = (b) => sheetRules(toCss(b, 'box', { naming, mains: (n) => (n === 'Ring' ? ring : null) })).find((r) => /ds-box__ring:not\(:has\(\*\)\)$/.test(r.sel));
+  const half = JSON.parse(JSON.stringify(box)); half.anatomy.ring.constraints.vertical = 'top'; delete half.anatomy.ring.absolute.bottom;
+  const be = boxEmpty(box), he = boxEmpty(half);
+  ok('a placed instance stretched between numeric insets on both edges unsets its component\'s empty-only minimum on that axis, and only there',
+    !!be && be.raw['min-inline-size'] === 'unset' && be.raw['min-block-size'] === 'unset' && !!he && he.raw['min-inline-size'] === 'unset' && !('min-block-size' in he.raw), JSON.stringify([be, he]));
 }
 // a placed component's root that is the part of the one holding it: where the holder's own base rule writes the property
 // on that part, its part rule (a child chain) always outweighs the root's own rule, so the root's hook is neither demanded
