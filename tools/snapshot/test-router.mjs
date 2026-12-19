@@ -2368,15 +2368,38 @@ test("a component the store keeps from another library is derived under the libr
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-settings-')), home = path.join(root, 'p');
   fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
   fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
-  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' } } }));
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' }, bare: {} } }));
   const said = [], was = console.warn;
   console.warn = (...a) => said.push(a.join(' '));
   try {
     const of = contract.deriveOptionsFor(path.join(home, 'snapshot', 'components'), root);
+    const settings = contract.librarySettingsFor(path.join(home, 'snapshot', 'components'), root);
     assert.equal((of('base-remote-44a342').settings || {}).stateAxis, 'Mode', "a remote recorded via A takes A's settings");
     assert.equal((of('unindexed-remote-0b4ddb').settings || {}).stateAxis, 'Mode', "one the index does not hold takes the project's one library's");
-    assert.equal(contract.librarySettingsFor(path.join(home, 'snapshot', 'components'), root)('base-remote-44a342').stateAxis, 'Mode');
+    // an entry naming no file and no remote: both readers take the one library, as they agree on every folder
+    assert.deepEqual([(of('bare').settings || {}).stateAxis, settings('bare').stateAxis], ['Mode', 'Mode']);
     assert.deepEqual(said, []);
+  } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// review of the above (2026-12-19): with two libraries of different settings, a remote takes its via's, by both readers;
+// a folder the index does not hold has no one library to fall back on, so takes the house's, said
+test("a remote placed by the second of two libraries takes that library's settings, and an unindexed folder with two libraries the house's, said", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-two-')), home = path.join(root, 'p');
+  fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'A', roles: ['components'] }, { key: 'B', roles: ['components'] }] } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } }, "B": { "variants": { "stateAxis": "Status" } } } }\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-1': { remote: true, key: 'k', via: 'B' } } }));
+  const said = [], was = console.warn;
+  console.warn = (...a) => said.push(a.join(' '));
+  try {
+    const of = contract.deriveOptionsFor(path.join(home, 'snapshot', 'components'), root);
+    const settings = contract.librarySettingsFor(path.join(home, 'snapshot', 'components'), root);
+    assert.deepEqual([(of('base-remote-1').settings || {}).stateAxis, settings('base-remote-1').stateAxis], ['Status', 'Status'], "a remote recorded via B takes B's settings, by both readers");
+    assert.deepEqual(said, []);
+    assert.equal(of('unindexed-1').settings, undefined, 'with two libraries, a folder the index does not hold has none');
+    assert.ok(said.some((x) => /a component the store index names no library of has no components library/.test(x)), said.join('\n'));
+    assert.equal(settings('unindexed-1').stateAxis, 'State', "and is read under the house's");
+    assert.ok(said.some((x) => /unindexed-1 is in no components library/.test(x)), said.join('\n'));
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 

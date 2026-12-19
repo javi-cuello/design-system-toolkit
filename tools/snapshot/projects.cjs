@@ -1142,7 +1142,7 @@ const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.
 const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
-  if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index does not hold'} has no components library in ${ctx.file}`);
+  if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index names no library of'} has no components library in ${ctx.file}`);
   const t = (lib || {}).tokens || {};
   // the variable collections' mode axes, from the snapshot's tokens file, so a layer's mode is keyed as the token
   // build writes it (tools/tokens/modes.cjs)
@@ -1190,6 +1190,7 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     if (!views.has(file)) views.set(file, mains.prefer((d) => of.fileOf(d) === file));
     return views.get(file);
   };
+  // (fileOf, not libraryOf, on purpose: mains prefer the placer's own file's components, a key lookup that comes first)
   return (folder) => ({ ...own(folder), mains: mainsOf(of.fileOf(folder)) });
 }
 /* The same mains for a delivery being written (store.cjs writeLibrary), before the store holds it: `fresh`, its specs by
@@ -1250,10 +1251,10 @@ function storeLibraries(componentsDir, projectsDir) {
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }
     // (`libraryOf`, the library whose settings a folder is read under: its file; another library's component the store
-    // keeps (`remote`), the file that placed and read it (`via`); one the index does not hold, the project's one
-    // components library where it has one alone, as librarySettingsFor takes a draft)
+    // keeps (`remote`), the file that placed and read it (`via`); one naming neither (unindexed, or an entry with no file
+    // or via), the project's one components library where it has one alone, as librarySettingsFor takes a draft)
     const libs = Object.keys(ctx.libraries || {});
-    const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (e.remote || !index[folder] ? (libs.length === 1 ? libs[0] : undefined) : undefined); };
+    const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (libs.length === 1 ? libs[0] : undefined); };
     return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
   }
   return null;
