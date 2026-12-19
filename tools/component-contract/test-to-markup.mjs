@@ -754,6 +754,13 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
       /renderLink, \{ on: false \}, \{[^}]*"data-pointer": "rest" \}/.test(o) && /renderLink, \{ on: true \}, \{[^}]*"data-pointer": "hover" \}/.test(o) && !/given props only a pointer state/.test(o)
       && /ds-card > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: none;/.test(css) && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="rest"\] \{\s*display: none;/.test(css)
       && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: inline-block;/.test(css), o + css);
+    // (2026-12-19: the name that pointer state gives the copy is said on that copy, never tested by a state the markup's
+    // attribute never holds: a status icon an inline message re-adds at hover under another name read back unnamed)
+    { const named = { ...holder([{ when: { state: 'hover' }, set: { 'link.with': { On: 'True' }, 'link.name': 'Link (hover)' } }], { On: 'False' }) };
+      named.anatomy = { ...named.anatomy, link: { ...named.anatomy.link, name: 'Link (rest)' } };
+      const no = out(named), line = (s) => (no.match(new RegExp(`[^\\n]*"data-pointer": "${s}"[^\\n]*`)) || [''])[0];
+      ok('…and the name that state gives it is said on its copy, the rest\'s on the rest\'s, never by a test of a pointer state',
+        /"data-figma-name": "Link \(hover\)"/.test(line('hover')) && /"data-figma-name": "Link \(rest\)"/.test(line('rest')) && !/state === "hover"/.test(no), no); }
     // (S2 F28, 2026-12-11: that card placed in another, at the card's own pointer state there (a date picker's select at
     // focus, its caret a copy per focus): read inside the instance as the copy the card's sheet shows, by the state the
     // instance is at, which the reader forces on it; never the first copy, the rest's, hidden there)

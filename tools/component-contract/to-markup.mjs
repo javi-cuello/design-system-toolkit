@@ -1133,11 +1133,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   // (and a part variants add under names of their own, a "Rectangle " in one and none in another: each add's; adds and
   // renames taken in the order expand applies them, every variant in its stored order and a combination last, a
   // variant's rename over its own add, so the later one is the name there as in the design)
-  const nameAttr = (id) => {
-    const nm = ((parts.get(id) || {}).e || {}).name;
+  // (`copy`: a pointer state's copy of it, to-code's pointerWithOf: the name that state gives it said on that copy, the
+  // variants at another value of it never holding there, as foreignAttrs says its props)
+  const nameAttr = (id, copy = null) => {
+    const nm = ((parts.get(id) || {}).e || {}).name, ck = copy && copy !== 'rest' && copied.get(id).key;
+    const atCopy = (v) => (!copy ? v : pointerWords(c, v.when) && !(ck && ck in (v.when || {})) ? null : atCopyOf(ck, copy)(v));
     // (adds count where any add names the part otherwise or any variant renames it: an add after a rename gives back
     // its own name there)
-    const vs = c.variants || [], addNamed = vs.some((v) => (v.add && v.add[id] && (v.add[id].name ?? '') !== (nm ?? '')) || (v.set && `${id}.name` in v.set));
+    const vs = (c.variants || []).map(atCopy).filter(Boolean), addNamed = vs.some((v) => (v.add && v.add[id] && (v.add[id].name ?? '') !== (nm ?? '')) || (v.set && `${id}.name` in v.set));
     const sets = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => (v.set && `${id}.name` in v.set) || (addNamed && v.add && v.add[id]));
     const code = byVariant(sets, (v) => lang.str((v.set && `${id}.name` in v.set ? v.set[`${id}.name`] : v.add[id].name) || ''), lang.str(nm || ''));
     return code ? [['data-figma-name', { code }]] : nm ? [['data-figma-name', { lit: nm }]] : [];
@@ -1151,7 +1154,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     if (!m) gaps.push(`${partName(id)}: inside ${partName(detachedHost(c, id))}, which a variant detaches, the sheet reaches it by ${last}, no hook the markup can draw: drawn by its own name, which nothing styles or reads`);
     return m && [n.element ? 'data-part' : 'className', { lit: m[1] }];
   };
-  const hook = (id, copy = null) => [detachedHook(id) || (n.element ? ['data-part', { lit: seg(id) }] : ['className', { lit: n.part(seg(id)).slice(1) }]), ...nameAttr(id), ...modeAttrs(id), ...foreignAttrs(id, copy), ...(copy ? [['data-pointer', { lit: copy }]] : [])];
+  const hook = (id, copy = null) => [detachedHook(id) || (n.element ? ['data-part', { lit: seg(id) }] : ['className', { lit: n.part(seg(id)).slice(1) }]), ...nameAttr(id, copy), ...modeAttrs(id), ...foreignAttrs(id, copy), ...(copy ? [['data-pointer', { lit: copy }]] : [])];
   // another library's instance drawn open (openForeign): the component it is, its key and the props it is given, as the
   // design places it, so a reading gives the instance back (from-code foreignAsInstance); each as the variants change them, in
   // the order expand applies them, a combination last
