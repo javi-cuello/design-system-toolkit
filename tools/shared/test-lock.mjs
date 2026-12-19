@@ -247,4 +247,51 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.ok(+(s2o().match(/held after (\d+)/) || [])[1] > 1500, 'and holds the slot once the first lets it go');
   assert.match(spawnSync('node', [LOCK, '--who'], { env: e, encoding: 'utf8' }).stdout, /1 of 1 slots held/, 'the short slot is none of the measuring slots');
   check.kill(); older.kill(); waiter.kill(); await new Promise((r) => (s1.exitCode !== null ? r() : s1.on('close', r))); }
-console.log('test-lock: 58 assertions passed');
+// a short read whose short slot is held takes a measuring slot the measure rules would give it, whichever frees first,
+// still leaving no want note; holder.json and --who say which slot it took (2026-12-19: one short read ran 16 min and
+// the next waited 12+ min for the short slot while measuring slots 0, 1 and 2 were all free)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-shortfall-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '2' };
+  const f = (n) => path.join(d, n), SHORT = f('toolkit-measure.short.flock'), S0 = f('toolkit-measure.flock'), S1 = f('toolkit-measure.1.flock');
+  const grab = (file) => { const c = spawn('python3', ['-c', 'import fcntl,sys,time\nf=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); print("in",flush=True); time.sleep(60)', file], { stdio: ['ignore', 'pipe', 'ignore'] }); return new Promise((r) => c.stdout.once('data', () => r(c))); };
+  const drop = (c) => { c.kill('SIGKILL'); return new Promise((r) => (c.exitCode !== null || c.signalCode ? r() : c.on('close', r))); };
+  const shortIn = (what) => { const c = spawn('node', ['--input-type=module', '-e', `const l = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))}); const t = Date.now(); await l.hold(${JSON.stringify(what)}, { short: true, say: (x) => console.log(x) }); l.worked(); console.log('held after ' + (Date.now() - t)); console.log('wanted ' + !!l.wanted()); await new Promise((r) => setTimeout(r, 30000));`], { env: e, stdio: ['ignore', 'pipe', 'ignore'] }); let o = ''; c.stdout.on('data', (x) => { o += x; }); return { c, out: () => o }; };
+  const info = (n) => { try { return JSON.parse(fs.readFileSync(f(n), 'utf8')); } catch { return null; } };
+  const who = () => spawnSync('node', [LOCK, '--who'], { env: e, encoding: 'utf8' }).stdout;
+  const end = async (r) => { r.c.kill(); await new Promise((x) => (r.c.exitCode !== null || r.c.signalCode ? x() : r.c.on('close', x))); };
+  // short slot free: it takes the short slot, as before, though every measuring slot is free too
+  let r = shortIn('a free short read');
+  await until(() => /held after/.test(r.out()));
+  assert.equal(info('toolkit-measure.short.holder.json')?.slot, 'short', 'a short read takes the free short slot, its note saying so');
+  assert.match(who(), /^free; the short slot by a free short read/, 'and --who names the short slot, the measuring slots free');
+  await end(r);
+  // short slot held, a measuring slot free: it takes that slot at once, and gives it to no long waiter
+  const hs = await grab(SHORT);
+  r = shortIn('a fallen-back read');
+  await until(() => /held after/.test(r.out()));
+  assert.ok(+(r.out().match(/held after (\d+)/) || [])[1] < 2000, 'a short read whose short slot is held takes a free measuring slot at once');
+  assert.equal(info('toolkit-measure.1.holder.json')?.slot, 1, 'slot 1, the measure rules\' first, its note saying so');
+  assert.match(who(), /slot 1 by a fallen-back read .*, a short read/, '--who names the slot and that a short read holds it');
+  assert.match(r.out(), /wanted false/, 'a short read in a measuring slot yields to no one');
+  await end(r);
+  // short slot and every measuring slot held: it waits, no want note, then takes whichever frees first (here slot 0)
+  const h0 = await grab(S0), h1 = await grab(S1);
+  r = shortIn('a waiting read');
+  await new Promise((x) => setTimeout(x, 2500));
+  assert.doesNotMatch(r.out(), /held after/, 'with every slot held, a short read waits');
+  assert.equal(fs.readdirSync(d).filter((n) => n.startsWith('want-')).length, 0, 'and leaves no want note for a long holder to yield to');
+  await drop(h0);
+  await until(() => /held after/.test(r.out()));
+  assert.equal(info('toolkit-measure.holder.json')?.slot, 0, 'it takes the slot that freed first, slot 0 here');
+  await end(r);
+  // a check or land waiting for slot 0: the short read never takes slot 0, and takes slot 1 once free
+  const landPid = spawn('sleep', ['30']);
+  fs.writeFileSync(f(`want-${landPid.pid}.json`), JSON.stringify({ first: true, pid: landPid.pid, what: 'bin/land x', at: Date.now() }));
+  r = shortIn('a read beside a land');
+  await new Promise((x) => setTimeout(x, 2500));
+  assert.doesNotMatch(r.out(), /held after/, 'a short read leaves slot 0 to a waiting land');
+  await drop(h1);
+  await until(() => /held after/.test(r.out()));
+  assert.equal(info('toolkit-measure.1.holder.json')?.slot, 1, 'and takes slot 1 once free');
+  await end(r); landPid.kill(); await drop(hs); }
+console.log('test-lock: 69 assertions passed');
