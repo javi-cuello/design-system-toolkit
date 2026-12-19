@@ -458,6 +458,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     stretchedUp.frame.height === undefined && JSON.stringify(stretchedUp['frame/rule'].absolute) === '{"x":20,"y":10,"bottom":10}'
     && turnedUp['frame/rule'].absolute.bottom === undefined
     && !!openRule && !!openRule.absolute && openRule.absolute.bottom === 10 && openRule.absolute.end === undefined, [stretchedUp, turnedUp, openRule]);
+  // and a part in a group in that frame, inside an instance drawn open (the group states no place of its own): the group's
+  // child reads the frame holding the group, its stretch there, so the far edge is said as for a part the frame holds
+  const groupRule = derive({ name: 'Host', id: '1:3', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'VERTICAL', children: [
+    { name: 'Foreign', type: 'INSTANCE', instanceOf: 'Foreign', w: 160, h: 160, sizing: 'FIXED/FIXED', children: [
+      { ...stretchFrame(null), children: [{ name: 'Cluster', type: 'GROUP', w: 160, h: 160, children: [rule] }] }] }] }] }, ['Foreign'], { mains: mainsFrom({ Foreign: emptyMain }) }).anatomy;
+  const groupedRule = groupRule['foreign/frame/cluster/rule'];
+  // covers derive: constraint-scale
+  ok('a part scaled in a group in a frame stretched on that axis, inside an instance drawn open, is its offset from the far edge there too',
+    !!groupedRule && !!groupedRule.absolute && groupedRule.absolute.bottom === 10 && groupedRule.absolute.end === undefined, [groupRule]);
   // covers derive: vector-shape
   ok('a vector keeps its paths, Figma\'s own, and not their digest', JSON.stringify(A1['free/line'].paths) === '[{"windingRule":"NONE","data":"M 0 0 L 8 0"}]' && !('outline' in A1['free/line']));
   // a path that says nothing beyond the layer's box is no shape: a line along a box of no height (or width), which the
