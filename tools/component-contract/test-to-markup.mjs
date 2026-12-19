@@ -2028,6 +2028,11 @@ else {
     const late = { ...tipBar(false), variants: [bar.variants[0], { when: { tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }, bar.variants[1]] };
     const lateTip = tipOf(late);
     ok('a child added after its parent\'s removal is pruned as it lands, never revived where the parent alone is put back', /^\s*\{tip && !sm && \($/.test(lateTip), lateTip);
+    // (and one that lands inside a box the same variant adds, under a part an earlier one removed: pruned with that box,
+    // never revived where a later variant puts the box back without it — a spacer added with its row)
+    const rowed = { ...tipBar(false), variants: [bar.variants[0], { when: { tip: true }, add: { 'menu/row': { kind: 'container', parent: 'menu' }, 'menu/row/tip': { kind: 'container', parent: 'menu/row' } } }, { when: { sm: true, tip: true }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/row': { kind: 'container', parent: 'menu' } } }] };
+    const rowedTip = toReact(rowed, 'bar', { naming: CLASS, library: { Bar: { ...rowed, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
+    ok('a child landing in a box its own variant adds, under a part an earlier variant removed, is pruned with that box', /!sm|!\(.*sm.*\)/.test(rowedTip), rowedTip);
     // (but one a later variant of its own adds there again is back: an action row's margin, at Close off and long)
     const back = { ...late, variants: [bar.variants[0], late.variants[1], { when: { sm: true, tip: true }, add: { menu: { kind: 'container', parent: 'root' } } }, { when: { sm: true, tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const backTip = toReact(back, 'bar', { naming: CLASS, library: { Bar: { ...back, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';

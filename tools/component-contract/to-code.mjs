@@ -344,8 +344,12 @@ export function partsOf(c, t = HOUSE) {
     // variant: gone where both hold, unless this variant puts the parent back too, or a put-back of it holds there (a
     // toggletip a boolean adds inside a label row Show label off took away, which a size puts back empty))
     const meets = (a, b) => Object.entries(a).every(([k, x]) => !(k in b) || b[k] === x), within = (a, b) => Object.entries(a).every(([k, x]) => b[k] === x);
+    // (the box it lands in being added by this same variant too, the nearest box above that this variant does not add:
+    // a spacer a variant adds with its row, inside a group an earlier variant took away, is pruned with the row)
     if (!byPointer) for (const [id, e] of Object.entries(v.add || {})) {
-      const P = e.parent && !(v.add || {})[e.parent] && parts.get(e.parent);
+      let up = e.parent;
+      for (const seen = new Set(); up && (v.add || {})[up] && !seen.has(up); up = v.add[up].parent) seen.add(up);
+      const P = up && !(v.add || {})[up] && parts.get(up);
       if (!P) continue;
       for (const r of P.removes) if (meets(r, when) && !P.adds.some((a) => within(r, a) && meets(a, when))) (landed.get(id) || landed.set(id, []).get(id)).push([{ ...r, ...when }, vi]);
     }
