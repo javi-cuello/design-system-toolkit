@@ -5606,6 +5606,11 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   // (and its kind there is the base's, said once: the opener's container gone, a narrower variant restating `instance`
   // says nothing the base does not, and a sheet would unset the held one's own styling there for it)
   ok('…and where it reads the held one again, its kind is the base\'s, never restated', !('st.kind' in keyed.variants[2].set) && kw.kind === 'instance', JSON.stringify(keyed.variants[2].set));
+  // (but where another layer there still makes it a frame the code draws without the instance, the instance said there stays)
+  const framed = { ...keyed, variants: [{ when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md' }, set: { 'st.kind': 'container' } },
+    { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null }, combination: true }] };
+  foreignAsInstance(framed);
+  ok('…and where another layer there still makes it a frame, its `instance` there is kept', expand(framed, { size: 'md', tone: 'warn' }).st.kind === 'instance', JSON.stringify(framed.variants.map((v) => v.set)));
   // (one still drawn open there, its frame saying no key: no key there, never the held one's)
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);

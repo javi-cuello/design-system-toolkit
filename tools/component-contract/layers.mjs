@@ -267,9 +267,11 @@ function opening(c, library) {
     // design's there, never the held one's defaults; so too where that variant also names the component, a reading naming
     // the held one by the library's label and the unheld one by its own: the key no library holds decides, never the name)
     const under = Object.values(anatomy).some((x) => x && x.parent === id);
-    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && (Object.values(v.add || {}).some((x) => x && x.parent === id) || (under && keyOff(v, id, e))) : under && keyOff(v, id, e)); });
+    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && (Object.values(v.add || {}).some((x) => x && x.parent === id) || (under && bare(sw.component) === bare(e.component) && keyOff(v, id, e))) : under && keyOff(v, id, e)); });
     return at.length ? new Set(at) : null;
   };
+  // (a component's name without the library's label a reading gives a held one: the same component, named either way)
+  const bare = (n) => String(n || '').replace(/ \(remote [^)]*\)$/, '');
   // (a variant that sets the part's key, no swap, at a key no library holds)
   const keyOff = (v, id, e) => { const k = ((v && v.set) || {})[`${id}.key`]; return typeof k === 'string' && !held({ component: e.component, key: k }); };
   for (const id of Object.keys(all).sort((a, b) => a.split('/').length - b.split('/').length)) {

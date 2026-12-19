@@ -50,7 +50,7 @@ export { outlineDrawn };
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
+import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged, expand as expandLayers } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
 import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
@@ -3061,10 +3061,13 @@ export function foreignAsInstance(fromCode) {
       else v.set[`${m[1]}.with`] = x && typeof x === 'object' && Object.keys(x).length ? x : null;
     }
   }
-  // (and there its kind is the base's: the opener's container gone, a narrower variant's `instance` says nothing the base
-  // does not, and a sheet would unset the held one's own styling there for it)
+  // (and there its kind is the base's: the opener's container gone, a narrower variant's `instance` says nothing the
+  // layers under it leave, and a sheet would unset the held one's own styling there for it; kept where another layer
+  // there still makes it something else, a frame the code draws without the instance)
   for (const [i, v] of (fromCode.variants || []).entries()) for (const id of Object.keys(v.set || {}).filter((k) => k.endsWith('.kind')).map((k) => k.slice(0, -5))) {
-    if (heldAgain.has(`${i} ${id}`) && v.set[`${id}.kind`] === 'instance' && ((fromCode.anatomy || {})[id] || {}).kind === 'instance') delete v.set[`${id}.kind`];
+    if (!heldAgain.has(`${i} ${id}`) || v.set[`${id}.kind`] !== 'instance') continue;
+    delete v.set[`${id}.kind`];
+    if ((expandLayers(fromCode, v.when)[id] || {}).kind !== 'instance') v.set[`${id}.kind`] = 'instance';
   }
   return ids;
 }
