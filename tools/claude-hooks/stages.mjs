@@ -350,37 +350,44 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
 }
 
 /* The progress ledger (§D 28): each full-size piece a staged plan closes says what it moved of its stage's Exit or the
-   Aim's success line, on a "progress:" line under Goal ("progress: none — <why>" when nothing), and is logged by stage
-   to toolkit-progress.jsonl. STALL pieces in a row that moved nothing are a stall (Magentic-One's stall count > 2,
-   arxiv.org/html/2411.04468v1): the closing gate (gates.mjs stopGate) refuses the piece until the plan replans, a
-   Revalidated line under its Current stage written or changed since, which starts the count again. */
+   Aim's success line, on a "progress:" line under Goal ("progress: none — <why>" when nothing), and is logged by the
+   stage it serves (its Goal's "Stage:", else the current one) to toolkit-progress.jsonl, local to this machine. STALL
+   pieces in a row of the current stage that moved nothing are a stall (Magentic-One's stall count > 2,
+   arxiv.org/html/2411.04468v1): the closing gate (gates.mjs stopGate) refuses the piece until the stage is re-validated
+   on a new Revalidated line that answers every clause, which starts the count again. A plan is matched by its path or
+   its title, since a session taking it up moves it to its own path. */
 export const progressFile = () => path.join(stateDir(), 'toolkit-progress.jsonl');
 export const STALL = 3;
 export const lastProgress = (goal) => { const all = [...String(goal || '').matchAll(/^\W*progress\W*:[ \t*_`"]*(\S[^\n]*)$/gim)]; return all.length ? all[all.length - 1][1].trim() : null; };
-export const moved = (p) => !/^none\b/i.test(String(p || '').replace(/[*_`"]/g, ''));
-// what replanning changes: every Revalidated line under the current stage, as written
-const replanMark = (text) => dated(currentSection(text), 'Revalidated').map((l) => `${l.date}:${l.body.trim()}`).join('\n');
-const ledger = (plan, stage, file) => {
-  const key = path.resolve(String(plan || '')), out = [];
-  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key && r.stage === stage) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
+const NONE = /^(?:none|nothing|n\/?a|no\b)/i;
+export const moved = (p) => !NONE.test(String(p || '').replace(/[*_`"]/g, '').trim());
+const reasoned = (p) => /^\w+(?:\/\w+)?\s*(?:—|–|-|:|,|\()\s*\S/.test(String(p || '').replace(/[*_`"]/g, '').trim());
+// what starts the count again: the number of whole Revalidated lines under the current stage (an edit of one is not a replan)
+const replans = (text) => dated(currentSection(text), 'Revalidated').filter((l) => !lacks(l.body, REVALIDATED).length && /(?<![\w-])(?:holds\b|adjusted\s*:)/i.test(l.body)).length;
+const pieceStage = (text, goal) => (String(goal || '').match(new RegExp(`^[ \\t>*_-]*Stage[*_]*\\s*:\\s*[*_]*(${ID})\\b`, 'im')) || [])[1] || currentStages(text)[0];
+const ledger = (text, plan, file) => {
+  const key = path.resolve(String(plan || '')), title = planTitle(text), out = [];
+  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key || (!!title && r.title === title)) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
   return out;
 };
 /* What the closing piece owes the ledger: [] when it is accounted, else one gap. */
 export function progressGaps(text, goal, plan, file = progressFile()) {
   const stage = currentStages(text)[0];
   if (!stage) return [];
-  const p = lastProgress(goal), ask = `a "progress:" line under Goal for this piece: what of ${stage}'s Exit, or of the Aim's success line, it moved and the check that showed it, or "progress: none — <why>" (§D 28, the progress ledger)`;
-  if (!p) return [ask];
-  const past = ledger(plan, stage, file), mark = replanMark(text);
-  if (past.length && past[past.length - 1].progress === p) return [`a new ${ask.slice(2)}: the latest one was logged for an earlier piece`];
-  if (moved(p)) return [];
+  const p = lastProgress(goal), what = `a "progress:" line under Goal for this piece: what of ${stage}'s Exit, or of the Aim's success line, it moved and the check that showed it, or "progress: none — <why>" (§D 28, the progress ledger)`;
+  if (!p) return [what];
+  if (!moved(p) && !reasoned(p)) return [`the progress line to say why nothing moved: "progress: none — <why>" (§D 28)`];
+  const past = ledger(text, plan, file);
+  if (past.length && past[past.length - 1].progress === p) return [`${what}, replacing the line the last piece logged`];
+  if (moved(p) || pieceStage(text, goal) !== stage) return [];
+  const mark = replans(text), mine = past.filter((r) => r.stage === stage);
   let run = 0;
-  for (let i = past.length - 1; i >= 0 && !past[i].moved && past[i].mark === mark; i--) run++;
-  return run + 1 >= STALL ? [`a replan: ${run + 1} pieces in a row moved nothing toward ${stage}'s Exit or the Aim's success (the stall count, §D 28): before this piece closes, re-validate ${stage} on a new "Revalidated (YYYY-MM-DD): …" line under its Current stage (what moved, what the next piece is now, ending "holds" or "adjusted: <what>"), which starts the count again`] : [];
+  for (let i = mine.length - 1; i >= 0 && !mine[i].moved && mine[i].replans === mark; i--) run++;
+  return run + 1 >= STALL ? [`a replan: ${run + 1} pieces in a row moved nothing toward ${stage}'s Exit or the Aim's success (the stall count, §D 28): before this piece closes, re-validate ${stage} on a new "Revalidated (YYYY-MM-DD): …" line under its Current stage (every clause, ending "holds" or "adjusted: <what>": what the next piece is now), which starts the count again`] : [];
 }
 /* The closed piece, appended to the ledger. */
 export function logProgress(text, goal, plan, file = progressFile()) {
-  const stage = currentStages(text)[0], p = lastProgress(goal);
-  if (!stage || !p) return;
-  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), stage, at: new Date().toISOString(), progress: p, moved: moved(p), mark: replanMark(text) }) + '\n'); } catch { /* read-only: the gate asks again */ }
+  const p = lastProgress(goal);
+  if (!currentStages(text)[0] || !p) return;
+  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), stage: pieceStage(text, goal), progress: p, moved: moved(p), replans: replans(text) }) + '\n'); } catch { /* read-only: this piece goes unlogged, and the stall count misses it */ }
 }

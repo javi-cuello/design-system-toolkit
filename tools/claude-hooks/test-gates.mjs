@@ -1630,16 +1630,25 @@ test("a file another session writes during this session's read-only call is neve
 
 test('the progress ledger: a staged piece says what it moved, and three that moved nothing replan (§D 28)', () => {
   const file = path.join(process.env.TMPDIR, 'ledger.jsonl'), plan = path.join(process.env.TMPDIR, 'staged.md');
-  const staged = (goal, reval = 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: f; holds') => `# P\n## Aim\nx\nsuccess: y\nCurrent stage: S2\n${reval}\n## Goal\n${goal}\n`;
-  const gaps = (t) => progressGaps(t, t.split('## Goal\n')[1], plan, file);
+  const R = 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: f; holds';
+  const staged = (goal, reval = R, stage = 'S2') => `# P\n## Aim\nx\nsuccess: y\nCurrent stage: ${stage}\n${reval}\n## Goal\n${goal}\n`;
+  const goalOf = (t) => t.split('## Goal\n')[1];
+  const gaps = (t, at = plan) => progressGaps(t, goalOf(t), at, file);
+  const log = (t, at = plan) => logProgress(t, goalOf(t), at, file);
   assert.deepEqual(progressGaps('# P\n## Goal\nx\n', 'x\n', plan, file), [], 'a plan with no stage is not accounted');
   assert.match(gaps(staged('Stage: S2')).join(), /"progress:" line under Goal/, 'a staged piece with no progress line is refused');
-  for (const [i, p] of ['none — read only', 'none — a rebase'].entries()) { const t = staged(`Stage: S2\nprogress: ${p}`); assert.deepEqual(gaps(t), [], `piece ${i + 1} moved nothing, under the stall count`); logProgress(t, t.split('## Goal\n')[1], plan, file); }
-  assert.match(gaps(staged('Stage: S2\nprogress: none — a rebase')).join(), /a new "progress:"/, 'a progress line logged for an earlier piece is not this piece\'s');
-  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix')).join(), /a replan: 3 pieces in a row moved nothing/, 'the third piece in a row that moved nothing is refused until a replan');
+  assert.match(gaps(staged('Stage: S2\nprogress: none')).join(), /say why nothing moved/, 'a bare none says why');
+  assert.match(gaps(staged('Stage: S2\nprogress: nothing')).join(), /say why nothing moved/, '"nothing" is a none, not a move');
+  for (const [i, p] of ['none — read only', 'none — a rebase'].entries()) { const t = staged(`Stage: S2\nprogress: ${p}`); assert.deepEqual(gaps(t), [], `piece ${i + 1} moved nothing, under the stall count`); log(t); }
+  assert.match(gaps(staged('Stage: S2\nprogress: none — a rebase')).join(), /replacing the line the last piece logged/, 'a progress line logged for an earlier piece is not this piece\'s');
+  assert.deepEqual(gaps(staged('Deviation (2026-12-19): S3 first\nStage: S3\nprogress: none — S3 detour')), [], 'a piece of another stage is not in the current stage\'s run');
+  log(staged('Deviation (2026-12-19): S3 first\nStage: S3\nprogress: none — S3 detour'));
+  const moved = path.join(process.env.TMPDIR, 'taken-up.md');
+  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix'), moved).join(), /a replan: 3 pieces in a row moved nothing/, 'the third piece in a row that moved nothing is refused until a replan, the plan matched by title at a new path');
+  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix', R.replace('holds', 'holds, typo fixed'))).join(), /a replan/, 'editing the old Revalidated line is not a replan');
   assert.deepEqual(gaps(staged('Stage: S2\nprogress: exit 92→95 (eval --meets S2)')), [], 'a piece that moved the exit closes, stall or not');
-  const replanned = staged('Stage: S2\nprogress: none — a doc fix', 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: three pieces moved nothing; adjusted: next piece is the reader');
-  assert.deepEqual(gaps(replanned), [], 'a new Revalidated line starts the count again');
+  assert.deepEqual(gaps(staged('Stage: S2\nprogress: none — a doc fix', `${R}\n${R.replace('moved: f', 'moved: three pieces moved nothing').replace('holds', 'adjusted: next piece is the reader')}`)), [], 'a new whole Revalidated line starts the count again');
+  assert.match(gaps(staged('Stage: S3\nprogress: none — S3 detour', R, 'S3')).join(), /replacing the line/, 'a stage change does not let the last stage\'s line pass as the next piece\'s');
   fs.rmSync(file);
 });
 
@@ -1649,6 +1658,9 @@ test('the closing gate holds a staged piece to the progress ledger and logs it',
   const base = PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nCurrent stage: S1');
   fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land'));
   assert.match(String(stopGate(s.id, s.file, REPOS, close)), /owes a "progress:" line/, 'the close is refused until the piece says what it moved');
+  assert.equal(fs.existsSync(progressFile()), false, 'a refused close logs nothing');
+  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1'));
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /stays open after this piece[\s\S]*It also owes a "progress:" line/, 'one refusal names every line the close owes');
   fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land\nprogress: S1 exit 1 of 9 differ, was 3 (node eval.mjs)'));
   assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a piece that says what it moved closes');
   assert.match(fs.readFileSync(progressFile(), 'utf8'), /"stage":"S1".*"moved":true/, 'and is logged to the ledger by stage');
