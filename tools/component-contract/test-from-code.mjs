@@ -5638,13 +5638,13 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     const props = { size: { type: 'enum', values: ['lg', 'md'], default: 'lg' }, tone: { type: 'enum', values: ['ok', 'warn'], default: 'ok' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest' } };
     const whenOf = () => { const w = {}; for (const k of Object.keys(props)) if (R() < 0.5) w[k] = pick(props[k].values); return Object.keys(w).length ? w : { tone: 'warn' }; };
     const layer = () => pick([
-      () => ({ set: { 'st.kind': pick(['container', 'instance']) } }),
-      () => ({ add: { st: { ...(R() < 0.7 ? { kind: pick(['container', 'instance']) } : {}), parent: 'root' } } }),
+      () => ({ set: { 'st.kind': pick(['container', 'instance', 'text', null]) } }),
+      () => ({ add: { st: { ...(R() < 0.7 ? { kind: pick(['container', 'instance', 'text']) } : {}), parent: 'root' } } }),
       () => ({ remove: ['st'] }),
       () => ({ set: { 'st.with': { Size: pick(['Large', 'Medium']) } } }),
     ])();
     const opener = () => ({ when: { tone: 'warn' }, set: { ...(R() < 0.8 ? { 'st.kind': 'container' } : {}), 'st.foreign': 'Base', 'st.foreignKey': 'kX' } });
-    const reader = () => ({ when: { ...whenOf(), tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } });
+    const reader = () => ({ when: { ...whenOf(), tone: 'warn' }, ...(R() < 0.3 ? { add: { st: { ...(R() < 0.6 ? { kind: pick(['container', 'instance', 'text']) } : {}), parent: 'root' } } } : {}), set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } });
     const random = () => {
       const variants = [opener(), ...Array.from({ length: Math.floor(R() * 4) }, () => ({ when: whenOf(), ...layer() })), reader()];
       for (let k = variants.length - 1; k > 1; k--) if (R() < 0.3) { const m = 1 + Math.floor(R() * k); [variants[k], variants[m]] = [variants[m], variants[k]]; }
