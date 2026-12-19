@@ -5158,7 +5158,14 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const got = (raw) => passedSwaps(pick, 'pick', raw, (sl) => lib[sl], byName);
   ok('passedSwaps: a library component drawn in a placeholder swap\'s place is that swap\'s value; the placeholder itself is not',
     JSON.stringify(got([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }])) === '{"slot {Options}":"Grid"}'
-    && JSON.stringify(got([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }])) === '{}' && JSON.stringify(got([])) === '{}'); }
+    && JSON.stringify(got([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }])) === '{}' && JSON.stringify(got([])) === '{}');
+  // a placeholder with props of its own (a slot with a Size), so no drawing, is read the same: the component passed in
+  // its place is the swap's value (a popover item's slot given a definition item read as no swap at all)
+  const sized = { ...slot, props: { size: { type: 'enum', values: ['default', 'small'], default: 'default', figma: 'Size' } } }, lib2 = { slot: sized, grid };
+  const got2 = (raw) => JSON.stringify(passedSwaps(pick, 'pick', raw, (sl) => lib2[sl], (nm) => Object.values(lib2).find((y) => y.component === nm)));
+  ok('passedSwaps: a component drawn in place of a placeholder that has props of its own is that swap\'s value',
+    got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }]) === '{"slot {Options}":"Grid"}'
+    && got2([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }]) === '{}', got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }])); }
 { // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
   // drawing passed is the swap's value, as any component is, by the name Figma gives it (the contract's figma.name, a
   // group's path below the page's: Lines/Inset), else its last name; the default drawing left in place gives nothing

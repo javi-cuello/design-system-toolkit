@@ -4775,7 +4775,7 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
     if (q.type !== 'instance' || !q.figma) continue;
     for (const sp of q.swaps || []) {
       const layer = here[sp] || all[sp], lm = layer && layer.component && byName(layer.component);
-      if (!layer || layer.kind !== 'instance' || (lm && !isDrawing(lm))) continue;
+      if (!layer || layer.kind !== 'instance') continue;
       const dir = sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : '', under = dir ? `${id}/${dir}` : id;
       // (never the component's own part beside the swap, at any variant: an app bar's title text beside its thumbnail, by
       // the place it is drawn at, its layer's own id, not by its component, so the same component passed into the swap,
