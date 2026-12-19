@@ -1308,8 +1308,7 @@ const belowZeroOf = (t) => Object.entries(tokenRangeOf(t)).filter(([, [least]]) 
 function librarySettingsFor(componentsDir, projectsDir) {
   const house = flatSettings(JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}, {});
   const of = storeLibraries(componentsDir, projectsDir);
-  // a folder the index does not hold yet (a draft) takes the project's library where it has only one
-  const only = of && Object.keys(of.ctx.libraries || {}).length === 1 ? Object.values(of.ctx.libraries)[0].tokens : null;
+  // (a folder the index does not hold yet, a draft, takes the project's one library through libraryOf)
   // (and what the project's token build declares under each mode's attribute, `modeTokens` (tokens/sheet.cjs blocksOf):
   // what a sheet re-declares where a pointer state sets a mode, which no attribute can; one object per settings)
   let css = '';
@@ -1337,7 +1336,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   return (folder) => {
-    const own = of && (((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only);
+    const own = of && (((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens);
     if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
     return withModes(own || house);
   };

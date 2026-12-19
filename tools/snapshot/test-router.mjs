@@ -2368,7 +2368,7 @@ test("a component the store keeps from another library is derived under the libr
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-settings-')), home = path.join(root, 'p');
   fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
   fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
-  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' }, bare: {} } }));
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' }, bare: {}, 'gone-remote': { remote: true, key: 'g', via: 'Z' } } }));
   const said = [], was = console.warn;
   console.warn = (...a) => said.push(a.join(' '));
   try {
@@ -2379,6 +2379,9 @@ test("a component the store keeps from another library is derived under the libr
     // an entry naming no file and no remote: both readers take the one library, as they agree on every folder
     assert.deepEqual([(of('bare').settings || {}).stateAxis, settings('bare').stateAxis], ['Mode', 'Mode']);
     assert.deepEqual(said, []);
+    // review round 2: a via naming a file the routing no longer holds is in no library, by both readers alike, said
+    assert.deepEqual([(of('gone-remote').settings || {}).stateAxis, settings('gone-remote').stateAxis], [undefined, 'State'], "a via the routing does not hold takes the house's, by both readers");
+    assert.ok(said.some((x) => /gone-remote is in no components library/.test(x)), said.join('\n'));
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
