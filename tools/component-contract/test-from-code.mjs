@@ -1459,6 +1459,23 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && turn({ style: {}, parentElement: row, hasAttribute: () => false }, style).up === row && order(on, 'layer', style) === 4 && order(off, 'layer', style) === 5);
 }
 
+// a part inside a placed component keeps its place among the component's own children as laid out: by their CSS order,
+// seen through a turn's wrapper drawn as no box, one out of the flow keeping its markup place (2026-12-19: a popover placed
+// at its bottom, whose sheet orders the caret a turn wraps before the content, read caret and content both first)
+{
+  const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
+  const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
+  const style = (n) => n.style;
+  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: () => [1] }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
+  el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
+  const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
+  ok('a placed component\'s own children keep their places by CSS order, through a turn\'s wrapper; one out of the flow keeps its markup place',
+    at(content, 0) === 1 && at(caret, 1) === 0 && at(shade, 2) === 2, JSON.stringify([at(content, 0), at(caret, 1), at(shade, 2)]));
+  const a = el({}), b = el({ order: '3' }); el({ display: 'block' }, { 'data-contract-id': 'box' }, [a, b]);
+  ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, style, laid, orderOf) === 0 && kept(b, 'box', 1, style, laid, orderOf) === 1 && kept(content, 'other', 0, style, laid, orderOf) === null);
+}
+
 // the box a gap below 0 is pulled back on is the one the parent lays out: a turned part's wrapper, where to-code writes it
 { const { flowSelector } = await import('./from-code.mjs');
   ok('the second child\'s pull back is read on its wrapper where it is turned, else on its own box',
