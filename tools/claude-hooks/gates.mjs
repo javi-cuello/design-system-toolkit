@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText, progressGaps, logProgress, appetiteMs, pieceStart, pieceEnd } from './stages.mjs';
+import { phaseGaps, currentStages, headText, progressGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, outcomeLines } from './stages.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1217,9 +1217,9 @@ export function rulesBrief(repo, files, repos) {
 export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
   const reason = planGateRun(session, transcript, repos, call, cwd, sub);
-  const st = load(session);
+  const st = load(session), was = JSON.stringify(st.refusals || []);
   note(st, call, reason);
-  save(session, st);
+  if (JSON.stringify(st.refusals) !== was) save(session, st); // a second save only when the ledger's kept refusals moved
   return reason;
 }
 
@@ -1249,7 +1249,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     const sigs = {}, msg = counted || was ? '' : messageOf(transcript, call.id), trees = was || counted ? [] : reviewedTrees(st, call, repos, sigs);
     // after the Root-cause round, no further round until the plan settles the piece (§D 28); a settled one still names its root cause
     const over = trees.filter((t) => st.rounds[t]?.n > ROUNDS && !joins(st, t, call, msg, sigs));
-    if (over.length && !(planText !== null && SETTLED.test(section(planText, 'Goal')))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over); }
+    if (over.length && !(planText !== null && settled(planText, plan))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over); }
     const held = was ? was.trees : counted ? [] : rootless(st, call, trees, msg, sigs);
     if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
   }
@@ -1327,6 +1327,8 @@ function close(session, st, keepSince = false) {
   // the plan outlives a piece of work: it is put aside only once it says its whole goal is met (Status: done), so
   // each piece reviews and re-measures the same plan rather than starting a blank one (14 Nov)
   const plan = planPath(session);
+  // every piece close ends its appetite clock, so the next piece starts its own (§D 28)
+  try { if (fs.existsSync(plan)) pieceEnd(fs.readFileSync(plan, 'utf8'), plan); } catch { /* unreadable: the clock stays open */ }
   try { if (fs.existsSync(plan) && planDone(fs.readFileSync(plan, 'utf8'))) fs.renameSync(plan, plan.replace(/\.md$/, `-${Date.now()}.done.md`)); } catch { /* left in place: it still holds */ }
 }
 /* What goes with every prompt of a session whose plan is open (hooks.mjs brief): the Aim's lines that carry the agreed
@@ -1403,9 +1405,17 @@ const spawns = (c) => c.name === 'Agent' || c.name === 'Task' || (c.name === 'Ba
    started and every edit go on, so the work in hand finishes. '' while within it, settled, done or untimed. */
 export function appetiteSpent(text, plan, now = Date.now()) {
   if (planDone(text)) return '';
-  const start = pieceStart(text, plan, now), ms = appetiteMs(section(text, 'Budget'));
-  if (ms === null || now - start <= ms || SETTLED.test(section(text, 'Goal'))) return '';
-  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - start) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park.`;
+  const budget = section(text, 'Budget'), piece = pieceStart(text, plan, section(text, 'Goal'), budget, now), ms = appetiteMs(budget);
+  if (!piece || now - piece.at <= ms || settled(text, plan)) return '';
+  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - piece.at) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park.`;
+}
+/* The Goal's outcome says land or park for this piece: an outcome line the open piece's start record already saw is an
+   earlier piece's. A plan with no appetite keeps no start record, so any land or park outcome counts there. */
+export function settled(text, plan) {
+  const goal = section(text, 'Goal');
+  if (!SETTLED.test(goal)) return false;
+  const piece = openPiece(plan, goal);
+  return !piece || outcomeLines(goal) !== piece.outcomes;
 }
 export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park; fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
 
@@ -1459,7 +1469,6 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     }
     if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
     if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
-    if (text !== null) pieceEnd(text, plan);
     // the work is closed: the next full-size piece reviews the kept plan before it starts
     st.owed = false; close(session, st);
   }

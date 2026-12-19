@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { stateDir } from './state-dir.mjs';
 import { events, fold, readMain } from './reports.mjs';
 
@@ -411,8 +412,10 @@ export function sizeGaps(text, rec, today = new Date()) {
 
 /* Piece appetite (§D 28): the Budget's "appetite:" line names a duration ("3 hours", "45 min", "1 day"), timed from the
    piece's start record in toolkit-piece-start.jsonl, never the per-session first edit, so a piece taken up by a second
-   session keeps its clock. A plan's first gate call with no open start record writes one; the piece's close (gates.mjs
-   stopGate) writes its end, so the next piece starts a new clock. A plan is matched by its path or its title. */
+   session keeps its clock. A plan with an appetite writes a start record on its first gate call with none open, carrying a
+   hash of its Goal (the close's own lines, outcome, course and progress, left out) and the outcome lines the Goal already
+   held; a changed Goal is a new piece with a new clock. Every piece close (gates.mjs close) writes its end. A plan is
+   matched by its path only: plans share titles ("# Plan"). */
 export const startFile = () => path.join(stateDir(), 'toolkit-piece-start.jsonl');
 // a minute, an hour and a day in ms: the units an appetite line is written in
 const UNIT = { m: 60 * 1000, h: 3600 * 1000, d: 24 * 3600 * 1000 };
@@ -422,19 +425,33 @@ export function appetiteMs(budget) {
   const m = line && line.match(/(\d+(?:\.\d+)?)\s*(min(?:ute)?s?|m|h(?:ours?|rs?)?|days?|d)(?![a-z])/i);
   return m ? Number(m[1]) * UNIT[m[2][0].toLowerCase()] : null;
 }
-const startsOf = (text, plan, file) => {
-  const key = path.resolve(String(plan || '')), title = planTitle(text), out = [];
-  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key || (!!title && r.title === title)) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
+const startsOf = (plan, file) => {
+  const key = path.resolve(String(plan || '')), out = [];
+  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
   return out;
 };
-/* When the open piece of `plan` started, in ms: its open start record, else one written now. */
-export function pieceStart(text, plan, now = Date.now(), file = startFile()) {
-  const last = startsOf(text, plan, file).pop();
-  if (last && !last.end && Number.isFinite(last.at)) return last.at;
-  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now }) + '\n'); } catch { /* read-only: the clock starts again next call */ }
-  return now;
+const CLOSE_LINE = /^\W*(?:outcome|course|progress)\W*:/i;
+// the Goal's outcome lines, joined: an outcome counts for a piece only if these differ from what its start record saw
+export const outcomeLines = (goal) => String(goal || '').split('\n').filter((l) => /^\W*outcome\W*:/i.test(l)).map((l) => l.trim()).join('\n');
+export const goalHash = (goal) => createHash('sha1').update(String(goal || '').split('\n').filter((l) => !CLOSE_LINE.test(l)).map((l) => l.trim()).filter(Boolean).join('\n')).digest('hex');
+/* The open piece of `plan`: its start record ({ at, outcomes }), written now when none is open or its Goal changed;
+   null for a plan with no appetite, which keeps no clock. */
+export function pieceStart(text, plan, goal, budget, now = Date.now(), file = startFile()) {
+  if (appetiteMs(budget) === null) return null;
+  const last = startsOf(plan, file).pop(), hash = goalHash(goal);
+  if (last && !last.end && Number.isFinite(last.at) && last.goal === hash) return last;
+  const rec = { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: outcomeLines(goal), at: now };
+  try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: the clock starts again next call */ }
+  return rec;
+}
+/* The open start record of `plan`, never written: null when none is open or its Goal changed. */
+export function openPiece(plan, goal, file = startFile()) {
+  const last = startsOf(plan, file).pop();
+  return last && !last.end && last.goal === goalHash(goal) ? last : null;
 }
 /* The piece closed: the next one starts its own clock. */
 export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
+  const last = startsOf(plan, file).pop();
+  if (!last || last.end) return; // no clock open: nothing to end
   try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true }) + '\n'); } catch { /* read-only */ }
 }

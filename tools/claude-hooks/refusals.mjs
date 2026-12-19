@@ -1,8 +1,8 @@
 /* Gate cost (toolkit-standard §D 28, Bounded work): each refusal the gates make, and what its retry did, one JSON line each
    in <state>/toolkit-refusals.jsonl. A retry is form-only when it is the same tool on the same target (the file an edit
    names, or a shell command with its quoted text and heredoc bodies dropped, so a reworded message or trailer is the
-   same target) within RETRY_MS of the refusal, and its input differs: the gate cost a round trip and changed nothing of
-   the work. bin/review ranks the gates by that rate (gateCostLines), the costliest first. */
+   same target) within RETRY_MS of the refusal, and its input differs (an Edit or Write: its old and new text or content
+   the same apart from whitespace): the gate cost a round trip and changed nothing of the work. bin/review ranks the gates by that rate (gateCostLines), the costliest first. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { stateDir } from './state-dir.mjs';
@@ -29,6 +29,11 @@ export function target(call) {
   return String(i.file_path || i.notebook_path || '');
 }
 
+// an edit's work is its text: a retry that changed it beyond whitespace changed the work, not its form
+const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const body = (i = {}) => [i.old_string, i.new_string, i.content, i.new_source, i.edits && JSON.stringify(i.edits)].map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).join('\0');
+export const formOnly = (tool, was, now) => EDITS.has(tool) ? body(was) === body(now) : JSON.stringify(was) !== JSON.stringify(now || {});
+
 /* One gate verdict on a call: a refusal is kept in st.refusals and logged; a later call matching a kept refusal (same tool,
    same target, within RETRY_MS) logs that refusal's retry, form-only when its input differs, and drops it. */
 export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendFileSync(LEDGER(), JSON.stringify(r) + '\n')) {
@@ -40,7 +45,7 @@ export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendF
     const k = st.refusals.findIndex((r) => r.tool === call.name && r.target === t);
     if (k >= 0) {
       const r = st.refusals.splice(k, 1)[0];
-      log({ kind: 'retry', at: new Date(now).toISOString(), gate: r.gate, tool: r.tool, formOnly: JSON.stringify(r.input) !== JSON.stringify(call.input || {}), passed: !reason });
+      log({ kind: 'retry', at: new Date(now).toISOString(), gate: r.gate, tool: r.tool, formOnly: formOnly(r.tool, r.input, call.input), passed: !reason });
     }
     if (reason) {
       const gate = gateOf(reason);

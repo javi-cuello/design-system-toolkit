@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash } from './stages.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -1680,7 +1680,7 @@ test('piece appetite: once its duration is spent, the plan gate refuses a new ag
   const text = (goal = 'x') => PLAN_TEXT.replace('# Plan', `# ${title}`).replace('## Goal\nx', `## Goal\n${goal}`);
   fs.writeFileSync(planPath(s.id), text());
   // the piece started two hours ago, by its start record, whichever session wrote it
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, at: Date.now() - 2 * 3600 * 1000 }) + '\n');
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, goal: goalHash('x'), outcomes: '', at: Date.now() - 2 * 3600 * 1000 }) + '\n');
   const agent = { id: 'new1', name: 'Agent', input: { description: 'Build the parser', prompt: 'build it', subagent_type: 'general-purpose' } };
   const tree = { id: 'wt1', name: 'Bash', input: { command: 'bin/worktree parser' } };
   const ed = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: 'b' } };
@@ -1693,11 +1693,46 @@ test('piece appetite: once its duration is spent, the plan gate refuses a new ag
   assert.match(String(gate(agent)), /^Appetite spent/, 'split settles nothing: land or park');
   fs.writeFileSync(planPath(s.id), text('x\noutcome: park — waits on the person'));
   assert.equal(gate(agent), null, 'an outcome of park lets the next run start');
-  // the piece closed (stopGate's pieceEnd): the next piece starts its own clock
-  fs.writeFileSync(planPath(s.id), text());
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, at: Date.now(), end: true }) + '\n');
-  assert.equal(gate(agent), null, 'the next piece, within its appetite, starts runs freely');
   s.clean();
+});
+
+test('piece clock: a reviewed close through stopGate, or a changed Goal, starts the next piece on its own clock (§D 28)', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]);
+  const P = planPath(s.id), key = path.resolve(P);
+  const plan = (goal) => fs.writeFileSync(P, PLAN_TEXT.replace('# Plan', `# Clock plan ${s.id}`).replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\n${goal}`));
+  const agent = { id: 'c-new', name: 'Agent', input: { description: 'Build the parser', prompt: 'build it', subagent_type: 'general-purpose' } };
+  const gate = () => planGate(s.id, s.file, REPOS, agent, TOOLKIT);
+  const old = (goal) => fs.appendFileSync(startFile(), JSON.stringify({ plan: key, goal: goalHash(goal), outcomes: '', at: Date.now() - 2 * 3600 * 1000 }) + '\n');
+  plan('parser'); old('parser');
+  assert.match(String(gate()), /^Appetite spent/, 'two hours into a one-hour piece');
+  plan('the reader, next');
+  assert.equal(gate(), null, 'a changed Goal is a new piece with a new clock');
+  old('the reader, next');
+  plan('the reader, next\ncourse: kept\noutcome: land');
+  assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'the reviewed piece closes');
+  assert.match(fs.readFileSync(startFile(), 'utf8').trim().split('\n').pop(), /"end":true/, 'stopGate ended the clock');
+  plan('the reader, next');
+  assert.equal(gate(), null, 'the next piece, the same Goal, starts runs freely on its own clock');
+  fs.rmSync(P, { force: true }); s.clean();
+});
+
+test('piece clock: plans are matched by path, an earlier piece\'s outcome settles nothing, and a plan with no appetite keeps no clock (§D 28)', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'clock-')), 'starts.jsonl');
+  const T = '# Plan\n## Goal\nx\n', B = 'appetite: 1h', t0 = Date.now() - 2 * 3600 * 1000;
+  assert.equal(pieceStart(T, '/p/a.md', 'x', B, t0, file).at, t0, 'plan a starts its clock');
+  pieceStart(T, '/p/b.md', 'x', B, Date.now(), file); pieceEnd(T, '/p/b.md', Date.now(), file);
+  assert.equal(pieceStart(T, '/p/a.md', 'x', B, Date.now(), file).at, t0, 'another plan of the same title neither shares nor resets its clock');
+  assert.equal(pieceStart(T, '/p/c.md', 'x', 'appetite: one review round', Date.now(), file), null, 'no duration: no clock');
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /c\.md/, 'and no start record written');
+  const s = session([user('build it')]);
+  const P = planPath(s.id);
+  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: land'));
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader\noutcome: land'), outcomes: 'outcome: land', at: t0 }) + '\n');
+  const agent = { id: 'o-new', name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } };
+  assert.match(String(planGate(s.id, s.file, REPOS, agent, TOOLKIT)), /^Appetite spent/, 'the outcome the piece started with is the last piece\'s: it settles nothing');
+  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — waits on the person'));
+  assert.equal(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-2' }, TOOLKIT), null, 'an outcome written in this piece settles it');
+  fs.rmSync(P, { force: true }); s.clean();
 });
 
 test('stage size: a stage past its Size in days takes no new full-size piece until a Revalidated line dated after its Size ran out (§D 28)', () => {
@@ -1760,10 +1795,26 @@ test('gate cost: a refused call retried changed only in form is logged form-only
   note(st, { id: 'e2', name: 'Edit', input: { file_path: '/r/b.mjs' } }, null, t0 + 1000, (r) => log.push(r));
   note(st, { id: 'e3', name: 'Edit', input: { file_path: '/r/a.mjs' } }, null, t0 + RETRY_MS + 1, (r) => log.push(r));
   assert.equal(log.filter((r) => r.kind === 'retry').length, 1);
+  // an edit retried with other text is new work; one changed only in whitespace is form-only
+  const ed = (id, n) => ({ id, name: 'Edit', input: { file_path: '/r/c.mjs', old_string: 'a', new_string: n } });
+  const l2 = [], tail = () => l2.at(-1);
+  note(st, ed('f1', 'b'), 'Not pushed: a review is still running', t0, (r) => l2.push(r));
+  note(st, ed('f2', 'b  '), null, t0 + 1000, (r) => l2.push(r));
+  assert.equal(tail().formOnly, true, 'whitespace alone: form-only');
+  note(st, ed('f3', 'b'), 'Not pushed: a review is still running', t0, (r) => l2.push(r));
+  note(st, ed('f4', 'c'), null, t0 + 1000, (r) => l2.push(r));
+  assert.equal(tail().formOnly, false, 'changed text: the work changed');
   assert.equal(target(commit('x')), target(commit('y')), 'a reworded message is the same target');
   assert.equal(gateOf('Not pushed: full-size work'), 'push-review');
   const ranked = gateCost(log.map((r) => JSON.stringify(r)).join('\n'));
   assert.deepEqual(ranked.map((g) => [g.gate, g.rate]), [['plan', 1], ['push-review', 0]]);
   assert.match(fs.readFileSync(path.join(HERE, 'gates.mjs'), 'utf8'), /note\(st, call, reason\)/, 'planGate hands every verdict to the ledger');
+  // planGate saves its state a second time only when the ledger's kept refusals moved
+  const s = session([user('read it')]);
+  // the saves planGate itself makes, its run's and advance's left out: read from the caller of save
+  const writes = (c) => { const w = fs.writeFileSync; let n = 0; fs.writeFileSync = (f, ...a) => { if (String(f).endsWith(`toolkit-gates-${s.id}.json`) && /^\s*at planGate \(/.test(new Error().stack.split('\n')[3] || '')) n++; return w(f, ...a); }; try { planGate(s.id, s.file, REPOS, c, TOOLKIT); } finally { fs.writeFileSync = w; } return n; };
+  const read = { id: 'r1', name: 'Read', input: { file_path: path.join(TOOLKIT, 'a.mjs') } };
+  assert.equal(writes(read), 0, 'an allowed call with no refusal kept: no second save');
+  s.clean();
   assert.match(fs.readFileSync(path.join(HERE, '../toolkit-check/review-run.mjs'), 'utf8'), /gateCostLines\(\)/, 'bin/review prints the ranking');
 });
