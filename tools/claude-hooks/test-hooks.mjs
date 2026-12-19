@@ -714,14 +714,14 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
 });
 
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
-const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows } = {}) => {
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1' } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
   const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
   const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
   const ago = (m) => new Date(Date.now() - m * 60_000).toISOString();
   fs.writeFileSync(agent_transcript_path, (rows ? rows(ago) : [{ type: 'user', timestamp: ago(minutesAgo) }]).map((r) => JSON.stringify(r) + '\n').join(''));
   if (plan) fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), plan);
-  const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: 'a1', agent_transcript_path }) };
+  const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: id, agent_transcript_path }) };
   const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: gates, TOOLKIT_RULES: 'off' } });
   fs.rmSync(dir, { recursive: true, force: true });
   let out = {}; try { out = JSON.parse(r.stdout || '{}'); } catch { /* not JSON */ }
@@ -754,6 +754,19 @@ test('deadline: five minutes past it the subagent is stopped, continue:false wit
   assert.match(out.stopReason, /deadline passed at \d\d:\d\d: .*grace spent, stopped/);
   assert.match(deny, /deadline passed/);
   assert.doesNotMatch(deadlineCase(21, { tool: 'SubagentHandback', input: { message: 'done' } }).deny, /deadline/);
+});
+
+test('deadline: a denied agent records one agent/deadline event by its id, however many calls are denied; an allowed call none', () => {
+  const file = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-events.jsonl');
+  const mine = (id) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.agent === id);
+  deadlineCase(14, { id: 'ev-ok' });
+  assert.deepEqual(mine('ev-ok'), [], 'before the deadline');
+  deadlineCase(16, { id: 'ev-late' }); deadlineCase(17, { id: 'ev-late', tool: 'Edit', input: { file_path: '/x' } });
+  const evs = mine('ev-late');
+  assert.equal(evs.length, 1, 'once per agent');
+  assert.equal(evs[0].kind, 'agent'); assert.equal(evs[0].outcome, 'deadline');
+  assert.match(evs[0].why, /^deadline passed at/);
+  assert.match(evs[0].session, /-deadline-/, 'the payload\'s session');
 });
 
 test('deadline: a main-session call (no agent_id) is never judged', () => {

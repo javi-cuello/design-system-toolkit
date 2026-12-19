@@ -435,13 +435,13 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
 /* ── failure ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const FAIL = VOCAB.failure;
-const UNFINISHED = re(FAIL.unfinished, 'i'), TIMEOUT = re(FAIL.timeout, 'm'), REFUSAL = re(FAIL.refusal), CLEAN = re(FAIL.clean, 'i');
+const TIMEOUT = re(FAIL.timeout, 'm'), REFUSAL = re(FAIL.refusal), CLEAN = re(FAIL.clean, 'i');
 const PLAN_PATH = re(`(?:^|/)${FAIL.planFile}$`), PLAN_NAMED = re(`(?:^|[\\s/'"=])${FAIL.planFile}\\b`);
 const LESSON_SAID = re(FAIL.lesson, 'im');
 // a shell or script write's text as lines: quotes and escaped newlines break a line, so a python write's string is read
 const lessonIn = (cmd) => LESSON_SAID.test(String(cmd).replace(/\\n|["']/g, '\n'));
 // a hand-back's agent and the first two lines of its report: those after the frame's "The report follows:", so the frame's
-// own words are never read
+// own words are never read (a review's opening verdict is read there; whether the agent finished never is)
 const HANDBACK = /agent-message from="([\w-]+)">\s*\[Subagent hand-back\][^\n]*?The report follows:[ \t]*\n?([^\n]*)\n?([^\n]*)/g;
 
 /* What in the turn since the person's message `turn` shows a failure (loose-ends.json failure), read back from the
@@ -449,7 +449,9 @@ const HANDBACK = /agent-message from="([\w-]+)">\s*\[Subagent hand-back\][^\n]*?
    line into a plan file }. `rounds` is the push gate's review rounds ({ tree: { n, ids } }, gates.mjs reviewRounds): a
    review's result counts only when its own call is in a round at its second or later and its report does not open
    clean. A land or check that failed is read from what it recorded of itself (events.mjs: `session`'s events whose time
-   falls in the turn), never from a shell's text. No transcript: none. */
+   falls in the turn), never from a shell's text. An agent that did not finish is one the deadline hook denied
+(events.mjs: an agent/deadline event for its id, any time), read at its hand-back, its background notification or its
+foreground result, never from its report's words: a reviewer quotes failure phrases. No transcript: none. */
 export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events } = {}) {
   const out = { failures: [], lesson: false };
   if (!transcript || !fs.existsSync(transcript)) return out;
@@ -502,22 +504,24 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
     mapAgents(earlier, launched);
   } else lines.return();
   const said = (x) => out.failures.push(x);
+  const { failuresIn, deadlineAgents, EVENTS } = await import('./events.mjs');
+  const late = deadlineAgents(events || EVENTS());
+  const callAgent = new Map([...byAgent].map(([a, c]) => [c.id, a]));
   // (a review's call in a tree's second round or later: the round is the reviewed tree's, by the call's id)
   const second = (id) => !!id && Object.values(rounds).some((r) => r && r.n >= 2 && (r.ids || []).includes(id));
-  const head = (t) => String(t || '').split('\n').slice(0, 2).join('\n');
   // (a review's report that opens clean found nothing: a second round's clean verdict is no failure)
   const findings = (t) => !CLEAN.test(String(t || '').trim().split('\n')[0].trim());
   const counted = new Set(), again = (id, what) => { if (counted.has(id)) return; counted.add(id); said(`a review's findings again, a tree at its second round: ${what}`); };
   for (const n of notes) {
-    for (const { status, summary, body: b } of backgroundOutcomes(n)) {
+    for (const { status, task, summary, body: b } of backgroundOutcomes(n)) {
       const what = summary.split('\n')[0].slice(0, 100), use = (b.match(/<tool-use-id>([^<]+)<\/tool-use-id>/) || [])[1];
       if (FAIL.statuses.includes(status)) said(`a background job ${status}: ${what}`);
-      else if (UNFINISHED.test(summary)) said(`a background job did not finish: ${what}`);
+      else if (late.has(task) || late.has(callAgent.get(use))) said(`an agent did not finish, denied at its deadline: ${what}`);
       else if (second(use) && findings((b.match(/<result>([\s\S]*?)(?:<\/result>|$)/) || [])[1])) again(use, what);
     }
     for (const [, agent, a0, b0] of n.matchAll(HANDBACK)) {
       const [a, b] = [a0.trim(), b0.trim()], c = byAgent.get(agent);
-      if (UNFINISHED.test(`${a}\n${b}`)) said(`an agent did not finish: ${a.slice(0, 100)}`);
+      if (late.has(agent)) said(`an agent did not finish, denied at its deadline: ${String(c?.input?.description || a).slice(0, 100)}`);
       else if (c && isReview(c) && second(c.id) && findings(a)) again(c.id, String(c.input?.description || a).slice(0, 80));
     }
   }
@@ -526,13 +530,13 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
     if (!c || REFUSAL.test(text)) continue; // (a gate's refusal: the call never ran)
     const cmd = String(c.input?.command || ''), launched = backgroundId(c.name, text) !== null, agent = c.name === 'Agent' || c.name === 'Task';
     if (c.name === 'Bash' && TIMEOUT.test(text)) said(`a command killed by its timeout: ${cmd.split('\n')[0].slice(0, 80)}`);
-    else if (agent && !launched && UNFINISHED.test(head(text))) said(`an agent did not finish: ${String(c.input?.description || '').slice(0, 80)}`);
+    else if (agent && !launched && late.has((text.match(/agentId: ([\w-]+)/) || [])[1])) said(`an agent did not finish, denied at its deadline: ${String(c.input?.description || '').slice(0, 80)}`);
     else if (agent && !launched && isReview(c) && second(c.id) && findings(text)) again(c.id, String(c.input?.description || '').slice(0, 80));
   }
   // (a land refused or red, a check red: as the program recorded it, in the turn)
   if (session && Number.isFinite(from)) {
-    const { failuresIn, EVENTS } = await import('./events.mjs');
-    for (const e of failuresIn(session, from, Date.now(), events || EVENTS())) said(`a ${e.kind} ${e.outcome}: ${String(e.why || '').slice(0, 100)}`);
+    // (an agent's deadline is read at its report, above: never twice, never before the agent hands back)
+    for (const e of failuresIn(session, from, Date.now(), events || EVENTS()).filter((x) => x.kind !== 'agent')) said(`a ${e.kind} ${e.outcome}: ${String(e.why || '').slice(0, 100)}`);
   }
   // (a lesson written to the plan this turn: an Edit or Write to a plan file whose text holds the line, or a shell
   // command naming a plan file whose text holds it, a heredoc or a script's write)

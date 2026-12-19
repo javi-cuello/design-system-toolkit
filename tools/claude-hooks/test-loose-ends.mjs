@@ -876,7 +876,9 @@ test('a turn that shows a failure blocks once until a "lesson:" line is in the r
     assert.deepEqual((await check([use('u1', 'Bash', { command: 'grep x' }), res('u1', 'Exit code 1', true)])).failures, [], 'another command\'s error is none');
     assert.match((await check([use('u1', 'Bash', { command: 'node slow.mjs' }), res('u1', 'Command timed out after 2m 0.0s', true)])).failures.join(), /killed by its timeout/);
     assert.match((await check([note('failed', 'Background command "Land" failed with exit code 1')])).failures.join(), /background job failed/);
-    assert.match((await check([note('completed', 'Agent "Front 3" completed\nIt did not commit: the time limit hit.')])).failures.join(), /did not finish/);
+    event({ kind: 'agent', outcome: 'deadline', agent: 'b1', session: 's0', at: ago(900), why: 'deadline passed at 10:00' });
+    assert.match((await check([note('completed', 'Agent "Front 3" completed')])).failures.join(), /did not finish, denied at its deadline/, 'an agent the deadline denied, in any session, any time');
+    fs.rmSync(events, { force: true });
     assert.deepEqual((await check([note('completed', 'Agent "Front 3" completed')])).failures, [], 'a finished agent is none');
     const review = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Findings: two Medium')];
     assert.deepEqual((await check(review, { '/w': { n: 1, ids: ['u1'] } })).failures, [], 'a first review round is none');
@@ -940,7 +942,9 @@ test('failureCheck reads only what failed: a refusal, a mention, a stop on purpo
     const handback = (text, from = 'a1') => ({ type: 'user', message: { role: 'user', content: `<agent-message from="${from}">\n${FRAME}\n${text.split('\n').map((l) => `  ${l}`).join('\n')}\n</agent-message>` } });
     let n = 0;
     const file = (recs) => { const f = path.join(dir, `t${n++}.jsonl`); fs.writeFileSync(f, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
-    const check = (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: 'p1', rounds });
+    // (an agent the deadline hook denied records itself, events.mjs; a1 and a9 here are not)
+    const events = path.join(dir, 'events.jsonl');
+    const check = (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: 'p1', rounds, events });
     const none = async (recs, why, rounds) => assert.deepEqual((await check(recs, rounds)).failures, [], why);
     const some = async (recs, re, why, rounds) => assert.match((await check(recs, rounds)).failures.join(), re, why);
     // 1. a gate's refusal, a commit naming bin/land, grep on it: none (a land's own outcome is its event's, above)
@@ -951,15 +955,11 @@ test('failureCheck reads only what failed: a refusal, a mention, a stop on purpo
     await none([note('killed', 'Background command "x" was stopped')], 'killed');
     await none([note('stopped', 'Agent "Front" was stopped by Claude')], 'stopped by Claude');
     await some([note('failed', 'Background command "Land" failed with exit code 1')], /background job failed/);
-    // 3. unfinished is read in the status, the summary and a handback's first two lines, never the whole report
+    // 3. an agent that did not finish is one the deadline denied (its event), never a report's words
     await none([note('completed', 'Agent "Review" completed', { result: 'Read-only: I did not commit anything.' })], 'a read-only reviewer');
-    await none([use('u1', 'Agent', { description: 'Audit' }), res('u1', 'Report.\nAll checks green.\nThe old front was unfinished when I looked.')], 'a report about unfinished work');
-    await none([handback('Done: the fix landed.\nTests green.\nThe earlier run did not finish, as noted.')], 'a handback\'s third line');
-    await some([handback('Unfinished: ran out of time at front 3.\nWhat is left: two cases.')], /did not finish/, 'a handback that says it');
-    await some([handback('Front 3, report.\nIt did not commit: the time limit hit.')], /did not finish/, 'the report\'s second line, the frame never one of the two');
-    await none([{ type: 'user', message: { role: 'user', content: '<agent-message from="a1">\n[Subagent hand-back] the subagent did not finish its frame\n  Done.\n</agent-message>' } }], 'no "The report follows:": nothing read');
-    await some([note('completed', 'Agent "Land" completed\nThe deadline would block the land.')], /did not finish/, 'a deadline that blocks');
-    await some([note('completed', 'Agent "Land" completed\nThe branch does not apply on main.')], /did not finish/, 'a branch that does not apply');
+    await none([use('u1', 'Agent', { description: 'Audit' }), res('u1', 'Report.\nThe old front was unfinished when I looked.\nagentId: a3')], 'a report about unfinished work');
+    await none([handback('Unfinished: ran out of time at front 3.\nWhat is left: two cases.')], 'words alone, no deadline event');
+    await none([note('completed', 'Agent "Land" completed\nThe branch does not apply on main.')], 'a summary quoting a failure');
     // 4. the round is the reviewed tree's: the review's own call opened or joined a second round
     const review = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Findings: one Low')];
     await none(review, 'another tree\'s second round', { '/a': { n: 2, ids: ['u7'] }, '/b': { n: 1, ids: ['u1'] } });
@@ -980,10 +980,17 @@ test('failureCheck reads only what failed: a refusal, a mention, a stop on purpo
     await none([...launch, handback('Findings: one Medium.', 'a9')], 'a hand-back in a first round', { '/a': { n: 1, ids: ['u1'] } });
     // a real hand-back is its own user record, the turn's start, and its agent was launched in an earlier turn
     const real = (text, from, uuid = 'h1') => ({ type: 'user', uuid, message: { role: 'user', content: `Another Claude session sent a message:\n<agent-message from="${from}">\n${FRAME}\n${text.split('\n').map((l) => `  ${l}`).join('\n')}\n</agent-message>` } });
-    const turnOf = async (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: (await lastTurn(file([person('p1', 'go'), ...recs]))).turn, rounds });
+    const turnOf = async (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: (await lastTurn(file([person('p1', 'go'), ...recs]))).turn, rounds, events });
     const pad = Array.from({ length: 5 }, (_, i) => [use(`b${i}`, 'Bash', { command: 'ls' }), res(`b${i}`, 'x')]).flat();
     assert.equal((await lastTurn(file([person('p1', 'go'), ...launch, real('Done.', 'a9')]))).turn, 'h1', 'the hand-back starts the turn');
-    assert.match((await turnOf([...launch, ...pad, real('Unfinished: ran out of time.', 'a9')])).failures.join(), /did not finish/, 'a real hand-back that did not finish');
+    // (the real transcript's case: a reviewer's first two lines quote the failures it reviewed)
+    const quoting = 'Findings: two.\nmisses the refused land: the agent did not finish, and the branch does not apply on main.';
+    assert.deepEqual((await turnOf([...launch, ...pad, real(quoting, 'a9')])).failures, [], 'a reviewer quoting "did not finish" and "does not apply on main"');
+    fs.writeFileSync(events, JSON.stringify({ kind: 'agent', outcome: 'deadline', agent: 'a9', session: 's0', at: new Date(Date.now() - 3600e3).toISOString(), why: 'deadline passed at 10:00' }) + '\n');
+    assert.match((await turnOf([...launch, ...pad, real('Done: two fronts landed.', 'a9')])).failures.join(), /did not finish, denied at its deadline: Review the diff/, 'a deadline-denied agent\'s later hand-back');
+    await some([use('u1', 'Agent', { description: 'Front 4' }), res('u1', 'Done.\nagentId: a9 (use SendMessage to continue)')], /denied at its deadline: Front 4/, 'a foreground agent the deadline denied');
+    await some([note('completed', 'Agent "Review the diff" completed', { use: 'u1' }), ...launch], /denied at its deadline/, 'a background notification, by its launch');
+    fs.rmSync(events, { force: true });
     assert.match((await turnOf([...launch, person('p2', 'next'), ...pad, real('Findings: one Medium.', 'a9')], r2)).failures.join(), /second round: Review the diff/, 'a real hand-back with findings, its launch two turns back');
     assert.deepEqual((await turnOf([...launch, ...pad, real('Verdict: clean.', 'a9')], r2)).failures, [], 'a real hand-back that opens clean');
     // 5. a lesson a shell writes to the plan counts, and the ask has its own fix text

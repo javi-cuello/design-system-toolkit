@@ -228,10 +228,10 @@ export function backgroundEnds(text) {
   return out;
 }
 
-/* What each task notification in a text says of how its job ended: [{ status, summary, body }], `body` the whole
+/* What each task notification in a text says of how its job ended: [{ status, task, summary, body }], `task` its task id (an agent's, its agent id), `body` the whole
    notification (its result included), for loose-ends.mjs failureCheck. */
 export function backgroundOutcomes(text) {
-  return [...String(text || '').matchAll(/<task-notification>([\s\S]*?)(?:<\/task-notification>|$)/g)].map(([, b]) => ({ status: (b.match(/<status>(\w+)<\/status>/) || [])[1] || '', summary: (b.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '', body: b }));
+  return [...String(text || '').matchAll(/<task-notification>([\s\S]*?)(?:<\/task-notification>|$)/g)].map(([, b]) => ({ status: (b.match(/<status>(\w+)<\/status>/) || [])[1] || '', task: (b.match(/<task-id>([^<]+)<\/task-id>/) || [])[1] || '', summary: (b.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '', body: b }));
 }
 
 /* Whether an item is this session's: a file item only when the session wrote

@@ -159,7 +159,14 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     const own = transcriptOf(String(payload.agent_id));
     verdict = d.deadlineVerdict({ tool: payload.tool_name, input: payload.tool_input || {}, start: own && own !== payload.transcript_path ? d.agentStart(own) : null, minutes: d.agentMinutes(plan) });
   } catch { verdict = null; /* a deadline that cannot be read never blocks */ }
-  if (verdict) { console.log(JSON.stringify(verdict)); process.exit(0); }
+  if (verdict) {
+    // (the denied agent records it once, by its id, so its later hand-back reads as unfinished: events.mjs, failureCheck)
+    try {
+      const { logFailure, deadlineAgents } = await import('./events.mjs'), agent = String(payload.agent_id);
+      if (!deadlineAgents().has(agent)) logFailure('agent', 'deadline', verdict.hookSpecificOutput?.permissionDecisionReason || verdict.stopReason, { agent, session: payload.session_id || '' });
+    } catch { /* unrecorded */ }
+    console.log(JSON.stringify(verdict)); process.exit(0);
+  }
 }
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
