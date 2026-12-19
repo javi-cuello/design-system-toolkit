@@ -3066,11 +3066,11 @@ export function foreignAsInstance(fromCode) {
   // there still makes it something else, a frame the code draws without the instance)
   for (const [i, v] of (fromCode.variants || []).entries()) for (const id of Object.keys(v.set || {}).filter((k) => k.endsWith('.kind')).map((k) => k.slice(0, -5))) {
     if (!heldAgain.has(`${i} ${id}`) || v.set[`${id}.kind`] !== 'instance') continue;
-    // (a base that is no instance, or any layer that can hold with it, in whatever order, setting or adding it as
-    // another kind: kept)
+    // (a base that is no instance, or any layer that can hold with it, in whatever order, its own included, setting or
+    // adding it as another kind or as none, an add that says no kind leaving it none: kept)
     const meets = (w) => Object.entries(w || {}).every(([k, x]) => !(k in (v.when || {})) || v.when[k] === x);
     const other = (k) => k !== undefined && k !== 'instance';
-    if (((fromCode.anatomy || {})[id] || {}).kind === 'instance' && !fromCode.variants.some((u, j) => j !== i && meets(u.when) && (other((u.set || {})[`${id}.kind`]) || other(((u.add || {})[id] || {}).kind)))) delete v.set[`${id}.kind`];
+    if (((fromCode.anatomy || {})[id] || {}).kind === 'instance' && !fromCode.variants.some((u, j) => meets(u.when) && ((j !== i && other((u.set || {})[`${id}.kind`])) || (id in (u.add || {}) && u.add[id].kind !== 'instance')))) delete v.set[`${id}.kind`];
   }
   return ids;
 }
