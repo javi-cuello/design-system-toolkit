@@ -14,6 +14,10 @@
  * (2026-12-19: a semver bump's install in a worktree left 188 links dangling and two lands dropped; report 022b345e).
  *
  *   node ../shared/dep-links.mjs --refuse-linked
+ * pnpm 12 runs a root preinstall only for a whole install (pnpm install, update with no package, dedupe): pnpm add,
+ * update <pkg>, remove, rebuild and --ignore-scripts skip it (review of d9e60bcc, tried in a scratch folder), and the
+ * after-the-fact check above stays for those. A .pnpmfile.cjs preResolution hook would catch them, but it adds a
+ * checksum to each lockfile and refuses --lockfile-only too, the safe way to bump a package from a worktree.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,7 +71,7 @@ export function linkedInstall(dir) { try { return fs.lstatSync(path.join(dir, 'n
 
 if (isMain && process.argv[2] === '--refuse-linked') {
   if (linkedInstall(process.cwd())) {
-    console.error(`pnpm install refused: ${process.cwd()}/node_modules is a link to the main checkout's (a worktree), and an install here rewrites its packages to point into this worktree, all dangling once it is removed. Install in the main checkout after landing; a lockfile change alone: pnpm install --lockfile-only.`);
+    console.error(`pnpm install refused: ${process.cwd()}/node_modules is a link to the main checkout's (a worktree), and an install here rewrites its packages to point into this worktree, all dangling once it is removed. Change the lockfile alone with --lockfile-only (pnpm update <pkg> --lockfile-only, pnpm add <pkg> --lockfile-only), or rm node_modules here first and install into this worktree's own folder.`);
     process.exit(1);
   }
 } else if (isMain) {
