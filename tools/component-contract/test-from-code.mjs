@@ -2042,7 +2042,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   // across its height is a line from the code alone
   { const edge = { color: 'C/edge', align: 'center' }, flat = { kind: 'container', width: 20, height: 0, border: edge }, sided = { kind: 'container', width: 20, height: 0, border: { color: 'C/edge', width: [1, 0, 0, 0], sides: { top: true, end: false, bottom: false, start: false } } },
       tall = { kind: 'container', width: 0, height: 16, border: { color: 'C/edge', width: [0, 0, 0, 1], sides: { top: false, end: false, bottom: false, start: true } } }, box = { kind: 'container', width: 20, height: 1, border: edge };
-    ok('drawnShape: a drawing the code says is one, 0 tall with a length and a stroke across its height, is a line from the code alone; one 0 wide (a LINE only turned, which the design reads 16 by 0) or sized both ways stays a rectangle',
+    ok('drawnShape: a drawing the code says is one, 0 tall with a length and a stroke across its height, is a line from the code alone; one 16 tall and 0 wide (a LINE only turned, which the design reads 16 by 0: not 0 tall) or sized both ways stays a rectangle',
       drawnShape(flat, { self: true, unspoken: true }, false) && flat.shape === 'line' && drawnShape(sided, { self: true, unspoken: true }, false) && sided.shape === 'line'
       && drawnShape(tall, { self: true, unspoken: true }, false) && tall.shape === 'rectangle'
       && drawnShape(box, { self: true, unspoken: true }, false) && box.shape === 'rectangle'); }
@@ -2055,6 +2055,33 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('drawnShape: a 0-tall drawing filling its container, or stroked on its bottom side alone, is a line; one whose stroke is 0 wide or has no colour stays a rectangle',
       drawnShape(fill, { self: true, unspoken: true }, false) && fill.shape === 'line' && drawnShape(under, { self: true, unspoken: true }, false) && under.shape === 'line'
       && drawnShape(none, { self: true, unspoken: true }, false) && none.shape === 'rectangle' && drawnShape(bare, { self: true, unspoken: true }, false) && bare.shape === 'rectangle'); }
+  { const edge = { color: 'C/edge', width: [1, 0, 0, 0], sides: { top: 1, end: 0, bottom: 0, start: 0 }, inLayout: true }, hug = { kind: 'container', width: 'hug', height: 0, border: edge }, loose = { kind: 'container', height: 0, border: edge },
+      nul = { kind: 'container', width: 40, height: 0, border: { ...edge, color: null } };
+    ok('drawnShape: a 0-tall drawing that hugs, has no width and is pinned to nothing, or whose stroke colour is null, stays a rectangle',
+      drawnShape(hug, { self: true, unspoken: true }, false) && hug.shape === 'rectangle' && drawnShape(loose, { self: true, unspoken: true }, false) && loose.shape === 'rectangle'
+      && drawnShape(nul, { self: true, unspoken: true }, false) && nul.shape === 'rectangle'); }
+  // 2026-12-19 (review): a placed divider pinned to both sides has its width left out by the sizing pass (its insets size
+  // it), so it read as a rectangle
+  { const pinned = { kind: 'container', height: 0, border: { color: 'C/edge', width: [1, 0, 0, 0] }, constraints: { horizontal: 'stretch' }, absolute: { x: 0, y: 0, end: 0 } };
+    ok('drawnShape: a 0-tall drawing with no width, pinned to both sides, is a line', drawnShape(pinned, { self: true, unspoken: true }, false) && pinned.shape === 'line'); }
+  // 2026-12-19 (review): a 0-tall box bordered all round in the layout (two borders tall in the browser), a border-trick
+  // trapezoid, and a 0-tall box with a see-through top border were read as lines
+  { const round = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: 1, inLayout: true } },
+      trap = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: [8, 8, 0, 8], sides: { top: 8, end: 8, bottom: 0, start: 8 }, inLayout: true } },
+      clear = { kind: 'container', width: 40, height: 0, border: { color: 'rgba(0, 0, 0, 0)', width: [1, 0, 0, 0], sides: { top: 1, end: 0, bottom: 0, start: 0 }, inLayout: true } },
+      out = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: 1, align: 'outside' } };
+    ok('drawnShape: a 0-tall drawing bordered all round in the layout, stroked on an end as well, or stroked in a see-through colour stays a rectangle; one ringed outside its edge is a line',
+      drawnShape(round, { self: true, unspoken: true }, false) && round.shape === 'rectangle' && drawnShape(trap, { self: true, unspoken: true }, false) && trap.shape === 'rectangle'
+      && drawnShape(clear, { self: true, unspoken: true }, false) && clear.shape === 'rectangle' && drawnShape(out, { self: true, unspoken: true }, false) && out.shape === 'line'); }
+  // 2026-12-19 (review): css.mjs writes a divider's height as block-size: 0, which the sizing pass read as no length and
+  // took the 1px its border makes the box (the browser lays a 0-tall box out its border's height tall), so it was named a
+  // rectangle: from the sheet's own text through the sizing reader, to the shape
+  { const { declarations } = await import('./css.mjs'), { sizeFromCss, lengthPx } = await import('./rules.mjs'), { borderSides } = await import('./from-code.mjs');
+    const own = Object.fromEntries(declarations({ kind: 'graphic', shape: 'line', width: 'fill', height: 0, border: { color: 'C/edge', width: 1 } }, { flow: true, row: false }, { token: (t) => `var(--${t.replace(/\W/g, '-')})` }).decls);
+    const v = sizeFromCss('height', own, { display: 'flex', 'flex-direction': 'column' }).value, box = [40, 1];
+    const top = /^(\d+)px solid (.+)$/.exec(own['border-top'] || ''), x = { kind: 'container', width: 'fill', height: lengthPx(v, 16) ?? box[1], border: top ? { color: top[2], ...borderSides([+top[1], 0, 0, 0]), inLayout: true } : undefined };
+    ok('a divider css.mjs writes (block-size: 0, its top border) reads back through the sizing pass 0 tall, and so a line', own['block-size'] === '0' && v === '0' && x.height === 0
+      && drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'line', { own, v, x }); }
   { const flat = () => ({ kind: 'container', width: 40, height: 0, border: { color: 'C/edge', align: 'center' } }), read = (fa) => { const x = flat(); drawnShape(x, { self: true, unspoken: true }, false); return asShape(x, fa, false, null, true).shape; };
     ok('asShape: a line the code drew, where the design draws a rectangle (Figma keeps it 0.0001, read 0), is the rectangle; where it draws a vector with no path, no shape; where a line, the line',
       read({ kind: 'graphic', shape: 'rectangle' }) === 'rectangle' && read({ kind: 'graphic' }) === undefined && read({ kind: 'graphic', paths: [{ d: 'M0 0' }] }) === 'line'

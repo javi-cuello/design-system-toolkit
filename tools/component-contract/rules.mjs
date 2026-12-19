@@ -904,9 +904,12 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
    from CSS.getMatchedStylesForNode as 6.25e-05rem, probed in Chrome 2026-12-11), so a reader of lengths takes this, never
    [\d.]+, which reads that one as no length (a size then read as hug). */
 export const NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-/* A px or rem length, in px (rem at `remPx`, the page's root font size, which the caller reads: no default); null for
-   anything else (a percentage, a var(), calc(), a bare number). */
+/* A px or rem length, in px (rem at `remPx`, the page's root font size, which the caller reads: no default); a bare 0,
+   the one length CSS lets go without a unit (CSS Values 4, Lengths, https://www.w3.org/TR/css-values-4/#lengths), and the
+   one css.mjs writes for a 0 (a divider's block-size: 0), is 0; null for anything else (a percentage, a var(), calc(),
+   any other bare number). */
 export function lengthPx(v, remPx) {
+  if (new RegExp(`^\\s*${NUMBER}\\s*$`).test(v == null ? '' : String(v)) && +v === 0) return 0;
   const m = new RegExp(`^\\s*(${NUMBER})(px|rem)\\s*$`).exec(v == null ? '' : String(v));
   if (!m || (m[2] === 'rem' && !(typeof remPx === 'number' && remPx > 0))) return null;
   return +m[1] * (m[2] === 'rem' ? remPx : 1);

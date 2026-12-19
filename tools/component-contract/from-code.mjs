@@ -3108,20 +3108,29 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
    index.js: every styled element a RECTANGLE; helpers/frames.js: one holding others a FRAME, clipsContent where overflow
    is not visible; a vector only from an svg), Figma's RectangleNode holding no children where a FrameNode clips and lays
    out (Plugin API, RectangleNode and FrameNode); a box clipped to a path (`clipBox`, read as paths: pathsOfBox) is a
-   vector, never a rectangle. One 0 tall with a length and a stroke across its height (`strokedAcross`: its top or
-   bottom side drawn) is a LINE: Figma keeps a rectangle 0.0001 tall at least, a LINE 0 (figma-fact:rectangle-never-zero),
+   vector, never a rectangle. One 0 tall with a length (`along`: pinned to both sides counts) and a stroke across its height
+   (`strokedAcross`: its top or bottom side drawn, neither end, a colour that paints) is a LINE: Figma keeps a rectangle 0.0001 tall at least, a LINE 0 (figma-fact:rectangle-never-zero),
    and css.mjs strokeChannel draws such a layer as the line's one edge. One 0 wide stays a rectangle: Figma keeps a LINE
    0 wide at 0.0001 too, a vertical one being drawn long by 0 and turned 90 degrees (read 16 by 0), so asShape takes the
    design's line there. A filled bar or a spacer with no such stroke stays a rectangle too. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
    on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
    or caret is its own convention, read there as the design draws it (asShape, design-kind). The code's word, so no
    assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
-const strokedAcross = (b) => !!b && b.color != null && (Array.isArray(b.width) ? !!(b.width[0] || b.width[2]) : b.width !== 0);
+const strokedAcross = (b) => {
+  // (a see-through colour draws nothing, a clear ring's included; a stroke on either end too is a box's sides, a
+  // border-trick shape's; a stroke all round in the layout makes the box its two widths tall, a rectangle, where one
+  // across or outside its edge, or off the layout, draws the hairline)
+  if (!b || b.color == null || seeThrough(b.color)) return false;
+  if (Array.isArray(b.width)) return !!(b.width[0] || b.width[2]) && !b.width[1] && !b.width[3];
+  return b.width !== 0 && (b.align === 'center' || b.align === 'outside' || !b.inLayout);
+};
+// (a length: a number, fill, or no width where it is pinned to both sides, which sizes it: the sizing pass leaves none)
+const along = (x) => x.width === 'fill' || x.width > 0 || (x.width == null && !!x.constraints && x.constraints.horizontal === 'stretch');
 export function drawnShape(x, { self = false, unspoken = false, ellipse = false } = {}, hasChildren = false) {
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
   if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
-  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.height === 0 && (x.width === 'fill' || x.width > 0) && strokedAcross(x.border) ? 'line' : 'rectangle';
+  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.height === 0 && along(x) && strokedAcross(x.border) ? 'line' : 'rectangle';
   return true;
 }
 
