@@ -41,8 +41,9 @@ const infoFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` :
 /* The short slot, apart from the measuring slots: a short read (eval.mjs --self/--second of one component, no panel,
    eval.mjs shortRead) takes it first (hold short), so it never queues behind a check, a land or a panel read (2026-12-18:
    a one-component eval waited 20+ min behind a land's bin/check and panel reads). Held, the short read takes instead any
-   measuring slot the measure rules would give it (below: never slot 0 while a check or land waits, an older measure
-   waiter first, the probe grace), whichever of them frees first: one short read ran 16 min, and the next waited 12+ min
+   measuring slot but slot 0 the measure rules would give it (below: an older measure waiter first, the probe grace),
+   whichever of them frees first; never slot 0, since it yields to no one and a check or land arriving after it would
+   wait out the whole read (review, 2026-12-19): one short read ran 16 min, and the next waited 12+ min
    for the short slot while measuring slots 0, 1 and 2 were all free (2026-12-19). An older measure waiter keeps it from
    the measuring slots, never from the short slot. Waiting, it writes no want note, and holding, it yields to no one: its
    want is no one's to yield to. holder.json says the slot taken (`slot`: a number, or 'short') and `short`. */
@@ -109,7 +110,7 @@ export function longWaits(min = 10, now = Date.now()) {
     return k ? `a slot kept for ${describe(k)}` : 'a slot changing hands now'; };
   return long.map((w) => `measuring lock: ${describe(w)} has waited ${Math.round((now - w.at) / 60000)} min, for ${held[!!w.first] ? describe(held[!!w.first]) : kept(w)}`);
 }
-export const describe = (h) => `${h.what} (pid ${h.pid}${h.session ? `, ${sessionName(h.session)}` : ''}, since ${new Date(h.at).toTimeString().slice(0, 5)})`;
+export const describe = (h) => `${h.what} (pid ${h.pid}${h.session ? `, ${sessionName(h.session)}` : ''}, since ${new Date(h.at).toTimeString().slice(0, 5)}${h.short ? ', a short read' : ''})`;
 
 let child = null, slotHeld = null, shortHeld = false, lostAt = 0, worked_ = false;
 /* Whether the helper of the hold in force died while held (the kernel freed the flock: someone else may hold it now). */
@@ -153,7 +154,7 @@ export async function yieldIfWanted(what, { say = (l) => console.error(l), pause
    or this process ends. Resolves false when it could not be taken at all: the run goes ahead unlocked, said. */
 /* stop: asked every 2 s while waiting; once true, the wait ends unheld and hold resolves null (bin/land: another holder
    landed this branch, so waiting on for the lock would only make holders yield to no one: 2026-11-22, an hour). */
-/* short: the short slot (shortFile), else a measuring slot as a measure takes one, no want note. */
+/* short: the short slot (shortFile), else a measuring slot but slot 0 as a measure takes one, no want note. */
 export function hold(what, { say = (l) => console.error(l), first = false, stop = null, short = false } = {}) {
   if (process.env.TOOLKIT_LOCK_HELD) return Promise.resolve(true);
   try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
@@ -162,7 +163,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start, ...(short ? { short: true } : {}) });
-    const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).map((i) => [lockFile(i), infoFile(i)]).flat()];
+    const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !short || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
     child = spawn('python3', ['-c', HOLD, note, ...files], { stdio: ['pipe', 'pipe', 'ignore'] });
     child.on('error', (e) => finish(false, `python3 could not run (${e.code || e.message})`));
     child.on('close', () => finish(false, 'the lock holder stopped before taking it')); // after its output is read
@@ -257,7 +258,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const argv = process.argv.slice(2);
   if (argv[0] === '--who') {
     const held = Array.from({ length: slots() }, (_, i) => i).filter((i) => spawnSync('python3', ['-c', TRY, lockFile(i)], { stdio: 'ignore' }).status === 1);
-    const note = (i) => { try { const h = JSON.parse(fs.readFileSync(infoFile(i), 'utf8')); return `${describe(h)}${h.short ? ', a short read' : ''}`; } catch { return 'a run'; } };
+    const note = (i) => { try { const h = JSON.parse(fs.readFileSync(infoFile(i), 'utf8')); return describe(h); } catch { return 'a run'; } };
     const sh = shortHolder(), shortSaid = sh ? `; the short slot by ${describe(sh)}` : '';
     console.log(held.length ? `${held.length} of ${slots()} slots held: ${held.map((i) => `slot ${i} by ${note(i)}`).join('; ')}${shortSaid}` : `free${shortSaid}`); process.exit(0);
   }
