@@ -3241,4 +3241,26 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // of the frame's: 1 of 16, 14 of 16, so an instance drawn smaller draws the glyph smaller, as Figma does)
   ok('a group\'s child is drawn in the group\'s box at its own point there, the group at its point in the frame, scaled with it',
     /inset-inline-start: 6\.25%;/.test(rule('.image > .image__icon')) && /inline-size: 87\.5%;/.test(rule('.image > .image__icon')) && /inset-inline-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')) && /inset-block-start: 0%;/.test(rule('.image > .image__icon > .image__glyph')), css); }
+// 2026-12-19: a placed component a pointer state gives other props that holds what takes focus (a tag's dismiss button in a
+// dropdown at focus): never copied, drawn once and restyled under the state's pseudo-class, what its own sheet draws at
+// those props and not the rest's, and those props stated as its own custom property (pointerRestyledOf)
+{ const { pointerWithOf, pointerRestyledOf, heldOf, figmaWithProperty } = await import('./to-code.mjs');
+  const button = under({ component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, { elements: { Button: 'button' } });
+  const tag = { component: 'Tag', folder: 'tag', props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md', figmaValues: ['Medium', 'Small'], axis: true, figma: 'Size' } }, anatomy: { root: { kind: 'container', height: 32, padding: { top: 8, bottom: 8 } }, close: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [{ when: { size: 'sm' }, set: { 'root.height': 24, 'root.padding': { top: 4, bottom: 4 } } }] };
+  const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const box = { component: 'Box', folder: 'box', props: { state }, anatomy: { root: { kind: 'container' }, tag: { kind: 'instance', parent: 'root', component: 'Tag', with: { Size: 'Medium' } } }, variants: [{ when: { state: 'focus' }, set: { 'tag.with': { Size: 'Small' } } }] };
+  const lib = { Box: box, Tag: tag, Button: button }, mains = heldOf(lib);
+  ok('one that holds what takes focus is never copied, it is restyled at that state', !pointerWithOf(box, HOUSE, mains).has('tag') && JSON.stringify([...pointerRestyledOf(box, HOUSE, mains)].map(([id, x]) => [id, x.key, [...x.at]])) === '[["tag","state",["focus"]]]');
+  const css = toCss(box, 'box', { naming: { kind: 'element', prefix: 'ds-' }, library: lib });
+  ok('…its own sheet\'s look at the props the state gives drawn under the state\'s pseudo-class, and those props stated as its own custom property',
+    has(css, /focus-visible.*> \[data-part="tag"\]$/, { "block-size": "1.5rem" }) && has(css, /focus-visible.*> \[data-part="tag"\]$/, { [figmaWithProperty('tag')]: '"Size=Small"' }) && !sheetRules(css).some((r) => /data-pointer/.test(r.sel)), css);
+  // 2026-12-19: a property the holder leaves to the placed component's own value there (`given`, a tag content's height
+  // an override set at another combination gives back) is no override of its own: the restyle draws it, the content
+  // hugging at Small through its emptied hook, never the markup's Medium height (a dropdown's tag read 24 at focus)
+  const tag2 = { ...tag, anatomy: { ...tag.anatomy, content: { kind: 'container', parent: 'root', height: 24 } }, variants: [...tag.variants, { when: { size: 'sm' }, set: { 'content.height': 'hug' } }] };
+  const box2 = { ...box, props: { ...box.props, dense: { type: 'boolean', default: false, axis: true, figma: 'Dense' } }, anatomy: { ...box.anatomy, 'tag/content': { kind: 'container', parent: 'tag', height: 24 } }, variants: [{ when: { dense: true }, set: { 'tag/content.height': 20 } }, { when: { state: 'focus' }, set: { 'tag.with': { Size: 'Small' }, 'tag/content.height': 'hug' } }] };
+  const lib2 = { Box: box2, Tag: tag2, Button: button };
+  const css2 = toCss(box2, 'box', { naming: { kind: 'element', prefix: 'ds-' }, library: lib2 });
+  ok('…a property it leaves to the placed component\'s own value is the restyle\'s to draw',
+    has(css2, 'ds-box:where(:is(:focus-visible, :has(:focus-visible))) > [data-part="tag"]', { '--ds-tag__content__block-size': 'var(--ds-box__tag-content__block-size,)' }), css2); }
 console.log(`${n} passed`);

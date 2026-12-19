@@ -614,7 +614,7 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
   if (memo.has(t) && memo.get(t).has(by)) return memo.get(t).get(by);
   const out = new Map(), ps = pseudoClasses(t), pointer = (k, v) => pointerAt(c, k, v), dflt = variantDefaults(c), parts = partsOf(c, t);
   const key = (w) => JSON.stringify(w ?? null, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
-  const bad = new Set(), at = new Map();
+  const bad = new Set(), at = new Map(), restyled = new Map();
   // (its props less its own state where the state gives it a pointer value of its own, which is the browser's: from-code
   // forwardedAt)
   const ownPointer = (e) => ((e.kind === 'instance' && ownPointerOf(mains(e.component, e.key ?? null), e.with)) || { q: {} }).q.figma || null;
@@ -640,17 +640,27 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
     // (placed whole, or another library's drawn open, layers.mjs openForeign: its props on its frame, to-markup's data-with)
     if (bad.has(id) || !e || !(e.foreign === true || (e.kind === 'instance' && mains(e.component, e.key ?? null))) || part.inside || part.slotted || part.ring) continue;
     if (swapsOf(c).some((x) => x.id === id)) continue;
-    // (never one that is or holds what takes focus or a press, this one's control or a native one inside it: a copy
-    // focused would be hidden by the focus it takes, and flipped back, and copies of a field would each submit)
-    if (holdsTarget(c, id, mains)) continue;
     // (held for one state alone: that state's props are its own already, to-markup's heldAt)
     const heldAt = new Set((part.pointerHeld && part.pointerAdds || []).flatMap((w) => Object.entries(w).filter(([k, v]) => pointer(k, v)).map(([k, v]) => `${k}=${v}`)));
     if (part.pointerHeld && heldAt.size === 1) continue;
+    // (never a copy of one that is or holds what takes focus or a press, this one's control or a native one inside it: a
+    // copy focused would be hidden by the focus it takes, and flipped back, and copies of a field would each submit. It is
+    // drawn once and restyled at that state instead, pointerRestyledOf)
+    if (holdsTarget(c, id, mains)) { restyled.set(id, x); continue; }
     out.set(id, x);
   }
   (memo.get(t) || memo.set(t, new Map()).get(t)).set(by, out);
+  RESTYLED.set(out, restyled);
   return out;
 }
+/* The placed components pointerWithOf would copy but for what takes focus or a press inside them (a tag's dismiss
+   button in a dropdown at focus): drawn once, the sheet re-declares at that state, under its pseudo-class, each
+   declaration their own sheet draws otherwise at the props the state gives than at the rest's (drawnAt, the two
+   diffed), and states the props it gives as the part's own custom property, figmaWithProperty, which from-code reads at
+   the state it forces. A look the state gives by other markup (a layer only those props draw) is no declaration's and
+   stays the rest's. Each as pointerWithOf's: the pointer prop and its values. Tested by test-to-code.mjs. */
+const RESTYLED = new WeakMap();
+export const pointerRestyledOf = (c, t = HOUSE, mains = NO_MAINS) => RESTYLED.get(pointerWithOf(c, t, mains));
 
 /* The parts whose variable modes a pointer state's variant sets (a card's at focus, a link's at press), where the sheet
    can set them as the mode's attribute would: the token build's declarations under each mode (settings `modeTokens`,
@@ -740,6 +750,10 @@ export function figmaNameProperty(id) { return `--figma-name-${String(id).replac
    URL search parameters, key=mode, keys sorted, a key the state takes away left out (no brace, which a sheet's readers
    split rules at). Read in the page with figmaNameProperty beside it. */
 export function figmaModesProperty(id) { return figmaNameProperty(id).replace(/^--figma-name-/, '--figma-modes-'); }
+/* The custom property the props a pointer state gives a placed component drawn once are stated in (pointerRestyledOf):
+   figmaNameProperty's, under `--figma-with-`; its value one CSS string of the props that differ from the rest's as URL
+   search parameters, by Figma's names, sorted. Read in the page with figmaNameProperty beside it. */
+export function figmaWithProperty(id) { return figmaNameProperty(id).replace(/^--figma-name-/, '--figma-with-'); }
 /* A name as a CSS string: a quote and a backslash escaped, a control character as its hex escape with the space that
    ends it (w3.org/TR/css-syntax-3/#consume-escaped-code-point). */
 const cssString = (s) => `"${String(s).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]/g, (ch) => `\\${ch.codePointAt(0).toString(16)} `)}"`;
@@ -2389,11 +2403,35 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const display = !a[id] ? null : turned.has(id) ? ((out[`${id}::turn`] || { decls: new Map() }).decls.get('display') || {}).v || 'revert' : a[id].foreign ? ((out[id] && out[id].decls.get('display')) || {}).v || 'revert' : ((pm) => rootDisplay(pm, mains, placedSettings(pm, mains, t)))(mains(a[id].component, a[id].key ?? null));
     for (const u of ['rest', ...at]) out[`${id}::pointer=${u}`] = { decls: new Map([['display', { v: u === shown ? display : 'none' }]]), unread: [] };
   }
+  // a placed component a pointer state gives other props, drawn once as it holds what takes focus or a press: at that
+  // state, what its own sheet draws at those props and not at the rest's, over its own (pointerRestyledOf), each property
+  // the rest's writes and those do not unset, and the props it gives stated as its own custom property
+  // (never a property this one writes on that part itself, which stands, as drawnAsOf's below, though one it leaves to
+  // the placed component's own value, `given`, is that component's to draw, so the restyle's; written after the
+  // instance's own rules, under this combination's condition, the holder's state among it)
+  for (const [id, { key, at }] of pointerRestyledOf(c, t, mains)) {
+    if (!a[id] || !at.has(when[key]) || a[id].kind !== 'instance') continue;
+    const r = expand(c, { ...when, [key]: variantDefaults(c)[key] })[id], m = mains(a[id].component, a[id].key ?? null);
+    if (!m || !r || r.component !== a[id].component) continue;
+    const own = placedSettings(m, mains, t), own0 = ownPointerOf(m, a[id].with), skip = own0 ? own0.q.figma : null;
+    const w = Object.fromEntries(Object.entries(a[id].with || {}).filter(([k]) => k !== skip)), rw = { ...(r.with || {}), ...(skip && a[id].with && { [skip]: a[id].with[skip] }) };
+    const P = drawnAt(m, { ...rw, ...w }, mains, own), R = drawnAt(m, rw, mains, own);
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q))); // (a write that is only the placed component's own value, `given`, leaves the property to the restyle)
+    for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
+      if (k.includes('::')) continue;
+      const p = (P[k] || {}).decls || new Map(), q0 = (R[k] || {}).decls || new Map(), taken = mine(k);
+      const decls = new Map([...[...p].filter(([q, x]) => !q0.has(q) || !sameDecl(q0.get(q), x)), ...[...q0.keys()].filter((q) => !p.has(q)).map((q) => [q, { v: 'unset' }])].filter(([q]) => !taken.has(q)));
+      if (decls.size) out[`${id}::as=|>${k}`] = { decls, unread: [] };
+    }
+    const given = new URLSearchParams(Object.entries(w).filter(([k, v]) => typeof v !== 'object' && String(v) !== String((r.with || {})[k])).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))).toString();
+    if (given) { out[id] ||= { decls: new Map(), unread: [] }; out[id].decls.set(figmaWithProperty(id), { v: cssString(given) }); }
+  }
   // a placed component the design gives a pointer value of its own where nothing forwards one: what its own sheet draws
   // at that value and not at its rest, over its own (drawnAsOf), each property its rest writes and that value does not
   // unset
   // (never a property this one writes on that part itself, an override the design sets on the instance there, which
-  // stands over the state's look as it does in Figma: a selected split button's menu button filled its own way)
+  // stands over the state's look as it does in Figma: a selected split button's menu button filled its own way; one it
+  // leaves to the placed component's own value, `given`, is no override, so the state's look draws there)
   // (scoped to this one at none of its pointer states, `as=<their pseudo-classes>`: there the browser's own state stands,
   // which a rule of this combination's would otherwise outrank, a link drawn hovered over its own :active)
   // (and the placed one at none of its own, `|<its pseudo-classes>`: there too its own state stands, whatever order the two
@@ -2402,7 +2440,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const restOf = statesOf(c);
   for (const { id, m, w, rest } of drawnAsOf(c, when, mains, t, a)) {
     const own = placedSettings(m, mains, t), P = drawnAt(m, w, mains, own), R = drawnAt(m, rest, mains, own);
-    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls.keys()]));
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q)));
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), r = (R[k] || {}).decls || new Map(), taken = mine(k);

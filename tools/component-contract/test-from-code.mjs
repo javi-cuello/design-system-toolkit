@@ -3329,6 +3329,41 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); await site.close(); }
   }
 }
+// 2026-12-19: a placed component a pointer state gives other props that holds what takes focus (a tag's dismiss button
+// in a dropdown at focus) is drawn once (to-code pointerRestyledOf): on a real page, forced to the state, it draws the
+// look of the props the state gives over its own sheet's rules for its rest props, and the props the sheet states
+// there are read into the instance's props over the markup's (withStated); at rest, nothing stated, the markup's stand
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
+  const { HOUSE, figmaNameProperty, figmaWithProperty } = await import('./to-code.mjs'), { statedName, withStated } = await import('./from-code.mjs');
+  const own = { ...HOUSE, elements: { Button: 'button' } };
+  const button = { contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', width: 8, height: 8 } }, variants: [] };
+  const tag = { contract: 1, component: 'Tag', folder: 'tag', props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md', figmaValues: ['Medium', 'Small'], axis: true, figma: 'Size' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, height: 32, padding: { top: 8, bottom: 8 } }, close: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [{ when: { size: 'sm' }, set: { 'root.height': 24, 'root.padding': { top: 4, bottom: 4 } } }] };
+  const box = { contract: 1, component: 'Box', folder: 'box', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', with: { Size: 'Medium' } } }, variants: [{ when: { state: 'focus' }, set: { 'tag.with': { Size: 'Small' } } }] };
+  for (const c of [button, tag, box]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
+  const files = selfSiteFiles({ Box: box, Tag: tag, Button: button }, 'box', { settingsOf: () => own });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({}), site = await serveSite(files);
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
+      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.box({})); document.getElementById('stage').replaceChildren(s); });
+      const read = () => call(tab, ([nSrc, kSrc, sSrc]) => {
+        const key = new Function('figmaNameProperty', `return ${kSrc}`)(new Function(`return ${nSrc}`)()), stated = new Function(`return ${sSrc}`)();
+        const n = document.querySelectorAll('[data-part="tag"]');
+        return { tags: n.length, height: n[0] ? n[0].getBoundingClientRect().height : null, size: n[0] ? n[0].getAttribute('data-size') : null, stated: n[0] ? stated(getComputedStyle(n[0]).getPropertyValue(key('tag'))) : null };
+      }, [figmaNameProperty.toString(), figmaWithProperty.toString(), statedName.toString()]);
+      const rest = await read();
+      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'focus-visible' }, { selector: '#stage section > *', pseudo: 'focus' }]);
+      const focused = await read();
+      ok('a placed component holding what takes focus, drawn once: forced to the state, the look of the props it gives wins over its own sheet\'s rest props, and those props are stated', rest.tags === 1 && focused.tags === 1 && rest.height === 32 && focused.height === 24 && rest.stated === null && focused.stated === 'Size=Small', JSON.stringify({ rest, focused }));
+      ok('…read into the instance\'s props over the markup\'s, by Figma\'s names; none stated, the markup\'s stand',
+        JSON.stringify(withStated({ Size: 'Medium', On: 'True' }, focused.stated)) === '{"Size":"Small","On":"True"}' && JSON.stringify(withStated({ Size: 'Medium' }, rest.stated)) === '{"Size":"Medium"}');
+    } finally { await browser.close(); await site.close(); }
+  }
+}
 // 2026-11-28: props a pointer state gives a placed component (a card's link On at hover), on a real page: the markup
 // holds a copy per state (data-pointer), the sheet shows the one the forced state draws at the placed root's own display,
 // and the mapping's selector finds that one, its attributes the props the reading takes (axisValueOf); a placed
