@@ -76,6 +76,9 @@ const STANDINS = {
   redlog: {
     'design-system-context.md': '# redlog\n\n' + routing({ files: LIB }),
     'snapshot/changes.json': JSON.stringify([{ at: '2026-12-01', components: { detail: { button: [{ rule: 'R1', what: 'a stamped note' }] } }, grade: { changes: [] } }]),
+    // (the index names Button's library, so its red is the broken contract alone, not a settings line a change to how
+    // a stored component finds its library moves: the time picker's land, 2026-12-19)
+    'snapshot/index.json': JSON.stringify({ components: { button: { name: 'Button', page: 'Button', file: LIB.library.key } } }),
     'snapshot/components/button/figma.json': JSON.stringify({ name: 'Button', type: 'COMPONENT_SET', variants: [{ name: 'Size=md', type: 'COMPONENT' }] }),
     'snapshot/components/button/contract.json': '{ not json\n',
     'audit/.keep': '',
