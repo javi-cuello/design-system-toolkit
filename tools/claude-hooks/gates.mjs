@@ -57,7 +57,7 @@ const FLAGS = String.raw`(?:\s+-[^\s<]*)*?`;
 export const INLINE_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s+(?:-[A-Za-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
 const HEREDOC_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s*<<(?!<)|<<(?!<)[^\n|]*\|\s*` + INTERP_NAME + FLAGS + String.raw`\s*(?:$|[;&|>])`, 'm');
 // the command's own lines: each heredoc body dropped, its opening line kept, quoted text emptied
-export const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
+const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
 export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(ownLines(cmd));
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).

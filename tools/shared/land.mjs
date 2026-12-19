@@ -38,12 +38,15 @@ import { run as check } from './check-cache.mjs';
 import { mainOf, link, temp, fresh } from './worktree.mjs';
 import { createRequire } from 'node:module';
 import { greenTag } from '../project-check/pin.mjs';
+import { logFailure } from '../claude-hooks/events.mjs';
 import crypto from 'node:crypto';
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
-const say = (l) => console.log(`land: ${l}`);
+// (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
+let lastSaid = '', endedRed = false;
+const say = (l) => { lastSaid = String(l).split('\n').pop().trim() || lastSaid; console.log(`land: ${l}`); };
 const PAUSE = +process.env.TOOLKIT_LAND_PAUSE || 2500; // ms between steps, so a waiter gets the lock
 
 /* A machine too loaded to measure on (the 1-minute load average over three per core), sampled before the land's own
@@ -754,7 +757,15 @@ export function withdraw(from, target) {
   return 0;
 }
 
-export async function land(from, target, { again = false, after = null } = {}) {
+/* A land, and on a refusal or a red one JSON line in the state dir's events file (events.mjs), so the Stop hook reads
+   the outcome from the program, never from a shell's text: every exit but 0, red where a check said so. */
+export async function land(from, target, opts = {}) {
+  lastSaid = ''; endedRed = false;
+  const code = await landRun(from, target, opts);
+  if (code !== 0) logFailure('land', endedRed ? 'red' : 'refused', lastSaid);
+  return code;
+}
+async function landRun(from, target, { again = false, after = null } = {}) {
   const main = mainOf(from);
   const asDir = target && fs.existsSync(target) ? path.resolve(target) : null;
   const branch = target && !asDir ? target : git(asDir || from, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -770,7 +781,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
   if (was?.outcome === 'red') {
     const at = new Date(was.at).toTimeString().slice(0, 5);
     if (again) say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: checked again, as asked (--again)`);
-    else if (was.outside && was.outside === outsidePrint()) { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again; a red you believe a flake: bin/land --again`); return 1; }
+    else if (was.outside && was.outside === outsidePrint()) { endedRed = true; say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again; a red you believe a flake: bin/land --again`); return 1; }
     else say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}, and a project it reads has moved since: checked again`);
   }
   // its commit messages before anything is run: the quick check below runs check-cache.mjs, past bin/check's own scan,
@@ -787,6 +798,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
   if (quick.conflict) { say(`${branch} does not apply on main (${quick.conflict.join(', ')}): land replays each commit, so a merge of main does not settle it; rebase it on origin/main, or squash it to one commit there (git commit-tree HEAD^{tree} -p origin/main, its trailers kept), then land again`); return 1; }
   if (quick.code !== 0) {
     say(`${branch} at ${sha.slice(0, 8)}: the quick check's run:\n${quick.out.trimEnd().split('\n').map((l) => `  ${l}`).join('\n')}`);
+    endedRed = true;
     say(`${branch} not queued: the quick check is red: ${quick.failed.join(', ') || 'see its run above'}. Fix it, commit, then land again`);
     return 1;
   }
@@ -816,7 +828,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
     if (!now || now.after !== after) {
       const o = settled(main, { branch, sha }, { moved: 0, unheld: 0 });
       if (o === 'landed') say(`${branch}: landed by another run`); else if (!o) say(`${branch}: queued again by another run, which waits on it now`);
-      return o === 'landed' || !o ? 0 : 1;
+      endedRed = o === 'red'; return o === 'landed' || !o ? 0 : 1;
     }
     tryGit(main, 'fetch', '-q', 'origin');
   }
@@ -837,7 +849,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
     state.unheld = 0;
     if (got === null) {
       const o = settled(main, { branch, sha }, state);
-      if (o) return o === 'landed' ? 0 : 1;
+      if (o) { endedRed = o === 'red'; return o === 'landed' ? 0 : 1; }
       continue; // queued again at this commit by a second bin/land of it: wait on
     }
     let out;
@@ -846,7 +858,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
     try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER; try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); } if (!outer) release(); }
     if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
-    if (out) return out === 'landed' ? 0 : 1;
+    if (out) { endedRed = out === 'red'; return out === 'landed' ? 0 : 1; }
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time
     if (!outer) await new Promise((r) => setTimeout(r, PAUSE));
   }

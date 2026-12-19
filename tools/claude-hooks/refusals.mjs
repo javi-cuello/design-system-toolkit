@@ -5,7 +5,7 @@
    the same apart from whitespace): the gate cost a round trip and changed nothing of the work. bin/review ranks the gates by that rate (gateCostLines), the costliest first. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { stateDir } from './state-dir.mjs';
+import { stateDir, appendJsonl } from './state-dir.mjs';
 
 // 10 minutes: the window the person's ruling of 2026-12-19 sets for an agent's whole run is 15 (deadline.mjs), so a
 // retry of the same call past two thirds of it is new work, not a reworded retry
@@ -37,7 +37,7 @@ export const formOnly = (tool, was, now) => EDITS.has(tool) ? body(was) === body
 /* One gate verdict on a call: a refusal is kept in st.refusals and logged, with the plan and its open piece's start
    (`piece`: { plan, at }) where one is open, so stages.mjs lessonGaps counts a piece's refusals at its close; a later call matching a kept refusal (same tool,
    same target, within RETRY_MS) logs that refusal's retry, form-only when its input differs, and drops it. */
-export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendFileSync(LEDGER(), JSON.stringify(r) + '\n'), piece = null) {
+export function note(st, call, reason, now = Date.now(), log = (r) => appendJsonl(LEDGER(), r), piece = null) {
   if (!call?.name) return;
   st.refusals = (st.refusals || []).filter((r) => now - r.at <= RETRY_MS);
   if (call.id && st.refusals.some((r) => r.id === call.id)) return; // the same call judged again is no retry

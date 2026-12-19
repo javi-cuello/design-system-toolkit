@@ -29,7 +29,9 @@ fs.writeFileSync(path.join(repo, '.gitignore'), '.claude/\n');
 const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
 git('init', '-q'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'one');
 
-const base = { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1' };
+// its own state dir and session: a red run's event (events.mjs) never reaches the session running these tests
+const base = { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1', TOOLKIT_STATE_DIR: path.join(tmp, 'state'), CLAUDE_CODE_SESSION_ID: 'test-cc-session' };
+const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 delete base.TOOLKIT_LOCK_HELD; delete base.TOOLKIT_CHECK_FRESH;
 const runs = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0);
 const check = (args = [], env = {}) => spawnSync('node', [CACHE, repo, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
@@ -74,8 +76,10 @@ check();
 assert.equal(runs(), 10, 'a run that changed the tree (a heal) is not recorded as that tree\'s result');
 
 fs.writeFileSync(path.join(repo, 'a.txt'), 'd\n'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'four');
+assert.equal(events().length, 0, 'a green run records nothing');
 r = check([], { FAILME: '1' });
 assert.equal(r.status, 1);
+{ const e = events().pop(); assert.deepEqual([e?.kind, e?.outcome, e?.session], ['check', 'red', 'test-cc-session']); assert.match(e.why, /^bin\/check full: == 1 FAILED/); }
 r = check();
 assert.equal(runs(), 12, 'a red is never recorded: a re-run retries it, as for a flake');
 assert.equal(r.status, 0);

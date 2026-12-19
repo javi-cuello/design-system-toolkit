@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
+import { logFailure } from '../claude-hooks/events.mjs';
 
 export const MAX_AGE = 6 * 3600 * 1000; // a green run is reused for 6 h: chosen with the cache (2026-11-20), no measure recorded
 const KEEP = 40; // lines of the run's output kept: the closing summary and what it names
@@ -132,6 +133,12 @@ export async function atCommit(repo, rev) {
   try { return await run(t.dir, ['--no-fix']); } finally { t.remove(); }
 }
 
+/* What a red run says of itself in one line: its last line naming a failure, else its last line. */
+export function redWhy(tail, args = []) {
+  const lines = String(tail || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return `bin/check ${mode(args)}: ${[...lines].reverse().find((l) => /\bFAIL|\bfail(?:ed|s)?\b|\bred\b/i.test(l)) || lines.pop() || 'red'}`;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   if (process.argv[2] === '--commit') {
     const [, , , repo, rev] = process.argv;
@@ -140,6 +147,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   } else {
   const [repo, ...args] = process.argv.slice(2);
   if (!repo) { console.error('usage: check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N] | --commit <repo> <commit>'); process.exit(2); }
-  process.exitCode = await run(path.resolve(repo), args); // exitCode, not exit(): piped output still queued is written first
+  const got = {};
+  process.exitCode = await run(path.resolve(repo), args, got); // exitCode, not exit(): piped output still queued is written first
+  // (a red run records itself, events.mjs: the Stop hook reads that, never a piped run's text)
+  if (process.exitCode !== 0) logFailure('check', 'red', redWhy(got.tail, args));
   }
 }

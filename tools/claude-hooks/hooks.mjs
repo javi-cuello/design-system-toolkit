@@ -500,7 +500,7 @@ async function looseEnds() {
     const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote });
     // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
     let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
-    const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds });
+    const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '' });
     found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made
     if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');

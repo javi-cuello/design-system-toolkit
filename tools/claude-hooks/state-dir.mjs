@@ -13,6 +13,8 @@ export const stateDir = () => {
 };
 /* A session's plan: here, not in gates.mjs, so a tool that needs only the path (bin/worktree's fronts cap) does not
    bring the gates, and through them other skills, into a sparse clone (bin/get follows imports). */
+/* One JSON line appended to a ledger file: the one way a state ledger is written (refusals.mjs, events.mjs). */
+export const appendJsonl = (file, rec) => fs.appendFileSync(file, JSON.stringify(rec) + '\n');
 export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${session || 'none'}.md`);
 /* The private repo two machines share (state.mjs, bin/state), beside the projects (the contract's root), and the plans
    folder in it: every plan not in a session's hands, parked or owned, one file each, synced with the reports log so

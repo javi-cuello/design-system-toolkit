@@ -22,6 +22,9 @@ process.env.TOOLKIT_LAND_AFTER_POLL = '30'; process.env.TOOLKIT_LAND_AFTER_MAX =
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
+// its own state dir and session: a failed land's event (events.mjs) never reaches the session running these tests
+process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE_SESSION_ID = 'test-land-session';
+const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const { land, queued, judgeInForTest } = await import('./land.mjs');
 
 const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main'), count = path.join(tmp, 'runs');
@@ -180,6 +183,7 @@ assert.equal(runs(), n, 'the pre-push check of a landed commit is answered from 
 // (g) main itself never lands: it holds whatever anyone committed there
 r = await quiet(() => land(main));
 assert.equal(r.code, 2); assert.match(r.out, /main itself does not land/);
+{ const e = events().pop(); assert.equal(e?.kind, 'land'); assert.equal(e.outcome, 'refused'); assert.equal(e.session, 'test-land-session'); assert.match(e.why, /main itself does not land/); assert.ok(Date.now() - Date.parse(e.at) < 60_000, 'its time'); }
 
 // (h) a queued commit that no longer exists is dropped and holds no one; a corrupt queue file empties nothing
 const G = wt('g');
@@ -354,6 +358,7 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.equal(runs(), n0, 'no full check');
   assert.equal(quick() - q0, 1, 'one quick check');
   assert.equal(queued(main).some((q) => q.branch === 'worktree-n11'), false, 'not queued');
+  { const e = events().filter((x) => x.kind === 'land').pop(); assert.equal(e?.outcome, 'red', 'a red quick check is a red land'); assert.match(e.why, /quick check is red/); }
   // fixed, it is checked quick again and lands
   fs.writeFileSync(path.join(H, 'n11.txt'), 'n11\n'); git(H, 'commit', '-qam', 'n11 fixed');
   r = await quiet(() => land(H));

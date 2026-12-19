@@ -30,6 +30,7 @@ process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
 fs.writeFileSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS, `${RT}\n`);
 process.env.TOOLKIT_JUDGED_DIR = path.join(tmp, 'judged');
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH; delete process.env.TOOLKIT_JUDGED_ROOT;
+process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'land-contracts-state-')); // a failed land's event stays here (events.mjs)
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
 const { land } = await import('./land.mjs');

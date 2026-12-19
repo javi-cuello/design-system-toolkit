@@ -92,6 +92,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `gates.mjs` | the plan, review, push and feedback gates |
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `deadline.mjs` | a subagent past its plan's `agent:` minutes starts no new work (§D 28) |
+| `events.mjs` | a failed land's or check's own record, read by the Stop hook (§D 28) |
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
