@@ -8,6 +8,12 @@
  * folder: a frozen install over it left .pnpm/node_modules's hoisted links pointing into the worktree (2026-12-17, 182).
  *
  *   node tools/shared/dep-links.mjs [<main checkout>]
+ *
+ * Each tool's package.json preinstall runs it with --refuse-linked, so the cause is stopped before it writes: in a
+ * folder whose node_modules is a link (a worktree's), it exits 1 saying to install in the main checkout once landed
+ * (2026-12-19: a semver bump's install in a worktree left 188 links dangling and two lands dropped; report 022b345e).
+ *
+ *   node ../shared/dep-links.mjs --refuse-linked
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,7 +63,14 @@ export function strayLinks(main) {
 }
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (isMain) {
+export function linkedInstall(dir) { try { return fs.lstatSync(path.join(dir, 'node_modules')).isSymbolicLink(); } catch { return false; } }
+
+if (isMain && process.argv[2] === '--refuse-linked') {
+  if (linkedInstall(process.cwd())) {
+    console.error(`pnpm install refused: ${process.cwd()}/node_modules is a link to the main checkout's (a worktree), and an install here rewrites its packages to point into this worktree, all dangling once it is removed. Install in the main checkout after landing; a lockfile change alone: pnpm install --lockfile-only.`);
+    process.exit(1);
+  }
+} else if (isMain) {
   const main = process.argv[2] || path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim());
   const bad = strayLinks(main);
   // one line per folder: its count, one example, and the reinstall (a removed worktree leaves hundreds)
