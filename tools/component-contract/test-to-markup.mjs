@@ -2032,7 +2032,27 @@ else {
     // never revived where a later variant puts the box back without it — a spacer added with its row)
     const rowed = { ...tipBar(false), variants: [bar.variants[0], { when: { tip: true }, add: { 'menu/row': { kind: 'container', parent: 'menu' }, 'menu/row/tip': { kind: 'container', parent: 'menu/row' } } }, { when: { sm: true, tip: true }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/row': { kind: 'container', parent: 'menu' } } }] };
     const rowedTip = toReact(rowed, 'bar', { naming: CLASS, library: { Bar: { ...rowed, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
-    ok('a child landing in a box its own variant adds, under a part an earlier variant removed, is pruned with that box', /!sm|!\(.*sm.*\)/.test(rowedTip), rowedTip);
+    ok('a child landing in a box its own variant adds, under a part an earlier variant removed, is pruned with that box', /^\s*\{tip && !sm && \($/.test(rowedTip), rowedTip);
+    // (the markup's nesting read as each part's condition, every enclosing one held too, set against expand at every
+    // combination of the three booleans: the oracle)
+    const disagrees = (x, id) => {
+      const src = toReact(x, 'bar', { naming: CLASS, library: { Bar: { ...x, folder: 'bar' } } }).split('\n'), conds = [], at = new Map();
+      for (const l of src) { const m = /^\s*\{(.*) && \($/.exec(l), n = /className="ds-bar__([\w-]+)"/.exec(l); if (m) conds.push(m[1]); else if (/^\s*\)\}$/.test(l)) conds.pop(); else if (n) at.set(n[1], [...conds]); }
+      const out = [];
+      for (const sm of [false, true]) for (const tip of [false, true]) for (const end of [false, true]) {
+        const there = expand(x, { sm, tip, end }), holds = (cs) => cs.every((cnd) => new Function('sm', 'tip', 'end', `return (${cnd});`)(sm, tip, end));
+        if (!!there[id] !== (at.has('tip') && holds(at.get('tip')))) out.push(JSON.stringify({ sm, tip, end }));
+      }
+      return out;
+    };
+    // (a variant that takes the box away and adds the child into it: expand removes before it adds, so draws none there,
+    // and a later variant putting the box back alone does not revive it)
+    const taken = { ...tipBar(false), variants: [{ when: { tip: true }, remove: ['menu'], add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }, { when: { tip: true, end: true }, add: { menu: { kind: 'container', parent: 'root' } } }] };
+    ok('a child a variant adds into the box it takes away is drawn by the markup where expand draws it', !disagrees(taken, 'menu/tip').length, disagrees(taken, 'menu/tip').join(' '));
+    // (a child landing in a box an earlier variant added, itself pruned as it landed: gone with it, not revived where a
+    // later variant puts the box and its parent back alone)
+    const chain = { ...tipBar(false), variants: [bar.variants[0], { when: { tip: true }, add: { 'menu/row': { kind: 'container', parent: 'menu' } } }, { when: { end: true }, add: { 'menu/row/tip': { kind: 'container', parent: 'menu/row' } } }, { when: { sm: true, tip: true, end: true }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/row': { kind: 'container', parent: 'menu' } } }] };
+    ok('a child landing in a box an earlier variant added and pruned is drawn by the markup where expand draws it', !disagrees(chain, 'menu/row/tip').length, disagrees(chain, 'menu/row/tip').join(' '));
     // (but one a later variant of its own adds there again is back: an action row's margin, at Close off and long)
     const back = { ...late, variants: [bar.variants[0], late.variants[1], { when: { sm: true, tip: true }, add: { menu: { kind: 'container', parent: 'root' } } }, { when: { sm: true, tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const backTip = toReact(back, 'bar', { naming: CLASS, library: { Bar: { ...back, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';

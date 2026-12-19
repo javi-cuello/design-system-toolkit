@@ -351,7 +351,14 @@ export function partsOf(c, t = HOUSE) {
       for (const seen = new Set(); up && (v.add || {})[up] && !seen.has(up); up = v.add[up].parent) seen.add(up);
       const P = up && !(v.add || {})[up] && parts.get(up);
       if (!P) continue;
-      for (const r of P.removes) if (meets(r, when) && !P.adds.some((a) => within(r, a) && meets(a, when))) (landed.get(id) || landed.set(id, []).get(id)).push([{ ...r, ...when }, vi]);
+      const land = (r) => (landed.get(id) || landed.set(id, []).get(id)).push([{ ...r, ...when }, vi]);
+      for (const r of P.removes) if (meets(r, when) && !P.adds.some((a) => within(r, a) && meets(a, when))) land(r);
+      // (a box an earlier variant added that was itself pruned as it landed is gone there too, unless an add of its own
+      // after that prune puts it back: a tip added into a row added into a menu a size took away)
+      for (const [r, ri] of landed.get(up) || []) if (ri < vi && meets(r, when) && !(addedAt.get(up) || []).some(([a, ai]) => ai > ri && ai < vi && within(r, a) && meets(a, when))) land(r);
+      // (and this variant's own removal of that box or one above it goes first, as expand applies a remove before its
+      // adds: a tip a variant adds into the menu it takes away is never drawn by it)
+      for (let x = up; x; x = ((parts.get(x) || {}).e || {}).parent) if ((v.remove || []).includes(x)) { land({}); break; }
     }
     // (a part removed takes its parts with it, as expand applies a removal (layers.mjs): one met so far under a removed
     // part, and not put back by this same variant, is gone there too, so a later variant that puts back only the box (a
