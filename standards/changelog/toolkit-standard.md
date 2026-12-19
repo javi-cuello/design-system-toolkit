@@ -7,7 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
-- 2.106.0 (2026-12-19): §D 28: a change that must keep a behaviour goes to review with an equality test over generated inputs, never hand-picked cases alone.
+- 2.106.0 (2026-12-19): §D 13 Review: a change that must keep a behaviour goes to review with an equality test over generated inputs, never hand-picked cases alone.
 - 2.105.0 (2026-12-19): §D 10: an `Open:` item is named once and stays named until its state changes; no `Open:` line is demanded when nothing goes unnamed (`loose-ends.mjs` `named`).
 - 2.104.0 (2026-12-19): §D 28: Bounded work: a plan's bounds are values (`agent:` minutes, `appetite:`, Size, outcome), one hook each for every session, land or park; a process rule goes to its standard; `bin/review` ranks gates by form-only retries.
 - 2.103.0 (2026-12-19): §D 28: the progress ledger: a full-size piece of a staged plan closes on a `progress:` line, what it moved of its stage's Exit or the Aim's success; three in a row that moved nothing wait for a re-validation (`stages.mjs` progressGaps).
