@@ -270,8 +270,9 @@ function opening(c, library) {
     const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && (Object.values(v.add || {}).some((x) => x && x.parent === id) || (under && bare(sw.component) === bare(e.component) && keyOff(v, id, e))) : under && keyOff(v, id, e)); });
     return at.length ? new Set(at) : null;
   };
-  // (a component's name without the library's label a reading gives a held one: the same component, named either way)
-  const bare = (n) => String(n || '').replace(/ \(remote [^)]*\)$/, '');
+  // (a component's name without the label a store gives one held apart, another library's or a deleted main's
+  // (store.cjs remoteKept): the same component, named either way)
+  const bare = (n) => String(n || '').replace(/ \((?:remote|deleted) [^)]*\)$/, '');
   // (a variant that sets the part's key, no swap, at a key no library holds)
   const keyOff = (v, id, e) => { const k = ((v && v.set) || {})[`${id}.key`]; return typeof k === 'string' && !held({ component: e.component, key: k }); };
   for (const id of Object.keys(all).sort((a, b) => a.split('/').length - b.split('/').length)) {

@@ -489,6 +489,9 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Tag', 'st.key': 'kX' } }, { when: { tone: 'error', big: true }, set: { 'st.component': 'Tag (remote kT)', 'st.key': 'kT' }, combination: true }] };
   ok('…and where that variant names the component beside the key no library holds, as a reading says it: opened the same',
     [...foreignOpened(named, { Tag: tagK, Pick: named })].join() === 'st', JSON.stringify([...foreignOpened(named, { Tag: tagK, Pick: named })]));
+  // (and a deleted main's label, as a store keeps one held apart, the same)
+  const gone = { ...named, anatomy: { ...named.anatomy, st: { ...named.anatomy.st, component: 'Tag (deleted abc123)' } }, variants: [named.variants[0]] };
+  ok('…and where the held one carries a deleted main\'s label, opened the same', [...foreignOpened(gone, { 'Tag (deleted abc123)': tagK, Pick: gone })].join() === 'st', JSON.stringify([...foreignOpened(gone, { 'Tag (deleted abc123)': tagK, Pick: gone })]));
   // (a swap there to a component of another name stays a swap: never opened, the held one's layers never drawn as its insides)
   const other = { ...named, variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Badge', 'st.key': 'kX' } }] };
   ok('…but a swap at that key to a component of another name is never opened', foreignOpened(other, { Tag: tagK, Pick: other }).size === 0, JSON.stringify([...foreignOpened(other, { Tag: tagK, Pick: other })]));

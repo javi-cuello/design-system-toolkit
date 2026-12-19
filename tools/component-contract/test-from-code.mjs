@@ -5611,6 +5611,12 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(framed);
   ok('…and where another layer there still makes it a frame, its `instance` there is kept', expand(framed, { size: 'md', tone: 'warn' }).st.kind === 'instance', JSON.stringify(framed.variants.map((v) => v.set)));
+  // (so too where that layer is a prop the narrower one does not name, at a state not the default: a pointer state's)
+  const hovered = { ...keyed, props: { ...keyed.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest' } },
+    variants: [{ when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { state: 'hover' }, set: { 'st.kind': 'container' } },
+      { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } }] };
+  foreignAsInstance(hovered);
+  ok('…and where a layer at a state it does not name makes it a frame, its `instance` is kept too', hovered.variants[2].set['st.kind'] === 'instance', JSON.stringify(hovered.variants.map((v) => v.set)));
   // (one still drawn open there, its frame saying no key: no key there, never the held one's)
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);
