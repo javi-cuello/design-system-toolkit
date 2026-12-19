@@ -47,8 +47,10 @@ s.listen(port, '127.0.0.1', () => s6.listen(port, '::1'));
 if (idle) setTimeout(() => process.send({ idleExit: true }, () => setTimeout(() => process.exit(75), 800)), idle + slow);
 `);
 
-const ports = []; for (let i = 0; i < 9; i++) ports.push(await freePort());
-const [front, pa, pb, pc, pd, pe, s1, s2, s3] = ports;
+// spares s1, s2, s4, s5: a port free when looked at may be taken by a test running beside this one before the service
+// tries it, and two spares ran out on CI (report e043bacd, 2026-12-19)
+const ports = []; for (let i = 0; i < 11; i++) ports.push(await freePort());
+const [front, pa, pb, pc, pd, pe, s1, s2, s3, s4, s5] = ports;
 const until = async (cond, ms = 10000) => { for (const end = Date.now() + ms; !cond() && Date.now() < end;) await sleep(50); return cond(); };
 // a machine with no IPv6 loopback (a CI container): the [::1] cases cannot be made there, and are said to be skipped
 const has6 = await new Promise((res) => { const t = net.createServer(); t.once('error', () => res(false)); t.listen(0, '::1', () => t.close(() => res(true))); });
@@ -83,7 +85,7 @@ const forks = [], asked = [];
 let liar = null;
 const svc = onDemand({
   discover: () => projects, front, idle: 1500, pause: 200, log: () => {}, err: () => {}, root: '/the/main/checkout',
-  range: [pa, pb, pc, pd, pe, s1, s2, s3], free: async (n) => n === liar || isFree(n),
+  range: [pa, pb, pc, pd, pe, s1, s2, s3, s4, s5], free: async (n) => n === liar || isFree(n),
   serving: (d) => (d === path.join(dir, 'byhand') ? { port: String(handPort) } : d === path.join(dir, 'stale') ? { port: String(deadPort) } : d === path.join(dir, 'older') ? { port: String(olderPort), pid: 4242 } : d === path.join(dir, 'hung') ? { port: String(hungPort), pid: 4343 } : null),
   ready: (port, pid, o) => { asked.push([port, o.v6]); return answers(port, pid, { ...o, within: 1000, v6grace: 300 }); },
   fork: (p, extra) => { forks.push([p.label, p.port, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0), FAKE_BUSY: p.busy ? '1' : '0' } }); kids.add(c); return c; },
@@ -130,7 +132,7 @@ const other = http.createServer((q, res) => res.end('{"pid":1}'));
 const held = (srv, port, host) => new Promise((res, rej) => { srv.once('error', (e) => (e.code === 'EADDRINUSE' ? res() : rej(e))); srv.listen(port, host, res); });
 await held(other, pc, '127.0.0.1');
 r = await ask('POST', '/start/held');
-ok('its own port held, it starts on a port no project names, never another project\'s, and the page is sent there', r.code === 200 && [s1, s2].includes(r.j.port) && forksOf('held').length === 1, `${r.t} ${JSON.stringify(forks)}`);
+ok('its own port held, it starts on a port no project names, never another project\'s, and the page is sent there', r.code === 200 && [s1, s2, s4, s5].includes(r.j.port) && forksOf('held').length === 1, `${r.t} ${JSON.stringify(forks)}`);
 r = await ask('GET', `/reopen/${svc.live.get('held').port}`);
 ok('a page on the port it moved to comes back to it', r.headers.location === '/open/held', r.headers.location);
 other.close();
@@ -139,12 +141,15 @@ if (has6) {
   // [::1] taken between the look and the bind (a console MCP): that try is stopped, and the next port taken
   const mcp = http.createServer((q, res) => res.end('{"status":"ok"}'));
   await held(mcp, pd, '::1');
+  // a spare held's dashboard did not take, taken meanwhile by a test beside this one: another spare is still found
+  const thief = http.createServer(), taken = [s1, s2, s4, s5].find((n) => n !== svc.live.get('held')?.port);
+  await held(thief, taken, '127.0.0.1');
   liar = pd;
   r = await ask('POST', '/start/six');
   const six = forksOf('six');
   ok('[::1] another\'s on the port tried: that dashboard stopped, and the next port taken', r.code === 200 && r.j.port !== pd && six.length === 2 && six[0][1] === pd, `${r.t} ${JSON.stringify(six)}`);
   liar = null;
-  mcp.close();
+  mcp.close(); thief.close();
 } else console.log('skipped: the [::1] case (no IPv6 loopback here)');
 
 // one that answers only after the wait: the failure is not kept, the next start asks again and finds it up
