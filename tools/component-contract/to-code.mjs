@@ -1746,6 +1746,14 @@ export function markRoom(e, a, id) {
   return { decls };
 }
 
+/* A component's root `R` with an instance's own styling `x` over it: its OWN fields, and the collection its own layer
+   binds each name from over the root's (a fill rebound to another collection's variable of that name is the instance's
+   override, derive's ownStyling, so it is named by the instance's record, never the root's). */
+const ownOver = (R, x) => {
+  const own = Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]]));
+  return { ...R, ...own, ...((R.collections || x.collections) && { collections: { ...(R.collections || {}), ...(x.collections || {}) } }) };
+};
+
 /* A placed instance's declarations drawn whole: where it sits and how big (PLACED), and its own styling over its
    component's root at its props (derive's ownStyling keeps on an instance only a field that differs from that root: a
    fill, stroke or layout set on the instance itself, an override), said as that root with those fields over it; only
@@ -1760,7 +1768,7 @@ function placedDecls(x, ctx, mains, at = x, t = HOUSE) {
   // its layout too, the room about its glyph, as drawn writes it on such a mark)
   if (!m && at.component && mains && mains !== NO_MAINS) return declarations(x, { ...ctx, holds: true }, namesFor(t)).decls;
   if (!R) return placed;
-  const whole = { ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) };
+  const whole = ownOver(R, x);
   return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p))];
 }
 
@@ -1771,7 +1779,7 @@ function ownOverride(x, ctx, mains, t = HOUSE) {
   const m = x.component && mains(x.component, x.key), R = m && atProps(m, x.with).root;
   if (!R) return { changed: [], theirs: new Map() };
   const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p)));
-  const theirs = styled(R), mine = styled({ ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) });
+  const theirs = styled(R), mine = styled(ownOver(R, x));
   return { theirs, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
 }
 

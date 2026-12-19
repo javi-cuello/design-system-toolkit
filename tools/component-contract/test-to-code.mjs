@@ -2963,6 +2963,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const got = sheetAndGaps(tag, 'tag', { settings, naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Dot' ? dot : null) });
     ok('a placed icon\'s glyph colour takes the collection its component\'s glyph records, at the instance\'s props, and none is missing',
       has(got.css, /> \.ds-tag__dot$/, { 'color': 'var(--shades-1-pill-fill)' }) && has(got.css, /data-cool[^{]*> \.ds-tag__dot$/, { 'color': 'var(--shades-2-pill-fill)' }) && !got.missing.size, got.css); }
+  { // 2026-12-19: an instance that binds its component root's fill name from another collection (derive's ownStyling
+    // keeps it as the instance's own) is drawn by its own layer's collection, never the root's
+    const chip = { contract: 1, component: 'Chip', props: {}, variants: [], anatomy: { root: { kind: 'container', background: 'pill-fill', collections: { 'pill-fill': 'Shades 2' } } } };
+    const card = (cols) => ({ contract: 1, component: 'Card', folder: 'card', props: {}, variants: [], anatomy: { root: { kind: 'container' }, chip: { kind: 'instance', parent: 'root', component: 'Chip', background: 'pill-fill', collections: cols } } });
+    const got = sheetAndGaps(card({ 'pill-fill': 'Shades 1' }), 'card', { settings, naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Chip' ? chip : null) });
+    ok('an instance rebinding its component root\'s fill name from another collection is drawn by its own layer\'s, and none is missing',
+      /background(-color)?: var\(--shades-1-pill-fill\)/.test(got.css) && !got.missing.size, got.css); }
   { // a collection the build numbered, and another library's copy it left out, named as the build writes them: the
     // slugs and prefixed names both from a real build (writeDtcg, then names.mjs slugsOf and prefixedIn)
     const { slugsOf } = await import('../tokens/names.mjs');
