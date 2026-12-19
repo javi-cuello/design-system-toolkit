@@ -41,7 +41,7 @@ import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts, ringOf, ringOver, runsUncarried, isDrawing } from './to-code.mjs';
@@ -175,10 +175,12 @@ function pinned(x, other, oneSided = null) {
    instance that has none, and the glyph, whose shape is its component's, goes. Only where the instance holds that one
    graphic and nothing else. Its opacity goes up with it, times the instance's own (rules.mjs heldOpacity). `opened`:
    the icons drawn open (layers.mjs foreignOpened), where the glyph's box stays; in any instance left closed, an icon or not, the glyph goes whole, its
-   component's, its drawing too (a shape or paths a reading gives it: GLYPH_DRAWING) (null: every icon keeps it). */
+   component's, its drawing too (a shape or paths a reading gives it: GLYPH_DRAWING) (null: every icon keeps it). A stroke
+   that draws nothing past its own fill goes first (ownFillStroke, `opaque` the colours known opaque), so its glyph folds. */
 const GLYPH_DRAWING = new Set(['shape', 'paths']);
-function glyph(x, mains = null, opened = null) {
+function glyph(x, mains = null, opened = null, opaque = () => false) {
   if (!x) return x;
+  x = ownFillStroke(x, mains, opaque);
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || e.kind !== 'instance') continue;
@@ -284,11 +286,40 @@ function ownOutline(x, mains) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths)) continue;
-    // (its nearest instance: its parent, or one above a frame of that component's own it sits in)
-    let at = e.parent; while (at && x[at] && x[at].kind !== 'instance') at = x[at].parent;
-    if (!at || !x[at]) continue;
-    const h = x[at], m = mains(h.component, h.key), own = m && req('./derive.cjs').atProps(m, h.with || {})[id.slice(at.length + 1)];
+    const own = placedOwn(x, id, mains);
     if (own && own.kind === 'graphic' && JSON.stringify(own.paths) === JSON.stringify(e.paths)) { const { paths: _, ...rest } = e; out[id] = rest; }
+  }
+  return out;
+}
+/* A layer inside an instance as that instance's component holds it there (at the instance's props), or null: its nearest
+   instance its parent, or one above a frame of that component's own it sits in. */
+function placedOwn(x, id, mains) {
+  if (!mains) return null;
+  let at = x[id] && x[id].parent; while (at && x[at] && x[at].kind !== 'instance') at = x[at].parent;
+  if (!at || !x[at]) return null;
+  const h = x[at], m = mains(h.component, h.key);
+  return (m && req('./derive.cjs').atProps(m, h.with || {})[id.slice(at.length + 1)]) || null;
+}
+
+/* A closed outline stroked inside in its own fill's paint, opaque, draws its fill's pixels alone
+   (figma-fact:inside-stroke-under-own-fill), and code draws that fill and no stroke: compared without the stroke. Only
+   one paint both, a colour `opaque` holds (a raw one, or a token's value in force there, a bound paint's opacity being
+   its variable's: figma-fact:bound-paint-opacity-is-its-variables; one not stated stays), its outline known closed and
+   filled (its own paths, else its component's there: the walk records none inside an instance; windingRule NONE fills
+   nothing; a holed one folds, probed), the layer blending normally (no other mode was probed), and nothing more said of
+   the stroke than its weight. The layer's own opacity does not matter: Figma composites the layer whole. A paint's own
+   blend mode the walk does not record (paintNames keeps its colour alone), so a blended paint is not seen here. */
+const BORDER_PLAIN = new Set(['color', 'width', 'sides']);
+function ownFillStroke(x, mains, opaque) {
+  if (!x) return x;
+  const out = { ...x };
+  for (const [id, e] of Object.entries(x)) {
+    const b = e && e.kind === 'graphic' && (e.blend == null || e.blend === UNBLENDED) ? e.border : null;
+    if (!b || typeof b !== 'object' || typeof b.color !== 'string' || b.color !== e.background || !(typeof b.width === 'number' && b.width > 0) || !Object.keys(b).every((k) => BORDER_PLAIN.has(k)) || (b.sides && Object.values(b.sides).some((w) => w !== b.width))) continue;
+    const p = Array.isArray(e.paths) ? e.paths : (placedOwn(x, id, mains) || {}).paths;
+    if (!Array.isArray(p) || !p.length || !p.every((q) => q && q.windingRule !== 'NONE' && PATH_CLOSED(q.data)) || !opaque(b.color, id)) continue;
+    const { border: _, ...rest } = e;
+    out[id] = rest;
   }
   return out;
 }
@@ -502,7 +533,7 @@ function drawingAt(M, rel, h, side, mains, m) {
   return out;
 }
 
-export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null } = {}) {
+export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null, opaque = undefined } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();
@@ -512,7 +543,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
   // an instance whose insides the library keeps whole (it hides a layer, in any variant: `whole`, wholeHosts over the
   // whole contract) is one the reading keeps whole too (from-code's wholeIn): a part missing there is one code did
   // not draw, never filled
-  let foldedLib = null; const folded = (l) => (foldedLib = foldedLib || glyph(l, mains, opened));
+  let foldedLib = null; const folded = (l) => (foldedLib = foldedLib || glyph(l, mains, opened, opaque));
   const missing = Object.keys(library).filter((id) => id.includes('/') && !(id in drawn)).sort((x, y) => x.split('/').length - y.split('/').length);
   for (const id of missing) {
     const segs = id.split('/'), ups = segs.slice(0, -1).map((_, i) => segs.slice(0, i + 1).join('/'));
@@ -801,6 +832,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // (the design at the combination being compared, for the mode a token is held at: tokenValueAt; and the places a raw value
   // was held to the design's token by value, counted)
   let anatNow = null; const byValue = new Set();
+  // (a colour with no alpha below 1: a raw one as written, a token at its value in the mode in force there (tokenValueAt);
+  // a token with no tokens given, or no value stated there, is not known opaque)
+  const opaque = (c, id) => { const v = /^(#|rgba?\()/i.test(c) ? c : tokens && anatNow ? tokenValueAt(tokens, c, anatNow, id) : undefined; const p = typeof v === 'string' && parseColour(v); return !!p && p[3] === 1; };
   const add = (at, a, b) => { if (probe) { probe.n++; return; } adds++; if (whens && comboNow) { const k0 = JSON.stringify([at, a, b]), r0 = rows.get(k0); if (r0) { if (r0.whens.at(-1) !== comboNow) r0.whens.push(comboNow); } else rows.set(k0, { at, library: a ?? null, drawn: b ?? null, in: 0, pointer: true, rests: new Set(), drawnAtRest: true, whens: [comboNow] }); } const k = JSON.stringify([at, a, b]); const r = rows.get(k) || { at, library: a ?? null, drawn: b ?? null, in: 0, pointer: true, rests: new Set(), drawnAtRest: true }; r.in++; r.pointer = r.pointer && byPointer(at); if (r.pointer) { const [key, same] = restAt(at, b); r.rests.add(key); r.drawnAtRest &&= same; } rows.set(k, r); };
   // (whether diff() holds two values the same at a place: it runs adding nothing)
   const sameAt = (a, b, at) => { const was = probe; probe = { n: 0 }; try { diff(a, b, at); return probe.n === 0; } finally { probe = was; } };
@@ -1035,7 +1069,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(ownOutline(x, mains))))))))))), mains), mains, opened)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(ownOutline(x, mains))))))))))), mains), mains, opened, opaque)), mains));
     const A = expanded[i];
     anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
@@ -1073,7 +1107,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
-      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened }), mains)), a, layoutUnit);
+      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       unstacked(a, b, mains);
       ringUnplaced(a, b, A, library, when, ringSettings);
@@ -2605,7 +2639,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const paintsSay = async (paints, said) => {
     if (!Array.isArray(paints)) return false;
     // (as the walk records them, not exactly as Figma paints them: a hidden paint, or one at no opacity, is none; a
-    // paint's blend mode is not read, nor a bound paint's opacity)
+    // paint's blend mode is not read; a bound paint's opacity is its variable's, figma-fact:bound-paint-opacity-is-its-variables)
     const shown = paints.filter((p) => p.visible !== false && (p.opacity ?? 1) >= 0.5 / 255);
     if (shown.length !== said.length) return false;
     for (const [i, p] of shown.entries()) {

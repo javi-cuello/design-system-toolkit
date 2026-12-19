@@ -1836,6 +1836,39 @@ delete globalThis.figma;
         const g = (p) => ic({ grip: { kind: 'instance', parent: 'root', component: 'Grip' }, 'grip/vector': { kind: 'graphic', parent: 'grip', border: { color: 'Icon/strong', align: 'center', width: 1 }, ...(p && { paths: p }) } });
         ok('…and an open outline its component draws, against a copy cut of it, keeps its stroke\'s alignment alike',
           roundTrip(g(), g(L), { mains: D.byComponentName([grip]) }).rows.length === 0); }
+      // (2026-12-19, S2: a disabled button's add icon, its glyph stroked inside 1 px in the colour it is filled with: that
+      // stroke draws nothing the fill does not (figma-fact:inside-stroke-under-own-fill), and code draws the fill alone.
+      // Opaque only: a translucent paint's band shows (a bound paint's opacity is its variable's alpha,
+      // figma-fact:bound-paint-opacity-is-its-variables); a layer's own opacity composites it whole, so still folds; closed
+      // only, and filled: an open outline's stroke is centred, and windingRule NONE has no fill area; its own paint only;
+      // inside only)
+      { const closed = [{ windingRule: 'NONZERO', data: 'M 0 0 L 8 0 L 8 8 L 0 8 Z' }], open = [{ windingRule: 'NONE', data: 'M 0 0 L 8 8' }], unfilled = [{ windingRule: 'NONE', data: 'M 0 0 L 8 0 L 8 8 L 0 8 Z' }];
+        const add = (p) => D.byComponentName([{ contract: 1, component: 'Icon/house', props: {}, anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root', background: 'Gray/100', paths: p } }, variants: [] }]);
+        const theme = (v) => ({ collections: { Theme: { modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Icon/strong': v } } } } });
+        const inked = (border, bg = 'Icon/strong', more = {}) => figma({ background: bg, border, ...more });
+        const rows = (f, p = closed, t = theme('#c6c6c6'), c = bg0) => roundTrip(f, code(c), { mains: add(p), tokens: t }).rows;
+        const bg0 = 'Icon/strong';
+        ok('a closed glyph stroked inside in its own opaque fill\'s paint draws its fill alone: no row against code drawing the fill',
+          rows(inked({ color: 'Icon/strong', width: 1 })).length === 0 && rows(inked({ color: '#c6c6c6', width: 1 }, '#c6c6c6'), closed, null, '#c6c6c6').length === 0
+          && rows(inked({ color: 'Icon/strong', width: 1 }, 'Icon/strong', { opacity: 0.5 })).filter((r) => /border|stroke/i.test(JSON.stringify(r))).length === 0,
+          JSON.stringify(rows(inked({ color: 'Icon/strong', width: 1 }))));
+        // (a token's opacity is its value in the mode in force: translucent by default and opaque there folds, the reverse
+        // stays; a holed outline folds, figma-fact:inside-stroke-under-own-fill probed one)
+        const two = (a, b) => ({ collections: { Theme: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Icon/strong': a }, Dark: { 'Icon/strong': b } } } } });
+        const dark = (f) => ({ ...f, anatomy: { ...f.anatomy, root: { ...f.anatomy.root, modes: { theme: 'dark' } } } });
+        const inDark = (t) => roundTrip(dark(inked({ color: 'Icon/strong', width: 1 })), dark(code(bg0)), { mains: add(closed), tokens: t }).rows;
+        ok('a token translucent by default and opaque in the mode in force folds; opaque by default and translucent there stays a row; a holed outline folds',
+          inDark(two('#c6c6c680', '#c6c6c6')).length === 0 && inDark(two('#c6c6c6', '#c6c6c680')).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1 }), [{ windingRule: 'EVENODD', data: 'M 0 0 L 8 0 L 8 8 L 0 8 Z M 2 2 L 6 2 L 6 6 L 2 6 Z' }]).length === 0,
+          JSON.stringify([inDark(two('#c6c6c680', '#c6c6c6')), inDark(two('#c6c6c6', '#c6c6c680'))]));
+        ok('…but not translucent, open, unfilled (windingRule NONE), blended, of another paint, outside, or where the token\'s value is not stated',
+          rows(inked({ color: 'Icon/strong', width: 1 }), closed, theme('#c6c6c680')).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1 }), open).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1 }), unfilled).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1 }, 'Icon/strong', { blend: 'multiply' })).some((r) => /border/.test(JSON.stringify(r)))
+          && rows(inked({ color: 'Icon/soft', width: 1 })).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1, align: 'outside' })).length === 1
+          && rows(inked({ color: 'Icon/strong', width: 1 }), closed, null).length === 1); }
       // (2026-12-18, S2: a vector in a frame of the placed component, its nearest instance an ancestor, not its parent: a
       // read-only checkbox's check drawn in a plain frame inside it. The walk records no paths inside an instance, a reading
       // lists the component's own: compared as unsaid; another outline is still a row)

@@ -703,6 +703,32 @@
       }
     },
     {
+      "id": "bound-paint-opacity-is-its-variables",
+      "fact": "A solid paint whose colour is bound to a variable has no opacity of its own: Figma draws it at the variable's alpha in the mode in force. A 10 px rectangle filled with a paint bound to an opaque #c6c6c6 variable reads opacity 1 and exports the same 4x PNG as the bound paint at 1, whether the paint was built at opacity 0.5 before binding or spread with opacity 0.5 after it; that PNG is not the raw #c6c6c6 at 0.5's. Bound to a variable translucent (alpha 0.5) in its collection's default mode and opaque in a second, with the second set on its frame, it exports the same PNG as the raw opaque grey; the reverse, the same PNG as the raw grey at 0.5. So a bound paint's opacity is its variable's value in the mode in force, and a walk recording the variable's name alone loses nothing.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-19, run through the Desktop Bridge in a project's scratch library",
+      "on": "2026-12-19",
+      "probe": "tools/component-contract/probes/bound-paint-opacity-is-its-variables.mjs",
+      "probed": {
+        "result": "holds: a paint bound to an opaque grey, built at opacity 0.5 then bound, reads 1; bound then spread at 0.5, reads 1; both draw the same 4x PNG as the bound paint at 1, which is not the raw grey at 0.5's; bound to a grey translucent by default and opaque in the mode in force it draws the same PNG as the raw opaque grey; opaque by default and translucent in force, the same PNG as the raw grey at 0.5; bindings kept: true",
+        "figma": "126.13.5",
+        "on": "2026-12-19"
+      }
+    },
+    {
+      "id": "inside-stroke-under-own-fill",
+      "fact": "A closed vector stroked INSIDE with the same opaque paint as its fill draws the same pixels as the vector filled alone: a 10 px square and a 10 px right triangle filled #c6c6c6, each stroked inside 1 px in that colour, export the same PNG bytes at 4x as the same shapes unstroked, with the same render bounds. At paint opacity 0.5 the PNGs differ. At layer opacity 0.5 with the paint opaque they are the same. A 10 px square with a 4 px square hole, cut by EVENODD and by NONZERO with the inner contour reversed, is the same stroked and unstroked, its hole showing. So such a stroke draws nothing code's fill does not, and a comparison leaves it out where the paint is opaque and the outline closed (to-figma ownFillStroke).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-19, run through the Desktop Bridge in a project's scratch library; developers.figma.com/docs/plugins/api/properties/nodes-strokealign, developers.figma.com/docs/plugins/api/properties/nodes-exportasync",
+      "on": "2026-12-19",
+      "probe": "tools/component-contract/probes/inside-stroke-under-own-fill.mjs",
+      "probed": {
+        "result": "holds: a closed vector stroked inside 1 px in its own fill's paint against it unstroked, 4x PNG (@ paint opacity, @layer the layer's; holed: a square with a square hole, EVENODD and NONZERO reversed, the hole showing against the plain square): square@1 same, triangle@1 same, square@0.5 differs, triangle@0.5 differs, square@layer0.5 same, triangle@layer0.5 same, holed-evenodd@1 same, holed-nonzero@1 same; render bounds the same in each",
+        "figma": "126.13.5",
+        "on": "2026-12-19"
+      }
+    },
+    {
       "id": "annotation-one-label",
       "fact": "A layer's annotations read back with both label and labelMarkdown, but the annotations setter refuses that value (\"Only one of label or labelMarkdown should be given\"); set back with labelMarkdown alone, it reads back as before.",
       "status": "checked",
