@@ -2067,7 +2067,7 @@ else {
     ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', /\|\| \(sm && tip && hint === "Help"\)/.test(wordTip), wordTip); }
   // the markup against expand, the oracle, over many small contracts drawn at random (seeded, so every run draws the
   // same ones): boxes and parts in a few levels, two or three booleans, and variants that remove and add them in any
-  // order, a part removed and added by one variant too. Each part's condition is read from the markup's nesting, every
+  // order, a part removed and added by one variant too, and one added by a variant and taken away by a later one. Each part's condition is read from the markup's nesting, every
   // enclosing one held, and set against what expand draws at every combination
   { const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const R = rng(20261219), pick = (xs) => xs[Math.floor(R() * xs.length)], some = (xs, p) => xs.filter(() => R() < p);
@@ -2083,6 +2083,15 @@ else {
         const remove = some(Object.keys(NODES), 0.25), add = Object.fromEntries(some(Object.keys(NODES), 0.35).map((id) => [id, box(id)]));
         return Object.fromEntries(shuffle(Object.entries({ when, ...(remove.length ? { remove } : {}), ...(Object.keys(add).length ? { add } : {}) })));
       });
+      // half the time a part one variant adds is taken away by a later one, at the same props, more, fewer or other ones
+      const adder = R() < 0.5 && pick(variants.map((v, i) => [v, i]).filter(([v]) => v.add));
+      if (adder) {
+        const [v, i] = adder, when = { ...v.when }, ks = Object.keys(when), rest = props.filter((k) => !(k in when)), how = pick(['same', 'more', 'fewer', 'other']);
+        if (how === 'more' && rest.length) when[pick(rest)] = R() < 0.8;
+        if (how === 'fewer' && ks.length > 1) delete when[pick(ks)];
+        if (how === 'other') { const k = pick(props); when[k] = !(when[k] ?? false); }
+        variants.splice(i + 1 + Math.floor(R() * (variants.length - i)), 0, { when, remove: [pick(Object.keys(v.add))] });
+      }
       return barOf(props, anatomy, variants);
     };
     const wrong = (x) => {
