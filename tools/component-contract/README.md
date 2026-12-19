@@ -1,10 +1,10 @@
 # Component contract
 
-This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it for intent rather than pixels.
+This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it for intent, not pixels.
 
 ## Status
 
-In use. The snapshot router writes a contract beside every stored spec on each library snapshot. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it. On 2026-10-05 all 419 stored components rebuilt exactly.
+Each library snapshot writes a contract beside every stored spec. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it. On 2026-10-05 all 419 stored components rebuilt exactly.
 
 ## What it needs
 
@@ -100,7 +100,7 @@ Each script's header gives its usage; [modules](REFERENCE.md#modules) says what 
 
 ## What it reads and writes
 
-It reads a project's stored specs and, for the code commands, its rendered code, and writes `contract.json` beside each spec. The code commands write generated stylesheets and markup, which nobody edits, into the project's repo. A project can also make its own contract files official instead of Figma's reading.
+It reads a project's stored specs and, for the code commands, its rendered code, and writes `contract.json` beside each spec. The code commands write generated, never hand-edited stylesheets and markup into the project's repo. A project may instead make its own contract files official.
 
 ## What is in the folder
 
@@ -113,6 +113,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
+| `line-box.mjs` | writes Figma's Auto line height as px from the served font's hhea box |
 | `site.mjs` | renders a library with no project code |
 | `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
 | `from-code.mjs` | reads a contract back from code |

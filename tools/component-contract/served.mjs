@@ -1,6 +1,7 @@
 /*
  * What the self reading's page runs beside the files it is served: the server (serveSite), and the check that the
- * project's faces draw its text (facesMissing, with the font tables it reads: fontNames, cmapCovers). Apart from
+ * project's faces draw its text (facesMissing, with the font tables it reads: fontTables, fontNames, cmapCovers; the
+ * sources' bytes, sourceBytes; and the face match, faceFits, which line-box.mjs reads a text's face by too). Apart from
  * site.mjs, which builds those files: the read cache keys a page by this file and what it imports (read-cache.mjs
  * pageCodeFiles) and by the files' own bytes, so a change to how a file is built moves only the readings whose files
  * it changes (report 23c3d2bb). It imports nothing that builds a file.
@@ -44,6 +45,70 @@ export function cmapCovers(cmap) {
   return subs.length ? (cp) => subs.some((f) => f(cp)) : null;
 }
 
+// (a WOFF2's known tables by their index, W3C WOFF2 §5.1 Table 1: those read here, and the transformable ones, whose
+// lengths are read otherwise)
+const WOFF2_TAGS = { 0: 'cmap', 1: 'head', 2: 'hhea', 3: 'hmtx', 5: 'name', 6: 'OS/2', 10: 'glyf', 11: 'loca', 47: 'fvar' };
+
+/* A font file's tables of those `want` names, by tag, from a TrueType or OpenType file, a WOFF (each table deflated) or a
+   WOFF2 (one Brotli stream; only glyf, loca and hmtx are ever transformed, W3C WOFF2 §5.1, so none asked for here is);
+   null for a file that is none of these, or a WOFF2 collection. Of a TrueType or OpenType collection (.ttc, .otc,
+   header version 1.0 or 2.0) its first font's alone (fontNames says why). A table past the file's end throws. The one
+   reader of a font file's tables: fontNames reads its names from them, line-box.mjs its line box. */
+export function fontTables(buf, want) {
+  const cut = (b, at, len) => { if (at < 0 || len < 0 || at + len > b.length) throw new Error(`a table or record runs past the end (${at}+${len} of ${b.length} bytes)`); return b.subarray(at, at + len); };
+  const wanted = new Set(want), tag = buf.toString('latin1', 0, 4), tables = {};
+  if (tag === 'wOFF') {
+    for (let i = 0, o = 44; i < buf.readUInt16BE(12); i++, o += 20) {
+      const t = buf.toString('latin1', o, o + 4), len = buf.readUInt32BE(o + 8), orig = buf.readUInt32BE(o + 12);
+      if (wanted.has(t)) tables[t] = len < orig ? zlib.inflateSync(cut(buf, buf.readUInt32BE(o + 4), len), { maxOutputLength: orig }) : cut(buf, buf.readUInt32BE(o + 4), len);
+    }
+  } else if (tag === 'wOF2') {
+    if (buf.toString('latin1', 4, 8) === 'ttcf') return null;
+    let o = 48;
+    const base128 = () => { let v = 0, b; do { b = cut(buf, o++, 1)[0]; v = v * 128 + (b & 127); } while (b & 128); return v; };
+    const list = Array.from({ length: buf.readUInt16BE(12) }, () => {
+      const flags = cut(buf, o++, 1)[0], known = flags & 63, t = known === 63 ? cut(buf, (o += 4) - 4, 4).toString('latin1') : WOFF2_TAGS[known] || '';
+      const orig = base128(), v = flags >> 6, transformed = t === 'glyf' || t === 'loca' ? v !== 3 : v !== 0;
+      return { t, len: transformed ? base128() : orig };
+    });
+    const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: Math.min(total, buf.readUInt32BE(16)) });
+    let at = 0;
+    for (const x of list) { if (wanted.has(x.t)) tables[x.t] = cut(data, at, x.len); at += x.len; }
+  } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') {
+    // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's
+    // start; a header of another version than 1.0 or 2.0, or a first font that is no TrueType or OpenType font, is none)
+    const d = tag !== 'ttcf' ? 0 : ![0x10000, 0x20000].includes(cut(buf, 4, 4).readUInt32BE(0)) || !cut(buf, 8, 4).readUInt32BE(0) ? -1 : cut(buf, 12, 4).readUInt32BE(0);
+    if (d < 0 || !['\0\x01\0\0', 'OTTO', 'true'].includes(cut(buf, d, 4).toString('latin1'))) return null;
+    for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (wanted.has(t)) tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
+  } else return null;
+  return tables;
+}
+
+/* The bytes an @font-face source names: a data: URL's own (base64, or each percent escape a byte and every other
+   character its own), else the served file of that name (faces.mjs projectFaces' `files`); undefined where none is. */
+export function sourceBytes(src, files) {
+  const m = /^data:[^,]*?(;base64)?,(.*)$/s.exec(src);
+  if (!m) return files ? files[src] : undefined;
+  return m[1] ? Buffer.from(m[2], 'base64') : Buffer.from([...m[2].matchAll(/%([0-9a-f]{2})|[^]/gi)].map((c) => (c[1] ? parseInt(c[1], 16) : c[0].charCodeAt(0) & 255)));
+}
+
+/* Whether an @font-face rule's descriptors (`{ weight, style, stretch }`, each as written, `normal` where left out) serve
+   text in a computed style (`{ 'font-weight', 'font-style', 'font-stretch' }`): its weight and stretch in the rule's
+   ranges, its style by slants. The one face match: facesMissing holds a drawn font to it, line-box.mjs picks a text's
+   face by it. */
+const STRETCH = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
+const span = (v, num) => { const [a, b = a] = String(v).trim().split(/\s+/).map(num); return [a, b]; };
+const pct = (v) => STRETCH[v] ?? parseFloat(v);
+// (a style as normal, italic or an oblique's angles, a bare oblique 14deg: an oblique face that takes in 0deg serves
+// upright text, any oblique face italic text (CSS Fonts 4 §5.2, italic falls back to oblique), an italic one an oblique
+// past 0deg, an oblique face an oblique in its range)
+const slant = (s) => { const [k, ...a] = String(s).trim().split(/\s+/); return k !== 'oblique' ? k : a.length ? span(a.join(' '), parseFloat) : [14, 14]; };
+const slants = (face, want) => {
+  const f = slant(face), w = slant(want), in_ = (x) => Array.isArray(f) && f[0] <= x && x <= f[1];
+  return w === 'normal' ? f === 'normal' || in_(0) : w === 'italic' ? f === 'italic' || Array.isArray(f) : Array.isArray(w) ? in_(w[0]) || (f === 'italic' && w[0] > 0) || (f === 'normal' && w[0] === 0) : f === w;
+};
+export const faceFits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
+
 /* The names a font file gives itself, as Chrome reports a web font that drew (CSS.getPlatformFontsForNode's familyName
    and postScriptName): its family (name IDs 1 and 16), its PostScript names (6; and for a variable font, one with an
    fvar table, the variations prefix, 25, and each named instance's), each named instance's subfamily (`instances`), its
@@ -58,31 +123,8 @@ export function cmapCovers(cmap) {
    whose tables run past its end, or a count past its table, throws. Tested by test-faces.mjs. */
 export function fontNames(buf) {
   const cut = (b, at, len) => { if (at < 0 || len < 0 || at + len > b.length) throw new Error(`a table or record runs past the end (${at}+${len} of ${b.length} bytes)`); return b.subarray(at, at + len); };
-  const tag = buf.toString('latin1', 0, 4), tables = {};
-  if (tag === 'wOFF') {
-    for (let i = 0, o = 44; i < buf.readUInt16BE(12); i++, o += 20) {
-      const t = buf.toString('latin1', o, o + 4), len = buf.readUInt32BE(o + 8), orig = buf.readUInt32BE(o + 12);
-      if (t === 'name' || t === 'fvar' || t === 'cmap') tables[t] = len < orig ? zlib.inflateSync(cut(buf, buf.readUInt32BE(o + 4), len), { maxOutputLength: orig }) : cut(buf, buf.readUInt32BE(o + 4), len);
-    }
-  } else if (tag === 'wOF2') {
-    if (buf.toString('latin1', 4, 8) === 'ttcf') return null;
-    let o = 48;
-    const base128 = () => { let v = 0, b; do { b = cut(buf, o++, 1)[0]; v = v * 128 + (b & 127); } while (b & 128); return v; };
-    const list = Array.from({ length: buf.readUInt16BE(12) }, () => {
-      const flags = cut(buf, o++, 1)[0], known = flags & 63, t = known === 63 ? cut(buf, (o += 4) - 4, 4).toString('latin1') : ({ 0: 'cmap', 5: 'name', 10: 'glyf', 11: 'loca', 47: 'fvar' })[known] || '';
-      const orig = base128(), v = flags >> 6, transformed = t === 'glyf' || t === 'loca' ? v !== 3 : v !== 0;
-      return { t, len: transformed ? base128() : orig };
-    });
-    const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: Math.min(total, buf.readUInt32BE(16)) });
-    let at = 0;
-    for (const x of list) { if (x.t === 'name' || x.t === 'fvar' || x.t === 'cmap') tables[x.t] = cut(data, at, x.len); at += x.len; }
-  } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') {
-    // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's
-    // start; a header of another version than 1.0 or 2.0, or a first font that is no TrueType or OpenType font, is none)
-    const d = tag !== 'ttcf' ? 0 : ![0x10000, 0x20000].includes(cut(buf, 4, 4).readUInt32BE(0)) || !cut(buf, 8, 4).readUInt32BE(0) ? -1 : cut(buf, 12, 4).readUInt32BE(0);
-    if (d < 0 || !['\0\x01\0\0', 'OTTO', 'true'].includes(cut(buf, d, 4).toString('latin1'))) return null;
-    for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (t === 'name' || t === 'fvar' || t === 'cmap') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
-  } else return null;
+  const tables = fontTables(buf, ['name', 'fvar', 'cmap']);
+  if (!tables) return null;
   const name = tables.name;
   if (!name) return null;
   const byId = new Map(), strings = name.readUInt16BE(4);
@@ -202,22 +244,8 @@ export async function facesMissing(tab, sel, faces, { own = () => false } = {}) 
       : r instanceof CSSImportRule ? (r.styleSheet && !seen.has(r.styleSheet) && seen.add(r.styleSheet) ? walk(r.styleSheet.cssRules, r.styleSheet.href || base) : []) : r.cssRules ? walk(r.cssRules, base) : []);
     return [...document.styleSheets].filter((s) => !seen.has(s) && seen.add(s)).flatMap((s) => walk(s.cssRules, s.href || location.href));
   })()`)).map((r) => ({ ...r, names: r.files.map((x) => {
-    const m = /^data:[^,]*?(;base64)?,(.*)$/s.exec(x);
-    // (a data: source's bytes: base64, or each percent escape a byte and every other character its own)
-    try { const bytes = !m ? faces.files[x] : m[1] ? Buffer.from(m[2], 'base64') : Buffer.from([...m[2].matchAll(/%([0-9a-f]{2})|[^]/gi)].map((c) => (c[1] ? parseInt(c[1], 16) : c[0].charCodeAt(0) & 255))); return bytes ? fontNames(bytes) : null; } catch (e) { throw new Error(`${m ? 'a data: source' : x} of @font-face ${r.family}: ${e.message}`); }
+    try { const bytes = sourceBytes(x, faces.files); return bytes ? fontNames(bytes) : null; } catch (e) { throw new Error(`${/^data:/.test(x) ? 'a data: source' : x} of @font-face ${r.family}: ${e.message}`); }
   }) }));
-  const STRETCH = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
-  const span = (v, num) => { const [a, b = a] = String(v).trim().split(/\s+/).map(num); return [a, b]; };
-  const pct = (v) => STRETCH[v] ?? parseFloat(v);
-  // (a style as normal, italic or an oblique's angles, a bare oblique 14deg: an oblique face that takes in 0deg serves
-  // upright text, any oblique face italic text (CSS Fonts 4 §5.2, italic falls back to oblique), an italic one an oblique
-  // past 0deg, an oblique face an oblique in its range)
-  const slant = (s) => { const [k, ...a] = String(s).trim().split(/\s+/); return k !== 'oblique' ? k : a.length ? span(a.join(' '), parseFloat) : [14, 14]; };
-  const slants = (face, want) => {
-    const f = slant(face), w = slant(want), in_ = (x) => Array.isArray(f) && f[0] <= x && x <= f[1];
-    return w === 'normal' ? f === 'normal' || in_(0) : w === 'italic' ? f === 'italic' || Array.isArray(f) : Array.isArray(w) ? in_(w[0]) || (f === 'italic' && w[0] > 0) || (f === 'normal' && w[0] === 0) : f === w;
-  };
-  const fits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
   // (a file's PostScript name as Chrome gives it, a variable one's with the axis values it was drawn at after a `_`, or
   // at a named instance with no PostScript name of its own, that instance's subfamily, fontNames; spaces as hyphens is
   // probed on macOS, where Chrome names it so; on Linux it gives the face's own PostScript name, matched plainly (CI,
@@ -231,7 +259,7 @@ export async function facesMissing(tab, sel, faces, { own = () => false } = {}) 
     if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) return { why: `${entries[0]}: a generic family, the machine's own` };
     // (the served rules of this stack whose file is the font that drew; a file of no known names could be it)
     const stack = entries.map(unquote), want = `${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']}`, font = `${f.familyName} (${f.postScriptName})`;
-    const traced = rules.filter((r) => stack.includes(unquote(r.family)) && r.names.some((n) => !n || is(f, n))), fit = traced.map((r) => fits(r, cs));
+    const traced = rules.filter((r) => stack.includes(unquote(r.family)) && r.names.some((n) => !n || is(f, n))), fit = traced.map((r) => faceFits(r, cs));
     if (!traced.length) return null;
     if (traced.length > 1 && traced.some((r) => r.names.some((n) => !n))) return { why: `${font}: a served face of ${cs['font-family']} whose file gives no names could be it, so which face drew is not known` };
     if (!fit.some(Boolean)) return { why: `${traced[0].family} (${f.postScriptName}): no face at ${want} (the browser made it up from another)` };

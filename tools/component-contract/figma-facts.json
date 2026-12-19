@@ -850,6 +850,19 @@
       "status": "checked",
       "source": "Figma plugin API, Effect (https://developers.figma.com/docs/plugins/api/Effect/), read 2026-12-18; CSS Backgrounds 3, box-shadow (https://www.w3.org/TR/css-backgrounds-3/#box-shadow)",
       "on": "2026-12-18"
+    },
+    {
+      "id": "auto-line-height-is-hhea",
+      "fact": "A text at Auto line height draws each line at the font file's hhea line box, fontSize × (hhea ascender − hhea descender + hhea lineGap) / unitsPerEm, rounded to the nearest whole px line by line, a half up (IBM Plex Sans 12 px: 15.6 → 16, two lines 32, never 31; 24 px: 31.2 → 31; 5 px: 6.5 → 7); never the OS/2 typo box (Geneva 12 px: 16, its typo box 13) nor the win box (Plex 12 px: 16, its win box 17). The plugin API states no number for it (LineHeight is { unit: \"AUTO\" } alone, https://developers.figma.com/docs/plugins/api/LineHeight/), and a fixed-size text box (textAutoResize NONE) is sized by hand, so its height says nothing of it (https://developers.figma.com/docs/plugins/api/properties/TextNode-textautoresize/): the font file is the one source. Not probed: a font whose USE_TYPO_METRICS bit is set and whose typo box differs from its hhea box.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-19: Auto texts in IBM Plex Sans and Geneva Regular, each font's hhea, typo and win ratios read from its own file; seen first on a library's label at Auto, which the generated markup left at normal",
+      "on": "2026-12-19",
+      "probe": "tools/component-contract/probes/auto-line-height-is-hhea.mjs",
+      "probed": {
+        "result": "holds: IBM Plex Sans@5x1: 7 (hhea 7, typo 7, win 7); IBM Plex Sans@9x1: 12 (hhea 12, typo 12, win 13); IBM Plex Sans@12x1: 16 (hhea 16, typo 16, win 17); IBM Plex Sans@13x1: 17 (hhea 17, typo 17, win 18); IBM Plex Sans@14x1: 18 (hhea 18, typo 18, win 20); IBM Plex Sans@16x1: 21 (hhea 21, typo 21, win 22); IBM Plex Sans@24x1: 31 (hhea 31, typo 31, win 33); IBM Plex Sans@25x1: 33 (hhea 33, typo 33, win 35); IBM Plex Sans@12x2: 32 (hhea 32, typo 32, win 34); IBM Plex Sans@24x2: 62 (hhea 62, typo 62, win 66); Geneva@12x1: 16 (hhea 16, typo 13, win 14); Geneva@24x1: 32 (hhea 32, typo 26, win 28); Geneva@100x1: 133 (hhea 133, typo 108, win 117)",
+        "figma": "126.13.5",
+        "on": "2026-12-19"
+      }
     }
   ]
 }

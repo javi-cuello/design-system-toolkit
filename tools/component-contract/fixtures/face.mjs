@@ -9,19 +9,22 @@
  * each axis's default, with the instance's PostScript name and, given `prefix`, the variations PostScript name prefix
  * (name ID 25), then each of `instances` ([subfamily, ...coordinates]) with no PostScript name of its own (0xFFFF), as
  * Inter 3's are. No glyph varies: enough for Chrome to take it, and name it, as a variable font.
+ *
+ * Its line box: hhea and OS/2 typo both 800 over the baseline and 200 under it, no gap; `ascender` moves hhea's alone,
+ * and `useTypo` sets OS/2's USE_TYPO_METRICS bit.
  */
 import zlib from 'node:zlib';
 
 const be = (fields) => Buffer.concat(fields.map(([bits, v]) => { const b = Buffer.alloc(bits / 8); if (bits === 16) b.writeUInt16BE(v & 0xffff); else b.writeUInt32BE(v >>> 0); return b; }));
 const sum = (b) => { const p = Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); let s = 0; for (let i = 0; i < p.length; i += 4) s = (s + p.readUInt32BE(i)) >>> 0; return s; };
 
-export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7e]], axes = null, prefix = null, instances = [] } = {}) {
+export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7e]], axes = null, prefix = null, instances = [], ascender = 800, useTypo = false } = {}) {
   const glyphs = 2; // .notdef, and the one glyph every covered character takes
   const u16 = (...v) => v.map((x) => [16, x]), u32 = (...v) => v.map((x) => [32, x]);
   const head = be([...u32(0x10000, 0x10000, 0, 0x5f0f3cf5), ...u16(0x000b, 1000), ...u32(0, 0, 0, 0), ...u16(0, 0, 1000, 800, 0, 8, 2, 0, 0)]);
-  const hhea = be([...u32(0x10000), ...u16(800, -200, 0, advance, 0, 0, advance, 1, 0, 0, 0, 0, 0, 0, 0, glyphs)]);
+  const hhea = be([...u32(0x10000), ...u16(ascender, -200, 0, advance, 0, 0, advance, 1, 0, 0, 0, 0, 0, 0, 0, glyphs)]);
   const maxp = be([...u32(0x10000), ...u16(glyphs, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)]);
-  const os2 = be([...u16(4, advance, weight, 5, 0, 650, 700, 0, 140, 650, 700, 0, 480, 50, 250, 0), ...Array(5).fill([16, 0]), ...u32(1, 0, 0, 0), ...u32(0x53594e54), ...u16(0x40, Math.min(0xffff, cover[0][0]), Math.min(0xffff, cover[cover.length - 1][1]), 800, -200, 0, 800, 200), ...u32(1, 0), ...u16(500, 700, 0, 32, 1)]);
+  const os2 = be([...u16(4, advance, weight, 5, 0, 650, 700, 0, 140, 650, 700, 0, 480, 50, 250, 0), ...Array(5).fill([16, 0]), ...u32(1, 0, 0, 0), ...u32(0x53594e54), ...u16(useTypo ? 0xc0 : 0x40, Math.min(0xffff, cover[0][0]), Math.min(0xffff, cover[cover.length - 1][1]), 800, -200, 0, 800, 200), ...u32(1, 0), ...u16(500, 700, 0, 32, 1)]);
   const hmtx = be(Array.from({ length: glyphs }, () => u16(advance, 0)).flat());
   // (format 13, many characters to one glyph, under Windows' full Unicode encoding)
   const cmap = be([...u16(0, 1, 3, 10), ...u32(12), ...u16(13, 0), ...u32(16 + 12 * cover.length, 0, cover.length), ...cover.flatMap(([a, b]) => u32(a, b, 1))]);

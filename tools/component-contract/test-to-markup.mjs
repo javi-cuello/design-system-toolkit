@@ -13,6 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
+import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
+import { face, wrap } from './fixtures/face.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma } from './from-code.mjs';
@@ -919,6 +921,44 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
     said === 'line-height label, line-height title, no-default props.gap, no-default props.label, unread-library held, unread-library mark' && unsaidOf(c, lib).every((u) => out.includes(u.why))
     && /"data-icon": "Star"/.test(out) && !/aria-hidden/.test(out) && /\blabel,/.test(react) && !/label = ""/.test(react) && /\bgap,/.test(react) && !/gap = 0/.test(react), JSON.stringify([said, out.split('\n').slice(0, 12)]));
   ok('…and with no library given, no placed component is taken for another library\'s', !unsaidOf(c).some((u) => u.kind === 'unread-library')); }
+// (2026-12-19: a text at Auto line height whose face the project serves a file of is written at the px Figma draws it
+// at, the font's hhea box at that size rounded, a half up (figma-fact:auto-line-height-is-hhea, line-box.mjs), and not
+// said; where no served file is that face (another family, weight or style), or its file cannot say, it stays normal
+// and said, as before)
+{ const font = (o = {}) => face('Synthetic Line', { ascender: 1100, ...o });
+  const faces = { css: `@font-face { font-family: 'Synthetic Line'; font-weight: 400; font-style: normal; src: url("fonts/a.woff2") format('woff2'); unicode-range: U+0000-00FF; }\n@font-face { font-family: 'Synthetic Line'; font-weight: 400; src: url("fonts/b.woff") format('woff'); unicode-range: U+0100-017F; }\n@font-face { font-family: "Typo Line"; font-weight: 300 700; src: url("fonts/t.ttf"); }\n@font-face { font-family: 'Lost Line'; src: url("fonts/gone.woff2"); }\n`,
+    files: { 'fonts/a.woff2': wrap(font(), 'woff2'), 'fonts/b.woff': wrap(font(), 'woff'), 'fonts/t.ttf': face('Typo Line', { ascender: 1100, useTypo: true }) } };
+  const c = PROJECTS.recordSettings({ component: 'Lines', folder: 'lines', props: { size: { type: 'enum', values: ['s', 'm'], default: 'm', figma: 'Size' } },
+    anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'AI', typography: 'literal 12/0 regular Synthetic Line' }, bold: { kind: 'text', parent: 'root', content: 'B', typography: 'literal 12/0 bold Synthetic Line' },
+      slant: { kind: 'text', parent: 'root', content: 'I', typography: 'literal 12/0 regular italic Synthetic Line' }, typo: { kind: 'text', parent: 'root', content: 'T', typography: 'literal 12/0 regular Typo Line' },
+      lost: { kind: 'text', parent: 'root', content: 'L', typography: 'literal 12/0 regular Lost Line' }, set: { kind: 'text', parent: 'root', content: 'S', typography: 'literal 12/18 regular Synthetic Line' } },
+    variants: [{ when: { size: 's' }, set: { 'label.typography': 'literal 5/0 regular Synthetic Line' } }] }, HOUSE);
+  const lined = autoLined(c, autoLines(faces)), said = unsaidOf(lined, {}).filter((u) => u.kind === 'line-height').map((u) => u.at).sort().join(', ');
+  const css = toCss(lined, 'lines', { naming: ELEMENT, library: { Lines: lined } }), rule = (id) => (css.match(new RegExp(`\\[data-part="${id}"\\]\\s*\\{[^}]*\\}`)) || [''])[0];
+  ok('a text at Auto whose face the project serves is written at the px Figma draws it at (12 px on a 1.3 hhea box: 15.6, 16; 5 px: 6.5, 7, a half up) and not said; another weight, an italic, a face whose USE_TYPO_METRICS box differs, or one no file is served for, stay normal and said',
+    lined.anatomy.label.typography === 'literal 12/16 regular Synthetic Line' && lined.variants[0].set['label.typography'] === 'literal 5/7 regular Synthetic Line'
+    && lined.anatomy.set.typography === 'literal 12/18 regular Synthetic Line' && said === 'bold, lost, slant, typo'
+    && /line-height: 1rem;/.test(rule('label')) && /line-height: normal;/.test(rule('bold')), JSON.stringify([said, rule('label'), rule('bold'), lined.anatomy.label.typography]));
+  const L = { Lines: c, lines: c, [Symbol.for('x')]: 1 }, LL = autoLinedLibrary(L, faces);
+  ok('…a library so resolved keeps one contract under two names one, and its symbol keys; a contract nothing moves is itself',
+    LL.Lines === LL.lines && LL.Lines !== c && LL[Symbol.for('x')] === 1 && autoLined(c, () => null) === c);
+  // (a library's own settings, carried on the contract under a symbol (projects.cjs recordSettings), stay on the
+  // contract resolved: a root a "fill" library stretches is still stretched, never read under the house's)
+  const own = { ...HOUSE, rootWidth: 'fill' }, fill = PROJECTS.recordSettings({ component: 'Wide', folder: 'wide', props: {},
+    anatomy: { root: { kind: 'container', width: 120, layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', content: 'AI', typography: 'literal 12/0 regular Synthetic Line' } }, variants: [] }, own);
+  const wide = autoLined(fill, autoLines(faces)), wideCss = toCss(wide, 'wide', { naming: ELEMENT, library: { Wide: wide } });
+  ok('…a contract so resolved keeps its library\'s settings: a "fill" library\'s root is drawn at its container\'s width, as the contract unresolved is',
+    wide !== fill && wide[Symbol.for('toolkit.librarySettings')] === own && wide.anatomy.label.typography === 'literal 12/16 regular Synthetic Line'
+    && !/inline-size: 7\.5rem/.test(wideCss) && !/inline-size: 7\.5rem/.test(toCss(fill, 'wide', { naming: ELEMENT, library: { Wide: fill } })), wideCss.slice(0, 400));
+  // (a face is matched as served.mjs faceFits matches the browser's: a data: source is served, a source that is no
+  // font read here (an .eot fallback) is passed over, and a stretched face serves no Figma text, which sets no stretch)
+  const at12 = { size: 12, cssWeight: 400, italic: false, family: 'Data Line' };
+  const data = `data:font/woff;base64,${wrap(face('Data Line', { ascender: 1100 }), 'woff').toString('base64')}`;
+  const more = { css: `@font-face { font-family: 'Data Line'; src: url("fonts/old.eot") format('embedded-opentype'), url("${data}") format('woff'); }\n@font-face { font-family: 'Narrow Line'; font-stretch: condensed; src: url("fonts/n.ttf"); }\n@font-face { font-family: 'Narrow Line'; font-stretch: 50% 100%; src: url("fonts/w.ttf"); }`,
+    files: { 'fonts/old.eot': Buffer.from('not a font file read here'), 'fonts/n.ttf': face('Narrow Line', { ascender: 900 }), 'fonts/w.ttf': face('Narrow Line', { ascender: 1300 }) } };
+  ok('…a data: source is served, an .eot beside it passed over, and a face held to the text\'s stretch, normal (a condensed one skipped, a range taking in 100% kept)',
+    autoLines(more)(at12) === 16 && autoLines(more)({ ...at12, family: 'Narrow Line' }) === 18, JSON.stringify([autoLines(more)(at12), autoLines(more)({ ...at12, family: 'Narrow Line' })]));
+  ok('…a face whose files disagree on their box is not known', autoLines({ ...faces, files: { ...faces.files, 'fonts/b.woff': wrap(font({ ascender: 900 }), 'woff') } })({ size: 12, cssWeight: 400, italic: false, family: 'Synthetic Line' }) === null); }
 // (2026-12-15: an unread-library gap says the cause Figma's REST API gave for its key, where the store records one:
 // a library file the project does not route, a library this account cannot open (403), or no published component (404);
 // probed on two community libraries' copies: an organisation's Focus ring set 403, a copy's own unpublished set 404)

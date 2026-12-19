@@ -75,6 +75,7 @@ import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
 import { propAttr } from '../shared/prop-attr.mjs';
+import { autoLinedLibrary } from './line-box.mjs';
 
 /* The reader's own code, as one hash: every file a reading runs through (this module and what it imports), less the
    ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
@@ -4286,7 +4287,9 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // only the component and what it places, with only the tokens their sheets reach (site.mjs selfSiteFiles): every
   // matched-styles answer matched the whole library's sheet and carried the whole tokens rule it inherits, 85 to 93% of
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
-  const faces = facesOf(where), files = selfSiteFiles(library, name, { tokensCss, settingsOf, faces });
+  // (each text at Auto line height drawn at the px Figma draws it at, by the served face's own file, line-box.mjs: as
+  // eval's self compare holds the reading to it)
+  const faces = facesOf(where), files = selfSiteFiles(autoLinedLibrary(library, faces), name, { tokensCss, settingsOf, faces });
   // (the components that page serves, by folder: partsOf and swapPartsOf answer for these alone)
   const served = closureOf(library, [name]), servedAt = (slug) => (served.has(slug) ? Object.values(library).find((y) => y.folder === slug) : undefined);
   // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
