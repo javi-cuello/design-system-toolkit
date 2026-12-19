@@ -3107,7 +3107,9 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
    index.js: every styled element a RECTANGLE; helpers/frames.js: one holding others a FRAME, clipsContent where overflow
    is not visible; a vector only from an svg), Figma's RectangleNode holding no children where a FrameNode clips and lays
    out (Plugin API, RectangleNode and FrameNode); a box clipped to a path (`clipBox`, read as paths: pathsOfBox) is a
-   vector, never a rectangle. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
+   vector, never a rectangle. One 0 wide or 0 tall is a LINE: Figma resizes a rectangle to 0.01 at least, a LINE's height
+   always 0 (Plugin API, resize: figma-fact:rectangle-never-zero), and css.mjs strokeChannel draws such a layer as the
+   line's one edge. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
    on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
    or caret is its own convention, read there as the design draws it (asShape, design-kind). The code's word, so no
    assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
@@ -3115,7 +3117,7 @@ export function drawnShape(x, { self = false, unspoken = false, ellipse = false 
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
   if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
-  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = 'rectangle';
+  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.width === 0 || x.height === 0 ? 'line' : 'rectangle';
   return true;
 }
 

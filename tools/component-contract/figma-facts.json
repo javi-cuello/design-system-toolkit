@@ -206,6 +206,13 @@
       "refuses": false
     },
     {
+      "id": "rectangle-never-zero",
+      "fact": "A rectangle (or any layer but a LINE) cannot be 0 wide or 0 tall: resize takes 0.01 at least on each axis, while a LINE is always 0 tall. So a drawing 0 wide or 0 tall in code is a LINE in Figma, never a RECTANGLE (from-code drawnShape).",
+      "status": "believed",
+      "source": "developers.figma.com/docs/plugins/api/properties/nodes-resize (read 2026-12-19): width \"Must be >= 0.01\"; height \"Must be >= 0.01, except for LineNode which must always be given a height of exactly 0\"",
+      "settles": "through the bridge, resize a new rectangle to 20 by 0 and a new line to 20 by 0, and read what each throws or keeps"
+    },
+    {
       "id": "emptied-instance-takes-main-size",
       "fact": "In an instance, a hugging frame whose children are all hidden takes the size the main component draws it at.",
       "status": "believed",

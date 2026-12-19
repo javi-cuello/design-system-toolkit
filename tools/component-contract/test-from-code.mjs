@@ -2030,11 +2030,19 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
   { const part = { kind: 'graphic', width: 20, height: 0, border: { color: 'C/edge', align: 'center' }, shape: 'line' }, x = { kind: 'container', width: 20, height: 0, border: { color: 'C/edge', align: 'center' } };
     ok('asShape: a drawing the code said is one, where the design draws a line (Figma\'s LINE), is the line, not the rectangle its structure named',
-      drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'rectangle' && asShape(x, part, false, null, true).shape === 'line'
+      asShape({ kind: 'graphic', shape: 'rectangle' }, part, false, null, true).shape === 'line'
+      && drawnShape(x, { self: true, unspoken: true }, false) && asShape(x, part, false, null, true).shape === 'line'
       && asShape({ kind: 'graphic', shape: 'ellipse' }, part, false, null, true).shape === 'ellipse');
     const { roundTrip } = await import('./to-figma.mjs'), of = (bar) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'vertical' } }, bar: { parent: 'root', ...bar } }, variants: [] });
     const rows = roundTrip(of(part), of(asShape(x, part, false, null, true)), { layoutUnit: true }).rows;
     ok('…so the line part read back through drawnShape and asShape raises no shape row in the round trip', !rows.some((r) => /shape/.test(JSON.stringify(r))), rows); }
+  // 2026-12-19: a divider 0 tall in code was named a rectangle by its structure and took `line` from the design
+  // (design-shape, an assist); a rectangle is never 0 wide or 0 tall in Figma (figma-fact:rectangle-never-zero)
+  { const flat = { kind: 'container', width: 20, height: 0, border: { color: 'C/edge', align: 'center' } }, tall = { kind: 'container', width: 0, height: 16, border: { color: 'C/edge' } }, box = { kind: 'container', width: 20, height: 1 };
+    ok('drawnShape: a drawing the code says is one, 0 tall or 0 wide, is a line from the code alone, so asShape takes nothing from a design drawing no line; one with any size both ways stays a rectangle',
+      drawnShape(flat, { self: true, unspoken: true }, false) && flat.shape === 'line' && asShape(flat, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'line'
+      && drawnShape(tall, { self: true, unspoken: true }, false) && tall.shape === 'line'
+      && drawnShape(box, { self: true, unspoken: true }, false) && box.shape === 'rectangle'); }
   // covers from-code: css-percent-radius
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
     cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
