@@ -7,7 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
-- 2.105.0 (2026-12-19): §D 10: an open item is named under `Open:` once, with its blocker, and stays named until its state changes; no reply repeats it, and no `Open:` line is demanded when nothing open goes unnamed (the person's ruling, 2026-12-19). The Stop hook reads the session's earlier replies (`loose-ends.mjs` sessionState `named`).
+- 2.105.0 (2026-12-19): §D 10: an `Open:` item is named once and stays named until its state changes; no `Open:` line is demanded when nothing goes unnamed (`loose-ends.mjs` `named`).
 - 2.104.0 (2026-12-19): §D 28: Bounded work: a plan's bounds are values (`agent:` minutes, `appetite:`, Size, outcome), one hook each for every session, land or park; a process rule goes to its standard; `bin/review` ranks gates by form-only retries.
 - 2.103.0 (2026-12-19): §D 28: the progress ledger: a full-size piece of a staged plan closes on a `progress:` line, what it moved of its stage's Exit or the Aim's success; three in a row that moved nothing wait for a re-validation (`stages.mjs` progressGaps).
 - 2.102.0 (2026-12-19): §D 28: a measured stage over several projects works one at a time, across projects only for a cause completing more there; a reader fix lands alone; projects at the bar guard every land; the full measure at a project's end.

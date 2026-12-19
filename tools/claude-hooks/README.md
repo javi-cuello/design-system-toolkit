@@ -48,7 +48,7 @@ At every stop the hooks check four more things, each blocking the turn once. Fir
 
 Second, the session's uncommitted files. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
 
-Fourth, what a writing turn leaves open is named once under `Open:` with its blocker, in that reply or an earlier one, and never repeated while it stands. See [The turn's last message](REFERENCE.md#the-turns-last-message).
+Fourth, what a turn leaves open is named once under `Open:`, with its blocker. See [The turn's last message](REFERENCE.md#the-turns-last-message).
 
 ## Reports from projects
 
