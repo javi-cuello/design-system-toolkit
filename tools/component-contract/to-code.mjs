@@ -320,8 +320,14 @@ const stepAt = (w, vi) => { if (!stepOf.has(w)) stepOf.set(w, vi); return w; };
 /* Each part, base and added, with its parent and the conditions it is drawn under: the variants that add it and those
    that take it away, a pointer state's left to the stylesheet. A part only a pointer state draws is a gap; a focus ring
    drawn as a layer of its own is the ringed element's outline; a part inside a placed component is that component's;
-   one inside a slot is its sample, drawn while the caller passes nothing (`slotted`). */
+   one inside a slot is its sample, drawn while the caller passes nothing (`slotted`).
+   Built once per contract and settings, as the memos below it are (a contract is never changed once read, and no
+   caller changes the parts it is handed): to-markup asked for it once per part and per ancestor (unexposed,
+   overrideHost), each build running drawLayers at every combination, and a read of 40 components ran for half an hour. */
+const PARTS = new WeakMap();
 export function partsOf(c, t = HOUSE) {
+  const memo = PARTS.get(c) || new Map(); PARTS.set(c, memo);
+  if (memo.has(t)) return memo.get(t);
   const props = c.props || {};
   const pointer = (k, v) => pointerAt(c, k, v);
   const parts = new Map();
@@ -460,6 +466,7 @@ export function partsOf(c, t = HOUSE) {
       part.pointerShown = part.pointerAdds.map((w) => Object.fromEntries(Object.entries(w).filter(([k, x]) => !pointer(k, x))));
     }
   }
+  memo.set(t, parts);
   return parts;
 }
 

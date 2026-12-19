@@ -3271,4 +3271,11 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css2 = toCss(box2, 'box', { naming: { kind: 'element', prefix: 'ds-' }, library: lib2 });
   ok('…a property it leaves to the placed component\'s own value is the restyle\'s to draw',
     has(css2, 'ds-box:where(:is(:focus-visible, :has(:focus-visible))) > [data-part="tag"]', { '--ds-tag__content__block-size': 'var(--ds-box__tag-content__block-size,)' }), css2); }
+// 2026-12-19: partsOf is built once per contract and settings: to-markup asked for it once per part and per ancestor
+// (unexposed, overrideHost), each build running drawLayers at every combination, and an eval read hung at 100% CPU
+// (a tag's remove button: 3413 builds, 193 s)
+{
+  const c = { contract: 1, component: 'Once', props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { on: true }, add: { dot: { kind: 'container', parent: 'root' } } }] };
+  ok('partsOf is built once per contract and settings, every later ask handed the same parts', partsOf(c) === partsOf(c) && partsOf(c, HOUSE) === partsOf(c) && partsOf({ ...c }) !== partsOf(c));
+}
 console.log(`${n} passed`);
