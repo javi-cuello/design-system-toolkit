@@ -5591,6 +5591,22 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const back = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { tone: 'error', big: true }, set: { 'st.kind': 'instance', 'st.foreign': false, 'st.foreignKey': null, 'st.component': 'Tag' } }, { when: { tone: 'none' }, set: { 'st.foreign': null } }] };
   foreignAsInstance(back);
   ok('…a foreign that is no name is dropped: the held component stays, never false or null', JSON.stringify(back.variants[0].set) === '{"st.kind":"instance","st.component":"Tag","st.key":null}' && JSON.stringify(back.variants[1].set) === '{}', JSON.stringify(back.variants.map((v) => v.set)));
+  // (2026-12-19, a time picker's nested select base: a held instance keyed and given props, opened where one value places
+  // it at a key no library holds, held again where a narrower variant sets the held key back. There the markup says no
+  // data-key or data-with, as the held one is read as itself: its key and props are the held one's as read there, an
+  // earlier variant's props (Size) included, never nulled by the frame's going)
+  const keyed = { props: { size: { type: 'enum', values: ['lg', 'md'], default: 'lg' }, tone: { type: 'enum', values: ['ok', 'warn'], default: 'ok' } },
+    anatomy: { root: { kind: 'container' }, st: { kind: 'instance', parent: 'root', component: 'Base', key: 'kB' } },
+    variants: [{ when: { size: 'md' }, set: { 'st.with': { Size: 'Medium' } } }, { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX', 'st.foreignWith': { Size: 'Large' } } },
+      { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null, 'st.foreignWith': null }, combination: true }] };
+  foreignAsInstance(keyed);
+  const kw = expand(keyed, { size: 'md', tone: 'warn' }).st;
+  ok('…and where a narrower variant reads the held one again, its key and props are the held one\'s as read there, never null',
+    kw.kind === 'instance' && kw.key === 'kB' && JSON.stringify(kw.with) === '{"Size":"Medium"}' && expand(keyed, { tone: 'warn' }).st.key === 'kX', JSON.stringify([keyed.variants[2].set, kw]));
+  // (one still drawn open there, its frame saying no key: no key there, never the held one's)
+  const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
+  foreignAsInstance(still);
+  ok('…and where it is still drawn open, a frame saying no key has none, never the held one\'s', expand(still, { size: 'md', tone: 'warn' }).st.key === undefined && still.variants[2].set['st.key'] === null, JSON.stringify(still.variants[2].set));
 }
 { // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
   // it there (ownInsides: a part of an instance it draws open keeps its place); inside a held one it keeps none (2026-11-27)

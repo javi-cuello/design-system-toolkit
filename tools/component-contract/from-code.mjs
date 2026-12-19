@@ -3029,8 +3029,20 @@ export function foreignAsInstance(fromCode) {
     if (e.foreignWith && Object.keys(e.foreignWith).length) e.with = e.foreignWith;
     delete e.foreignKey; delete e.foreignWith;
   };
+  // (a variant that reads the held one again, no data-component there, says no data-key or data-with as the frame did: its
+  // key and props are the held one's as read there (expand of the reading as read, before any is turned, where the frame's
+  // are its foreignKey and foreignWith, never its key and with), never null, so an earlier variant's props hold there)
+  const heldAgain = new Map();
+  for (const [i, v] of (fromCode.variants || []).entries()) {
+    for (const k of Object.keys(v.set || {})) {
+      const m = /^(.+)\.(foreignKey|foreignWith)$/.exec(k);
+      if (!m || typeof v.set[`${m[1]}.foreign`] === 'string' || heldAgain.has(`${i} ${m[1]}`)) continue;
+      const e = expand(fromCode, v.when || {})[m[1]];
+      if (e && typeof e.foreign !== 'string') heldAgain.set(`${i} ${m[1]}`, { key: e.key ?? null, with: e.with && Object.keys(e.with).length ? e.with : null });
+    }
+  }
   for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) one(id, e);
-  for (const v of fromCode.variants || []) {
+  for (const [i, v] of (fromCode.variants || []).entries()) {
     if (!v.set) continue;
     for (const k of Object.keys(v.set)) {
       const m = /^(.+)\.(foreign|foreignKey|foreignWith)$/.exec(k);
@@ -3042,6 +3054,8 @@ export function foreignAsInstance(fromCode) {
       ids.add(m[1]);
       // (one a variant opened over a held one, layers.mjs openForeign: that variant's frame is the instance again)
       if (m[2] === 'foreign' && v.set[`${m[1]}.kind`] === 'container') delete v.set[`${m[1]}.kind`];
+      const again = heldAgain.get(`${i} ${m[1]}`);
+      if (again && m[2] !== 'foreign') { const f = m[2] === 'foreignKey' ? 'key' : 'with'; if (!(`${m[1]}.${f}` in v.set)) v.set[`${m[1]}.${f}`] = again[f]; continue; }
       if (m[2] === 'foreign') v.set[`${m[1]}.component`] = x;
       else if (m[2] === 'foreignKey') v.set[`${m[1]}.key`] = x;
       else v.set[`${m[1]}.with`] = x && typeof x === 'object' && Object.keys(x).length ? x : null;
