@@ -39,7 +39,7 @@
     },
     {
       "id": "flex-order-sorts-layout-and-paint",
-      "fact": "A flex container lays its items out sorted by ascending order, ties in source order, an item with none at 0; it also paints them in that order-modified document order. So an order written on some of a box's children moves them before or after the rest, and which of two overlapping children paints on top follows it.",
+      "fact": "A flex container lays its items out sorted by ascending order, ties in source order, an item with none at 0; within one paint layer it also paints them in that order-modified document order, absolutely positioned children taking order 0 (CSS Flexbox 1 \u00a75.4). So an order written on some of a box's children moves them before or after the rest, and which of two overlapping children of one paint layer paints on top follows it.",
       "status": "derived",
       "source": "MDN, order (https://developer.mozilla.org/en-US/docs/Web/CSS/order): items sorted by ascending order value, then source order, the default 0; CSS Flexbox 1 \u00a75.4 (order) and \u00a74.3 (Flex Item Z-Ordering) (https://www.w3.org/TR/css-flexbox-1/#painting): flex items paint in order-modified document order",
       "on": "2026-12-19",

@@ -747,7 +747,19 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   // out a part only other states add)
   const unsaid = { ...field, anatomy: Object.fromEntries(Object.entries(field.anatomy).filter(([k]) => k !== 'p/box/i')), variants: [] };
   const ucss = toCss(unsaid, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : null) });
-  ok('…a child the holder leaves unsaid counts in the placed component\'s flow: no order where the box holds two', !sets(ucss, 'order'), ucss); }
+  ok('…a child the holder leaves unsaid counts in the placed component\'s flow: no order where the box holds two', !sets(ucss, 'order'), ucss);
+  // (a layer the instance renames is still the part it matches (placedMatch), so it is counted once: the box is lone at
+  // open, where the holder takes it out)
+  const renamed = { ...field, anatomy: Object.fromEntries(Object.entries(field.anatomy).map(([k, v]) => [k === 'p/box/i' ? 'p/box/icon' : k, v])), variants: [{ when: { open: true }, remove: ['p/box/icon'] }] };
+  const rncss = toCss(renamed, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : null) });
+  ok('…a child the instance renames is the placed component\'s part it matches, counted once: the box lone at open says its order',
+    rule(rncss, '.ds-field > .ds-field__p > .ds-held__a')['order'] === '1' && rule(rncss, '.ds-field:where([data-open]:not([data-open="false"])) > .ds-field__p > .ds-held__bg')['order'] === '2', rncss);
+  // (each combination counts the children of the component it places: a variant that swaps in one whose box holds a
+  // single child in the flow leaves the box lone there, though the base's component holds two)
+  const single = { ...held, component: 'Single', folder: 'single', anatomy: Object.fromEntries(Object.entries(held.anatomy).filter(([k]) => k !== 'box/i')) };
+  const swapIn = { ...unsaid, props: { alt: { type: 'boolean', default: false, figma: 'Alt' } }, variants: [{ when: { alt: true }, set: { 'p.component': 'Single', 'p.key': 's' } }] };
+  const swcss = toCss(swapIn, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : n === 'Single' ? single : null) });
+  ok('…a combination that swaps in a component whose box holds one child in the flow says each child\'s order there', sets(swcss, 'order', /data-alt/), swcss); }
 // a turned part in a restacked box: its wrapper is what the box lays out and stacks (a size container, its own stacking
 // context: css-contain-3 §3), so its place by z-index is said on the wrapper, beside its order, and not on the part inside
 { const row = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
