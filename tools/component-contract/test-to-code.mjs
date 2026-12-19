@@ -759,7 +759,20 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   const single = { ...held, component: 'Single', folder: 'single', anatomy: Object.fromEntries(Object.entries(held.anatomy).filter(([k]) => k !== 'box/i')) };
   const swapIn = { ...unsaid, props: { alt: { type: 'boolean', default: false, figma: 'Alt' } }, variants: [{ when: { alt: true }, set: { 'p.component': 'Single', 'p.key': 's' } }] };
   const swcss = toCss(swapIn, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : n === 'Single' ? single : null) });
-  ok('…a combination that swaps in a component whose box holds one child in the flow says each child\'s order there', sets(swcss, 'order', /data-alt/), swcss); }
+  // (a box an unsaid child shares at any combination keeps the placed component's own stacking: an order on the parts the
+  // holder draws alone would leave the unsaid one at order 0, in front of them; review D1, 2026-12-19)
+  ok('…a box whose base leaves a child unsaid writes no order, even where a swapped-in component leaves it lone', !sets(swcss, 'order'), swcss);
+  const swapAll = { ...field, props: { alt: { type: 'boolean', default: false, figma: 'Alt' } }, variants: [{ when: { alt: true }, set: { 'p.component': 'Single', 'p.key': 's' }, remove: ['p/box/i'] }] };
+  const sacss = toCss(swapAll, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : n === 'Single' ? single : null) });
+  ok('…a combination that swaps in a component whose box holds one child in the flow says each child\'s order, at the base too',
+    sets(sacss, 'order', /data-alt/) && ['a', 'i', 'bg'].every((k) => rule(sacss, `.ds-field > .ds-field__p > .ds-held__${k}`)['order']), sacss);
+  const dropA = { ...unsaid, variants: [{ when: { open: true }, remove: ['p/box/a'] }] };
+  const dacss = toCss(dropA, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : null) });
+  ok('…a holder that takes out a part, leaving one unsaid in the flow, writes no order on the parts it lists', !sets(dacss, 'order'), dacss);
+  // (a combination placing a component the library does not hold: its children are not known, so the box is not lone; D2)
+  const foreign = { ...field, props: { alt: { type: 'boolean', default: false, figma: 'Alt' } }, variants: [{ when: { alt: true }, set: { 'p.component': 'Foreign', 'p.key': 'f' }, remove: ['p/box/i'] }] };
+  const fgcss = toCss(foreign, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : null) });
+  ok('…a combination that swaps in a component the library does not hold leaves the box not lone: no order', !sets(fgcss, 'order'), fgcss); }
 // a turned part in a restacked box: its wrapper is what the box lays out and stacks (a size container, its own stacking
 // context: css-contain-3 §3), so its place by z-index is said on the wrapper, beside its order, and not on the part inside
 { const row = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },

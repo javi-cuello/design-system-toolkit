@@ -1814,9 +1814,11 @@ function loneSomewhere(c, box, host = null, mains = NO_MAINS) {
   if (!boxes.has(key)) {
     const out = (y) => y.position === 'absolute' || !!y.absolute;
     const rel = host && (box === host ? 'root' : box.slice(host.length + 1)), listed = Object.keys(c.anatomy || {}).filter((k) => k.startsWith(`${host}/`));
+    // (the placed component's own children in the box's flow that no layer here matches, the holder leaving them unsaid;
+    // Infinity where this combination places a component the library does not hold, whose children are not known)
     const own = (A) => {
       const e = host && A[host], m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
-      if (!m) return 0;
+      if (!m) return e && e.kind === 'instance' ? Infinity : 0;
       // (the parts the layers here match, those this combination draws and those the base lists that it does not)
       const inner = { ...Object.fromEntries(listed.map((k) => [k, c.anatomy[k]])), ...Object.fromEntries(Object.keys(A).filter((k) => k.startsWith(`${host}/`)).map((k) => [k, A[k]])) };
       const { M } = placedAs(A, host, m, mains), match = placedOf(inner, host, M), at = rel === 'root' ? 'root' : match[rel];
@@ -1824,7 +1826,11 @@ function loneSomewhere(c, box, host = null, mains = NO_MAINS) {
       const taken = new Set(Object.values(match));
       return Object.entries(M).filter(([k, y]) => k !== 'root' && y && (y.parent || 'root') === at && !out(y) && !taken.has(k)).length;
     };
-    boxes.set(key, memo.drawn.some((A) => !!A[box] && Object.values(A).filter((y) => y.parent === box && !out(y)).length + own(A) < 2));
+    // (a box is lone only where no combination drawing it holds a child the holder leaves unsaid, or children not known: an
+    // order goes on the parts the holder draws alone, so an unsaid child left at order 0 would jump to the front; such a box
+    // keeps the placed component's own stacking, as its own sheet draws it)
+    const drawsIt = memo.drawn.filter((A) => !!A[box]), kids = (A) => Object.values(A).filter((y) => y.parent === box && !out(y)).length;
+    boxes.set(key, drawsIt.every((A) => own(A) === 0) && drawsIt.some((A) => kids(A) < 2));
   }
   return boxes.get(key);
 }
