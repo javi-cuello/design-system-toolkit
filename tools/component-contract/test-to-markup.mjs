@@ -2806,6 +2806,10 @@ else {
   const lib3 = { Warn: sized, Pic: padded }, padAt = at12(3, 'C/inverse'); padAt['pic/mark'].width = 'fill'; padAt['pic/mark'].height = 'fill';
   const padGot = insideOf(padAt, 'pic', (nm) => lib3[nm] || null, { library: lib3 });
   ok('…nor a size stated one way alone, nor one at a box a token padding leaves unknown', !!(oneGot.mark || {}).parts && !!(padGot.mark || {}).parts, JSON.stringify([oneGot, padGot]));
+  // (2026-12-19: those parts on a mark set nothing, a mark having no parts: the drawing itself drawn in the mark's place,
+  // so what the design sets inside it is on the parts it draws)
+  ok('…and where the mark cannot say it, the drawing is drawn in its place, its parts set on it', [resized, oneGot, padGot].every((x) => (x.mark || {}).render === sized), JSON.stringify([resized, oneGot, padGot]));
+  ok('…never where the mark says it all', !scaledGot.mark.render && !keyword.mark.render);
 }
 
 console.log(`${n} passed`);

@@ -6090,6 +6090,15 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('…a colour the drawing already draws its graphic in is no override, left as read', !markColourInside(same, mains, atP) && same.anatomy['icon/mark'].background === 'C/icon');
   const had = read(); had.anatomy['icon/mark/box/glyph'] = { kind: 'graphic', parent: 'icon/mark', background: 'C/own' };
   ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, atP) && had.anatomy['icon/mark'].background === 'C/inverse');
+  // (2026-12-19: a 16 drawing's mark read at a 12 box draws its layers at 12/16, as to-markup's markSays says them on
+  // the mark: the layers taken down to the instance at that scale, never at the drawing's own size)
+  const scaled = read(); warn.anatomy.root.width = 20; warn.anatomy.root.height = 20; warn.anatomy.box.height = 15; warn.anatomy['box/glyph'].height = 15;
+  Object.assign(scaled.anatomy['icon/mark'], { width: 16, height: 12 }); markColourInside(scaled, mains, atP);
+  const unsized = read(); markColourInside(unsized, mains, atP);
+  delete warn.anatomy.root.width; delete warn.anatomy.root.height; delete warn.anatomy.box.height; delete warn.anatomy['box/glyph'].height;
+  ok('…a mark read at another box than the drawing\'s root draws each layer at that box\'s share of it, each axis its own; a box unread keeps the drawing\'s own',
+    scaled.anatomy['icon/mark/box'].width === 12 && scaled.anatomy['icon/mark/box'].height === 9 && scaled.anatomy['icon/mark/box/glyph'].width === 12 && scaled.anatomy['icon/mark/box/glyph'].height === 9
+    && unsized.anatomy['icon/mark/box/glyph'].width === 15, JSON.stringify([scaled.anatomy, unsized.anatomy['icon/mark/box/glyph']]));
   const other = read(); delete other.anatomy['icon/mark'].collections; warn.anatomy['box/glyph'].collections = { 'C/icon': 'Main colours' };
   markColourInside(other, mains, atP); delete warn.anatomy['box/glyph'].collections;
   ok('…the graphic keeps none of its main\'s collections, which name the main\'s own colour, not the one read', !other.anatomy['icon/mark/box/glyph'].collections, JSON.stringify(other.anatomy['icon/mark/box/glyph']));

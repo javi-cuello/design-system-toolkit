@@ -659,11 +659,12 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
         if (Object.keys(props).length) entry.props = props;
       }
       // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no part to set anything
-      // on: what the design sets inside it that the mark says (markSays) is said on the mark)
-      const onMark = Object.keys(nested).length && Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk))
-        && markSays(Lm, boxOf(L, X, M, e), nested, Object.keys(a).filter((k) => k.startsWith(`${at}/`)).map((k) => a[k]));
+      // on: what the design sets inside it that the mark says (markSays) is said on the mark; what the mark cannot say, the
+      // drawing itself is drawn in the mark's place to carry, on the parts it draws)
+      const isMark = Object.keys(nested).length && Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk));
+      const onMark = isMark && markSays(Lm, boxOf(L, X, M, e), nested, Object.keys(a).filter((k) => k.startsWith(`${at}/`)).map((k) => a[k]));
       if (onMark) { if (Object.keys(onMark).length) entry.attrs = { ...entry.attrs, ...onMark }; }
-      else if (Object.keys(nested).length) entry.parts = nested;
+      else if (Object.keys(nested).length) Object.assign(entry, { parts: nested, ...(isMark && { render: Lm }) });
     }
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
     // part's place, as this component draws one of its own; which ones, layers.mjs openForeign says: `opened`)

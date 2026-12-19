@@ -1957,9 +1957,15 @@ export function markColourInside(fromCode, mainOf, atProps) {
   const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
   const down = (a, id, e, d) => {
     // (the drawing's own geometry, absolute, constraints, paths, is its main's: an instance's insides record none of it;
-    // nor its graphic's collections, which name the main's own colour, not the one read)
+    // nor its graphic's collections, which name the main's own colour, not the one read; a mark read at another box than
+    // the drawing's root draws each layer at that box's share of it, each axis its own, as to-markup's markSays says it)
+    const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {};
+    const share = (f) => (typeof e[f] === 'number' && typeof R[f] === 'number' && R[f] > 0 && e[f] !== R[f] ? e[f] / R[f] : 1);
+    const sw = share('width'), sh = share('height');
     for (const [k, { absolute, constraints, paths, ...g }] of d.layers) {
       if (k === d.key) delete g.collections;
+      if (typeof g.width === 'number' && sw !== 1) g.width = +(g.width * sw).toFixed(4);
+      if (typeof g.height === 'number' && sh !== 1) g.height = +(g.height * sh).toFixed(4);
       a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
     }
     if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
