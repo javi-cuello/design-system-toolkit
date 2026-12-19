@@ -3085,12 +3085,13 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 // (`drawn`: the code itself said the part is a drawing, drawnShape, which names a rectangle by its structure: then only
 // a pathless vector is the design's, the rectangle's name dropped where the design draws a vector with no path, a
 // rectangle and a pathless vector being one box to CSS; and the rectangle named a line where the design draws Figma's
-// LINE, which CSS draws as the same hairline box: that `.shape` the round trip's complement, eval.mjs COMPLEMENT, its
+// LINE, which CSS draws as the same hairline box; and the line drawnShape named the rectangle where the design draws
+// one (Figma keeps it 0.0001, read as 0), or no shape where it draws a pathless vector: that `.shape` the round trip's complement, eval.mjs COMPLEMENT, its
 // witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses)
 export function asShape(x, fa, hasChildren, here = null, drawn = false) {
   if (fa && here) fa = here;
   if (drawn) {
-    if (x.kind === 'graphic' && x.shape === 'rectangle' && fa && fa.kind === 'graphic') { if (fa.shape === 'line') x.shape = 'line'; else if (!fa.shape && !fa.paths) delete x.shape; }
+    if (x.kind === 'graphic' && (x.shape === 'rectangle' || x.shape === 'line') && fa && fa.kind === 'graphic') { if (fa.shape === 'line' || fa.shape === 'rectangle') x.shape = fa.shape; else if (!fa.shape && !fa.paths) delete x.shape; }
     return x;
   }
   if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
@@ -3107,17 +3108,20 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
    index.js: every styled element a RECTANGLE; helpers/frames.js: one holding others a FRAME, clipsContent where overflow
    is not visible; a vector only from an svg), Figma's RectangleNode holding no children where a FrameNode clips and lays
    out (Plugin API, RectangleNode and FrameNode); a box clipped to a path (`clipBox`, read as paths: pathsOfBox) is a
-   vector, never a rectangle. One 0 wide or 0 tall is a LINE: Figma resizes a rectangle to 0.01 at least, a LINE's height
-   always 0 (Plugin API, resize: figma-fact:rectangle-never-zero), and css.mjs strokeChannel draws such a layer as the
-   line's one edge. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
+   vector, never a rectangle. One 0 tall with a length and a stroke across its height (`strokedAcross`: its top or
+   bottom side drawn) is a LINE: Figma keeps a rectangle 0.0001 tall at least, a LINE 0 (figma-fact:rectangle-never-zero),
+   and css.mjs strokeChannel draws such a layer as the line's one edge. One 0 wide stays a rectangle: no layer is 0
+   wide, a vertical LINE being one turned 90 degrees, which the design reads 16 by 0, so asShape takes the design's
+   line there. A filled bar or a spacer with no such stroke stays a rectangle too. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
    on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
    or caret is its own convention, read there as the design draws it (asShape, design-kind). The code's word, so no
    assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
+const strokedAcross = (b) => !!b && b.color != null && (Array.isArray(b.width) ? !!(b.width[0] || b.width[2]) : b.width !== 0);
 export function drawnShape(x, { self = false, unspoken = false, ellipse = false } = {}, hasChildren = false) {
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
   if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
-  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.width === 0 || x.height === 0 ? 'line' : 'rectangle';
+  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.height === 0 && x.width > 0 && strokedAcross(x.border) ? 'line' : 'rectangle';
   return true;
 }
 
