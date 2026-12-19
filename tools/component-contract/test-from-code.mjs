@@ -3680,6 +3680,38 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-12-19: a text whose fills stack (an opaque one under a translucent token) is written by css.mjs as background
+// layers clipped to its glyphs (browser-fact:background-clip-text-unprefixed) and read back as that fill list, bottom
+// up, each named by its token: no row on its colour
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
+  const { roundTrip } = await import('./to-figma.mjs');
+  const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const spec = { name: 'Hint', id: '9:9', props: {}, variants: [{ name: 'Hint', type: 'COMPONENT', w: 200, h: 30, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ type: 'TEXT', name: 'Label', text: 'Helper text', w: 150, h: 26, x: 0, y: 0, textStyle: 'literal', fontSize: 20, fills: ['#d9d9d9', '#16161640'] }] }] };
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text whose fills stack (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'text-fills-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
+    try {
+      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-disabled: #16161640; }\n');
+      put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
+      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Text: { modes: ['Light'], values: { Light: { 'Text/disabled': '#16161640' } } } }, textStyles: [] });
+      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      const contract = derive(spec);
+      const [, t] = Object.entries(contract.anatomy).find(([, e]) => e.kind === 'text');
+      t.typography = 'literal 20/26 regular Kit Sans'; t.color = ['#d9d9d9', 'Text/disabled'];
+      put(path.join(comps, 'hint', 'contract.json'), contract); put(path.join(comps, 'hint', 'figma.json'), spec);
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'hint', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'hint.json');
+      const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
+      const label = got && Object.values(got.anatomy).find((e) => e.kind === 'text'), rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
+      ok('the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list in its token: no row on its colour',
+        r.status === 0 && !!label && Array.isArray(label.color) && label.color.length === 2 && label.color[1] === 'Text/disabled' && /^(#d9d9d9|rgba?\(217, 217, 217(, 1)?\))$/i.test(label.color[0]) && !rows.some((x) => /^label\.(color|background)$/.test(x.at)),
+        JSON.stringify([r.status, label, rows, r.stderr.slice(-600)]));
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  }
+}
 // 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (type as typeOption, title as
 // titleOption) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
 // and a graphic the sheet sizes as a share of its icon (5.7 of 16, which Chrome renders 5.6875) is read at that share

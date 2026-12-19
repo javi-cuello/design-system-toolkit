@@ -29,6 +29,13 @@
       "source": "measured by hand in headless Chrome through tools/shared/cdp.mjs on 2026-12-18 (1.2857 → 17.984375, 1.285715 → 18)",
       "on": "2026-12-18",
       "settles": "a test in tools/tokens/test-build-tokens.mjs reading the laid-out line height in Chrome"
+    },
+    {
+      "id": "background-clip-text-unprefixed",
+      "fact": "Chrome takes background-clip: text unprefixed (Chrome 120 on) and computes it as written: the background, its colour and every image layer, is painted only under the glyphs, and a text of color: transparent shows that background alone. getComputedStyle hands back the layers as background-color and background-image, as on a box.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list\" (in Chrome); https://developer.mozilla.org/en-US/docs/Web/CSS/background-clip (text, Baseline 2024)",
+      "on": "2026-12-19"
     }
   ]
 }

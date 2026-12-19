@@ -467,6 +467,12 @@ ok('an image fill is the project\'s --image, sized as Figma fits it, over its co
   /^var\(--image, url\("data:image\/gif;base64,[^"]+"\)\) center \/ contain no-repeat$/.test(decl({ background: 'IMAGE:FIT' }).background)
   && /cover no-repeat, var\(--c-soft\)$/.test(decl({ background: ['C/soft', 'IMAGE:FILL'] }).background) && / repeat$/.test(decl({ background: 'IMAGE:TILE' }).background));
 
+// 2026-12-19: a text whose fills stack (an opaque one under a translucent token) wrote nothing, so the page read black:
+// its fills are background layers (fillCss) clipped to the glyphs, the text itself clear (browser-fact:background-clip-text-unprefixed)
+{ const t = decl({ kind: 'text', color: ['#d9d9d9', 'C/soft'] });
+  ok('a text whose fills stack is written as their layers clipped to its glyphs, the text clear; one fill stays its colour',
+    t.background === 'linear-gradient(var(--c-soft), var(--c-soft)), #d9d9d9' && t['background-clip'] === 'text' && t.color === 'transparent'
+    && decl({ kind: 'text', color: 'C/soft' }).color === 'var(--c-soft)' && !('background-clip' in decl({ kind: 'text', color: 'C/soft' })), JSON.stringify(t)); }
 // the rules: one per layer, saying only what it changes, the cascade rebuilding every combination
 const chip = { contract: 1, component: 'Chip',
   props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, selected: { type: 'boolean', default: false, axis: true },

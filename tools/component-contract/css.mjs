@@ -255,6 +255,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const color = take('color');
   // (a colour with no variable written as itself, as a fill's is: never as a token of its name)
   if (typeof color === 'string') put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
+  // a text's fills stacked (an opaque one under a translucent token): its fills as background layers (fillCss), the one
+  // writer of fills, clipped to the glyphs, the text itself clear (browser-fact:background-clip-text-unprefixed); read
+  // back as the list by from-code's fillsFromCss
+  else if (Array.isArray(color) && color.length > 1 && bg === undefined) {
+    const f = fillCss(color, { w: e.width, h: e.height }, (c) => (raw(c) ? c : names.token(c)));
+    unread.push(...f.unread);
+    if (f.value) { put('background', f.value, color.some((c) => raw(c)) ? NOTE : undefined); put('background-clip', 'text'); put('color', 'transparent'); }
+  }
 
   const radius = take('radius');
   // (a vector's corners rounded vertex by vertex drawn in its paths below, the sides cut back and joined by an arc:

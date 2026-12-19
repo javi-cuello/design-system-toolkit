@@ -5331,7 +5331,7 @@ async function main() {
           // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
           else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
-          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
+          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
           // staying the glyph's colour (above)
@@ -5353,6 +5353,8 @@ async function main() {
           if (kind !== 'instance' && s.backdropFilter && s.backdropFilter !== 'none') e.backdropCss = s.backdropFilter;
           if (kind === 'container' || kind === 'text' || kind === 'slot') {
             boxStyling(e);
+            // (a text's background clipped to its glyphs is its fills, read as its colour above: no box fill of its own)
+            if (e.textPaint) { delete e.background; delete e.paint; }
             // a box no flex lays out, or one with nothing to hug, has a size of its own (a switch's thumb, an avatar's image)
             if (kind === 'container' && (!n.children.length || !/flex/.test(s.display))) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); }
             // placed by code at a point inside its parent (a thumb over its track): where, so a drawing can place it so
@@ -6054,7 +6056,17 @@ async function main() {
         if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
         // (a text read from its ::placeholder, as the walk marked it, names its token from there too)
-        if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
+        // a text's fills stacked, as css.mjs writes them (background layers clipped to its glyphs,
+        // browser-fact:background-clip-text-unprefixed): read back bottom up as a box's are (fillsFromCss), each named by its token
+        if (x.textPaint) {
+          const { fills, unread: lost } = fillsFromCss(x.color, x.textPaint.image, { w: x.textPaint.w, h: x.textPaint.h }, undefined, { size: x.textPaint.size, repeat: x.textPaint.repeat });
+          delete x.textPaint;
+          for (const why of lost) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
+          const named = [];
+          for (const f of fills) named.push(typeof f === 'string' && !/^IMAGE:/.test(f) ? await tok('text', f, `${id}.color`, ['background-color', 'background', 'background-image']) : f);
+          x.color = named.length === 1 ? named[0] : named.length ? named : null;
+          if (x.color == null) delete x.color;
+        } else if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
         // each colour run of a text (runsAsDrawn) its token, read off its own span's rule (to-code's `::run=`), and the runs
         // of one colour side by side one, as Figma's own are; fewer than two left, none
         if (Array.isArray(x.colorRanges)) {

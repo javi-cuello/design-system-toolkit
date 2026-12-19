@@ -862,6 +862,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const own = (r) => (layoutUnit && r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'fillStyle')) : r);
       a.forEach((x, i) => diff(own(x), own(b[i]), `${at}.${i}`)); return;
     }
+    // fills stacked (a box's background layers, a text's colour layers), one by one, as many on each side: each layer a
+    // colour in any spelling as a single fill is, never the list's text (Figma's #d9d9d9 under a token, read rgba(217, 217, 217, 1))
+    if (/^[^.]+\.(color|background)$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length > 1) { a.forEach((x, i) => diff(x, b[i], `${at}.${i}`)); return; }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
