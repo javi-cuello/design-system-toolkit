@@ -207,10 +207,10 @@
     },
     {
       "id": "rectangle-never-zero",
-      "fact": "A rectangle (or any layer but a LINE) cannot be 0 wide or 0 tall: resize takes 0.01 at least on each axis, while a LINE is always 0 tall. So a drawing 0 wide or 0 tall in code is a LINE in Figma, never a RECTANGLE (from-code drawnShape).",
-      "status": "believed",
-      "source": "developers.figma.com/docs/plugins/api/properties/nodes-resize (read 2026-12-19): width \"Must be >= 0.01\"; height \"Must be >= 0.01, except for LineNode which must always be given a height of exactly 0\"",
-      "settles": "through the bridge, resize a new rectangle to 20 by 0 and a new line to 20 by 0, and read what each throws or keeps"
+      "fact": "A rectangle (or a frame) cannot be 0 wide or 0 tall: resized to 0 it keeps 0.0001, while a LINE keeps a height of exactly 0. So a drawing 0 wide or 0 tall in code is a LINE in Figma, never a RECTANGLE (from-code drawnShape).",
+      "status": "checked",
+      "source": "the Desktop Bridge on a probes file, 2026-12-19: a new rectangle resized 40 by 0 read 0.0001 tall (no throw), resized 40 by 0.01 read 0.01; a new frame resized 40 by 0 read 0.0001; a new line resized 40 by 0 read 40 by 0. The plugin API's resize page (developers.figma.com/docs/plugins/api/properties/nodes-resize) says >= 0.01, except a LineNode's height of 0. No script kept",
+      "on": "2026-12-19"
     },
     {
       "id": "emptied-instance-takes-main-size",
