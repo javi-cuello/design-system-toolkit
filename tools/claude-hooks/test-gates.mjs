@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -1665,4 +1665,85 @@ test('the closing gate holds a staged piece to the progress ledger and logs it',
   assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a piece that says what it moved closes');
   assert.match(fs.readFileSync(progressFile(), 'utf8'), /"stage":"S1".*"moved":true/, 'and is logged to the ledger by stage');
   fs.rmSync(planPath(s.id)); s.clean();
+});
+
+test('piece appetite: once its duration is spent, the plan gate refuses a new agent or worktree until the outcome says land or park; edits and a run already started go on (§D 28)', () => {
+  assert.equal(appetiteMs('appetite: 3 hours, two review rounds'), 3 * 3600 * 1000, 'hours');
+  assert.equal(appetiteMs('appetite: 45 min'), 45 * 60 * 1000, 'minutes');
+  assert.equal(appetiteMs('appetite: 1 day'), 24 * 3600 * 1000, 'a day');
+  assert.equal(appetiteMs('appetite: 1h, one review round'), 3600 * 1000, 'a short unit');
+  assert.equal(appetiteMs('appetite: one review round'), null, 'no duration: untimed');
+  const running = withId(call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore' }), 'run1');
+  const s = session([user('build it'), running]);
+  const title = `Appetite plan ${s.id}`;
+  const text = (goal = 'x') => PLAN_TEXT.replace('# Plan', `# ${title}`).replace('## Goal\nx', `## Goal\n${goal}`);
+  fs.writeFileSync(planPath(s.id), text());
+  // the piece started two hours ago, by its start record, whichever session wrote it
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, at: Date.now() - 2 * 3600 * 1000 }) + '\n');
+  const agent = { id: 'new1', name: 'Agent', input: { description: 'Build the parser', prompt: 'build it', subagent_type: 'general-purpose' } };
+  const tree = { id: 'wt1', name: 'Bash', input: { command: 'bin/worktree parser' } };
+  const ed = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: 'b' } };
+  const gate = (c) => planGate(s.id, s.file, REPOS, c, TOOLKIT);
+  assert.match(String(gate(agent)), /^Appetite spent: [^\n]*outcome:[^\n]*land or park\.$/, 'a new agent past the appetite is refused, in one line');
+  assert.match(String(gate(tree)), /^Appetite spent/, 'a new worktree too');
+  assert.equal(gate(ed), null, 'an edit is never refused for the appetite');
+  assert.equal(gate({ id: 'run1', name: 'Agent', input: running.message.content[0].input }), null, 'a run already started is never refused');
+  fs.writeFileSync(planPath(s.id), text('x\noutcome: split into two'));
+  assert.match(String(gate(agent)), /^Appetite spent/, 'split settles nothing: land or park');
+  fs.writeFileSync(planPath(s.id), text('x\noutcome: park — waits on the person'));
+  assert.equal(gate(agent), null, 'an outcome of park lets the next run start');
+  // the piece closed (stopGate's pieceEnd): the next piece starts its own clock
+  fs.writeFileSync(planPath(s.id), text());
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, at: Date.now(), end: true }) + '\n');
+  assert.equal(gate(agent), null, 'the next piece, within its appetite, starts runs freely');
+  s.clean();
+});
+
+test('stage size: a stage past its Size in days takes no new full-size piece until a Revalidated line dated after its Size ran out (§D 28)', () => {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+  const TABLE = '| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | `true` | – | – | aim | 1 |\n';
+  const REV = (d) => `Revalidated (${d}): aim: serves success; needs: none; exit: \`true\` ran, before: 1; size: 1 → 3; moved: nothing; adjusted: Size 3\n`;
+  const PLAN = (lines = '') => PLAN_TEXT.replace('# Plan', '# Size plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n${TABLE}## Current stage: S0\n${lines}`;
+  const rec = { stage: 'S0', since: day(-5), first: true };
+  assert.deepEqual(sizeGaps(PLAN(), { ...rec, since: day(-1) }), [], 'within its Size: nothing owed');
+  assert.match(sizeGaps(PLAN(), rec)[0], /S0 is past its Size of 1 day/, 'past its Size: a replan owed');
+  assert.match(sizeGaps(PLAN(REV(day(-5))), rec)[0], /past its Size/, 'a Revalidated line from before the Size ran out is not one');
+  assert.deepEqual(sizeGaps(PLAN(REV(day(0))), rec), [], 'a whole Revalidated line since passes');
+  // through the plan gate, the stage's day read from its toolkit-stage-current.jsonl entry
+  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
+  fs.appendFileSync(currentFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), ...rec }) + '\n');
+  const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
+  fs.writeFileSync(planPath(s.id), PLAN());
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0 is past its Size/, 'the gate refuses a full-size piece in an overrun stage');
+  fs.writeFileSync(planPath(s.id), PLAN(REV(day(0))));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'once re-validated, the piece goes on');
+  s.clean();
+});
+
+test('review cap: after the Root-cause round, a further review is refused until the outcome says land or park (§D 28)', () => {
+  const git = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cap-')));
+  spawnSync('git', ['init', '-q', R]); git(R, 'commit', '-q', '--allow-empty', '-m', 'x');
+  const W = path.join(R, '.claude/worktrees', 'w1');
+  git(R, 'worktree', 'add', '-q', '-b', 'worktree-w1', W); fs.writeFileSync(path.join(W, 'a.mjs'), 'a\n'); git(W, 'add', 'a.mjs'); git(W, 'commit', '-q', '-m', 'a');
+  let clock = Date.now() - 3600 * 1000, k = 0;
+  const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
+  const touch = () => fs.appendFileSync(path.join(W, 'a.mjs'), `x${k++}\n`);
+  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.';
+  const on = (id, extra = '') => at(withId(review({ prompt: `Review the diff in ${W}${extra}` }), id));
+  const s = session([user('fix it')]);
+  const add = (rec) => { fs.appendFileSync(s.file, JSON.stringify(rec) + '\n'); return advance(s.id, s.file, [R]); };
+  const gate = (prompt) => planGate(s.id, s.file, [R], { id: `g${k++}`, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt } }, R);
+  const plan = (goal) => fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('# Plan', `# Cap plan ${s.id}`).replace('## Goal\nx', `## Goal\n${goal}`));
+  plan('x');
+  touch(); add(on('c1')); touch(); add(on('c2')); touch();
+  assert.equal(add(on('c3', ROOT)).rounds[W].n, 3, 'the third round ran with its root cause');
+  assert.equal(gate(`Review ${W}${ROOT}`), null, 'a parallel reviewer of the Root-cause round, the tree unchanged, joins it');
+  touch();
+  assert.match(String(gate(`Review ${W}${ROOT}`)), /^Review cap: w1 had its Root-cause round[^\n]*land or park[^\n]*bin\/report open/, 'a fourth round is refused, root cause or not, in one line');
+  plan('x\noutcome: split into two');
+  assert.match(String(gate(`Review ${W}`)), /^Review cap/, 'split is no outcome that lifts the cap');
+  plan('x\noutcome: land');
+  assert.equal(gate(`Review ${W}${ROOT}`), null, 'an outcome of land lets the landing review run');
+  s.clean();
 });

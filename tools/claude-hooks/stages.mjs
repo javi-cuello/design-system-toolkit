@@ -343,7 +343,9 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   gaps.push(...numberingGaps(text));
   // the head, what every gate and reader reads, stays short: history goes below a top-level heading (# Archive, # Log)
   // a stage that became current is re-validated before its first full-size edit (§D 28)
-  gaps.push(...revalidationGaps(text, seen(plan, now)));
+  const rec = seen(plan, now);
+  gaps.push(...revalidationGaps(text, rec));
+  gaps.push(...sizeGaps(text, rec));
   const head = headLines(text);
   if (head > HEAD_LINES) gaps.push(`a head of at most ${HEAD_LINES} lines (it has ${head}): move history, closed pieces and parked detail below a top-level "# Log" heading (§D 28)`);
   return gaps;
@@ -390,4 +392,49 @@ export function logProgress(text, goal, plan, file = progressFile()) {
   const p = lastProgress(goal);
   if (!currentStages(text)[0] || !p) return;
   try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), stage: pieceStage(text, goal), progress: p, moved: moved(p), replans: replans(text) }) + '\n'); } catch { /* read-only: this piece goes unlogged, and the stall count misses it */ }
+}
+
+/* A stage past its Size (§D 28): a stage row's Size cell is its appetite in days, counted from the day this machine saw
+   it become current (toolkit-stage-current.jsonl). Once more days than that have passed, no new full-size piece starts
+   in it until a whole Revalidated line dated on or after the day its Size ran out says it holds or what it adjusted, as
+   the stall count asks: an overrun stage is re-shaped, never extended by default. `today` for the tests. */
+export function sizeGaps(text, rec, today = new Date()) {
+  const row = rec && stageRows(text).find((r) => r.id === rec.stage), size = parseFloat(cellOf(row, 'Size'));
+  if (!row || !Number.isFinite(size) || !rec.since) return [];
+  const out = new Date(`${rec.since}T12:00:00`);
+  out.setDate(out.getDate() + Math.ceil(size));
+  const due = day(out);
+  if (day(today) <= due) return [];
+  const ok = dated(currentSection(text), 'Revalidated').some((l) => l.date >= due && !lacks(l.body, REVALIDATED).length && /(?<![\w-])(?:holds\b|adjusted\s*:)/i.test(l.body));
+  return ok ? [] : [`a replan: ${rec.stage} is past its Size of ${size} day(s) (current since ${rec.since}): before a new full-size piece, re-validate it on a new "Revalidated (YYYY-MM-DD): …" line under its Current stage, dated ${due} or later (every clause, ending "holds" or "adjusted: <what>") (§D 28)`];
+}
+
+/* Piece appetite (§D 28): the Budget's "appetite:" line names a duration ("3 hours", "45 min", "1 day"), timed from the
+   piece's start record in toolkit-piece-start.jsonl, never the per-session first edit, so a piece taken up by a second
+   session keeps its clock. A plan's first gate call with no open start record writes one; the piece's close (gates.mjs
+   stopGate) writes its end, so the next piece starts a new clock. A plan is matched by its path or its title. */
+export const startFile = () => path.join(stateDir(), 'toolkit-piece-start.jsonl');
+// a minute, an hour and a day in ms: the units an appetite line is written in
+const UNIT = { m: 60 * 1000, h: 3600 * 1000, d: 24 * 3600 * 1000 };
+/* The appetite's duration in ms, or null where the line names none (only rounds or usage). */
+export function appetiteMs(budget) {
+  const line = (String(budget || '').match(/^\W*appetite\W*:(.*)$/im) || [])[1];
+  const m = line && line.match(/(\d+(?:\.\d+)?)\s*(min(?:ute)?s?|m|h(?:ours?|rs?)?|days?|d)(?![a-z])/i);
+  return m ? Number(m[1]) * UNIT[m[2][0].toLowerCase()] : null;
+}
+const startsOf = (text, plan, file) => {
+  const key = path.resolve(String(plan || '')), title = planTitle(text), out = [];
+  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key || (!!title && r.title === title)) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
+  return out;
+};
+/* When the open piece of `plan` started, in ms: its open start record, else one written now. */
+export function pieceStart(text, plan, now = Date.now(), file = startFile()) {
+  const last = startsOf(text, plan, file).pop();
+  if (last && !last.end && Number.isFinite(last.at)) return last.at;
+  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now }) + '\n'); } catch { /* read-only: the clock starts again next call */ }
+  return now;
+}
+/* The piece closed: the next one starts its own clock. */
+export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
+  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true }) + '\n'); } catch { /* read-only */ }
 }

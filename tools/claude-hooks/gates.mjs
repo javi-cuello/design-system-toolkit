@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText, progressGaps, logProgress } from './stages.mjs';
+import { phaseGaps, currentStages, headText, progressGaps, logProgress, appetiteMs, pieceStart, pieceEnd } from './stages.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1226,11 +1226,21 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   advance(session, transcript, repos, st);
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos, sub);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
+  const planText = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
+  // a piece past its appetite starts no new run (an agent, a worktree) until its plan says land or park (§D 28)
+  // a run already started (counted, reviewing, in a round) is judged again only when the hook sees it twice: never refused
+  const begun = call.id && (st.counted[call.id] || st.reviewing.some((r) => r.id === call.id) || Object.values(st.rounds).some((r) => r.ids.includes(call.id)));
+  const spent = !sub && planText !== null ? appetiteSpent(planText, plan) : '';
+  if (spent && !begun && spawns(call)) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return spent; }
   // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
   if (!sub && isReview(call)) {
     const was = call.id && st.held[call.id];
     const counted = call.id && Object.values(st.rounds).some((r) => r.ids.includes(call.id));
-    const sigs = {}, held = was ? was.trees : counted ? [] : rootless(st, call, reviewedTrees(st, call, repos, sigs), messageOf(transcript, call.id), sigs);
+    const sigs = {}, msg = counted || was ? '' : messageOf(transcript, call.id), trees = was || counted ? [] : reviewedTrees(st, call, repos, sigs);
+    // after the Root-cause round, no further round until the plan settles the piece (§D 28); a settled one still names its root cause
+    const over = trees.filter((t) => st.rounds[t]?.n > ROUNDS && !joins(st, t, call, msg, sigs));
+    if (over.length && !(planText !== null && SETTLED.test(section(planText, 'Goal')))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over); }
+    const held = was ? was.trees : counted ? [] : rootless(st, call, trees, msg, sigs);
     if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
   }
   // the repos the work is in: those its files are in, and the one this call writes
@@ -1238,7 +1248,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
   const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
   const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
-  const gaps = fs.existsSync(plan) ? planGaps(fs.readFileSync(plan, 'utf8'), st, work, fs.statSync(plan).mtimeMs, plan) : null;
+  const gaps = planText !== null ? planGaps(planText, st, work, fs.statSync(plan).mtimeMs, plan) : null;
   const planned = gaps !== null && !gaps.length;
   inherit(st, session, repos, cwd);
   // a push carries the work out of reach of the review: unreviewed full-size work stays home
@@ -1372,6 +1382,21 @@ const reassessed = (text) => /^\W*course\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section
 export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)(?![-\w])(?!\s*[|/,])/im;
 const concluded = (text) => OUTCOME.test(section(text, 'Goal'));
 export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
+// an outcome that settles a piece past its appetite or its review cap: it lands or it parks, never extended (§D 28)
+export const SETTLED = /^\W*outcome\W*:[ \t*_`"]*(land|landed|park|parked)(?![-\w])(?!\s*[|/,])/im;
+// a call that starts a new run: an agent, or a worktree made with bin/worktree
+const WORKTREE_RUN = /(^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/worktree(?![\w.-])/;
+const spawns = (c) => c.name === 'Agent' || c.name === 'Task' || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
+/* Piece appetite (§D 28): once the Budget's appetite duration is spent, timed from the piece's start record
+   (stages.mjs pieceStart), the piece starts no new run until its Goal's outcome says land or park; a run already
+   started and every edit go on, so the work in hand finishes. '' while within it, settled, done or untimed. */
+export function appetiteSpent(text, plan, now = Date.now()) {
+  if (planDone(text)) return '';
+  const start = pieceStart(text, plan, now), ms = appetiteMs(section(text, 'Budget'));
+  if (ms === null || now - start <= ms || SETTLED.test(section(text, 'Goal'))) return '';
+  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - start) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park.`;
+}
+export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park; fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
 
 /* Plans other sessions left open (no Status: done), oldest first: each is taken up, revised or marked done. */
 export function openPlans(session, dir = stateDir()) {
@@ -1423,6 +1448,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     }
     if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
     if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
+    if (text !== null) pieceEnd(text, plan);
     // the work is closed: the next full-size piece reviews the kept plan before it starts
     st.owed = false; close(session, st);
   }
