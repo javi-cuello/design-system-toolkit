@@ -45,7 +45,7 @@ const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'u
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
-let lastSaid = '', endedRed = false;
+let lastSaid = '', endedRed = false, queuedOn = false;
 const say = (l) => { lastSaid = String(l).split('\n').pop().trim() || lastSaid; console.log(`land: ${l}`); };
 const PAUSE = +process.env.TOOLKIT_LAND_PAUSE || 2500; // ms between steps, so a waiter gets the lock
 
@@ -760,9 +760,10 @@ export function withdraw(from, target) {
 /* A land, and on a refusal or a red one JSON line in the state dir's events file (events.mjs), so the Stop hook reads
    the outcome from the program, never from a shell's text: every exit but 0, red where a check said so. */
 export async function land(from, target, opts = {}) {
-  lastSaid = ''; endedRed = false;
+  lastSaid = ''; endedRed = false; queuedOn = false;
   const code = await landRun(from, target, opts);
-  if (code !== 0) logFailure('land', endedRed ? 'red' : 'refused', lastSaid);
+  // (a run that leaves the branch queued, held back or short of the lock, has not failed: a later run lands it)
+  if (code !== 0 && !queuedOn) logFailure('land', endedRed ? 'red' : 'refused', lastSaid);
   return code;
 }
 async function landRun(from, target, { again = false, after = null } = {}) {
@@ -820,7 +821,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   try { for (const o of overlaps(main, { branch, sha, after }, queued(main))) say(o); } catch { /* nothing said */ }
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
-    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued: it rides with a batch that carries it, or lands with the first land after that commit is on main, mid-split`); return 1; }
+    if (Date.now() - t0 > AFTER_MAX) { queuedOn = true; say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued: it rides with a batch that carries it, or lands with the first land after that commit is on main, mid-split`); return 1; }
     await new Promise((r) => setTimeout(r, AFTER_POLL));
     // (its entry moved by another run, landed or queued again: that run says what became of it)
     const now = readJSON(qfile(main, branch));
@@ -842,7 +843,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
     // never without the lock: two landers share one integration worktree, and one pushed the other's tree as its own
     // batch, marking two branches landed that were not (2026-11-22)
     if (got === false && !outer) {
-      if (++state.unheld >= 3) { say('the measuring lock could not be taken three times: not landed by this run (still queued: a later holder may land it)'); return 1; }
+      if (++state.unheld >= 3) { queuedOn = true; say('the measuring lock could not be taken three times: not landed by this run (still queued: a later holder may land it)'); return 1; }
       say('the measuring lock could not be taken: waiting again, never landing without it');
       await new Promise((r) => setTimeout(r, PAUSE)); continue;
     }
@@ -856,7 +857,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
     // (the frozen root is one step's: never left to a later step or an in-process caller's own bin/check, and removed, with
     // any a freeze stopped past its budget left, once the step is done)
     try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER; try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); } if (!outer) release(); }
-    if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
+    if (out === 'held') { queuedOn = true; say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
     if (out) { endedRed = out === 'red'; return out === 'landed' ? 0 : 1; }
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time

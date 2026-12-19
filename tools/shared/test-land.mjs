@@ -184,6 +184,12 @@ assert.equal(runs(), n, 'the pre-push check of a landed commit is answered from 
 r = await quiet(() => land(main));
 assert.equal(r.code, 2); assert.match(r.out, /main itself does not land/);
 { const e = events().pop(); assert.equal(e?.kind, 'land'); assert.equal(e.outcome, 'refused'); assert.equal(e.session, 'test-land-session'); assert.match(e.why, /main itself does not land/); assert.ok(Date.now() - Date.parse(e.at) < 60_000, 'its time'); }
+// (g2) a run that leaves its branch queued, waiting on --after, has not failed: it records no event
+{ const AW = wt('aw'), AX = wt('ax'); edit(AW, 'e.txt', 'aw\n'); edit(AX, 'd.txt', 'ax\n');
+  const n0 = events().length; r = await quiet(() => land(AX, undefined, { after: git(AW, 'rev-parse', 'HEAD') }));
+  assert.notEqual(r.code, 0, r.out); assert.match(r.out, /stays queued/);
+  assert.equal(events().length, n0, 'a land left queued writes no failure event');
+  git(main, 'worktree', 'remove', '--force', AW); git(main, 'worktree', 'remove', '--force', AX); fs.rmSync(path.join(main, '.git', 'land-queue', 'worktree-ax'), { force: true }); }
 
 // (h) a queued commit that no longer exists is dropped and holds no one; a corrupt queue file empties nothing
 const G = wt('g');
