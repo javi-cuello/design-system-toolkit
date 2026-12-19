@@ -623,3 +623,25 @@ test('a report says its impact: required, the worst given ranks it, an old one r
   // (the toolkit's own notices, ruled back at once, take none)
   assert.ok(O({ tool: 'ti', where: 'n.mjs', repro: 'r', expected: 'e', actual: 'a', impact: undefined }, { project: 'p', head: 'h', isNew: true, triage: { class: 'ruling' } }).id);
 });
+
+test('a meanwhile is in every brief while its report is open, replaced by --same, and gone once closed', () => {
+  const at = Date.now();
+  const id = O({ tool: 'meanwhile', where: 'run.mjs', repro: 'node run.mjs', expected: 'a', actual: 'b', meanwhile: 'pass --strict by hand' }, { project: 'one', at, main: { commits: [] }, isNew: true }).id;
+  assert.match(R.meanwhileBrief(R.fold(R.events())) || '', new RegExp(`report ${id} \\(tools/meanwhile/run\\.mjs\\): pass --strict by hand`), 'shown while open');
+  O({ tool: 'meanwhile', where: 'run.mjs', repro: 'node run.mjs', expected: 'a', actual: 'b', meanwhile: 'run with --strict, never edit the output' }, { project: 'one', at: at + 1, main: { commits: [] }, same: id });
+  const brief = R.meanwhileBrief(R.fold(R.events())) || '';
+  assert.match(brief, /run with --strict, never edit the output/, '--same replaces it');
+  assert.doesNotMatch(brief, /pass --strict by hand/, 'the old wording is gone');
+  R.close(id, 'fixed elsewhere');
+  assert.doesNotMatch(R.meanwhileBrief(R.fold(R.events())) || '', new RegExp(id), 'gone once closed');
+});
+
+test('open, reopen and every --same join carry the session that wrote them, so a lesson names only its own session\'s report', () => {
+  const at = Date.now(), f = { tool: 'bysession', where: 'run.mjs', repro: 'node run.mjs', expected: 'a', actual: 'b' };
+  const id = O(f, { project: 'one', at, main: { commits: [] }, isNew: true, by: 'sess-a' }).id;
+  O(f, { project: 'one', at: at + 1, main: { commits: [] }, same: id, by: 'sess-b' });
+  R.close(id, 'wrong');
+  O(f, { project: 'one', at: at + 2, main: { commits: [] }, same: id, by: 'sess-c' });
+  const mine = R.events().filter((e) => e.id === id && e.kind !== 'close').map((e) => [e.kind, e.by]);
+  assert.deepEqual(mine, [['open', 'sess-a'], ['join', 'sess-b'], ['join', 'sess-c'], ['reopen', 'sess-c']], 'a join that changes nothing still logs who joined');
+});

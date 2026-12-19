@@ -7,7 +7,7 @@
  *   node tools/claude-hooks/hooks.mjs start   SessionStart: what the session inherits
  *   node tools/claude-hooks/hooks.mjs stop    Stop: what it leaves open, kept for the next prompt
  *   node tools/claude-hooks/hooks.mjs prompt  UserPromptSubmit: hands over what stop kept
- *   node tools/claude-hooks/hooks.mjs brief   UserPromptSubmit too, its own entry: an open plan's method lines and Rulings (gates.mjs planBrief)
+ *   node tools/claude-hooks/hooks.mjs brief   UserPromptSubmit too, its own entry: an open plan's method lines and Rulings (gates.mjs planBrief), and each open report's meanwhile (reports.mjs)
  *   node tools/claude-hooks/hooks.mjs subagent-stop  SubagentStop: a report over the cap is sent back once (economy.mjs)
  *   (start and prompt also move the session a /clear left to the Trash, and a same-named stub: clear-prune.mjs)
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
@@ -405,16 +405,23 @@ if (mode === 'prompt') {
    method and the person's rulings beside every ask, a scheduled sweep's included; a machine notice (a task's result,
    an agent's message) is a result, not an ask, and the next ask carries them (gates.mjs planBrief). Whole the first
    time in a context and after each change, else one line pointing back at it, so a day of sweeps does not carry the
-   same 2.5k tokens a prompt (review of be32986e); a start empties the mark (briefMark). */
+   same 2.5k tokens a prompt (review of be32986e); a start empties the mark (briefMark). Each open report's meanwhile
+   line (reports.mjs meanwhileBrief) goes beside it, plan or none, and leaves once the report settles or closes. */
 if (mode === 'brief') {
   if (!payload.agent_id && payload.session_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
     try {
       const g = await import('./gates.mjs');
       const plan = g.planPath(payload.session_id);
-      const whole = !g.machinePrompt(payload.prompt) && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan) : null;
+      const ask = !g.machinePrompt(payload.prompt);
+      // what every session does until an open report's fix lands (reports.mjs --meanwhile), beside the plan's Rulings
+      let meanwhile = null;
+      if (ask) try { const R = await import('./reports.mjs'); meanwhile = R.meanwhileBrief(R.fold(R.events(), R.readMain().commits)); } catch { /* the store unread: the plan's brief alone */ }
+      const planned = ask && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan) : null;
+      const whole = [planned, meanwhile].filter(Boolean).join('\n') || null;
       if (whole) {
         const hash = createHash('sha1').update(whole).digest('hex');
-        const brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? g.planBriefAgain(plan) : whole;
+        // (an unchanged repeat points back at the plan's brief; with no plan, the meanwhile alone is sent again, never a pointer to a plan that is not there)
+        const brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? (planned ? g.planBriefAgain(plan) : meanwhile) : whole;
         console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: brief } }));
         try { fs.writeFileSync(briefMark(), hash + '\n'); } catch { /* handed over whole again next prompt */ }
       }

@@ -5,6 +5,10 @@
  * and the toolkit's sessions take it up from there (bin/report).
  *
  *   bin/report open --where <toolkit file[:line or row]> [--tool <its tool folder>] --repro "<command>" --expected "…" --actual "…" [--fix "…"]
+ *                   [--meanwhile "<what sessions do until the fix lands>"]   one instruction every session follows until the
+ *                                                 report settles or closes, shown in each prompt's brief (meanwhileBrief,
+ *                                                 hooks.mjs brief); one owner and one wording, so no session invents its own.
+ *                                                 Given again with --same, it replaces the last
  *                   --impact blocks|wrong|slow|minor [--blocking "<the work waiting on it>"]
  *                                                 how much it costs, so triage ranks it: blocks (work waits on it), wrong (a
  *                                                 wrong result), slow (a cost in time), minor. A join gives its own: the
@@ -218,6 +222,8 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
       // (the worst impact any reporter gave, and every waiting work named)
       if (IMPACTS.includes(e.impact) && (!r.impact || IMPACTS.indexOf(e.impact) < IMPACTS.indexOf(r.impact))) r.impact = e.impact;
       if (e.blocking) (r.blocking ||= []).includes(e.blocking) || r.blocking.push(e.blocking);
+      // the last one given: one wording for every session
+      if (e.meanwhile) r.meanwhile = e.meanwhile;
       continue;
     }
     // a report renamed once to an id of the current shape (bin/report migrate): its history moves with it
@@ -272,7 +278,7 @@ export const current = (id) => resolve(stored(), id);
 const SCRUBBED = ['repro', 'expected', 'actual', 'fix'];
 // (the waiting work on one line, never the listing's separator: a line per report)
 const oneLine = (t) => String(t).replace(/\s+/g, ' ').replace(/ · /g, '; ').trim();
-export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main, triage } = {}) {
+export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main, triage, by = process.env.CLAUDE_CODE_SESSION_ID || '' } = {}) {
   if (triage && !CLASSES.includes(triage.class)) throw new Error(`triage takes one of ${CLASSES.join('|')}`);
   for (const k of ['where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
   if (same && isNew) throw new Error('--same and --new: one or the other');
@@ -285,7 +291,7 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   if (!triage && !IMPACTS.includes(raw.impact)) throw new Error(`--impact is required, one of ${IMPACTS.join('|')}: blocks (work waits on it), wrong (a wrong result), slow (a cost in time), minor; --blocking "<the work waiting on it>" may say what waits`);
   main ??= readMain(toolkit);
   const all = stored(main.commits);
-  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), ...(raw.impact ? { impact: raw.impact } : {}), ...(String(raw.blocking || '').trim() ? { blocking: unlabel(oneLine(raw.blocking), dir) } : {}), project, head, ...extra });
+  const entry = (id, extra = {}) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), ...(raw.impact ? { impact: raw.impact } : {}), ...(String(raw.blocking || '').trim() ? { blocking: unlabel(oneLine(raw.blocking), dir) } : {}), ...(String(raw.meanwhile || '').trim() ? { meanwhile: unlabel(oneLine(raw.meanwhile), dir) } : {}), project, head, ...(by ? { by } : {}), ...extra });
   if (same) {
     const r = need(all, same);
     same = r.id;
@@ -296,8 +302,12 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
     // (a reporter already on it who gives a worse impact or new waiting work says so again: it is folded in, never dropped)
     const worse = IMPACTS.includes(raw.impact) && (!r.impact || IMPACTS.indexOf(raw.impact) < IMPACTS.indexOf(r.impact));
     const waits = String(raw.blocking || '').trim() && !(r.blocking || []).includes(unlabel(oneLine(raw.blocking), dir));
-    if (added || worse || waits) entry(same);
-    if (reopened) append({ at, kind: 'reopen', id: same, project, ...(main.unread ? {} : { before: main.commits.filter((c) => c.ids.includes(same)).map((c) => c.sha) }) });
+    const meanwhile = String(raw.meanwhile || '').trim() && unlabel(oneLine(raw.meanwhile), dir) !== r.meanwhile;
+    if (added || worse || waits || meanwhile) entry(same);
+    // (every join is logged with its session, a join that changes nothing included: a piece's lesson names a report its
+    // own session joined (stages.mjs lessonGaps))
+    append({ at, kind: 'join', id: same, project, ...(by ? { by } : {}) });
+    if (reopened) append({ at, kind: 'reopen', id: same, project, ...(by ? { by } : {}), ...(main.unread ? {} : { before: main.commits.filter((c) => c.ids.includes(same)).map((c) => c.sha) }) });
     return { id: same, joined: added, reopened, near: [], session: r.session };
   }
   const near = [...all.values()].filter((r) => (r.status === 'open' || r.status === 'settled') && keyOf(r) === keyOf(f));
@@ -369,6 +379,18 @@ export function migrate() {
 
 // the toolkit's to fix: open, the worst impact first (none given after minor), then most reporters, then the oldest
 const impactRank = (r) => (r.impact ? IMPACTS.indexOf(r.impact) : IMPACTS.length);
+/* What every session does until each open report's fix lands, for the prompt's brief (hooks.mjs brief): one line a
+   report, the worst impact first, within `cap` characters like the plan's Rulings, a note naming what did not fit.
+   null when no open report carries one; a settled or closed one drops out. */
+export function meanwhileBrief(all, cap = 3000) {
+  const rows = ranked(all).filter((r) => r.meanwhile).map((r) => `- report ${r.id} (${r.where}): ${r.meanwhile}`);
+  if (!rows.length) return null;
+  const out = ['Until these reports\' fixes land, every session does this (bin/report --meanwhile):'];
+  let used = out[0].length + 120, left = 0;
+  for (const l of rows) { if (used + l.length + 1 <= cap) { out.push(l); used += l.length + 1; } else left++; }
+  if (left) out.push(`… not shown: ${left} more; bin/report list --open shows them.`);
+  return out.join('\n') + '\n';
+}
 export const ranked = (all) => [...all.values()].filter((r) => r.status === 'open').sort((a, b) => impactRank(a) - impactRank(b) || b.reporters.length - a.reporters.length || a.opened - b.opened);
 // a project's to confirm: settled or ruled back to it, not yet confirmed there
 export const forProject = (all, label) => [...all.values()].filter((r) => (r.status === 'settled' || r.status === 'routed') && r.reporters.includes(label) && !r.confirmed.includes(label));
@@ -557,7 +579,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       const own = isToolkit(process.cwd(), TOOLKIT);
       const label = own ? TOOLKIT_REPORTER : labelOf(process.cwd()), dir = own ? null : rootOf(process.cwd());
       if (!own && label === TOOLKIT_REPORTER) throw new Error(`a project repo named ${label} cannot report: that name is the toolkit's own reporter; rename the folder`);
-      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix, impact: o.impact, blocking: o.blocking }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
+      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix, impact: o.impact, blocking: o.blocking, meanwhile: o.meanwhile }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
       if (!r.id) {
         console.error(`bin/report: reports already sit on this tool and file; say which:\n${lines(r.near).map((l, i) => `  ${l} · ${r.near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id> (joins it; reopens it once settled)\n  another gap: bin/report open … --new`);
         process.exit(3);

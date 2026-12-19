@@ -34,9 +34,10 @@ const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const body = (i = {}) => [i.old_string, i.new_string, i.content, i.new_source, i.edits && JSON.stringify(i.edits)].map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).join('\0');
 export const formOnly = (tool, was, now) => EDITS.has(tool) ? body(was) === body(now) : JSON.stringify(was) !== JSON.stringify(now || {});
 
-/* One gate verdict on a call: a refusal is kept in st.refusals and logged; a later call matching a kept refusal (same tool,
+/* One gate verdict on a call: a refusal is kept in st.refusals and logged, with the plan and its open piece's start
+   (`piece`: { plan, at }) where one is open, so stages.mjs lessonGaps counts a piece's refusals at its close; a later call matching a kept refusal (same tool,
    same target, within RETRY_MS) logs that refusal's retry, form-only when its input differs, and drops it. */
-export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendFileSync(LEDGER(), JSON.stringify(r) + '\n')) {
+export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendFileSync(LEDGER(), JSON.stringify(r) + '\n'), piece = null) {
   if (!call?.name) return;
   st.refusals = (st.refusals || []).filter((r) => now - r.at <= RETRY_MS);
   if (call.id && st.refusals.some((r) => r.id === call.id)) return; // the same call judged again is no retry
@@ -50,7 +51,7 @@ export function note(st, call, reason, now = Date.now(), log = (r) => fs.appendF
     if (reason) {
       const gate = gateOf(reason);
       st.refusals.push({ id: call.id, at: now, gate, tool: call.name, target: t, input: call.input || {} });
-      log({ kind: 'refusal', at: new Date(now).toISOString(), gate, tool: call.name });
+      log({ kind: 'refusal', at: new Date(now).toISOString(), gate, tool: call.name, ...(piece ? { plan: piece.plan, piece: piece.at } : {}) });
     }
   } catch { /* a ledger that cannot be written never changes a verdict */ }
 }

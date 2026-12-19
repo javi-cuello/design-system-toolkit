@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.107.0 (2026-12-19): §D 28: a piece closing on evidence of a repeatable mistake writes `lesson: report <id> — …` or `lesson: none — <why>`; §D 8: a report's `--meanwhile` shows in every session's brief until it settles.
 - 2.106.0 (2026-12-19): §D 13 Review: a change that must keep a behaviour goes to review with an equality test over generated inputs, never hand-picked cases alone.
 - 2.105.0 (2026-12-19): §D 10: an `Open:` item is named once and stays named until its state changes; no `Open:` line is demanded when nothing goes unnamed (`loose-ends.mjs` `named`).
 - 2.104.0 (2026-12-19): §D 28: Bounded work: a plan's bounds are values (`agent:` minutes, `appetite:`, Size, outcome), one hook each for every session, land or park; a process rule goes to its standard; `bin/review` ranks gates by form-only retries.

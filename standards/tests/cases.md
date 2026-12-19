@@ -4,7 +4,7 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
-**Walked: 2026-12-19, for toolkit-standard 2.106.0** — §D 13's equality test over generated inputs before a review of a change that keeps a behaviour: a judgement line the review reads, no tool decides whether a change must keep a behaviour, so no new case; check-standards clean.
+**Walked: 2026-12-19, for toolkit-standard 2.107.0** — §D 28's piece lesson: test-gates' two lesson cases (a clean piece owes none; 2 rounds refused, then a report opened since the piece or a reasoned none accepted; a report opened before refused; a push-gate refusal alone owes none) fail without `lessonGaps`; test-hooks' loop, whose only refusal is the push gate's, closes without one; test-reports' meanwhile case (shown while open, replaced by --same, gone once closed) fails without `meanwhileBrief`.
 
 **Walked: 2026-12-19, for toolkit-standard 2.102.0** — §D 28's one project at a time: prose on how a stage is worked; its measure half is `measure.mjs`'s per-library stage measure (test-measure ok), and §D 28's mechanics cases re-run (test-eval 574 passed); no new case, as no tool decides which project is worked; check-standards clean.
 

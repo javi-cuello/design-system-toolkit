@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -536,7 +536,10 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const s = flow();
   touch('w1'); s.add(on('w1', 'p1'), on('w1', 'p2'), on('w1', 'p3'));
   assert.equal(s.gate(`Review ${W('w1')}`), null, 'three reviewers, the tree unchanged: one round');
-  touch('w1'); assert.equal(s.add(on('w1', 'q1')).rounds[W('w1')].n, 2, 'changed since: round 2');
+  touch('w1'); const r2 = s.add(on('w1', 'q1')).rounds[W('w1')];
+  assert.equal(r2.n, 2, 'changed since: round 2');
+  assert.equal(r2.opens?.length, 2, "each round's open time is kept, so a piece counts only the rounds opened since it started (lessonGaps)");
+  assert.ok(Date.parse(r2.opens[0]) < Date.parse(r2.opens[1]) && r2.opens[1] === r2.last, 'in order, the last the latest round');
   assert.equal(s.gate(`Review ${W('w1')}`), null, 'a parallel reviewer of round 2, the tree unchanged, joins it');
   touch('w1');
   assert.match(String(s.gate(`Review ${W('w1')}`)), /^Third review round of w1:[\s\S]*Root cause:/, 'two rounds, the tree changed, a third without a root cause: refused');
@@ -1668,6 +1671,60 @@ test('the closing gate holds a staged piece to the progress ledger and logs it',
   fs.rmSync(planPath(s.id)); s.clean();
 });
 
+test('a piece that closes on evidence of a mistake that would repeat writes its lesson; a clean one owes nothing (§D 28)', () => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR, 'lesson-')), refusals = path.join(dir, 'refusals.jsonl'), reports = path.join(dir, 'reports.jsonl');
+  const t0 = Date.parse('2026-12-19T10:00:00Z'), plan = path.join(dir, 'plan.md'), piece = { plan, at: t0, outcomes: '' };
+  const text = (goal) => `# P\n## Goal\n${goal}\n## Budget\nappetite: 60 min\n`;
+  const gaps = (goal, st = {}, now = t0 + 30 * 60000) => lessonGaps(st, text(goal), goal, piece, { now, refusals, reports, session: 'me' });
+  const iso = (t) => new Date(t).toISOString();
+  const twice = { rounds: { '/r/.claude/worktrees/w': { n: 2, last: iso(t0 + 120000), opens: [iso(t0 + 60000), iso(t0 + 120000)] } } };
+  fs.writeFileSync(reports, [{ at: t0 - 1000, kind: 'open', id: 'aaaa1111', by: 'me' }, { at: t0 + 1000, kind: 'open', id: 'bbbb2222', by: 'me' }, { at: t0 + 1000, kind: 'open', id: 'cccc3333', by: 'other' }, { at: t0 + 1000, kind: 'open', id: 'dddd4444' }, { at: t0 + 2000, kind: 'join', id: 'aaaa1111', by: 'me' }, { at: t0 + 2000, kind: 'reopen', id: 'cccc3333', by: 'other' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 1, last: iso(t0 + 60000), opens: [iso(t0 + 60000)] } } }), [], 'a clean piece owes no lesson');
+  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 2, last: iso(t0 + 60000), opens: [iso(t0 - 60000), iso(t0 + 60000)] } } }), [], "a round opened before the piece (an earlier piece's, the same day) is not this piece's: one round");
+  assert.match(gaps('x\noutcome: land', { rounds: { t: { n: 3, last: iso(t0 + 60000), opens: [iso(t0 - 60000), iso(t0 + 30000), iso(t0 + 60000)] } } }).join(), /\(2 review rounds\)/, 'only the rounds opened since the piece are counted');
+  assert.match(gaps('x\noutcome: land\nlesson: report cccc3333 — patched twice', twice).join(), /cccc3333 was not opened since this piece started/, "another session's report, opened or reopened, is not this piece's lesson");
+  assert.match(gaps('x\noutcome: land\nlesson: report dddd4444 — patched twice', twice).join(), /dddd4444 was not opened/, 'nor one whose session is unknown');
+  assert.deepEqual(gaps('x\noutcome: land\nlesson: report aaaa1111 — the same gap again', twice), [], 'a --same join by this session since the piece is its lesson');
+  assert.deepEqual(gaps('x', twice), [], 'a piece that has not closed owes nothing yet');
+  assert.match(gaps('x\noutcome: land', twice).join(), /"lesson:" line under Goal \(2 review rounds\)/, 'a piece with 2 review rounds is refused without the line, naming the evidence');
+  assert.deepEqual(gaps('x\noutcome: land\nlesson: report bbbb2222 — patched the symptom twice before the cause', twice), [], 'and closes with a report opened since it started');
+  fs.writeFileSync(path.join(dir, 'early.jsonl'), JSON.stringify({ at: t0 - 1000, kind: 'open', id: 'aaaa1111', by: 'me' }) + '\n');
+  assert.match(lessonGaps(twice, text('x\noutcome: land\nlesson: report aaaa1111 — patched twice'), 'x\noutcome: land\nlesson: report aaaa1111 — patched twice', piece, { now: t0 + 60000, refusals, reports: path.join(dir, 'early.jsonl'), session: 'me' }).join(), /aaaa1111 was not opened since this piece started/, 'a report opened before the piece is refused');
+  assert.deepEqual(gaps('x\noutcome: land\nlesson: none — a one-off rename no gate covers', twice), [], 'a reasoned none is accepted');
+  assert.match(gaps('x\noutcome: land\nlesson: none', twice).join(), /"lesson:" line/, 'a bare none is not');
+  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 3, last: iso(t0 - 60000), opens: [iso(t0 - 180000), iso(t0 - 120000), iso(t0 - 60000)] } } }), [], 'rounds before the piece started are not its evidence');
+  assert.match(gaps('x\noutcome: land', {}, t0 + 90 * 60000).join(), /appetite 90\/60 min/, 'the appetite passed is evidence');
+  assert.match(gaps('x\ncourse: corrected, the reader was wrong\noutcome: land').join(), /the course corrected/, 'a corrected course is evidence');
+  assert.deepEqual(gaps('x\ncourse: kept, not corrected\noutcome: land'), [], 'a course that says it did not correct is not');
+  for (const c of ['corrected nothing', 'corrected: none', 'corrected — no']) assert.deepEqual(gaps(`x\ncourse: ${c}\noutcome: land`), [], `"${c}" is no correction either`);
+  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 2, last: iso(t0 + 60000) } } }), [], 'a round of the shape before opens counts once, at its last');
+  for (const c of ['kept, nothing corrected', 'kept, never corrected', 'kept, none corrected', 'kept, no step corrected']) assert.deepEqual(gaps(`x\ncourse: ${c}\noutcome: land`), [], `"${c}" is no correction`);
+  assert.match(gaps('x\ncourse: kept the aim, corrected the reader\noutcome: land').join(), /the course corrected/, 'a positive corrected counts');
+  fs.writeFileSync(refusals, [{ kind: 'refusal', plan, piece: t0 - 5 }, { kind: 'refusal', gate: 'plan' }, { kind: 'refusal', plan, piece: t0 }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  assert.match(gaps('x\noutcome: land').join(), /\(1 gate refusal\)/, "only this piece's refusals count");
+  fs.writeFileSync(refusals, JSON.stringify({ kind: 'refusal', gate: 'push-review', plan, piece: t0 }) + '\n');
+  assert.deepEqual(gaps('x\noutcome: land'), [], "a piece whose only refusal is the push gate's ask for its review owes no lesson");
+  assert.deepEqual(lessonGaps(twice, text('x\noutcome: land'), 'x\noutcome: land', { ...piece, outcomes: 'outcome: land' }, { refusals, reports }), [], "an outcome the start record saw is an earlier piece's");
+  assert.deepEqual(lessonGaps(twice, text('x\noutcome: land'), 'x\noutcome: land', null, { refusals, reports }), [], 'no start record, no clock: nothing measured');
+  assert.equal(goalHash('x\nlesson: none — y'), goalHash('x'), 'the lesson line is a close line: it starts no new piece');
+  const log = []; note({}, { id: 'c', name: 'Edit', input: { file_path: '/r/a.mjs' } }, 'Not pushed: a review is still running', t0, (r) => log.push(r), { plan, at: t0 });
+  assert.deepEqual([log[0].plan, log[0].piece], [plan, t0], 'a refusal is logged with its plan and piece');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the closing gate refuses a piece that closes on a corrected course without its lesson', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]);
+  const close = DONE + '\nDocs: README.md still right.', plan = planPath(s.id);
+  const base = PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n');
+  const goal = (g) => base.replace('## Goal\nx', `## Goal\nx\n${g}`);
+  pieceStart(goal(''), plan, 'x\n\n', 'appetite: 1h');
+  fs.writeFileSync(plan, goal('course: corrected, the first reader was wrong\noutcome: land'));
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /owes a "lesson:" line under Goal \(the course corrected\)/, 'the close is refused until the lesson is written');
+  fs.writeFileSync(plan, goal('course: corrected, the first reader was wrong\noutcome: land\nlesson: none — the reader is gone'));
+  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a reasoned none closes it');
+  fs.rmSync(plan); s.clean();
+});
+
 test('piece appetite: once its duration is spent, the plan gate refuses a new agent or worktree until the outcome says land or park; edits and a run already started go on (§D 28)', () => {
   assert.equal(appetiteMs('appetite: 3 hours, two review rounds'), 3 * 3600 * 1000, 'hours');
   assert.equal(appetiteMs('appetite: 45 min'), 45 * 60 * 1000, 'minutes');
@@ -1709,6 +1766,8 @@ test('piece clock: a reviewed close through stopGate, or a changed Goal, starts 
   assert.equal(gate(), null, 'a changed Goal is a new piece with a new clock');
   old('the reader, next');
   plan('the reader, next\ncourse: kept\noutcome: land');
+  assert.match(String(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.')), /owes a "lesson:" line under Goal \(appetite 120\/60 min\)/, 'a piece past its appetite owes its lesson');
+  plan('the reader, next\ncourse: kept\noutcome: land\nlesson: none — the clock was set back by hand');
   assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'the reviewed piece closes');
   assert.match(fs.readFileSync(startFile(), 'utf8').trim().split('\n').pop(), /"end":true/, 'stopGate ended the clock');
   plan('the reader, next');
@@ -1808,7 +1867,7 @@ test('gate cost: a refused call retried changed only in form is logged form-only
   assert.equal(gateOf('Not pushed: full-size work'), 'push-review');
   const ranked = gateCost(log.map((r) => JSON.stringify(r)).join('\n'));
   assert.deepEqual(ranked.map((g) => [g.gate, g.rate]), [['plan', 1], ['push-review', 0]]);
-  assert.match(fs.readFileSync(path.join(HERE, 'gates.mjs'), 'utf8'), /note\(st, call, reason\)/, 'planGate hands every verdict to the ledger');
+  assert.match(fs.readFileSync(path.join(HERE, 'gates.mjs'), 'utf8'), /note\(st, call, reason[,)]/, 'planGate hands every verdict to the ledger');
   // planGate saves its state a second time only when the ledger's kept refusals moved
   const s = session([user('read it')]);
   // the saves planGate itself makes, its run's and advance's left out: read from the caller of save

@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText, progressGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, outcomeLines } from './stages.mjs';
+import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, outcomeLines } from './stages.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -259,13 +259,14 @@ export function rootless(st, c, trees, msg, sigs = {}) {
   if (ROOT_CAUSE.test(promptOf(c))) return [];
   return trees.filter((t) => st.rounds[t]?.n >= ROUNDS && !joins(st, t, c, msg, sigs));
 }
-// a credited review joins its trees' open round, or opens the next with the tree's state now
+// a credited review joins its trees' open round, or opens the next with the tree's state now; each round's open time is
+// kept (opens), so a piece counts only the rounds opened since it started (stages.mjs lessonGaps)
 function countRound(st, c, trees, msg, at, sigs) {
   for (const t of trees) {
     const r = st.rounds[t];
     if (joins(st, t, c, msg, sigs)) { if (c.id && !r.ids.includes(c.id)) r.ids.push(c.id); if (msg && !r.msgs.includes(msg)) r.msgs.push(msg); if (at > r.last) r.last = at; continue; }
     sigs[t] ??= treeSig(t);
-    st.rounds[t] = { n: (r?.n || 0) + 1, last: at, sig: sigs[t], diff: diffSig(t), ids: [c.id || ''], msgs: msg ? [msg] : [] };
+    st.rounds[t] = { n: (r?.n || 0) + 1, last: at, opens: [...(Array.isArray(r?.opens) ? r.opens : r?.last ? [r.last] : []), at], sig: sigs[t], diff: diffSig(t), ids: [c.id || ''], msgs: msg ? [msg] : [] };
   }
 }
 /* The assistant message a call came in, from the transcript's end: a call whose line is still being written is not read
@@ -1218,7 +1219,10 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
   const reason = planGateRun(session, transcript, repos, call, cwd, sub);
   const st = load(session), was = JSON.stringify(st.refusals || []);
-  note(st, call, reason);
+  // a refusal carries the plan and its open piece, so a piece's refusals are counted at its close (lessonGaps)
+  let piece = null;
+  if (reason) { const plan = planPath(session); try { const p = openPiece(plan, section(fs.readFileSync(plan, 'utf8'), 'Goal')); if (p) piece = { plan: p.plan, at: p.at }; } catch { /* no plan: no piece */ } }
+  note(st, call, reason, Date.now(), undefined, piece);
   if (JSON.stringify(st.refusals) !== was) save(session, st); // a second save only when the ledger's kept refusals moved
   return reason;
 }
@@ -1461,7 +1465,9 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     let text = null, changed = 0;
     try { text = fs.readFileSync(plan, 'utf8'); changed = fs.statSync(plan).mtimeMs; } catch { /* no plan: nothing to update */ }
     // a staged plan's piece says what it moved of its stage's Exit, and three that moved nothing replan (§D 28)
-    const owes = text !== null && !planDone(text) ? progressGaps(text, section(text, 'Goal'), plan) : [];
+    // and a piece that closes on evidence of a mistake that would repeat writes its lesson to its home (§D 28, Bounded work)
+    const goal = text !== null ? section(text, 'Goal') : '';
+    const owes = text === null ? [] : [...(!planDone(text) ? progressGaps(text, goal, plan) : []), ...lessonGaps(st, text, goal, openPiece(plan, goal), { session })];
     if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || !concluded(text) || (Number.isFinite(began) && changed + SLACK < began))) {
       carry(session, st); save(session, st);
       if (planDone(text) && remeasured(text) && !concluded(text)) return `The plan at ${plan} is marked done but says no outcome: add an "outcome:" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28). Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;

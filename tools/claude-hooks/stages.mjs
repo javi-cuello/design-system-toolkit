@@ -392,7 +392,48 @@ export function progressGaps(text, goal, plan, file = progressFile()) {
 export function logProgress(text, goal, plan, file = progressFile()) {
   const p = lastProgress(goal);
   if (!currentStages(text)[0] || !p) return;
-  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), stage: pieceStage(text, goal), progress: p, moved: moved(p), replans: replans(text) }) + '\n'); } catch { /* read-only: this piece goes unlogged, and the stall count misses it */ }
+  const lesson = [...String(goal || '').matchAll(LESSON)].pop()?.[1].trim();
+  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), stage: pieceStage(text, goal), progress: p, moved: moved(p), replans: replans(text), ...(lesson ? { lesson } : {}) }) + '\n'); } catch { /* read-only: this piece goes unlogged, and the stall count misses it */ }
+}
+
+/* A piece's lesson (§D 28, Bounded work): a piece that closes (its Goal gains an outcome line its start record did not
+   see) with evidence of a mistake that would repeat writes it to its home, under Goal: "lesson: report <id> — <the
+   mistake, one line>", <id> a report this session opened, reopened or joined (--same) since the piece started, or "lesson: none — <why it cannot
+   repeat>". The evidence, all since the piece's start record: a tree with 2 or more review rounds, the appetite passed,
+   a gate refusal logged against this plan and piece (refusals.mjs), the push gate's left out: it is where the batch's
+   review is asked for by design (gates.mjs stopGate: a turn's end never demands one), so every piece that pushes meets it, or a "course:" line that says it corrected. A clean
+   piece owes nothing; a plan with no appetite keeps no start record, so it owes nothing either (no clock to measure
+   from). [] when it owes nothing, else one gap that names the evidence. */
+const LESSON = /^\W*lesson\W*:[ \t*_`"]*(\S[^\n]*)$/gim;
+// a "course:" line that says it corrected: a positive "corrected", no nothing, never, none, no or not before it in its clause
+const corrected = (goal) => [...String(goal || '').matchAll(/^\W*course\W*:([^\n]*)$/gim)].some(([, l]) =>
+  [...l.matchAll(/\bcorrected\b/gi)].some((m) => !/\b(?:nothing|never|none|no|not)\b/i.test(l.slice(0, m.index).split(/[,;.:—–()]/).pop())
+    && !/^\W*(?:nothing|none|no)\b/i.test(l.slice(m.index + m[0].length))));
+const budgetOf = (text) => (String(text || '').match(/^#+\s*Budget(?![\w-])[^\n]*\n([\s\S]*?)(?=^#+\s|(?![\s\S]))/im) || [])[1] || '';
+// a round stored before opens was kept counts as one, opened at its last (it never shows two it cannot date)
+const opensOf = (r) => (Array.isArray(r?.opens) ? r.opens : r?.last ? [r.last] : []);
+export function lessonGaps(st, text, goal, piece, { now = Date.now(), refusals = path.join(stateDir(), 'toolkit-refusals.jsonl'), reports, session = process.env.CLAUDE_CODE_SESSION_ID || '' } = {}) {
+  const out = outcomeLines(goal);
+  if (!piece || !Number.isFinite(piece.at) || !out || out === piece.outcomes) return [];
+  const since = (t) => (typeof t === 'number' ? t : Date.parse(t)) >= piece.at, evidence = [];
+  // (a round counts by when it opened (gates.mjs countRound): an earlier piece's rounds on the same tree that day are not this one's)
+  const rounds = Object.values(st?.rounds || {}).map((r) => opensOf(r).filter(since).length).filter((n) => n >= 2);
+  if (rounds.length) evidence.push(`${Math.max(...rounds)} review rounds`);
+  const ms = appetiteMs(budgetOf(text));
+  if (ms !== null && now - piece.at > ms) evidence.push(`appetite ${Math.round((now - piece.at) / 60000)}/${Math.round(ms / 60000)} min`);
+  let refused = 0;
+  try { for (const l of fs.readFileSync(refusals, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.kind === 'refusal' && r.gate !== 'push-review' && r.plan === piece.plan && r.piece === piece.at) refused++; } catch { /* a torn line */ } } } catch { /* none yet */ }
+  if (refused) evidence.push(`${refused} gate refusal${refused > 1 ? 's' : ''}`);
+  if (corrected(goal)) evidence.push('the course corrected');
+  if (!evidence.length) return [];
+  const all = [...String(goal || '').matchAll(LESSON)], said = all.length ? all[all.length - 1][1].replace(/[*_`"]/g, '').trim() : '';
+  const ask = `a "lesson:" line under Goal (${evidence.join('; ')}): "lesson: report <id> — <the mistake that would repeat, one line>", <id> a report opened with bin/report open since this piece started (with --meanwhile \"<what sessions do until the fix lands>\", so this session and the next act on it now), or "lesson: none — <why it cannot repeat>" (§D 28, Bounded work)`;
+  if (/^none\s*(?:—|–|-|:)\s*\S/i.test(said)) return [];
+  const m = said.match(/^report\s+([\w-]+)\s*(?:—|–|-|:)\s*\S/i);
+  if (!m) return [ask];
+  // (this session's own open, reopen or --same join (reports.mjs, by): another session's report is not this piece's lesson)
+  if (!session || !events(...(reports ? [reports] : [])).some((e) => ['open', 'reopen', 'join'].includes(e.kind) && e.id === m[1] && e.by === session && Number(e.at) >= piece.at)) return [`${ask}: report ${m[1]} was not opened since this piece started`];
+  return [];
 }
 
 /* A stage past its Size (§D 28): a stage row's Size cell is its appetite in days, counted from the day this machine saw
@@ -413,7 +454,7 @@ export function sizeGaps(text, rec, today = new Date()) {
 /* Piece appetite (§D 28): the Budget's "appetite:" line names a duration ("3 hours", "45 min", "1 day"), timed from the
    piece's start record in toolkit-piece-start.jsonl, never the per-session first edit, so a piece taken up by a second
    session keeps its clock. A plan with an appetite writes a start record on its first gate call with none open, carrying a
-   hash of its Goal (the close's own lines, outcome, course and progress, left out) and the outcome lines the Goal already
+   hash of its Goal (the close's own lines, outcome, course, progress and lesson, left out) and the outcome lines the Goal already
    held; a changed Goal is a new piece with a new clock. Every piece close (gates.mjs close) writes its end. A plan is
    matched by its path only: plans share titles ("# Plan"). */
 export const startFile = () => path.join(stateDir(), 'toolkit-piece-start.jsonl');
@@ -430,7 +471,7 @@ const startsOf = (plan, file) => {
   try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key) out.push(r); } catch { /* a torn line */ } } } catch { /* none yet */ }
   return out;
 };
-const CLOSE_LINE = /^\W*(?:outcome|course|progress)\W*:/i;
+const CLOSE_LINE = /^\W*(?:outcome|course|progress|lesson)\W*:/i;
 // the Goal's outcome lines, joined: an outcome counts for a piece only if these differ from what its start record saw
 export const outcomeLines = (goal) => String(goal || '').split('\n').filter((l) => /^\W*outcome\W*:/i.test(l)).map((l) => l.trim()).join('\n');
 export const goalHash = (goal) => createHash('sha1').update(String(goal || '').split('\n').filter((l) => !CLOSE_LINE.test(l)).map((l) => l.trim()).filter(Boolean).join('\n')).digest('hex');

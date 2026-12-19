@@ -797,3 +797,19 @@ test('deadline: TOOLKIT_GATES=off turns it off with the gates, one switch and no
   assert.equal(deadlineCase(16, { gates: 'off' }).deny, '');
   assert.doesNotMatch(fs.readFileSync(path.join(HERE, 'hooks.mjs'), 'utf8'), /TOOLKIT_DEADLINE/);
 });
+
+test('with a meanwhile but no plan, an unchanged repeat brief sends the meanwhile itself, never a pointer to a plan that does not exist', () => {
+  const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-meanwhile-')));
+  const session_id = `test-${process.pid}-${Date.now()}-meanwhile`;
+  try {
+    fs.writeFileSync(path.join(state, 'reports.jsonl'), JSON.stringify({ at: Date.now(), kind: 'open', v: 2, id: 'mw-1234', tool: 'parity', where: 'tools/parity/run.mjs', repro: 'r', expected: 'e', actual: 'a', impact: 'wrong', meanwhile: 'pass --strict by hand', project: 'p', head: 'h' }) + '\n');
+    const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PLANS_DIR: path.join(state, 'plans'), TOOLKIT_REPORTS_FETCH: 'off' };
+    const go = () => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'brief'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, prompt: 'carry on' }), encoding: 'utf8', env }).stdout || '{}').hookSpecificOutput?.additionalContext || '';
+    spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'start'], { input: JSON.stringify({ session_id, cwd: os.tmpdir(), source: 'compact' }), encoding: 'utf8', env });
+    const first = go();
+    assert.match(first, /pass --strict by hand/, 'the meanwhile is in the first brief');
+    const again = go();
+    assert.match(again, /pass --strict by hand/, 'and in the repeat');
+    assert.doesNotMatch(again, /handed over earlier|toolkit-plan-/, 'never naming a plan');
+  } finally { fs.rmSync(state, { recursive: true, force: true }); fs.rmSync(path.join(os.tmpdir(), `toolkit-plan-brief-${session_id}`), { force: true }); }
+});
