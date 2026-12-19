@@ -1318,7 +1318,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const D = variantDefaults(c), vs0 = c.variants || [];
   const expanded = new Map(), expandAt = (w) => { const k = JSON.stringify(w); if (!expanded.has(k)) expanded.set(k, expand(c, w)); return expanded.get(k); };
   const insideOfAt = (id, e, when) => {
-    const a = expandAt({ ...D, ...when });
+    let a = expandAt({ ...D, ...when });
+    // (one the design places only at a pointer state's value, which the markup draws at the values it holds (a menu list
+    // drawn while open, the design opening it only at focus): its insides as the design sets them there, at the first
+    // such value that places it)
+    if (!a[id]) {
+      const at = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.pointer || []).map((v) => ({ ...when, [k]: v })) : [])).find((w) => expandAt({ ...D, ...w })[id]);
+      if (at) { when = at; a = expandAt({ ...D, ...when }); }
+    }
     if (!a[id] || a[id].kind !== 'instance' || placedOf(library, a[id]) !== placedOf(library, e)) return {};
     // (a numbered copy's look too: no sheet rule reaches inside one, to-code's copySelector)
     const copied = !!copyOf(c, id) || Object.keys(a).some((k) => k !== id && copyOf(c, k) === id);
