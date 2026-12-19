@@ -1140,8 +1140,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     const atCopy = (v) => (!copy ? v : pointerWords(c, v.when) && !(ck && ck in (v.when || {})) ? null : atCopyOf(ck, copy)(v));
     // (adds count where any add names the part otherwise or any variant renames it: an add after a rename gives back
     // its own name there)
-    const vs = (c.variants || []).map(atCopy).filter(Boolean), addNamed = vs.some((v) => (v.add && v.add[id] && (v.add[id].name ?? '') !== (nm ?? '')) || (v.set && `${id}.name` in v.set));
-    const sets = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => (v.set && `${id}.name` in v.set) || (addNamed && v.add && v.add[id]));
+    // (stacked before the copy takes its state key out of a `when`, as foreignAttrs: the design's order, not the copy's)
+    const raw = c.variants || [], vs = [...raw.filter((v) => !v.combination), ...stacked(raw.filter((v) => v.combination))].map(atCopy).filter(Boolean);
+    const addNamed = vs.some((v) => (v.add && v.add[id] && (v.add[id].name ?? '') !== (nm ?? '')) || (v.set && `${id}.name` in v.set));
+    const sets = vs.filter((v) => (v.set && `${id}.name` in v.set) || (addNamed && v.add && v.add[id]));
     const code = byVariant(sets, (v) => lang.str((v.set && `${id}.name` in v.set ? v.set[`${id}.name`] : v.add[id].name) || ''), lang.str(nm || ''));
     return code ? [['data-figma-name', { code }]] : nm ? [['data-figma-name', { lit: nm }]] : [];
   };

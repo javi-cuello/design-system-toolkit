@@ -761,6 +761,12 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
       const no = out(named), line = (s) => (no.match(new RegExp(`[^\\n]*"data-pointer": "${s}"[^\\n]*`)) || [''])[0];
       ok('…and the name that state gives it is said on its copy, the rest\'s on the rest\'s, never by a test of a pointer state',
         /"data-figma-name": "Link \(hover\)"/.test(line('hover')) && /"data-figma-name": "Link \(rest\)"/.test(line('rest')) && !/state === "hover"/.test(no), no); }
+    // (review of 2026-12-20: the copy's names are stacked as the design stacks them, before its state key leaves a
+    // `when`: two two-key combinations, the hover one last, give the hover name at both, never the other)
+    { const two = holder([{ when: { size: 'sm', tone: 'x' }, combination: true, set: { 'link.name': 'B' } }, { when: { state: 'hover', size: 'sm' }, combination: true, set: { 'link.with': { On: 'True' }, 'link.name': 'A' } }], { On: 'False' });
+      two.props = { ...two.props, size: { type: 'enum', values: ['sm', 'md'], default: 'md', axis: true, figma: 'Size' }, tone: { type: 'enum', values: ['x', 'y'], default: 'y', axis: true, figma: 'Tone' } };
+      const hv = (out(two).match(/[^\n]*"data-pointer": "hover"[^\n]*/) || [''])[0];
+      ok('…and that copy\'s names are stacked as the design stacks them: the later combination wins where both hold', /"data-figma-name": \(size === "sm"\) \? "A"/.test(hv), hv); }
     // (S2 F28, 2026-12-11: that card placed in another, at the card's own pointer state there (a date picker's select at
     // focus, its caret a copy per focus): read inside the instance as the copy the card's sheet shows, by the state the
     // instance is at, which the reader forces on it; never the first copy, the rest's, hidden there)
