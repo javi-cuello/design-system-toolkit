@@ -673,6 +673,12 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     ok('…and words that change at a focus or a hover are said to change the accessible name there; at a press, not',
       /T's words change at focus, and its accessible name with them/.test(fo) && !/accessible name/.test(toElement({ ...f, props: { state: { ...f.props.state, values: ['rest', 'press'], pointer: ['press'] } }, variants: [{ when: { state: 'press' }, set: { 't.content': 'Search' } }] }, 'f', { naming: ELEMENT, library: { F: f } })));
     ok('…the hidden span is a bare attribute in JSX', /<span data-words="focus" hidden>/.test(toReact(f, 'f', { naming: CLASS, library: { F: f } })));
+    // (a prop a pointer state alone swaps in, at one size, keeps the text's own words in the rest's span: 2026-12-19, a
+    // label whose prop drives it only at a fluid size's focus drew the prop at every combination)
+    const g = { ...f, props: { ...f.props, size: { type: 'enum', values: ['m', 'fluid'], default: 'm', figma: 'Size' }, label: { type: 'string', default: 'Select', figma: 'Label', sets: ['t'] } }, variants: [{ when: { size: 'fluid', state: 'focus' }, set: { 't.content': '{label}' } }] };
+    const go = toElement(g, 'f', { naming: ELEMENT, library: { F: g } });
+    ok('…a prop only a pointer state swaps in draws in that state\'s span alone: the rest\'s keeps the text\'s own words',
+      /h\("span", \{ "data-words": "rest" \},\s*"Select"\)/.test(go) && /h\("span", \{ "data-words": "focus", hidden: true \},\s*\(size === "fluid"\) \? label : "Select"\)/.test(go), go);
     const css = toCss(f, 'f', { naming: ELEMENT });
     ok('…the sheet shows the rest\'s words and hides the state\'s, and the other way round under the state\'s pseudo-class',
       /> \[data-part="t"\] > \[data-words="focus"\] \{\s*display: none;/.test(css) && /:focus-visible[^{]*> \[data-part="t"\] > \[data-words="rest"\] \{\s*display: none;/.test(css), css);

@@ -1226,7 +1226,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     const first = xs.find((y) => `{${y.key}}` === e.content) || xs.find((y) => !words.some(([, w]) => swapped(w) === y)) || xs[0];
     // (a literal the text holds where every prop setting it is swapped in by a variant, a date field's "Select a
     // date", is drawn as it stands where none is)
-    const literal = e.content && !/^\{[^}]*\}$/.test(e.content) && xs.every((y) => words.some(([, w]) => swapped(w) === y));
+    // (and where a pointer state swaps it in, a label whose prop drives it only at one size's focus: pointerWordsOf, the
+    // rest's span drawing the literal and that state's span the prop where it holds)
+    const pointerSays = spoken.has(id) ? [...spoken.get(id).at.values()].flat() : [];
+    const literal = e.content && !/^\{[^}]*\}$/.test(e.content) && xs.every((y) => [...words, ...pointerSays].some(([, w]) => swapped(w) === y));
     return { swapped, first, literal };
   };
   // which prop a text's words are, as textOf draws them, said on the text (data-words-of, the code prop's name), where
