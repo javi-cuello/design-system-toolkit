@@ -60,7 +60,9 @@
  *
  * Re-plan due, since the last `bin/train replanned`: after a full measure ended (§D 28), said as flat when it read as
  * the full measure before it though fronts landed between them (the landed work moved no measured value); a stage with
- * an Exit command and no Measure one runs an exit check, which makes no re-plan due and is never compared. A front still
+ * an Exit command and no Measure one runs an exit check, which makes no re-plan due and is never compared. A Measure
+ * command that exits 2 with measure.mjs's waitLine (a whole-stage run refused while a project reads under the bar) is
+ * said waiting on those projects, never ended, and makes no re-plan due. A front still
  * queued counts for nothing; no measure starts while one is (its land would move main under it). WIP (worktree branches holding commits main lacks) over twice the batch is said at ready, run and
  * status.
  *
@@ -159,6 +161,10 @@ function readMeasure(rec) {
   m.codes = { measure: m.measure ? code('measure') : null, exit: m.exit ? code('exit') : null };
   const last = m.exit ? 'exit' : 'measure';
   m.state = m.codes[last] !== null ? 'ended' : alive(m.pid) ? 'running' : 'stopped';
+  // (a measure that refused a whole-stage run, exit 2, while a project read under the bar (measure.mjs waitLine) read
+  // nothing: it waits on those projects' fronts, never a measure ended or failed, and makes no re-plan due)
+  const waits = m.codes.measure === 2 && /^measure: waits on (.+?): a whole-stage re-measure waits on their fronts/m.exec((new RegExp('^train: measure begins$([\\s\\S]*?)^train: measure exited', 'm').exec(log) || [])[1] || '');
+  if (waits) { m.state = 'waiting'; m.waits = waits[1]; }
   m.reading = (new RegExp(`^train: ${last} begins$([\\s\\S]*?)^train: ${last} exited`, 'm').exec(log) || [])[1]?.trim() ?? null;
   return m;
 }
@@ -167,7 +173,7 @@ function readMeasure(rec) {
 export function replanDue(main, all = runs(main)) {
   const since = +(readJSON(T('replanned.json'))?.at || 0);
   // (a full measure only: a run of the Exit command alone is an exit checked, which makes no re-plan due)
-  const ended = all.filter((r) => r.measure?.log && r.measure.measure).map((r) => readMeasure(r.measure)).filter((m) => m.state !== 'running');
+  const ended = all.filter((r) => r.measure?.log && r.measure.measure).map((r) => readMeasure(r.measure)).filter((m) => m.state !== 'running' && m.state !== 'waiting');
   const m = ended[ended.length - 1];
   if (!m || m.started <= since) return null;
   const prev = ended[ended.length - 2];
@@ -474,7 +480,7 @@ export function summaryLine(from) {
   const n = (s) => ms.filter((x) => x.state === s).length;
   const lastRun = r ? `last run ${hhmm(r.at)} landed ${r.landed?.length || 0}${r.pending?.length ? `, ${r.pending.length} pending` : ''}${r.dropped?.length ? `, dropped ${r.dropped.length}` : ''}` : 'no run yet';
   const codes = m ? Object.values(m.codes).filter((c) => c !== null) : [];
-  return `train: ${n('ready')} ready${n('moved') ? `, ${n('moved')} to mark again` : ''}; ${lastRun}${m ? `; ${m.measure ? 'measure' : 'exit check'} ${m.state}${codes.length ? ` ${codes.join('/')}` : ''}` : ''}${due ? '; re-plan due' : ''} (bin/train status)`;
+  return `train: ${n('ready')} ready${n('moved') ? `, ${n('moved')} to mark again` : ''}; ${lastRun}${m ? `; ${m.measure ? 'measure' : 'exit check'} ${m.waits ? `waiting on ${m.waits}` : `${m.state}${codes.length ? ` ${codes.join('/')}` : ''}`}` : ''}${due ? '; re-plan due' : ''} (bin/train status)`;
 }
 export function status(from, { plan } = {}) {
   const main = use(mainOf(from)), ms = marks(main), all = runs(main), st = stageOf(plan || undefined);
@@ -490,7 +496,7 @@ export function status(from, { plan } = {}) {
   const m = measureOf(main, all);
   if (m) {
     const c = (k) => (m[k] ? `${k} \`${m[k]}\`${m.codes[k] !== null ? ` exit ${m.codes[k]}` : ''}` : null);
-    console.log(`${m.measure ? 'measure' : 'exit check'} of stage ${m.stage} at ${short(m.sha)} since ${hhmm(m.started)}: ${m.state}; ${[c('measure'), c('exit')].filter(Boolean).join('; ')}; log ${m.log}`);
+    console.log(`${m.measure ? 'measure' : 'exit check'} of stage ${m.stage} at ${short(m.sha)} since ${hhmm(m.started)}: ${m.waits ? `waiting on ${m.waits}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refused it, exit 2)` : m.state}; ${[c('measure'), c('exit')].filter(Boolean).join('; ')}; log ${m.log}`);
   }
   const w = wipLine(main, BATCH.MAX), busy = inFlight(main), due = replanDue(main, all), n = ms.filter((x) => x.state === 'ready').length;
   if (w) console.log(w);

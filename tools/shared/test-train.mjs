@@ -287,6 +287,18 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   const { summaryLine } = await import('./train.mjs');
   assert.match(summaryLine(main), /^train: 0 ready; last run \d\d:\d\d landed 1; measure ended 0\/1; re-plan due \(bin\/train status\)$/);
   train(main, 'replanned');
+  // a whole-stage measure refused by measure.mjs while a project reads under the bar (its waitLine, exit 2): waiting on
+  // that project, never ended, no re-plan due
+  { const { waitLine } = await import('../component-contract/measure.mjs');
+    fs.writeFileSync(path.join(tmp, 'waits.sh'), `#!/bin/sh\necho ${JSON.stringify(`${waitLine(['lib-b'])}, under the S2 bar`)}\nexit 2\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/waits.sh\``, `\`sh ${tmp}/exit.sh\``));
+    const k7 = wt('k7'); edit(k7, 'tools/a/k7.txt', 'k7\n'); reviewed(k7); assert.equal(train(k7, 'ready').code, 0);
+    r = train(main, 'run', '--now', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    const sw = await until(() => { const s = train(main, 'status', '--plan', plan).out; return /: waiting on|: ended/.test(s) && s; });
+    assert.match(sw, /measure of stage S7 at [0-9a-f]{8} since \d\d:\d\d: waiting on lib-b, under the bar: a whole-stage re-measure waits on their fronts/, sw);
+    assert.doesNotMatch(sw, /re-plan due/, sw);
+    assert.match(summaryLine(main), /; measure waiting on lib-b \(bin\/train status\)$/);
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/measure.sh\` prose`, `\`sh ${tmp}/exit.sh\` 0`)); }
   // a land still queued: no measure starts, said, since its land would move main under the measure
   reset();
   const k5 = wt('k5'), k6 = wt('k6'); edit(k5, 'tools/a/k5.txt', 'k5\n'); edit(k6, 'tools/b/k6.txt', 'k6\n'); reviewed(k5, k6);

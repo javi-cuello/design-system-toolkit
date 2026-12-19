@@ -36,7 +36,8 @@ const go = async (projects, rcOf = () => 0, opts = {}) => {
   let live = 0, most = 0;
   const run = async (args, log) => { live++; most = Math.max(most, live); ran.push({ args, log }); events.push(`start ${path.basename(log, '.log')}`);
     await new Promise((r) => setTimeout(r, opts.ms ? opts.ms(log) : 5)); live--; events.push(`end ${path.basename(log, '.log')}`); return rcOf(args); };
-  const rc = await measureAll({ root: '/r', projects, legs: opts.legs || ['self-twice', 'second'], jobs: 4, out }, { layout: opts.layout || ((p) => where(p)), refusal: opts.refusal || (() => null), run,
+  // (the guard on a run of several is its own cases': off unless a case asks for it)
+  const rc = await measureAll({ root: '/r', projects, legs: opts.legs || ['self-twice', 'second'], jobs: 4, out, anyway: opts.anyway ?? true }, { layout: opts.layout || ((p) => where(p)), refusal: opts.refusal || (() => null), run,
     stale: opts.stale, meetsOf: opts.meetsOf || meetsFake(), say: (l) => { said.push(l); events.push(`say ${l}`); }, now: () => new Date(2026, 11, 18, 9, 5) });
   const done = fs.existsSync(path.join(out, 'done.log')) ? fs.readFileSync(path.join(out, 'done.log'), 'utf8').trim().split('\n') : [];
   return { rc, ran, said, done, out, most, events };
@@ -100,6 +101,22 @@ const d = await go(['lib-a', 'nope'], () => 0, { layout: (p) => (p === 'nope' ? 
 ok('measureAll: an unknown label is refused, named, before any step: exit 2, no out folder written', d.rc === 2 && !d.ran.length && d.said.join() === 'no context document for nope' && !d.done.length);
 const e = await go(['lib-a'], () => 0, { refusal: (p) => `refused: ${p} is a real project` });
 ok('measureAll: a project this checkout may not write is refused, before any step', e.rc === 2 && !e.ran.length && /refused: lib-a/.test(e.said[0]));
+
+// the guard: a run of several refused, before any step, while one project's last reading is under the bar
+{ const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, meetsOf: meetsFake((p) => p === 'lib-a') });
+  ok('measureAll guard: two projects, one under the bar by its last reading: refused, exit 2, before any step, no out folder, the project named with its share and why',
+    t.rc === 2 && !t.ran.length && !t.done.length && t.said[0].startsWith('measure: waits on lib-b: a whole-stage re-measure waits on their fronts') && !t.said[0].includes('lib-a')
+    && t.said.includes('  lib-b: panel 80% / 90%, held-out 85% / 85%; panel low, held-out low') && /--projects lib-b\) is allowed; --anyway/.test(t.said.at(-1)), t.said.join('\n')); }
+{ const t = await go(['lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf: meetsFake(() => false) });
+  ok('measureAll guard: one project under the bar runs (a one-project run is allowed)', t.rc === 0 && t.ran.length === 5, t.said.join('\n')); }
+{ const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: true, legs: ['self', 'second'], meetsOf: meetsFake(() => false) });
+  ok('measureAll guard: --anyway runs them all though both are under the bar', t.rc === 0 && t.ran.length === 10 && !t.said.some((l) => /waits on/.test(l)), t.said.join('\n')); }
+{ const fails = new Set(), meetsOf = async (p) => { if (p === 'lib-a' && !fails.has(p)) { fails.add(p); throw new Error('no ledger'); } return { ok: false, rows: [[p, 'not measured', 'not measured', '0', '0', 'no panel, no held-out']], bars: [false] }; };
+  const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf });
+  ok('measureAll guard: a last reading that cannot be read, or none yet, blocks nothing', t.rc === 0 && t.ran.length === 10 && !t.said.some((l) => /waits on/.test(l)), t.said.join('\n')); }
+{ const t = await go(['lib-a', 'lib-b'], () => 0, { anyway: false, legs: ['self', 'second'], meetsOf: meetsFake(() => true) });
+  ok('measureAll guard: control, every project at the bar runs them all', t.rc === 0 && !t.said.some((l) => /waits on/.test(l)) && t.ran.some((r) => r.log.endsWith('/lib-b-round.log')), t.said.join('\n')); }
+ok('optionsOf: --anyway is taken, else off', optionsOf({ root: 'r', projects: 'a,b', rest: ['--anyway'] }).anyway === true && optionsOf({ root: 'r', projects: 'a,b' }).anyway === false);
 
 // the options
 const o = optionsOf({ root: 'some/rel', projects: 'a,b' }, new Date(2026, 11, 18, 9, 5), 77);

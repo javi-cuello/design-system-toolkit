@@ -11,7 +11,13 @@
  * chain, never waiting on another's (a step's turn is the measuring lock's), a project's steps in turn; each measuring leg is its own eval.mjs taking the measuring lock, so the lock's slots pace them. Every
  * step runs from the toolkit's root under TOOLKIT_PROJECTS_ROOT=<root>.
  *
- *   node tools/component-contract/measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs 4] [--out <dir>]
+ *   node tools/component-contract/measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs 4] [--out <dir>] [--anyway]
+ *
+ * More than one project: before any step, each one's last reading is read (status.mjs meets, as the share is). Where one
+ * reads under the stage's bar (meets `bars`), the stage cannot exit whatever the others read, so the run is refused,
+ * exit 2, each such project named with its share and why (waitLine, the line bin/train reads as waiting): a
+ * whole-stage re-measure waits on its fronts, a one-project run (--projects <it>) is allowed, and --anyway skips the
+ * guard. A project whose last reading cannot be read, or has none, blocks nothing.
  *
  * Each step's output goes to <out>/<project>-<step>.log, and a line `== HH:MM <project> <step> rc N Ns` to
  * <out>/done.log as it ends, `== all done HH:MM` last; --out defaults to <projects root>/temp/measure-<date>-<time>-<root's
@@ -22,11 +28,13 @@
  * date or refused: eval would refuse what it leaves stale). A project whose derive or token build fails runs nothing
  * further, each step left said `skipped`; one with no repo has no tokens to build (eval checks none), said. Exits 0 when
  * no step failed, 1 when any did, and 2,
- * before any step, on a usage error, an unknown label, or a project this checkout may not write (trial.cjs labelRefusal,
- * the guard eval's writing modes run).
+ * before any step, on a usage error, an unknown label, a project this checkout may not write (trial.cjs labelRefusal,
+ * the guard eval's writing modes run), or a project under the bar in a run of several.
  * The share, the bar and the verdict go to the terminal and done.log; a share that cannot be read is said, and fails nothing.
  * 2026-12-18: the stage's measure was a hand script per round, its roots, legs and projects typed in each time; then a
  * script per library (derive, self, second, round), each read twice where once would have shown it under the bar.
+ * 2026-12-19 (report 73d2c0c5): a whole-stage re-measure was planned while one project's last reading sat well under
+ * the bar, so the stage could not exit whatever the others read.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +49,9 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 export const LEGS = { self: (p, jobs) => legArgs(p, 'self', jobs), 'self-twice': (p, jobs) => legArgs(p, 'self', jobs, '--twice'), second: (p, jobs) => legArgs(p, 'second', jobs) };
 // the stage whose exit the self and second legs are, the one the share and the verdict are read under
 export const STAGE = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.join() === 'self,second');
-export const USAGE = 'usage: measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs N] [--out <dir>]';
+export const USAGE = 'usage: measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs N] [--out <dir>] [--anyway]';
+// the refusal's first line, read by bin/train (train.mjs readMeasure) as a measure waiting on these projects
+export const waitLine = (ps) => `measure: waits on ${ps.join(', ')}: a whole-stage re-measure waits on their fronts`;
 const hhmm = (d) => d.toTimeString().slice(0, 5);
 
 /* A project's steps in order, each { name, args (to node, from the toolkit's root), prep, failed(rc), one (what its rc 1
@@ -73,22 +83,34 @@ export const runStep = (root) => (args, log) => new Promise((res) => {
   c.on('close', (code) => { fs.closeSync(fd); res(code ?? 2); });
 });
 
-/* The options, checked before any step: { error } or { root, projects, legs, jobs, out }. */
-export function optionsOf({ root, projects, legs, jobs, out, rest = [] }, now = new Date(), pid = process.pid) {
-  const ps = (projects || '').split(',').filter(Boolean), ls = (legs || 'self,second').split(',').filter(Boolean);
+/* The options, checked before any step: { error } or { root, projects, legs, jobs, out, anyway }. */
+export function optionsOf({ root, projects, legs, jobs, out, rest: given = [] }, now = new Date(), pid = process.pid) {
+  const rest = given.filter((x) => x !== '--anyway'), ps = (projects || '').split(',').filter(Boolean), ls = (legs || 'self,second').split(',').filter(Boolean);
   if (rest.length || !root || !ps.length || !ls.length || ls.some((l) => !LEGS[l]) || (jobs != null && !/^[1-9]\d*$/.test(jobs))) return { error: `${rest.length ? `${rest[0]} is not an option here\n` : ''}${USAGE}` };
   const p2 = (n) => String(n).padStart(2, '0'), stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}-${p2(now.getHours())}${p2(now.getMinutes())}`;
-  return { root: path.resolve(root), projects: ps, legs: ls, jobs: +(jobs || 4), out: path.resolve(out || path.join(req('../snapshot/projects.cjs').defaultRoot(), 'temp', `measure-${stamp}-${path.basename(path.resolve(root))}-${pid}`)) };
+  return { root: path.resolve(root), projects: ps, legs: ls, jobs: +(jobs || 4), out: path.resolve(out || path.join(req('../snapshot/projects.cjs').defaultRoot(), 'temp', `measure-${stamp}-${path.basename(path.resolve(root))}-${pid}`)), anyway: given.includes('--anyway') };
 }
 
 /* Every project measured, side by side. layout(label) → its layout or { error }; refusal(label) → why this checkout may
    not write it, or nothing; run(args, log) → a promise of its exit code; stale(label, layout) → its stale contracts (none:
    no derive; not given: derive always); meetsOf(label) → a promise of status.mjs meets(STAGE, [label]) ({ ok, rows, bars });
    say(line) to the terminal. → 0, 1 or 2. */
-export async function measureAll({ root, projects, legs, jobs, out }, { layout, refusal, run, stale = null, meetsOf, say = console.log, now = () => new Date() }) {
+export async function measureAll({ root, projects, legs, jobs, out, anyway = false }, { layout, refusal, run, stale = null, meetsOf, say = console.log, now = () => new Date() }) {
   const ws = Object.fromEntries(projects.map((p) => [p, layout(p)]));
   const bad = projects.map((p) => ws[p].error || refusal(p)).filter(Boolean);
   if (bad.length) { for (const b of bad) say(b); return 2; }
+  // (several projects, one under the bar by its last reading: the stage cannot exit whatever the others read, so the
+  // whole-stage run waits on that one's fronts; a reading that cannot be read, or none yet, blocks nothing)
+  if (projects.length > 1 && !anyway) {
+    const under = (await Promise.all(projects.map(async (p) => { try { const m = await meetsOf(p), r = m.rows[0];
+      return m.bars[0] || r[1] === 'not measured' || r[2] === 'not measured' ? null : `  ${p}: panel ${r[1]}, held-out ${r[2]}; ${r[5]}`; } catch { return null; } }))).map((l, i) => l && [projects[i], l]).filter(Boolean);
+    if (under.length) {
+      say(`${waitLine(under.map(([p]) => p))}, under the ${STAGE} bar by the last reading, so the stage cannot exit whatever the others read:`);
+      for (const [, l] of under) say(l);
+      say(`next: their fronts, then one alone (--projects ${under[0][0]}) is allowed; --anyway runs them all`);
+      return 2;
+    }
+  }
   fs.mkdirSync(out, { recursive: true });
   const done = path.join(out, 'done.log'), line = (l) => fs.appendFileSync(done, `== ${hhmm(now())} ${l}\n`);
   say(`measure: ${projects.join(', ')} under ${root}, legs ${legs.join(', ')}; logs in ${out}`);

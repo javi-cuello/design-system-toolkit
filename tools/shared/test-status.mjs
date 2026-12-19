@@ -216,9 +216,13 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: exactly 95% on the panel and the held-out set passes (a newer definition only), exit 0', pass.status === 0 && /S1: met/.test(pass.stdout), pass.stdout + pass.stderr);
   const under = meet('exact', 'under');
   ok('--meets: 94.9% held-out fails, exit 1, its share printed', under.status === 1 && /under\s+│ 95%\s+│ 94\.9%/.test(under.stdout) && /held-out low/.test(under.stdout), under.stdout);
+  ok('--meets: not met, the project under the bar named as the blocker a whole-stage re-measure waits on, the one at the bar not',
+    /^blocked by under, under the bar: a whole-stage re-measure waits on their fronts/m.test(under.stdout) && !/blocked by .*exact/.test(under.stdout), under.stdout);
   const stale = meet('stale');
+  ok('--meets: control, a stale reading at the bar names no project under the bar; met names no blocker', !/blocked by/.test(stale.stdout) && !/blocked by/.test(pass.stdout), stale.stdout + pass.stdout);
   ok('--meets: a stale reading fails even at 100%', stale.status === 1 && /stale/.test(stale.stdout) && !/S1: met/.test(stale.stdout), stale.stdout);
   const nohold = meet('nohold');
+  ok('--meets: control, a project not measured is no blocker (measuring it is the remedy)', !/blocked by/.test(nohold.stdout), nohold.stdout);
   ok('--meets: no held-out line is "not measured", never a pass', nohold.status === 1 && /not measured/.test(nohold.stdout) && /no held-out/.test(nohold.stdout), nohold.stdout);
   const miss = meet('exact', 'ghost');
   ok('--meets: a project with no ledger fails as not measured, the others still shown', miss.status === 1 && /ghost\s+│ not measured\s+│ not measured/.test(miss.stdout) && /exact\s+│ 95%/.test(miss.stdout), miss.stdout);

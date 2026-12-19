@@ -15,7 +15,8 @@
  *                                            only when each project's panel AND held-out set read at the stage's target
  *                                            (MEASURES), nothing stale by today's inputs (eval.mjs --figma-stale) and
  *                                            nothing owed; else 1, each project's shares printed, a missing reading
- *                                            "not measured" (never a pass)
+ *                                            "not measured" (never a pass); not met, a last line names the projects
+ *                                            under the bar as the blocker a whole-stage re-measure waits on
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
  *   bin/status --machines                     each registered project's origin: its wip/* branches holding commits its main
@@ -228,6 +229,10 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
   // self leg twice on it)
   return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.map((r) => r.note).filter(Boolean), bars: rows.map((r) => !!r.bar) };
 }
+/* What blocks a stage not met, from meets' result: the projects read under the bar (a share read, `bars` false), the
+   line naming them, else ''. A project not measured is no blocker of a re-measure: measuring it is the remedy. */
+export const underBar = (r) => { const ps = r.rows.filter((row, i) => !r.bars[i] && row[1] !== 'not measured' && row[2] !== 'not measured').map((row) => row[0]);
+  return ps.length ? `\nblocked by ${ps.join(', ')}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refuses it; one alone, --projects <it>, runs)` : ''; };
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
 export function foundIn(panelLedgers, label, root = null) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -366,7 +371,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
     const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);
     const r = meets(id, projects, panel, held, opt('--root'), { staleNow: (p) => today.get(p) });
-    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${r.ok ? 'met' : 'not met'}`);
+    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${r.ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
     process.exit(r.ok ? 0 : 1);
   }
   if (a.includes('--machines')) {
