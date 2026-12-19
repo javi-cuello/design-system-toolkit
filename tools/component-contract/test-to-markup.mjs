@@ -483,6 +483,12 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   ok('…a held one a variant places at a key no library holds, its layers in the base, opens there: its key, props and the base\'s words said; held elsewhere and where the key is set back',
     [...foreignOpened(pick, pl)].join() === 'st' && po.anatomy.st.kind === 'instance' && po.variants[0].set['st.kind'] === 'container' && po.variants[0].set['st.foreign'] === true && po.variants[1].set['st.kind'] === 'instance'
       && /"data-key": "kX"/.test(pel) && /"data-with": "\{\\"Size\\":\\"Large\\"\}"/.test(pel) && /"Zone"/.test(pel) && /placed\(parts\["st"\], renderTag/.test(pel), pel);
+  // (and where that variant also names the component, as a reading does: the held one by the library's label, the
+  // unheld one by its own name; the key no library holds decides, never the name)
+  const named = { ...pick, anatomy: { ...pick.anatomy, st: { ...pick.anatomy.st, component: 'Tag (remote kT)' } },
+    variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Tag', 'st.key': 'kX' } }, { when: { tone: 'error', big: true }, set: { 'st.component': 'Tag (remote kT)', 'st.key': 'kT' }, combination: true }] };
+  ok('…and where that variant names the component beside the key no library holds, as a reading says it: opened the same',
+    [...foreignOpened(named, { Tag: tagK, Pick: named })].join() === 'st', JSON.stringify([...foreignOpened(named, { Tag: tagK, Pick: named })]));
 }
 { // a component the library does not hold, swapped in where no prop swaps it: its look and the limits of its size inline
   const tile = { component: 'Tile', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };

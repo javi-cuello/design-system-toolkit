@@ -264,9 +264,10 @@ function opening(c, library) {
     for (let up = e.parent; up && up !== 'root'; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && !opened.has(up)) return null;
     // (or places it by its key alone, the part's name kept, at a key no library holds, the layers the base records under
     // it drawn there: another set of that name, a time picker's nested select base at Warning, its words and layout the
-    // design's there, never the held one's defaults)
+    // design's there, never the held one's defaults; so too where that variant also names the component, a reading naming
+    // the held one by the library's label and the unheld one by its own: the key no library holds decides, never the name)
     const under = Object.values(anatomy).some((x) => x && x.parent === id);
-    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && Object.values(v.add || {}).some((x) => x && x.parent === id) : under && keyOff(v, id, e)); });
+    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && (Object.values(v.add || {}).some((x) => x && x.parent === id) || (under && keyOff(v, id, e))) : under && keyOff(v, id, e)); });
     return at.length ? new Set(at) : null;
   };
   // (a variant that sets the part's key, no swap, at a key no library holds)
