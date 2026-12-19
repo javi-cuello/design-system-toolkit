@@ -5630,6 +5630,39 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);
   ok('…and where it is still drawn open, a frame saying no key has none, never the held one\'s', expand(still, { size: 'md', tone: 'warn' }).st.key === undefined && still.variants[2].set['st.key'] === null, JSON.stringify(still.variants[2].set));
+  // (the drop is an invariant, so it is checked as one: over many contracts drawn at random (seeded), the restated
+  // `instance` dropped from a variant that reads the held one again, put back, leaves what expand draws the same at every
+  // combination: a hand-picked case found one layer order at a time, four review rounds of them, 2026-12-19)
+  { let seed = 20261220; const R = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const pick = (xs) => xs[Math.floor(R() * xs.length)];
+    const props = { size: { type: 'enum', values: ['lg', 'md'], default: 'lg' }, tone: { type: 'enum', values: ['ok', 'warn'], default: 'ok' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest' } };
+    const whenOf = () => { const w = {}; for (const k of Object.keys(props)) if (R() < 0.5) w[k] = pick(props[k].values); return Object.keys(w).length ? w : { tone: 'warn' }; };
+    const layer = () => pick([
+      () => ({ set: { 'st.kind': pick(['container', 'instance']) } }),
+      () => ({ add: { st: { ...(R() < 0.7 ? { kind: pick(['container', 'instance']) } : {}), parent: 'root' } } }),
+      () => ({ remove: ['st'] }),
+      () => ({ set: { 'st.with': { Size: pick(['Large', 'Medium']) } } }),
+    ])();
+    const opener = () => ({ when: { tone: 'warn' }, set: { ...(R() < 0.8 ? { 'st.kind': 'container' } : {}), 'st.foreign': 'Base', 'st.foreignKey': 'kX' } });
+    const reader = () => ({ when: { ...whenOf(), tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } });
+    const random = () => {
+      const variants = [opener(), ...Array.from({ length: Math.floor(R() * 4) }, () => ({ when: whenOf(), ...layer() })), reader()];
+      for (let k = variants.length - 1; k > 1; k--) if (R() < 0.3) { const m = 1 + Math.floor(R() * k); [variants[k], variants[m]] = [variants[m], variants[k]]; }
+      for (const v of variants) if (R() < 0.3) v.combination = true;
+      return { props, anatomy: { root: { kind: 'container' }, st: R() < 0.8 ? { kind: 'instance', parent: 'root', component: 'Base', key: 'kB' } : { kind: 'container', parent: 'root' } }, variants };
+    };
+    const combos = [];
+    for (const size of props.size.values) for (const tone of props.tone.values) for (const state of props.state.values) combos.push({ size, tone, state });
+    const N = 2000, bad = []; let dropped = 0;
+    for (let n = 0; n < N; n++) {
+      const x = random(), was = JSON.parse(JSON.stringify(x));
+      foreignAsInstance(x);
+      const back = JSON.parse(JSON.stringify(x));
+      for (const [i, v] of was.variants.entries()) if ((v.set || {})['st.kind'] === 'instance' && !('st.kind' in (x.variants[i].set || {}))) { back.variants[i].set['st.kind'] = 'instance'; dropped++; }
+      const off = combos.filter((w) => JSON.stringify(expand(x, w).st) !== JSON.stringify(expand(back, w).st));
+      if (off.length) bad.push(`${JSON.stringify(was.anatomy.st)} ${JSON.stringify(was.variants)} at ${JSON.stringify(off[0])}`);
+    }
+    ok(`…and over ${N} random contracts, its restated \`instance\` dropped (${dropped} times) changes what expand draws at no combination`, !bad.length && dropped > N / 10, `${bad.length} differ, the first: ${bad[0]}`); }
 }
 { // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
   // it there (ownInsides: a part of an instance it draws open keeps its place); inside a held one it keeps none (2026-11-27)
