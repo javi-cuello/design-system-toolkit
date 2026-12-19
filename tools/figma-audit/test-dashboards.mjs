@@ -47,9 +47,24 @@ s.listen(port, '127.0.0.1', () => s6.listen(port, '::1'));
 if (idle) setTimeout(() => process.send({ idleExit: true }, () => setTimeout(() => process.exit(75), 800)), idle + slow);
 `);
 
-// spares s1, s2, s4, s5: a port free when looked at may be taken by a test running beside this one before the service
-// tries it, and two spares ran out on CI (report e043bacd, 2026-12-19)
-const ports = []; for (let i = 0; i < 11; i++) ports.push(await freePort());
+// a service started by hand for byhand, answering /alive for it; and a listed one that answers for nothing (dying)
+const hand = http.createServer((q, res) => res.end(q.url === '/alive' ? '{"label":"byhand"}' : '{}'));
+await new Promise((r) => hand.listen(0, '127.0.0.1', r));
+const handPort = hand.address().port; let deadPort = await freePort();
+const older = http.createServer((q, res) => res.end('{"ok":true}'));
+await new Promise((r) => older.listen(0, '127.0.0.1', r));
+const olderPort = older.address().port;
+// one that takes the connection and never answers (busy): timed out as unsure, never given a second writer
+const hung = http.createServer(() => {});
+await new Promise((r) => hung.listen(0, '127.0.0.1', r));
+const hungPort = hung.address().port;
+process.on('exit', () => hung.close());
+process.on('exit', () => older.close());
+process.on('exit', () => hand.close());
+// spares s1, s2, s4, s5, each port distinct and none the test's own servers hold: a port freePort found is closed again,
+// so a later draw or a server on port 0 could take it, and the [::1] case once found no spare left on CI (report e043bacd)
+const ports = [];
+while (ports.length < 11) { const n = await freePort(); if (!ports.includes(n) && ![handPort, olderPort, hungPort].includes(n)) ports.push(n); }
 const [front, pa, pb, pc, pd, pe, s1, s2, s3, s4, s5] = ports;
 const until = async (cond, ms = 10000) => { for (const end = Date.now() + ms; !cond() && Date.now() < end;) await sleep(50); return cond(); };
 // a machine with no IPv6 loopback (a CI container): the [::1] cases cannot be made there, and are said to be skipped
@@ -66,20 +81,6 @@ const projects = [
   { label: 'hung', data: path.join(dir, 'hung'), port: s3 },
   { label: 'busy', data: path.join(dir, 'busy'), port: s3, busy: true },
 ];
-// a service started by hand for byhand, answering /alive for it; and a listed one that answers for nothing (dying)
-const hand = http.createServer((q, res) => res.end(q.url === '/alive' ? '{"label":"byhand"}' : '{}'));
-await new Promise((r) => hand.listen(0, '127.0.0.1', r));
-const handPort = hand.address().port; let deadPort = await freePort();
-const older = http.createServer((q, res) => res.end('{"ok":true}'));
-await new Promise((r) => older.listen(0, '127.0.0.1', r));
-const olderPort = older.address().port;
-// one that takes the connection and never answers (busy): timed out as unsure, never given a second writer
-const hung = http.createServer(() => {});
-await new Promise((r) => hung.listen(0, '127.0.0.1', r));
-const hungPort = hung.address().port;
-process.on('exit', () => hung.close());
-process.on('exit', () => older.close());
-process.on('exit', () => hand.close());
 const forks = [], asked = [];
 // (`liar`: a port said free though it is not, as one taken between the look and the bind is)
 let liar = null;
