@@ -470,6 +470,17 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const beside = { ...back, variants: [...back.variants, { when: { big: true }, set: { 'st.component': 'Tag' } }] };
   const ss = openForeign(beside, { Tag: tag, Note: beside }).variants[2].set;
   ok('…a variant beside the opener that sets the held component is left as the design says it', !('st.kind' in ss) && !('st.foreign' in ss), JSON.stringify(ss));
+  // (2026-12-19: a held one a variant places by its key alone, the part's name kept, at a key no library holds, the layers
+  // the base records under it: opened there, its words the base's, the key and props said; the held one elsewhere, and
+  // again where a narrower variant sets the held key back)
+  const tagK = { ...tag, figma: { key: 'kT' } };
+  const pick = { contract: 1, component: 'Pick', props: { tone: { type: 'enum', values: ['info', 'error'], default: 'info', figma: 'Tone' }, big: { type: 'boolean', default: false, figma: 'Big' } },
+    anatomy: { root: { kind: 'container' }, st: { kind: 'instance', parent: 'root', component: 'Tag', key: 'kT', with: { Size: 'Large' } }, 'st/word': { kind: 'text', parent: 'st', order: 0, content: 'Zone' } },
+    variants: [{ when: { tone: 'error' }, set: { 'st.key': 'kX' } }, { when: { tone: 'error', big: true }, set: { 'st.key': 'kT' }, combination: true }] };
+  const pl = { Tag: tagK, Pick: pick }, po = openForeign(pick, pl), pel = toElement(pick, 'pick', { naming: ELEMENT, library: pl });
+  ok('…a held one a variant places at a key no library holds, its layers in the base, opens there: its key, props and the base\'s words said; held elsewhere and where the key is set back',
+    [...foreignOpened(pick, pl)].join() === 'st' && po.anatomy.st.kind === 'instance' && po.variants[0].set['st.kind'] === 'container' && po.variants[0].set['st.foreign'] === true && po.variants[1].set['st.kind'] === 'instance'
+      && /"data-key": "kX"/.test(pel) && /"data-with": "\{\\"Size\\":\\"Large\\"\}"/.test(pel) && /"Zone"/.test(pel) && /placed\(parts\["st"\], renderTag/.test(pel), pel);
 }
 { // a component the library does not hold, swapped in where no prop swaps it: its look and the limits of its size inline
   const tile = { component: 'Tile', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };

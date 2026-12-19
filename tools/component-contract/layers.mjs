@@ -262,9 +262,15 @@ function opening(c, library) {
     const e = anatomy[id];
     if (!e || e.kind !== 'instance' || !held(e) || driven.has(id)) return null;
     for (let up = e.parent; up && up !== 'root'; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && !opened.has(up)) return null;
-    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !!sw && !(`${id}.kind` in s) && !held(sw) && Object.values(v.add || {}).some((x) => x && x.parent === id); });
+    // (or places it by its key alone, the part's name kept, at a key no library holds, the layers the base records under
+    // it drawn there: another set of that name, a time picker's nested select base at Warning, its words and layout the
+    // design's there, never the held one's defaults)
+    const under = Object.values(anatomy).some((x) => x && x.parent === id);
+    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !(`${id}.kind` in s) && (sw ? !held(sw) && Object.values(v.add || {}).some((x) => x && x.parent === id) : under && keyOff(v, id, e)); });
     return at.length ? new Set(at) : null;
   };
+  // (a variant that sets the part's key, no swap, at a key no library holds)
+  const keyOff = (v, id, e) => { const k = ((v && v.set) || {})[`${id}.key`]; return typeof k === 'string' && !held({ component: e.component, key: k }); };
   for (const id of Object.keys(all).sort((a, b) => a.split('/').length - b.split('/').length)) {
     const es = [anatomy[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
     if (!es.length || es.some((e) => e.kind !== 'instance' || held(e)) || (driven.has(id) && filled.has(id))) continue;
@@ -319,7 +325,7 @@ function opening(c, library) {
   // field no later variant sets; one beside it is left as the design says it)
   // (laid over: it holds wherever it does with an opener's props, as a combination narrower than that opener)
   const over = (v, o) => v !== o && Object.entries(o.when || {}).every(([k, x]) => (v.when || {})[k] === x);
-  const backTo = (v, id) => { const sw = swapIn(v, id); return !!sw && held(sw) && [...swappedIn.get(id)].some((o) => over(v, o)); };
+  const backTo = (v, id) => { const sw = swapIn(v, id), k = ((v && v.set) || {})[`${id}.key`], e = anatomy[id] || {}; return (sw ? held(sw) : typeof k === 'string' && held({ component: e.component, key: k })) && [...swappedIn.get(id)].some((o) => over(v, o)); };
   const setOpen = (v, w) => {
     const ids = [...swappedIn].filter(([, at]) => at.has(v)).map(([id]) => id), back = [...swappedIn.keys()].filter((id) => backTo(v, id) && !(`${id}.kind` in (v.set || {})));
     if (!ids.length && !back.length) return w;
