@@ -1487,6 +1487,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 {
+  // a reading of a placed instance's insides as its component draws them, in what a browser adds to them: the mark that a
+  // box's children meet (from-code's `overlap`, stackLikeDesign's), the far edges it measures of a scaled part, a
+  // vector's paths the walk records inside no instance, and a size Chrome serves at six significant digits
+  // (browser-fact:number-serialised-six-significant-digits): the component's, cut. A colour of its own stays (2026-12-19:
+  // a select's status icon, read back whole at a state whose design lists it alone)
+  const main = { component: 'S', props: {}, anatomy: { root: { kind: 'container' }, wrap: { kind: 'container', parent: 'root', width: 16, height: 16, layout: { direction: 'column' } }, 'wrap/glyph': { kind: 'container', parent: 'wrap', width: 16, height: 16, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, 'wrap/glyph/vector': { kind: 'graphic', parent: 'wrap/glyph', width: 14.000008, height: 13.500008, background: 'C/yellow' } }, variants: [] };
+  const m = (x) => (x === 'S' ? main : null);
+  const read = (bg) => ({ root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'S' }, 's/wrap': { kind: 'container', parent: 's', width: 16, height: 16, layout: { direction: 'column' }, overlap: true }, 's/wrap/glyph': { kind: 'container', parent: 's/wrap', width: 16, height: 16, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, 's/wrap/glyph/vector': { kind: 'graphic', parent: 's/wrap/glyph', width: 14, height: 13.5, background: bg, paths: [{ data: 'M 0 0 L 14 0 L 7 13.5 Z' }] } });
+  const same = read('C/yellow'), other = read('C/orange');
+  ownInsides(same, m, { partial: true, reading: true }); ownInsides(other, m, { partial: true, reading: true });
+  ok('in a reading, a placed instance\'s insides as its component draws them, a browser\'s marks, far edges, paths and digits aside, are the component\'s; a colour of its own is kept',
+    !Object.keys(same).some((k) => k.startsWith('s/')) && other['s/wrap/glyph/vector'].background === 'C/orange', JSON.stringify(Object.keys(same)));
+}
+
+{
   // an icon coloured on its instance (code's way) at the colour its component gives the glyph inside (Figma's way) is the
   // component's; a colour the component does not give is the instance's own. In an instance the design keeps whole it
   // stays: the design keeps the glyph's colour there too (a library's select chevron: Icon/icon-primary, read back as none)
@@ -1820,6 +1835,29 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a set of booleans another variant moves a part under stands where this variant\'s own entries and trees place it',
     all.placeUnrecorded === true && all.absolute == null && JSON.stringify(ab.absolute) === '{"x":80,"y":50}' && !ab.placeUnrecorded && !selfCheck(spec, c).length,
     JSON.stringify([all, ab, selfCheck(spec, c)]));
+  // a boolean whose layer lies inside one another of the set hides shows nothing there: a tip inside the label, with the
+  // label hidden, leaves the mark where the label's tree alone puts it (2026-12-19: a select's borders, Show toggletip
+  // inside the label Show label hides), never placeUnrecorded
+  { const fbox = (name, x, children) => ({ ...box(name, x), ...(children && { children }) });
+    const ftree = (name, { label = true, tip = false }, x) => ({ name, type: 'COMPONENT', w: 200, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED',
+      children: [...(label ? [fbox('Label', 0, tip ? [box('Tip', 0)] : [])] : []), box('Body', label ? 10 : 0), mark(x)] });
+    const field = { name: 'Field', id: '9:9', props: { 'Show label': 'BOOLEAN', 'Show tip': 'BOOLEAN', Size: ['md'] }, defaults: { 'Show tip': false },
+      links: { 'Show label': { kind: 'visible', layers: [['Label']] }, 'Show tip': { kind: 'visible', layers: [['Label', 'Tip']] } },
+      variants: [ftree('Size=md', {}, 100), ftree('Size=md, Show label=False', { label: false }, 90), ftree('Size=md, Show tip=True', { tip: true }, 101)] };
+    const fc = derive(field), at = expand(fc, { size: 'md', showLabel: false, showTip: true }).mark;
+    ok('a boolean whose layers another of the set hides moves nothing there: the part stands where the other\'s tree puts it',
+      JSON.stringify(at.absolute) === '{"x":90,"y":50}' && !at.placeUnrecorded && !selfCheck(field, fc).length, JSON.stringify([at, selfCheck(field, fc)]));
+  }
+  // two booleans that hide the same layer (both on by default, each tree without the label) are not each other's moot:
+  // both off, each moving the mark its own way, no tree says where it stands (review of 9284122d, finding 4)
+  { const stree = (name, label, x) => ({ name, type: 'COMPONENT', w: 200, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED',
+      children: [...(label ? [box('Label', 0)] : []), box('Body', label ? 10 : 0), mark(x)] });
+    const same = { name: 'Same', id: '9:10', props: { 'Show a': 'BOOLEAN', 'Show b': 'BOOLEAN', Size: ['md'] },
+      links: { 'Show a': { kind: 'visible', layers: [['Label']] }, 'Show b': { kind: 'visible', layers: [['Label']] } },
+      variants: [stree('Size=md', true, 100), stree('Size=md, Show a=False', false, 90), stree('Size=md, Show b=False', false, 80)] };
+    const sc = derive(same), both = expand(sc, { size: 'md', showA: false, showB: false }).mark;
+    ok('two booleans that hide the same layer are not each other\'s moot: both off, the part\'s point is unrecorded',
+      JSON.stringify([sc.props.showA.shows, sc.props.showB.shows]) === '[["label"],["label"]]' && both.placeUnrecorded === true && both.absolute == null, JSON.stringify([sc.props.showA.shows, sc.props.showB.shows, both])); }
   // lg drawing the first boolean's layer but walking no tree flipped for it: where its mark stands at md's sets that
   // name it is unmeasured, said by selfCheck, never passed as held
   const thin = { ...spec, variants: spec.variants.filter((v) => v.name !== 'Size=lg, Show a=False') };

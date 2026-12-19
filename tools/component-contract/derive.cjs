@@ -46,7 +46,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, UNBLENDED } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, UNBLENDED, sameAsRead } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -1012,7 +1012,14 @@ function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } =
         // (emptied: every layer it holds is one a boolean shows and that boolean is off there)
         const hidden = (c) => flags.some((p) => at[p] === false && (props[p].shows || []).includes(c));
         const emptied = held.size > 0 && [...held].every(hidden);
-        out.push({ at, k, absolute: emptied ? x.absolute : null, size: S.length, i, flags: Object.fromEntries(S.map((p) => [p, at[p]])) });
+        // (a boolean every layer of which lies strictly inside one another of the set hides there shows nothing: the combination
+        // draws as the rest alone, so where one boolean or none is left, its tree's point, or the variant's own; a
+        // select's toggletip in the label its Show label hides)
+        const inside = (c, h) => c.startsWith(`${h}/`);
+        const moot = (p) => (props[p].shows || []).length > 0 && props[p].shows.every((c) => S.some((q) => q !== p && at[q] === false && (props[q].shows || []).some((h) => inside(c, h))));
+        const live = S.filter((p) => !moot(p)), lone = live.length === 1 ? family.find((g) => rows[g].when[live[0]] !== r.when[live[0]]) : undefined;
+        const left = live.length === S.length ? undefined : !live.length ? x.absolute : lone != null && flat[lone].anatomy[k] ? (flat[lone].anatomy[k].placeUnrecorded ? null : flat[lone].anatomy[k].absolute || null) : undefined;
+        out.push({ at, k, absolute: left !== undefined ? left : emptied ? x.absolute : null, size: S.length, i, flags: Object.fromEntries(S.map((p) => [p, at[p]])) });
       }
     }
   });
@@ -1533,6 +1540,20 @@ function asGlyphOf(e, x, reading) {
   const { asset: _, iconSize, ...rest } = e;
   return { ...rest, kind: 'instance', component: x.component, ...(iconSize != null && { with: { ...(rest.with || {}), Size: iconSize } }) };
 }
+/* A reading's layer without what a browser adds to its component's part, where that part states none: the mark that the
+   box's children meet (from-code's `overlap`, stackLikeDesign's to read, no field of the drawing), a scaled or pinned
+   part's far edges it measures (to-figma's pinned compares them where both sides state them), a vector's paths, which
+   the walk records inside no instance (to-figma drops them so); and a size Chrome serves at six significant digits
+   (browser-fact:number-serialised-six-significant-digits), the part's own within sameAsRead. For a reading only. */
+function readAs(y, x, reading) {
+  if (!reading || !y || !x) return y;
+  const r = { ...y };
+  delete r.overlap;
+  if (r.paths && !x.paths) delete r.paths;
+  if (r.absolute && x.absolute) { const a = { ...r.absolute }; for (const f of ['end', 'bottom']) if (x.absolute[f] === undefined) delete a[f]; r.absolute = a; }
+  for (const f of ['width', 'height']) if (r[f] !== x[f] && typeof sameAsRead === 'function' && sameAsRead(r[f], x[f])) r[f] = x[f];
+  return r;
+}
 // a part without the size it keeps only while empty (whileEmpty): an instance's layer keeps none (anatomies), so its
 // component's part is compared without it
 const emptyless = (e) => { if (!e || !e.whileEmpty) return e; const r = { ...e }; for (const f of e.whileEmpty) delete r[f]; delete r.whileEmpty; return r; };
@@ -1833,7 +1854,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
       const y1 = asGlyphOf(anatomy[k], x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
-      const y = host(k) !== id && y0.constraints && !y0.absolute && !x.constraints ? (({ constraints: _, ...r }) => r)(y0) : y0;
+      const y = readAs(host(k) !== id && y0.constraints && !y0.absolute && !x.constraints ? (({ constraints: _, ...r }) => r)(y0) : y0, x, reading);
       if (swapped.some((s) => mk.startsWith(s + '/'))) { const bare = (o) => Object.fromEntries(Object.entries(o).filter(([f]) => !SHAPE_OF.has(f))); return look(arcForm(bare(y))) === look(arcForm(bare(x))); }
       if (look(arcForm(y)) === look(arcForm(x))) return true;
       // a part pinned to its parent's far edge (bottom, end) stands where the parent's size puts it: its near offset
