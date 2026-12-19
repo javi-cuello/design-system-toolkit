@@ -1800,14 +1800,25 @@ const NO_MAINS = () => null;
 // them); then its children say their place by order wherever it is restacked, every combination alike, as their
 // z-index is said, so no rule layered over another leaves one child of it with an order and one without)
 const LONE = new WeakMap();
-function loneSomewhere(c, box) {
+// (a box inside a placed component, `host` placing `m`: its flow holds that component's own children too, at the props
+// the instance is placed at (atProps), wherever this contract draws them or leaves them unsaid, as a part a variant adds
+// only where it restyles it; one its base lists and a combination does not draw is taken away there: an order written
+// on a box thought lone moves the placed component's own parts and what paints on top, browser-fact:flex-order-sorts-layout-and-paint)
+function loneSomewhere(c, box, host = null, m = null) {
   if (!LONE.has(c)) { const D = variantDefaults(c); LONE.set(c, { drawn: combinations(c).map((m) => expand(c, { ...D, ...m })), boxes: new Map() }); }
-  const memo = LONE.get(c);
-  if (!memo.boxes.has(box)) {
+  const memo = LONE.get(c), key = host && m ? `${box}\0${host}` : box;
+  if (!memo.boxes.has(key)) {
     const out = (y) => y.position === 'absolute' || !!y.absolute;
-    memo.boxes.set(box, memo.drawn.some((A) => !!A[box] && Object.values(A).filter((y) => y.parent === box && !out(y)).length < 2));
+    const placed = new Map(), rel = host && (box === host ? 'root' : box.slice(host.length + 1));
+    const own = (A) => {
+      if (!host || !m || !A[host]) return 0;
+      const w = JSON.stringify(A[host].with || {});
+      if (!placed.has(w)) placed.set(w, Object.entries(atProps(m, A[host].with || {}) || {}).filter(([k, y]) => k !== 'root' && y && (y.parent || 'root') === rel && !out(y)).map(([k]) => `${host}/${k}`));
+      return placed.get(w).filter((id) => !A[id] && !(id in (c.anatomy || {}))).length;
+    };
+    memo.boxes.set(key, memo.drawn.some((A) => !!A[box] && Object.values(A).filter((y) => y.parent === box && !out(y)).length + own(A) < 2));
   }
-  return memo.boxes.get(box);
+  return memo.boxes.get(key);
 }
 function rankIn(a, id) {
   const up = a[id].parent, sibs = Object.keys(a).map((k, i) => [k, a[k].order ?? 0, i]).filter(([k]) => a[k].parent === up);
@@ -1954,7 +1965,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const heldOrder = (A) => {
         const x = A[id], P = x && A[x.parent];
         if (!P || !P.layout || !restacked(m, placedSettings(m, mains, t), mains).has(x.parent === host ? 'root' : x.parent.slice(host.length + 1))) return null;
-        return loneSomewhere(c, x.parent) ? String(rankIn(A, id) + 1) : null;
+        return loneSomewhere(c, x.parent, host, m) ? String(rankIn(A, id) + 1) : null;
       };
       const ord = heldOrder(a), ordAt = B[id] ? heldOrder(B) : null, order = ord ? [['order', ord]] : ordAt ? [['order', 'unset']] : [];
       const decls = [...order, ...over.mine.filter(([p, v]) => over.theirs.get(p) !== v || base.has(p) || ever.has(p)).map(([p, v, note]) => [p, v, note, over.theirs.get(p) === v]), ...over.removed.map((p) => [p, 'unset']), ...[...new Set([...base, ...ever])].filter((p) => !said.has(p) && !over.theirs.has(p)).map((p) => [p, 'unset', undefined, true])];

@@ -741,7 +741,13 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   ok('a copy opened into a container restacks its box where a part spills from deeper down', has(dcss, /\[data-ro\][^{]*\.ds-held__box$/, { 'isolation': 'isolate' }) && has(dcss, /\[data-ro\][^{]*\.ds-held__a$/, { 'z-index': '2' }), dcss);
   ok('a copy a later variant opens of an instance another variant adds stacks by z-index as its own', has(lcss2.split('[data-ro]').slice(1).join(''), /\.ds-held__a$/, { 'z-index': '3' }), lcss2);
   ok('a holder that leaves one child in the flow of a box a placed component restacks says each one\'s place by order, at every combination',
-    rule(fcss, '.ds-field > .ds-field__p > .ds-held__a')['order'] === '1' && rule(fcss, '.ds-field > .ds-field__p > .ds-held__i')['order'] === '2' && rule(fcss, '.ds-field:where([data-open]:not([data-open="false"])) > .ds-field__p > .ds-held__bg')['order'] === '2', fcss); }
+    rule(fcss, '.ds-field > .ds-field__p > .ds-held__a')['order'] === '1' && rule(fcss, '.ds-field > .ds-field__p > .ds-held__i')['order'] === '2' && rule(fcss, '.ds-field:where([data-open]:not([data-open="false"])) > .ds-field__p > .ds-held__bg')['order'] === '2', fcss);
+  // (but a child the holder leaves unsaid is still the placed component's own, in the same flow: a holder listing one
+  // of two leaves the box two, so no order moves the placed component's parts; 2026-12-19, a reading's base that left
+  // out a part only other states add)
+  const unsaid = { ...field, anatomy: Object.fromEntries(Object.entries(field.anatomy).filter(([k]) => k !== 'p/box/i')), variants: [] };
+  const ucss = toCss(unsaid, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? held : null) });
+  ok('…a child the holder leaves unsaid counts in the placed component\'s flow: no order where the box holds two', !sets(ucss, 'order'), ucss); }
 // a turned part in a restacked box: its wrapper is what the box lays out and stacks (a size container, its own stacking
 // context: css-contain-3 §3), so its place by z-index is said on the wrapper, beside its order, and not on the part inside
 { const row = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
