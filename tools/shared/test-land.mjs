@@ -356,9 +356,10 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 // (r) a red quick check refuses to queue, naming what failed, before any wait for the lock or a full check
 // (2026-11-24: two lands went red on quick-check steps after 13 minutes each)
 { const H = wt('n11'); fs.writeFileSync(path.join(H, 'n11.txt'), 'QUICKBAD\n'); git(H, 'add', '.'); git(H, 'commit', '-qm', 'n11');
-  const n0 = runs(), quick = () => fs.readFileSync(`${count}.quick`, 'utf8').split('\n').filter(Boolean).length, q0 = quick();
+  const n0 = runs(), quick = () => fs.readFileSync(`${count}.quick`, 'utf8').split('\n').filter(Boolean).length, q0 = quick(), e0 = events().length;
   r = await quiet(() => land(H));
   assert.equal(r.code, 1, r.out);
+  assert.deepEqual(events().slice(e0).map((e) => `${e.kind} ${e.outcome}`), ['land red'], 'one failure, one event: the land\'s, never its quick check\'s too');
   assert.match(r.out, /not queued: the quick check is red: every README and skill reads plainly/, r.out);
   assert.match(r.out, /t\.md: too long/, `the failure's detail is shown: ${r.out}`);
   assert.equal(runs(), n0, 'no full check');

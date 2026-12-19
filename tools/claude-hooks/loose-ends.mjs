@@ -453,25 +453,54 @@ const HANDBACK = /agent-message from="([\w-]+)">\s*\[Subagent hand-back\][^\n]*?
 export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events } = {}) {
   const out = { failures: [], lesson: false };
   if (!transcript || !fs.existsSync(transcript)) return out;
-  const { linesBackward, backgroundOutcomes, backgroundId, mayEnd } = await import('./stop-items.mjs');
+  const { linesBackward, backgroundOutcomes, backgroundId, mayEnd, mayAgentLaunch } = await import('./stop-items.mjs');
   const { isReview } = await import('./gates.mjs');
   const calls = new Map(), results = [], notes = [];
   // (the turn's start: its message's time, else the earliest record read)
   let from = Infinity;
   const stamp = (line) => { const t = Date.parse((line.match(/"timestamp":"([^"]+)"/) || [])[1] || ''); if (t < from) from = t; };
-  for (const line of linesBackward(fs, transcript)) {
-    if (turn && line.includes(`"uuid":"${turn}"`)) { from = Infinity; stamp(line); break; }
-    stamp(line);
-    if (!line.includes('"tool_use"') && !line.includes('"tool_result"') && !mayEnd(line)) continue;
-    let rec; try { rec = JSON.parse(line); } catch { continue; /* a cut line */ }
+  const take = (line, into = calls, res = results) => {
+    let rec; try { rec = JSON.parse(line); } catch { return; /* a cut line */ }
     const content = rec.message?.content;
-    if (typeof content === 'string') { notes.push(content); continue; }
+    if (typeof content === 'string') { notes.push(content); return; }
     for (const c of content || []) {
-      if (c.type === 'tool_use') calls.set(c.id, c);
-      else if (c.type === 'tool_result') results.push(c);
+      if (c.type === 'tool_use') into.set(c.id, c);
+      else if (c.type === 'tool_result') res.push(c);
       else if (c.type === 'text' && c.text) notes.push(c.text);
     }
+  };
+  // (read by hand, never for-of: a for-of's break closes the generator, and the launches below read on from here)
+  const lines = linesBackward(fs, transcript);
+  for (let n = lines.next(); !n.done; n = lines.next()) {
+    const line = n.value;
+    // (the turn's own message may be a hand-back, which starts a turn as the person's does: its report is read too)
+    if (turn && line.includes(`"uuid":"${turn}"`)) { from = Infinity; stamp(line); if (mayEnd(line)) take(line); break; }
+    stamp(line);
+    if (!line.includes('"tool_use"') && !line.includes('"tool_result"') && !mayEnd(line)) continue;
+    take(line);
   }
+  // (a hand-back's agent was launched in an earlier turn as a rule: its launch is looked for back through the whole
+  // transcript, only while a hand-back's agent is still unmapped, and only the Agent calls and their launch results)
+  const textOf = (r) => typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '';
+  const isAgent = (c) => c && (c.name === 'Agent' || c.name === 'Task');
+  const byAgent = new Map();
+  const mapAgents = (cs, rs) => { for (const r of rs) { const c = cs.get(r.tool_use_id); if (!isAgent(c)) continue; const a = backgroundId(c.name, textOf(r)); if (a) byAgent.set(a, c); } };
+  mapAgents(calls, results);
+  const wanted = new Set(notes.flatMap((n) => [...n.matchAll(HANDBACK)].map((m) => m[1])).filter((a) => !byAgent.has(a)));
+  if (wanted.size) {
+    const earlier = new Map(), launched = [], ids = new Map();
+    for (const line of lines) {
+      if (line.includes('"tool_result"') && mayAgentLaunch(line)) {
+        let rec; try { rec = JSON.parse(line); } catch { continue; }
+        for (const c of rec.message?.content || []) if (c.type === 'tool_result') { const a = backgroundId('Agent', textOf(c)); if (a && wanted.has(a)) { launched.push(c); ids.set(c.tool_use_id, a); } }
+      } else if (ids.size && line.includes('"tool_use"')) {
+        let rec; try { rec = JSON.parse(line); } catch { continue; }
+        for (const c of rec.message?.content || []) if (c.type === 'tool_use' && ids.has(c.id)) { earlier.set(c.id, c); wanted.delete(ids.get(c.id)); }
+        if (!wanted.size) break;
+      }
+    }
+    mapAgents(earlier, launched);
+  } else lines.return();
   const said = (x) => out.failures.push(x);
   // (a review's call in a tree's second round or later: the round is the reviewed tree's, by the call's id)
   const second = (id) => !!id && Object.values(rounds).some((r) => r && r.n >= 2 && (r.ids || []).includes(id));
@@ -479,10 +508,6 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
   // (a review's report that opens clean found nothing: a second round's clean verdict is no failure)
   const findings = (t) => !CLEAN.test(String(t || '').trim().split('\n')[0].trim());
   const counted = new Set(), again = (id, what) => { if (counted.has(id)) return; counted.add(id); said(`a review's findings again, a tree at its second round: ${what}`); };
-  // (an agent run in the background, by its agent id: its hand-back names that id, not its call)
-  const byAgent = new Map();
-  for (const r of results) { const c = calls.get(r.tool_use_id); if (!c || !(c.name === 'Agent' || c.name === 'Task')) continue;
-    const t = typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '', a = backgroundId(c.name, t); if (a) byAgent.set(a, c); }
   for (const n of notes) {
     for (const { status, summary, body: b } of backgroundOutcomes(n)) {
       const what = summary.split('\n')[0].slice(0, 100), use = (b.match(/<tool-use-id>([^<]+)<\/tool-use-id>/) || [])[1];

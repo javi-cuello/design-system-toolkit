@@ -895,6 +895,21 @@ test('a turn that shows a failure blocks once until a "lesson:" line is in the r
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the events file keeps a week: an append drops older lines, and a file with none older is left as it is', async () => {
+  const { logFailure, KEEP_MS } = await import('./events.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-events-'));
+  try {
+    const file = path.join(dir, 'e.jsonl'), at = (ms) => new Date(Date.now() - ms).toISOString(), line = (ms, why) => JSON.stringify({ kind: 'land', outcome: 'red', session: 's', at: at(ms), why }) + '\n';
+    fs.writeFileSync(file, line(KEEP_MS + 3600e3, 'old') + line(KEEP_MS - 3600e3, 'kept'));
+    logFailure('check', 'red', 'new', { session: 's', file });
+    assert.deepEqual(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).why), ['kept', 'new']);
+    const ino = fs.statSync(file).ino;
+    logFailure('check', 'red', 'newer', { session: 's', file });
+    assert.equal(fs.statSync(file).ino, ino, 'nothing to drop: appended in place, never rewritten');
+    assert.equal(fs.readdirSync(dir).length, 1, 'no temp file left');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('an Open: item waiting on the session\'s own agent, lock or land is blocked only when the turn took a step', async () => {
   const msg = 'Working.\nOpen:\n- front 3 — waits on its agent';
   assert.match(stopCheck(msg, { wrote: false, stepped: false, turn: 't1', ctx }).reason, /took no step/);
@@ -957,10 +972,20 @@ test('failureCheck reads only what failed: a refusal, a mention, a stop on purpo
     await none([use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Verdict: clean. Nothing found.')], 'a clean verdict', r2);
     await none([use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', 'Clean: no finding.')], 'clean', r2);
     await none([note('completed', 'Agent "Review the diff" completed', { use: 'u1', result: '**Verdict: clean**' })], 'a background clean verdict', r2);
+    for (const t of ['Clean-up needed: the cap is off by one.', 'Clean, except the cap is off by one.', 'Cleanly done, one finding.'])
+      await some([use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore' }), res('u1', t)], /second round/, `"${t}" is no clean verdict`, r2);
     const launch = [use('u1', 'Agent', { description: 'Review the diff', subagent_type: 'Explore', run_in_background: true }), res('u1', 'Async agent launched successfully.\nagentId: a9 (internal ID)')];
     await none([...launch, handback('Verdict: clean\nNothing to fix.', 'a9')], 'a hand-back that opens clean', r2);
     await some([...launch, handback('Findings: one Medium.\nThe cap is off by one.', 'a9')], /second round: Review the diff/, 'a hand-back with findings, by its agent', r2);
     await none([...launch, handback('Findings: one Medium.', 'a9')], 'a hand-back in a first round', { '/a': { n: 1, ids: ['u1'] } });
+    // a real hand-back is its own user record, the turn's start, and its agent was launched in an earlier turn
+    const real = (text, from, uuid = 'h1') => ({ type: 'user', uuid, message: { role: 'user', content: `Another Claude session sent a message:\n<agent-message from="${from}">\n${FRAME}\n${text.split('\n').map((l) => `  ${l}`).join('\n')}\n</agent-message>` } });
+    const turnOf = async (recs, rounds) => failureCheck(file([person('p1', 'go'), ...recs]), { turn: (await lastTurn(file([person('p1', 'go'), ...recs]))).turn, rounds });
+    const pad = Array.from({ length: 5 }, (_, i) => [use(`b${i}`, 'Bash', { command: 'ls' }), res(`b${i}`, 'x')]).flat();
+    assert.equal((await lastTurn(file([person('p1', 'go'), ...launch, real('Done.', 'a9')]))).turn, 'h1', 'the hand-back starts the turn');
+    assert.match((await turnOf([...launch, ...pad, real('Unfinished: ran out of time.', 'a9')])).failures.join(), /did not finish/, 'a real hand-back that did not finish');
+    assert.match((await turnOf([...launch, person('p2', 'next'), ...pad, real('Findings: one Medium.', 'a9')], r2)).failures.join(), /second round: Review the diff/, 'a real hand-back with findings, its launch two turns back');
+    assert.deepEqual((await turnOf([...launch, ...pad, real('Verdict: clean.', 'a9')], r2)).failures, [], 'a real hand-back that opens clean');
     // 5. a lesson a shell writes to the plan counts, and the ask has its own fix text
     const red = [use('u0', 'Bash', { command: 'bin/land' }), res('u0', 'Exit code 1', true)];
     assert.equal((await check([...red, use('u2', 'Bash', { command: "cat >> ~/s/plans/p.md <<'EOF'\nlesson: none — a flaky remote\nEOF" })])).lesson, true, 'a heredoc');

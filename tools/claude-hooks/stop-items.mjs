@@ -208,6 +208,9 @@ export function backgroundId(name, text) {
    before parsing, so a long session's every shell result is not parsed whole. */
 export const mayLaunch = (line) => line.includes('in background with ID') || line.includes('to the background (ID') || line.includes('backgrounded by user with ID');
 
+/* Whether a raw transcript line may say an agent was launched in the background (backgroundId reads it). */
+export const mayAgentLaunch = (line) => line.includes('Async agent launched');
+
 /* Whether a raw transcript line may say a background job ended (backgroundEnds reads it): a cheap test before parsing. */
 export const mayEnd = (line) => line.includes('<task-notification>') || line.includes('Subagent hand-back');
 

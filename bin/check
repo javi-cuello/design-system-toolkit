@@ -33,17 +33,20 @@ for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--worke
 # before the cache: a message is not in the tree a cached green is keyed by, so a trailer-only commit naming one reused
 # an older green (2026-12-03). No origin/main, no range to read: said, and red. (A run inside one, the cache's own or a
 # step's, was read by its outer run.)
+# A red here, before the cache, records itself as the cache's own red does (tools/claude-hooks/events.mjs), unless a
+# land's own check runs it (TOOLKIT_CHECK_NO_EVENT: the land records its red once).
+red() { [ -n "${TOOLKIT_CHECK_NO_EVENT:-}" ] || node "$REPO/tools/claude-hooks/events.mjs" check red "bin/check: $1" 2>/dev/null; exit 1; }
 if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; then
   if ! git rev-parse -q --verify origin/main >/dev/null; then
-    echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read (for project names and trailers): fetch it (git fetch origin), then check again"; exit 1
+    echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read (for project names and trailers): fetch it (git fetch origin), then check again"; red 'origin/main does not resolve'
   fi
   MSGS=$(tools/toolkit-check/messages-check.sh origin/main..HEAD 2>&1)
   case $? in
     0) [ -z "$MSGS" ] || printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS" ;; # a warning
     # (its closing line RED, as every run's: the gate that asks for a check before a commit counts it, so the amend that
     # rewords the message is never refused for want of the check the message stops)
-    1) printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS"; echo 'RED: the commit messages above (reword them with git commit --amend, then check again)'; exit 1 ;;
-    *) echo "bin/check: the commit messages a land would push could not be read: $MSGS"; exit 1 ;;
+    1) printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS"; echo 'RED: the commit messages above (reword them with git commit --amend, then check again)'; red "the commit messages a land would push: $MSGS" ;;
+    *) echo "bin/check: the commit messages a land would push could not be read: $MSGS"; red "the commit messages could not be read: $MSGS" ;;
   esac
   exec node "$REPO/tools/shared/check-cache.mjs" "$REPO" "$@"
 fi

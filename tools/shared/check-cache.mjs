@@ -149,7 +149,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!repo) { console.error('usage: check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N] | --commit <repo> <commit>'); process.exit(2); }
   const got = {};
   process.exitCode = await run(path.resolve(repo), args, got); // exitCode, not exit(): piped output still queued is written first
-  // (a red run records itself, events.mjs: the Stop hook reads that, never a piped run's text)
-  if (process.exitCode !== 0) logFailure('check', 'red', redWhy(got.tail, args));
+  // (a red run records itself, events.mjs: the Stop hook reads that, never a piped run's text; a land's own quick
+  // check, TOOLKIT_CHECK_NO_EVENT, is the land's to record)
+  if (process.exitCode !== 0 && !process.env.TOOLKIT_CHECK_NO_EVENT) logFailure('check', 'red', redWhy(got.tail, args));
   }
 }

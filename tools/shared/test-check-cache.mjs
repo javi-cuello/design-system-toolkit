@@ -32,7 +32,7 @@ git('init', '-q'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.');
 // its own state dir and session: a red run's event (events.mjs) never reaches the session running these tests
 const base = { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1', TOOLKIT_STATE_DIR: path.join(tmp, 'state'), CLAUDE_CODE_SESSION_ID: 'test-cc-session' };
 const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-delete base.TOOLKIT_LOCK_HELD; delete base.TOOLKIT_CHECK_FRESH;
+delete base.TOOLKIT_LOCK_HELD; delete base.TOOLKIT_CHECK_FRESH; delete base.TOOLKIT_CHECK_NO_EVENT;
 const runs = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0);
 const check = (args = [], env = {}) => spawnSync('node', [CACHE, repo, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
 
@@ -163,6 +163,21 @@ fs.writeFileSync(keyFile, 'commit-key-two\n');
 r = at();
 assert.equal(runs(), k1 + 1, "the commit's own trial.cjs names another key: run again, never replayed by the working tree's");
 git('checkout', '-q', '--', 'tools/shared/trial.cjs');
+
+// bin/check's own gate before the cache (the commit messages a land would push) records its red as the cache does,
+// and a land's own check (TOOLKIT_CHECK_NO_EVENT) leaves it to the land
+{ const bc = path.join(tmp, 'bc'), TOOLKIT = path.resolve(HERE, '../..');
+  for (const f of ['bin/check', 'tools/claude-hooks/events.mjs', 'tools/claude-hooks/state-dir.mjs']) { fs.mkdirSync(path.dirname(path.join(bc, f)), { recursive: true }); fs.copyFileSync(path.join(TOOLKIT, f), path.join(bc, f)); }
+  fs.mkdirSync(path.join(bc, 'tools', 'toolkit-check'), { recursive: true });
+  fs.writeFileSync(path.join(bc, 'tools', 'toolkit-check', 'messages-check.sh'), '#!/bin/sh\necho "a commit names a project"\nexit 1\n', { mode: 0o755 });
+  const g = (...a) => execFileSync('git', ['-C', bc, ...a], { stdio: 'ignore' });
+  g('init', '-q'); g('add', '.'); g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'one'); g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const env = { ...base }; delete env.TOOLKIT_CHECK_NO_EVENT;
+  const n0 = events().length, b = spawnSync(path.join(bc, 'bin', 'check'), ['--quick'], { env, encoding: 'utf8' });
+  assert.equal(b.status, 1, b.stdout + b.stderr); assert.match(b.stdout, /RED: the commit messages/);
+  assert.deepEqual(events().slice(n0).map((e) => [e.kind, e.outcome, e.session, /commit messages/.test(e.why)]), [['check', 'red', 'test-cc-session', true]], 'bin/check\'s gate red is recorded');
+  const n1 = events().length; spawnSync(path.join(bc, 'bin', 'check'), ['--quick'], { env: { ...env, TOOLKIT_CHECK_NO_EVENT: '1' }, encoding: 'utf8' });
+  assert.equal(events().length, n1, 'inside a land: the land records it'); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-check-cache: passed');

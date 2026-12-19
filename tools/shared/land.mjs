@@ -529,7 +529,7 @@ async function quickCheck(main, sha) {
     }
     const quick = await new Promise((resolve) => {
       let out = '';
-      const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_NO_EVENT: '1' } }); // (its red is the land's, which records it once)
       c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
       c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
       c.on('error', (e) => resolve({ code: 1, out: String(e.message), failed: [] }));
