@@ -917,6 +917,13 @@ export const rewriteHint = (dir, root = process.env.TOOLKIT_PROJECTS_ROOT) =>
 export function staleContracts(dir, only = null) {
   if (!dir || !fs.existsSync(dir)) return [];
   const { checkSpecs } = req('../snapshot/check-specs.cjs');
+  // and every component those place, transitively: a reading draws them too, so a stale one nested in a component asked
+  // for moves its rows as its own would (2026-12-19: a front read 0 rows on a store whose nested contracts were stale, 10
+  // once rewritten, report f6851cc3)
+  if (only) {
+    const pairs = fs.readdirSync(dir).flatMap((f) => { try { return [[f, JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8'))]]; } catch { return []; } });
+    only = [...new Set([...only, ...closureOf(contractLibrary(pairs), only)])];
+  }
   return (checkSpecs(dir, { only, contracts: true }).bad || []).filter((b) => /contract\.json is not what the spec derives|no contract\.json beside the spec|no contract can be derived/.test(b)).map((b) => b.split(':')[0].trim());
 }
 

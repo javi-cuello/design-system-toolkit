@@ -63,7 +63,8 @@ export function closuresOf(library) {
     if (placedAt.has(f)) return placedAt.get(f);
     const out = new Set(), take = (name, key) => { for (const m of [main(name, key ?? null), library[name]]) if (m && m.folder) out.add(m.folder); };
     JSON.stringify(byFolder[f], function (k, v) {
-      if (typeof v === 'string' && k === 'component') take(v, this.key);
+      // (a contract's own name at its root is itself, not a part it places: read as one, it took the name's other copy)
+      if (typeof v === 'string' && k === 'component' && this !== byFolder[f]) take(v, this.key);
       return v;
     });
     for (const x of swapsOf(byFolder[f])) take(x.component, x.key);

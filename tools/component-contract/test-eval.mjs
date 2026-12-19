@@ -824,6 +824,22 @@ ok('a component measured since the accept is held until accepted; one that came 
       JSON.stringify(staleContracts(d, ['moved'])) === '["moved"]' && JSON.stringify(staleContracts(d, ['old', 'fresh'])) === '["old"]' && staleContracts(d, ['fresh']).length === 0
       && JSON.stringify(staleContracts(d)) === JSON.stringify(whole) && JSON.stringify(whole) === '["gone","moved","old"]');
   }
+  { // a component asked for places another whose contract is stale: that one is named too, since the reading draws it (report f6851cc3)
+    const e = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-nested-')), inner = compact({ name: 'Inner', props: {}, variants: [{ name: 'Inner', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] });
+    const put = (f, spec, c) => { fs.mkdirSync(path.join(e, f)); fs.writeFileSync(path.join(e, f, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(e, f, 'contract.json'), JSON.stringify(c)); };
+    put('inner', inner, { ...derive(inner, ['Inner'], {}), anatomy: { root: { kind: 'container' } } });
+    const outer = compact({ name: 'Outer', props: {}, variants: [{ name: 'Outer', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] }), oc = derive(outer, ['Outer'], {});
+    put('outer', outer, { ...oc, anatomy: { ...oc.anatomy, slot: { kind: 'instance', component: 'Inner' } } });
+    put('alone', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', anatomy: { root: { kind: 'container' } } });
+    // and two copies of one name (a web and a mobile Alone): the one a component asked for places by key is named, though the other copy is asked too
+    put('alone-web', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', figma: { key: 'web' } });
+    put('alone-mobile', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', figma: { key: 'mob' }, anatomy: { root: { kind: 'container' } } });
+    put('card', outer, { ...oc, component: 'Card', anatomy: { ...oc.anatomy, slot: { kind: 'instance', component: 'Alone', key: 'mob' } } });
+    const pair = staleContracts(e, ['card', 'alone-web']);
+    ok('a stale copy of a name placed by its key is named, though the other copy of that name is asked for too', pair.includes('alone-mobile'));
+    const got = staleContracts(e, ['outer']);
+    ok('a stale contract nested in a component asked for is named with it; one nothing asked for places is not', got.includes('inner') && !got.includes('alone'));
+    fs.rmSync(e, { recursive: true, force: true }); }
   fs.rmSync(d, { recursive: true, force: true }); }
 { // the project's built tokens against what its snapshot builds today, by the token build itself (Style Dictionary from tools/tokens)
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-')), snap = path.join(repo, 'design', 'figma.json');
