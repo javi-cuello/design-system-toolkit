@@ -37,6 +37,8 @@ const ALLOWED = (VOCAB.allowed && VOCAB.allowed.lines) || [];
 const allowed = (file, kind, text) => ALLOWED.some((x) => x.file === file && x.kind === kind && String(text).includes(x.text));
 const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code), JS_FAMILY = /\.(m?js|cjs|ts|tsx|jsx|css|scss|astro|vue|svelte)$/;
 const OPEN = re(VOCAB.deferral.open, 'i');
+// (the Open: label alone, its line-position part taken off: a transcript line is JSON, its newlines escaped)
+const OPEN_LABEL = re(VOCAB.deferral.open.slice(VOCAB.deferral.open.indexOf('(?:Left ')), 'i');
 const PHRASES = re(`\\b(${VOCAB.deferral.phrases.join('|')})\\b`, 'gi');
 const GEN_START = re(VOCAB.generated.start), GEN_END = re(VOCAB.generated.end);
 const WAIVER = re(VOCAB.waiver.pattern, 'g'), ANY_WAIVER = re(VOCAB.waiver.any, 'g');
@@ -431,8 +433,9 @@ const GIT_HOOKED = /^(?:\w+=\S*\s+)*git\s+(?:-[Cc]\s+\S+\s+)*(?:commit|push|merg
 const SCRATCH = re(VOCAB.state.scratchpad);
 
 /* The state checks (LE3's second piece), over sessionState's findings and the last message's Open: section (openItems).
-   An Open: item counts in the last message, or with its blocker in an earlier reply of the session (state.named): it
-   stays named until its state changes (the worktree gone, the land done), so no reply repeats it.
+   An Open: item counts in the last message, or with its blocker in the session's latest earlier reply that has an Open:
+   section (state.named): it stays named until its state changes (the worktree gone, the land done) or a later Open:
+   section drops it, so no reply repeats it. An earlier item names a land only beside the commits' branch or repo.
    On a writing turn: a worktree, branch or stash this session made that still exists, unless an Open: item names it; its
    commits not on origin/main with no land queued or running, unless an Open: item names the land (Decision 4); a temp
    file it wrote outside its repos and the scratchpad, always. On any turn, "Open: nothing" while one of its background
@@ -440,11 +443,15 @@ const SCRATCH = re(VOCAB.state.scratchpad);
 export function stateFindings(state, open, wrote) {
   const out = [];
   const word = (n) => new RegExp(`(^|[^\\w-])${n.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\w-])`);
-  const items = [...open.items, ...(state.named || []).map((text) => ({ text }))];
-  const named = (names) => items.some((it) => names.some((n) => n && word(n).test(it.text)));
+  const earlier = (state.named || []).map((text) => ({ text }));
+  const items = [...open.items, ...earlier];
+  const names = (list, ns) => list.some((it) => ns.some((n) => n && word(n).test(it.text)));
+  const named = (ns) => names(items, ns);
+  const landNamed = (u) => open.items.some((it) => LAND.test(it.text))
+    || names(earlier.filter((it) => LAND.test(it.text)), [u.branch, u.branch && u.branch.replace(/^worktree-/, ''), path.basename(u.repo)]);
   if (wrote) {
     for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
-    for (const u of state.unlanded || []) if (!u.landing && !items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
+    for (const u of state.unlanded || []) if (!u.landing && !landNamed(u)) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
     for (const h of state.added || []) out.push({ key: `added|${h.kind}|${h.file}|${h.text}`, say: `${h.kind} in a line this session added, ${h.file === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}${h.commit ? ` (commit ${h.commit})` : ''}`}: ${h.text.slice(0, 120)}. Close it, or waive it on its line: keep(${h.kind}): <reason> — <owner>` });
     for (const b of state.bypass || []) out.push({ key: `bypass|${b}`, say: `a hook bypassed by this session's own command (--no-verify): ${b}. Run it again through its hooks` });
     for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
@@ -507,7 +514,7 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
 /* What this session made and still holds, from its own tool calls in its transcript, checked against git and the disk
    now (LE3's second piece): { made: [{ kind, id, names }], running: [{ kind, id, what }], unlanded: [{ repo, branch,
    sha, landing }], temps: [path], named: [Open: item text] }, `named` the Open: items with a blocker in the session's
-   own replies (an assistant text, a subagent's sidechain not counted). Only the session's own calls are read; a worktree a harness made for it (a
+   latest reply with an Open: section (an assistant text, a subagent's sidechain not counted; "Open: nothing" names none). Only the session's own calls are read; a worktree a harness made for it (a
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
 export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true } = {}) {
@@ -515,14 +522,15 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), named = [];
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set();
+  let named = [];
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
   for (const line of transcriptLines(fs, transcript)) {
     // (only a line that may be a call, a pending result or a task's end is parsed: the rest is skipped unread)
     const call = line.includes('"tool_use"');
     // (a reply of the session's that may hold an Open: section)
-    const reply = /open/i.test(line) && line.includes('"assistant"');
+    const reply = line.includes('"assistant"') && OPEN_LABEL.test(line);
     let result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].map((m) => m[1]).filter((id) => pending.has(id));
     // (a shell call's result is read for a background id only where it may say one (mayLaunch): every shell call may be
     // sent there, and parsing each result whole would cost the budget)
@@ -537,7 +545,12 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
     if (rec.sessionId && session && rec.sessionId !== session) continue;
     for (const c of rec.message?.content || []) {
-      if (c.type === 'text' && rec.type === 'assistant' && !rec.isSidechain) { for (const it of openItems(c.text).items) if (blocked(it.text)) named.push(it.text); continue; }
+      if (c.type === 'text' && rec.type === 'assistant' && !rec.isSidechain) {
+        // (the latest Open: section replaces what an earlier one named: an item dropped, or "Open: nothing", is owed again)
+        const o = openItems(c.text);
+        if (o.present) named = o.items.filter((it) => blocked(it.text)).map((it) => it.text);
+        continue;
+      }
       if (c.type === 'tool_result' && pending.has(c.tool_use_id)) {
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);

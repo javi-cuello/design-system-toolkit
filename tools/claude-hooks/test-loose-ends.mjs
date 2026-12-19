@@ -486,7 +486,26 @@ test('a worktree, branch or stash this session made that still exists blocks unl
 test('an item named with its blocker in an earlier reply stays named; a missing Open: line is fine then', () => {
   assert.deepEqual(skeys('Done.', { made: [wt], named: ['worktree le3b, waits on the land'] }), []);
   const u = { repo: '/r', branch: 'worktree-le3b', sha: 'abcdef1234', landing: false };
-  assert.deepEqual(skeys('Done.', { unlanded: [u], named: ['the land, blocked by the red on main'] }), [], 'an earlier named land');
+  assert.deepEqual(skeys('Done.', { unlanded: [u], named: ['the land of le3b, blocked by the red on main'] }), [], 'an earlier named land');
+});
+
+test('an earlier named land covers only the commits of the branch or repo it names', () => {
+  const u = { repo: '/r', branch: 'worktree-le3b', sha: 'abcdef1234', landing: false };
+  assert.deepEqual(skeys('Done.', { unlanded: [u], named: ['the push of feat, waits on CI'] }), ['unlanded|/r']);
+  assert.deepEqual(skeys('Done.', { unlanded: [u], named: ['the land in r, blocked by the red on main'] }), [], 'by its repo');
+});
+
+test('a later Open: section takes back what an earlier one named', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-stale-'));
+  try {
+    const t = path.join(dir, 'me.jsonl');
+    const reply = (text) => ({ type: 'assistant', sessionId: 'me', message: { content: [{ type: 'text', text }] } });
+    const first = reply('Done.\nOpen: worktree le3b — waits on the land');
+    for (const [later, want] of [['Done.\nOpen: nothing', []], ['Done.\nOpen: the docs, waits on your decision', ['the docs, waits on your decision']], ['Done, no section.', ['worktree le3b — waits on the land']]]) {
+      fs.writeFileSync(t, [first, reply(later)].map((l) => JSON.stringify(l)).join('\n') + '\n');
+      assert.deepEqual((await sessionState(t, { repos: [] })).named, want, later);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a new loose end never named still blocks with no Open: line', () => {
@@ -504,6 +523,7 @@ test('the session\'s earlier replies name an Open: item only with its blocker, a
       reply('Done.\nOpen: the stash, your decision', { isSidechain: true }),
       reply('Done.\nOpen: branch side, blocked by report abcdef12', { sessionId: 'other' }),
       { type: 'user', sessionId: 'me', message: { content: 'Open: the bench, waits on the person' } },
+      { type: 'user', sessionId: 'me', message: { content: [{ type: 'text', text: 'the assistant said:\nOpen: the bench, waits on the person' }] } },
     ].map((l) => JSON.stringify(l)).join('\n') + '\n');
     assert.deepEqual((await sessionState(t, { repos: [] })).named, ['worktree le3b — waits on the land']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
