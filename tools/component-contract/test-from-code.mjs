@@ -2046,8 +2046,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       drawnShape(flat, { self: true, unspoken: true }, false) && flat.shape === 'line' && drawnShape(sided, { self: true, unspoken: true }, false) && sided.shape === 'line'
       && drawnShape(tall, { self: true, unspoken: true }, false) && tall.shape === 'rectangle'
       && drawnShape(box, { self: true, unspoken: true }, false) && box.shape === 'rectangle'); }
-  { const bar = { kind: 'container', width: 40, height: 0 }, spacer = { kind: 'container', width: 0, height: 0 }, side = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: [0, 1, 0, 1], sides: { top: false, end: true, bottom: false, start: true } } };
-    ok('drawnShape: a 0-tall drawing with no stroke across its height (a filled bar, a 0 by 0 spacer, a stroke only on its ends) stays a rectangle',
+  { const bar = { kind: 'container', width: 40, height: 0 }, spacer = { kind: 'container', width: 0, height: 0, border: { color: 'C/edge', width: 1 } }, side = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: [0, 1, 0, 1], sides: { top: false, end: true, bottom: false, start: true } } };
+    ok('drawnShape: a 0-tall drawing with no length or no stroke across its height (a filled bar, a bordered 0 by 0 spacer, a stroke only on its ends) stays a rectangle',
       drawnShape(bar, { self: true, unspoken: true }, false) && bar.shape === 'rectangle' && drawnShape(spacer, { self: true, unspoken: true }, false) && spacer.shape === 'rectangle'
       && drawnShape(side, { self: true, unspoken: true }, false) && side.shape === 'rectangle'); }
   { const flat = () => ({ kind: 'container', width: 40, height: 0, border: { color: 'C/edge', align: 'center' } }), read = (fa) => { const x = flat(); drawnShape(x, { self: true, unspoken: true }, false); return asShape(x, fa, false, null, true).shape; };

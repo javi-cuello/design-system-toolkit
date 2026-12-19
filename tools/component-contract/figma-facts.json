@@ -207,7 +207,7 @@
     },
     {
       "id": "rectangle-never-zero",
-      "fact": "A rectangle or a frame is never 0 wide or 0 tall: resized to 0 either way it keeps 0.0001 there. A LINE resized 0 tall keeps exactly 0, but 0 wide it too keeps 0.0001 (unturned); a vertical LINE is one resized long by 0 and turned 90 degrees, read long by 0 at rotation 90 (its bounding box 0 wide). So a drawing 0 tall in code is a LINE, since no rectangle is 0 tall; one 0 wide is a LINE turned 90 degrees, since no layer is 0 wide (from-code drawnShape reads only the 0-tall one as a line from the code; asShape takes the design's for the rest). resize does not hold a LINE's height at 0: one resized 40 by 5 reads 40 by 5, so the plugin API's 'must be 0' is not enforced.",
+      "fact": "Resized to 0 wide or 0 tall, a rectangle or a frame keeps 0.0001 there. A LINE resized 0 tall keeps 0; resized 0 wide it keeps 0.0001. A LINE resized 16 by 0 and turned 90 degrees reads 16 by 0 at rotation 90. A LINE resized 40 by 5 keeps 5 tall.",
       "status": "checked",
       "source": "the Desktop Bridge on a probes file, 2026-12-19, each layer new by createRectangle, createFrame or createLine, then resize, its [width, height] read: rectangle 40 by 0 read 40 by 0.0001; rectangle 0 by 16 read 0.0001 by 16; frame 40 by 0 read 0.0001 tall; frame 0 by 16 read 0.0001 by 16; line 40 by 0 read 40 by 0; line 0 by 16 read 0.0001 by 16 at rotation 0; line resized 16 by 0 then rotation 90 read 16 by 0 at rotation 90 (bounding box 0 by 16); line 40 by 5 read 40 by 5. The plugin API's resize page (developers.figma.com/docs/plugins/api/properties/nodes-resize) says >= 0.01, except a LineNode's height, which must be 0. No script kept",
       "on": "2026-12-19"
