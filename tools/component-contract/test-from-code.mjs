@@ -2050,6 +2050,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('drawnShape: a 0-tall drawing with no length or no stroke across its height (a filled bar, a bordered 0 by 0 spacer, a stroke only on its ends) stays a rectangle',
       drawnShape(bar, { self: true, unspoken: true }, false) && bar.shape === 'rectangle' && drawnShape(spacer, { self: true, unspoken: true }, false) && spacer.shape === 'rectangle'
       && drawnShape(side, { self: true, unspoken: true }, false) && side.shape === 'rectangle'); }
+  { const fill = { kind: 'container', width: 'fill', height: 0, border: { color: 'C/edge', align: 'center' } }, under = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: [0, 0, 1, 0] } },
+      none = { kind: 'container', width: 40, height: 0, border: { color: 'C/edge', width: 0 } }, bare = { kind: 'container', width: 40, height: 0, border: { width: 1 } };
+    ok('drawnShape: a 0-tall drawing filling its container, or stroked on its bottom side alone, is a line; one whose stroke is 0 wide or has no colour stays a rectangle',
+      drawnShape(fill, { self: true, unspoken: true }, false) && fill.shape === 'line' && drawnShape(under, { self: true, unspoken: true }, false) && under.shape === 'line'
+      && drawnShape(none, { self: true, unspoken: true }, false) && none.shape === 'rectangle' && drawnShape(bare, { self: true, unspoken: true }, false) && bare.shape === 'rectangle'); }
   { const flat = () => ({ kind: 'container', width: 40, height: 0, border: { color: 'C/edge', align: 'center' } }), read = (fa) => { const x = flat(); drawnShape(x, { self: true, unspoken: true }, false); return asShape(x, fa, false, null, true).shape; };
     ok('asShape: a line the code drew, where the design draws a rectangle (Figma keeps it 0.0001, read 0), is the rectangle; where it draws a vector with no path, no shape; where a line, the line',
       read({ kind: 'graphic', shape: 'rectangle' }) === 'rectangle' && read({ kind: 'graphic' }) === undefined && read({ kind: 'graphic', paths: [{ d: 'M0 0' }] }) === 'line'

@@ -209,7 +209,7 @@
       "id": "rectangle-never-zero",
       "fact": "Resized to 0 wide or 0 tall, a rectangle or a frame keeps 0.0001 there. A LINE resized 0 tall keeps 0; resized 0 wide it keeps 0.0001. A LINE resized 16 by 0 and turned 90 degrees reads 16 by 0 at rotation 90. A LINE resized 40 by 5 keeps 5 tall.",
       "status": "checked",
-      "source": "the Desktop Bridge on a probes file, 2026-12-19, each layer new by createRectangle, createFrame or createLine, then resize, its [width, height] read: rectangle 40 by 0 read 40 by 0.0001; rectangle 0 by 16 read 0.0001 by 16; frame 40 by 0 read 0.0001 tall; frame 0 by 16 read 0.0001 by 16; line 40 by 0 read 40 by 0; line 0 by 16 read 0.0001 by 16 at rotation 0; line resized 16 by 0 then rotation 90 read 16 by 0 at rotation 90 (bounding box 0 by 16); line 40 by 5 read 40 by 5. The plugin API's resize page (developers.figma.com/docs/plugins/api/properties/nodes-resize) says >= 0.01, except a LineNode's height, which must be 0. No script kept",
+      "source": "the Desktop Bridge on a probes file, 2026-12-19, each layer new by createRectangle, createFrame or createLine, then resize, its [width, height] read: rectangle 40 by 0 read 40 by 0.0001; rectangle 0 by 16 read 0.0001 by 16; frame 40 by 0 read 0.0001 tall; frame 0 by 16 read 0.0001 by 16; line 40 by 0 read 40 by 0; line 0 by 16 read 0.0001 by 16 at rotation 0; line resized 16 by 0 then rotation 90 read 16 by 0 at rotation 90 (bounding box 0 by 16); line 40 by 5 read 40 by 5. The plugin API's resize page (developers.figma.com/docs/plugins/api/properties/nodes-resize) says >= 0.01; a LINE's height held at 5 above, so its 'must be 0' for a LineNode is not enforced. No script kept",
       "on": "2026-12-19"
     },
     {

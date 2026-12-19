@@ -3121,7 +3121,7 @@ export function drawnShape(x, { self = false, unspoken = false, ellipse = false 
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
   if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
-  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.height === 0 && x.width > 0 && strokedAcross(x.border) ? 'line' : 'rectangle';
+  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = x.height === 0 && (x.width === 'fill' || x.width > 0) && strokedAcross(x.border) ? 'line' : 'rectangle';
   return true;
 }
 
