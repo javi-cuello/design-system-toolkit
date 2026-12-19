@@ -711,3 +711,52 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
   assert.equal(blocked(stop('Fixed.\nOpen: nothing', true)), null, 'the stop after the block passes');
   assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null, 'once a session');
 });
+
+/* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' } } = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
+  const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
+  const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
+  fs.writeFileSync(agent_transcript_path, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString() }) + '\n');
+  if (plan) fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), plan);
+  const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: 'a1', agent_transcript_path }) };
+  const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: 'off', TOOLKIT_RULES: 'off' } });
+  fs.rmSync(dir, { recursive: true, force: true });
+  let out = {}; try { out = JSON.parse(r.stdout || '{}'); } catch { /* not JSON */ }
+  return { out, deny: out.hookSpecificOutput?.permissionDecision === 'deny' ? out.hookSpecificOutput.permissionDecisionReason : '' };
+};
+
+test('deadline: a subagent past its 15 default minutes is refused new work, in one line naming the deadline', () => {
+  const { deny, out } = deadlineCase(16);
+  assert.match(deny, /^deadline passed at \d\d:\d\d: commit what is green and hand back$/);
+  assert.equal(out.continue, undefined);
+});
+
+test('deadline: Read, git commit, status, diff, log and the hand-back still go through past it', () => {
+  for (const [tool, input] of [['Read', { file_path: '/x' }], ['Bash', { command: 'git commit -F msg.txt -- a.mjs' }], ['Bash', { command: 'cd /x && git status --short' }], ['Bash', { command: 'git diff HEAD~1' }], ['Bash', { command: 'git log --oneline -3' }], ['SubagentHandback', { message: 'done' }]])
+    assert.doesNotMatch(deadlineCase(16, { tool, input }).deny, /deadline passed/, `${tool} ${JSON.stringify(input)}`);
+  for (const command of ['git push', 'git status; npm test', 'git log > out.txt', 'git commit -m "$(rm -rf x)"'])
+    assert.match(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
+  assert.match(deadlineCase(16, { tool: 'Edit', input: { file_path: '/x' } }).deny, /deadline passed/);
+});
+
+test("deadline: the plan's agent: line sets the minutes; before the deadline a long or background call is allowed", () => {
+  assert.equal(deadlineCase(16, { plan: '# P\n## Aim\n- agent: 30\n' }).deny, '');
+  assert.match(deadlineCase(31, { plan: '# P\n## Aim\n- agent: 30\n' }).deny, /deadline passed/);
+  assert.equal(deadlineCase(14, { input: { command: 'npm test', timeout: 600000, run_in_background: true } }).deny, '');
+});
+
+test('deadline: five minutes past it the subagent is stopped, continue:false with a deny; the hand-back is still let through', () => {
+  const { out, deny } = deadlineCase(21, { tool: 'Read', input: { file_path: '/x' } });
+  assert.equal(out.continue, false);
+  assert.match(out.stopReason, /deadline passed at \d\d:\d\d: .*grace spent, stopped/);
+  assert.match(deny, /deadline passed/);
+  assert.doesNotMatch(deadlineCase(21, { tool: 'SubagentHandback', input: { message: 'done' } }).deny, /deadline/);
+});
+
+test('deadline: a main-session call (no agent_id) is never judged', () => {
+  const { out } = deadlineCase(60, { agent: false });
+  assert.equal(out.continue, undefined);
+  assert.equal(deadlineCase(60).out.continue, false, 'the same call from a subagent is stopped');
+  assert.doesNotMatch(JSON.stringify(out), /deadline passed/);
+});

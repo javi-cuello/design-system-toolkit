@@ -148,6 +148,19 @@ async function researchOnce(text) {
   fs.appendFileSync(file, found.keys.join('\n') + '\n');
   return found.reason;
 }
+/* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent's call past its plan's `agent:` minutes
+   starts no new work, and past the grace stops the subagent; judged first, before any other rule reads the call.
+   Main-session calls carry no agent_id and are never judged. TOOLKIT_DEADLINE=off turns it off. */
+if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_DEADLINE !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+  let verdict = null;
+  try {
+    const [d, { planPath }] = await Promise.all([import('./deadline.mjs'), import('./state-dir.mjs')]);
+    let plan = ''; try { plan = fs.readFileSync(planPath(payload.session_id), 'utf8'); } catch { /* no plan: the default */ }
+    const own = transcriptOf(String(payload.agent_id));
+    verdict = d.deadlineVerdict({ tool: payload.tool_name, input: payload.tool_input || {}, start: own && own !== payload.transcript_path ? d.agentStart(own) : null, minutes: d.agentMinutes(plan) });
+  } catch { verdict = null; /* a deadline that cannot be read never blocks */ }
+  if (verdict) { console.log(JSON.stringify(verdict)); process.exit(0); }
+}
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
   let reason = '';
