@@ -2361,6 +2361,25 @@ test("a components folder whose library's settings no context document gives tak
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+// 2026-12-19: a time picker's nested select base, another library's copy the store keeps under `<name> (remote <key>)`,
+// was derived with no settings (its index entry has `via`, no `file`), so drawn under the house's: no token names per
+// collection, bare var(--field-contextual) where the build declares --layer-level-field-contextual
+test("a component the store keeps from another library is derived under the library that placed it: the index's via, else the project's one library", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-settings-')), home = path.join(root, 'p');
+  fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' } } }));
+  const said = [], was = console.warn;
+  console.warn = (...a) => said.push(a.join(' '));
+  try {
+    const of = contract.deriveOptionsFor(path.join(home, 'snapshot', 'components'), root);
+    assert.equal((of('base-remote-44a342').settings || {}).stateAxis, 'Mode', "a remote recorded via A takes A's settings");
+    assert.equal((of('unindexed-remote-0b4ddb').settings || {}).stateAxis, 'Mode', "one the index does not hold takes the project's one library's");
+    assert.equal(contract.librarySettingsFor(path.join(home, 'snapshot', 'components'), root)('base-remote-44a342').stateAxis, 'Mode');
+    assert.deepEqual(said, []);
+  } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 // 2026-12-17: derive held an instance only to its own file's components, while to-code and to-markup place every
 // component the store holds; an icon of another routed file was drawn open, its glyph at a point the code never draws
 test("an instance of a component another routed file stores is held to it, by delivery and by every writer alike, and another file's placer derived again when it is delivered", async () => {

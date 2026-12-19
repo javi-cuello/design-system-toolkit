@@ -1165,7 +1165,7 @@ function tokensOf(paths) {
  */
 function deriveOptionsFor(componentsDir, projectsDir) {
   const of = storeLibraries(componentsDir, projectsDir);
-  const own = of ? (folder) => deriveOptions(of.ctx, of.fileOf(folder), of.tokens, of.dtcg) : () => ({});
+  const own = of ? (folder) => deriveOptions(of.ctx, of.libraryOf(folder), of.tokens, of.dtcg) : () => ({});
   // a store no project registers (one unpacked to try a library) is one library: its instances held to what it holds,
   // its layers' modes keyed by the tokens beside it, as the store derived it when it wrote it (store.cjs writeLibrary)
   if (!of) {
@@ -1249,7 +1249,12 @@ function storeLibraries(componentsDir, projectsDir) {
     const ctx = auditContext(w.doc);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }
-    return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
+    // (`libraryOf`, the library whose settings a folder is read under: its file; another library's component the store
+    // keeps (`remote`), the file that placed and read it (`via`); one the index does not hold, the project's one
+    // components library where it has one alone, as librarySettingsFor takes a draft)
+    const libs = Object.keys(ctx.libraries || {});
+    const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (e.remote || !index[folder] ? (libs.length === 1 ? libs[0] : undefined) : undefined); };
+    return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
   }
   return null;
 }
@@ -1331,7 +1336,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   return (folder) => {
-    const own = of && (((of.ctx.libraries || {})[of.fileOf(folder)] || {}).tokens || only);
+    const own = of && (((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only);
     if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
     return withModes(own || house);
   };
