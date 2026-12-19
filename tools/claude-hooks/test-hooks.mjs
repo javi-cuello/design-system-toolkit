@@ -713,11 +713,12 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
 });
 
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
-const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '' } = {}) => {
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
   const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
   const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
-  fs.writeFileSync(agent_transcript_path, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString() }) + '\n');
+  const ago = (m) => new Date(Date.now() - m * 60_000).toISOString();
+  fs.writeFileSync(agent_transcript_path, (rows ? rows(ago) : [{ type: 'user', timestamp: ago(minutesAgo) }]).map((r) => JSON.stringify(r) + '\n').join(''));
   if (plan) fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), plan);
   const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: 'a1', agent_transcript_path }) };
   const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: gates, TOOLKIT_RULES: 'off' } });
@@ -759,6 +760,36 @@ test('deadline: a main-session call (no agent_id) is never judged', () => {
   assert.equal(out.continue, undefined);
   assert.equal(deadlineCase(60).out.continue, false, 'the same call from a subagent is stopped');
   assert.doesNotMatch(JSON.stringify(out), /deadline passed/);
+});
+
+test('deadline: an agent resumed with SendMessage is timed from its latest prompt, not its first entry', () => {
+  const resumed = (ago) => [
+    { type: 'user', timestamp: ago(60), message: { content: 'the brief' } },
+    { type: 'assistant', timestamp: ago(50), message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash' }] } },
+    { type: 'user', timestamp: ago(50), message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } },
+    { type: 'user', timestamp: ago(2), message: { content: 'the follow-up sent with SendMessage' } },
+    { type: 'user', timestamp: ago(1), message: { content: [{ type: 'tool_result', tool_use_id: 't2' }] } }];
+  assert.equal(deadlineCase(0, { rows: resumed }).deny, '', 'two minutes after the resume');
+  // a compaction summary, a meta row and an interrupt marker are the same run, never a resume
+  const continued = (ago) => [{ type: 'user', timestamp: ago(20), message: { content: 'the brief' } },
+    { type: 'user', timestamp: ago(3), isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { content: 'This session is being continued' } },
+    { type: 'user', timestamp: ago(3), isMeta: true, message: { content: '<system-reminder>' } },
+    { type: 'user', timestamp: ago(2), rowSource: 'harness', message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } }];
+  assert.match(deadlineCase(0, { rows: continued }).deny, /deadline passed/);
+});
+
+test('deadline: git add, and a commit whose message holds a heredoc or a quoted >, still go through past it', () => {
+  for (const command of ['git add tools/a.mjs', 'git add a.mjs && git commit -m "a > b" -- a.mjs', "git commit -m \"$(cat <<'EOF'\nfix: a > b; rm x\n\nRules: none\nEOF\n)\" -- a.mjs"])
+    assert.doesNotMatch(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
+  for (const command of ['git commit -m "`rm x`"', 'cat <<EOF > f\nx\nEOF', 'git add a && npm test'])
+    assert.match(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
+});
+
+test("deadline: the agent: line is read only from the plan's head, as minutes alone, never from # Log", () => {
+  assert.match(deadlineCase(16, { plan: '# P\n## Aim\nx\n# Log\n- agent: 30\n' }).deny, /deadline passed/, 'a log line');
+  assert.equal(deadlineCase(3, { plan: '# P\n## Aim\nx\n# Log\nagent: 2 reviewers\n' }).deny, '', 'not 2 minutes');
+  assert.match(deadlineCase(3, { plan: '# P\n## Budget\nagent: 2 min\n# Log\n' }).deny, /deadline passed/);
+  assert.equal(deadlineCase(3, { plan: '# P\n## Aim\nagent: 2 reviewers wanted\n' }).deny, '', 'words after it: not minutes');
 });
 
 test('deadline: TOOLKIT_GATES=off turns it off with the gates, one switch and no second', () => {

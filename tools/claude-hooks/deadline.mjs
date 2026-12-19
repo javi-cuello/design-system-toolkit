@@ -3,7 +3,7 @@
  * budget, read from its session's plan (`agent: <minutes>`), so no agent roams free forever (the person, 2026-12-19:
  * "15min per agent so push them", "so agents cannot roam free forever").
  *
- * Past the deadline a subagent's PreToolUse starts no new work: a Read, a git commit, status, diff or log, and its
+ * Past the deadline a subagent's PreToolUse starts no new work: a Read, a git add, commit, status, diff or log, and its
  * hand-back go through; every other call is refused with one line. A call begun before the deadline runs on, however
  * long its timeout or background run: only new calls are judged. GRACE_MIN after the deadline, every call but the
  * hand-back also stops the subagent: `continue: false` with a deny beside it, since `continue: false` alone stops only
@@ -18,40 +18,54 @@ export const DEFAULT_MIN = 15;
 // minutes past the deadline before the subagent is stopped outright: the brief of 2026-12-19 (C, the agent deadline)
 export const GRACE_MIN = 5;
 const MIN_MS = 60_000; // one minute in milliseconds (60 s × 1000 ms)
-const HEAD_BYTES = 65_536; // the transcript's head read for its first entry: 64 KiB, room for a long brief's line
 
-/* The plan's per-agent minutes: the first `agent: <n>` line, a list marker or bold allowed; absent, DEFAULT_MIN. */
+/* The plan's per-agent minutes: a line `agent: <n>` (a list marker allowed before it, `min` or `minutes` allowed after it, nothing else) in the plan's
+   head, above `# Log`, so a log line such as "agent: 2 reviewers" is never read as minutes; absent, DEFAULT_MIN. */
 export function agentMinutes(planText) {
-  const m = String(planText || '').match(/^[ \t]*(?:[-*+]|\d+\.)?[ \t]*\**agent\**[ \t]*:\**[ \t]*(\d+(?:\.\d+)?)/im);
+  const head = String(planText || '').split(/^#[ \t]+Log\b/im)[0];
+  const m = head.match(/^[ \t]*(?:[-*+][ \t]+)?agent:\s*(\d+(?:\.\d+)?)\s*(?:min|minutes)?\s*$/im);
   return m && Number(m[1]) > 0 ? Number(m[1]) : DEFAULT_MIN;
 }
 
-/* An agent's start: its transcript's first entry time, else the file's birth time; no file, no start (null). */
+/* An agent's start: the time of its latest prompt, so an agent resumed with SendMessage is timed from the resume
+   (the review of 2026-12-19). A prompt is a user row the harness recorded as one: not a tool result, not a meta or
+   transcript-only row, not a compaction summary (isCompactSummary: the same run, continued), and not a harness row
+   such as "[Request interrupted…]" (rowSource "harness"); read from the agent transcripts of 2026-12-18/19. No prompt
+   row: the first entry's time, else the file's birth time; no file, no start (null). */
 export function agentStart(file) {
   if (!file) return null;
-  let st; try { st = fs.statSync(file); } catch { return null; }
-  try {
-    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(HEAD_BYTES);
-    const n = fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd);
-    for (const line of buf.toString('utf8', 0, n).split('\n')) {
-      if (!line.trim()) continue;
-      let row; try { row = JSON.parse(line); } catch { continue; }
-      const t = Date.parse(row?.timestamp);
-      if (Number.isFinite(t)) return t;
-    }
-  } catch { /* the birth time */ }
+  let st, text; try { st = fs.statSync(file); text = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  let first = null, latest = null;
+  for (const line of text.split('\n')) {
+    if (!line.trim() || (first != null && !line.includes('"user"'))) continue;
+    let row; try { row = JSON.parse(line); } catch { continue; }
+    const t = Date.parse(row?.timestamp);
+    if (!Number.isFinite(t)) continue;
+    if (first == null) first = t;
+    if (isPrompt(row)) latest = t;
+  }
+  if (latest != null) return latest;
+  if (first != null) return first;
   return st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
 }
+const isPrompt = (row) => row.type === 'user' && !row.isMeta && !row.isCompactSummary && !row.isVisibleInTranscriptOnly && row.rowSource !== 'harness'
+  && !(Array.isArray(row.message?.content) && row.message.content.some((c) => c?.type === 'tool_result'));
 
-/* A shell command that starts nothing new: only `git commit|status|diff|log` segments, `cd` between them, no
-   redirection and no command substitution outside single quotes. */
+/* A shell command that starts nothing new: only `git add|commit|status|diff|log` segments, `cd` between them, no
+   redirection and no command substitution. Heredoc bodies and quoted text are taken out first, so a message such as
+   `-m "a > b"` or `-m "$(cat <<'EOF' … EOF)"` is read as the commit it is (the review of 2026-12-19); a `$(` or a
+   backquote left outside single quotes, or inside double quotes but not around a heredoc, still runs something. */
 export function windDownCommand(command) {
   let s = String(command || '');
+  // a heredoc: its body to the closing word runs nothing; `$(cat <<EOF … EOF)` is only that text
+  s = s.replace(/<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (m) => m.slice(0, m.indexOf('\n')).replace(/<<-?.*$/, '<<H'));
+  s = s.replace(/\$\(\s*cat\s+<<H\s*\)/g, "''");
   s = s.replace(/'[^']*'/g, "''"); // single quotes run nothing
-  if (/\$\(|`|<<|(^|[^\-=])>/.test(s)) return false;
+  if (/"(?:[^"\\]|\\.)*(?:\$\(|`)(?:[^"\\]|\\.)*"/.test(s)) return false; // substitution inside double quotes runs
   s = s.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  if (/\$\(|`|<<|<|(^|[^\-=])>/.test(s)) return false;
   const parts = s.split(/&&|\|\||;|\||\n/).map((p) => p.trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => /^cd(\s|$)/.test(p) || /^git(\s+-C\s+\S+)?\s+(commit|status|diff|log)(\s|$)/.test(p));
+  return parts.length > 0 && parts.every((p) => /^cd(\s|$)/.test(p) || /^git(\s+-C\s+\S+)?\s+(add|commit|status|diff|log)(\s|$)/.test(p));
 }
 
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
