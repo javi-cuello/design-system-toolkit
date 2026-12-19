@@ -236,6 +236,9 @@ try {
     const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), proj, 'main'], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500', TOOLKIT_FETCH_TIMEOUT_MS: '1500' }, timeout: 30000 });
     git(tk, 'remote', 'set-url', 'origin', was);
     const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+    // (a killed child is gone once its new parent reaps it, which a loaded machine does late: asked for up to 5 s; read
+    // the moment pin.mjs returned, a land under load saw it still there, 2026-12-19)
+    for (const end = Date.now() + 5000; sleeper > 0 && alive(sleeper) && Date.now() < end;) spawnSync('sleep', ['0.1']);
     ok('an origin that hangs: pin.mjs stops past its bound and says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && Date.now() - t0 < 20000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0, sleeper });
   }
   // (review 2026-12-16: a pin's fetch has a bound of its own, larger than a read's, and a fetch cut by it says it timed
