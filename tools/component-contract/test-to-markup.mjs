@@ -2065,6 +2065,52 @@ else {
     const worded = { ...late, props: { ...late.props, hint: { type: 'string', default: '', figma: 'Hint' } }, variants: [...late.variants, { when: { hint: 'Help', tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const wordTip = toReact(worded, 'bar', { naming: CLASS, library: { Bar: { ...worded, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
     ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', /\|\| \(sm && tip && hint === "Help"\)/.test(wordTip), wordTip); }
+  // the markup against expand, the oracle, over many small contracts drawn at random (seeded, so every run draws the
+  // same ones): boxes and parts in a few levels, two or three booleans, and variants that remove and add them in any
+  // order, a part removed and added by one variant too. Each part's condition is read from the markup's nesting, every
+  // enclosing one held, and set against what expand draws at every combination
+  { const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const R = rng(20261219), pick = (xs) => xs[Math.floor(R() * xs.length)], some = (xs, p) => xs.filter(() => R() < p);
+    const shuffle = (xs) => xs.map((x) => [R(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    const NODES = { menu: 'root', 'menu/row': 'menu', 'menu/row/tip': 'menu/row', 'menu/mark': 'menu' }, CLS = { menu: 'menu', 'menu/row': 'row', 'menu/row/tip': 'tip', 'menu/mark': 'mark' };
+    const box = (id) => ({ kind: 'container', parent: NODES[id] });
+    const barOf = (props, anatomy, variants) => ({ contract: 1, component: 'Bar', props: Object.fromEntries(props.map((k) => [k, { type: 'boolean', default: false, figma: k }])), anatomy: { root: { kind: 'container' }, ...anatomy }, variants });
+    const random = () => {
+      const props = ['sm', 'tip', 'end'].slice(0, R() < 0.5 ? 3 : 2), anatomy = {};
+      for (const id of Object.keys(NODES)) if ((NODES[id] === 'root' || anatomy[NODES[id]]) && R() < (id === 'menu' ? 0.8 : 0.3)) anatomy[id] = box(id);
+      const variants = Array.from({ length: 1 + Math.floor(R() * 5) }, () => {
+        const ks = some(props, 0.5), when = Object.fromEntries((ks.length ? ks : [pick(props)]).map((k) => [k, R() < 0.8]));
+        const remove = some(Object.keys(NODES), 0.25), add = Object.fromEntries(some(Object.keys(NODES), 0.35).map((id) => [id, box(id)]));
+        return Object.fromEntries(shuffle(Object.entries({ when, ...(remove.length ? { remove } : {}), ...(Object.keys(add).length ? { add } : {}) })));
+      });
+      return barOf(props, anatomy, variants);
+    };
+    const wrong = (x) => {
+      const src = toReact(x, 'bar', { naming: CLASS, library: { Bar: { ...x, folder: 'bar' } } }).split('\n'), conds = [], at = new Map();
+      for (const l of src) { const m = /^\s*\{(.*) && \($/.exec(l), n = /className="ds-bar__([\w-]+)"/.exec(l); if (m) conds.push(m[1]); else if (/^\s*\)\}$/.test(l)) conds.pop(); else if (n) at.set(n[1], [...conds]); }
+      const ps = Object.keys(x.props), out = [];
+      for (let i = 0; i < 1 << ps.length; i++) {
+        const when = Object.fromEntries(ps.map((k, j) => [k, !!(i & (1 << j))])), there = expand(x, when);
+        const holds = (cs) => cs.every((cnd) => new Function(...ps, `return (${cnd});`)(...ps.map((k) => when[k])));
+        for (const id of Object.keys(NODES)) if (!!there[id] !== (at.has(CLS[id]) && holds(at.get(CLS[id])))) out.push(`${id} at ${JSON.stringify(when)}`);
+      }
+      return out;
+    };
+    const ALL = ['sm', 'tip', 'end'], menu = { menu: box('menu') };
+    const named = [
+      // (a tip landing in a row a size's put-back adds with the menu, after the size took the menu away)
+      barOf(ALL, menu, [{ when: { sm: true }, remove: ['menu'] }, { when: { tip: true }, add: { 'menu/row': box('menu/row') } }, { when: { sm: true, end: true }, add: { menu: box('menu'), 'menu/row': box('menu/row') } }, { when: { end: true }, add: { 'menu/row/tip': box('menu/row/tip') } }]),
+      // (a tip added into the row its own variant takes away, a later variant adding the row alone)
+      barOf(ALL, menu, [{ when: { tip: true }, remove: ['menu/row'], add: { 'menu/row/tip': box('menu/row/tip') } }, { when: { end: true }, add: { 'menu/row': box('menu/row') } }]),
+      // (a row added, its menu taken away and both put back by later variants, a tip landing between)
+      barOf(ALL, menu, [{ when: { tip: true }, add: { 'menu/row': box('menu/row') } }, { when: { sm: true }, remove: ['menu'] }, { when: { sm: true, tip: true }, add: { 'menu/row': box('menu/row') } }, { when: { end: true }, add: { 'menu/row/tip': box('menu/row/tip') } }, { when: { sm: true, end: true }, add: { menu: box('menu'), 'menu/row': box('menu/row') } }]),
+      // (a tip a variant adds and the same props then take away)
+      barOf(ALL, menu, [{ when: { sm: true }, add: { 'menu/mark': box('menu/mark') } }, { when: { sm: true }, remove: ['menu/mark'] }]),
+    ];
+    for (const [i, x] of named.entries()) ok(`a named contract's parts (${i + 1}) are drawn by the markup where expand draws them`, !wrong(x).length, wrong(x).join('; '));
+    const N = 1500, bad = [];
+    for (let i = 0; i < N; i++) { const x = random(), w = wrong(x); if (w.length) bad.push(`${JSON.stringify(x.anatomy)} ${JSON.stringify(x.variants)}: ${w.slice(0, 3).join('; ')}`); }
+    ok(`every part of ${N} random contracts is drawn by the markup where expand draws it`, !bad.length, `${bad.length} disagree, the first: ${bad[0]}`); }
   // a narrower removal stacked on the put-back still takes it away
   const bar3 = { ...bar, props: { ...bar.props, busy: { type: 'boolean', default: false, figma: 'Busy' } }, variants: [...bar.variants, { when: { sm: true, end: true, busy: true }, remove: ['menu'] }] };
   ok('a removal narrower than a put-back still takes the part away', /\(sm && end\) && !\(sm && end && busy\)/.test(toReact(bar3, 'bar', { naming: CLASS, library: { Bar: { ...bar3, folder: 'bar' } } })));

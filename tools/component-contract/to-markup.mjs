@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract, wordsOf as sheetWords } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, stepOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract, wordsOf as sheetWords } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -1082,8 +1082,14 @@ function conditionOf(c, part, props, known = { yes: new Set(), no: new Set() }, 
   // there too, but for a narrower removal stacked on it (gone again at sm, end and loading); and so a part only variants
   // draw, where an add narrower than a removal puts it back (a tag's close button gone at outline and disabled, back at
   // medium with them): only those adds, as the broader ones are what the removal takes away
-  const narrower = (w) => part.removes.filter((r) => Object.keys(r).length > Object.keys(w).length && Object.entries(w).every(([k, v]) => r[k] === v));
-  const putsBack = (w) => part.base || part.removes.some((r) => Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v));
+  // (in the order the variants are applied, to-code's stepOf: a removal after an add is no put-back over it, and one
+  // before a put-back takes nothing from it)
+  // and one after it as broad as it, or broader, takes it away whole)
+  const before = (r, w) => !(stepOf.get(r) > stepOf.get(w)), after = (r, w) => !(stepOf.get(r) < stepOf.get(w)), later = (r, w) => stepOf.get(r) > stepOf.get(w);
+  const meets = (r, w) => Object.entries(r).every(([k, v]) => !(k in w) || w[k] === v);
+  const narrower = (w) => part.removes.filter((r) => (later(r, w) && meets(r, w)) || (after(r, w) && Object.keys(r).length > Object.keys(w).length && Object.entries(w).every(([k, v]) => r[k] === v)));
+  const takenAfter = (w) => part.removes.some((r) => later(r, w) && Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v));
+  const putsBack = (w) => !takenAfter(w) && (part.base || part.removes.some((r) => (stepOf.has(r) && stepOf.has(w) ? before(r, w) && meets(r, w) : Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v))));
   const backs = part.adds.filter(putsBack).flatMap((w) => { const [t] = terms([w]); if (!t) return []; const rs = terms(narrower(w)); return [rs.length ? `${wrap(t)} && ${not(any(rs))}` : t]; });
   const back = any(backs);
   if (back !== 'false' && cond !== 'true') cond = cond === 'false' || back === 'true' ? back : `${wrap(cond)} || ${wrap(back)}`;

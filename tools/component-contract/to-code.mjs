@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
+import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
 import { CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -311,6 +311,12 @@ function copyOfNow(c, id) {
    one test every reader of pointer states asks (to-markup's pointerWords too). */
 export const pointerAt = (c, k, v) => ((c.props || {})[k] || {}).role === 'interaction' && (((c.props || {})[k] || {}).pointer || []).includes(v);
 
+/* The step each of partsOf's adds and removes was made at, its variant's index (a when, held aside so the contract's own
+   when is never written on): to-markup's conditionOf reads a put-back as an add after the removal it covers, never one
+   before it. A when stepped twice keeps its first, as one variant's when is one step. */
+export const stepOf = new WeakMap();
+const stepAt = (w, vi) => { if (!stepOf.has(w)) stepOf.set(w, vi); return w; };
+
 /* Each part, base and added, with its parent and the conditions it is drawn under: the variants that add it and those
    that take it away, a pointer state's left to the stylesheet. A part only a pointer state draws is a gap; a focus ring
    drawn as a layer of its own is the ringed element's outline; a part inside a placed component is that component's;
@@ -323,6 +329,43 @@ export function partsOf(c, t = HOUSE) {
   for (const [id, e] of Object.entries(c.anatomy || {})) parts.set(id, { id, e, base: true, adds: [], removes: [], pointerOnly: false, rings: [], words: [] });
   // (a part pruned as it lands, held until every variant is seen: one a later variant of its own adds there is back)
   const landed = new Map(), addedAt = new Map();
+  // (the combinations, each a when, at which the part variant vi adds is not drawn just after it: expand's drawLayers
+  // over the layers up to vi in expand's order, those that touch a box above the part only, at every combination of the
+  // props they name; joined where every value of a prop agrees. A text prop counts the values its layers name and one
+  // other, and where only that other is pruned the prune is left out, as no when says it)
+  const vs = c.variants || [], order = [...vs.filter((x) => !x.combination), ...stacked(vs.filter((x) => x.combination))];
+  const parentsOf = (id) => [c.anatomy || {}, ...vs.map((x) => x.add || {})].map((a) => (a[id] || {}).parent).filter(Boolean);
+  const landedAt = (vi, id) => {
+    const v = vs[vi], chain = new Set(), todo = parentsOf(id);
+    while (todo.length) { const x = todo.pop(); if (!chain.has(x)) { chain.add(x); todo.push(...parentsOf(x)); } }
+    const prefix = order.slice(0, order.indexOf(v) + 1).filter((x) => x === v || (x.remove || []).some((k) => chain.has(k)) || Object.keys(x.add || {}).some((k) => chain.has(k)));
+    if (!prefix.some((x) => x !== v) && [...chain].every((k) => (c.anatomy || {})[k] && !(v.remove || []).some((r) => r === k))) return [];
+    const OTHER = Symbol('other'), named = new Map();
+    for (const x of prefix) for (const [k, val] of Object.entries(x.when || {})) (named.get(k) || named.set(k, new Set()).get(k)).add(val);
+    const values = (k) => ((props[k] || {}).type === 'boolean' ? [true, false] : (props[k] || {}).type === 'enum' ? props[k].values : [...named.get(k), OTHER]);
+    const keys = [...named.keys()].filter((k) => !(k in (v.when || {})));
+    // (each when's props in the order the layers first name them, as the prune is said)
+    let cubes = [{}];
+    for (const k of named.keys()) cubes = cubes.flatMap((w) => (k in (v.when || {}) ? [{ ...w, [k]: v.when[k] }] : values(k).map((x) => ({ ...w, [k]: x }))));
+    const base = variantDefaults(c);
+    const all = cubes, key = (w) => JSON.stringify([...named.keys()].map((k) => w[k]));
+    const pruned = new Set(all.filter((w) => {
+      const full = { ...base, ...w }, holds = (x) => Object.entries(x.when || {}).every(([k, val]) => full[k] === val);
+      return !drawLayers(c, prefix.filter((x) => !x.combination && holds(x)), prefix.filter((x) => x.combination && holds(x)))[id];
+    }).map(key));
+    // (each pruned combination widened a prop at a time while every combination it then covers is pruned too, and one
+    // another covers dropped: the fewest props each prune can be said by)
+    const covers = (w) => all.filter((x) => Object.entries(w).every(([k, val]) => x[k] === val));
+    const out = [];
+    for (const w of all.filter((x) => pruned.has(key(x)))) {
+      if (out.some((o) => Object.entries(o).every(([k, val]) => w[k] === val))) continue;
+      let wide = w;
+      for (const k of keys) { const { [k]: _, ...rest } = wide; if (covers(rest).every((x) => pruned.has(key(x)))) wide = rest; }
+      out.push(wide);
+    }
+    cubes = out.filter((w, i) => !out.some((o, j) => j !== i && Object.keys(o).length < Object.keys(w).length && Object.entries(o).every(([k, val]) => w[k] === val)));
+    return cubes.filter((w) => !Object.values(w).includes(OTHER));
+  };
   for (const [vi, v] of (c.variants || []).entries()) {
     const when = v.when || {};
     const byPointer = Object.entries(when).some(([k, x]) => pointer(k, x));
@@ -332,7 +375,7 @@ export function partsOf(c, t = HOUSE) {
       // (a pointer state's add drawn as a ring is the ringed element's outline there, never an element the markup holds)
       if (byPointer) { const ring = !!ringOf(c, when, id, e, { ...c.anatomy, ...v.add }, t); parts.get(id).rings.push(ring); if (!ring) parts.get(id).pointerAdds = [...(parts.get(id).pointerAdds || []), when]; if (!ring && typeof e.content === 'string') (parts.get(id).pointerSays ||= []).push([when, e.content]); continue; }
       parts.get(id).pointerOnly = false;
-      parts.get(id).adds.push(when);
+      parts.get(id).adds.push(stepAt(when, vi));
       const at = parts.get(id);
       // (words of its own, or another string prop that sets this text put in its place, as a set does below: a value
       // where the placeholder was, a field's inline style when filled)
@@ -340,33 +383,19 @@ export function partsOf(c, t = HOUSE) {
       // (a part only variants draw: each one's words, set out below)
       if (!at.base && typeof e.content === 'string') (at.texts = at.texts || []).push([when, e.content]);
     }
-    // (and a part a variant adds under one an earlier variant removed is pruned as it lands, as expand prunes after each
-    // variant: gone where both hold, unless this variant puts the parent back too, or a put-back of it holds there (a
-    // toggletip a boolean adds inside a label row Show label off took away, which a size puts back empty))
-    const meets = (a, b) => Object.entries(a).every(([k, x]) => !(k in b) || b[k] === x), within = (a, b) => Object.entries(a).every(([k, x]) => b[k] === x);
-    // (the box it lands in being added by this same variant too, the nearest box above that this variant does not add:
-    // a spacer a variant adds with its row, inside a group an earlier variant took away, is pruned with the row)
-    if (!byPointer) for (const [id, e] of Object.entries(v.add || {})) {
-      let up = e.parent;
-      for (const seen = new Set(); up && (v.add || {})[up] && !seen.has(up); up = v.add[up].parent) seen.add(up);
-      const P = up && !(v.add || {})[up] && parts.get(up);
-      if (!P) continue;
-      const land = (r) => (landed.get(id) || landed.set(id, []).get(id)).push([{ ...r, ...when }, vi]);
-      for (const r of P.removes) if (meets(r, when) && !P.adds.some((a) => within(r, a) && meets(a, when))) land(r);
-      // (a box an earlier variant added that was itself pruned as it landed is gone there too, unless an add of its own
-      // after that prune puts it back: a tip added into a row added into a menu a size took away)
-      for (const [r, ri] of landed.get(up) || []) if (ri < vi && meets(r, when) && !(addedAt.get(up) || []).some(([a, ai]) => ai > ri && ai < vi && within(r, a) && meets(a, when))) land(r);
-      // (and this variant's own removal of that box or one above it goes first, as expand applies a remove before its
-      // adds: a tip a variant adds into the menu it takes away is never drawn by it)
-      for (let x = up; x; x = ((parts.get(x) || {}).e || {}).parent) if ((v.remove || []).includes(x)) { land({}); break; }
-    }
+    // (and a part a variant adds lands in a box that combination may not draw at that step: pruned there as it lands, as
+    // expand prunes after each layer, never revived by a later layer putting the box back alone. Where, expand's own
+    // drawLayers says, run over the layers up to this one at each combination of the props they name: landedAt)
+    if (!byPointer) for (const id of Object.keys(v.add || {})) for (const r of landedAt(vi, id)) (landed.get(id) || landed.set(id, []).get(id)).push([r, vi, false]);
     // (a part removed takes its parts with it, as expand applies a removal (layers.mjs): one met so far under a removed
     // part, and not put back by this same variant, is gone there too, so a later variant that puts back only the box (a
     // field's trigger at inline and open) does not bring back what it left out (the focus border open added))
     const gone = new Set(v.remove || []);
     const under = (id) => { for (let up = ((parts.get(id) || {}).e || {}).parent; up; up = ((parts.get(up) || {}).e || {}).parent) if (gone.has(up)) return true; return false; };
     const swept = gone.size ? [...parts.keys()].filter((id) => !gone.has(id) && !(v.add || {})[id] && under(id)) : [];
-    for (const id of [...(v.remove || []), ...swept]) if (parts.has(id)) { if (byPointer) parts.get(id).pointerGone = true; else parts.get(id).removes.push(when); }
+    // (one swept with its box comes back only where a later add of its own draws it, as one pruned as it lands: held there,
+    // but for an add narrower than the sweep, which to-markup's conditionOf already reads as a put-back over it)
+    for (const id of [...(v.remove || []), ...swept]) if (parts.has(id)) { if (byPointer) parts.get(id).pointerGone = true; else if (gone.has(id)) parts.get(id).removes.push(stepAt(when, vi)); else (landed.get(id) || landed.set(id, []).get(id)).push([when, vi, true]); }
     // words a pointer state sets on a base text (a field's "Search" at focus): marked, for textOf's gap
     // (and each one's words, by the state that draws them: pointerWordsOf)
     if (byPointer) for (const [k, w] of Object.entries(v.set || {})) { const m = /^(.+)\.content$/.exec(k); if (m && parts.has(m[1])) { parts.get(m[1]).pointerWords = true; if (typeof w === 'string') (parts.get(m[1]).pointerSays ||= []).push([when, w]); } }
@@ -383,18 +412,20 @@ export function partsOf(c, t = HOUSE) {
   // values of the props it names that it does not hold; where one of those is a prop whose values are not listed (a
   // text), the prune stays whole and where both hold is an add of its own, which puts it back there: to-markup's backs)
   const valuesOf = (k) => ((props[k] || {}).type === 'boolean' ? [true, false] : (props[k] || {}).type === 'enum' ? props[k].values : null);
-  const minus = (r, a, backs) => {
+  const minus = (r, a, backs, ai) => {
     if (Object.entries(a).some(([k, x]) => k in r && r[k] !== x)) return [r];
     const free = Object.keys(a).filter((k) => !(k in r));
-    if (free.some((k) => !valuesOf(k))) { backs.push({ ...r, ...a }); return [r]; }
+    if (free.some((k) => !valuesOf(k))) { backs.push(stepAt({ ...r, ...a }, ai)); return [r]; }
     const out = []; let held = r;
     for (const k of free) { for (const x of valuesOf(k)) if (x !== a[k]) out.push({ ...held, [k]: x }); held = { ...held, [k]: a[k] }; }
     return out;
   };
-  for (const [id, list] of landed) for (const [r, vi] of list) {
+  const narrowerThan = (a, r) => Object.keys(a).length > Object.keys(r).length && Object.entries(r).every(([k, x]) => a[k] === x);
+  for (const [id, list] of landed) for (const [r, vi, swept] of list) {
     let left = [r]; const backs = [];
-    for (const [a, ai] of addedAt.get(id) || []) if (ai > vi) left = left.flatMap((x) => minus(x, a, backs));
-    parts.get(id).removes.push(...left); parts.get(id).adds.push(...backs);
+    for (const [a, ai] of addedAt.get(id) || []) if (ai > vi && !(swept && narrowerThan(a, r))) left = left.flatMap((x) => minus(x, a, backs, ai));
+    // (a prune as it lands comes after its own variant's add, half a step on; a sweep, its variant's removal, before it)
+    parts.get(id).removes.push(...left.map((x) => stepAt(x === r ? { ...x } : x, swept ? vi : vi + 0.5))); parts.get(id).adds.push(...backs);
   }
   for (const part of parts.values()) {
     // a part only variants draw, each with its own words (a message at error says the error text, at warning the warning
