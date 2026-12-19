@@ -623,9 +623,9 @@ test('every other copy of the running session\'s name goes to the Trash with its
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// the turn's last message (loose-ends.mjs stopCheck, LE3), through hooks.mjs: a writing turn with no Open: line blocks
+// the turn's last message (loose-ends.mjs stopCheck, LE3), through hooks.mjs: a writing turn with an empty Open: line blocks
 // once, a stop after the block passes, and a turn that wrote nothing is never touched
-test('the stop asks a writing turn for its Open: line once, through hooks.mjs', (t) => {
+test('the stop asks a writing turn for an empty Open: line\'s items once, through hooks.mjs', (t) => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-loose-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
@@ -640,17 +640,18 @@ test('the stop asks a writing turn for its Open: line once, through hooks.mjs', 
   fs.writeFileSync(transcript_path, ask('a1'));
   assert.equal(blocked(stop('The answer is 4.')), null, 'a turn that wrote nothing is not asked');
   fs.appendFileSync(transcript_path, edit);
-  assert.match(blocked(stop('Fixed.')) || '', /no "Open:" line/);
-  assert.equal(blocked(stop('Fixed.', true)), null, 'the stop after the block passes');
+  assert.equal(blocked(stop('Fixed.')), null, 'no Open: line, nothing open: passes');
+  assert.match(blocked(stop('Fixed.\nOpen:')) || '', /lists nothing/);
+  assert.equal(blocked(stop('Fixed.\nOpen:', true)), null, 'the stop after the block passes');
   assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null);
   fs.appendFileSync(transcript_path, ask('a2') + edit);
-  assert.match(blocked(stop('Fixed again.')) || '', /no "Open:" line/, 'the next turn is asked again');
+  assert.match(blocked(stop('Fixed again.\nOpen:')) || '', /lists nothing/, 'the next turn is asked again');
   fs.appendFileSync(transcript_path, ask('a3') + edit);
   env.TOOLKIT_LOOSE = 'off';
-  assert.equal(blocked(stop('Fixed a third time.')), null, 'TOOLKIT_LOOSE=off turns it off');
+  assert.equal(blocked(stop('Fixed a third time.\nOpen:')), null, 'TOOLKIT_LOOSE=off turns it off');
   delete env.TOOLKIT_LOOSE;
   fs.rmSync(transcript_path);
-  assert.equal(blocked(stop('Fixed.')), null, 'no transcript: whether the turn wrote is unknown, so nothing is asked');
+  assert.equal(blocked(stop('Fixed.\nOpen:')), null, 'no transcript: whether the turn wrote is unknown, so nothing is asked');
 });
 
 // a report this session claimed (reports.mjs), neither settled nor released: the stop refuses once, and a stop that
@@ -701,7 +702,7 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
     + rec({ type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: path.join(dir, 'x.md') } }] } }));
   const stop = (msg, active = false) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
   const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
-  assert.match(blocked(stop('Fixed.')) || '', /no "Open:" line/);
+  assert.match(blocked(stop('Fixed.\nOpen:')) || '', /lists nothing/);
   const pending = path.join(tmp, `toolkit-pending-${session_id}`);
   assert.match(fs.existsSync(pending) ? fs.readFileSync(pending, 'utf8') : '', /the review owed on the order test/, 'handed over though the stop blocked');
   // a temp file the session wrote and left: blocked once, a stop after the block passes, the next stop too

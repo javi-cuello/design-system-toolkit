@@ -391,9 +391,11 @@ export function reportCheck(text, seen = new Set()) {
 }
 
 /* The Stop hook's message checks (LE3), over a turn's last message: a deferral said outside `Open:` (scanMessage), an
-   `Open:` item naming no blocker, a gap settled with no source cited (unresearched), and, Decision 1, no `Open:` line
-   at all. Only a turn that wrote: one that answered a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
-   and line, an item by its text, a missing `Open:` once per turn (the person's message). → { reason, keys } or null */
+   `Open:` item naming no blocker, a gap settled with no source cited (unresearched), and an `Open:` line that lists
+   nothing. A missing `Open:` line is none (the person's ruling, 2026-12-19: an item is named once, never repeated):
+   what is still open and named in no reply of the session is stateFindings'. Only a turn that wrote: one that answered
+   a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
+   and line, an item by its text, an empty `Open:` once per turn (the person's message). → { reason, keys } or null */
 export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx(), state = null } = {}) {
   const found = [];
   const open = openItems(message);
@@ -405,8 +407,7 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
     }
     for (const it of open.items) if (!blocked(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
     for (const h of unresearched(message)) found.push({ key: `research|${h.text}`, say: researchSay(h) });
-    if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
-    else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
+    if (open.present && !open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each blocked item with its blocker, or leave the line out' });
   }
   if (state) found.push(...stateFindings(state, open, wrote));
   const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
@@ -430,6 +431,8 @@ const GIT_HOOKED = /^(?:\w+=\S*\s+)*git\s+(?:-[Cc]\s+\S+\s+)*(?:commit|push|merg
 const SCRATCH = re(VOCAB.state.scratchpad);
 
 /* The state checks (LE3's second piece), over sessionState's findings and the last message's Open: section (openItems).
+   An Open: item counts in the last message, or with its blocker in an earlier reply of the session (state.named): it
+   stays named until its state changes (the worktree gone, the land done), so no reply repeats it.
    On a writing turn: a worktree, branch or stash this session made that still exists, unless an Open: item names it; its
    commits not on origin/main with no land queued or running, unless an Open: item names the land (Decision 4); a temp
    file it wrote outside its repos and the scratchpad, always. On any turn, "Open: nothing" while one of its background
@@ -437,10 +440,11 @@ const SCRATCH = re(VOCAB.state.scratchpad);
 export function stateFindings(state, open, wrote) {
   const out = [];
   const word = (n) => new RegExp(`(^|[^\\w-])${n.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\w-])`);
-  const named = (names) => open.items.some((it) => names.some((n) => n && word(n).test(it.text)));
+  const items = [...open.items, ...(state.named || []).map((text) => ({ text }))];
+  const named = (names) => items.some((it) => names.some((n) => n && word(n).test(it.text)));
   if (wrote) {
     for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
-    for (const u of state.unlanded || []) if (!u.landing && !open.items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
+    for (const u of state.unlanded || []) if (!u.landing && !items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
     for (const h of state.added || []) out.push({ key: `added|${h.kind}|${h.file}|${h.text}`, say: `${h.kind} in a line this session added, ${h.file === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}${h.commit ? ` (commit ${h.commit})` : ''}`}: ${h.text.slice(0, 120)}. Close it, or waive it on its line: keep(${h.kind}): <reason> — <owner>` });
     for (const b of state.bypass || []) out.push({ key: `bypass|${b}`, say: `a hook bypassed by this session's own command (--no-verify): ${b}. Run it again through its hooks` });
     for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
@@ -502,20 +506,23 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
 
 /* What this session made and still holds, from its own tool calls in its transcript, checked against git and the disk
    now (LE3's second piece): { made: [{ kind, id, names }], running: [{ kind, id, what }], unlanded: [{ repo, branch,
-   sha, landing }], temps: [path] }. Only the session's own calls are read; a worktree a harness made for it (a
+   sha, landing }], temps: [path], named: [Open: item text] }, `named` the Open: items with a blocker in the session's
+   own replies (an assistant text, a subagent's sidechain not counted). Only the session's own calls are read; a worktree a harness made for it (a
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
 export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true } = {}) {
-  const none = { made: [], running: [], unlanded: [], temps: [], added: [], bypass: [] };
+  const none = { made: [], running: [], unlanded: [], temps: [], added: [], bypass: [], named: [] };
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set();
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), named = [];
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
   for (const line of transcriptLines(fs, transcript)) {
     // (only a line that may be a call, a pending result or a task's end is parsed: the rest is skipped unread)
     const call = line.includes('"tool_use"');
+    // (a reply of the session's that may hold an Open: section)
+    const reply = /open/i.test(line) && line.includes('"assistant"');
     let result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].map((m) => m[1]).filter((id) => pending.has(id));
     // (a shell call's result is read for a background id only where it may say one (mayLaunch): every shell call may be
     // sent there, and parsing each result whole would cost the budget)
@@ -523,13 +530,14 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       for (const id of result) { const w = pending.get(id).filter((x) => !x.lazy); if (w.length) pending.set(id, w); else pending.delete(id); }
       result = result.some((id) => pending.has(id));
     } else result = !!(result && result.length);
-    const ended = !call && !result && mayEnd(line);
-    if (!call && !result && !ended) continue;
+    const ended = !call && !result && !reply && mayEnd(line);
+    if (!call && !result && !ended && !reply) continue;
     if (ended) { for (const e of backgroundEnds(line)) running.delete(e.task); continue; }
     let rec;
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
     if (rec.sessionId && session && rec.sessionId !== session) continue;
     for (const c of rec.message?.content || []) {
+      if (c.type === 'text' && rec.type === 'assistant' && !rec.isSidechain) { for (const it of openItems(c.text).items) if (blocked(it.text)) named.push(it.text); continue; }
       if (c.type === 'tool_result' && pending.has(c.tool_use_id)) {
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);
@@ -620,7 +628,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
     }
   }
-  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: added ? turnAdded(edited, commits, repos) : [], bypass: [...bypass] };
+  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: added ? turnAdded(edited, commits, repos) : [], bypass: [...bypass], named };
 }
 
 /* The loose ends in the lines this session added (finding 1 of the whole-work review): in each repo it touched (the

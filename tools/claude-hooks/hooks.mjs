@@ -472,8 +472,8 @@ if (mode === 'stop') {
 }
 
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
-   a writing turn with no Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
-   made and still holds, unnamed in Open:; its commits not landed with no land queued; a temp file it left; "Open:
+   an empty Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
+   made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
    nothing" while its background task runs. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
    wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.

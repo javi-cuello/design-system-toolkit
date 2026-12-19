@@ -227,11 +227,16 @@ test('the detectors\' precision: data, idioms and examples are not loose ends', 
 const said = (m, o = {}) => stopCheck(m, { wrote: true, turn: 't1', ctx, ...o });
 const keys = (m, o) => (said(m, o)?.keys || []).map((k) => k.split('|')[0]);
 
-test('a writing turn that ends with no Open: line blocks; "Open: nothing" passes', () => {
-  assert.deepEqual(keys('Landed abc123.'), ['open-missing']);
-  assert.equal(said('Landed abc123.\nOpen: nothing.'), null);
+test('a writing turn with no Open: line passes when nothing is open', () => {
+  assert.equal(said('Landed abc123.'), null);
+  assert.equal(said('Landed abc123.\nOpen: nothing.'), null, '"Open: nothing" is not demanded, nor refused');
   assert.equal(said('Landed.\n**Open:** nothing — all landed'), null);
-  assert.match(said('Landed.').reason, /no "Open:" line/);
+});
+
+test('an Open: line that lists nothing blocks, and never asks for "Open: nothing"', () => {
+  assert.deepEqual(keys('Landed.\nOpen:'), ['open-missing']);
+  assert.match(said('Landed.\nOpen:').reason, /lists nothing/);
+  assert.doesNotMatch(said('Landed.\nOpen:').reason, /say "Open: nothing"/);
 });
 
 test('a turn that wrote nothing is never touched, whatever its message says', () => {
@@ -390,9 +395,9 @@ test('each finding blocks once: a kept key is not said again; a new phrase, item
   const seen = new Set(first.keys);
   assert.equal(said('Wired; docs for now.\nOpen: the bench', { seen }), null, 'the same findings pass the second stop');
   assert.deepEqual(keys('Wired; docs for now. Untested too.\nOpen: the bench', { seen }), ['deferral', 'deferral'], 'the changed line is said again, with its new phrase');
-  const missing = said('Done.', { seen });
-  assert.equal(said('Done.', { seen: new Set(missing.keys) }), null, 'a missing Open: is said once a turn');
-  assert.deepEqual(keys('Done.', { seen: new Set(missing.keys), turn: 't2' }), ['open-missing'], 'the next turn is asked again');
+  const missing = said('Done.\nOpen:', { seen });
+  assert.equal(said('Done.\nOpen:', { seen: new Set(missing.keys) }), null, 'an empty Open: is said once a turn');
+  assert.deepEqual(keys('Done.\nOpen:', { seen: new Set(missing.keys), turn: 't2' }), ['open-missing'], 'the next turn is asked again');
 });
 
 /* A transcript: an earlier turn that wrote, the person's message, a long turn of tool calls and results, then a Stop
@@ -475,6 +480,33 @@ test('a worktree, branch or stash this session made that still exists blocks unl
   assert.deepEqual(skeys('Done.\nOpen: the stash, waits on your decision', { made: [stash] }), []);
   assert.deepEqual(skeys('Done.\nOpen: the docs, waits on your decision', { made: [stash] }), ['made|stash'], 'an item that names something else');
   assert.deepEqual(skeys('Done.\nOpen: nothing', { made: [wt] }, { wrote: false }), [], 'a turn that wrote nothing is not asked');
+});
+
+// (the person's ruling, 2026-12-19: an item is named once, with its blocker, and never repeated while it stands)
+test('an item named with its blocker in an earlier reply stays named; a missing Open: line is fine then', () => {
+  assert.deepEqual(skeys('Done.', { made: [wt], named: ['worktree le3b, waits on the land'] }), []);
+  const u = { repo: '/r', branch: 'worktree-le3b', sha: 'abcdef1234', landing: false };
+  assert.deepEqual(skeys('Done.', { unlanded: [u], named: ['the land, blocked by the red on main'] }), [], 'an earlier named land');
+});
+
+test('a new loose end never named still blocks with no Open: line', () => {
+  assert.deepEqual(skeys('Done.', { made: [wt] }), ['made|worktree']);
+  assert.deepEqual(skeys('Done.', { made: [wt], named: ['the docs, waits on your decision'] }), ['made|worktree'], 'an earlier item naming something else');
+});
+
+test('the session\'s earlier replies name an Open: item only with its blocker, and only its own', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-named-'));
+  try {
+    const t = path.join(dir, 'me.jsonl');
+    const reply = (text, o = {}) => ({ type: 'assistant', sessionId: 'me', ...o, message: { content: [{ type: 'text', text }] } });
+    fs.writeFileSync(t, [
+      reply('Done.\nOpen:\n- worktree le3b — waits on the land\n- the README wording'),
+      reply('Done.\nOpen: the stash, your decision', { isSidechain: true }),
+      reply('Done.\nOpen: branch side, blocked by report abcdef12', { sessionId: 'other' }),
+      { type: 'user', sessionId: 'me', message: { content: 'Open: the bench, waits on the person' } },
+    ].map((l) => JSON.stringify(l)).join('\n') + '\n');
+    assert.deepEqual((await sessionState(t, { repos: [] })).named, ['worktree le3b — waits on the land']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('commits not on origin/main block unless a land is queued or running, or an Open: item names the land', () => {

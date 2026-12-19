@@ -86,7 +86,7 @@
     "open": "(?:^\\s*(?:[-+]\\s+)?[*_>#-]*\\s*|[.!?]\\s+[*_]*)(?:Left |Still )?Open(?: items)?\\s*[*_]*\\s*:"
   },
   "openSection": {
-    "_": "What a writing turn's last message ends with (LE3, Decision 1): an `Open:` line, \"Open: nothing\" when clear, and each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections). A line opening another closing label (`closers`: Docs:, Toolkit:, Measure:, Needed from you: …) ends the section.",
+    "_": "An `Open:` section, when a writing turn's last message has one (LE3; none is needed when nothing open goes unnamed, the person's ruling of 2026-12-19): each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections). A line opening another closing label (`closers`: Docs:, Toolkit:, Measure:, Needed from you: …) ends the section.",
     "nothing": "^[\\W_]*(?:nothing|none|n/?a)(?![a-z])|^[\\s*_—–-]+$",
     "blockers": [
       "blocked (?:by|on)",
