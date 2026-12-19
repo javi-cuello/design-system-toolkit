@@ -3087,13 +3087,16 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 // rectangle and a pathless vector being one box to CSS; and the rectangle named a line where the design draws Figma's
 // LINE, which CSS draws as the same hairline box; and the line drawnShape named the rectangle where the design draws
 // one (Figma keeps it 0.0001, read as 0), or no shape where it draws a pathless vector: that `.shape` the round trip's complement, eval.mjs COMPLEMENT, its
-// witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses)
+// witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses. The drawing's name is
+// taken only from `here`: where the design draws the part nowhere at the combination read (one it marks invalid, which
+// the page still renders as each prop alone, a multiselect's open without its focus), it names nothing, and the code's
+// own name holds, never one borrowed from another combination)
 export function asShape(x, fa, hasChildren, here = null, drawn = false) {
-  if (fa && here) fa = here;
   if (drawn) {
-    if (x.kind === 'graphic' && (x.shape === 'rectangle' || x.shape === 'line') && fa && fa.kind === 'graphic') { if (fa.shape === 'line' || fa.shape === 'rectangle') x.shape = fa.shape; else if (!fa.shape && !fa.paths) delete x.shape; }
+    if (x.kind === 'graphic' && (x.shape === 'rectangle' || x.shape === 'line') && here && here.kind === 'graphic') { if (here.shape === 'line' || here.shape === 'rectangle') x.shape = here.shape; else if (!here.shape && !here.paths) delete x.shape; }
     return x;
   }
+  if (fa && here) fa = here;
   if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
   if (fa.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
   else if (!fa.icon && !x.layout) { x.kind = 'graphic'; if (fa.shape) x.shape = fa.shape; delete x.layout; }

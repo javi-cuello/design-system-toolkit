@@ -2022,19 +2022,19 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       && A.take('design-kind', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
       && JSON.stringify(A.out()['design-kind']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
   ok('asShape: a drawing the code said is one keeps the rectangle it read by structure, but where the design draws a vector with no path (not one with a path); it never borrows a rectangle, nor touches an ellipse',
-    asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
-    && !asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic' }, false, null, true).shape
-    && asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', paths: [{ d: 'M0 0' }] }, false, null, true).shape === 'rectangle'
-    && !asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape
-    && asShape({ kind: 'graphic', shape: 'ellipse' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'ellipse'
-    && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
+    asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }, true).shape === 'rectangle'
+    && !asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic' }, false, { kind: 'graphic' }, true).shape
+    && asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', paths: [{ d: 'M0 0' }] }, false, { kind: 'graphic', paths: [{ d: 'M0 0' }] }, true).shape === 'rectangle'
+    && !asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }, true).shape
+    && asShape({ kind: 'graphic', shape: 'ellipse' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }, true).shape === 'ellipse'
+    && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, { kind: 'container' }, true).shape);
   { const part = { kind: 'graphic', width: 20, height: 0, border: { color: 'C/edge', align: 'center' }, shape: 'line' }, x = { kind: 'container', width: 20, height: 1, border: { color: 'C/edge', align: 'center' } };
     ok('asShape: a drawing the code said is one, sized both ways (a rectangle by its structure), where the design draws a line (Figma\'s LINE), is the line, not the rectangle its structure named',
-      asShape({ kind: 'graphic', shape: 'rectangle' }, part, false, null, true).shape === 'line'
-      && drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'rectangle' && asShape(x, part, false, null, true).shape === 'line'
-      && asShape({ kind: 'graphic', shape: 'ellipse' }, part, false, null, true).shape === 'ellipse');
+      asShape({ kind: 'graphic', shape: 'rectangle' }, part, false, part, true).shape === 'line'
+      && drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'rectangle' && asShape(x, part, false, part, true).shape === 'line'
+      && asShape({ kind: 'graphic', shape: 'ellipse' }, part, false, part, true).shape === 'ellipse');
     const { roundTrip } = await import('./to-figma.mjs'), of = (bar) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'vertical' } }, bar: { parent: 'root', ...bar } }, variants: [] });
-    const rows = roundTrip(of(part), of(asShape({ kind: 'graphic', shape: 'rectangle', width: 20, height: 1, border: { color: 'C/edge', align: 'center' } }, part, false, null, true)), { layoutUnit: true }).rows;
+    const rows = roundTrip(of(part), of(asShape({ kind: 'graphic', shape: 'rectangle', width: 20, height: 1, border: { color: 'C/edge', align: 'center' } }, part, false, part, true)), { layoutUnit: true }).rows;
     ok('…so a 20 by 1 rectangle read back through asShape as the design\'s line raises no shape row in the round trip', !rows.some((r) => /shape/.test(JSON.stringify(r))), rows); }
   // 2026-12-19: a divider 0 tall in code was named a rectangle by its structure and took `line` from the design
   // (design-shape, an assist). No rectangle is 0 tall in Figma, and a 0-wide layer is a line only turned 90 degrees, as
@@ -2082,10 +2082,17 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const top = /^(\d+)px solid (.+)$/.exec(own['border-top'] || ''), x = { kind: 'container', width: 'fill', height: lengthPx(v, 16) ?? box[1], border: top ? { color: top[2], ...borderSides([+top[1], 0, 0, 0]), inLayout: true } : undefined };
     ok('a divider css.mjs writes (block-size: 0, its top border) reads back through the sizing pass 0 tall, and so a line', own['block-size'] === '0' && v === '0' && x.height === 0
       && drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'line', { own, v, x }); }
-  { const flat = () => ({ kind: 'container', width: 40, height: 0, border: { color: 'C/edge', align: 'center' } }), read = (fa) => { const x = flat(); drawnShape(x, { self: true, unspoken: true }, false); return asShape(x, fa, false, null, true).shape; };
+  { const flat = () => ({ kind: 'container', width: 40, height: 0, border: { color: 'C/edge', align: 'center' } }), read = (fa) => { const x = flat(); drawnShape(x, { self: true, unspoken: true }, false); return asShape(x, fa, false, fa, true).shape; };
     ok('asShape: a line the code drew, where the design draws a rectangle (Figma keeps it 0.0001, read 0), is the rectangle; where it draws a vector with no path, no shape; where a line, the line',
       read({ kind: 'graphic', shape: 'rectangle' }) === 'rectangle' && read({ kind: 'graphic' }) === undefined && read({ kind: 'graphic', paths: [{ d: 'M0 0' }] }) === 'line'
       && read({ kind: 'graphic', shape: 'line' }) === 'line'); }
+  // 2026-12-19: a multiselect's divider, a line turned -90 the design draws only at focus with open, read at open alone
+  // (a combination the design marks invalid, which the page renders as each prop alone) 0 by 0 with no border, a
+  // rectangle by its structure, and took `line` from the design's part at another combination (design-shape, an assist)
+  { const line = { kind: 'graphic', width: 16, height: 0, border: { color: 'C/edge', align: 'center' }, shape: 'line', rotation: -90 }, x = { kind: 'container', width: 0, height: 0 };
+    ok('asShape: a drawing the code said is one, where the design draws the part nowhere at the combination read, keeps the code\'s own name, never the design\'s from another combination',
+      drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'rectangle' && asShape(x, line, false, null, true).shape === 'rectangle'
+      && asShape({ kind: 'graphic', shape: 'rectangle' }, line, false, line, true).shape === 'line', x); }
   // covers from-code: css-percent-radius
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
     cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
