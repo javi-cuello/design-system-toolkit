@@ -713,14 +713,14 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
 });
 
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
-const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' } } = {}) => {
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '' } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
   const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
   const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
   fs.writeFileSync(agent_transcript_path, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString() }) + '\n');
   if (plan) fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), plan);
   const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: 'a1', agent_transcript_path }) };
-  const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: 'off', TOOLKIT_RULES: 'off' } });
+  const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: gates, TOOLKIT_RULES: 'off' } });
   fs.rmSync(dir, { recursive: true, force: true });
   let out = {}; try { out = JSON.parse(r.stdout || '{}'); } catch { /* not JSON */ }
   return { out, deny: out.hookSpecificOutput?.permissionDecision === 'deny' ? out.hookSpecificOutput.permissionDecisionReason : '' };
@@ -759,4 +759,9 @@ test('deadline: a main-session call (no agent_id) is never judged', () => {
   assert.equal(out.continue, undefined);
   assert.equal(deadlineCase(60).out.continue, false, 'the same call from a subagent is stopped');
   assert.doesNotMatch(JSON.stringify(out), /deadline passed/);
+});
+
+test('deadline: TOOLKIT_GATES=off turns it off with the gates, one switch and no second', () => {
+  assert.equal(deadlineCase(16, { gates: 'off' }).deny, '');
+  assert.doesNotMatch(fs.readFileSync(path.join(HERE, 'hooks.mjs'), 'utf8'), /TOOLKIT_DEADLINE/);
 });

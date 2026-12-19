@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
+import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -1146,8 +1147,8 @@ test('a staged plan\'s head: from its title, past a leading status line and fenc
   assert.equal(headLines('# Plan\n```\n# c\n```\n' + body) > 80, true, 'a heading in a fence is not the log');
   assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 78);
   assert.equal(headLines('# Plan\n' + 'l\n\n'.repeat(60) + '# Log\n'), 60, 'blank lines are not counted');
-  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — waits on F4', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
-  for (const no of ['outcome: land | split | park | kill', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
+  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — waits on F4', 'outcome: park, waits on F4', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
+  for (const no of ['outcome: land | split | park | kill', 'outcome: land, park', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
 });
 
 test('a plan is done only by a line saying so, never a sentence about when it will be', () => {
@@ -1746,4 +1747,23 @@ test('review cap: after the Root-cause round, a further review is refused until 
   plan('x\noutcome: land');
   assert.equal(gate(`Review ${W}${ROOT}`), null, 'an outcome of land lets the landing review run');
   s.clean();
+});
+
+test('gate cost: a refused call retried changed only in form is logged form-only, and bin/review ranks the gates by it (§D 28)', () => {
+  const log = [], st = {}, t0 = Date.parse('2026-12-19T12:00:00Z');
+  const commit = (msg, id) => ({ id, name: 'Bash', input: { command: `git commit -m "${msg}" -- a.mjs` } });
+  note(st, commit('first wording', 'c1'), 'This work is full-size (3 files), so it is planned before it is built', t0, (r) => log.push(r));
+  note(st, commit('second wording', 'c2'), null, t0 + 60_000, (r) => log.push(r));
+  assert.deepEqual(log.map((r) => [r.kind, r.gate, r.formOnly ?? null, r.passed ?? null]), [['refusal', 'plan', null, null], ['retry', 'plan', true, true]]);
+  // another target, or the same one past the window, is new work: no retry
+  note(st, { id: 'e1', name: 'Edit', input: { file_path: '/r/a.mjs' } }, 'Not pushed: a review is still running', t0, (r) => log.push(r));
+  note(st, { id: 'e2', name: 'Edit', input: { file_path: '/r/b.mjs' } }, null, t0 + 1000, (r) => log.push(r));
+  note(st, { id: 'e3', name: 'Edit', input: { file_path: '/r/a.mjs' } }, null, t0 + RETRY_MS + 1, (r) => log.push(r));
+  assert.equal(log.filter((r) => r.kind === 'retry').length, 1);
+  assert.equal(target(commit('x')), target(commit('y')), 'a reworded message is the same target');
+  assert.equal(gateOf('Not pushed: full-size work'), 'push-review');
+  const ranked = gateCost(log.map((r) => JSON.stringify(r)).join('\n'));
+  assert.deepEqual(ranked.map((g) => [g.gate, g.rate]), [['plan', 1], ['push-review', 0]]);
+  assert.match(fs.readFileSync(path.join(HERE, 'gates.mjs'), 'utf8'), /note\(st, call, reason\)/, 'planGate hands every verdict to the ledger');
+  assert.match(fs.readFileSync(path.join(HERE, '../toolkit-check/review-run.mjs'), 'utf8'), /gateCostLines\(\)/, 'bin/review prints the ranking');
 });

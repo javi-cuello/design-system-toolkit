@@ -150,8 +150,8 @@ async function researchOnce(text) {
 }
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent's call past its plan's `agent:` minutes
    starts no new work, and past the grace stops the subagent; judged first, before any other rule reads the call.
-   Main-session calls carry no agent_id and are never judged. TOOLKIT_DEADLINE=off turns it off. */
-if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_DEADLINE !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+   Main-session calls carry no agent_id and are never judged. TOOLKIT_GATES=off turns it off with the gates. */
+if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
   let verdict = null;
   try {
     const [d, { planPath }] = await Promise.all([import('./deadline.mjs'), import('./state-dir.mjs')]);

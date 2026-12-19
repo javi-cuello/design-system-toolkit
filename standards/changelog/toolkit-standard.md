@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.104.0 (2026-12-19): §D 28: Bounded work: a plan's bounds are values (`agent:` minutes, `appetite:`, Size, outcome), one hook each for every session, land or park; a process rule goes to its standard; `bin/review` ranks gates by form-only retries.
 - 2.103.0 (2026-12-19): §D 28: the progress ledger: a full-size piece of a staged plan closes on a `progress:` line, what it moved of its stage's Exit or the Aim's success; three in a row that moved nothing wait for a re-validation (`stages.mjs` progressGaps).
 - 2.102.0 (2026-12-19): §D 28: a measured stage over several projects works one at a time, across projects only for a cause completing more there; a reader fix lands alone; projects at the bar guard every land; the full measure at a project's end.
 - 2.101.0 (2026-12-18): §D 14: `browser-facts.json` beside Figma's store; reading and feeding both enforced (first edit, `Figma-facts:`/`Browser-facts:` at commit and land, a probe's fact in its commit).

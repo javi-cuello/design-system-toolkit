@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { cadence } from './closing.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { readSeen, writeSeen, SEEN } from '../shared/machines.mjs';
+import { gateCostLines } from '../claude-hooks/refusals.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
@@ -269,6 +270,8 @@ if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(imp
     if (error) say(`${SEEN} not written (${error}): closing says the last list, and the same branches are notified next run`);
     else if (written) say(`${SEEN}: ${written.branches} wip branch(es) listed for closing`);
   }
+  // gate cost (§D 28): the gates ranked by how often a refused call came back changed only in form
+  for (const l of gateCostLines()) say(l);
   // owed is read on origin/main: a review landed while the local main lags is not paid for again
   if (IF_OWED) { run('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], TOOLKIT); if (!cadence(TOOLKIT, Date.now(), 'origin/main').length) { say('no review owed'); fs.rmSync(lock, { recursive: true, force: true }); process.exit(0); } }
   // an earlier run held: its reason goes into this run's brief, and its branch goes, since this run redoes the review

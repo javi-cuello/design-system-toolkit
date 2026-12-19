@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { rulesOf, citations } from '../toolkit-check/rules.mjs';
 import { holder, describe, sessionName } from '../shared/lock.mjs';
 import { areas, areaKey, areaTitle, ruleIndex } from './standards-read.mjs';
+import { note } from './refusals.mjs';
 // the toolkit as a message names it: this checkout, ~ for the home folder
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHOWN = HERE.startsWith(os.homedir() + path.sep) ? '~' + HERE.slice(os.homedir().length) : HERE;
@@ -1212,8 +1213,17 @@ export function rulesBrief(repo, files, repos) {
   return `\nThe reviewers also get the rules of the areas this push touches and the Rules: lines of its commits, and each names every rule below that applies to the diff and no Rules: line lists (toolkit-standard §D 0):\n${index}\n  Rules: ${said.length ? [...new Set(said)].join(' | ') : '(none given)'}${none.length ? `\n  commits with no Rules: line: ${none.join(' ')}` : ''}`;
 }
 
+// every verdict goes to the refusal ledger (refusals.mjs): a refusal, and a retry of one that changed only its form (§D 28)
 export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
+  const reason = planGateRun(session, transcript, repos, call, cwd, sub);
+  const st = load(session);
+  note(st, call, reason);
+  save(session, st);
+  return reason;
+}
+
+function planGateRun(session, transcript, repos, call, cwd, sub) {
   let h;
   const st = load(session);
   // what a shell call's repo holds before it runs, so its script's writes are measured from here
@@ -1379,11 +1389,12 @@ const remeasured = (text) => /^\W*after\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(
 // and the course re-assessed from it: a "course:" line under Goal, what the measure says of the direction (kept, corrected, why)
 const reassessed = (text) => /^\W*course\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Goal'));
 // and the piece's outcome, one of four (§D 28): landed, split into pieces, parked with what unblocks it, or killed
-export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)(?![-\w])(?!\s*[|/,])/im;
+// a list of choices (land | park, land, park) is no outcome; an outcome followed by its why (park, waits on F4) is one
+export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)(?![-\w])(?!\s*[|/])(?!\s*,\s*(?:land|landed|split|park|parked|kill|killed)\b)/im;
 const concluded = (text) => OUTCOME.test(section(text, 'Goal'));
 export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
 // an outcome that settles a piece past its appetite or its review cap: it lands or it parks, never extended (§D 28)
-export const SETTLED = /^\W*outcome\W*:[ \t*_`"]*(land|landed|park|parked)(?![-\w])(?!\s*[|/,])/im;
+export const SETTLED = /^\W*outcome\W*:[ \t*_`"]*(land|landed|park|parked)(?![-\w])(?!\s*[|/])(?!\s*,\s*(?:land|landed|split|park|parked|kill|killed)\b)/im;
 // a call that starts a new run: an agent, or a worktree made with bin/worktree
 const WORKTREE_RUN = /(^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/worktree(?![\w.-])/;
 const spawns = (c) => c.name === 'Agent' || c.name === 'Task' || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
