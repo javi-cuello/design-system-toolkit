@@ -5617,6 +5617,15 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
       { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } }] };
   foreignAsInstance(hovered);
   ok('…and where a layer at a state it does not name makes it a frame, its `instance` is kept too', hovered.variants[2].set['st.kind'] === 'instance', JSON.stringify(hovered.variants.map((v) => v.set)));
+  // (and where the base is no instance, or a layer that can hold there adds the part as another kind)
+  const framedBase = { ...keyed, anatomy: { ...keyed.anatomy, st: { kind: 'container', parent: 'root' } },
+    variants: [{ when: { tone: 'warn' }, set: { 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } }] };
+  foreignAsInstance(framedBase);
+  const readded = { ...keyed, variants: [{ when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { state: 'hover' }, add: { st: { kind: 'container', parent: 'root' } } },
+    { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null } }] };
+  foreignAsInstance(readded);
+  ok('…and where the base is no instance, or a layer that can hold there adds it as another kind, its `instance` is kept',
+    framedBase.variants[1].set['st.kind'] === 'instance' && readded.variants[2].set['st.kind'] === 'instance', JSON.stringify([framedBase.variants[1].set, readded.variants[2].set]));
   // (one still drawn open there, its frame saying no key: no key there, never the held one's)
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);
