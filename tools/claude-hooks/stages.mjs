@@ -357,7 +357,7 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
    on a new Revalidated line that answers every clause, which starts the count again. A plan is matched by its path or
    its title, since a session taking it up moves it to its own path. */
 export const progressFile = () => path.join(stateDir(), 'toolkit-progress.jsonl');
-export const STALL = 3;
+export const STALL = 3; // Magentic-One replans when its stall count passes two (arxiv.org/html/2411.04468v1); Agent Framework's max_stall_count 3
 export const lastProgress = (goal) => { const all = [...String(goal || '').matchAll(/^\W*progress\W*:[ \t*_`"]*(\S[^\n]*)$/gim)]; return all.length ? all[all.length - 1][1].trim() : null; };
 const NONE = /^(?:none|nothing|n\/?a|no\b)/i;
 export const moved = (p) => !NONE.test(String(p || '').replace(/[*_`"]/g, '').trim());
