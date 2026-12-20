@@ -3300,4 +3300,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const c = { contract: 1, component: 'Once', props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { on: true }, add: { dot: { kind: 'container', parent: 'root' } } }] };
   ok('partsOf is built once per contract and settings, every later ask handed the same parts', partsOf(c) === partsOf(c) && partsOf(c, HOUSE) === partsOf(c) && partsOf({ ...c }) !== partsOf(c));
 }
+// 2026-12-20: swap siblings inside a placed instance, its one layer named by each component swapped in (a status icon's
+// Error at error, its Success at confirmation, which a pointer state also puts in), are one element of that component's:
+// the hide on the one a pointer state puts in elsewhere never reaches it where the other is drawn, in any variant order
+{ const glyph = (name) => ({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', order: 0 }, 'icon/glyph': { kind: 'graphic', parent: 'icon', order: 0, background: 'Own' } } });
+  const icon = { contract: 1, component: 'Icon', props: { icon: { type: 'instance', default: 'Status info', swaps: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Status info' } }, variants: [] };
+  const at = (name, id, bg) => ({ ic: { kind: 'instance', parent: 'root', order: 0, component: 'Icon' }, [`ic/${id}`]: { kind: 'instance', parent: 'ic', order: 0, component: name }, [`ic/${id}/icon`]: { kind: 'container', parent: `ic/${id}`, order: 0 }, [`ic/${id}/icon/glyph`]: { kind: 'graphic', parent: `ic/${id}/icon`, order: 0, background: bg } });
+  const state = { type: 'enum', values: ['rest', 'hover', 'focus'], default: 'rest', role: 'interaction', pointer: ['hover', 'focus'] };
+  const vs = [{ when: { type: 'error' }, add: at('Status error', 'statusError', 'Bad') }, { when: { type: 'ok', state: 'focus' }, add: at('Status success', 'statusSuccess', 'Good') },
+    { when: { type: 'ok', state: 'rest' }, add: at('Status success', 'statusSuccess', 'Good') }, { when: { type: 'error', state: 'hover' }, remove: ['ic', 'ic/statusError', 'ic/statusError/icon', 'ic/statusError/icon/glyph'] }];
+  const msg = (variants) => ({ contract: 1, component: 'Msg', folder: 'msg', props: { type: { type: 'enum', values: ['plain', 'error', 'ok'], default: 'plain' }, state }, anatomy: { root: { kind: 'container' } }, variants });
+  const hides = [vs, [vs[0], vs[2], vs[1], vs[3]]].map((order) => { const c = msg(order), mains = createRequire(import.meta.url)('./derive.cjs').byComponentName([icon, glyph('Status error'), glyph('Status success'), glyph('Status info'), c]);
+    return rulesOf(c, mains).rules.flatMap((r) => Object.entries(r.parts).filter(([id, d]) => /^ic\//.test(id) && (d.get('display') || {}).v === 'none' && r.when.type === 'error').map(([id]) => `${JSON.stringify(r.when)} ${id}`)); });
+  ok('a hide on a swap sibling a pointer state puts in never reaches the element the sibling drawn at that combination is on, in either variant order', hides.every((h) => !h.length), JSON.stringify(hides)); }
 console.log(`${n} passed`);

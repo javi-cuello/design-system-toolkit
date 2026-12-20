@@ -2676,6 +2676,22 @@ function shownPartsOf(c, t) {
   // draw is no element this markup holds)
   return [...partsOf(c, t).values()].filter((p) => p.pointerShown && !p.id.includes('::')).map((p) => p.id);
 }
+/* The parts of `ids` a hide may reach at a combination whose anatomy is `nowA`: never one on the element a part drawn
+   there is on. Swap siblings inside a placed instance, its one layer named by each component swapped in (a status icon's
+   Error at error, its Success at confirmation), are one element of that component's, so a hide on the one a pointer
+   state puts in elsewhere would hide the one this combination draws, as variant order decided. */
+const ELEMENT = new WeakMap();
+const elementOf = (c, id, mains) => {
+  const byLib = ELEMENT.get(c) || ELEMENT.set(c, new WeakMap()).get(c), key = mains || NO_LIB;
+  const memo = byLib.get(key) || byLib.set(key, new Map()).get(key);
+  if (!memo.has(id)) { const info = {}; chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); memo.set(id, info.m && !info.passed ? JSON.stringify([info.host, info.path.map((x) => x.key)]) : id); }
+  return memo.get(id);
+};
+function sparingDrawn(c, ids, nowA, mains) {
+  if (!ids.some((id) => id.endsWith(EDGE))) return ids;
+  const drawnOn = new Set(Object.keys(nowA).filter((x) => edgeKey(c, x, nowA, mains).endsWith(EDGE)).map((x) => elementOf(c, x, mains)));
+  return ids.filter((id) => !id.endsWith(EDGE) || !drawnOn.has(elementOf(c, id.slice(0, -EDGE.length), mains)));
+}
 function pointerShown(c, full, t = HOUSE, ex = expand) {
   const ids = shownParts(c, t);
   if (!ids.length) return [];
@@ -2694,7 +2710,7 @@ export function rulesOf(c, mains, t = HOUSE) {
     const full = { ...dflt, ...when }, held = rulesAt(rules, full);
     const now = draw(c, full, mains, t);
     // (the parts a pointer state takes away here, hidden below)
-    const gone = new Set(withTurns(c, pointerGone(c, full, dflt, mains, t, draw)));
+    const gone = new Set(withTurns(c, sparingDrawn(c, pointerGone(c, full, dflt, mains, t, draw), draw.expand(c, full), mains)));
     const parts = {};
     for (const [id, { decls, unread: u, back }] of Object.entries(now)) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
@@ -2826,7 +2842,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     // inside a placed component that drawn draws here in that component's own values alone (given): the component's own
     // part, there whatever the contract records, as pointerGone reads a part the state drops
     const now = draw(c, full, mains, t), own = (id) => !!now[id] && now[id].decls.size > 0 && [...now[id].decls.values()].every((d) => d.given);
-    const nowA = draw.expand(c, full), hidden = [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))];
+    const nowA = draw.expand(c, full), hidden = sparingDrawn(c, [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))], nowA, mains);
     const gone = new Set(withTurns(c, hidden));
     for (const [id, { decls }] of Object.entries(now)) {
       const got = cascadeOf(held, id);
