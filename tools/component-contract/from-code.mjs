@@ -1658,7 +1658,7 @@ export function attrOf(attrs, k) {
   const renamed = /^([a-z]+)Option\d*$/.exec(String(k));
   return attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
 }
-export function carries(attrs, k, v) {
+export function carries(attrs, k, v, taken = null) {
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   const own = attrOf(attrs, k);
   if (v === true) return own != null && own !== 'false';
@@ -1667,7 +1667,10 @@ export function carries(attrs, k, v) {
   // a data- or aria- flag, or any other, absent says nothing)
   if (v === false) return own === 'false' || (own == null && HTML_BOOLEAN.has(kk));
   if (own != null) return own === String(v);
-  return Object.entries(attrs).some(([n, x]) => n.startsWith('data-') && !/^data-(contract-id|figma-)/.test(n) && x === String(v));
+  // (never another arg's own attribute (`taken`, every arg the mapping names): a select's data-appearance="default" is its
+  // appearance, never its state at default)
+  const theirs = (n) => taken && [...taken].some((a) => { const b = String(a).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase(); return n === `data-${a}` || n === `data-${b}`; });
+  return Object.entries(attrs).some(([n, x]) => n.startsWith('data-') && !/^data-(contract-id|figma-)/.test(n) && !theirs(n) && x === String(v));
 }
 
 /* A mapping's axes with each arg named as the attribute the toolkit's markup writes it as on its host: a prop renamed in
@@ -1687,12 +1690,16 @@ export function attrsByArg(axes, props) {
    the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
    off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
-export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null) {
+export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null } = {}) {
   const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
-  const hit = fits((k, v) => carries(attrs, k, v)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v)) : undefined) || forced;
+  // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
+  // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
+  let hit = fits((k, v) => carries(attrs, k, v, taken)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v, taken)) : undefined);
+  if (hit && forced && dflt != null && hit[0] === dflt) hit = forced;
+  hit = hit || forced;
   const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
-  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults) ? rest : []))[0];
+  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults, taken) ? rest : []))[0];
 }
 
 /* Whether an element's attributes state off every value that asks for args (`others`, each its args), so it is at the one
@@ -1702,9 +1709,9 @@ export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, d
    enum prop, its default too (data-spacing-deprecated="none"). A value stated that is not the default (hand-written
    size="sm" where the default is md) says nothing; no defaults, no enum read (2026-12-20, no guesses). Tested by
    test-from-code.mjs. */
-export function restStated(others, attrs, defaults = null) {
-  const atDefault = (k, v) => typeof v === 'string' && defaults != null && defaults[k] != null && attrOf(attrs, k) === String(defaults[k]) && !others.some((b) => typeof b[k] === 'string' && carries(attrs, k, b[k]));
-  return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false)) || atDefault(k, v)));
+export function restStated(others, attrs, defaults = null, taken = null) {
+  const atDefault = (k, v) => typeof v === 'string' && defaults != null && defaults[k] != null && attrOf(attrs, k) === String(defaults[k]) && !others.some((b) => typeof b[k] === 'string' && carries(attrs, k, b[k], taken));
+  return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false, taken)) || atDefault(k, v)));
 }
 
 /* Each contract prop's own default, keyed by its arg as a placed one's mapping names it (attrsByArg's: to-markup's
@@ -1727,22 +1734,23 @@ export function defaultsByArg(c, props = []) {
    mapping that names whole combinations, the one whose args it carries, the most of them, else the one that asks for
    none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
    test-from-code.mjs. */
-export function placedAxes(axes, combos, attrs, { innerDisabled = false, pseudo = null, defaults = null } = {}) {
+export function placedAxes(axes, combos, attrs, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null } = {}) {
   const w = {}, enabledAs = {};
   const plain = Object.fromEntries(Object.entries(attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
   if (axes) for (const [ax, vals] of Object.entries(axes)) {
-    const got = axisValueOf(vals, attrs, innerDisabled, pseudo, defaults);
+    const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken };
+    const got = axisValueOf(vals, attrs, innerDisabled, pseudo, defaults, how);
     if (got != null) w[ax] = got;
-    const was = axisValueOf(vals, plain, false, pseudo, defaults);
+    const was = axisValueOf(vals, plain, false, pseudo, defaults, how);
     if (got != null && was != null && was !== got) enabledAs[ax] = was;
   }
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
     const asks = named.filter(([, a]) => Object.keys(a).length);
-    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v)));
+    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v, taken)));
     const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
     const rest = named.find(([, a]) => !Object.keys(a).length);
-    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults) ? rest : null);
+    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults, taken) ? rest : null);
     if (at) for (const part of at[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
   }
   return { w, enabledAs };
@@ -6352,8 +6360,13 @@ async function main() {
           // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
           // whole combinations read the same way; the value that asks for no args only where the markup states every other
           // off, an enum at its contract's own default: placedAxes, restStated)
+          // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
+          // forced pointer state beats it)
+          const taken = new Set(Object.values(axes || {}).flatMap((o) => Object.values(o || {}).flatMap((a) => (a && typeof a === 'object' ? Object.keys(a.args || a).filter((k) => k !== 'pseudo') : []))));
+          const squash = (y) => String(y).toLowerCase().replace(/[^a-z0-9]/g, '');
+          const dfltOf = (ax, vals) => { const e = fc && Object.entries(fc.props || {}).find(([k, p]) => (p.figma || k) === ax); if (!e || e[1].default == null) return null; const p = e[1], i = (p.values || []).indexOf(p.default), w = i >= 0 ? (p.figmaValues || [])[i] : undefined; return w !== undefined && w in vals ? w : Object.keys(vals).find((o) => squash(o) === squash(p.default)) ?? null; };
           const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
-          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null });
+          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf });
           Object.assign(w, pa.w);
           if (Object.keys(pa.enabledAs).length) x.enabledAs = { ...(x.enabledAs || {}), ...pa.enabledAs };
           if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));

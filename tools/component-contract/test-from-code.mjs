@@ -1923,6 +1923,18 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     // covers from-code: state-hover state-focus state-disabled
     ok('a placed component forced to a pointer state reads as that state', axisValueOf(st, {}, false, 'hover') === 'Hover' && axisValueOf(st, {}, false, 'focus-visible') === 'Focus'
       && axisValueOf(st, {}) === 'Rest' && axisValueOf(st, {}, false, 'active') === 'Rest' && axisValueOf(st, { disabled: '' }, false, 'hover') === 'Disabled'); }
+  // a state whose default asks for its attribute (to-markup fcc6d949e), on a select its holder forces to hover: the forced
+  // state beats the default alone, never a stated other value; and no axis is read off another arg's attribute
+  { const st = { default: { state: 'default' }, hover: { pseudo: 'hover' }, focus: { pseudo: 'focus-visible' }, disabled: { state: 'disabled' } };
+    const taken = new Set(['state', 'appearance']);
+    ok('a pointer state forced on a placed component beats a match on its axis\'s default value alone, never another stated value',
+      axisValueOf(st, { 'data-appearance': 'default' }, false, 'hover', null, { dflt: 'default', taken }) === 'hover'
+      && axisValueOf(st, { state: 'default' }, false, 'focus-visible', null, { dflt: 'default', taken }) === 'focus'
+      && axisValueOf(st, { state: 'disabled' }, false, 'hover', null, { dflt: 'default', taken }) === 'disabled'
+      && axisValueOf(st, { state: 'default' }, false, null, null, { dflt: 'default', taken }) === 'default');
+    ok('a value read off a data attribute holding it is never another arg\'s own attribute (data-appearance is no state)',
+      !carries({ 'data-appearance': 'default' }, 'state', 'default', taken) && axisValueOf(st, { 'data-appearance': 'default' }, false, null, null, { taken }) === undefined
+      && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary', new Set(['variant'])) && !carries({ 'data-is-open': 'x' }, 'kind', 'x', new Set(['isOpen']))); }
   const design = { icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['icon'] }, icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['icon'] }, label: { type: 'text', figma: 'Label' }, label2: { type: 'instance', figma: 'Label 2' } };
   const got = asDesignSwaps({ icon: { type: 'string', code: 'icon' }, label: { type: 'string', code: 'label' } }, design);
   // covers from-code: instance-swap
