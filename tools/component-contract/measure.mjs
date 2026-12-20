@@ -44,7 +44,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { legArgs, roundArgs, stepFailed, staleContracts } from './eval.mjs';
+import { legArgs, roundArgs, stepFailed } from './eval.mjs';
 import { MEASURES } from '../shared/status.mjs';
 import { temp } from '../shared/worktree.mjs';
 
@@ -91,11 +91,12 @@ export function pinTree(toolkit, say = console.log, make = temp) {
 }
 
 /* A step as a child: node <args> from `cwd` (the pinned tree) under the root, its output appended to `log`; → its exit code. */
-export const runStep = (root, cwd = TOOLKIT) => (args, log) => new Promise((res) => {
+export const runStep = (root, cwd = TOOLKIT, kids = new Set()) => (args, log) => new Promise((res) => {
   const fd = fs.openSync(log, 'a');
   const c = spawn(process.execPath, args, { cwd, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, stdio: ['ignore', fd, fd] });
-  c.on('error', () => { fs.closeSync(fd); res(2); });
-  c.on('close', (code) => { fs.closeSync(fd); res(code ?? 2); });
+  kids.add(c);
+  c.on('error', () => { kids.delete(c); fs.closeSync(fd); res(2); });
+  c.on('close', (code) => { kids.delete(c); fs.closeSync(fd); res(code ?? 2); });
 });
 
 /* The options, checked before any step: { error } or { root, projects, legs, jobs, out, anyway }. */
@@ -172,17 +173,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (set before the layouts and the guard are read: both read the root at call time, as each step does)
   process.env.TOOLKIT_PROJECTS_ROOT = o.root;
   const P = req('../snapshot/projects.cjs'), { labelRefusal } = req('../shared/trial.cjs');
-  const S = await import('../shared/status.mjs');
+  // (pinned before anything is read: the derive check, the steps and the verdict all read the one commit; a refusal
+  // after it costs one tree, removed at exit; the children are stopped on a signal before the tree goes)
+  const pin = pinTree(TOOLKIT), kids = new Set();
+  process.on('exit', () => { for (const c of kids) c.kill('SIGTERM'); pin.remove(); });
+  for (const [sig, rc] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => process.exit(rc));
+  const S = await import(path.join(pin.dir, 'tools', 'shared', 'status.mjs'));
+  const E = await import(path.join(pin.dir, 'tools', 'component-contract', 'eval.mjs'));
   // (status.mjs --meets for one project, its ledgers read afresh each time: a round just wrote its line)
   const meetsOf = async (p) => {
     const panel = S.ledgers({ registered: true }), held = S.ledgers({ set: 'held-out', registered: true }), at = S.foundIn(panel, p, o.root);
     const today = await S.staleAll(at.length === 1 ? at : [], MEASURES[STAGE].legs);
     return S.meets(STAGE, [p], panel, held, o.root, { staleNow: (x) => today.get(x) });
   };
-  // (pinned at the first step, never before a refusal; removed at exit, and on a signal, which the children get too)
-  let pin = null;
-  process.on('exit', () => pin?.remove());
-  for (const [sig, rc] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => process.exit(rc));
-  const run = (args, log) => runStep(o.root, (pin ??= pinTree(TOOLKIT)).dir)(args, log);
-  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => staleContracts(w.paths.components), meetsOf });
+  const run = runStep(o.root, pin.dir, kids);
+  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => E.staleContracts(w.paths.components), meetsOf });
 }

@@ -177,7 +177,9 @@ ok('write.cjs: a crash (contract.json a folder) exits 2', w.status === 2 && /wri
   fs.mkdirSync(t.dir); fs.writeFileSync(path.join(t.dir, 'probe.mjs'), 'console.log(process.cwd())');
   const log = path.join(tmp, 'pin.log'), rc = await runStep(tmp, t.dir)(['probe.mjs'], log);
   ok('runStep: a step\'s relative script resolves in the pinned tree, its cwd', rc === 0 && fs.realpathSync(fs.readFileSync(log, 'utf8').trim()) === fs.realpathSync(t.dir), `${rc} ${fs.readFileSync(log, 'utf8')}`);
-  ok('the CLI runs every step through the pinned tree', /runStep\(o\.root, \(pin \?\?= pinTree\(TOOLKIT\)\)\.dir\)/.test(src) && /process\.on\('exit', \(\) => pin\?\.remove\(\)\)/.test(src)); }
+  ok('the CLI runs every step, the derive check and the verdict from the pinned tree, and stops its children before removing it',
+    /runStep\(o\.root, pin\.dir, kids\)/.test(src) && /import\(path\.join\(pin\.dir, 'tools', 'shared', 'status\.mjs'\)\)/.test(src)
+    && /E\.staleContracts/.test(src) && /c\.kill\('SIGTERM'\)[^\n]*pin\.remove\(\)/.test(src)); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.log(`test-measure: ${failed} failed`); process.exit(1); }
