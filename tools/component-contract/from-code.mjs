@@ -2202,19 +2202,28 @@ export function shownRead(fc, w, shown) {
   return out;
 }
 
+/* The Figma name a glyph the page draws is spelt by in a swap's value, from the library's contracts (`contracts`): the
+   one whose component the glyph names (data-icon "Dividers/Horizontal/Middle-inset"), or whose Figma name it already is
+   (a mark drawn by the value a holder passes, "Horizontal/Middle-inset"); null where none is. Tested by test-from-code.mjs. */
+export const figmaNameIn = (contracts) => { const all = [...contracts]; return (nm) => { const y = all.find((c) => c && (c.component === nm || (c.figma && c.figma.name === nm))); return (y && y.figma && typeof y.figma.name === 'string' && y.figma.name) || null; }; };
 /* The swaps a placed component's glyphs go to, by Figma name, each with its glyph: the one that drives a layer drawn at
    these props (a button's Icon (16) or Icon (20), by its size, never both), or one that names no layer; a prop no drawn
    layer of which it drives keeps its default. Its glyph is the first drawn in the layers it drives, where the reading
    found them (`inLayers`, glyphsDrawn's, as the page orders them; one holding none keeps its default: a select's menu slot is not given the
-   caret drawn in its field), else the first the instance draws; a component's name by its last part. Tested by test-from-code.mjs. */
-export function glyphSwaps(fc, w, glyphs = [], inLayers = []) {
+   caret drawn in its field), else the first the instance draws; a component's name by its last part, or, one of the
+   library's (`figmaName`, its contract's figma.name by its component, or a glyph that is that name already: a mark
+   to-markup draws by the value a holder passes, data-icon "Horizontal/Middle-inset"), by that Figma name, its set's
+   where it has one, as a swap's value names it. Tested by test-from-code.mjs. */
+export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = () => null) {
   const M = atProps(fc, w), out = [];
   for (const [k, p] of Object.entries(fc.props)) if (p.type === 'instance' || p.type === 'swap') {
     const driven = (p.swaps || []).filter((l) => M[l] && (M[l].swappedBy ? M[l].swappedBy === k : !Object.entries(fc.props).some(([k2, q]) => k2 !== k && (q.swaps || []).includes(l))));
     const found = inLayers.filter(([l]) => driven.includes(l));
     const g = (found.length ? found.flatMap(([, names]) => names) : glyphs)[0];
     // (spelt as the design spells a swap's value, its component's last name: a self markup's data-icon "Icon/x" is "x")
-    if ((driven.length || !(p.swaps || []).length) && g != null) out.push([p.figma, String(g).split('/').pop()]);
+    // (one of the library's components by its own Figma name, which a swap's value is: "Horizontal/Middle-inset" for
+    // Dividers/Horizontal/Middle-inset, never its last part alone)
+    if ((driven.length || !(p.swaps || []).length) && g != null) out.push([p.figma, figmaName(String(g)) ?? String(g).split('/').pop()]);
   }
   return out;
 }
@@ -6031,7 +6040,7 @@ async function main() {
           const glyphOf = [];
           // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
           // size, never both; a prop no drawn layer of which it drives is left its default
-          if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs)) { w[f] = g; glyphOf.push(f); }
+          if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaNameIn(official.values()))) { w[f] = g; glyphOf.push(f); }
           // and content it is passed into a placeholder swap (passedSwaps)
           if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)))) if (w[f] === undefined) w[f] = g;
           // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
