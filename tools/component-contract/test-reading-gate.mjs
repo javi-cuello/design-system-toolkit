@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses, judgeFalls, baseUsable } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -49,6 +49,15 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('outsideFalls onBase: a fall the base\'s own reading shows too is main\'s, said with a re-read owed, never the change\'s red; a held-out one counted, never named', !mainMoved.failed && mainMoved.lines.includes("outside: lib: 2 panel component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh): b, c") && mainMoved.lines.includes("outside: lib: 1 held-out component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh)") && !mainMoved.lines.join().includes('h2'), mainMoved.lines.join('\n'));
   const both = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, new Map(), new Map(), { panel: { sameSet: ['a', 'b'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…and a component the same on the base that the change leaves out stays red, named, beside main\'s', both.failed && both.lines.some((l) => /^outside: lib: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: b$/.test(l)) && both.lines.some((l) => /already moved on main since abc123456: .*: c$/.test(l)), both.lines.join('\n'));
+  // (review of 905f4b0ca: the base read only where something fell; a Reading-held-out count held to what fell against both)
+  let reads = 0;
+  const readBase = (lines) => async () => { reads++; return { now: lines }; };
+  const green = await judgeFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, { readBase: readBase({}) });
+  ok('judgeFalls: a run where nothing fell reads no base', !green.failed && reads === 0, green.lines.join('\n'));
+  const held3 = { panel: last.panel, 'held-out': { ...last['held-out'], sameSet: ['h1', 'h2', 'h3'] } };
+  const trailer = await judgeFalls('lib', held3, { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: ['h1'] } }, { heldExcused: new Map([['lib', { n: 2, why: 'two moved by this change' }]]), readBase: readBase({ panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: ['h1', 'h2'] } }) });
+  ok('…a Reading-held-out count is held to the count that fell against the base read again, never the ledger line\'s', trailer.failed && reads === 1 && trailer.lines.some((l) => /1 held-out component\(s\) the same at .*and on the base read again, no longer the same \(its Reading-held-out trailer says 2\)/.test(l)), trailer.lines.join('\n'));
+  ok('baseUsable: a whole, judged base line no shorter than the ledger\'s is taken; a part of the set, unjudged, stale, empty, short or missing set refused', baseUsable({ panel: { sameSet: ['a'], of: 3 } }, { panel: { sameSet: ['a'], of: 3 } }) === null && [{ partial: true }, { unjudged: 'x' }, { stale: 1 }, { sameSet: [] }, { of: 2 }].every((x) => baseUsable({ panel: { sameSet: ['a'], of: 3 } }, { panel: { sameSet: ['a'], of: 3, ...x } })) && /held-out set's line was not written/.test(baseUsable(last, { panel: { sameSet: ['a'] } })));
   const T = fs.mkdtempSync(path.join(R, 'held-trailers-')), tg = (...a) => spawnSync('git', ['-C', T, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
   tg('init', '-q', '-b', 'main'); tg('commit', '-q', '--allow-empty', '-m', 'base');
   tg('commit', '-q', '--allow-empty', '-m', 'older\n\nReading-held-out: lib: 5: an older count, since corrected');
@@ -161,10 +170,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
+  // (an outside library read on the base again: BASE_EXIT, its self reading's exit status; BASE_ROUND, fields its round
+  // line takes over, a part of the set or nothing the same)
+  const outsideBase = fileURLToPath(import.meta.url).includes(path.sep + 'base-code' + path.sep) && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep);
+  if (outsideBase && process.env.BASE_EXIT && a.includes('--self')) process.exit(Number(process.env.BASE_EXIT));
   // (--round: the self line eval.mjs appends to the rounds ledger, every accepted self component the same but
   // OUTSIDE_FALL's, this change's alone (the base's own reader, taken out into base-code, drops none), its commit the
   // reader's own)
-  if (a.includes('--round')) { const cp = await import('node:child_process'), fell = ((fileURLToPath(import.meta.url).includes(\`\${path.sep}base-code\${path.sep}\`) ? '' : process.env.OUTSIDE_FALL) || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c)), commit: (() => { try { return cp.execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })() }) + '\\n'); process.exit(0); }
+  if (a.includes('--round')) { const cp = await import('node:child_process'), fell = ((fileURLToPath(import.meta.url).includes(\`\${path.sep}base-code\${path.sep}\`) ? '' : process.env.OUTSIDE_FALL) || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c)), ...(outsideBase && JSON.parse(process.env.BASE_ROUND || '{}')), commit: (() => { try { return cp.execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })() }) + '\\n'); process.exit(0); }
   // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
   // browser components given)
   if (a.includes('--refusals') && process.env.EVAL_FAIL) process.exit(4); // (a failing eval: staleAccepted says it, never passes over it)
@@ -244,6 +257,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('commit', '-q', '--allow-empty', '-m', 'meant\n\nReading: q/rule: the rule is drawn as a part now');
   const outMeant = gate({ OUTSIDE_FALL: 'rule' });
   git('reset', '-q', '--hard', 'HEAD~1');
+  // (review of 905f4b0ca: a fall is read on the base again; one the base does not share stays red, and a run where nothing
+  // fell reads no base)
+  const startsFile = path.join(R, 'outside-starts'), basesRead = () => { try { return fs.readFileSync(startsFile, 'utf8').split('\n').filter((l) => /-base(\/|$)/.test(l)).length; } catch { return 0; } };
+  fs.rmSync(startsFile, { force: true });
+  const notShared = gate({ OUTSIDE_FALL: 'rule', STARTS: startsFile });
+  ok('a fall the base read again does not share stays red, named, held to the line and the base', notShared.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: rule$/m.test(notShared.stdout) && !/already moved on main/.test(notShared.stdout) && basesRead() > 0, said(notShared));
+  fs.rmSync(startsFile, { force: true });
+  const greenRun = gate({ STARTS: startsFile });
+  ok('…and a run where nothing fell reads no base', greenRun.status === 0 && /^outside: q: panel: 2 the same/m.test(greenRun.stdout) && basesRead() === 0 && fs.existsSync(startsFile), said(greenRun));
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
   // (the step's ceiling bounds it: a step begun 29 minutes ago leaves less than a minute past the margin, so each outside
   // library is a skip said, never the step killed at its ceiling; 2026-12-18, a carbon land's gate killed at 30 min)
@@ -263,6 +285,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('checkout', '-q', 'main'); dropsBy('rule'); git('commit', '-qam', 'main moves rule'); git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main');
   const mainMove = gate();
   ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
+  // (review of 905f4b0ca: a base reading that is a part of the set, holds nothing the same, or did not read a component
+  // never excuses: the red stays, held to the ledger's line, said with why)
+  const basePartial = gate({ BASE_ROUND: '{"partial":true}' });
+  ok('a base reading that is a part of the set excuses nothing: red, held to the ledger\'s line, said', basePartial.status === 1 && /^outside: q: not read on the base too \(its panel line is a part of the set\): held to the ledger's line alone$/m.test(basePartial.stdout) && /^outside: q: 1 panel component\(s\) the same at the ledger's last self line on the base, [0-9a-f]+, no longer the same: rule$/m.test(basePartial.stdout), said(basePartial));
+  const baseEmpty = gate({ BASE_ROUND: '{"sameSet":[]}' });
+  ok('…nor one holding nothing the same', baseEmpty.status === 1 && /^outside: q: not read on the base too \(its panel line holds nothing the same\)/m.test(baseEmpty.stdout), said(baseEmpty));
+  const baseShort = gate({ BASE_EXIT: '1' });
+  ok('…nor one whose reading exits 1, a component not read', baseShort.status === 1 && /^outside: q: not read on the base too \(eval --self .* exited 1/m.test(baseShort.stdout), said(baseShort));
   dropsBy('rule,box'); git('commit', '-qam', 'the batch moves box');
   const batchMove = gate();
   ok('…and beside it, a component the batch itself moves is red, named, main\'s said apart', batchMove.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: box$/m.test(batchMove.stdout) && /already moved on main since .*: rule$/m.test(batchMove.stdout), said(batchMove));
