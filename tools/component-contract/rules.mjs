@@ -524,18 +524,6 @@ export function pathsFromMask(v) {
    svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): no one radius, null. radiiInBox: the radii a mask's
    arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. */
 export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
-/* What a reading takes off a box's mask paths (pathsOfBox), stretched over the box `w` by `h` (maskScale): at its own size
-   the vector's own paths and their vertex radii (unroundPaths); stretched, the paths are a placed component's, its
-   main's, which the walk records none of at the instance (eval.mjs path-radius), so none are read there, the radii alone
-   in the box's pixels (radiiInBox; unevenly, none). Read so, a second leg's code draws the instance as the first did, the
-   main's own mask at the instance's box (to-code placedOwn `geometry`), never the main's paths rounded at the box's radii,
-   whose vertices they do not hold. `rounded`: the paths held arcs (radius mixed). */
-export function maskInBox(paths, v, w, h) {
-  const k = maskScale(v, w, h), u = unroundPaths(paths);
-  if (k === 1) return u ? { paths: u.paths, vertexRadii: u.vertexRadii, rounded: true } : { paths, rounded: false };
-  const vr = u && radiiInBox(u.vertexRadii, v, w, h);
-  return { ...(vr ? { vertexRadii: vr } : {}), rounded: !!u };
-}
 export function maskScale(v, w, h) {
   let svg; try { svg = decodeURIComponent((/^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"/i.exec(String(v || '')) || [])[1] || ''); } catch { return 1; }
   const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);

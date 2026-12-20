@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskInBox, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 import { fillCss, fillsFromCss, inWordsOf } from './rules.mjs';
 
@@ -230,14 +230,6 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
   ok('a mask stretched over a box of another size than its viewBox: its radii in the box\'s pixels, its paths the main\'s; unevenly, no radii',
     JSON.stringify(fu.paths) === JSON.stringify(flag) && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 10.5, 18)) === '[[10.5,0,1.5],[10.5,9.75,1.5]]'
     && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 14, 24)) === JSON.stringify(fr) && radiiInBox(fu.vertexRadii, fm, 10.5, 24) === null);
-  // …and read so: stretched, no paths (the main's, which the walk records none of at the instance), so the second leg's
-  // code draws the main's own mask rather than the main's paths rounded at the box's radii, whose vertices they lack
-  const fb = pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '' }, 'graphic');
-  ok('a mask stretched over its box reads the radii in the box\'s pixels and no paths; at its own size the paths and radii',
-    JSON.stringify(maskInBox(fb, fm, 10.5, 18)) === '{"vertexRadii":[[10.5,0,1.5],[10.5,9.75,1.5]],"rounded":true}'
-    && JSON.stringify(maskInBox(fb, fm, 10.5, 24)) === '{"rounded":true}'
-    && JSON.stringify(maskInBox(fb, fm, 14, 24)) === JSON.stringify({ paths: flag, vertexRadii: fr, rounded: true })
-    && JSON.stringify(maskInBox(flag, pathsToMask(flag, 14, 24), 14, 24)) === JSON.stringify({ paths: flag, rounded: false }));
   ok('…but never an open path of no rule (Figma fills none), nor at no set size; an arc\'s gradient mask is no path',
     pathsToMask([{ windingRule: 'NONE', data: 'M 0 0 L 1 1' }], 2, 2) === null && pathsToMask(one, 'Size/16', 16) === null && pathsToMask([], 2, 2) === null
     && pathsFromMask('conic-gradient(from 90deg, rgb(0, 0, 0) 180deg, rgba(0, 0, 0, 0) 0deg)') === null); }
