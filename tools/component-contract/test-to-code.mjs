@@ -2140,6 +2140,81 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a placed root\'s hook its holder\'s base part rule always outweighs is not demanded, nor set; the holder\'s part hook is',
     JSON.stringify(rows) === '[["place","mid","av","inline-size"],["place","mid","av","block-size"]]' && !/av-root__/.test(css) && /--ds-mid__av__inline-size: var\(--ds-out__mid-av__inline-size, 2rem\)/.test(css) && !/--ds-leaf__root__/.test(midCss), `${JSON.stringify(rows)}\n${css}`);
 }
+// a holder that swaps a placed icon for another library's (an item's icon passed as a string, drawn as to-markup's mark,
+// data-icon) and colours it: the placed component's sheet reads its holder's hook on that mark, as no sheet of the icon's
+// draws the mark and the forward to its root lands nowhere (atlassian page layout, a side navigation item's icon read black)
+{ const { edgeDemandsOf } = await import('./to-code.mjs');
+  const icon = { contract: 1, component: 'Icon', folder: 'icon', props: { size: { type: 'variant', values: ['s', 'm'], default: 's' } }, anatomy: { root: { kind: 'container', width: 16, height: 16 }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16 } }, variants: [] };
+  const item = { contract: 1, component: 'Item', folder: 'item', props: { icon: { type: 'instance', default: 'Icon', swaps: ['av'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', component: 'Icon', with: {}, width: 16, height: 16 } }, variants: [] };
+  const out = { contract: 1, component: 'Out', folder: 'out', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Item', with: { icon: 'Other/queues' } },
+    'mid/av': { kind: 'instance', parent: 'mid', component: 'Other/queues', width: 16, height: 16 }, 'mid/av/vector': { kind: 'graphic', parent: 'mid/av', width: 12, height: 12, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/b' } }, variants: [] };
+  const library = { Icon: icon, Item: item, Out: out }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const rows = edgeDemandsOf(out, library), css = toCss(out, 'out', { naming, library }), itemCss = toCss(item, 'item', { naming, library });
+  const plain = toCss({ ...item, props: {} }, 'item', { naming, library });
+  ok('a swapped placed icon\'s colour its holder sets is read on the mark the swap draws, with no fallback, and only where a swap draws one',
+    rows.some((r) => JSON.stringify(r) === '["place","item","av","color"]') && /--ds-item__av__color: var\(--ds-out__mid-av__color, var\(--c-b\)\)/.test(css)
+      && sheetRules(itemCss).some((r) => r.sel === ':where(.ds-item > .ds-item__av[data-icon])' && r.raw.color === 'var(--ds-item__av__color, revert-layer)') && !/data-icon\]\)/.test(plain), `${JSON.stringify(rows)}\n${css}\n${itemCss}`);
+  // (only what a mark draws, its colour: the size rows the same holder sets there write no mark rule; the rule weighs
+  // nothing and comes before every rule of the sheet, so a state rule on the part comes after it and a project's own
+  // [data-icon] rule outweighs it)
+  // (its own size unsaid, so no base rule of its own writes one there: the holder's size rows stand on the part alone)
+  const hug = { ...item, anatomy: { ...item.anatomy, av: { kind: 'instance', parent: 'root', component: 'Icon', with: {} } } };
+  const outSized = { ...out, anatomy: { ...out.anatomy, 'mid/av': { ...out.anatomy['mid/av'], width: 20, height: 20 } } }, libSized = { ...library, Item: hug, Out: outSized };
+  const sizedCss = toCss(hug, 'item', { naming, library: libSized }), sized = edgeDemandsOf(outSized, libSized);
+  const marks = sheetRules(sizedCss).filter((r) => /data-icon\]/.test(r.sel)), sheet = sheetRules(sizedCss);
+  const stated = { ...item, props: { ...item.props, on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, variants: [{ when: { on: true }, set: { 'av.opacity': 0.5 } }] };
+  const sr = sheetRules(toCss(stated, 'item', { naming, library: { ...library, Item: stated } })), mi = sr.findIndex((r) => /data-icon\]/.test(r.sel)), si = sr.findIndex((r) => /data-on/.test(r.sel) && /ds-item__av$/.test(r.sel));
+  ok('a swapped mark reads its holder\'s colour alone, at no weight, before the part\'s own rules and its states\'',
+    sized.some((r) => r[0] === 'place' && r[2] === 'av' && r[3] === 'inline-size') && marks.length === 1 && Object.keys(marks[0].raw).join() === 'color' && mi >= 0 && si > mi
+      && sheet.findIndex((r) => r.sel === '.ds-item > .ds-item__av') > sheet.indexOf(marks[0]), `${JSON.stringify([sized, marks, mi, si])}\n${sizedCss}`);
+  // (a held swap draws the held component's element, no data-icon: no rule of this one's writes its colour; a numbered
+  // copy's hook is given by its own nth-child rule, never a mark rule)
+  ok('a held swap is untouched by the mark rule', !sheet.some((r) => !/data-icon/.test(r.sel) && /ds-item__av$/.test(r.sel) && 'color' in r.raw), itemCss);
+  const twin = { ...item, props: { icon: { type: 'instance', default: 'Icon', swaps: ['av', 'av_2'] } }, anatomy: { ...item.anatomy, av_2: { ...item.anatomy.av } } };
+  const outTwin = { ...out, anatomy: { ...out.anatomy, 'mid/av_2': { ...out.anatomy['mid/av'] }, 'mid/av_2/vector': { ...out.anatomy['mid/av/vector'], parent: 'mid/av_2' } } };
+  const libTwin = { ...library, Item: twin, Out: outTwin }, twinCss = toCss(twin, 'item', { naming, library: libTwin });
+  ok('numbered copies write no mark rule', edgeDemandsOf(outTwin, libTwin).some((r) => r[2] === 'av_2' && r[3] === 'color') && !/data-icon\]/.test(twinCss), twinCss);
+  // (a part no prop swaps whose component the library does not hold is drawn as a mark too, to-markup's data-icon: it is
+  // this one's own drawing, a `part` row, its hook read on its own rule, never the place rows' mark rule)
+  const loose = { ...item, props: {}, anatomy: { ...item.anatomy, av: { ...item.anatomy.av, component: 'Other/queues' } } };
+  const outLoose = { ...out, anatomy: { ...out.anatomy, mid: { ...out.anatomy.mid, with: {} } } }, libLoose = { ...library, Item: loose, Out: outLoose };
+  const looseCss = toCss(loose, 'item', { naming, library: libLoose });
+  ok('an unheld placed instance no prop swaps reads its holder\'s colour on its own rule, as a part of this one\'s',
+    JSON.stringify(edgeDemandsOf(outLoose, libLoose)) === '[["part","item","av","color"]]' && sheetRules(looseCss).some((r) => r.sel === '.ds-item > .ds-item__av' && r.raw.color === 'var(--ds-item__av__color, revert-layer)') && !/data-icon/.test(looseCss), `${JSON.stringify(edgeDemandsOf(outLoose, libLoose))}\n${looseCss}`);
+  // (and, as a swapped mark's hook, taken back to initial on its own root at no weight: an Item nested in one its holder
+  // colours takes none of it)
+  ok('…and its hook is taken back to initial on the component\'s own root, at no weight', sheetRules(looseCss).some((r) => r.sel === ':where(.ds-item)' && r.raw['--ds-item__av__color'] === 'initial'), looseCss);
+}
+// a held drawing a swap draws by name (to-markup's mark, data-icon) keeps its own colour where its holder sets none, and
+// takes its holder's where one is set: the hook's value is the glyph colour the holder's own contract draws under that
+// instance (here the default drawing, no swap), so no carry of an override across a swap is relied on
+{ const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, shape: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: 'C/e' } }, variants: [] };
+  const item = { contract: 1, component: 'Item', folder: 'item', props: { icon: { type: 'instance', default: 'Dot', swaps: ['av'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', component: 'Dot', with: {}, width: 16, height: 16 } }, variants: [] };
+  const out = { contract: 1, component: 'Out', folder: 'out', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Item', with: {} },
+    'mid/av': { kind: 'instance', parent: 'mid', component: 'Dot', width: 16, height: 16 }, 'mid/av/shape': { kind: 'graphic', parent: 'mid/av', width: 16, height: 16, background: 'C/b' } }, variants: [] };
+  const library = { Dot: dot, Item: item, Out: out }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const r = sheetRules(toCss(item, 'item', { naming, library })).find((x) => /data-icon="Dot"/.test(x.sel));
+  ok('a held drawing\'s own mark colour gives way to its holder\'s hook', !!r && r.raw.color === 'var(--ds-item__av__color, var(--c-e))', JSON.stringify(r));
+}
+// a hook inherits: an Item nested inside an Item its holder colours (a side navigation's children) would take the holder's
+// mark colour. The sheet takes each hook a mark reads back to unset on its own root, at no weight, so a holder's rule on
+// that instance outweighs it and an instance nested further in reads its own holder's or none
+{ const icon = { contract: 1, component: 'Icon', folder: 'icon', props: { size: { type: 'variant', values: ['s', 'm'], default: 's' } }, anatomy: { root: { kind: 'container', width: 16, height: 16 }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16 } }, variants: [] };
+  const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, shape: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: 'C/e' } }, variants: [] };
+  const item = { contract: 1, component: 'Item', folder: 'item', props: { icon: { type: 'instance', default: 'Icon', swaps: ['av'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', component: 'Icon', with: {}, width: 16, height: 16 } }, variants: [] };
+  const out = { contract: 1, component: 'Out', folder: 'out', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Item', with: { icon: 'Other/queues' } },
+    'mid/av': { kind: 'instance', parent: 'mid', component: 'Other/queues', width: 16, height: 16 }, 'mid/av/vector': { kind: 'graphic', parent: 'mid/av', width: 12, height: 12, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/b' } }, variants: [] };
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const swapped = sheetRules(toCss(item, 'item', { naming, library: { Icon: icon, Item: item, Out: out } }));
+  const heldItem = { ...item, props: { icon: { type: 'instance', default: 'Dot', swaps: ['av'] } }, anatomy: { ...item.anatomy, av: { ...item.anatomy.av, component: 'Dot' } } };
+  const heldOut = { ...out, anatomy: { ...out.anatomy, mid: { ...out.anatomy.mid, with: {} }, 'mid/av': { ...out.anatomy['mid/av'], component: 'Dot' }, 'mid/av/shape': { kind: 'graphic', parent: 'mid/av', width: 16, height: 16, background: 'C/b' } } };
+  delete heldOut.anatomy['mid/av/vector'];
+  const held = sheetRules(toCss(heldItem, 'item', { naming, library: { Dot: dot, Item: heldItem, Out: heldOut } }));
+  const plain = sheetRules(toCss({ ...item, props: {} }, 'item', { naming, library: { Icon: icon, Item: { ...item, props: {} } } }));
+  ok('a mark\'s colour hook is taken back to unset on the component\'s own root, at no weight: an instance nested in one its holder colours takes none of it',
+    swapped.some((x) => x.sel === ':where(.ds-item)' && x.raw['--ds-item__av__color'] === 'initial') && held.some((x) => x.sel === ':where(.ds-item)' && x.raw['--ds-item__av__color'] === 'initial')
+      && !plain.some((x) => x.sel === ':where(.ds-item)'), JSON.stringify([swapped, held, plain]));
+}
 // code-standard rule 5 (S2 F31): an override inside a placed component is set through that component's hooks, custom
 // properties on the instance's own element under this one's conditions, and the placed component's own sheet reads each
 // at its part, `var(<hook>, <its own value>)`; no selector of this sheet goes past the instance. A padding is two hooks

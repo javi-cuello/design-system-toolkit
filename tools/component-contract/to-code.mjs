@@ -3338,6 +3338,41 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   }
   // (every one it reads declared on the base rule, so a hook stands where no rule of its own writes that property)
   const baseRule = rules.find((r) => !Object.keys(r.when).length && !r.except);
+  // (a placed instance's own colour hook its holder sets where a swap of this one's draws the caller's component there as
+  // a mark (to-markup's data-icon, a string passed). An instance of a component the library does not hold, drawn as a
+  // mark whatever prop swaps it, is this one's own drawing (a `part` row, edgeDemandsOf), its hook read on its own rule
+  // below, never a `place` row. The mark is that instance's element, and no sheet of the placed component's draws it, so its
+  // forward to that component's root lands nowhere; read on the mark, the one property a mark draws for itself (its
+  // glyph's colour; its size and place are the part's own rules'). The whole selector weighs nothing (:where), before
+  // every rule, so any other rule writing the colour there, this one's states or a project's own [data-icon], outweighs
+  // it. Where it wins, no other rule of this layer sets the colour, so its fallback, revert-layer, rolls back to the
+  // layers below exactly as no declaration would. A var() fallback may be a CSS-wide keyword: CSS Values 5, substitution,
+  // https://drafts.csswg.org/css-values-5/#substitution. Revert-layer: CSS Cascade 5, https://drafts.csswg.org/css-cascade-5/#revert-layer.
+  // Read in Chrome: browser-fact:var-fallback-revert-layer.
+  // a hook unset with no fallback would not: the property invalid at computed-value time computes as unset, passing over
+  // the layers below (CSS Values 5, https://drafts.csswg.org/css-values-5/#invalid-substitution))
+  const swapped = (id) => Object.values(c.props || {}).some((p) => p.type === 'instance' && (p.swaps || []).includes(id));
+  const markHooks = new Set();
+  for (const [kind, , key, q] of rows) {
+    if (kind !== 'place' || q !== 'color' || copyAt(c, key) || !swapped(key) || (((baseRule || {}).parts || {})[key] || new Map()).has(q)) continue;
+    markHooks.add(sameHook(key, q));
+    lines.push(`  :where(${partSel(key)}[data-icon]) {`, `    ${q}: var(${sameHook(key, q)}, revert-layer);`, '  }');
+  }
+  // (and the hook a held drawing's own mark colour reads, `::icon=`, below; and an unheld placed instance's, a `part` row
+  // on an instance (pathsOf: no component the library holds, or a drawing alone a swap takes), drawn as a mark too and
+  // read on the part's own base rule, var(<hook>, revert-layer))
+  for (const [kind, , key, q] of rows) { const cp = copyAt(c, key), first = cp ? cp.first : key; if (kind === 'part' && q === 'color' && (allOf(c)[first] || {}).kind === 'instance') markHooks.add(sameHook(first, q)); }
+  for (const r of rules) for (const id of Object.keys(r.parts || {})) { const mk = id.indexOf('::icon='); if (mk > 0 && r.parts[id].has('color') && readOf(id.slice(0, mk), 'color')) markHooks.add(sameHook(id.slice(0, mk), 'color')); }
+  // (a hook inherits, so an instance of this component nested in one its holder colours (a side navigation item's
+  // children, nested or in a slot) would take that holder's mark colour. Each hook a mark reads is taken back to its
+  // initial value, the guaranteed-invalid value (CSS Variables 1, https://www.w3.org/TR/css-variables-1/#guaranteed-invalid;
+  // browser-fact:var-fallback-revert-layer, read in Chrome), on this component's own root, the element a holder sets it on, at no weight (:where), so a holder's rule on that one
+  // instance in this layer (or an unlayered one) outweighs it and every other instance reads its own holder's or none; a
+  // rule of an earlier layer setting the hook on the root loses to it, the limit REFERENCE names. Not a registered property with
+  // inherits: false (CSS Properties and Values 1, https://drafts.css-houdini.org/css-properties-values-api-1/#inherits-descriptor):
+  // the hook is set on the root and read a level down, on the mark, which inheritance alone carries; and the sheet
+  // registers no hook. The other hooks keep inheriting, the limit REFERENCE names)
+  if (markHooks.size) lines.push(`  :where(${n.root}) {`, ...[...markHooks].map((h) => `    ${h}: initial;`), '  }');
   // (each part and property a rule sizes while the part is empty)
   const emptied = new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([k]) => k.endsWith('::empty')).flatMap(([k, d]) => [...d.keys()].map((q) => `${k.slice(0, -'::empty'.length)}\0${q}`))));
   const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
@@ -3402,6 +3437,12 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // size its holder gives it; markup with no holder hugs as before. Only where no root rule sizes that axis otherwise,
         // whose own value on the control would outweigh the inherited hug)
         if (id === 'root' && hugsOnHost.has(p) && v === 'fit-content') { onHost.push(`    ${p}: ${hid && readOf(hid, p) ? hooked(hid, p, text) : text};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        // (a held drawing's own colour on its mark, `::icon=`: the holder's hook on the part first, the drawing's own where
+        // none is set. The hook's value is what the holder's own design draws there, read from the glyph under that
+        // instance in the holder's contract (edgeDemandsOf), whichever drawing is drawn: no Figma carry of an override
+        // across a swap is relied on)
+        const mk = id.indexOf('::icon=');
+        if (mk > 0 && p === 'color' && readOf(id.slice(0, mk), p)) { own.push(`    ${p}: ${hooked(id.slice(0, mk), p, text)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
@@ -3431,7 +3472,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     }
     // (the hooks no rule of the base writes, after it)
     // (falling back to revert-layer, a CSS-wide keyword a var()'s fallback may give, CSS Values 5,
-    // https://drafts.csswg.org/css-values-5/#substitution: the property as if this layer said nothing of it, so an
+    // https://drafts.csswg.org/css-values-5/#substitution, browser-fact:var-fallback-revert-layer: the property as if this layer said nothing of it, so an
     // element's own, the user agent's, stands where no hook is set)
     // (where a rule sizes the part while it is empty, that rule reads the hook there, and this one holds only while it
     // holds an element: as one selector weight, the later would roll the empty size back, revert-layer undoing every

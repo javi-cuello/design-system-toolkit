@@ -6404,4 +6404,64 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('…and a variant\'s colour with no collection of its own clears the base colour\'s on the graphic, which names the base colour, not this one',
     bare.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && bare.variants[0].set['icon/mark/box/glyph.background'] === 'C/warn' && Object.hasOwn(bare.variants[0].set, 'icon/mark/box/glyph.collections') && bare.variants[0].set['icon/mark/box/glyph.collections'] === null, JSON.stringify(bare.variants[0].set));
 }
+// (browser-fact:var-fallback-revert-layer) a hook unset falling back to revert-layer, `color: var(<hook>, revert-layer)`
+// in the components layer, draws what the layers below give, as no declaration would; with no fallback it computes as
+// unset, the parent's colour, passing over them (the base layer's colour on that element too). And the mark hook to-code
+// takes back to initial on a component's root at no weight, in the components layer: a rule of that layer on that
+// instance outweighs it, as does an unlayered one; a lower layer's rule setting the hook on the root loses to it, and so
+// does an ancestor's value, so an instance nested in a coloured one reads none of the holder's
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a hook\'s revert-layer fallback in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const html = '<!doctype html><style>@layer base, components;@layer base { .m, .n { color: rgb(255, 0, 0); } .q { --h: rgb(128, 0, 128); } }'
+        + '@layer components { :where(.r) { --h: initial; } .o > .r { --h: rgb(0, 128, 0); } :where(.r > .m) { color: var(--h, revert-layer); } :where(.r > .n) { color: var(--h); } }'
+        + '.p { color: rgb(0, 0, 255); } .u { --h: rgb(0, 128, 128); } .v { --h: rgb(255, 165, 0); }</style>'
+        + '<div class="p"><div class="r"><i class="m" id="a"></i><i class="n" id="c"></i></div>'
+        + '<div class="o"><div class="r"><i class="m" id="b"></i><div class="r"><i class="m" id="d"></i></div></div></div>'
+        + '<div class="r q"><i class="m" id="e"></i></div><div class="r u"><i class="m" id="f"></i></div>'
+        + '<div class="v"><div class="r"><i class="m" id="g"></i></div></div></div>';
+      await navigate(tab, `data:text/html,${encodeURIComponent(html)}`);
+      const got = await call(tab, () => Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => [id, getComputedStyle(document.getElementById(id)).color])));
+      ok('in Chrome, a hook unset falling back to revert-layer draws the lower layer colour; set, the hook colour; with no fallback, unset, the parent colour, past the lower layer colour; nested in a set one past the root reset, the lower layer colour',
+        got.a === 'rgb(255, 0, 0)' && got.b === 'rgb(0, 128, 0)' && got.c === 'rgb(0, 0, 255)' && got.d === 'rgb(255, 0, 0)', JSON.stringify(got));
+      ok('in Chrome, the root reset outweighs a lower layer rule setting the hook on the root and an ancestor value, and loses to an unlayered rule',
+        got.e === 'rgb(255, 0, 0)' && got.g === 'rgb(255, 0, 0)' && got.f === 'rgb(0, 128, 128)', JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
+// end to end: the sheets to-code writes for a holder and for the item it places, with a swapped mark: the holder's own rule
+// on the instance (`.ds-out > .ds-out__mid`) outweighs the item's root reset, so its mark takes the holder's colour; an
+// item nested in it reads none of it, the lower layer's colour; and an unheld placed instance (a part row, read on the
+// part's own rule) the same
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const icon = { contract: 1, component: 'Icon', folder: 'icon', props: { size: { type: 'variant', values: ['s', 'm'], default: 's' } }, anatomy: { root: { kind: 'container', width: 16, height: 16 }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16 } }, variants: [] };
+  const item = { contract: 1, component: 'Item', folder: 'item', props: { icon: { type: 'instance', default: 'Icon', swaps: ['av'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', component: 'Icon', with: {}, width: 16, height: 16 } }, variants: [] };
+  const out = { contract: 1, component: 'Out', folder: 'out', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Item', with: { icon: 'Other/queues' } },
+    'mid/av': { kind: 'instance', parent: 'mid', component: 'Other/queues', width: 16, height: 16 }, 'mid/av/vector': { kind: 'graphic', parent: 'mid/av', width: 12, height: 12, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/b' } }, variants: [] };
+  const library = { Icon: icon, Item: item, Out: out }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const loose = { ...item, props: {}, anatomy: { ...item.anatomy, av: { ...item.anatomy.av, component: 'Other/queues' } } };
+  const outLoose = { ...out, anatomy: { ...out.anatomy, mid: { ...out.anatomy.mid, with: {} } } }, libLoose = { ...library, Item: loose, Out: outLoose };
+  const sheets = [[toCss(item, 'item', { naming, library }), toCss(out, 'out', { naming, library })], [toCss(loose, 'item', { naming, library: libLoose }), toCss(outLoose, 'out', { naming, library: libLoose })]];
+  const mid = /\.ds-out > \.ds-out__mid \{/.test(sheets[0][1]) && /\.ds-out > \.ds-out__mid \{/.test(sheets[1][1]);
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a holder\'s mark hook over the root reset in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint)), got = [];
+      for (const [itemCss, outCss] of sheets) {
+        const html = `<!doctype html><style>@layer base, components; :root { --c-b: rgb(0, 128, 0); } @layer base { .ds-item__av { color: rgb(255, 0, 0); } }${itemCss}${outCss}</style>`
+          + '<div class="ds-out"><div class="ds-out__mid ds-item"><i class="ds-item__av" data-icon="x" id="b"></i><div class="ds-item"><i class="ds-item__av" data-icon="x" id="d"></i></div></div></div>';
+        await navigate(tab, `data:text/html,${encodeURIComponent(html)}`);
+        got.push(await call(tab, () => Object.fromEntries(['b', 'd'].map((id) => [id, getComputedStyle(document.getElementById(id)).color]))));
+      }
+      ok('in Chrome, the holder rule to-code writes on a placed item outweighs its root reset: its mark takes the holder colour, an item nested in it the lower layer colour, swapped or unheld',
+        mid && got.every((g) => g.b === 'rgb(0, 128, 0)' && g.d === 'rgb(255, 0, 0)'), `${JSON.stringify(got)}\n${sheets.flat().join('\n')}`);
+    } finally { await browser.close(); }
+  }
+}
 console.log(`${n}/${n} passed`);
