@@ -5488,7 +5488,7 @@ async function main() {
             // a vector's own outline drawn as the box's clip (css.mjs, rules.mjs pathsToCss), read back below as its paths
             // (where the box is one the markup draws a vector as: empty, hidden from readers; rules.mjs pathsOfBox)
             // (or as a mask of an SVG of its paths, where no one clip says them: rules.mjs pathsToMask)
-            if (/^path\(/.test(String(s.clipPath || '')) || /^url\("data:image\/svg\+xml,/.test(String(s.maskImage || ''))) e.clipBox = { clipPath: s.clipPath, maskImage: s.maskImage, ariaHidden: n.getAttribute('aria-hidden') === 'true', children: n.children.length, text: n.textContent, icon: n.hasAttribute('data-icon') };
+            if (/^path\(/.test(String(s.clipPath || '')) || /^url\("data:image\/svg\+xml,/.test(String(s.maskImage || ''))) e.clipBox = { clipPath: s.clipPath, maskImage: s.maskImage, width: px(s.width), height: px(s.height), ariaHidden: n.getAttribute('aria-hidden') === 'true', children: n.children.length, text: n.textContent, icon: n.hasAttribute('data-icon') };
             // its blend (css.mjs mix-blend-mode), read back below in Figma's spelling
             if (s.mixBlendMode && s.mixBlendMode !== 'normal') e.mixBlend = s.mixBlendMode;
             // a focus ring drawn as the box's outline (taking no room): read, and drawn below as the layer the design has;

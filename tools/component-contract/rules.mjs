@@ -508,21 +508,33 @@ export function pathsToMask(paths, w, h) {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'>${paths.map((p) => `<path d='${p.data}'${p.windingRule === 'NONE' ? '' : ` fill-rule='${p.windingRule.toLowerCase()}'`}/>`).join('')}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
-export function pathsFromMask(v) {
+/* `w` by `h`: the box the mask is stretched over, as the page lays it out. A walked vector's corners are in its own
+   pixels, a scaled instance's too (a 14 by 24 flag radius 2 placed at 10.5 by 18 walks radius 1.5 at 10.5, 0), so
+   paths drawn in another viewBox (a component's own mask on an instance scaled from it) are read back in the box's
+   pixels: scaled by box / viewBox, an arc's radius with them. Scaled unevenly, a circular arc is no longer one (SVG 2 §9.5 path A, one rx and ry per arc,
+   svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): null, the paths unread. */
+export function pathsFromMask(v, w, h) {
   const m = /^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"\s*\)/i.exec(String(v || ''));
   if (!m) return null;
   let svg; try { svg = decodeURIComponent(m[1]); } catch { return null; }
   if (!/preserveAspectRatio='none'/.test(svg)) return null;
   const out = [...svg.matchAll(/<path d='([^']*)'(?: fill-rule='(nonzero|evenodd)')?\/>/g)].map((x) => ({ windingRule: x[2] ? x[2].toUpperCase() : 'NONE', data: x[1] }));
-  return out.length ? out : null;
+  if (!out.length) return null;
+  const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);
+  if (!vb || !(w > 0) || !(h > 0)) return out;
+  const sx = w / +vb[1], sy = h / +vb[2];
+  if (Math.abs(sx - 1) < 1e-6 && Math.abs(sy - 1) < 1e-6) return out;
+  if (Math.abs(sx - sy) > 1e-3) return null;
+  const scaled = out.map((p) => { const segs = segmentsOf(p.data); return segs && { ...p, data: pathText(segs.map((g) => (g.c === 'Z' ? g : seg(g.c, g.c === 'A' ? g.v.map((n, i) => (i >= 2 && i <= 4 ? n : n * sx)) : g.v.map((n) => n * sx))))) }; });
+  return scaled.every(Boolean) ? scaled : null;
 }
 /* The paths a reading takes off a box: only a vector's as the markup draws one (an empty element hidden from readers,
    to-markup's graphic), never a clip a project puts on a container or on words, nor an icon mark (data-icon); and only
    where the design's part there is a vector (`kind`, its element's kind in the design). `box`: { clipPath, maskImage,
-   ariaHidden, children, text, icon }, as the page read it: its clip, else its mask (pathsToMask). */
+   ariaHidden, children, text, icon, width, height }, as the page read it: its clip, else its mask (pathsToMask). */
 export function pathsOfBox(box, kind) {
   if (kind !== 'graphic' || !box || box.icon || !box.ariaHidden || box.children || String(box.text || '').trim()) return null;
-  return pathsFromCss(box.clipPath) || pathsFromMask(box.maskImage);
+  return pathsFromCss(box.clipPath) || pathsFromMask(box.maskImage, box.width, box.height);
 }
 export function pathsFromCss(v) {
   const m = /^\s*path\(\s*(?:(nonzero|evenodd)\s*,\s*)?"([^"]*)"\s*\)\s*$/i.exec(String(v || ''));
