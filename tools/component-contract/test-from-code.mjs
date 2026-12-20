@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
+import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -6115,6 +6115,62 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       { root: {}, i: { kind: 'instance', parent: 'root' }, a: { kind: 'graphic', parent: 'root', background: 'C/a' } },
       { root: {}, a: { kind: 'graphic', parent: 'root' } },
       { root: {}, box: { kind: 'slot', parent: 'root' }, a: { kind: 'graphic', parent: 'box', background: 'C/a' } }].every((x) => markGlyph(x) === null));
+}
+{ // (2026-12-20) a mode the markup says on a mark is its drawing's layer's (data-modes-in): moved there, where the reading holds it
+  const r = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box' } },
+    variants: [{ when: { a: true }, set: { 'mark.modes': { tone: 'danger' }, 'mark.modesIn': 'tone=box%2Fglyph' } }, { when: { b: true }, set: { 'mark.modes': { own: 'y' } } },
+      { when: { c: true }, add: { lone: { kind: 'instance', parent: 'root', modes: { tone: 'warn' }, modesIn: 'tone=box%2Fglyph' } } }] };
+  ok('modesInside: a mode the markup says is a layer\'s inside the drawing goes to that layer, base and variant; one it does not, and a layer the reading lacks, stay on the mark',
+    modesInside(r) && r.anatomy['mark/box/glyph'].modes.tone === 'warn' && JSON.stringify(r.anatomy.mark.modes) === '{"own":"x"}' && !('modesIn' in r.anatomy.mark)
+    && r.variants[0].set['mark/box/glyph.modes'].tone === 'danger' && JSON.stringify(r.variants[0].set['mark.modes']) === '{}' && !('mark.modesIn' in r.variants[0].set)
+    && r.variants[1].set['mark.modes'].own === 'y' && r.variants[2].add.lone.modes.tone === 'warn' && !('modesIn' in r.variants[2].add.lone), JSON.stringify(r));
+}
+{ // (2026-12-20, review) a variant never writes the base, a cleared modesIn says none, a set's modes replace the whole object
+  const mk = (variants) => ({ anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } }, variants });
+  const a = mk([{ when: { a: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { tone: 'danger' }, modesIn: 'tone=box%2Fglyph' } } },
+    { when: { e: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { own: 'z' } } } }]);
+  modesInside(a);
+  ok('modesInside: a variant\'s add of the mark moves its mode onto the base layer in that variant\'s set, never into the base; one without it clears the base\'s there',
+    a.anatomy['mark/box/glyph'].modes.tone === 'warn' && JSON.stringify(a.variants[0].set['mark/box/glyph.modes']) === '{"other":"o","tone":"danger"}' && !('modes' in a.variants[0].add.mark)
+    && JSON.stringify(a.variants[1].set['mark/box/glyph.modes']) === '{"other":"o"}' && a.variants[1].add.mark.modes.own === 'z', JSON.stringify(a));
+  const b = mk([{ when: { b: true }, set: { 'mark.modes': { tone: 'danger', own: 'x' }, 'mark.modesIn': null } }]);
+  modesInside(b);
+  ok('modesInside: a variant that clears modesIn keeps its mark\'s modes on the mark, and the base\'s moved mode leaves the layer there',
+    JSON.stringify(b.variants[0].set['mark.modes']) === '{"tone":"danger","own":"x"}' && JSON.stringify(b.variants[0].set['mark/box/glyph.modes']) === '{"other":"o"}' && !('mark.modesIn' in b.variants[0].set), JSON.stringify(b));
+  const c = mk([{ when: { c: true }, set: { 'mark.modes': { tone: 'danger' } } }, { when: { d: true }, set: { 'mark.modes': { own: 'y' } } }]);
+  modesInside(c);
+  ok('modesInside: a variant\'s emptied mark modes stay an empty set; one dropping a moved key clears it on the layer; a layer\'s set keeps its other modes',
+    JSON.stringify(c.variants[0].set['mark.modes']) === '{}' && JSON.stringify(c.variants[0].set['mark/box/glyph.modes']) === '{"other":"o","tone":"danger"}'
+    && JSON.stringify(c.variants[1].set['mark.modes']) === '{"own":"y"}' && JSON.stringify(c.variants[1].set['mark/box/glyph.modes']) === '{"other":"o"}', JSON.stringify(c));
+}
+{ // (2026-12-20) the mark and its layers added by one variant, its mode set by a narrower one (an icon added by iconBefore, its mode set at iconBefore + isSelected): moved there too
+  const r = { anatomy: { root: { kind: 'container' } }, variants: [
+    { when: { i: true }, add: { mark: { kind: 'instance', parent: 'root', modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } } },
+    { when: { i: true, s: true }, set: { 'mark.modes': { tone: 'sel' } } }, { when: { s: true }, set: { 'mark.modes': { tone: 'sel' } } }] };
+  modesInside(r);
+  ok('modesInside: a mode a narrower variant sets on a mark another variant adds goes to the layer that variant adds; where none holds, it stays on the mark',
+    JSON.stringify(r.variants[1].set['mark/box/glyph.modes']) === '{"other":"o","tone":"sel"}' && JSON.stringify(r.variants[1].set['mark.modes']) === '{}'
+    && r.variants[2].set['mark.modes'].tone === 'sel' && !('mark/box/glyph.modes' in r.variants[2].set), JSON.stringify(r));
+}
+{ // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
+  // chevron added by iconAfter=true, its glyph's mode set at iconAfter + isSelected): its drawing's layers put there, the mode on its glyph
+  const chev = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16 }, box: { kind: 'container', parent: 'root', width: 16 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', collections: { 'C/icon': 'Col' }, width: 16, paths: [{ data: 'M0' }] } }, variants: [] };
+  const mains = (nm) => (nm === 'Chev' ? chev : null), atP = (m) => m.anatomy;
+  const read = () => ({ anatomy: { root: { kind: 'container' } }, variants: [
+    { when: { i: true }, add: { mark: { kind: 'instance', parent: 'root', component: 'Chev', width: 12 } } },
+    { when: { i: true, s: true }, set: { 'mark.modes': { tone: 'sel' }, 'mark.modesIn': 'tone=box%2Fglyph' } },
+    { when: { j: true }, add: { other: { kind: 'instance', parent: 'root', component: 'Chev', modes: { tone: 'sel' }, modesIn: 'tone=elsewhere' } } }] });
+  const r = read();
+  modesInside(r, mains, atP);
+  // (its glyph keeps the main's colour with the collections that name it: a token written per collection is no variable
+  // without them, and the second leg drew the chevron black, 2026-12-20)
+  ok('modesInside: a held drawing\'s mark with none of its layers under it gets them, scaled to the mark, its glyph in the main\'s own colour and collections, and a narrower variant\'s mode goes to the glyph the markup names; one naming no graphic of it stays on the mark',
+    r.variants[0].add['mark/box/glyph'] && r.variants[0].add['mark/box/glyph'].width === 12 && JSON.stringify(r.variants[0].add['mark/box/glyph'].collections) === '{"C/icon":"Col"}' && !('paths' in r.variants[0].add['mark/box/glyph']) && r.variants[0].add['mark/box'].parent === 'mark'
+    && JSON.stringify(r.variants[1].set['mark/box/glyph.modes']) === '{"tone":"sel"}' && !('mark.modes' in r.variants[1].set)
+    && !('other/box' in r.variants[2].add) && r.variants[2].add.other.modes.tone === 'sel', JSON.stringify(r));
+  const q = read();
+  modesInside(q);
+  ok('…with no library to read the drawing from, nothing is put down: the mode stays on the mark', q.variants[1].set['mark.modes'].tone === 'sel' && !('mark/box' in q.variants[0].add), JSON.stringify(q));
 }
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
   const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };

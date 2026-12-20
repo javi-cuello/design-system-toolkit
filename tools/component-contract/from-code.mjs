@@ -1941,6 +1941,24 @@ export function markGlyph(M) {
   return { key: gs[0][0], up, layers: [...up.map((k) => [k, M[k]]), gs[0]] };
 }
 
+/* The layers a held drawing's mark draws (markGlyph's `d`), put under the mark `id` in `a`, as the drawing's main has them
+   at the instance's props: the drawing's own geometry, absolute, constraints, paths, is its main's (an instance's insides
+   record none of it); its graphic keeps the main's own colour with the collections that name it (a token the build writes
+   per collection is no variable without them: 2026-12-20, a button's chevron, its glyph's color/icon taken down with none,
+   was written var(--color-icon), no property, and drew black); a mark read at another box than the drawing's root draws
+   each layer at that box's share of it, each axis its own, as to-markup's markSays says it. Used by markColourInside
+   (which puts the colour read in the main's place) and modesInside. */
+function drawingLayers(a, id, e, d, mainOf, atProps) {
+  const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {};
+  const share = (f) => (typeof e[f] === 'number' && typeof R[f] === 'number' && R[f] > 0 && e[f] !== R[f] ? e[f] / R[f] : 1);
+  const sw = share('width'), sh = share('height');
+  for (const [k, { absolute, constraints, paths, ...g }] of d.layers) {
+    if (typeof g.width === 'number' && sw !== 1) g.width = +(g.width * sw).toFixed(4);
+    if (typeof g.height === 'number' && sh !== 1) g.height = +(g.height * sh).toFixed(4);
+    a[`${id}/${k}`] = { ...g, parent: g.parent === 'root' ? id : `${id}/${g.parent}` };
+  }
+}
+
 /* A colour read on a mark that is the instance of a drawing the library holds (labelGlyphs, asIcon) whose one graphic sits
    inside boxes (markGlyph): the colour is that graphic's, as the design says it, on the layer under the instance, with
    the boxes it sits in, so the instance carries none of its own. Where the graphic is at the root the mark's colour is
@@ -1954,20 +1972,11 @@ export function markColourInside(fromCode, mainOf, atProps) {
     if (!d || !d.up.length || e.background === d.layers[d.layers.length - 1][1].background || Object.keys(a).some((k) => k.startsWith(`${id}/`))) return null;
     return d;
   };
-  const at = (id, k) => `${id}/${k}`, rooted = (id, k, g) => (g.parent === 'root' ? id : at(id, g.parent));
+  const at = (id, k) => `${id}/${k}`;
   const down = (a, id, e, d) => {
-    // (the drawing's own geometry, absolute, constraints, paths, is its main's: an instance's insides record none of it;
-    // nor its graphic's collections, which name the main's own colour, not the one read; a mark read at another box than
-    // the drawing's root draws each layer at that box's share of it, each axis its own, as to-markup's markSays says it)
-    const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {};
-    const share = (f) => (typeof e[f] === 'number' && typeof R[f] === 'number' && R[f] > 0 && e[f] !== R[f] ? e[f] / R[f] : 1);
-    const sw = share('width'), sh = share('height');
-    for (const [k, { absolute, constraints, paths, ...g }] of d.layers) {
-      if (k === d.key) delete g.collections;
-      if (typeof g.width === 'number' && sw !== 1) g.width = +(g.width * sw).toFixed(4);
-      if (typeof g.height === 'number' && sh !== 1) g.height = +(g.height * sh).toFixed(4);
-      a[at(id, k)] = { ...g, parent: rooted(id, k, g), ...(k === d.key && { background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) }) };
-    }
+    drawingLayers(a, id, e, d, mainOf, atProps);
+    const { collections: _main, ...g } = a[at(id, d.key)];
+    a[at(id, d.key)] = { ...g, background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) };
     if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
     delete e.background;
     moved = true;
@@ -1993,6 +2002,108 @@ export function markColourInside(fromCode, mainOf, atProps) {
       } else s[`${g}.collections`] = null; // (none of its own: the base colour's, which the graphic took in the base, is not this one's)
       moved = true;
     }
+  }
+  return moved;
+}
+
+/* A mark's modes the markup says are a layer's inside its drawing (to-markup markSays' data-modes-in, read as
+   `modesIn`: URL search parameters, each mode key and the layer's path in the drawing): moved onto that layer, in the
+   base, a variant's added layers and each variant's set of them, where the reading holds that layer (markColourInside
+   puts the drawing's layers there); where it holds none they stay on the mark, a row, never a layer made up. `modesIn`
+   is taken off everywhere. Changes the reading in place; true where any moved. Tested by test-from-code.mjs. */
+export function modesInside(fromCode, mainOf = null, atProps = null) {
+  let moved = false;
+  const parse = (q) => (typeof q === 'string' && q ? [...new URLSearchParams(q)] : []);
+  const base = fromCode.anatomy || {}, vs = fromCode.variants || [];
+  // (a mark the markup names a layer of, read as a held drawing's instance with none of its layers under it, as one that
+  // draws in its drawing's own colour is (no colour took them down, markColourInside): that drawing's layers put under it,
+  // where the layer named is its one graphic, so the reading holds it. 2026-12-20: a button's chevron, added by
+  // iconAfter=true in its own colour, kept each mode its narrower variants set on its glyph)
+  if (mainOf && atProps) {
+    const named = new Map(), note = (id, q) => { for (const [, p] of parse(q)) { if (!named.has(id)) named.set(id, new Set()); named.get(id).add(p); } };
+    for (const a of [base, ...vs.map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) note(id, e.modesIn);
+    for (const v of vs) for (const p of Object.keys(v.set || {})) if (p.endsWith('.modesIn')) note(p.slice(0, -'.modesIn'.length), v.set[p]);
+    for (const a of [base, ...vs.map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) {
+      if (!named.has(id) || e.kind !== 'instance' || [a, base].some((x) => Object.keys(x).some((k) => k.startsWith(`${id}/`)))) continue;
+      const m = mainOf(e.component, e.key), d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
+      if (d && named.get(id).has(d.key)) { drawingLayers(a, id, e, d, mainOf, atProps); moved = true; }
+    }
+  }
+  // (the variants whose `when` holds wherever v's does, fewest props named first: their adds and their sets' modesIn
+  // draw and say the mark where v only sets its modes. 2026-12-20: a button's icon added by iconBefore=true, its mode set
+  // by iconBefore=true + isSelected=true, stayed on the mark)
+  const under = (v) => vs.filter((u) => u !== v && Object.entries(u.when || {}).every(([k, x]) => (v.when || {})[k] === x)).sort((a, b) => Object.keys(a.when || {}).length - Object.keys(b.when || {}).length);
+  const saidBy = new Map(vs.map((u) => [u, Object.fromEntries([...Object.entries(u.add || {}).filter(([, e]) => parse(e.modesIn).length).map(([id, e]) => [id, parse(e.modesIn)]),
+    ...Object.keys(u.set || {}).filter((p) => p.endsWith('.modesIn')).map((p) => [p.slice(0, -'.modesIn'.length), parse(u.set[p])])])]));
+  const addedUnder = (v, to) => { let e = null; for (const u of under(v)) { if ((u.remove || []).includes(to)) e = null; if ((u.add || {})[to]) e = u.add[to]; } return e; };
+  // (a variant's set of a layer's modes replaces the whole object, so one written there starts from what the variant
+  // draws there: its own set, else its added layer's, else one a variant under it adds, else the base's)
+  const drawn = (v, to) => ({ ...((v.set && v.set[`${to}.modes`]) || ((v.add || {})[to] || addedUnder(v, to) || base[to] || {}).modes || {}) });
+  // (each base move, `${id}\n${k}` → the layer it went to: a variant that no longer says it there clears it there)
+  const baseMoved = new Map();
+  const take = (a, id, e, said, v, put) => {
+    const pairs = parse(e.modesIn);
+    if (pairs.length) said[id] = pairs; else if (v) delete said[id]; // (a variant's add of the mark says its own, or none)
+    delete e.modesIn;
+    for (const [k, path] of pairs) {
+      const to = `${id}/${path}`;
+      if (!e.modes || !(k in e.modes)) continue;
+      if (a[to]) (a[to].modes ||= {})[k] = e.modes[k];
+      // (a variant's add never writes the base: a base layer it draws takes the mode in that variant's set)
+      else if (v && base[to] && !(v.remove || []).includes(to)) (v.set ||= {})[`${to}.modes`] = { ...drawn(v, to), [k]: e.modes[k] };
+      else continue;
+      if (v) put.add(`${id}\n${k}\n${to}`); else baseMoved.set(`${id}\n${k}`, to);
+      delete e.modes[k]; moved = true;
+    }
+    if (e.modes && !Object.keys(e.modes).length) delete e.modes;
+  };
+  const inBase = {}, emptied = [];
+  for (const [id, e] of Object.entries(base)) take(base, id, e, inBase);
+  for (const v of fromCode.variants || []) {
+    // (what this variant's render says: the base's, its own added layers', its own set's; a set that clears modesIn
+    // says none)
+    const said = { ...inBase }, put = new Set();
+    for (const u of under(v)) for (const [id, pairs] of Object.entries(saidBy.get(u))) { if (pairs.length) said[id] = pairs; else delete said[id]; }
+    for (const [id, e] of Object.entries(v.add || {})) take(v.add, id, e, said, v, put);
+    const s = v.set;
+    if (s) for (const p of Object.keys(s)) if (p.endsWith('.modesIn')) {
+      const id = p.slice(0, -'.modesIn'.length), pairs = parse(s[p]);
+      if (pairs.length) said[id] = pairs; else delete said[id];
+      delete s[p];
+    }
+    // (a base move this variant no longer draws: its mark is added anew without that mode put there, sets modes
+    // without that key, or no longer says it there; the base layer keeps no such mode in this variant)
+    for (const [ik, to] of baseMoved) {
+      const [id, k] = ik.split('\n');
+      if ((v.add || {})[to] || (v.remove || []).some((r) => r === to || r === id)) continue;
+      const m = s && s[`${id}.modes`];
+      if ((v.add || {})[id]) { if (put.has(`${ik}\n${to}`)) continue; } else if ((said[id] || []).some(([q, path]) => q === k && `${id}/${path}` === to) && (!m || typeof m !== 'object' || k in m)) continue;
+      const now = drawn(v, to);
+      if (!(k in now)) continue;
+      delete now[k]; (v.set ||= {})[`${to}.modes`] = now; moved = true;
+    }
+    if (!s) continue;
+    for (const [id, pairs] of Object.entries(said)) {
+      const m = s[`${id}.modes`];
+      if (!m || typeof m !== 'object') continue;
+      for (const [k, path] of pairs) {
+        const to = `${id}/${path}`;
+        if (!(k in m) || !((v.add || {})[to] || addedUnder(v, to) || base[to])) continue;
+        s[`${to}.modes`] = { ...drawn(v, to), [k]: m[k] }; delete m[k]; moved = true;
+      }
+      // (kept, emptied: the set replaces the mark's whole modes, so dropping it would bring the base's back)
+      if (!Object.keys(m).length) emptied.push([v, id]);
+    }
+  }
+  // (an emptied set dropped where nothing under it draws the mark with any modes: no add, no base, no wider variant's set
+  // left with some; the widest first, so a wider one dropped is not counted. 2026-12-20: a button's icon, added with
+  // none, kept an empty set in every variant that moved its mode inside)
+  const keys = (v) => Object.keys(v.when || {}).length;
+  for (const [v, id] of emptied.sort(([a], [b]) => keys(a) - keys(b))) {
+    if (Object.keys(((v.add || {})[id] || addedUnder(v, id) || base[id] || {}).modes || {}).length) continue;
+    if (under(v).some((u) => u.set && u.set[`${id}.modes`] && Object.keys(u.set[`${id}.modes`]).length)) continue;
+    if (under(v).some((u) => u.set && `${id}.modes` in u.set && !emptied.some(([x, i]) => x === u && i === id))) continue;
+    delete v.set[`${id}.modes`];
   }
   return moved;
 }
@@ -5334,6 +5445,9 @@ async function main() {
           const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed: { inside, at: n.getAttribute('data-figma-id'), markup: n.getAttribute('data-figma-name') } }), ...(nameMapped && { nameMapped }), ...(!inside && n.hasAttribute('data-words-of') && { wordsOf: n.getAttribute('data-words-of') }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...((k) => k != null && { order: k, keepOrder: true })(keptAt(n, parent, order, inside)) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
+          // (a mark's modes that are a layer's inside its drawing, each key's layer said beside them: to-markup markSays'
+          // data-modes-in, put back there by modesInside)
+          if (n.getAttribute('data-modes-in')) e.modesIn = n.getAttribute('data-modes-in');
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
           // the box it renders at, kept beside the reading (never in it: it moves with content), for sizes the design states
           // (a host that draws no box, display: contents, renders at the boxes laid out in its place, laidOutRect; none, no box)
@@ -6824,6 +6938,7 @@ async function main() {
       swappedMark(fromCode, figmaContract);
       });
       markColourInside(fromCode, mainOf, atProps);
+      modesInside(fromCode, mainOf, atProps);
       // a swap that shows a layer the design shows and swaps: the design's boolean and swap names
       A.take('swap-names', fromCode, () => {
       for (const p of Object.values(fromCode.props)) {

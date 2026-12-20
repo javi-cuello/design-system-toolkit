@@ -800,7 +800,7 @@ function boxOf(L, X, M, e) {
 /* What the design sets inside a drawing drawn as a mark (`Lm`, drawn at `box`, boxOf), as insideOf's `nested` says it by the
    drawing's part names, said on the mark instead, the one element it draws: the fill of its one graphic as the mark's
    colour (a token, or currentColor, the colour around it: CSS Color 4, currentcolor on `color` is the inherited value),
-   a mode the design's layers under the instance set, as the mark's, and a size of a box or of the graphic that is only the drawing's own at
+   a mode the design's layers under the instance set, as the mark's, with the layer it is set on (data-modes-in), and a size of a box or of the graphic that is only the drawing's own at
    the mark's box (the mark draws the whole drawing at that box, as an SVG's viewBox scales its content: a 16 icon
    placed at 12 draws each layer at 12/16). Attributes for the mark ({ } where nothing is left to say); null where
    anything else is set inside it, left to insideOf's parts and named as a gap. `layers` the design's layers under the
@@ -811,14 +811,14 @@ function markSays(Lm, box, nested, layers) {
   const byPart = Object.fromEntries(Object.keys(A).filter((k) => k !== 'root').map((k) => [partSeg(Lm, k), k]));
   const modeAttrs = Object.assign({}, ...layers.map((y) => MODES.attributesOf(y && y.modes)));
   const px = (v) => { const n = /^(-?[\d.]+)(rem|px)$/.exec(String(v).trim()); return n ? +n[1] * (n[2] === 'rem' ? 16 : 1) : null; };
-  const out = {}, sized = new Map();
+  const out = {}, sized = new Map(), inside = [];
   for (const [seg, x] of Object.entries(nested)) {
     const id = byPart[seg], own = id && A[id];
     if (!own || Object.keys(x).join() !== 'attrs') return null;
     for (const [k, v] of Object.entries(x.attrs)) {
       if (k === 'style') continue;
       if (id !== graphics[0] || modeAttrs[k] !== v) return null;
-      out[k] = v;
+      out[k] = v; inside.push([k.replace(/^data-/, ''), id]);
     }
     for (const d of String(x.attrs.style || '').split(';').map((s) => s.trim()).filter(Boolean)) {
       const [p, ...rest] = d.split(':'), v = rest.join(':').trim(), prop = p.trim();
@@ -833,6 +833,9 @@ function markSays(Lm, box, nested, layers) {
   }
   // (the mark scales both ways: a part sized one way only, its other a size the box rescales, is set otherwise than it draws)
   for (const [id, fs] of sized) for (const f of ['width', 'height']) if (!fs.includes(f) && typeof A[id][f] === 'number' && typeof box[f] === 'number' && typeof R[f] === 'number' && box[f] !== R[f]) return null;
+  // (a mode said on the mark is the graphic's, not the mark's own: each key's layer, its path in the drawing, said beside
+  // them (data-modes-in, URL search parameters key=path), so from-code's modesInside puts it back there)
+  if (inside.length) out['data-modes-in'] = new URLSearchParams(inside).toString();
   return out;
 }
 

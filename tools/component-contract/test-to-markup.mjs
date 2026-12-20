@@ -2811,6 +2811,8 @@ else {
   const scaledGot = insideOf(at12(10.5, 'C/inverse', { tone: 'danger' }), 'pic', main2, { library: lib2 });
   ok('a drawing drawn at its slot\'s box with its glyph recoloured and given modes: the colour and the modes on the mark, the sizes its box, no parts',
     ((scaledGot.mark || {}).attrs || {}).style === 'color: var(--c-inverse)' && scaledGot.mark.attrs['data-tone'] === 'danger' && !scaledGot.mark.parts, JSON.stringify(scaledGot));
+  // (2026-12-20: a mode set on the glyph inside, said on the mark, lost its layer: from-code read it as the mark's own)
+  ok('…and each mode said with the layer the design sets it on, its path in the drawing (data-modes-in)', new URLSearchParams(scaledGot.mark.attrs['data-modes-in'] || '').get('tone') === 'box/glyph', JSON.stringify(scaledGot));
   const keyword = insideOf(at12(10.5, 'currentColor'), 'pic', main2, { library: lib2 });
   ok('…a glyph filled with currentColor is the mark\'s color: currentColor, the colour around it', ((keyword.mark || {}).attrs || {}).style === 'color: currentColor', JSON.stringify(keyword));
   const resized = insideOf(at12(11, 'C/inverse'), 'pic', main2, { library: lib2 });
