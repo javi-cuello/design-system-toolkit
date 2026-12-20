@@ -2352,7 +2352,7 @@ export function shownRead(fc, w, shown) {
    one whose component the glyph names (data-icon "Dividers/Horizontal/Middle-inset"), or whose Figma name it already is
    (a mark drawn by the value a holder passes, "Horizontal/Middle-inset"); else the component the snapshot records by
    that name, its key (an instance's component and key; a swap's value and its withKeys: another library's, by its bare
-   name, ".Icon / <QueuesIcon> (Refresh)"), spelt as a swap's value spells that key (data-icon "Icons/menu", the
+   name, ".Icon / <QueuesIcon> (Refresh)"; a variant's set says both flat by id), spelt as a swap's value spells that key (data-icon "Icons/menu", the
    design's "menu"); null where none is, or two spellings are: never a guess from the name (toolkit-standard §D 15).
    Tested by test-from-code.mjs. */
 export const figmaNameIn = (contracts) => {
@@ -2365,7 +2365,13 @@ export const figmaNameIn = (contracts) => {
       if (!o || typeof o !== 'object' || seen.has(o)) return;
       seen.add(o);
       if (typeof o.component === 'string' && typeof o.key === 'string') add(keysOf, o.component, o.key);
-      if (o.with && o.withKeys && typeof o.with === 'object' && typeof o.withKeys === 'object') for (const [p, k] of Object.entries(o.withKeys)) { add(spelt, k, o.with[p]); add(keysOf, o.with[p], k); }
+      const withs = (w, wk) => { if (w && wk && typeof w === 'object' && typeof wk === 'object') for (const [p, k] of Object.entries(wk)) { add(spelt, k, w[p]); add(keysOf, w[p], k); } };
+      withs(o.with, o.withKeys);
+      // (a variant's set says them flat by id: "<id>.with" beside "<id>.withKeys", "<id>.component" beside "<id>.key")
+      for (const [f, v] of Object.entries(o)) {
+        if (f.endsWith('.withKeys')) withs(o[`${f.slice(0, -'.withKeys'.length)}.with`], v);
+        else if (f.endsWith('.key')) add(keysOf, o[`${f.slice(0, -'.key'.length)}.component`], v);
+      }
       for (const v of Object.values(o)) walk(v, seen);
     };
     for (const c of all) walk(c, new Set());

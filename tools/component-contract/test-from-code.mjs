@@ -1872,6 +1872,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'], [], recorded)) === '[]'
     && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icons/twice'], [], recorded)) === '[]'
     && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'])) === '[]');
+  // (2026-12-20: a variant's set says a swap's value and an instance's component flat, "<id>.with", "<id>.withKeys",
+  // "<id>.component", "<id>.key": material3's reveal element (move_item, star), XR navigation bar (commute) and tabs
+  // (photo, music_note) read nothing where those were the only records)
+  const setOnly = figmaNameIn([{ component: 'Row', anatomy: {}, variants: [{ when: { s: 'on' }, set: { 'reveal.component': 'Icons/star', 'reveal.key': 'ks', 'btn.with': { Icon: 'star' }, 'btn.withKeys': { Icon: 'ks' } } }] }]);
+  ok('…and a variant\'s set, its swap values and components said flat by id, is a record too',
+    JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icons/star'], [], setOnly)) === '[["Icon (20)","star"]]');
   // a select draws a caret glyph in its field and, at focus, its menu's slot holding the glyph the caller swapped in:
   // the slot's swap takes the glyph drawn in its own layer, never the first the select draws (the caret)
   const sel = { props: { state: { type: 'enum', values: ['default', 'focus'], default: 'default' }, slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
