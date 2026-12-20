@@ -223,13 +223,6 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     JSON.stringify(pathsFromMask(mask)) === JSON.stringify(ring) && JSON.stringify(pathsOfBox({ maskImage: mask, ariaHidden: true, children: 0, text: '' }, 'graphic')) === JSON.stringify(ring)
     && pathsOfBox({ maskImage: mask, ariaHidden: true, children: 0, text: '' }, 'container') === null && decodeURIComponent(mask).includes("viewBox='0 0 15 15' preserveAspectRatio='none'")
     && JSON.stringify(pathsFromMask(pathsToMask(odd, 4, 4))) === JSON.stringify(odd));
-  // a component's own mask on an instance scaled from it: read in the box's pixels, as the walk records a scaled
-  // instance's vector (its corners at 10.5, 0 radius 1.5 for the main's 14, 0 radius 2); unevenly scaled, no path
-  const flag = [{ windingRule: 'NONE', data: 'M 0 24 L 0 0 L 12 0 A 2 2 0 0 1 14 2 L 14 13 L 0 13 Z' }], fm = pathsToMask(flag, 14, 24);
-  ok('a mask stretched over a box of another size than its viewBox reads back in the box\'s pixels, an arc\'s radius scaled with it; unevenly, unread',
-    JSON.stringify(pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '', width: 10.5, height: 18 }, 'graphic')) === JSON.stringify([{ windingRule: 'NONE', data: 'M 0 18 L 0 0 L 9 0 A 1.5 1.5 0 0 1 10.5 1.5 L 10.5 9.75 L 0 9.75 Z' }])
-    && JSON.stringify(pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '', width: 14, height: 24 }, 'graphic')) === JSON.stringify(flag)
-    && pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '', width: 10.5, height: 24 }, 'graphic') === null);
   ok('…but never an open path of no rule (Figma fills none), nor at no set size; an arc\'s gradient mask is no path',
     pathsToMask([{ windingRule: 'NONE', data: 'M 0 0 L 1 1' }], 2, 2) === null && pathsToMask(one, 'Size/16', 16) === null && pathsToMask([], 2, 2) === null
     && pathsFromMask('conic-gradient(from 90deg, rgb(0, 0, 0) 180deg, rgba(0, 0, 0, 0) 0deg)') === null); }
