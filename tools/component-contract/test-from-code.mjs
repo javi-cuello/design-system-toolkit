@@ -1845,23 +1845,39 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     anatomy: { root: { kind: 'container' }, icon20: { kind: 'instance', parent: 'root' } }, variants: [{ when: { size: 'sm' }, remove: ['icon20'], add: { icon16: { kind: 'instance', parent: 'root' } } }] };
   // (2026-12-01: a self markup marks a swapped icon by its component's name, data-icon "Icon/x"; the design spells the swap "x")
   // covers from-code: instance-swap
-  ok('a glyph named by its component reads as the design spells the swap, its last name', JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'])) === '[["Icon (20)","x"]]');
+  ok('a glyph named by its component reads as the design spells the swap', JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'], [], (n) => (n === 'Icon/x' ? 'x' : null))) === '[["Icon (20)","x"]]');
   // (2026-12-20: a list item's divider swapped to a library component "Dividers/Horizontal/Middle-inset", whose Figma
   // name is "Horizontal/Middle-inset": the swap's value is the component's own Figma name (its set's, where it has one),
   // read "Middle-inset" by the last name alone)
   // (by component, and a mark drawn by the value the holder passes, data-icon "Horizontal/Middle-inset", by that name itself)
   const figmaName = figmaNameIn([{ component: 'Dividers/Horizontal/Middle-inset', figma: { name: 'Horizontal/Middle-inset' } }, { component: 'Icons/Add' }]);
-  ok('a glyph a library component draws reads as that component\'s own Figma name, the swap\'s value; one it names not, by its last name',
+  ok('a glyph a library component draws reads as that component\'s own Figma name, the swap\'s value; one it names not, nothing',
     JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Dividers/Horizontal/Middle-inset'], [], figmaName)) === '[["Icon (20)","Horizontal/Middle-inset"]]'
     && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Horizontal/Middle-inset'], [], figmaName)) === '[["Icon (20)","Horizontal/Middle-inset"]]'
-    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'], [], figmaName)) === '[["Icon (20)","x"]]');
-  ok('a glyph goes to the swap drawn at the size it is placed at, never both', JSON.stringify(glyphSwaps(btn, { size: 'sm' }, ['Add'])) === '[["Icon (16)","Add"]]' && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Add'])) === '[["Icon (20)","Add"]]');
+    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'], [], figmaName)) === '[]');
+  ok('a glyph goes to the swap drawn at the size it is placed at, never both', JSON.stringify(glyphSwaps(btn, { size: 'sm' }, ['Add'], [], (n) => n)) === '[["Icon (16)","Add"]]' && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Add'], [], (n) => n)) === '[["Icon (20)","Add"]]');
+  // (2026-12-20: a held-out page layout passes its side navigation item the swap ".Icon / <QueuesIcon> (Refresh)",
+  // another library's component, by its bare name, a "/" in it, read " <QueuesIcon> (Refresh)" by its last name nine
+  // times; a self markup's data-icon "Icons/menu", the design's "menu". The glyph is the component the snapshot records
+  // by that name, its key (an instance's component and key, a swap's value and its withKeys), spelt as the design's swap
+  // value spells that key; no record, or two spellings, reads nothing, never a guess from the name)
+  // covers from-code: instance-swap
+  const recorded = figmaNameIn([
+    { component: 'Page layout', anatomy: { item: { kind: 'instance', component: 'Item', key: 'ki', with: { '↳ <Icon> before': '.Icon / <QueuesIcon> (Refresh)' }, withKeys: { '↳ <Icon> before': 'kq' } } } },
+    { component: 'Bar', anatomy: { icon: { kind: 'instance', component: 'Icons/menu', key: 'km' }, lead: { kind: 'instance', component: 'Icon button', key: 'kb', with: { Icon: 'menu' }, withKeys: { Icon: 'km' } } },
+      variants: [{ when: { x: 'y' }, add: { two: { kind: 'instance', component: 'Icons/twice', key: 'k1' }, three: { kind: 'instance', component: 'Icons/twice', key: 'k2' }, a: { kind: 'instance', with: { I: 'one' }, withKeys: { I: 'k1' } }, b: { kind: 'instance', with: { I: 'two' }, withKeys: { I: 'k2' } } } }] }]);
+  ok('a glyph reads as the design spells its component\'s key in a swap\'s value, by the snapshot\'s records; none recorded or two spellings, nothing',
+    JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['.Icon / <QueuesIcon> (Refresh)'], [], recorded)) === '[["Icon (20)",".Icon / <QueuesIcon> (Refresh)"]]'
+    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icons/menu'], [], recorded)) === '[["Icon (20)","menu"]]'
+    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'], [], recorded)) === '[]'
+    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icons/twice'], [], recorded)) === '[]'
+    && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'])) === '[]');
   // a select draws a caret glyph in its field and, at focus, its menu's slot holding the glyph the caller swapped in:
   // the slot's swap takes the glyph drawn in its own layer, never the first the select draws (the caret)
   const sel = { props: { state: { type: 'enum', values: ['default', 'focus'], default: 'default' }, slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
     anatomy: { root: { kind: 'container' } }, variants: [{ when: { state: 'focus' }, add: { caret: { kind: 'instance', parent: 'root' }, menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', swappedBy: 'slotOptions' } } }] };
   ok('a swap takes the glyph drawn in the layer it swaps, not the first the instance draws; one holding none keeps its default',
-    JSON.stringify(glyphSwaps(sel, { state: 'focus' }, ['Caret', 'Calendar'], [['menu/slot', ['Calendar']]])) === '[["slot {Options}","Calendar"]]'
+    JSON.stringify(glyphSwaps(sel, { state: 'focus' }, ['Caret', 'Calendar'], [['menu/slot', ['Calendar']]], (n) => n)) === '[["slot {Options}","Calendar"]]'
     && JSON.stringify(glyphSwaps(sel, { state: 'focus' }, ['Caret'], [['menu/slot', []]])) === '[]'
     && JSON.stringify(glyphSwaps(sel, { state: 'default' }, ['Caret'], [['menu/slot', []]])) === '[]');
   const cb = { props: { state: { type: 'enum', values: ['enabled', 'invalid'], figmaValues: ['Enabled', 'Invalid'], default: 'enabled', figma: 'State' }, err: { type: 'boolean', default: true, figma: 'Error message', shows: ['error'] }, label: { type: 'boolean', default: true, figma: 'Label', shows: ['label'] } },
@@ -3151,7 +3167,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
             return new Function(`return ${drawnSrc}`)()(document.querySelector('ds-pick'), { ...sels, absent: '#stage ds-pick > [data-part="none"]' }, null, (n) => n.localName === 'ds-pick', new Function(`return ${ownSrc}`)());
           }, [glyphsDrawn.toString(), ownLayer.toString(), sels]);
           ok('a swap takes the first glyph drawn in the layers it drives: no nested copy\'s, no other swap\'s, not the caret; a layer not found says nothing',
-            JSON.stringify(glyphSwaps(pick, {}, got.glyphs, got.layerGlyphs)) === '[["Options","Home"],["Badge","Flag"]]' && got.layerGlyphs.map(([l]) => l).join() === 'shared,early,late');
+            JSON.stringify(glyphSwaps(pick, {}, got.glyphs, got.layerGlyphs, (n) => n)) === '[["Options","Home"],["Badge","Flag"]]' && got.layerGlyphs.map(([l]) => l).join() === 'shared,early,late');
         } finally { await p.close(); } }
       const differ = [], bled = [];
       let cut = 0, whole = 0, renders = 0;
