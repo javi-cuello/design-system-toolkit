@@ -246,7 +246,7 @@ export function diffSig(dir) {
 }
 // a tree changed since its round opened, read from the tree (sigs: what this call has read already)
 const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key); return sigs[key] !== r.sig; };
-export function reviewedTrees(st, c, repos, sigs = {}) {
+export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
   const said = promptOf(c);
   const roots = repos.map(realPath), keys = new Set();
   let listed = null;
@@ -259,7 +259,8 @@ export function reviewedTrees(st, c, repos, sigs = {}) {
     // git still lists a folder deleted without `git worktree remove` (prunable): only one that is there is a tree
     if (listed[`worktree-${name}`] && fs.existsSync(listed[`worktree-${name}`])) keys.add(listed[`worktree-${name}`]);
   }
-  if (keys.size === 1) return [...keys];
+  // one, or every one named when all (a fix brief: naming a second tree never hides the first, review of 6f9d9e03)
+  if (keys.size === 1 || (all && keys.size)) return [...keys];
   // several: those changed; none changed, all of them, each joining its open round
   if (keys.size) { const changed = [...keys].filter((k) => moved(st, k, sigs)); return changed.length ? changed : [...keys]; }
   // none named: the worktrees its work is in, never a subagent's tree it did not name
@@ -273,6 +274,21 @@ export function rootless(st, c, trees, msg, sigs = {}) {
   if (ROOT_CAUSE.test(promptOf(c))) return [];
   return trees.filter((t) => st.rounds[t]?.n >= ROUNDS && !joins(st, t, c, msg, sigs));
 }
+/* A fix brief after a tree's second review round names the fact's whole class. Four review rounds on one fact
+   (currentColor provenance) each found a sibling path, because each fix brief fixed only the one path its review named
+   (report 06c3bbee). So once a tree has had ROUNDS rounds, an agent briefed to fix (an Agent or Task call, not a review
+   and not an Explore agent, whose description says fix, fixes, apply the findings or address the findings) naming that
+   tree among any others is refused until its prompt carries a "Class:" line: every reader of the fact, found by grep,
+   each fixed or ruled out. Its trees are read as a review's (reviewedTrees), every one it names counted; a first round's
+   fix brief and an agent that names no fix are untouched. */
+const CLASS = /^[ \t>*_#-]*class[ \t*_]*:[ \t*_]*\S.{20,}/im;
+// word-bounded verbs: fix\w* read "fixtures" and address\w* "IP address" (review of 6f9d9e03); an Explore agent is
+// read-only, never a fixer
+export const fixBrief = (c) => (c.name === 'Agent' || c.name === 'Task') && !isReview(c) && c.input?.subagent_type !== 'Explore'
+  && /\b(fix|fixes|apply the findings|address the findings)\b/i.test(c.input?.description || '');
+export const classless = (st, c, trees) => (CLASS.test(promptOf(c)) ? [] : trees.filter((t) => st.rounds[t]?.n >= ROUNDS));
+export const classNeeded = (trees) => `Fix brief after ${ROUNDS} review rounds of ${shown(trees)}: each round's fix mended the one path its review named, and the next round found a sibling (report 06c3bbee, toolkit-standard §D 13). `
+  + 'Before this agent runs, grep for every reader of the fact the findings are about and put a line "Class: <the fact; each reader, file:line, and whether this brief fixes it or why not>" in its prompt. Until then the brief is refused.';
 // a credited review joins its trees' open round, or opens the next with the tree's state now; each round's open time is
 // kept (opens), so a piece counts only the rounds opened since it started (stages.mjs lessonGaps)
 function countRound(st, c, trees, msg, at, sigs) {
@@ -1285,6 +1301,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     const held = was ? was.trees : counted ? [] : rootless(st, call, trees, msg, sigs);
     if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
   }
+  // a fix brief after a tree's second review round names every reader of the fact (report 06c3bbee)
+  if (!sub && fixBrief(call)) { const held = classless(st, call, reviewedTrees(st, call, repos, {}, true)); if (held.length) { if (call.id) st.denied.push(call.id); save(session, st); return classNeeded(held); } }
   // the repos the work is in: those its files are in, and the one this call writes
   // the repos whose check the plan needs: the session's own work, never an agent's tree it left to the agent
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it

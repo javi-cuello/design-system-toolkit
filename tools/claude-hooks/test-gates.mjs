@@ -559,6 +559,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const s = flow();
   touch('w1'); s.add(on('w1', 'p1'), on('w1', 'p2'), on('w1', 'p3'));
   assert.equal(s.gate(`Review ${W('w1')}`), null, 'three reviewers, the tree unchanged: one round');
+  assert.equal(planGate(s.id, s.file, RS, { id: 'fx1', name: 'Agent', input: { description: 'Fix the review findings', prompt: `Fix the finding in ${W('w1')}` } }, R), null, 'a round-1 fix brief needs no Class: line');
   touch('w1'); const r2 = s.add(on('w1', 'q1')).rounds[W('w1')];
   assert.equal(r2.n, 2, 'changed since: round 2');
   assert.equal(r2.opens?.length, 2, "each round's open time is kept, so a piece counts only the rounds opened since it started (lessonGaps)");
@@ -571,6 +572,22 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   assert.equal(s.gate(`Review ${W('w2')}`), null, 'another tree has its own rounds');
   assert.equal(s.gate(`Review ${W('w1', R2)}`), null, 'one name in another repo is another tree');
   assert.match(String(s.gate('Review branch worktree-w1')), /^Third review round of w1:/, 'a tree named by its branch is the same tree');
+  // report 06c3bbee: a fix brief after the second round names every reader of the fact, else refused
+  const fix = (prompt, description = 'Fix the review findings') => planGate(s.id, s.file, RS, { id: 'fx', name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt } }, R);
+  const CLS = '\nClass: currentColor provenance; readers a.mjs:3 (fixed), b.mjs:9 (fixed), c.mjs:2 (reads no colour)';
+  assert.match(String(fix(`Fix the finding in ${W('w1')}`)), /^Fix brief after 2 review rounds of w1:[\s\S]*Class:/, 'a round-2 fix brief without Class: is refused');
+  assert.match(String(fix(`Fix the finding in ${W('w1')}\nClass: tbd`)), /^Fix brief after/, 'a placeholder is not a class');
+  assert.equal(fix(`Fix the finding in ${W('w1')}${CLS}`), null, 'with its Class: line, it runs');
+  assert.equal(fix(`Fix the finding in ${W('w2')}`), null, 'a tree with no second round is untouched');
+  assert.equal(fix(`Write the docs in ${W('w1')}`, 'Write the docs'), null, 'an agent that names no fix is untouched');
+  // review of 6f9d9e03: naming a second tree hides none; word-bounded verbs; an Explore agent is no fixer
+  s.add(on('w1', 'q3', ROOT));
+  assert.equal(s.gate(`Review ${W('w1')}`), null, 'w1 unchanged since its third round opened');
+  assert.match(String(fix(`Fix the finding in ${W('w1')} and ${W('w2')}`)), /^Fix brief after 2 review rounds of w1/, 'naming another tree as well does not dodge the Class: line');
+  assert.equal(fix(`Update ${W('w1')}`, 'Update the test fixtures'), null, '"fixtures" is no fix');
+  assert.equal(fix(`Log in ${W('w1')}`, 'Log the IP address'), null, '"IP address" is no fix');
+  assert.match(String(fix(`Apply in ${W('w1')}`, 'Apply the findings')), /^Fix brief after/, '"apply the findings" is a fix');
+  assert.equal(planGate(s.id, s.file, RS, { id: 'fe', name: 'Agent', input: { description: 'Find where to fix', subagent_type: 'Explore', prompt: `Find where to fix in ${W('w1')}` } }, R), null, 'an Explore agent is read-only, never a fixer');
   s.clean();
 
   // what changed is read from the tree, never pieced together from the transcript

@@ -40,6 +40,7 @@ Small work committed as it goes meets no gate. Full-size work is measured by the
 | The first write to a component without its knowledge page | opening the page |
 | A push or `bin/land` of full-size work (tests not counted) | one fresh review of the batch, reported |
 | A third review round of one worktree | a `Root cause:` line in its prompt |
+| A fix brief after a worktree's second review round, whatever else it names (not an Explore agent; Workflow and Skill fixers are not read) | a `Class:` line in its prompt (its length is checked, not its content) |
 | The end of reviewed work | the plan updated with its end lines |
 
 Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
