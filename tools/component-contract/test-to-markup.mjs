@@ -2368,7 +2368,13 @@ else {
   const L3 = { ...L, Mixed: { ...mixed, folder: 'mixed' } };
   const mout = toElement(L3.Mixed, 'mixed', { naming: ELEMENT, library: L3 }), msaid = unsaidIn(L3.Mixed, { library: L3 });
   ok('…given a drawing at one combination and a component at another, the drawing\'s name is kept where it is given, the mix said',
-    /renderMark, \{ icon: alt \? "Badge" : "Search" \}/.test(mout) && msaid.some((u) => u.kind === 'ambiguous' && u.at === 'icon'), mout + JSON.stringify(msaid)); }
+    /renderMark, \{ icon: alt \? "Badge" : "Search" \}/.test(mout) && msaid.some((u) => u.kind === 'ambiguous' && u.at === 'icon'), mout + JSON.stringify(msaid));
+  // (a drawing the swap's key resolves to under another name than the value (another library's "Search (remote …)" given
+  // as "Search"): the mark draws by the value's name, which names no drawing, so the keyed one's render is placed there,
+  // as one placedAs leaves unresolved is. 2026-12-20: a navigation search's icon collapsed to its padding)
+  const { Search: _s, ...L0 } = L, L4 = { ...L0, 'Search (remote k)': { ...glyph('Search (remote k)', 'k-search'), folder: 'search-remote-k' } };
+  const rout = toElement(L4.Hold, 'hold', { naming: ELEMENT, library: L4 });
+  ok('…and given one its key resolves to under another name, that drawing\'s render is placed in the mark', /render: renderSearchRemoteK\b/.test(rout), rout); }
 
 { // a mark the placed component draws (a picker's chevron, a wrapper the library does not hold naming its glyph by a
   // prop) that the holder draws with another glyph there (a clear icon where a value is held): passed as that glyph

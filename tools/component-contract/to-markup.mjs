@@ -635,9 +635,19 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   // (a swap's value with no key, givenOf's refusal: in the file's gap list and counted where they are kept, else thrown)
   const unkeyed = refuse || (gaps && unsaid ? (why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: hid, kind: 'unkeyed', why }); } } : null);
   if (!m) return {};
-  const { M, back } = placedAs(a, hid, m, mainOf);
+  const { M, back, into } = placedAs(a, hid, m, mainOf);
   const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), a[k]]));
   const match = placedMatch(M, inner);
+  // (a swap whose target placedAs resolved by the key the instance states (withKeys) to a drawing of another name than
+  // the value the prop passes: the placed component draws its mark by that value's name, which names no drawing, so the
+  // keyed one is drawn in its place, as one placedAs leaves unresolved is. 2026-12-20: "Search" passed for a library's
+  // "Search (remote …)", the icon drawn as nothing)
+  const low = (x) => String(x).toLowerCase();
+  const keyedAway = (sid, Lm) => {
+    if (!(into || {})[sid] || !Lm) return false;
+    const q = Object.values(m.props || {}).find((y) => y.type === 'instance' && (y.swaps || []).includes(sid)), w = q && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
+    return !!w && low(Lm.component) !== low(w[1]) && !low(Lm.component).endsWith(`/${low(w[1])}`);
+  };
   // (a part of the component's own, not one inside a nested instance, which that instance's entry carries, nor its slot's
   // sample, which it draws itself as the slot's fallback, or which what this one puts there replaces)
   const own = (mk) => { for (let up = (M[mk] || {}).parent; up && up !== 'root'; up = (M[up] || {}).parent) if (['instance', 'slot'].includes((M[up] || {}).kind)) return false; const id = back[mk] || mk; return mk !== 'root' && !!(m.anatomy[id] || (m.variants || []).some((v) => (v.add || {})[id])); };
@@ -652,7 +662,8 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     if (Lm) {
       const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps, unsaid, refuse });
       // (another of the library's drawn in its place: given its props, and the modes the design sets on it, as placed gives a part's)
-      if (Lm !== Xm) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings, { keys: L.withKeys, refuse: unkeyed }), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
+      const away = Lm === Xm && keyedAway(back[mk] || mk, Lm);
+      if (Lm !== Xm || away) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings, { keys: L.withKeys, refuse: unkeyed }), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
       else {
         const w = Object.fromEntries(Object.entries(L.with || {}).filter(([k, v]) => !same(v, (X.with || {})[k])));
         const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: unkeyed });
@@ -661,7 +672,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no part to set anything
       // on: what the design sets inside it that the mark says (markSays) is said on the mark; what the mark cannot say, the
       // drawing itself is drawn in the mark's place to carry, on the parts it draws)
-      const isMark = Object.keys(nested).length && Lm === Xm && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk));
+      const isMark = Object.keys(nested).length && Lm === Xm && !away && isDrawing(Lm) && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(back[mk] || mk));
       const onMark = isMark && markSays(Lm, boxOf(L, X, M, e), nested, Object.keys(a).filter((k) => k.startsWith(`${at}/`)).map((k) => a[k]));
       if (onMark) { if (Object.keys(onMark).length) entry.attrs = { ...entry.attrs, ...onMark }; }
       else if (Object.keys(nested).length) Object.assign(entry, { parts: nested, ...(isMark && { render: Lm }) });
