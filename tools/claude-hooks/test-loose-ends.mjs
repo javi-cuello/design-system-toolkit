@@ -923,7 +923,7 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     const slow = (plan = '', waits = []) => slowness('me', { repos: [main], plan, now, waits });
     const fronts = await slow();
     assert.deepEqual(fronts.map((s) => s.what.split(' ')[1]), ['old-front'], 'past the default appetite asks; under it, or another session\'s, is quiet');
-    assert.match(fronts[0].what, /old-front at 600 min, past its appetite of 450 min/);
+    assert.match(fronts[0].what, /old-front at 600 min, past its appetite of 120 min/);
     assert.deepEqual(await slow('## Budget\nappetite (old-front): 12 h\n'), [], 'the plan\'s own appetite for that front');
     assert.equal((await slow('appetite: 1 h\n')).length, 1, 'the piece\'s appetite is not a front\'s');
     assert.equal((await slow('appetite (old-front): 4 h\n'))[0].key === fronts[0].key, false, 'a new appetite is a new crossing');
