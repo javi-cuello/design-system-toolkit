@@ -517,20 +517,38 @@ export function pathsFromMask(v) {
   return out.length ? out : null;
 }
 /* How much a box's mask is stretched (pathsToMask's viewBox, preserveAspectRatio none) over the box as the page lays it
-   out, `w` by `h`: 1 where it is drawn at its own size, k where evenly scaled, null where unevenly. A walked vector's
-   corners are in its own pixels, a scaled instance's too (a 14 by 24 flag radius 2 placed at 10.5 by 18 walks radius
-   1.5 at 10.5, 0), while its paths stay the main's (none recorded at the instance), so a reading scales the radii alone.
-   Unevenly scaled, a circular corner is no circle (SVG 2 path A, one rx and ry,
-   svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): no one radius, null. radiiInBox: the radii a mask's
-   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. */
-export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
+   out, `w` by `h`: 1 where it is drawn at its own size, else { sx, sy }. Sizes are compared at the reading's px rounding
+   (two decimals, from-code px), so a box laid out a rounding off its record's size is at its own size. */
 export function maskScale(v, w, h) {
   let svg; try { svg = decodeURIComponent((/^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"/i.exec(String(v || '')) || [])[1] || ''); } catch { return 1; }
-  const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);
-  if (!vb || !(w > 0) || !(h > 0)) return 1;
-  const sx = w / +vb[1], sy = h / +vb[2];
-  if (Math.abs(sx - 1) < 1e-3 && Math.abs(sy - 1) < 1e-3) return 1;
-  return Math.abs(sx - sy) > 1e-3 ? null : sx;
+  const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg), W = vb && +vb[1], H = vb && +vb[2];
+  if (!vb || !(W > 0) || !(H > 0) || !(w > 0) || !(h > 0) || (Math.abs(w - W) <= 0.01 && Math.abs(h - H) <= 0.01)) return 1;
+  return { sx: w / W, sy: h / H };
+}
+/* What a reading takes off a box's mask paths `p` (pathsOfBox) drawn over a box `w` by `h`. At its own size (maskScale)
+   or where the box is the design's own vector (`placed` false: a vector drawing its own paths, whose viewBox is its record's
+   size), its paths and their corners as drawn (unroundPaths). Stretched off its viewBox inside a placed instance, the paths
+   are its component's, its main's, drawn at the instance's size: the walk records a scaled instance's corners in its own
+   pixels (a 14 by 24 flag radius 2 placed at 10.5 by 18 walks radius 1.5 at 10.5, 0), so paths and corners are read
+   together in the box's pixels, every point scaled by box / viewBox and each arc's radii with it, the vertices the radii
+   name then the paths' own (css.mjs roundPaths finds them). Evenly scaled (one scale predicts the other side to the px
+   rounding) a corner's arc stays circular, read back as a vertex radius; unevenly it is an ellipse (SVG 2 path A, its own
+   rx and ry, svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands), no one radius: the scaled arcs stay in the
+   paths, no radius read; an arc turned off the axes scales to no arc A says (null, the paths unread).
+   Returns { paths, vertexRadii?, rounded } (rounded: corners read as vertex radii, the radius Figma reads mixed). */
+export function maskInBox(p, v, w, h, placed) {
+  const own = (q) => { const u = unroundPaths(q); return u ? { paths: u.paths, vertexRadii: u.vertexRadii, rounded: true } : { paths: q, rounded: false }; };
+  const k = placed ? maskScale(v, w, h) : 1;
+  if (k === 1) return own(p);
+  const W = w / k.sx, H = h / k.sy, even = Math.abs(H * k.sx - h) <= 0.01 && Math.abs(W * k.sy - w) <= 0.01;
+  const sx = even ? (W >= H ? k.sx : k.sy) : k.sx, sy = even ? sx : k.sy;
+  const scaled = p.map((q) => {
+    const segs = segmentsOf(q.data);
+    if (!segs || segs.some((g) => g.c === 'A' && !even && g.v[2] !== 0)) return null;
+    return { ...q, data: pathText(segs.map((g) => (g.c === 'Z' ? g : seg(g.c, g.c === 'A' ? [g.v[0] * sx, g.v[1] * sy, ...g.v.slice(2, 5), g.v[5] * sx, g.v[6] * sy] : g.v.map((n, i) => n * (i % 2 ? sy : sx)))))) };
+  });
+  if (scaled.some((q) => !q)) return null;
+  return even ? own(scaled) : { paths: scaled, rounded: false };
 }
 /* The paths a reading takes off a box: only a vector's as the markup draws one (an empty element hidden from readers,
    to-markup's graphic), never a clip a project puts on a container or on words, nor an icon mark (data-icon); and only
