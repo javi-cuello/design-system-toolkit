@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, maskScale, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 import { fillCss, fillsFromCss, inWordsOf } from './rules.mjs';
 
@@ -231,7 +231,7 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     JSON.stringify(fu.paths) === JSON.stringify(flag) && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 10.5, 18)) === '[[10.5,0,1.5],[10.5,9.75,1.5]]'
     && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 14, 24)) === JSON.stringify(fr) && radiiInBox(fu.vertexRadii, fm, 10.5, 24) === null);
   // (round 6: inside a placed component, stretched, the radii alone in box pixels and no paths, as the walk records an
-  // instance's part; a self-drawn mask keeps its own paths and radii at any size; within 0.01, as px reads a length)
+  // instance's part; a self-drawn mask keeps its own paths and radii at any size; each side within 1/64 px, Chrome's layout unit)
   const fb = pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '' }, 'graphic'), sq = [{ windingRule: 'NONZERO', data: 'M 0 0 L 14 0 L 14 24 L 0 24 Z' }];
   ok('a placed component\'s mask stretched over its box: its radii in box pixels, no paths; self-drawn or at its own size, paths and radii as drawn',
     JSON.stringify(maskOfBox(fb, fm, 10.5, 18, true)) === '{"arcs":true,"vertexRadii":[[10.5,0,1.5],[10.5,9.75,1.5]]}'
@@ -240,6 +240,14 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     && JSON.stringify(maskOfBox(fb, fm, 14.005, 23.995, true)) === JSON.stringify({ arcs: true, paths: flag, vertexRadii: fr })
     && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === '{"arcs":false}'
     && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, false)) === JSON.stringify({ arcs: false, paths: sq }) && maskOfBox(null, fm, 7, 12, true) === null);
+  // a third of 14 by 24 lays out 4.671875 by 8 (1/64 px steps), of 4 by 24 1.328125 by 8: even, though w/4·24 is
+  // 7.969 (not within 0.01, nor the scales within 1e-3); a 1000-unit viewBox at 1000.5 by 1000 is uneven, though its
+  // scales differ by under 1e-3 (half a pixel, many units)
+  const sq1k = pathsToMask([{ windingRule: 'NONZERO', data: 'M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z' }], 1000, 1000);
+  const bar = pathsToMask([{ windingRule: 'NONZERO', data: 'M 0 0 L 4 0 L 4 24 L 0 24 Z' }], 4, 24);
+  ok('a mask\'s scale reads each side within Chrome\'s 1/64 px layout unit: a third laid out on 64ths is even, half a pixel off is not',
+    maskScale(fm, 4.671875, 8) === 4.671875 / 14 && JSON.stringify(maskOfBox(fb, fm, 4.671875, 8, true)) === '{"arcs":true,"vertexRadii":[[4.67,0,0.67],[4.67,4.34,0.67]]}'
+    && maskScale(bar, 1.328125, 8) === 1.328125 / 4 && maskScale(sq1k, 1000.5, 1000) === null && maskScale(sq1k, 1000 + 1 / 64, 1000) === 1 && maskScale(sq1k, 500, 500) === 0.5);
   ok('…but never an open path of no rule (Figma fills none), nor at no set size; an arc\'s gradient mask is no path',
     pathsToMask([{ windingRule: 'NONE', data: 'M 0 0 L 1 1' }], 2, 2) === null && pathsToMask(one, 'Size/16', 16) === null && pathsToMask([], 2, 2) === null
     && pathsFromMask('conic-gradient(from 90deg, rgb(0, 0, 0) 180deg, rgba(0, 0, 0, 0) 0deg)') === null); }

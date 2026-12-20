@@ -522,8 +522,9 @@ export function pathsFromMask(v) {
    1.5 at 10.5, 0), while its paths stay the main's (none recorded at the instance), so a reading scales the radii alone.
    Unevenly scaled, a circular corner is no circle (SVG 2 path A, one rx and ry,
    svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): no one radius, null. radiiInBox: the radii a mask's
-   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. Within 0.01 of a scale, as px reads a
-   length. maskOfBox: what a reading states of a box's mask paths `p` (pathsOfBox): its paths and the radii of its arcs
+   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. Chrome lays a box out in 1/64 px
+   (browser-fact:layout-unit-64th), so each side reads within 1/64 of its scaled length: the same size within 1/64 a
+   side, even while w·vh and h·vw differ by no more than (vw + vh)/64. maskOfBox: what a reading states of a box's mask paths `p` (pathsOfBox): its paths and the radii of its arcs
    as drawn; inside a placed component (`inPlaced`) stretched over a box of another size, as the walk records a part of an
    instance scaled from its main, its radii alone, in the box's pixels, and no paths (none recorded there: derive's
    ownInsides; the main's paths in box pixels would be another vector); { arcs } says its corners are rounded vertex by
@@ -539,9 +540,9 @@ export function maskScale(v, w, h) {
   let svg; try { svg = decodeURIComponent((/^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"/i.exec(String(v || '')) || [])[1] || ''); } catch { return 1; }
   const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);
   if (!vb || !(w > 0) || !(h > 0)) return 1;
-  const sx = w / +vb[1], sy = h / +vb[2];
-  if (Math.abs(w - +vb[1]) <= 0.01 && Math.abs(h - +vb[2]) <= 0.01) return 1;
-  return Math.abs(sx * +vb[2] - h) > 0.01 ? null : sx;
+  const vw = +vb[1], vh = +vb[2], unit = 1 / 64;
+  if (Math.abs(w - vw) <= unit && Math.abs(h - vh) <= unit) return 1;
+  return Math.abs(w * vh - h * vw) > (vw + vh) * unit ? null : w / vw;
 }
 /* The paths a reading takes off a box: only a vector's as the markup draws one (an empty element hidden from readers,
    to-markup's graphic), never a clip a project puts on a container or on words, nor an icon mark (data-icon); and only

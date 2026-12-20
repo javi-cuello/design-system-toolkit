@@ -31,6 +31,14 @@
       "settles": "a test in tools/tokens/test-build-tokens.mjs reading the laid-out line height in Chrome"
     },
     {
+      "id": "layout-unit-64th",
+      "fact": "Chrome (Blink) lays boxes out in LayoutUnit, a fixed point of 1/64 px, so a box's laid-out width and height are whole 64ths of a pixel: a third of 14 by 24 lays out 4.671875 by 8, not 4.6667 by 8. A side read back is within 1/64 px of the length it was given.",
+      "status": "believed",
+      "source": "Chromium source, third_party/blink/renderer/platform/geometry/layout_unit.h (kFixedPointDenominator = 1 << 6), https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/geometry/layout_unit.h; line-height-floored-to-64th measures the same unit on a line box",
+      "on": "2026-12-20",
+      "settles": "a test in tools/component-contract/test-from-code.mjs reading a box laid out at a third of a pixel in Chrome"
+    },
+    {
       "id": "background-clip-text-unprefixed",
       "fact": "Chrome takes background-clip: text unprefixed (Chrome 120 on) and computes it as written: the background, its colour and every image layer, is painted only under the glyphs, and a text of color: transparent shows that background alone. getComputedStyle hands back the layers as background-color and background-image, as on a box.",
       "status": "checked",
