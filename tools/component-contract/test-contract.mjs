@@ -651,6 +651,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: instance-overrides nested-instance
   ok('a layer stretched to its parent in a placed component, as big as the parent less its offsets, is its component\'s: left out, never removed where the walk leaves the instance closed; another size stays an override',
     !/mark\/box/.test(said(same)) && over.anatomy['mark/box/ring'] && over.anatomy['mark/box/ring'].width === 28, said(same));
+  // (2026-12-20) one another variant keeps as an override (28 there) is never cut where it is only stretched (24): cut in
+  // one variant and kept in the other, the variants' delta removed it, or left it out of an add, where it is drawn (a
+  // tab's indicator cut in one layout and set in the others: a remove for a layer that is drawn)
+  const mixed = { ...radio(24), variants: [radio(24).variants[0], { ...radio(28).variants[0], name: 'Checked=True', children: [placed('True', true, 28)] }] };
+  const m = derive(mixed, ['Mark'], { mains }), drawn = (v) => expand(m, { checked: v })['mark/box/ring'];
+  ok('…but one another variant keeps as an override is kept where it is only stretched: never removed nor dropped where drawn',
+    !/"remove":\[[^\]]*mark\/box/.test(said(m)) && drawn(false) && drawn(false).width === 24 && drawn(true) && drawn(true).width === 28, said(m));
 }
 {
   // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)

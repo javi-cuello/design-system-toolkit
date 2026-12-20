@@ -1224,11 +1224,21 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     // move the contract)
     // (the walk opens an instance only where something in it is overridden, and then records an empty list where
     // nothing in it shows; one it did not open has no list: design-system-snapshot code.js)
+    // (a layer stretched to its parent cut as its component's own, ownInsides' stretchedAs, only where no variant keeps
+    // it as differing: one variant cutting a layer that another keeps makes the variants' delta remove it, or leave it
+    // out of an add, where it is drawn (a tab's indicator cut in one layout, set in the others))
+    // (an empty list alone is no hide: an older walk, or a read that failed, records one too; only where the walk
+    // recorded a visibility override in it)
+    const emptiedOf = (i) => new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
+    const stretchedKept = new Set();
     for (const [i, f] of flat.entries()) {
-      // (an empty list alone is no hide: an older walk, or a read that failed, records one too; only where the walk
-      // recorded a visibility override in it)
-      const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
-      const here = new Set(), fo = new Set(), cuts = new Set(), parts = ownCut ? new Map() : null; ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts, cutParts: parts }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      const a = JSON.parse(JSON.stringify(f.anatomy)), hits = new Set();
+      ownInsides(a, mains, { whole, emptied: emptiedOf(i), ids: NODE_IDS.get(f.anatomy), stretchedHits: hits });
+      for (const k of Object.keys(a)) if (!hits.has(k) && f.anatomy[k] && !Object.keys(a).some((o) => o.startsWith(k + '/') && hits.has(o))) stretchedKept.add(k);
+    }
+    for (const [i, f] of flat.entries()) {
+      const emptied = emptiedOf(i);
+      const here = new Set(), fo = new Set(), cuts = new Set(), parts = ownCut ? new Map() : null; ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts, cutParts: parts, stretchedKept }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
       // (`ownCut`: by the same `when`, each layer cut as its component's own, as the design states it: what a drawing
       // draws where that component cannot be placed and a box stands in for it, so a part the design draws is drawn)
       if (ownCut && parts.size) ownCut.set(JSON.stringify(f.when), Object.fromEntries(parts));
@@ -1678,7 +1688,7 @@ const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'sca
 const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1987,7 +1997,14 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // no point of its own: one placed out of an auto layout's flow at a point keeps it and its constraints there
       // (element), so is compared whole (one the design states at the component's point is its own above, any other kept)
       const walked = (m) => (m.absolute && m.position === 'absolute' ? m : asInInstance({ ...m }));
-      return [y, stretchedAs(y)].some((v) => look(arcForm(v)) === look(arcForm(walked(x))));
+      if (look(arcForm(y)) === look(arcForm(walked(x)))) return true;
+      // (the stretched size alone: collected, not cut, where `stretchedHits` asks; never cut where `stretchedKept` names
+      // the layer, one another variant keeps as differing from its component, as a layer cut in one variant and kept in
+      // another is removed or dropped by the variants' delta though drawn in both)
+      const s = stretchedAs(y);
+      if (s === y || look(arcForm(s)) !== look(arcForm(walked(x)))) return false;
+      if (stretchedHits) { stretchedHits.add(k); return false; }
+      return !(stretchedKept && stretchedKept.has(k));
     };
     // (and a slot the instance fills holds what its caller put there, every layer of it said, one like a sample too: a
     // drawing then holds the slot to them alone, its samples taken out, which a cut one would be, to-figma's slotsHeld)
