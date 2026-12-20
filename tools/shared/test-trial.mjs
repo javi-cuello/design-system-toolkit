@@ -348,8 +348,31 @@ try {
   const madeC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(made)} })`], { TMPDIR: fakeTmp });
   const madeW = writeContracts(path.join(made, 'px'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
   ok('TOOLKIT_WRITE_PROJECT=1: a copy trial.cjs copy made there (its .trial-copy) is written', madeC.status === 0 && madeW.status === 0 && fs.existsSync(path.join(compsOf(path.join(made, 'px')), 'button', 'contract.json')), said(madeC) + said(madeW));
+  // (a copy cp'd into the marked root beside it, and a cp -r of the whole copy, which carries its mark: report 3ebe0805's
+  // review, both written before the mark named its root and the folders copy() made)
+  fs.cpSync(repo, path.join(made, 'foo-copy'), { recursive: true });
+  const intoW = writeContracts(path.join(made, 'foo-copy'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
+  ok('TOOLKIT_WRITE_PROJECT=1: a hand copy dropped into a marked copy root is refused', handRefused(intoW) && !fs.existsSync(path.join(compsOf(path.join(made, 'foo-copy')), 'button', 'contract.json')), said(intoW));
+  const madeCp = path.join(tmp, 'temp', 'made-cp'); fs.cpSync(made, madeCp, { recursive: true });
+  const cpW = writeContracts(path.join(madeCp, 'px'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: madeCp, TMPDIR: fakeTmp });
+  ok('TOOLKIT_WRITE_PROJECT=1: a cp -r of a trial.cjs copy, its mark carried, is refused', fs.existsSync(path.join(madeCp, '.trial-copy')) && handRefused(cpW) && !/without TOOLKIT_WRITE_PROJECT/.test(cpW.stderr), said(cpW));
+  // (the branch's copy made again with the temp folder aside, so it carries its mark: one made in the temp folder has none)
+  const bc = node([trialCjs, 'copy', 'pc'], { TMPDIR: fakeTmp });
   const bw = node([path.join(cc, 'write.cjs'), path.join(root, '_repos', 'pc', 'code', 'design', 'components')], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: root, TMPDIR: fakeTmp });
-  ok('TOOLKIT_WRITE_PROJECT=1: a branch\'s trial copy (its .trial-branch) is written', bw.status === 0 && fs.existsSync(path.join(root, '.trial-branch')), said(bw));
+  ok('TOOLKIT_WRITE_PROJECT=1: a branch\'s trial copy (its .trial-copy, its routed repo listed) is written', bc.status === 0 && bw.status === 0 && fs.readFileSync(path.join(root, '.trial-copy'), 'utf8').split('\n').includes(path.join('_repos', 'pc', 'code')), said(bc) + said(bw));
+  // with TOOLKIT_PROJECTS_ROOT unset, or the default root named: a hand copy beside the real projects
+  // (~/Projects/x-copy/px), as a path-taking tool asks the guard of it, is refused; a registered root's project is written
+  const xCopy = path.join(tmp, 'x-copy'); fs.cpSync(repo, path.join(xCopy, 'px'), { recursive: true });
+  const xAt = path.join(compsOf(path.join(xCopy, 'px')), 'button', 'contract.json');
+  for (const [what, extra] of [['unset', {}], ['the default root', { TOOLKIT_PROJECTS_ROOT: tmp }]]) {
+    const xa = asked(xAt, { TOOLKIT_WRITE_PROJECT: '1', TMPDIR: fakeTmp, ...extra });
+    ok(`TOOLKIT_WRITE_PROJECT=1, TOOLKIT_PROJECTS_ROOT ${what}: a hand copy beside the projects is refused`, /^refused: TOOLKIT_WRITE_PROJECT=1 writes the real project or a copy trial\.cjs copy made/.test(xa), xa);
+  }
+  fs.writeFileSync(roots, `${rtRoot}\n`);
+  const rtw = writeContracts(path.join(rtRoot, 'rl'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: rtRoot, TMPDIR: fakeTmp });
+  fs.writeFileSync(roots, '');
+  ok('TOOLKIT_WRITE_PROJECT=1: a registered root\'s project is written', rtw.status === 0 && fs.existsSync(path.join(compsOf(path.join(rtRoot, 'rl')), 'button', 'contract.json')), said(rtw));
+  git(path.join(rtRoot, 'rl'), 'clean', '-qfdx');
   const rw = writeContracts(repo, { TOOLKIT_WRITE_PROJECT: '1', TMPDIR: fakeTmp });
   ok('TOOLKIT_WRITE_PROJECT=1: the real project is still written as before, the machine\'s temp folder aside', rw.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')), said(rw));
   git(repo, 'clean', '-qfdx');

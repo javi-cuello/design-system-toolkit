@@ -33,8 +33,8 @@
  *
  * Two allowances, neither a global switch by default:
  *   TOOLKIT_WRITE_PROJECT=1      writes a real project on purpose, and says once that the guard is off; never a copy
- *                                made by hand (cp, rsync): among the trial copies or under a TOOLKIT_PROJECTS_ROOT
- *                                that is no real root, only a copy trial.cjs copy marked (.trial-copy) is written
+ *                                made by hand (cp, rsync): only a real project, a copy trial.cjs copy marked at its
+ *                                own root (.trial-copy) or the machine's temp folder is written (overrideRefusal)
  *   TOOLKIT_WRITE_REPO=<repo>    writes inside that one repo: a project's own check (project-check/check.mjs) sets it for
  *                                its REPO, so its pre-push gates do not hang on which branch the toolkit is on. Its
  *                                limit: the repo's whole tree, a home or store routed outside it still refused; and
@@ -208,31 +208,46 @@ function projectOf(p, { newProject = false } = {}) {
   return projectsAll().find((x) => x.paths.some(under)) || null;
 }
 
-/* The copy root a path lies in where no trial.cjs copy made it, or null (report 3ebe0805: 2026-12-20, an eval ran with
-   TOOLKIT_WRITE_PROJECT=1 against a copy made by rsync, and only a brief's line forbade it). Asked only under the
-   override: a path among the trial copies, or under a TOOLKIT_PROJECTS_ROOT that is neither the default root, a
-   registered one nor the machine's temp folder, is written only where COPIED (or a branch's MARK) sits at or above it
-   in that copy. Its limit: a hand copy in the machine's temp folder is not told from a test's fixture, and passes. */
+/* Where the override may not write p, or null (report 3ebe0805: 2026-12-20, an eval ran with TOOLKIT_WRITE_PROJECT=1
+   against a copy made by rsync, and only a brief's line forbade it). The override writes a real project, a copy
+   trial.cjs copy made, or the machine's temp folder (a test's fixture, a gate's copy), nothing else:
+   - a copy: the nearest COPIED above p decides. It names the root it was written for (its first line) and the folders
+     copy() made there (the lines after): it holds only at that root, so a cp -r of a copy, which carries it, is
+     refused, and p must be that root or inside a folder it lists, so a hand copy dropped into a marked root is too;
+   - a real project: inside a registered root (round-trip-roots), inside a path a project under the default or a
+     registered root names (TOOLKIT_PROJECTS_ROOT's own projects counted only where it is one of those), or, for a
+     project about to be made, anywhere under such a root while TOOLKIT_PROJECTS_ROOT is unset or one of them.
+   Everything else is refused: the trial copies unmarked, and a hand copy anywhere else (~/Projects/x-copy/px).
+   Its limits: a hand copy in the machine's temp folder is not told from a test's fixture, and a whole project copied
+   to a folder of its own directly under the default root (~/Projects/x-copy holding figma-design-system/) is a
+   project there by its document, as every project is (projects.cjs: no registry). */
 const COPIED = '.trial-copy';
-function handCopyOf(p) {
-  const env = process.env.TOOLKIT_PROJECTS_ROOT;
-  const top = inside(TRIAL, p) ? real(TRIAL)
-    : env && !underTemp(env) && ![DEFAULT_ROOT, ...registeredRoots()].some((r) => real(r) === real(env)) && inside(env, p) ? path.dirname(real(env)) : null;
-  if (!top) return null;
-  for (let at = real(p); at !== top && at.startsWith(top + path.sep); at = path.dirname(at)) {
-    if ([COPIED, MARK].some((m) => fs.existsSync(path.join(at, m)))) return null;
-    if (path.dirname(at) === top) return at;
+const markOf = (dir) => { try { const [root = '', ...made] = fs.readFileSync(path.join(dir, COPIED), 'utf8').split('\n').filter(Boolean); return { root, made }; } catch { return null; } };
+function overrideRefusal(p, { newProject = false } = {}) {
+  if (inside(TOOLKIT, p) || inside(MAIN, p)) return null;
+  const at0 = real(p);
+  for (let at = at0; ; at = path.dirname(at)) {
+    const m = markOf(at);
+    if (m) return m.root !== at ? at : at0 === at || m.made.some((d) => inside(path.join(at, d), at0)) ? null : at0;
+    if (path.dirname(at) === at) break;
   }
-  return null;
+  if (inside(TRIAL, p)) return at0;
+  if (inside(os.tmpdir(), p)) return null;
+  const def = real(DEFAULT_ROOT), registered = registeredRoots().map(real).filter((r) => r !== def), realRoots = [def, ...registered];
+  if (registered.some((r) => inside(r, at0))) return null;
+  const env = process.env.TOOLKIT_PROJECTS_ROOT;
+  if (newProject && (!env || realRoots.includes(real(env))) && realRoots.some((r) => inside(r, at0))) return null;
+  const under = (dir) => at0 === dir || at0.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+  return projectsAll().some((x) => realRoots.includes(x.root) && x.paths.some(under)) ? null : at0;
 }
 
 let saidOff = false;
 /* Why this run may not write `where`, or null. */
 function projectWriteRefusal(where, opts = {}) {
   if (process.env.TOOLKIT_WRITE_PROJECT === '1') {
-    const hand = pathsOf(where).map(handCopyOf).find(Boolean);
-    if (hand) return `refused: TOOLKIT_WRITE_PROJECT=1 writes the real project or a copy trial.cjs copy made, and ${hand} is neither: a copy made by hand (cp, rsync) carries no ${COPIED} at its root.\n` +
-      '  make the copy with trial.cjs copy: node tools/shared/trial.cjs copy <label>, then run again under the TOOLKIT_PROJECTS_ROOT it prints, without TOOLKIT_WRITE_PROJECT';
+    const hand = pathsOf(where).map((p) => overrideRefusal(p, opts)).find(Boolean);
+    if (hand) return `refused: TOOLKIT_WRITE_PROJECT=1 writes the real project or a copy trial.cjs copy made, and ${hand} is neither: a copy made by hand (cp, rsync) has no ${COPIED} naming its root.\n` +
+      '  make the copy with trial.cjs copy: node tools/shared/trial.cjs copy <label>, then run again under the TOOLKIT_PROJECTS_ROOT it prints';
     if (!saidOff) { saidOff = true; console.error('TOOLKIT_WRITE_PROJECT=1: the project-write guard is off for this run (shared/trial.cjs)'); }
     return null;
   }
@@ -454,14 +469,20 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
     let had = []; try { had = fs.readFileSync(mark, 'utf8').split('\n').filter(Boolean); } catch { /* the first mark */ }
     if (!had.includes(branch)) fs.writeFileSync(mark, [...had, branch].join('\n') + '\n');
   }
-  // (the mark a copy leaves, `into`'s included: the override writes a copy only where it sits, handCopyOf; none in the
-  // machine's temp folder, which handCopyOf never asks of, so a gate's copy there holds its projects alone)
-  if (!inside(os.tmpdir(), root)) { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, COPIED), ''); }
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other
   const landing = (top) => (inside(src, top) ? path.join(dest, path.relative(real(src), real(top))) : path.join(root, '_repos', label, path.basename(top)));
   const tops = new Map(froms.map((f) => [f, landing(f)]));
+  // (the mark a copy leaves, `into`'s included, overrideRefusal's: the root it was written for, then each folder a copy
+  // made there, an earlier copy's kept where the mark is this root's own; none in the machine's temp folder, which the
+  // override writes anyway, so a gate's copy there holds its projects alone)
+  if (!inside(os.tmpdir(), root)) {
+    fs.mkdirSync(root, { recursive: true });
+    const me = real(root), was = markOf(me), made = [dest, ...tops.values()].map((t) => path.relative(root, t)).filter((d) => d && !d.startsWith('..'));
+    const all = [...(was && was.root === me ? was.made : []), ...made];
+    fs.writeFileSync(path.join(me, COPIED), [me, ...all.filter((d, i) => all.indexOf(d) === i)].join('\n') + '\n');
+  }
   fs.rmSync(dest, { recursive: true, force: true });
   const taken = [];
   for (const [top, to] of tops) {
