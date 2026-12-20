@@ -1212,6 +1212,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const c = derive(bar, ['Button'], { mains: mainsFrom({ Button: { name: 'Button', id: '1:1', props: {}, variants: [btnV] } }) });
     ok('…a renamed layer the walk records by its component layer\'s id is matched by it: the instance cut to that layer, its name kept, no gap',
       JSON.stringify(Object.keys(c.anatomy)) === JSON.stringify(['root', 'button', 'button/glyph']) && !('unstated' in c), JSON.stringify([Object.keys(c.anatomy), c.unstated])); }
+  // (2026-12-20: a layer inside a part the instance swaps is the target's, its id `I<instance>;<swapped>;<layer in the
+  // target>`: read by the target's own ids, as placedAs draws the target's parts there, never a place-match gap. A
+  // popover's slot swapped to a definition item said its text and underline as unmatched)
+  { const dotV = { name: 'Dot', type: 'COMPONENT', id: '3:1', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Fill', type: 'FRAME', id: '3:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/dot'] }] };
+    const starV = { name: 'Star', type: 'COMPONENT', id: '4:1', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Shape', type: 'FRAME', id: '4:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/star'] }] };
+    const btnV = { name: 'Button', type: 'COMPONENT', id: '1:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Slot', type: 'INSTANCE', id: '1:5', instanceOf: 'Dot', instanceOfKey: 'kd', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Fill', type: 'FRAME', id: 'I1:5;3:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/dot'] }] }] };
+    const bar = (inner) => ({ name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', id: '2:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Button', type: 'INSTANCE', id: '2:3', instanceOf: 'Button', props: { Icon: 'Star' }, swaps: { Icon: { id: '4:1', key: 'ks' } }, layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+        { name: 'Star', type: 'INSTANCE', id: 'I2:3;1:5', instanceOf: 'Star', instanceOfKey: 'ks', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: inner, type: 'FRAME', id: 'I2:3;1:5;4:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/red'] }] }] }] }] });
+    const hm = mainsFrom({ Button: { name: 'Button', id: '1:1', props: { Icon: 'INSTANCE_SWAP' }, links: { Icon: { kind: 'mainComponent', layers: [['Slot']] } }, variants: [btnV] },
+      Dot: { name: 'Dot', id: '3:0', key: 'kd', props: {}, variants: [dotV] }, Star: { name: 'Star', id: '4:0', key: 'ks', props: {}, variants: [starV] } });
+    const c = derive(bar('Glyph'), ['Button', 'Dot', 'Star'], { mains: hm });
+    ok('…a layer inside a swapped part, renamed, is matched by the swap target\'s own layer id: no gap, its override kept',
+      !('unstated' in c) && !!c.anatomy['button/star/glyph'] && c.anatomy['button/star/glyph'].background === 'C/red', JSON.stringify([c.unstated, Object.keys(c.anatomy)])); }
   // a placed menu filled with its own items: the menu's sample items are not drawn, and that hides nothing
   const menu = { contract: 1, component: 'Menu', props: {}, anatomy: { root: { kind: 'container' }, head: { kind: 'text', parent: 'root', color: 'C/text', order: 0 }, list: { kind: 'slot', parent: 'root', content: '{list}', order: 1 }, 'list/sample': { kind: 'text', parent: 'list', color: 'C/text', order: 0 } }, variants: [] };
   const filled = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/text', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/mine': { kind: 'text', parent: 'm/list', color: 'C/red', order: 0 } };

@@ -1438,7 +1438,8 @@ let M = { ...drawn };
   { const w = walkedOf(m); for (const [k, x] of Object.entries(M)) if (x && x.kind === 'instance') w(k, x); }
   // a swap the instance states (Icon: folder) draws that component where the swap points: compared so, its glyph
   // the swapped icon's own drawing, so only what an instance can override there (its colour) is compared
-  const low = (x) => String(x).toLowerCase(), swapped = [];
+  // `into`: each swapped part (the component's own key) to the target whose drawing it now holds
+  const low = (x) => String(x).toLowerCase(), swapped = [], into = {};
   for (const [pk, q] of Object.entries(m.props || {})) {
     if (q.type !== 'instance' || !(q.swaps || []).length) continue;
     const w = Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma || pk));
@@ -1457,6 +1458,7 @@ let M = { ...drawn };
       const T = mains(isPlaced ? placed : v, tkey), target = isPlaced ? placed : (T && tkey && T.component) || v;
       M[sid] = { ...was, component: target, ...(tkey && { key: tkey }) };
       if (T) {
+        into[sid] = T;
         const tA = atProps(T, M[sid].with);
         // (a colour the component states on its own icon's layer, where that icon's own component does not draw it
         // (an override, or an icon no stored contract draws), carried to the target's layer of the same path: Figma
@@ -1517,7 +1519,7 @@ let M = { ...drawn };
   const at = propsAt(m, e.with), folded = (k) => ((m.clipFolded || {})[k] || []).some((c) => Object.entries(c).every(([p, v]) => at[p] === v));
   for (const [k, x] of Object.entries(M)) { const own = placed.back[k] || k; if (x && x.overflow === UNCLIPPED && walked.has(own) && folded(own) && x.component === (drawn[own] || {}).component) { const { overflow: _, ...rest } = x; M[k] = rest; } }
   ownStyling(M, mains);
-  return { M, swapped, back: placed.back };
+  return { M, swapped, back: placed.back, into };
 }
 
 /* `partial`: a reading that holds only some of an instance's layers (from-code reads the ones a contract keeps): no layer
@@ -1665,7 +1667,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       }
       continue;
     }
-    const { M, swapped, back } = placedAs(anatomy, id, m, mains);
+    const { M, swapped, back, into } = placedAs(anatomy, id, m, mains);
     const SHAPE_OF = new Set(['width', 'height', 'constraints']);
     const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
     // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said in
@@ -1689,7 +1691,18 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       const recorded = (r) => {
         const nid = ids && ids.get(`${id}/${r}`);
         if (!partOf || !pre || typeof nid !== 'string' || !nid.startsWith(pre)) return null;
-        const rest = nid.slice(pre.length), part = partOf.get(rest.includes(';') ? `I${rest}` : rest);
+        const rest = nid.slice(pre.length), asId = (x) => (x.length > 1 ? `I${x.join(';')}` : x[0]);
+        let part = partOf.get(asId(rest.split(';')));
+        // (a layer inside a part the instance swaps is the target's: its id there the target's own layer id after the
+        // swapped instance's, `<swapped>;<layer in target>`, read by the target's own ids, as placedAs drew its parts)
+        if (part == null) {
+          const segs = rest.split(';');
+          for (let i = segs.length - 1; i > 0 && part == null; i--) {
+            const sid = partOf.get(asId(segs.slice(0, i))), T = sid != null && (into || {})[sid], tOf = T && PART_OF_ID.get(T);
+            const tp = tOf && tOf.get(asId(segs.slice(i)));
+            if (tp != null) part = tp === 'root' ? sid : `${sid}/${tp}`;
+          }
+        }
         return part == null ? null : toKey.get(part) || (M[part] ? part : null);
       };
       const taken = new Set(Object.entries(match).filter(([r]) => !byPlace.has(r)).map(([, mk]) => mk));
