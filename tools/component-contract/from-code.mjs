@@ -780,6 +780,15 @@ export const inheritsColour = (v) => typeof v === 'string' && /^\s*currentcolor\
    (`designBg`) and the box's computed `color` is that very colour, measured, never the rule as written. Tested by
    test-from-code.mjs. */
 export const keywordFill = (bg, colour, designBg) => inheritsColour(designBg) && colour != null && sameColour(bg, colour);
+/* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
+   no colour on the mark of its own (`own` false: it takes the colour around it, the code's own statement) and the design
+   (`here`, its anatomy at this combination) draws one graphic under it, painted currentColor. Else the token read stays.
+   Tested by test-from-code.mjs. */
+export const markInherits = (own, here, id) => {
+  if (own || !here) return false;
+  const glyphs = Object.entries(here).filter(([k, v]) => k.startsWith(`${id}/`) && v && v.kind === 'graphic');
+  return glyphs.length === 1 && inheritsColour(glyphs[0][1].background);
+};
 /* Whether a placed instance's own children can be drawn over one another, as the page lays them out: with two or more
    drawn, one placed out of the flow, or two whose boxes meet, a box of either's own descendants included (a part that
    spills out of its parent). Where they cannot, the order they paint in shows nowhere (stackLikeDesign). Not counted: a
@@ -6524,7 +6533,9 @@ async function main() {
           // (nor where the colour drawn there is the code's rule keyed to the mark alone, the swapped drawing's own colour
           // (to-code's `::icon=`): the code states it is no override there, so none is read, markOwnOnly)
           // (its own box fill is the mark's drawing there too, never kept as the mark's own colour: boxGone)
-          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) { x.background = icon; if (boxFill != null) boxGone.add(id); }
+          // (one the code leaves the colour around, where the design paints its one glyph currentColor: that keyword, the
+          // code's own statement, never the token the inherited colour resolves to: markInherits)
+          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) { x.background = markInherits(own, figmaContract ? drawnHere() : null, id) ? 'currentColor' : icon; if (boxFill != null) boxGone.add(id); }
           else if (boxFill != null && markOwnOnly(own, byMark)) boxGone.add(id);
         }
         if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
