@@ -1268,27 +1268,50 @@ export function varChain(levels, property, { leading = false, value } = {}) {
 
 /* Whether a property's value, as the code writes it and followed up its var chain, is CSS's currentColor keyword: the
    code's own statement that it draws in the colour around it, never a token set somewhere above. `levels` as varChain's.
-   The value is the element's own, else (color, fill: they inherit, as a declared inherit, unset or revert passes on;
-   color: currentColor is inherit, CSS Color 4 §6.4) the nearest ancestor's that declares one. Each var() followed to
-   where it is set, an unset or initial one to its fallback; a value with anything beside one whole var() or the keyword
-   (a colour, a token's var whose value is a colour) is no keyword. Tested by test-from-code.mjs. */
+   The value is the element's own, else (fill and color inherit, as a declared inherit, unset or revert passes on) the
+   nearest ancestor's that declares one. On color the keyword is inherit itself (CSS Color 4 §6.4: "If currentcolor is
+   the specified value of the color property, it's treated as if the specified value was inherit"), however it is
+   reached, a var()'s fallback included: the walk goes on to the parent, so a token there is that token. `background`
+   reads whichever of background-color and the background shorthand wins the cascade on the element. Each var() followed
+   to where it is set (a custom property inherits: one set to inherit, unset or revert takes its parent's), an unset or
+   initial one to its fallback; a value with anything beside one whole var() or the keyword (a colour, a token's var whose
+   value is a colour) is no keyword. Tested by test-from-code.mjs. */
 export function saysCurrentColor(levels, property) {
   const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i, KEY = /^\s*currentcolor\s*$/i;
-  const inherits = property === 'color' || property === 'fill';
-  const pass = (c) => PASS.test(c) || (property === 'color' && KEY.test(c));
   const L0 = levels || [];
-  const at = inherits ? L0.findIndex((s) => { const c = winning(s, property, { raw: true }); return c != null && !pass(c); }) : (winning(L0[0] || [], property, { raw: true }) != null ? 0 : -1);
-  if (at < 0) return false;
-  const walk = (v, L, depth) => {
+  const declared = (styles) => (property === 'background' ? winningOf(styles, ['background-color', 'background']) : winning(styles, property, { raw: true }));
+  // 'key', 'pass' (a CSS-wide keyword that hands the value on) or false, for a value written at level i
+  const resolve = (v, i, depth) => {
     if (v == null || depth > 8) return false;
-    if (KEY.test(v)) return true;
+    if (KEY.test(v)) return 'key';
+    if (PASS.test(v)) return depth ? false : 'pass';
     const m = /^\s*var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)\s*$/.exec(v);
     if (!m) return false;
-    const i = L.findIndex((s) => winning(s, m[1], { raw: true }) != null);
-    const set = i >= 0 ? winning(L[i], m[1], { raw: true }) : null;
-    return set != null && !/^\s*initial\s*$/i.test(set) ? walk(set, L.slice(i), depth + 1) : walk(m[2], L, depth + 1);
+    let j = i;
+    while (j < L0.length) { const s = winning(L0[j], m[1], { raw: true }); if (s != null && !PASS.test(s)) break; j++; }
+    const set = j < L0.length ? winning(L0[j], m[1], { raw: true }) : null;
+    return set != null && !/^\s*initial\s*$/i.test(set) ? resolve(set, j, depth + 1) : resolve(m[2], i, depth + 1);
   };
-  return walk(winning(L0[at], property, { raw: true }), L0.slice(at), 0);
+  if (property !== 'color' && property !== 'fill') return resolve(L0[0] && declared(L0[0]), 0, 0) === 'key';
+  for (let i = 0; i < L0.length; i++) {
+    const r = resolve(declared(L0[i]), i, 0);
+    if (r === 'pass' || (r === 'key' && property === 'color')) continue;
+    if (r === 'key') return true;
+    if (declared(L0[i]) != null) return false;
+  }
+  return false;
+}
+/* winning's, over several properties that set one value (a longhand and its shorthand): the declaration that wins among
+   them, as written. A longhand Chrome lists empty beside a shorthand that writes a var() is that shorthand's piece, not
+   read. Tested by test-from-code.mjs (saysCurrentColor). */
+export function winningOf(styles, properties) {
+  let normal = null, important = null;
+  for (const st of styles || []) for (const p of st.cssProperties || []) {
+    if (!properties.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || !String(p.value).trim()) continue;
+    const value = String(p.value).replace(/\s*!important\s*$/, '');
+    if (p.important || /!important/.test(p.value)) important = value; else normal = value;
+  }
+  return important ?? normal;
 }
 export async function authoredCurrentColor(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
@@ -1296,7 +1319,7 @@ export async function authoredCurrentColor(tab, selector, property, cache = null
 }
 
 // a custom property's value where it is set, the element's own styles first, then each ancestor's (as it inherits)
-const firstSet =(levels, name) => { for (const styles of levels) { const v = winning(styles, name, { raw: true }); if (v != null) return v; } return null; };
+const firstSet = (levels, name) => { for (const styles of levels) { const v = winning(styles, name, { raw: true }); if (v != null) return v; } return null; };
 
 /* The winning declaration of a property among styles listed lowest precedence
    first (as Chrome lists matched rules, inline last): the last !important, else
