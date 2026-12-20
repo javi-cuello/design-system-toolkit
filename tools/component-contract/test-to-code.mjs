@@ -3312,5 +3312,18 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const msg = (variants) => ({ contract: 1, component: 'Msg', folder: 'msg', props: { type: { type: 'enum', values: ['plain', 'error', 'ok'], default: 'plain' }, state }, anatomy: { root: { kind: 'container' } }, variants });
   const hides = [vs, [vs[0], vs[2], vs[1], vs[3]]].map((order) => { const c = msg(order), mains = createRequire(import.meta.url)('./derive.cjs').byComponentName([icon, glyph('Status error'), glyph('Status success'), glyph('Status info'), c]);
     return rulesOf(c, mains).rules.flatMap((r) => Object.entries(r.parts).filter(([id, d]) => /^ic\//.test(id) && (d.get('display') || {}).v === 'none' && r.when.type === 'error').map(([id]) => `${JSON.stringify(r.when)} ${id}`)); });
-  ok('a hide on a swap sibling a pointer state puts in never reaches the element the sibling drawn at that combination is on, in either variant order', hides.every((h) => !h.length), JSON.stringify(hides)); }
+  ok('a hide on a swap sibling a pointer state puts in never reaches the element the sibling drawn at that combination is on, in either variant order', hides.every((h) => !h.length), JSON.stringify(hides));
+  // the rule a layer writes at its own combination never hides the element a swap sibling is drawn on there (the
+  // reviewer's input: a type swaps the info icon for the error one at a pointer state, which takes the info icon away),
+  // and the replay leaves the error icon shown where a state-only layer's hide reaches it (error at hover)
+  const base = msg([{ when: { type: 'error' }, remove: ['ic/statusInformation', 'ic/statusInformation/icon', 'ic/statusInformation/icon/glyph'], add: at('Status error', 'statusError', 'Bad') },
+    { when: { state: 'hover' }, remove: ['ic/statusInformation/icon/glyph'] },
+    { when: { type: 'ok', state: 'focus' }, remove: ['ic/statusInformation/icon/glyph'], add: at('Status error', 'statusError', 'Bad') }]);
+  base.anatomy = { root: { kind: 'container' }, ...at('Status info', 'statusInformation', 'Info') };
+  const mains3 = createRequire(import.meta.url)('./derive.cjs').byComponentName([icon, glyph('Status error'), glyph('Status success'), glyph('Status info'), base]);
+  const rs = rulesOf(base, mains3).rules, none = (r) => Object.entries(r.parts).filter(([id, d]) => /^ic\//.test(id) && (d.get('display') || {}).v === 'none').map(([id]) => `${JSON.stringify(r.when)} ${id}`);
+  const own = rs.filter((r) => r.when.type === 'ok' && r.when.state === 'focus').flatMap(none);
+  const css3 = toCss(base, 'msg', { naming: { kind: 'element', prefix: 'ds-' }, mains: mains3 });
+  ok('a layer\'s own hide spares the element a swap sibling is drawn on at its combination, and a state-only hide reaching it is reset there',
+    !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
 console.log(`${n} passed`);
