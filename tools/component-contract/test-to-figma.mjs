@@ -1884,7 +1884,11 @@ delete globalThis.figma;
         ok('…the component\'s outline a browser served at six significant digits, against the exact one, is no row; a sixth digit off, or not a browser\'s reading, is',
           roundTrip(b(Q), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), qm).rows.length === 0
           && roundTrip(b(Q), b(served('M 2 1.5 C 1.72387 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), qm).rows.length > 0
-          && roundTrip(b(Q), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), { mains: qm.mains }).rows.length > 0); }
+          && roundTrip(b(Q), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), { mains: qm.mains }).rows.length > 0);
+        // (review of the above: the contract's own override, differing from the outline only past six digits, against the
+        // browser's served copy, is the same outline on both sides, no row, as roundTrip's paths compare holds it)
+        ok('…a contract\'s override past six digits of the outline, against a browser\'s served copy, is no row',
+          roundTrip(b(served('M 2 1.5 C 1.7238581 1.5 1.5 1.723858 1.5 2 L 13.664213 8.530331 Z')), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), qm).rows.length === 0); }
       // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
       const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
       const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });

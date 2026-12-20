@@ -282,14 +282,15 @@ const PATH_CLOSED = (d) => String(d).trim().split(/(?=M)/i).every((sub) => /Z\s*
    either side, before any reading of the outline (openStroke, glyph). Another outline stays, a row against a side
    lacking it. `layoutUnit` (one side a browser's reading): the component's outline as a browser serialises it (pathsAsServed,
    six significant digits) is that outline too, as roundTrip's compare holds it, or a reading drawn through a clip-path
-   keeps the outline the other side's exact copy drops. */
+   keeps the outline the other side's exact copy drops; both sides are served so before the test, the same on either,
+   or a contract's override differing past six digits keeps a row against a reading that drops it. */
 function ownOutline(x, mains, layoutUnit = false) {
   if (!x || !mains) return x;
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths)) continue;
     const own = placedOwn(x, id, mains), at = JSON.stringify(e.paths);
-    if (own && own.kind === 'graphic' && Array.isArray(own.paths) && (JSON.stringify(own.paths) === at || (layoutUnit && JSON.stringify(pathsAsServed(own.paths)) === at))) { const { paths: _, ...rest } = e; out[id] = rest; }
+    if (own && own.kind === 'graphic' && Array.isArray(own.paths) && (JSON.stringify(own.paths) === at || (layoutUnit && JSON.stringify(pathsAsServed(own.paths)) === JSON.stringify(pathsAsServed(e.paths))))) { const { paths: _, ...rest } = e; out[id] = rest; }
   }
   return out;
 }
