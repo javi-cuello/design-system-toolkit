@@ -2959,10 +2959,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const btn = { component: 'Btn', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/star' }, 'icon/g': { kind: 'graphic', parent: 'icon', background: 'C/a' } }, variants: [] };
   const bar = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, lead: { kind: 'instance', parent: 'root', component: 'Btn', with: { Icon: 'star' } }, 'lead/icon': { kind: 'instance', parent: 'lead', component: 'Icons/star' }, 'lead/icon/g': { kind: 'graphic', parent: 'lead/icon', background: 'C/a' } }, variants: [] };
   const mains = (n) => ({ Btn: btn, Bar: bar })[n] || null;
-  const lib = { root: { kind: 'container' }, bar: { kind: 'instance', parent: 'root', component: 'Bar' }, 'bar/lead': { kind: 'instance', parent: 'bar', component: 'Btn', with: { Icon: 'person' } }, 'bar/lead/icon': { kind: 'instance', parent: 'bar/lead', component: 'Icons/person' }, 'bar/lead/icon/g': { kind: 'graphic', parent: 'bar/lead/icon', background: 'C/b' } };
+  const lib = { root: { kind: 'container' }, bar: { kind: 'instance', parent: 'root', component: 'Bar' }, 'bar/lead': { kind: 'instance', parent: 'bar', component: 'Btn', with: { Icon: 'person' }, withKeys: { Icon: 'kp' } }, 'bar/lead/icon': { kind: 'instance', parent: 'bar/lead', component: 'Icons/person', key: 'kp' }, 'bar/lead/icon/g': { kind: 'graphic', parent: 'bar/lead/icon', background: 'C/b' } };
   const drawn = { root: lib.root, bar: lib.bar, 'bar/lead': lib['bar/lead'] };
   const out = ownInPlaced(lib, drawn, mains);
-  ok('a part inside an inner instance that states its own props is filled by that instance, its swap applied', (out['bar/lead/icon'] || {}).component === 'Icons/person', JSON.stringify(out));
+  ok('a part inside an inner instance that states its own props is filled by that instance, its swap applied', (out['bar/lead/icon'] || {}).key === 'kp' && /person$/i.test((out['bar/lead/icon'] || {}).component), JSON.stringify(out));
+  // (2026-12-20: the swap's key is the one stated beside its value; none stated, none taken from a name built from the
+  // main's own icon's folder, so the part is left missing, a gap, never filled under a guessed name)
+  const { withKeys: _wk, ...unkeyedLead } = lib['bar/lead'], unkeyed = { ...lib, 'bar/lead': unkeyedLead };
+  const outU = ownInPlaced(unkeyed, { root: lib.root, bar: lib.bar, 'bar/lead': unkeyedLead }, mains);
+  ok('…its key the one stated beside the swap\'s value; with none stated, the part stays missing, never named from a folder', !('bar/lead/icon' in outU), JSON.stringify(outU));
   // (review: only the prop that swaps that part counts; another the inner one restates leaves it missing)
   const sized = { ...btn, props: { ...btn.props, size: { type: 'enum', figma: 'Size', values: ['s', 'l'], default: 's' } } };
   const mains2 = (n) => ({ Btn: sized, Bar: { ...bar, anatomy: { ...bar.anatomy, lead: { ...bar.anatomy.lead, with: { Icon: 'star', Size: 's' } }, 'lead/icon': { ...bar.anatomy['lead/icon'], component: 'Icons/moon' } } } })[n] || null;
@@ -3036,7 +3041,8 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     'next/content': { kind: 'container', parent: 'next', layout: { direction: 'row' }, order: 0 },
     'next/content/arrowRight': { kind: 'instance', parent: 'next/content', component: 'Icon/arrow-right', key: 'ar', with: { Size: '16' }, width: 16, height: 16, order: 0, name: 'arrow-right' },
     'next/content/arrowRight/icon': { kind: 'graphic', parent: 'next/content/arrowRight', width: 10.666667, height: 10.666541, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/strong', order: 0, absolute: { x: 2.666667, y: 2.666729 } } } };
-  const read = (w) => ({ contract: 1, component: 'Section', code: { from: 'code' }, props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, next: { ...host, with: w } } });
+  const read = (w) => ({ contract: 1, component: 'Section', code: { from: 'code' }, props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, next: { ...host, with: w, withKeys: { 'Icon (16)': 'ar' } } } });
+  // (the reading carries the swap's key beside its value, as from-code reads it (its withKeys), which names the part)
   const rows = roundTrip(design, read({ 'Icon (16)': 'arrow-right', Hierarchy: 'Secondary' }), { mains, layoutUnit: true, opened: new Set() }).rows;
   ok('a glyph inside an icon a placed component\'s prop swaps in, found by place in a reading from code, is filled at its colour there: no row', !rows.length, JSON.stringify(rows));
   // (the colour is still compared: the button at another hierarchy colours it otherwise, a row at the icon)

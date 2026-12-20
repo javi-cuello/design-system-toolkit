@@ -583,10 +583,11 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
       const x = M[rel] || (placedAt.length === 1 && !(`${h}/${placedAt[0]}` in drawn) ? { ...M[placedAt[0]], ...(y.name != null && { name: y.name }) } : undefined);
       if (!x) continue;
-      // (the same part: of its kind, and an instance of the same component; another under that name stays missing, but
+      // (the same part: of its kind, and an instance of the same component, by key where both state one, else by name
+      // (a swap derive's placedAs names as its value states it, Page, the library's instance of that key); another under that name stays missing, but
       // where an instance between them states a prop the outer one places it at otherwise: there the inner one draws it,
       // an app bar's leading icon button given Icon: account_circle drawing that icon, its swap applied)
-      if (!(y && x.kind === y.kind && (x.kind !== 'instance' || String(x.component).toLowerCase() === String(y.component).toLowerCase()))) {
+      if (!(y && x.kind === y.kind && (x.kind !== 'instance' || (x.key && y.key ? x.key === y.key : String(x.component).toLowerCase() === String(y.component).toLowerCase())))) {
         // (only the prop of the inner one's component that swaps this part, or a part above it in that one)
         const restated = ups.filter((u) => u.length > h.length && out[u] && out[u].kind === 'instance').some((u) => {
           const um = mains(out[u].component, out[u].key), rel = id.slice(u.length + 1), w = (M[u.slice(h.length + 1)] || {}).with || {};
@@ -648,7 +649,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (!theirs.has(h)) theirs.set(h, placedAs(library, h, m, mains).M);
       const x = theirs.get(h)[id.slice(h.length + 1)], y = library[id];
       if (!x) continue;
-      if (x.kind === y.kind && (x.kind !== 'instance' || String(x.component).toLowerCase() === String(y.component).toLowerCase())) {
+      if (x.kind === y.kind && (x.kind !== 'instance' || (x.key && y.key ? x.key === y.key : String(x.component).toLowerCase() === String(y.component).toLowerCase()))) {
         const f = { ...out[id] };
         for (const k of LOOKS) if (y[k] !== undefined && f[k] === undefined && x[k] !== undefined) f[k] = x[k];
         // (and a size, where the part is the component's direct one: its own at the instance's size, as Figma resizes it)

@@ -871,9 +871,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // a swap target's parts are held to its own contract's list; and a part walked as one component in one variant is not
   // read as walked where another variant names a component its mains resolved
   const Bx = { component: 'Box', props: {}, anatomy: { root: { kind: 'container', fillStyle: 'Clear/Clear' } }, variants: [] };
-  const wrap = (asWalked) => ({ component: 'Icon/Wrap', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box' } }, variants: [], ...(asWalked && { asWalked }) });
+  const wrap = (asWalked) => ({ component: 'Icon/Wrap', figma: { key: 'kw' }, props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box' } }, variants: [], ...(asWalked && { asWalked }) });
   const btn = { component: 'Button', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['i'] } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon/check' } }, variants: [] };
-  const swapIn = (w) => placedAs({ x: { kind: 'instance', component: 'Button', with: { Icon: 'Wrap' } } }, 'x', btn, byComponentName([btn, w, Bx])).M['i/b'];
+  const swapIn = (w) => placedAs({ x: { kind: 'instance', component: 'Button', with: { Icon: 'Wrap' }, withKeys: { Icon: 'kw' } } }, 'x', btn, byComponentName([btn, w, Bx])).M['i/b'];
+  // (2026-12-20: a swap's target is what the design states, the instance placed there or the key beside the value,
+  // named as the main of that key; never a name built from the main's own icon's folder)
+  { const tile = { component: 'Tile', props: { icon: { type: 'instance', figma: 'icon <Icon>', swaps: ['s/i'] } }, anatomy: { root: { kind: 'container' }, s: { kind: 'container', parent: 'root' }, 's/i': { kind: 'instance', parent: 's', component: 'Set / Globe', key: 'kg' } }, variants: [] };
+    const pg = { component: 'Page', figma: { key: 'kp' }, props: {}, anatomy: { root: { kind: 'container' }, g: { kind: 'graphic', parent: 'root', background: 'icon' } }, variants: [] };
+    const at = (x, extra = {}, held = [tile, pg]) => placedAs({ x: { kind: 'instance', component: 'Tile', with: { 'icon <Icon>': 'Page' }, ...x }, ...extra }, 'x', tile, byComponentName(held)).M;
+    const keyed = at({ withKeys: { 'icon <Icon>': 'kp' } }), unheld = at({ withKeys: { 'icon <Icon>': 'kp' } }, {}, [tile]), bare = at({});
+    const other = at({ withKeys: { 'icon <Icon>': 'kp' } }, { 'x/s/i': { kind: 'instance', parent: 'x/s', component: 'Page', key: 'kz' } });
+    ok('a swap with no placed instance takes the key stated beside its value and draws that main; unheld, the value and that key; unkeyed, the value alone, never the main icon\'s folder',
+      keyed['s/i'].component === 'Page' && keyed['s/i'].key === 'kp' && !!keyed['s/i/g'] && unheld['s/i'].component === 'Page' && unheld['s/i'].key === 'kp'
+      && bare['s/i'].component === 'Page' && !('key' in bare['s/i']) && Object.values({ keyed, unheld, bare }).every((M) => !/Set \//.test(M['s/i'].component)));
+    ok('an instance placed there whose key is not the swap\'s is not the target: the stated key is', other['s/i'].key === 'kp'); }
   const two = { component: 'Two', props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Kind' } }, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Other' } },
     variants: [{ when: { kind: 'b' }, set: { 'box.component': 'Box' } }], asWalked: { box: ['Other'] } };
   const at = (kind) => placedAs({ x: { kind: 'instance', component: 'Two', with: { Kind: kind } } }, 'x', two, byComponentName([two, Bx])).M.box;
@@ -926,7 +937,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('the contract says open every instance its mains did not resolve, one stating a colour style and a stroke too, and none they resolved',
     JSON.stringify(opened.open) === JSON.stringify({ other: ['Other#k9'] }) && !(opened.asWalked || {}).other, [opened.open, opened.asWalked]);
   // a swap target read without mains has every instance's style as walked: one with none cleared it, one with it kept it
-  const wrapSpec = (own) => ({ name: 'Icon/Wrap', id: '9:9', props: {}, variants: [{ name: 'Icon/Wrap', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+  const wrapSpec = (own) => ({ name: 'Icon/Wrap', id: '9:9', key: 'kw', props: {}, variants: [{ name: 'Icon/Wrap', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
     { name: 'B', type: 'INSTANCE', instanceOf: 'Box', layout: 'HORIZONTAL', sizing: 'HUG/HUG', ...own, children: [] }] }] });
   const rawCleared = swapIn(derive(wrapSpec({ overrides: ['fillStyleId,fills,strokes'] }), ['Box'])), rawKept = swapIn(derive(wrapSpec({ fills: ['Bg/clear'], fillStyle: 'Clear/Clear' }), ['Box']));
   ok('a swap target read without mains: its instance with no style reads as cleared, one with its style does not',

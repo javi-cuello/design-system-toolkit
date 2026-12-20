@@ -2817,16 +2817,17 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     g('b/icon/close', { library: null, drawn: { kind: 'instance', component: 'Close' } }) === 'unexposed-override'
     && gapOf({ ...note, anatomy: { ...note.anatomy, b: { kind: 'instance', parent: 'root', component: 'Button' } } }, (n) => (n === 'Button' ? button : null))('b/icon/close', { library: null, drawn: { kind: 'instance', component: 'Close' } }) === null);
   // (the swapped-in part is the one by its whole name, never its last segment: another set's glyph of the same name is
-  // another component; and by key where both carry one)
+  // another component; and by key where both carry one. 2026-12-20: the swap names its target by the key stated beside
+  // its value, never by a name built from the main's own icon's folder)
   const filled = { ...button, anatomy: { ...button.anatomy, 'icon/add': { ...button.anatomy['icon/add'], component: 'Filled/Add' } } };
   const { 'b/icon/close': _close, ...rest } = note.anatomy;
-  const placedWith = (component, key) => ({ ...note, anatomy: { ...rest, b: { ...note.anatomy.b, with: { 'Swap icon': 'Check' } }, 'b/icon/check': { kind: 'instance', parent: 'b/icon', component, exposed: true, ...(key && { key }) } } });
+  const placedWith = (component, key) => ({ ...note, anatomy: { ...rest, b: { ...note.anatomy.b, with: { 'Swap icon': 'Check' }, withKeys: { 'Swap icon': 'kc' } }, 'b/icon/check': { kind: 'instance', parent: 'b/icon', component, exposed: true, ...(key && { key }) } } });
   const G = (n, main) => gapOf(n, (x) => (x === 'Button' ? main : null));
   const row = { library: null, drawn: { kind: 'instance', component: 'Check' } };
   const keyed = { ...button, anatomy: { ...button.anatomy, 'icon/plus': { kind: 'instance', parent: 'icon', component: 'Plus', key: 'k1' } } };
   const plus = (key) => ({ ...note, anatomy: { ...rest, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/icon/more': { kind: 'instance', parent: 'b/icon', component: 'Plus', key } } });
   ok('a part a passed swap put there is matched by its whole name, and by key where both carry one',
-    G(placedWith('Filled/Check'), filled)('b/icon/check', row) === 'unexposed-override' && G(placedWith('Outlined/Check'), filled)('b/icon/check', row) === null
+    G(placedWith('Filled/Check', 'kc'), filled)('b/icon/check', row) === 'unexposed-override' && G(placedWith('Outlined/Check', 'ko'), filled)('b/icon/check', row) === null
     && G(plus('k1'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === 'unexposed-override' && G(plus('k2'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null
     // (one-sided: the main's part carries a key, the instance none; a name is no proof: no match)
     && G(plus(undefined), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }

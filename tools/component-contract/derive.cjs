@@ -1445,15 +1445,17 @@ let M = { ...drawn };
     if (!w) continue;
     for (const sid of q.swaps) {
       if (!M[sid] || !M[sid].component) continue;
-      // a swap names its target by its own name (x), or by its name in its main's folder (Icon/x); the instance placed
-      // there says which, where its name ends in that one
-      const set = M[sid].component.split('/').slice(0, -1).join('/'), v = String(w[1]), placed = (anatomy[`${id}/${sid}`] || {}).component;
-      const target = placed && (low(placed) === low(v) || low(placed).endsWith(`/${low(v)}`)) ? placed : v.includes('/') || !set ? v : `${set}/${v}`;
-      // and its key: the placed instance's where it is the target, else none known (the main's own icon's is not it)
-      const { key: _k, ...was } = M[sid], tkey = target === placed ? (anatomy[`${id}/${sid}`] || {}).key : null;
-      M[sid] = { ...was, component: target, ...(tkey && { key: tkey }) };
+      // a swap's target as the design states it: the instance placed there where it is the target (its name the value's,
+      // or ending in /value, its key the swap's where the instance states one); else the value with the key the instance
+      // states beside it (derive's withKeys; Figma's swap property names its key, figma-fact swap-property-names-its-key),
+      // named as the main that key resolves to; else the value alone. Never a name built from the main's own icon's
+      // folder (2026-12-20: a tile's Page swap built as "Multi-purpose /Page", keyless, named no component: never drawn)
+      const v = String(w[1]), sk = (e.withKeys || {})[w[0]] || null, pe = anatomy[`${id}/${sid}`] || {}, placed = pe.component;
+      const isPlaced = !!placed && (low(placed) === low(v) || low(placed).endsWith(`/${low(v)}`)) && keyMatches(pe.key, sk);
+      const { key: _k, ...was } = M[sid], tkey = (isPlaced && pe.key) || sk;
       // the target's own drawing where this library holds it (its insides are what the swap draws); else only its colour
-      const T = mains(target, tkey);
+      const T = mains(isPlaced ? placed : v, tkey), target = isPlaced ? placed : (T && tkey && T.component) || v;
+      M[sid] = { ...was, component: target, ...(tkey && { key: tkey }) };
       if (T) {
         const tA = atProps(T, M[sid].with);
         // (a colour the component states on its own icon's layer, where that icon's own component does not draw it
