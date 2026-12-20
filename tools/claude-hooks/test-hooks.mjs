@@ -792,6 +792,15 @@ test('deadline: an agent resumed with SendMessage is timed from its latest promp
   assert.match(deadlineCase(0, { rows: continued }).deny, /deadline passed/);
 });
 
+test('deadline: a new round sent with SendMessage to an agent still running restarts its clock at that message', () => {
+  // the row's shape as a real agent transcript recorded it (2026-12-19): a meta user row from the coordinator
+  const round = (ago) => [{ type: 'user', timestamp: ago(18), message: { role: 'user', content: 'the brief' } },
+    { type: 'assistant', timestamp: ago(17), message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash' }] } },
+    { parentUuid: 'p1', isSidechain: true, agentId: 'a1', type: 'user', message: { role: 'user', content: 'The coordinator sent a message while you were working:\nround 2' },
+      isMeta: true, uuid: 'u2', timestamp: ago(2), origin: { kind: 'coordinator' }, userType: 'external', entrypoint: 'cli' }];
+  assert.equal(deadlineCase(0, { rows: round }).deny, '', 'two minutes into round 2');
+});
+
 test('deadline: git add, and a commit whose message holds a heredoc or a quoted >, still go through past it', () => {
   for (const command of ['git add tools/a.mjs', 'git add a.mjs && git commit -m "a > b" -- a.mjs', "git commit -m \"$(cat <<'EOF'\nfix: a > b; rm x\n\nRules: none\nEOF\n)\" -- a.mjs"])
     assert.doesNotMatch(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
