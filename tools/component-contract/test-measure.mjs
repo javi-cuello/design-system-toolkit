@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, measureAll, optionsOf, LEGS, STAGE } from './measure.mjs';
+import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep } from './measure.mjs';
 import { legArgs, roundArgs, stepFailed } from './eval.mjs';
 
 let failed = 0;
@@ -165,6 +165,19 @@ const wdir = path.join(tmp, 'crash'); fs.mkdirSync(path.join(wdir, 'x', 'contrac
 fs.copyFileSync(new URL('./fixtures/oracle-figma/figma.json', import.meta.url), path.join(wdir, 'x', 'figma.json'));
 const w = spawnSync(process.execPath, [fileURLToPath(new URL('./write.cjs', import.meta.url)), wdir], { encoding: 'utf8' });
 ok('write.cjs: a crash (contract.json a folder) exits 2', w.status === 2 && /write\.cjs:/.test(w.stderr), `${w.status} ${w.stdout} ${w.stderr}`);
+
+// one commit for every step (report a3eb3afb): the checkout's HEAD pinned, what is uncommitted named, each step run there
+{ const repo = path.join(tmp, 'pin-repo'), g = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  fs.mkdirSync(repo); g('init', '-q'); fs.writeFileSync(path.join(repo, 'a.txt'), '1');
+  g('add', 'a.txt'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one'); fs.writeFileSync(path.join(repo, 'a.txt'), '2');
+  const head = g('rev-parse', 'HEAD').stdout.trim(), said = [], made = [];
+  const t = pinTree(repo, (l) => said.push(l), (dir, rev) => { made.push([dir, rev]); return { dir: path.join(tmp, 'pinned'), remove() {} }; });
+  ok('pinTree: the tree is made of the checkout\'s HEAD, by sha', made.length === 1 && made[0][0] === repo && made[0][1] === head && t.dir === path.join(tmp, 'pinned'), JSON.stringify(made));
+  ok('pinTree: an uncommitted path is named as not measured', said.some((l) => /not measured: a\.txt$/.test(l)), said.join('\n'));
+  fs.mkdirSync(t.dir); fs.writeFileSync(path.join(t.dir, 'probe.mjs'), 'console.log(process.cwd())');
+  const log = path.join(tmp, 'pin.log'), rc = await runStep(tmp, t.dir)(['probe.mjs'], log);
+  ok('runStep: a step\'s relative script resolves in the pinned tree, its cwd', rc === 0 && fs.realpathSync(fs.readFileSync(log, 'utf8').trim()) === fs.realpathSync(t.dir), `${rc} ${fs.readFileSync(log, 'utf8')}`);
+  ok('the CLI runs every step through the pinned tree', /runStep\(o\.root, \(pin \?\?= pinTree\(TOOLKIT\)\)\.dir\)/.test(src) && /process\.on\('exit', \(\) => pin\?\.remove\(\)\)/.test(src)); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.log(`test-measure: ${failed} failed`); process.exit(1); }

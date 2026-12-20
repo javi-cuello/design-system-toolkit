@@ -9,7 +9,10 @@
  * `--legs self-twice,second` the self leg is read twice up front, and the verdict follows its one round). Every eval step is spelled by eval.mjs itself (legArgs, roundArgs); eval.mjs
  * --projects stays the light re-read (each leg --changed, project by project). Projects run side by side, each its own
  * chain, never waiting on another's (a step's turn is the measuring lock's), a project's steps in turn; each measuring leg is its own eval.mjs taking the measuring lock, so the lock's slots pace them. Every
- * step runs from the toolkit's root under TOOLKIT_PROJECTS_ROOT=<root>.
+ * step runs under TOOLKIT_PROJECTS_ROOT=<root> from one commit: the checkout's HEAD, in a detached worktree made at the
+ * first step (worktree.mjs temp, the main checkout's installs linked) and removed at the end, on a signal too (pinTree);
+ * what is uncommitted in the checkout is not measured, and is named. (2026-12-20, report a3eb3afb: a land moved main's
+ * derive.cjs mid-measure; the self leg had read the old code, the second refused its contract, and the measure was void.)
  *
  *   node tools/component-contract/measure.mjs --root <dir> --projects <label,label…> [--legs self,second | self-twice,second] [--jobs 4] [--out <dir>] [--anyway]
  *
@@ -38,11 +41,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { legArgs, roundArgs, stepFailed, staleContracts } from './eval.mjs';
 import { MEASURES } from '../shared/status.mjs';
+import { temp } from '../shared/worktree.mjs';
 
 const req = createRequire(import.meta.url);
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -75,10 +79,21 @@ export const twiceSteps = (p, jobs) => [
   { name: 'round-twice', args: [evalJs, ...roundArgs(p)], failed: stepFailed, one: 'measured, with findings' },
 ];
 
-/* A step as a child: node <args> from the toolkit's root under the root, its output appended to `log`; → its exit code. */
-export const runStep = (root) => (args, log) => new Promise((res) => {
+/* The tree every step runs from: `toolkit`'s HEAD in a detached worktree (make: worktree.mjs temp), each uncommitted path
+   in `toolkit` said as not measured. → { dir, remove }. */
+export function pinTree(toolkit, say = console.log, make = temp) {
+  const git = (...a) => execFileSync('git', ['-C', toolkit, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const sha = git('rev-parse', 'HEAD').trim(), dirty = git('status', '--porcelain').split('\n').filter(Boolean).map((l) => l.slice(3));
+  if (dirty.length) say(`measure: uncommitted in ${toolkit}, not measured: ${dirty.join(', ')}`);
+  const t = make(toolkit, sha);
+  say(`measure: every step runs from ${sha.slice(0, 8)}, in ${t.dir}`);
+  return t;
+}
+
+/* A step as a child: node <args> from `cwd` (the pinned tree) under the root, its output appended to `log`; → its exit code. */
+export const runStep = (root, cwd = TOOLKIT) => (args, log) => new Promise((res) => {
   const fd = fs.openSync(log, 'a');
-  const c = spawn(process.execPath, args, { cwd: TOOLKIT, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, stdio: ['ignore', fd, fd] });
+  const c = spawn(process.execPath, args, { cwd, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, stdio: ['ignore', fd, fd] });
   c.on('error', () => { fs.closeSync(fd); res(2); });
   c.on('close', (code) => { fs.closeSync(fd); res(code ?? 2); });
 });
@@ -164,5 +179,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const today = await S.staleAll(at.length === 1 ? at : [], MEASURES[STAGE].legs);
     return S.meets(STAGE, [p], panel, held, o.root, { staleNow: (x) => today.get(x) });
   };
-  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run: runStep(o.root), stale: (p, w) => staleContracts(w.paths.components), meetsOf });
+  // (pinned at the first step, never before a refusal; removed at exit, and on a signal, which the children get too)
+  let pin = null;
+  process.on('exit', () => pin?.remove());
+  for (const [sig, rc] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => process.exit(rc));
+  const run = (args, log) => runStep(o.root, (pin ??= pinTree(TOOLKIT)).dir)(args, log);
+  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => staleContracts(w.paths.components), meetsOf });
 }
