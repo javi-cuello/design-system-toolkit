@@ -91,7 +91,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
-| `deadline.mjs` | a subagent past its plan's `agent:` minutes starts no new work (§D 28); its own waits for the measuring lock do not count |
+| `deadline.mjs` | a subagent past its `agent:` minutes, lock waits aside, starts no new work |
 | `events.mjs` | failures the Stop hook reads |
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |
 | `standards-read.mjs` | which rules govern a file |
