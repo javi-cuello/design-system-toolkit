@@ -3251,7 +3251,16 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
   for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
+  // (every property a holder's part rule writes on a placed part as a box among its siblings, css.mjs and placedRules: its
+  // place in the flow, its size and limits, its grid cell, its offsets and the margin that spaces it), passed through a
+  // box-less host by inheritance (browser-fact:display-contents-passes-inheritance)
+  const PASSED = ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'grid-row', 'grid-column', 'position', 'inset', 'translate', 'margin'];
   if (through(n, c)) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
+  // (a host with no box drops what its holder sets on it as a flex item; the control takes it by inheritance, which flows
+  // through display: contents (CSS Display 3, https://drafts.csswg.org/css-display-3/#valdef-display-contents; CSS
+  // Cascade 4, https://drafts.csswg.org/css-cascade-4/#inheriting). :where weighs nothing, so a value the component's own
+  // rule sets on its control stands, and a holder that sets none passes the initial value, as before)
+  if (through(n, c)) lines.push(`  :where(${n.root}:not([hidden])${through(n, c)}) { ${PASSED.map((q) => `${q}: inherit;`).join(' ')} }`);
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them
   const knob = (k, v) => `var(--${(naming && naming.prefix) || ''}${k}, ${v})`;

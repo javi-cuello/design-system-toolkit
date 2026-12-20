@@ -2287,6 +2287,11 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a state a placed control chooses reaches it as its part rules do: through its button only where the library holds it',
     sheetRules(foreign).some((r) => /:has\(> \[data-part="pick"\]:checked\)/.test(r.sel)) && !sheetRules(foreign).some((r) => /\[data-part="pick"\] > button/.test(r.sel)) && sheetRules(held).some((r) => /:has\(> \[data-part="pick"\] > button:checked\)/.test(r.sel)));
   // with no library given, the sheet holds no placed component, as the markup draws each as a mark then
+  // a holder's flex-item values on a placed control's host, which draws no box (display: contents), reach its button
+  // by inheritance, at no weight so the button's own size stands (a select's chevron button, else at order 0)
+  const own = sheetRules(toCss(pick, 'pick-button', { naming: EL })).find((r) => /^:where\(ds-pick-button:not\(\[hidden\]\) > button\)$/.test(r.sel));
+  ok('a host that draws no box passes its holder\'s flow place, size and limits, grid cell, offsets and margin to its control, at no weight',
+    !!own && ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'grid-row', 'grid-column', 'position', 'inset', 'translate', 'margin'].every((q) => own.d[q] === 'inherit'));
   ok('with no library given, no placed control is reached through a button', !sheetRules(toCss(tile, 'tile', { naming: EL })).some((r) => /> button/.test(r.sel)));
 }
 // a part scaled with a parent that is stretched between its own parent's edges takes its share of that parent's size, the

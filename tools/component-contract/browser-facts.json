@@ -1,5 +1,5 @@
 {
-  "about": "What the browser (Chrome, as the reader drives it through tools/shared/cdp.mjs) does that the translation rests on: the code side of figma-facts.json, in the same shape. Each fact is checked (a test that measures it in Chrome, named in source as <test file> \"<test name>\", with its date), derived, believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as browser-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A commit touching a file that rests on the browser names the facts it relied on or added in a Browser-facts: trailer (toolkit-standard §D 14).",
+  "about": "What the browser (Chrome, as the reader drives it through tools/shared/cdp.mjs) does that the translation rests on: the code side of figma-facts.json, in the same shape. Each fact is checked (a test that measures it in Chrome, named in source as <test file> \"<test name>\", with its date), derived, believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as browser-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A commit touching a file that rests on the browser names the facts it relied on or added in a Browser-facts: trailer (toolkit-standard \u00a7D 14).",
   "facts": [
     {
       "id": "outline-offset-snaps-as-border-width",
@@ -44,6 +44,14 @@
       "source": "MDN, order (https://developer.mozilla.org/en-US/docs/Web/CSS/order): items sorted by ascending order value, then source order, the default 0; CSS Flexbox 1 \u00a75.4 (order) and \u00a74.3 (Flex Item Z-Ordering) (https://www.w3.org/TR/css-flexbox-1/#painting): flex items paint in order-modified document order",
       "on": "2026-12-19",
       "settles": "a test in tools/component-contract/test-from-code.mjs reading in Chrome a flex box whose children carry an order on some of them"
+    },
+    {
+      "id": "display-contents-passes-inheritance",
+      "fact": "An element drawn display: contents generates no box, so a box value set on it (order, flex, a size, position, margin) lays nothing out; its children still inherit from it, so a value its child takes as inherit is the one set on it.",
+      "status": "derived",
+      "source": "CSS Display 3, display: contents (https://drafts.csswg.org/css-display-3/#valdef-display-contents): the element generates no box but stays in the element tree for inheritance; CSS Cascade 4, inheritance (https://drafts.csswg.org/css-cascade-4/#inheriting). Checked in Chrome by the date picker read on 2026-12-20 (its chevron button took the holder order through its box-less host)",
+      "on": "2026-12-20",
+      "settles": "a test in tools/component-contract/test-from-code.mjs reading in Chrome a control inside a display: contents host whose holder sets its order and size"
     }
   ]
 }
