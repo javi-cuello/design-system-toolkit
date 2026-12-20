@@ -714,15 +714,19 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
 });
 
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
-const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1' } = {}) => {
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1', waits } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
   const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
   const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
   const ago = (m) => new Date(Date.now() - m * 60_000).toISOString();
   fs.writeFileSync(agent_transcript_path, (rows ? rows(ago) : [{ type: 'user', timestamp: ago(minutesAgo) }]).map((r) => JSON.stringify(r) + '\n').join(''));
   if (plan) fs.writeFileSync(path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), plan);
+  // the lock's record of waits (tools/shared/lock.mjs lockWaits), in a lock folder of the case's own
+  const lockDir = path.join(dir, 'lock'); fs.mkdirSync(lockDir);
+  if (waits) for (const w of waits(ago, session_id)) w.live ? fs.writeFileSync(path.join(lockDir, `want-${w.pid}.json`), JSON.stringify(w))
+    : fs.appendFileSync(path.join(lockDir, 'toolkit-waits.jsonl'), JSON.stringify(w) + '\n');
   const pl = { session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 'main.jsonl'), tool_name: tool, tool_input: input, ...(agent && { agent_id: id, agent_transcript_path }) };
-  const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: gates, TOOLKIT_RULES: 'off' } });
+  const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TZ: 'UTC', TOOLKIT_GATES: gates, TOOLKIT_RULES: 'off', TOOLKIT_LOCK_DIR: lockDir } });
   fs.rmSync(dir, { recursive: true, force: true });
   let out = {}; try { out = JSON.parse(r.stdout || '{}'); } catch { /* not JSON */ }
   return { out, deny: out.hookSpecificOutput?.permissionDecision === 'deny' ? out.hookSpecificOutput.permissionDecisionReason : '' };
@@ -799,6 +803,20 @@ test('deadline: a new round sent with SendMessage to an agent still running rest
     { parentUuid: 'p1', isSidechain: true, agentId: 'a1', type: 'user', message: { role: 'user', content: 'The coordinator sent a message while you were working:\nround 2' },
       isMeta: true, uuid: 'u2', timestamp: ago(2), origin: { kind: 'coordinator' }, userType: 'external', entrypoint: 'cli' }];
   assert.equal(deadlineCase(0, { rows: round }).deny, '', 'two minutes into round 2');
+});
+
+test("deadline: time the agent's own calls spent waiting for the measuring lock does not count; the wall clock bounds the rest", async () => {
+  const { callPrint } = await import('../shared/lock.mjs');
+  const evalCmd = "node tools/eval.mjs --self 'Button'", ran = (ago) => [{ type: 'user', timestamp: ago(18), message: { content: 'the brief' } },
+    { type: 'assistant', timestamp: ago(17), message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: evalCmd } }] } },
+    { type: 'user', timestamp: ago(1), message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } }];
+  const wait = (from, to, over = {}) => (ago, session) => [{ session, call: callPrint(evalCmd), pid: 4242, at: Date.parse(ago(from)), end: Date.parse(ago(to)), ...over }];
+  assert.equal(deadlineCase(0, { rows: ran, waits: wait(17, 5) }).deny, '', '18 minutes in, 12 of them waiting: 6 counted');
+  assert.match(deadlineCase(0, { rows: ran, waits: wait(17, 16) }).deny, /deadline passed/, 'a one-minute wait moves it one minute');
+  assert.match(deadlineCase(0, { rows: ran, waits: (ago, s) => wait(17, 5, { session: `${s}-other` })(ago, s) }).deny, /deadline passed/, "another session's wait");
+  assert.match(deadlineCase(0, { rows: ran, waits: (ago, s) => wait(17, 5, { call: callPrint('npm test') })(ago, s) }).deny, /deadline passed/, "another call's wait");
+  // a wait still running counts to now: a live want note with the call (the test's own pid: alive)
+  assert.equal(deadlineCase(0, { rows: ran, waits: (ago, s) => [{ live: true, first: false, pid: process.pid, what: 'eval', session: s, call: callPrint(evalCmd), at: Date.parse(ago(10)) }] }).deny, '', 'a running wait');
 });
 
 test('deadline: git add, and a commit whose message holds a heredoc or a quoted >, still go through past it', () => {

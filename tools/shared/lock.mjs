@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the common .git, so a run in a linked worktree (.claude/worktrees/agent-*) shares the main checkout's lock
@@ -121,6 +122,46 @@ export const lockLost = () => lostAt > 0;
 const wantFile = (pid = process.pid) => path.join(lockDir(), `want-${pid}.json`);
 const unwant = () => { try { fs.rmSync(wantFile(), { force: true }); } catch { /* gone */ } };
 process.once('exit', unwant); // once for the process, not per hold
+/* The Claude Code shell call a waiter runs under, so the agent deadline (claude-hooks/deadline.mjs) can take an
+   agent's own waits off its minutes (report f53e5239: a front agent spent its 15 minutes waiting here, then was
+   refused). Claude Code runs a Bash call as `zsh -c '… && eval '<command>' [< /dev/null] && pwd -P >| <tmp>-cwd'`
+   under its own process (CLAUDE_PID; read with ps, 2026-12-20); ps writes a newline or tab as \ooo and a backslash
+   as \\. callPrint keeps only a command's ASCII letters and digits, so the call as ps shows it and as the agent's
+   transcript records it give one print; two calls differing only in punctuation share one. '' outside Claude Code,
+   or when no ancestor is such a shell. */
+export const callPrint = (command) => createHash('sha1').update(String(command).replace(/[^A-Za-z0-9]/g, '')).digest('hex').slice(0, 16);
+let ownCall_;
+export function ownCall() {
+  if (ownCall_ !== undefined) return ownCall_;
+  ownCall_ = '';
+  if (!process.env.CLAUDE_PID) return ownCall_;
+  try {
+    let pid = process.ppid;
+    for (let i = 0; i < 8 && pid > 1; i++) {
+      const m = execFileSync('ps', ['-ww', '-o', 'ppid=,command=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(/^\s*(\d+) ([\s\S]*)$/);
+      if (!m) break;
+      const e = m[2].match(/ && eval '([\s\S]*)' (?:< \/dev\/null )?&& pwd -P >\| \S+\s*$/);
+      if (e) { ownCall_ = callPrint(e[1].replace(/\\\\|\\[0-7]{3}/g, ' ')); break; }
+      pid = +m[1];
+    }
+  } catch { /* no ps: no call, the wait counts against no one */ }
+  return ownCall_;
+}
+/* Each wait that ended, one line in toolkit-waits.jsonl beside the lock: { session, call, pid, at, end }, written by the
+   waiter when its wait ends (taken, stopped or given up), for a call ownCall found; lines ended over a day ago are
+   dropped at the append. lockWaits gives them with the live waits (a want note carrying `call`, `end` null). */
+const waitsFile = () => path.join(lockDir(), 'toolkit-waits.jsonl');
+const DAY_MS = 86_400_000; // a day in milliseconds (24 × 3600 × 1000)
+function recordWait(w) {
+  try {
+    let keep = []; try { keep = fs.readFileSync(waitsFile(), 'utf8').split('\n').filter((l) => { try { return JSON.parse(l).end > w.end - DAY_MS; } catch { return false; } }); } catch { /* none yet */ }
+    fs.writeFileSync(waitsFile(), [...keep, JSON.stringify(w)].join('\n') + '\n');
+  } catch { /* unrecorded: the wait counts against the agent's minutes */ }
+}
+export function lockWaits() {
+  let done = []; try { done = fs.readFileSync(waitsFile(), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { /* none */ }
+  return [...done, ...waiters().filter((w) => w.call).map((w) => ({ session: w.session, call: w.call, pid: w.pid, at: w.at, end: null }))];
+}
 export function waiters() {
   let names = [];
   try { names = fs.readdirSync(lockDir()).filter((f) => /^want-\d+\.json$/.test(f)); } catch { return []; }
@@ -159,8 +200,9 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
   if (process.env.TOOLKIT_LOCK_HELD) return Promise.resolve(true);
   try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
   return new Promise((resolve) => {
-    let timer = null, poll = null, buf = '', done = false;
+    let timer = null, poll = null, buf = '', done = false, waited = false;
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
+      if (waited && ownCall()) recordWait({ session: process.env.CLAUDE_CODE_SESSION_ID || '', call: ownCall(), pid: process.pid, at: start, end: Date.now() });
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start, ...(short ? { short: true } : {}) });
     const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !short || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
@@ -173,9 +215,10 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
       for (let i; (i = buf.indexOf('\n')) >= 0;) {
         const l = buf.slice(0, i); buf = buf.slice(i + 1);
         if (l === 'busy') {
+          waited = true;
           // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
           // holder read live, longWaits)
-          const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},`)); } catch { /* unsaid: no one yields to it */ } };
+          const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},"call":"${ownCall()}",`)); } catch { /* unsaid: no one yields to it */ } };
           if (!short) want();
           const tell = () => {
             // (a note gone, removed as stale after a sleep, is written again)

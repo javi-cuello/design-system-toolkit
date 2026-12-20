@@ -10,8 +10,14 @@
  * the subagent's turn and a deny is what refuses the call (https://code.claude.com/docs/en/hooks, "Common JSON
  * fields" and "PreToolUse decision control"; the review of 2026-12-19). A main-session call (no agent_id) is never
  * judged. The hand-back is never refused, even past the grace: refusing it would lose the agent's report.
+ *
+ * Time the agent's own calls spent waiting for the measuring lock does not count (report f53e5239): the deadline moves
+ * out by it (waitedMs), read from the lock's record of each wait (tools/shared/lock.mjs lockWaits), matched to the
+ * agent by session and by the print of one of its own Bash commands (callPrint). Only waits count: an agent that is
+ * not waiting is bounded by the wall clock as before.
  */
 import fs from 'node:fs';
+import { callPrint, lockWaits } from '../shared/lock.mjs';
 
 // the person's ruling of 2026-12-19: "15min per agent so push them"; a plan's `agent:` line overrides it
 export const DEFAULT_MIN = 15;
@@ -71,12 +77,39 @@ export function windDownCommand(command) {
   return parts.length > 0 && parts.every((p) => /^cd(\s|$)/.test(p) || /^git(\s+-C\s+\S+)?\s+(add|commit|status|diff|log)(\s|$)/.test(p));
 }
 
+/* The prints of the agent's own Bash commands (callPrint), read from its transcript. */
+export function agentCalls(file) {
+  const calls = new Set();
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { return calls; }
+  for (const line of text.split('\n')) {
+    if (!line.includes('"tool_use"')) continue;
+    let row; try { row = JSON.parse(line); } catch { continue; }
+    for (const c of Array.isArray(row?.message?.content) ? row.message.content : [])
+      if (c?.type === 'tool_use' && c.name === 'Bash' && c.input?.command) calls.add(callPrint(c.input.command));
+  }
+  return calls;
+}
+
+/* Milliseconds since `start` the agent's own calls spent waiting for the measuring lock: the waits of its session whose
+   call is one of its own (agentCalls), each cut to [start, now] (a wait still running counts to now), overlapping
+   waits counted once. */
+export function waitedMs({ calls, waits = [], session, start, now = Date.now() }) {
+  const spans = waits.filter((w) => w.session === session && calls.has(w.call))
+    .map((w) => [Math.max(w.at, start), Math.min(w.end ?? now, now)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let total = 0, until = -Infinity;
+  for (const [a, b] of spans) { if (b > until) { total += b - Math.max(a, until); until = b; } }
+  return total;
+}
+/* The agent's lock wait, read from disk: its transcript's calls and the lock's waits. */
+export const agentWaited = (file, { session, start, now = Date.now() }) => waitedMs({ calls: agentCalls(file), waits: lockWaits(), session, start, now });
+
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /* The verdict on one subagent call: null (go on), or the hook's JSON output. */
-export function deadlineVerdict({ tool, input = {}, start, minutes = DEFAULT_MIN, now = Date.now() }) {
+/* waited: the agent's lock wait (agentWaited), which pushes the deadline out. */
+export function deadlineVerdict({ tool, input = {}, start, minutes = DEFAULT_MIN, now = Date.now(), waited = 0 }) {
   if (start == null) return null;
-  const deadline = start + minutes * MIN_MS;
+  const deadline = start + minutes * MIN_MS + waited;
   if (now <= deadline || tool === 'SubagentHandback') return null;
   const reason = `deadline passed at ${hhmm(deadline)}: commit what is green and hand back`;
   const deny = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };

@@ -157,7 +157,10 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     const [d, { planPath }] = await Promise.all([import('./deadline.mjs'), import('./state-dir.mjs')]);
     let plan = ''; try { plan = fs.readFileSync(planPath(payload.session_id), 'utf8'); } catch { /* no plan: the default */ }
     const own = transcriptOf(String(payload.agent_id));
-    verdict = d.deadlineVerdict({ tool: payload.tool_name, input: payload.tool_input || {}, start: own && own !== payload.transcript_path ? d.agentStart(own) : null, minutes: d.agentMinutes(plan) });
+    const call = { tool: payload.tool_name, input: payload.tool_input || {}, start: own && own !== payload.transcript_path ? d.agentStart(own) : null, minutes: d.agentMinutes(plan), now: Date.now() };
+    verdict = d.deadlineVerdict(call);
+    // (past the wall clock only: the agent's own waits for the measuring lock push the deadline out, report f53e5239)
+    if (verdict) verdict = d.deadlineVerdict({ ...call, waited: d.agentWaited(own, { session: payload.session_id || '', start: call.start, now: call.now }) });
   } catch { verdict = null; /* a deadline that cannot be read never blocks */ }
   if (verdict) {
     // (the denied agent records it once, by its id, so its later hand-back reads as unfinished: events.mjs, failureCheck)

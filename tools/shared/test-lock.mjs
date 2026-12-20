@@ -304,4 +304,24 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   [process.env.TOOLKIT_LOCK_DIR, process.env.TOOLKIT_LOCK_SLOTS] = was;
   assert.match(lines.join('\n'), /a long waiter .* for a waiting read \(pid \d+.*, a short read\)/, 'longWaits names a short read holding a measuring slot, and says it is one');
   long.kill(); await end(r); await drop(h0); await drop(h1); await drop(hs); }
-console.log('test-lock: 69 assertions passed');
+// a waiter under a Claude Code shell call records its wait by session and by its call's print, live while it waits and
+// as a ledger line once taken, so the agent deadline takes the wait off the agent's minutes (report f53e5239)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-calls-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '1', CLAUDE_PID: '1', CLAUDE_CODE_SESSION_ID: 'call-session' };
+  const h = spawn('node', [LOCK, '--run', 'the holder', '--', 'sleep', '3'], { stdio: 'ignore', env: e });
+  await until(() => fs.existsSync(path.join(d, 'toolkit-measure.holder.json')));
+  const cmd = `node ${LOCK} --run 'a read' -- true`, q = cmd.replace(/'/g, `'"'"'`);
+  // the shell call as Claude Code runs it (ps of a Bash call, 2026-12-20)
+  const w = spawn('/bin/sh', ['-c', `true && eval '${q}' < /dev/null && pwd -P >| ${path.join(d, 'x-cwd')}`], { env: e, stdio: 'ignore' });
+  const was = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = d;
+  const { lockWaits, callPrint } = await import('./lock.mjs');
+  await until(() => lockWaits().length > 0);
+  const live = lockWaits();
+  assert.deepEqual([live[0]?.session, live[0]?.call, live[0]?.end], ['call-session', callPrint(cmd), null], 'a live wait carries its session and call');
+  await new Promise((r) => w.on('close', r)); await new Promise((r) => (h.exitCode !== null ? r() : h.on('close', r)));
+  const done = lockWaits();
+  assert.equal(done.length, 1, 'once taken, one ledger line');
+  assert.equal(done[0].call, callPrint(cmd), 'by the same call');
+  assert.ok(done[0].end - done[0].at > 1000, 'spanning the wait');
+  process.env.TOOLKIT_LOCK_DIR = was; }
+console.log('test-lock: 73 assertions passed');
