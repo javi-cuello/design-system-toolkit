@@ -2847,9 +2847,11 @@ test('pointer states and the focus state derive from pseudoClasses, the one owne
 test('a pointer state the library lists with no pseudo-class to draw it is said, never mapped by its name', () => {
   const said = [], was = console.warn;
   console.warn = (...a) => said.push(a.join(' '));
-  try { contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover', Press: ':active' }, pointerStates: ['Hover', 'pressed', 'focused-ring'] } }); } finally { console.warn = was; }
-  assert.ok(said.some((l) => /pointer state pressed has no pseudoClasses entry/.test(l)) && said.some((l) => /pointer state focused-ring has no pseudoClasses entry/.test(l)), said.join('\n'));
-  assert.ok(!said.some((l) => /pointer state Hover\b/.test(l)), 'one the settings draw is not said');
+  let t;
+  try { t = contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover', Press: ':active' }, pointerStates: ['Hover', 'pressed', 'focused-ring'] } }); } finally { console.warn = was; }
+  // (said by the audit's reader, auditContext, never on every settings load: a tool's one-line error stays one line)
+  assert.deepStrictEqual(said, [], 'flatSettings itself says nothing');
+  assert.deepStrictEqual(contract.undrawnPointerStates(t), ['pressed', 'focused-ring'], 'one the settings draw is not listed');
 });
 
 test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {

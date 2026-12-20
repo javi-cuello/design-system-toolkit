@@ -109,6 +109,8 @@ const keys = Object.keys(ctx.libraries).concat(routed.map((r) => r.key));
 const fileKey = keyArg || (keys.length === 1 ? keys[0] : null);
 const lib = ctx.libraries[fileKey] || ((r) => r && Object.assign({}, others[r.key], { name: nameOf(r) }))(routed.find((r) => r.key === fileKey));
 if (!fileKey || !lib) die(`name the library: ${keys.map((k) => `${k} (${ctx.libraries[k] ? ctx.libraries[k].name : nameOf(routed.find((r) => r.key === k))})`).join(', ')}`);
+// (a pointer state the settings give no pseudo-class, said here, once, in the audit's report: never on every settings load)
+for (const s of contract.undrawnPointerStates(lib.tokens)) console.log(`${lib.name}: ${contract.undrawnPointerSaid(s)}`);
 const { port } = await serviceOf(project, fileKey);
 // the bridge is probed before the first stage (probe.mjs, through a trivial call): a console MCP on the port's other
 // loopback half (mode 4) or a stalled plugin made every stage sit out its whole timeout, 20 minutes in all (2026-11-26)

@@ -931,6 +931,17 @@ function codeProfile(house, fw) {
 
 // The WCAG level an accessibility target names (`WCAG 2.2 AA`, `wcag 2.1 aaa`), as a word of its own; null for none
 function a11yLevelOf(target) { const m = String(target || '').match(/(?<![\w])(a{1,3})(?![\w])/i); return m ? m[1].toUpperCase() : null; }
+/* The pointer states a library's flat settings list with no pseudo-class to draw them: the product's to set, drawn as the
+   state attribute (to-markup propsOf), never mapped to one by its name (toolkit-standard §D 15). flatSettings says
+   nothing (it runs on every settings load, and is copied into plugin code); the audit (audit-session.mjs) says each in
+   its report, once, for the person to rule (undrawnPointerSaid). Matched as slugs (tools/shared/slug.mjs, inlined: this file runs in plugin code too). */
+function undrawnPointerStates(t) {
+  if (!t || !Array.isArray(t.pointerStates) || !t.pseudoClasses) return [];
+  const key = (s) => String(s).normalize('NFC').replace(/[\u200C\u200D]/g, '').toLowerCase().replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu, '-').replace(/^-+|-+$/g, '');
+  const drawn = new Set(Object.keys(t.pseudoClasses).map(key));
+  return t.pointerStates.filter((s) => !drawn.has(key(s)));
+}
+const undrawnPointerSaid = (s) => (`settings: pointer state ${s} has no pseudoClasses entry, so it is drawn as the state attribute the product sets, never a pseudo-class taken by its name; rule it in the context document's audit-settings pseudoClasses`);
 function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
@@ -954,12 +965,6 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
   // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
   const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
   if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
-  // a pointer state the library lists with no pseudo-class to draw it is the product's to set, drawn as the state
-  // attribute (to-markup propsOf): never mapped to one by its name (toolkit-standard §D 15), said for the person to rule
-  if (Array.isArray(t.pointerStates) && t.pseudoClasses) {
-    const { slug } = require('../shared/slug.mjs'), drawn = new Set(Object.keys(t.pseudoClasses).map(slug));
-    for (const s of t.pointerStates) if (!drawn.has(slug(s))) saidOnce(`settings: pointer state ${s} has no pseudoClasses entry, so it is drawn as the state attribute the product sets, never a pseudo-class taken by its name; rule it in the context document's audit-settings pseudoClasses`);
-  }
   // (a project whose pseudo-classes draw none by :focus-visible keeps the house's focus state: figma-standard rule 39 reads it, so it is never lost)
   const focusKey = (m) => (Object.entries(m || {}).find(([, v]) => v === ':focus-visible') || [])[0];
   if (!t.focusState) { const f = focusKey(t.pseudoClasses) || focusKey((house.variants || {}).pseudoClasses); if (f) t.focusState = f; }
@@ -1503,7 +1508,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
