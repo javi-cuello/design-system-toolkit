@@ -159,7 +159,8 @@
     "scratchpad": "/claude-\\d+/[^/]+/[^/]+/scratchpad(/|$)",
     "keep": "~/Projects/temp/",
     "land": "\\b(land(?:s|ed)?|bin/land|push(?:es|ed)?)\\b(?!\\s+page)",
-    "addedBudgetMs": 700
+    "addedBudgetMs": 700,
+    "processBudgetMs": 500
   },
   "waiver": {
     "kind": "waiver",

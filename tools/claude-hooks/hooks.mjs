@@ -506,7 +506,7 @@ if (mode === 'stop') {
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
 async function looseEnds() {
   if (process.env.TOOLKIT_LOOSE === 'off' || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return;
-  let found = null;
+  let found = null, note = '';
   const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
   try {
     if (!payload.transcript_path || !fs.existsSync(payload.transcript_path)) return;
@@ -515,7 +515,8 @@ async function looseEnds() {
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
     const turn = await lastTurn(payload.transcript_path);
     // (the lines a turn added are read only for a turn that wrote: a question answered costs no git call)
-    const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote });
+    const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote, cwd: payload.cwd || process.cwd() });
+    note = state.note || '';
     // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
     let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
     const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '', repos: ecosystemDirs() });
@@ -527,7 +528,9 @@ async function looseEnds() {
   } catch (e) {
     found = payload.stop_hook_active ? null : { reason: `The loose-ends stop check (${SHOWN}/tools/claude-hooks/loose-ends.mjs) failed and did not read this turn's last message: ${String(e?.message ?? e).split('\n')[0]}. Fix it, then end again.` };
   }
-  if (found) console.log(JSON.stringify({ decision: 'block', reason: found.reason }));
+  // (a probe that did not run is said, never blocked on: the person hears what went unread)
+  if (found) console.log(JSON.stringify({ decision: 'block', reason: [found.reason, note].filter(Boolean).join('\n') }));
+  else if (note) console.log(JSON.stringify({ systemMessage: note }));
   return !!found;
 }
 

@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
@@ -633,6 +633,7 @@ export function stateFindings(state, open, wrote) {
     for (const b of state.bypass || []) out.push({ key: `bypass|${b}`, say: `a hook bypassed by this session's own command (--no-verify): ${b}. Run it again through its hooks` });
     for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
   }
+  for (const p of state.outliving || []) out.push({ key: `outliving|${p.pid}`, say: `a process outlives the agent that started it, under ${p.worktree}: pid ${p.pid} ${p.command}. Stop it: ${p.kill}` });
   if (open.clear) for (const r of state.running || []) out.push({ key: `running|${r.id}`, say: `"Open: nothing" while this session's background ${r.kind} ${r.id} (${r.what.slice(0, 80)}) still runs: name it under Open: with what it waits on, or stop it` });
   return out;
 }
@@ -694,8 +695,8 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
    latest reply with an Open: section (an assistant text, a subagent's sidechain not counted; "Open: nothing" names none). Only the session's own calls are read; a worktree a harness made for it (a
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
-export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true } = {}) {
-  const none = { made: [], running: [], unlanded: [], temps: [], added: [], bypass: [], named: [] };
+export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true, cwd = process.cwd(), probe = liveProcesses } = {}) {
+  const none = { made: [], running: [], outliving: [], unlanded: [], temps: [], added: [], bypass: [], named: [], note: '' };
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
@@ -752,7 +753,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
         edited.set(f, had === null || put === null ? null : (had ? had + '\n' : '') + put);
       }
       const wait = [];
-      if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '' });
+      if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '', prompt: String(input.prompt || '') });
       if (c.name === 'Bash') wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '', lazy: true });
       if (['TaskStop', 'KillShell'].includes(c.name)) running.delete(input.task_id || input.shell_id);
       if (c.name === 'Bash') {
@@ -795,6 +796,14 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
     if (lists.get(s.dir).includes(s.desc)) made.push({ kind: 'stash', id: s.desc, names: ['stash', s.desc] });
   }
   const run = [...running].map(([id, r]) => ({ id, kind: r.type, what: r.what, command: r.command }));
+  // (a worktree of this session that no running agent of this session was briefed on, and not the one the session works
+  // in: a process there outlived its agent)
+  const real = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
+  const here = real(cwd);
+  const briefs = [...running.values()].filter((r) => r.type === 'agent' && r.prompt).map((r) => r.prompt);
+  const idle = [...worktrees.values()].map((w) => real(w.path)).filter((p) => p && !(here && inside(here, [p])) && !briefs.some((b) => briefedOn(b, p, real)));
+  let outliving = [], note = '';
+  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, pr); }
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
@@ -818,7 +827,99 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
     }
   }
-  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: added ? turnAdded(edited, commits, repos) : [], bypass: [...bypass], named };
+  return { made, running: run, outliving, note, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: added ? turnAdded(edited, commits, repos) : [], bypass: [...bypass], named };
+}
+
+/* Whether an agent's brief names the worktree `wt` (its real path): a path in it, absolute or from ~, that resolves (a
+   symlink, /tmp for /private/tmp) to the worktree or inside it, or the worktree's folder name as `.claude/worktrees/<name>`
+   or `worktree <name>`. */
+export function briefedOn(brief, wt, real = (f) => { try { return fs.realpathSync(f); } catch { return null; } }) {
+  const name = path.basename(wt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:\\.claude/worktrees/|\\bworktree[ \\t]+)${name}(?![\\w-])`).test(brief)) return true;
+  for (const [m] of String(brief).matchAll(/(?:~|\/)[^\s'"`),;:<>]*/g)) {
+    // (a path not made yet resolves through its nearest folder that exists)
+    let f = home(m.replace(/[.]+$/, '')), rest = '';
+    for (let n = 0; f && f !== '/' && n < 64 && !real(f); n++) { rest = path.join(path.basename(f), rest); f = path.dirname(f); }
+    const r = real(f);
+    if (r && inside(path.join(r, rest), [wt])) return true;
+  }
+  return false;
+}
+
+// (one probe command, killed at the budget's end so a hung lsof cannot overrun it: → { out, why })
+const probeRun = (cmd, args, ms) => {
+  if (ms < 20) return { out: '', why: `${cmd}: no time left in the budget` };
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'ignore'] });
+  if (r.error) return { out: '', why: `${cmd}: ${r.error.code === 'ETIMEDOUT' ? `past ${ms} ms` : r.error.message}` };
+  if (!r.stdout) return { out: '', why: `${cmd}: no output (exit ${r.status})` };
+  return { out: r.stdout, why: '' };
+};
+
+/* The live processes now, read once under one budget (VOCAB.state.processBudgetMs): one `ps` for each pid, its parent,
+   its group and its command, and one `lsof` for the folder (cwd) of the root's descendants only, this hook's chain and
+   lands (and what runs under them) left out; none, no lsof (a whole-machine lsof overran the budget under load). `root`:
+   the session's own claude process, the hook's nearest ancestor running claude, unless given. `run`: the command runner
+   (tests inject it). → { procs: [{ pid, ppid, pgid, command, cwd }], self: Set of this hook's pid and its ancestors,
+   root, note: why the probe did not run, or '' } */
+export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = null, run = probeRun } = {}) {
+  const end = Date.now() + budget;
+  const ps = run('ps', ['-axo', 'pid=,ppid=,pgid=,command='], end - Date.now());
+  if (ps.why) return { procs: [], self: new Set(), root, note: `orphan probe did not run: ${ps.why}` };
+  const procs = new Map();
+  for (const l of ps.out.split('\n')) {
+    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);
+    if (m) procs.set(+m[1], { pid: +m[1], ppid: +m[2], pgid: +m[3], command: m[4], cwd: null });
+  }
+  const self = new Set();
+  for (let p = process.pid; p > 1 && !self.has(p); p = procs.get(p)?.ppid ?? 0) {
+    self.add(p);
+    if (root === null && p !== process.pid && /(?:^|\/)claude(?:\s|$)|claude-code\/cli\.m?js/.test(procs.get(p)?.command || '')) root = p;
+  }
+  if (root === null) return { procs: [], self, root, note: 'orphan probe did not run: no claude process among the hook\'s ancestors' };
+  const kids = new Map();
+  for (const p of procs.values()) { if (!kids.has(p.ppid)) kids.set(p.ppid, []); kids.get(p.ppid).push(p.pid); }
+  const want = [];
+  for (const queue = [...(kids.get(root) || [])], seen = new Set([root]); queue.length;) {
+    const p = queue.shift();
+    if (seen.has(p) || LAND_RUN.test(procs.get(p).command)) continue;
+    seen.add(p);
+    if (!self.has(p)) want.push(p);
+    queue.push(...(kids.get(p) || []));
+  }
+  if (!want.length) return { procs: [...procs.values()], self, root, note: '' };
+  const ls = run('lsof', ['-a', '-d', 'cwd', '-p', want.join(','), '-Fn'], end - Date.now());
+  if (ls.why) return { procs: [], self, root, note: `orphan probe did not run: ${ls.why}` };
+  let pid = null;
+  for (const l of ls.out.split('\n')) {
+    if (l[0] === 'p') pid = +l.slice(1);
+    else if (l[0] === 'n' && procs.has(pid)) procs.get(pid).cwd = l.slice(1);
+  }
+  return { procs: [...procs.values()], self, root, note: '' };
+}
+
+const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
+
+/* The process groups under a worktree no running agent of the session holds (`idle`), by their folder (cwd), counting
+   only the session's own claude process's descendants (`root`). A land and what runs under it are left out (the land
+   check owns it), and so are this hook and its ancestors. One per group, named by its leader, stopped by the group
+   (a group the hook's ancestors share is stopped by pid). → [{ pid, pgid, command, worktree, kill }] */
+export function outlivers(idle, { procs = [], self = new Set(), root = null } = {}) {
+  const by = new Map(procs.map((p) => [p.pid, p]));
+  const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));
+  const own = new Set([...self].map((p) => by.get(p)?.pgid).filter(Boolean));
+  const up = (pid, hit) => { for (let p = by.get(pid)?.ppid ?? 0, n = 0; p > 1 && n < 64; p = by.get(p)?.ppid ?? 0, n++) { const h = hit(p); if (h === 'stop') return false; if (h) return true; } return false; };
+  const groups = new Map();
+  for (const p of procs) {
+    if (self.has(p.pid) || lands.has(p.pid) || !p.cwd || root === null || !up(p.pid, (q) => q === root) || up(p.pid, (q) => q === root ? 'stop' : lands.has(q)) === true) continue; // a land between it and the root: a land above the root (the hook run inside a land) is not its
+    const w = idle.find((d) => inside(p.cwd, [d]));
+    if (!w) continue;
+    const g = own.has(p.pgid) ? `pid ${p.pid}` : `group ${p.pgid}`;
+    if (!groups.has(g)) groups.set(g, { w, p, own: own.has(p.pgid) });
+  }
+  return [...groups.values()].map(({ w, p, own: o }) => {
+    const lead = (!o && by.get(p.pgid)) || p;
+    return { pid: lead.pid, pgid: p.pgid, command: lead.command.slice(0, 80), worktree: w, kill: o ? `kill ${p.pid}` : `kill -- -${p.pgid}` };
+  });
 }
 
 /* The loose ends in the lines this session added (finding 1 of the whole-work review): in each repo it touched (the

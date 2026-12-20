@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-state-')); // nor the real state dir, its events file included
@@ -633,6 +633,78 @@ test('sessionState reads what this session made from its own calls, and checks i
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a process group under a worktree of this session that no running agent holds outlives its agent, and is named once', async () => {
+  // (report 37d0ec88: three suites ran 20–30 min after their agents handed back, and no hook said so)
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-orphan-')));
+  const kids = [], loose = [];
+  try {
+    const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const repo = path.join(dir, 'repo'), wtp = path.join(dir, 'wt'), link = path.join(dir, 'link');
+    g(dir, 'init', '-q', '-b', 'main', repo);
+    fs.writeFileSync(path.join(repo, 'a'), 'a\n'); g(repo, 'add', 'a'); g(repo, 'commit', '-qm', 'one');
+    g(repo, 'worktree', 'add', '-q', wtp, '-b', 'feat');
+    fs.symlinkSync(wtp, link);
+    const lines = [];
+    const call = (id, name, input) => lines.push({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id, content) => lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+    call('c1', 'Bash', { command: `git worktree add ${wtp} -b feat` }); result('c1', 'Preparing worktree');
+    const t = path.join(dir, 't.jsonl');
+    const write = () => fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    const start = (script, cwd = wtp) => { const k = spawn('/bin/sh', ['-c', script], { cwd, detached: true, stdio: 'ignore' }); kids.push(k); return k.pid; };
+    const group = start('sleep 60 & sleep 60; wait'); // a group of three: named once, by its leader
+    const tl = start('sleep 61; : tools/shared/test-land.mjs'); // a test of land is no land
+    start('sleep 62; : bin/land'); // a land: the land check's, not this one's
+    start(`node ${path.join(HERE, '../shared/land.mjs')} --x 2>/dev/null; sleep 62`); // land.mjs and what follows it
+    // (not a descendant: started through a shell that exits, so it is reparented)
+    loose.push(+execFileSync('/bin/sh', ['-c', 'sleep 63 >/dev/null 2>&1 & echo $!'], { cwd: wtp, encoding: 'utf8' }).trim());
+    // (every shell's children up before the probe, read rather than slept on: 200 ms under load left the group unborn)
+    const up = () => { try { return execFileSync('pgrep', ['-g', String(group)], { encoding: 'utf8' }).trim().split('\n').length >= 3; } catch { return false; } };
+    for (const t0 = Date.now(); !up() && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 100));
+    const probe = () => liveProcesses(10000, { root: process.pid });
+    const read = async (o = {}) => (await sessionState(t, { repos: [repo], cwd: repo, probe, ...o })).outliving;
+    // an agent still running, briefed on the worktree by its folder name or through a symlink, holds it
+    for (const [i, brief] of [`Work only in worktree wt.`, `Work in ${link}/tools.`, `Edit ${wtp}/a`].entries()) {
+      const id = `ag${i}`;
+      call(`a${i}`, 'Agent', { description: 'run the suites', prompt: brief }); result(`a${i}`, `Async agent launched successfully.\nagentId: ${id}`);
+      write();
+      assert.deepEqual(await read(), [], `briefed as "${brief}": its processes are its own`);
+      lines.push({ type: 'queue-operation', content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
+    }
+    write();
+    // every agent has handed back; the session's own folder is never reported
+    assert.deepEqual(await read({ cwd: wtp }), [], 'the worktree the session works in');
+    // read until both groups show, up to 10 s: the land's quick check once read none at its first look (2026-12-20)
+    let st2 = await sessionState(t, { repos: [repo], cwd: repo, probe });
+    for (const t0 = Date.now(); st2.outliving.length < 2 && Date.now() - t0 < 10000;) { await new Promise((r) => setTimeout(r, 200)); st2 = await sessionState(t, { repos: [repo], cwd: repo, probe }); }
+    const out = st2.outliving;
+    assert.deepEqual(out.map((p) => p.pgid).sort(), [group, tl].sort(), JSON.stringify({ out, note: st2.note }));
+    const one = out.find((p) => p.pgid === group);
+    assert.equal(one.pid, group, 'named by its leader');
+    assert.equal(one.kill, `kill -- -${group}`);
+    assert.ok(out.every((p) => p.worktree === wtp && p.command.length <= 80));
+    assert.ok(!out.some((p) => loose.includes(p.pid)), 'a process the session did not start');
+    const f = stopCheck('Done.\nOpen: nothing', { wrote: false, turn: 't1', ctx, state: await sessionState(t, { repos: [repo], cwd: repo, probe }) });
+    assert.match(f?.reason || '', new RegExp(`pid ${group} .*Stop it: kill -- -${group}`), f?.reason);
+    // a probe that did not run is a note, never a finding (its output injected: no real lsof timed under load)
+    const st = await sessionState(t, { repos: [repo], cwd: repo, probe: () => ({ procs: [], self: new Set(), root: null, note: 'orphan probe did not run: lsof: past 500 ms' }) });
+    assert.deepEqual([st.outliving, st.note], [[], 'orphan probe did not run: lsof: past 500 ms']);
+    // lsof reads only the claude process's descendants, never a land or what runs under it, and runs not at all when
+    // there are none (under load a whole-machine lsof overran the budget: report 37d0ec88)
+    const fake = (table) => { const calls = []; return { calls, run: (cmd, args) => { calls.push([cmd, ...args]); return cmd === 'ps' ? { out: table, why: '' } : { out: 'p101\nn/x\n', why: '' }; } }; };
+    const tree = fake(['100 1 100 claude', '101 100 101 sh -c x', '102 101 101 sleep 9', '103 100 103 bin/land', '104 103 103 node t', '200 1 200 sleep 9'].join('\n'));
+    const got = liveProcesses(10000, { root: 100, run: tree.run });
+    assert.deepEqual(tree.calls.map((c) => c[0]), ['ps', 'lsof']);
+    assert.deepEqual(tree.calls[1], ['lsof', '-a', '-d', 'cwd', '-p', '101,102', '-Fn']);
+    assert.equal(got.procs.find((p) => p.pid === 101).cwd, '/x');
+    const bare = fake('100 1 100 claude\n200 1 200 sleep 9');
+    assert.deepEqual([liveProcesses(10000, { root: 100, run: bare.run }).note, bare.calls.map((c) => c[0])], ['', ['ps']]);
+  } finally {
+    for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch { /* gone */ } }
+    for (const p of loose) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 /* ── the LE3 state review's points ──────────────────────────────────────────────────────────────────────────────── */
 
 test('bin/worktree as it is called (2>&1 | tail -1), and a quoted cd or -C, are read', () => {
@@ -1083,4 +1155,18 @@ test('failureCheck reads only what failed: a refusal, a mention, a stop on purpo
     assert.doesNotMatch(blocks.reason, /name it under "Open:"/, 'an Open: item does not meet a lesson ask');
     assert.match(blocks.reason, /lesson:/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a land above the session root (the hook run inside bin/land) leaves its orphans reported; one below hides them', async () => {
+  // 2026-12-20: under bin/land's quick check every process descended from land.mjs, so the walk read them all as a land's
+  const { outlivers: ol } = await import('./loose-ends.mjs');
+  const w = '/w';
+  const procs = (landAt) => [
+    { pid: 10, ppid: 1, pgid: 10, command: landAt === 'above' ? 'node tools/shared/land.mjs' : 'zsh', cwd: '/' },
+    { pid: 20, ppid: 10, pgid: 20, command: 'claude', cwd: '/' },
+    { pid: 30, ppid: 20, pgid: 30, command: landAt === 'below' ? 'bin/land' : 'sh -c x', cwd: w },
+    { pid: 40, ppid: 30, pgid: 40, command: 'sleep 60', cwd: w },
+  ];
+  assert.deepEqual(ol([w], { procs: procs('above'), root: 20 }).map((p) => p.pgid).sort(), [30, 40]);
+  assert.deepEqual(ol([w], { procs: procs('below'), root: 20 }), []);
 });
