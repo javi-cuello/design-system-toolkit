@@ -828,9 +828,9 @@ test("deadline: time the agent's own calls spent waiting for the measuring lock 
 });
 
 test('deadline: git add, and a commit whose message holds a heredoc or a quoted >, still go through past it', () => {
-  for (const command of ['git add tools/a.mjs', 'git add a.mjs && git commit -m "a > b" -- a.mjs', "git commit -m \"$(cat <<'EOF'\nfix: a > b; rm x\n\nRules: none\nEOF\n)\" -- a.mjs"])
+  for (const command of ['git add tools/a.mjs', 'git add a.mjs && git commit -m "a > b" -- a.mjs', "git commit -m \"$(cat <<'EOF'\nfix: a > b; rm x\n\nRules: none\nEOF\n)\" -- a.mjs", "cd w && git commit -q -F - -- a.mjs <<'EOF'\nfix: a > b; rm x\nEOF"])
     assert.doesNotMatch(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
-  for (const command of ['git commit -m "`rm x`"', 'cat <<EOF > f\nx\nEOF', 'git add a && npm test'])
+  for (const command of ['git commit -m "`rm x`"', 'cat <<EOF > f\nx\nEOF', 'git add a && npm test', 'git commit -F msg <<EOF\nx\nEOF', 'git commit -F - <<EOF\nx\nEOF\nrm y'])
     assert.match(deadlineCase(16, { input: { command } }).deny, /deadline passed/, command);
 });
 

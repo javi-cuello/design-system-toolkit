@@ -63,13 +63,15 @@ const isOwnPrompt = (row) => !row.isMeta && !row.isCompactSummary && !row.isVisi
 
 /* A shell command that starts nothing new: only `git add|commit|status|diff|log` segments, `cd` between them, no
    redirection and no command substitution. Heredoc bodies and quoted text are taken out first, so a message such as
-   `-m "a > b"` or `-m "$(cat <<'EOF' … EOF)"` is read as the commit it is (the review of 2026-12-19); a `$(` or a
+   `-m "a > b"`, `-m "$(cat <<'EOF' … EOF)"` or `-F - <<'EOF'` is read as the commit it is (the review of 2026-12-19); a `$(` or a
    backquote left outside single quotes, or inside double quotes but not around a heredoc, still runs something. */
 export function windDownCommand(command) {
   let s = String(command || '');
   // a heredoc: its body to the closing word runs nothing; `$(cat <<EOF … EOF)` is only that text
   s = s.replace(/<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (m) => m.slice(0, m.indexOf('\n')).replace(/<<-?.*$/, '<<H'));
   s = s.replace(/\$\(\s*cat\s+<<H\s*\)/g, "''");
+  // `git commit -F - <<EOF … EOF`: the heredoc is the message read from stdin, as the `$(cat <<EOF)` form above (report c8ca9ee7)
+  s = s.replace(/(^|&&|;|\n)(\s*git(?:\s+-C\s+\S+)?\s+commit\b[^\n;&|<]*?\s(?:-F\s*-|--file(?:=|\s+)-)(?=\s|$)[^\n;&|<]*?)\s*<<H/g, '$1$2');
   s = s.replace(/'[^']*'/g, "''"); // single quotes run nothing
   if (/"(?:[^"\\]|\\.)*(?:\$\(|`)(?:[^"\\]|\\.)*"/.test(s)) return false; // substitution inside double quotes runs
   s = s.replace(/"(?:[^"\\]|\\.)*"/g, '""');
