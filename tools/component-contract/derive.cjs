@@ -1439,19 +1439,24 @@ let M = { ...drawn };
   // a swap the instance states (Icon: folder) draws that component where the swap points: compared so, its glyph
   // the swapped icon's own drawing, so only what an instance can override there (its colour) is compared
   // `into`: each swapped part (the component's own key) to the target whose drawing it now holds
-  const low = (x) => String(x).toLowerCase(), swapped = [], into = {};
+  const low = (x) => String(x).toLowerCase(), swapped = [], into = {}
+  let placedKey = null;
   for (const [pk, q] of Object.entries(m.props || {})) {
     if (q.type !== 'instance' || !(q.swaps || []).length) continue;
     const w = Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma || pk));
     if (!w) continue;
     for (const sid of q.swaps) {
       if (!M[sid] || !M[sid].component) continue;
+      // (a part two properties swap in turn, each in its own variants (a set's icon per size), is swapped here only by
+      // the one its layer names at the instance's props, swappedBy: the other's value is not drawn here)
+      if (drawn[sid] && drawn[sid].swappedBy && drawn[sid].swappedBy !== pk) continue;
       // a swap's target as the design states it: the instance placed there where it is the target (its name the value's,
       // or ending in /value, its key the swap's where the instance states one); else the value with the key the instance
       // states beside it (derive's withKeys; Figma's swap property names its key, figma-fact swap-property-names-its-key),
       // named as the main that key resolves to; else the value alone. Never a name built from the main's own icon's
       // folder (2026-12-20: a tile's Page swap built as "Multi-purpose /Page", keyless, named no component: never drawn)
-      const v = String(w[1]), sk = (e.withKeys || {})[w[0]] || null, pe = anatomy[`${id}/${sid}`] || {}, placed = pe.component;
+      // (the instance placed there under the key the instance's own layer names it by, as asPlaced keys the placed parts)
+      const v = String(w[1]), sk = (e.withKeys || {})[w[0]] || null, pe = anatomy[`${id}/${(placedKey || (placedKey = Object.fromEntries(Object.entries(asPlaced(drawn).back).map(([k, x]) => [x, k]))))[sid] || sid}`] || {}, placed = pe.component;
       const isPlaced = !!placed && (low(placed) === low(v) || low(placed).endsWith(`/${low(v)}`)) && keyMatches(pe.key, sk);
       const { key: _k, ...was } = M[sid], tkey = (isPlaced && pe.key) || sk;
       // the target's own drawing where this library holds it (its insides are what the swap draws); else only its colour

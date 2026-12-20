@@ -1227,6 +1227,30 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const c = derive(bar('Glyph'), ['Button', 'Dot', 'Star'], { mains: hm });
     ok('…a layer inside a swapped part, renamed, is matched by the swap target\'s own layer id: no gap, its override kept',
       !('unstated' in c) && !!c.anatomy['button/star/glyph'] && c.anatomy['button/star/glyph'].background === 'C/red', JSON.stringify([c.unstated, Object.keys(c.anatomy)])); }
+  // (2026-12-20: a part two swap properties drive in turn, one per size, swapped only by the one its layer names at the
+  // instance's props (swappedBy), and the instance placed there found under the name the instance gives it: a button
+  // whose 16 and 20 icons share one layer, its 16 placed, was opened as if swapped to its 20's value)
+  { const dotV = { name: 'Dot', type: 'COMPONENT', id: '3:1', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Fill', type: 'FRAME', id: '3:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/dot'] }] };
+    const starV = { name: 'Star', type: 'COMPONENT', id: '4:1', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Shape', type: 'FRAME', id: '4:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/star'] }] };
+    const btnAt = (size, id, on = true) => ({ name: on ? `Size=${size}, Show icon=True` : `Size=${size}`, type: 'COMPONENT', id, layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Content', type: 'FRAME', id: `${id}4`, layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: on ? [
+      { name: 'Icon', type: 'INSTANCE', id: `${id}5`, instanceOf: 'Dot', instanceOfKey: 'kd', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Fill', type: 'FRAME', id: `I${id}5;3:2`, sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/dot'] }] }] : [] }] });
+    const button = { name: 'Button', id: '1:1', props: { Size: ['md', 'lg'], 'Show icon': 'BOOLEAN', 'Icon (16)': 'INSTANCE_SWAP', 'Icon (20)': 'INSTANCE_SWAP' },
+      links: { 'Show icon': { kind: 'visible', layers: [['Content', 'Icon']] }, 'Icon (16)': { kind: 'mainComponent', layers: [['Content', 'Icon']], variants: ['Size=md'] }, 'Icon (20)': { kind: 'mainComponent', layers: [['Content', 'Icon']], variants: ['Size=lg'] } },
+      variants: [btnAt('md', '1:2', false), btnAt('lg', '1:3', false), btnAt('md', '1:2'), btnAt('lg', '1:3')] };
+    const bar = (kids, star = 'Star') => ({ name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', id: '2:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Button', type: 'INSTANCE', id: '2:3', instanceOf: 'Button', props: { Size: 'md', 'Show icon': true, 'Icon (16)': 'Star', 'Icon (20)': 'Dot' }, swaps: { 'Icon (16)': { id: '4:1', key: 'ks' }, 'Icon (20)': { id: '3:1', key: 'kd' } }, layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+        { name: 'Content', type: 'FRAME', id: 'I2:3;1:24', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+          { name: 'Icon', type: 'INSTANCE', id: 'I2:3;1:25', instanceOf: star, instanceOfKey: 'ks', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: kids }] }] }] }] });
+    const dot = { name: 'Dot', id: '3:0', key: 'kd', props: {}, variants: [dotV] }, star = { name: 'Star', id: '4:0', key: 'ks', props: {}, variants: [starV] };
+    const whole = (c) => !('unstated' in c) && !('open' in c) && !Object.keys(c.anatomy).some((k) => k.startsWith('button/'));
+    const withStar = derive(bar([{ name: 'Shape', type: 'FRAME', id: 'I2:3;1:25;4:2', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['C/star'] }]), ['Button', 'Dot', 'Star'], { mains: mainsFrom({ Button: button, Dot: dot, Star: star }) });
+    ok('…a part two swap properties drive in turn is swapped only by the one its layer names at the instance\'s props: the instance kept whole',
+      whole(withStar), JSON.stringify([withStar.unstated, withStar.open, Object.keys(withStar.anatomy)]));
+    // (the walk records a placed icon's insides only where one is overridden: none here; its name the swap's value in
+    // its folder, as a library's icons are named)
+    const noStar = derive(bar([], 'Icons/Star'), ['Button', 'Dot', 'Star'], { mains: mainsFrom({ Button: button, Dot: dot }) });
+    ok('…and the instance placed there, its target held by no main, is found under the name the instance gives its layer: kept whole',
+      whole(noStar), JSON.stringify([noStar.unstated, noStar.open, Object.keys(noStar.anatomy)])); }
   // a placed menu filled with its own items: the menu's sample items are not drawn, and that hides nothing
   const menu = { contract: 1, component: 'Menu', props: {}, anatomy: { root: { kind: 'container' }, head: { kind: 'text', parent: 'root', color: 'C/text', order: 0 }, list: { kind: 'slot', parent: 'root', content: '{list}', order: 1 }, 'list/sample': { kind: 'text', parent: 'list', color: 'C/text', order: 0 } }, variants: [] };
   const filled = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/text', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/mine': { kind: 'text', parent: 'm/list', color: 'C/red', order: 0 } };
