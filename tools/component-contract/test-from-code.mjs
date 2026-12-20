@@ -10,6 +10,13 @@ import { sharedNames, discover } from '../tokens/build-tokens.mjs';
 import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
+// (this suite runs from-code.mjs's CLI, which holds the measuring lock: a lock of its own, so its children never queue on
+// the real one, where each waiter's want note kept the land's short reads off the measuring slots, report 48ec009a)
+{ const os = await import('node:os'), fs = await import('node:fs'), path = await import('node:path');
+  if (!process.env.TOOLKIT_LOCK_DIR) process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'from-code-lock-'));
+  const { lockDir } = await import('../shared/lock.mjs'), { execFileSync } = await import('node:child_process');
+  const real = execFileSync('git', ['-C', path.dirname(new URL(import.meta.url).pathname), 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+  assert.notEqual(fs.realpathSync(lockDir()), fs.realpathSync(real), 'the suite\'s from-code runs take a lock of their own, never the real measuring lock'); }
 import { judge, shadowKey } from '../parity/external.mjs';
 
 let n = 0;
