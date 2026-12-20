@@ -424,7 +424,8 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
 // claim, unclaim; claims clear when their front lands
 { const plan = path.join(tmp, 'plan.md'), rank = path.join(tmp, 'rank.sh');
   fs.writeFileSync(rank, `#!/bin/sh
-echo "phase: detail"
+echo "  phase p1: detail — its biggest cause covers 2 unit(s) and none spans projects; untouched-unit moves: not computed, judged at review; 2 cause(s), 1 mechanism(s)"
+echo "  phase p2: not computed — 3 stale reading(s)"
 echo "causes ranked by units completed, strictly (a guess holds a unit open)"
 echo "  completes  units  rows  kind       projects  shape"
 echo "          3      4    40  mechanism  p1,p2  self:radius/tokens"
@@ -433,6 +434,13 @@ echo "          1      1     3  detail     p1  self:gap/missing"
   let r = train(main, 'next', '--plan', plan);
   assert.equal(r.code, 2, r.out); assert.match(r.out, /no ranker named for stage S7/, r.out);
   r = train(main, 'next', '--rank', `sh ${rank}`, '--plan', plan);
+  assert.match(r.out, /train: phase p1: detail — its biggest cause covers 2 unit\(s\) and none spans projects; untouched-unit moves: not computed, judged at review; 2 cause\(s\), 1 mechanism\(s\) \(per-unit fronts, larger batches\)\ntrain: phase p2: not computed — 3 stale reading\(s\)\ntrain: top unclaimed cause/, r.out);
+  assert.doesNotMatch(r.out, /no phase printed/, r.out);
+  // (a ranker that prints no phase line: said, never silent)
+  const bare = path.join(tmp, 'bare.sh');
+  fs.writeFileSync(bare, fs.readFileSync(rank, 'utf8').split('\n').filter((l) => !/phase p/.test(l)).join('\n'), { mode: 0o755 });
+  assert.match(train(main, 'next', '--rank', `sh ${bare}`, '--plan', plan).out, /train: no phase printed/);
+  train(main, 'next', '--rank', `sh ${rank}`, '--plan', plan);
   assert.match(r.out, /top unclaimed cause: self:radius\/tokens \(mechanism; completes 3 unit\(s\), touches 4, 40 row\(s\); p1,p2\)\. next: bin\/worktree <name>, then there bin\/train claim "self:radius\/tokens"/, r.out);
   const m = wt('m');
   assert.equal(train(m, 'claim', 'self:radius/tokens').code, 0);

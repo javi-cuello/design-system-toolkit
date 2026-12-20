@@ -297,14 +297,35 @@ export function stageCauses(byProject) {
     return { key, units: g.per.size, completes: [...g.per].filter(([u, k]) => k === len.get(u)).length, projects, unitsIn: Object.fromEntries(projects.map((p) => [p, g.in[p].size])), rows: g.rows, kind: g.per.size >= 2 || projects.length >= 2 ? 'mechanism' : 'detail' };
   }).sort((a, b) => b.completes - a.completes || b.units - a.units || b.rows - a.rows || byCodePoint(a.key, b.key));
 }
-/* Each project's phase from stageCauses' causes: `detail` once the biggest cause among its own units covers two or
-   fewer of them and none of its causes spans projects, `mechanics` otherwise, `none` with no cause left. Whether lands
-   still move units they did not touch, the phase's third condition, takes two measures and is not read here. */
+/* Each project's phase from stageCauses' causes (toolkit-standard §D 28), with a one-line `reason`: `detail` once the
+   biggest cause among its own units covers two or fewer of them, none of its causes spans projects, and lands stop moving
+   units they did not touch; that third condition no data here reads (a round's flips name no commit's touched units), so
+   a detail says it is judged at review. `mechanics` otherwise, `none` with no cause left. The one place the phase is
+   computed: eval.mjs --mechanisms prints it (phaseLines), bin/train next reads that line. */
+export const PHASE_DETAIL_MAX = 2;
+export const UNTOUCHED_NOT_COMPUTED = 'untouched-unit moves: not computed, judged at review';
 export const stagePhases = (projects, causes) => projects.map((p) => {
   const mine = causes.filter((c) => c.unitsIn[p]);
   const biggest = Math.max(0, ...mine.map((c) => c.unitsIn[p])), spanning = mine.filter((c) => c.projects.length > 1).length;
-  return { project: p, phase: !mine.length ? 'none' : biggest <= 2 && !spanning ? 'detail' : 'mechanics', biggest, spanning, mechanisms: mine.filter((c) => c.kind === 'mechanism').length, causes: mine.length };
+  const [phase, reason] = !mine.length ? ['none', 'no cause left']
+    : biggest > PHASE_DETAIL_MAX ? ['mechanics', `a cause covers ${biggest} of its units (over ${PHASE_DETAIL_MAX})`]
+      : spanning ? ['mechanics', `${spanning} cause(s) span projects`]
+        : ['detail', `its biggest cause covers ${biggest} unit(s) and none spans projects; ${UNTOUCHED_NOT_COMPUTED}`];
+  return { project: p, phase, reason, biggest, spanning, mechanisms: mine.filter((c) => c.kind === 'mechanism').length, causes: mine.length };
 });
+/* --mechanisms' phase lines from each project's rankReadings result, read on the self leg (the quick leg, §D 28) by name,
+   whatever leg comes first: a project with a stale self reading is not computed (a stale reading is left out of the
+   ranking, so its biggest cause could under-count), nor one whose run read no self leg. { project: result } → [line]. */
+export function phaseLines(results) {
+  const ok = Object.entries(results).filter(([, r]) => r.self && !r.self.stale.length);
+  const ph = new Map(stagePhases(ok.map(([p]) => p), stageCauses(Object.fromEntries(ok.map(([p, r]) => [p, r.self.by])))).map((x) => [x.project, x]));
+  return Object.entries(results).map(([p, r]) => {
+    if (!r.self) return `  phase ${p}: not computed — the self leg not read (--legs without self)`;
+    if (r.self.stale.length) return `  phase ${p}: not computed — ${r.self.stale.length} stale reading(s)`;
+    const x = ph.get(p);
+    return `  phase ${p}: ${x.phase} — ${x.reason}; ${x.causes} cause(s), ${x.mechanisms} mechanism(s)`;
+  });
+}
 /* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>` (one
    the library's stored file holds as `the library's stored file: <gap>`: it holds out of the same too, so it ranks, labelled
    as nothing the toolkit can fix), and
@@ -3109,14 +3130,15 @@ export const stepRunner = (fd, spawn = spawnSync) => (args, env = null) => spawn
    whose inputs moved since is stale, left out of the ranking and never counted the same. `today` is the tests'. */
 export async function rankReadings(label, where, panel, legs, today = todayBuilt) {
   const m = measure(where, panel, await today(label, where, panel, () => {}), { legs });
-  const out = { asked: 0, by: {}, stale: [], same: [], strict: [], apart: [], held: [] };
+  const out = { asked: 0, by: {}, stale: [], same: [], strict: [], apart: [], held: [], self: legs.includes('self') ? { by: {}, stale: [] } : null };
   // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
   for (const l of legs) out.asked += Object.keys(m.legs[l] || {}).length;
   for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) {
     const id = `${label}:${c}`;
-    if (x.rows && x.stale) { out.stale.push(id); continue; }
+    if (x.rows && x.stale) { out.stale.push(id); if (l === 'self') out.self.stale.push(id); continue; }
     if (!x.rows) continue;
     out.by[`${id}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x);
+    if (l === 'self') out.self.by[id] = out.by[`${id}${legs.length > 1 ? ` (${l})` : ''}`];
     if (isSame(x)) out.same.push(id);
     if (isStrict(x)) out.strict.push(id);
     if (isSameApartFromForeign(x)) out.apart.push(id);
@@ -3138,7 +3160,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const all = opt('--projects');
   if (all && flag('--mechanisms')) {
     // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
-    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [], byProject = {};
+    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [], byProject = {}, results = {};
     let asked = 0;
     for (const p of all.split(',')) {
       const w = req('../snapshot/projects.cjs').layout(null, p);
@@ -3149,7 +3171,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const old = staleContracts(w.paths.components, panel);
       if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
       const r = await rankReadings(p, w, panel, legs);
-      byProject[p] = r.by;
+      byProject[p] = r.by; results[p] = r;
       asked += r.asked; Object.assign(by, r.by); stale.push(...r.stale); same.push(...r.same); strict.push(...r.strict); apart.push(...r.apart); held.push(...r.held);
     }
     console.log('(readings ranked against today\'s inputs, as the report measures them: one whose inputs moved since is stale, left out)');
@@ -3168,8 +3190,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
     // the stage's phase per project and its causes, by toolkit-standard §D 28
     const sc = stageCauses(byProject);
-    console.log('\nphase per project (detail: its biggest cause covers two of its units or fewer and none spans projects; whether lands still move untouched units takes two measures, not read here):');
-    for (const x of stagePhases(Object.keys(byProject), sc)) console.log(`  ${x.project}: ${x.phase} — ${x.causes} cause(s), ${x.mechanisms} mechanism(s), the biggest over ${x.biggest} unit(s), ${x.spanning} spanning projects`);
+    console.log(`\nphase per project, on the self leg (toolkit-standard §D 28: detail when its biggest cause covers ${PHASE_DETAIL_MAX} of its units or fewer, none spans projects and lands stop moving units they did not touch; mechanics otherwise):`);
+    for (const l of phaseLines(results)) console.log(l);
     console.log('\ncauses ranked by units completed, strictly (a mechanism: one shape failing in two units or two projects; a detail otherwise):\n  completes  units  rows  kind       projects  shape');
     for (const c of sc.slice(0, top)) console.log(`${String(c.completes).padStart(11)} ${String(c.units).padStart(6)} ${String(c.rows).padStart(5)}  ${c.kind.padEnd(9)}  ${c.projects.join(',')}  ${c.key}`);
     process.exit(0);

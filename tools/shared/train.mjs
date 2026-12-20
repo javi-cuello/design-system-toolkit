@@ -510,6 +510,8 @@ export function causesOf(text) {
   return [...String(text).slice(at).matchAll(/^ *(\d+) +(\d+) +(\d+) {2}(mechanism|detail) +(\S*) {2}(\S.*)$/gm)]
     .map((m) => ({ completes: +m[1], units: +m[2], rows: +m[3], kind: m[4], projects: m[5], key: m[6].trim() }));
 }
+/* eval.mjs --mechanisms' phase lines (stagePhases, §D 28): [{ project, phase, reason }]. */
+export const phasesOf = (text) => [...String(text).matchAll(/^ {2}phase (\S+): (mechanics|detail|none|not computed) — (.*)$/gm)].map((m) => ({ project: m[1], phase: m[2], reason: m[3] }));
 export function next(from, { rank, plan } = {}) {
   const main = use(mainOf(from)), st = stageOf(plan || undefined), at = st.why ? null : `${st.plan}#${st.id}`;
   const kept = readJSON(T('rank.json')) || {}, cmd = rank || (at && kept[at]);
@@ -518,6 +520,9 @@ export function next(from, { rank, plan } = {}) {
   const r = spawnSync('sh', ['-c', cmd], { cwd: main, encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0) { say(`the ranker failed (exit ${r.status}): ${String(r.stderr || '').trim().split('\n').pop()}`); return 1; }
   const taken = new Set(claims().map((c) => c.key)), causes = causesOf(r.stdout);
+  const phases = phasesOf(r.stdout);
+  if (!phases.length) say('no phase printed: the ranker printed no "phase <project>:" line (eval.mjs --mechanisms prints one a project)');
+  for (const p of phases) say(`phase ${p.project}: ${p.phase} — ${p.reason}${p.phase === 'detail' ? ' (per-unit fronts, larger batches)' : p.phase === 'mechanics' ? ' (one writer per mechanism, small batches)' : ''}`);
   if (!causes.length) { say('the ranker printed no causes table ("causes ranked by units completed")'); return 1; }
   const top = causes.find((c) => !taken.has(c.key));
   if (!top) { say(`every ranked cause is claimed (${taken.size}). next: bin/train status`); return 0; }

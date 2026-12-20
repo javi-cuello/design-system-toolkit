@@ -434,7 +434,17 @@ ok('a component measured since the accept is held until accepted; one that came 
     const r0 = await rankReadings('p', where, [], ['self'], async () => ({ inputs: { tag: 'i1' }, reader: 'r1', chrome: 158 }));
     ok('--mechanisms: a reading whose inputs moved is left out of the ranking as stale, never counted the same; today is asked once a project',
       asked.join() === 'p' && r.stale.join() === 'p:tag' && !r.same.length && !Object.keys(r.by).length && r0.stale.length === 0 && 'p:tag' in r0.by);
-    ok('--mechanisms: today is todayBuilt unless a test gives one', rankReadings.length === 4 && /todayBuilt/.test(String(rankReadings)) && typeof todayBuilt === 'function'); }
+    ok('--mechanisms: today is todayBuilt unless a test gives one', rankReadings.length === 4 && /todayBuilt/.test(String(rankReadings)) && typeof todayBuilt === 'function');
+    // (review of report a2495206: the phase read the first leg named, and a stale reading, left out of the ranking, could
+    // under-count the biggest cause: --mechanisms' phase lines, the project's readings through rankReadings as the CLI reads them)
+    const { phaseLines } = await import('./eval.mjs');
+    const fresh = async () => ({ inputs: { tag: 'i1' }, reader: 'r1', chrome: 158 }), moved = async () => ({ inputs: { tag: 'i2' }, reader: 'r1', chrome: 158 });
+    const selfSecond = await rankReadings('p', where, [], ['second', 'self'], fresh);
+    const lines = phaseLines({ p: selfSecond, q: await rankReadings('q', where, [], ['self'], moved), s: await rankReadings('s', where, [], ['second'], fresh) });
+    ok('--mechanisms: the phase is read on the self leg by name, whatever leg comes first; a project with stale self readings says not computed, with how many; one read without the self leg says so',
+      selfSecond.self && 'p:tag' in selfSecond.self.by && /^ {2}phase p: (none|detail|mechanics) — /.test(lines[0])
+      && lines[1] === '  phase q: not computed — 1 stale reading(s)' && lines[2] === '  phase s: not computed — the self leg not read (--legs without self)'
+      && /const results = \{\}|results = \{\};/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')) && /for \(const l of phaseLines\(results\)\) console\.log\(l\)/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')), lines); }
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } } }));
   ok('a reading with no inputs recorded is stale once today\'s are known', /before its inputs were recorded/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
   const firstText = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8'), key2 = (i) => createHash('sha1').update(`${i}\0${firstText}`).digest('hex');
@@ -1563,6 +1573,15 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     ph.a === 'mechanics' && ph.b === 'mechanics' && ph.c === 'detail' && ph.d === 'none'
     && stagePhases(['a'], stageCauses({ a: by.a }))[0].phase === 'detail'
     && stagePhases(['a'], stageCauses({ a: { ...by.a, 'a:u': [row('q/r.width', 1, null)] } }))[0].phase === 'mechanics', ph);
+  // (report a2495206: the phase computed, each branch with its reason; detail says the untouched-unit condition is judged at review)
+  { const one = (by) => stagePhases(Object.keys(by), stageCauses(by))[0];
+    const two = { 'a:x': [row('k/l.width', 1, null)], 'a:y': [row('k/l.width', 1, null)] };
+    const d = one({ a: two });
+    ok('phase: the biggest cause over two units or fewer, none spanning projects: detail, the untouched-unit condition said as judged at review', d.phase === 'detail' && /biggest cause covers 2 unit\(s\) and none spans projects; untouched-unit moves: not computed, judged at review/.test(d.reason), d);
+    const s = one({ a: two, b: { 'b:x': [row('k/l.width', 1, null)] } });
+    ok('phase: a cause spanning projects: mechanics, with its reason', s.phase === 'mechanics' && /1 cause\(s\) span projects/.test(s.reason), s);
+    const b = one({ a: { ...two, 'a:z': [row('k/l.width', 1, null)] } });
+    ok('phase: a cause over three units or more: mechanics, with its reason', b.phase === 'mechanics' && /covers 3 of its units/.test(b.reason), b); }
   // (review: a component read on two legs counted as two units, and a prop merged with a part's field of its name)
   const legs = stageCauses({ a: { 'a:x (self)': [row('k/l.width', 1, null)], 'a:x (second)': [row('k/l.width', 2, null), row('k.with', {}, null)] } });
   ok('causes: one component on two legs is one unit, complete only when every leg\'s entry is the cause\'s',
