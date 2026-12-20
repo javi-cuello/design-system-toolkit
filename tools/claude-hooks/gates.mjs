@@ -153,6 +153,16 @@ export function isReview(c) {
   return false;
 }
 
+/* An agent launched as a review the push gate would not count, refused at launch rather than at the land: its
+   description says review, its type is not Explore, and its description names no fix (an implementer of a review's
+   findings says fix, apply or address). 2026-12-20 (report 7afa35a0): a general-purpose review ran, the land was
+   refused, and the review ran twice. */
+export function reviewLaunch(input = {}) {
+  const d = String(input.description || '');
+  if (!/review/i.test(d) || input.subagent_type === 'Explore' || /\b(fix|fixes|fixing|apply|applies|address|build)\b/i.test(d)) return null;
+  return `This agent's description says review, but the push gate counts only a fresh read-only reviewer: subagent_type Explore with "review" in its description (toolkit-standard §D 13), so this one (${input.subagent_type || 'general-purpose'}) would not count and the land would be refused. Launch the review as Explore; an agent that builds a review's findings says fix, apply or address in its description.`;
+}
+
 /* Review rounds, per reviewed tree. One fix went through four review rounds, each finding a new Medium or High in the
    same area and each answered with another patch, before the session stepped back and fixed the design flaw two layers
    down: rounds 3 and 4 were wasted (2026-12-01). So the review that would open a tree's third round is refused, and

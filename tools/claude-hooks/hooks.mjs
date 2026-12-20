@@ -265,6 +265,10 @@ if (mode === 'edit') {
       }
     } catch { economy = ''; /* advice only: a check that fails never blocks */ }
   }
+  // a review launched as a type the push gate does not count is refused at launch (gates.mjs reviewLaunch)
+  if (!refused && !gatesOff && ['Agent', 'Task'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
+    try { const { reviewLaunch } = await import('./gates.mjs'); refused = reviewLaunch(payload.tool_input || {}) || refused; } catch { /* a check that fails never blocks */ }
+  }
   // the main session nearing a compaction saves its rulings and prunes its plan first, once a cycle (marked in say)
   const save = !refused ? await saveAsk() : '';
   if (refused) {

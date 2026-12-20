@@ -860,4 +860,14 @@ test('with a meanwhile but no plan, an unchanged repeat brief sends the meanwhil
     assert.match(again, /pass --strict by hand/, 'and in the repeat');
     assert.doesNotMatch(again, /handed over earlier|toolkit-plan-/, 'never naming a plan');
   } finally { fs.rmSync(state, { recursive: true, force: true }); fs.rmSync(path.join(os.tmpdir(), `toolkit-plan-brief-${session_id}`), { force: true }); }
+
+// report 7afa35a0: a review launched as a type the push gate does not count is refused at launch, through the live hook
+{ const session_id = `test-${process.pid}-review-launch`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-review-'));
+  const launch = (input) => { const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path: path.join(dir, 't.jsonl'), tool_name: 'Agent', tool_input: { prompt: 'read the diff', model: 'opus', ...input } }), encoding: 'utf8' }); return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput || {} : {}; };
+  const gp = launch({ description: 'review the change', subagent_type: 'general-purpose' });
+  assert.equal(gp.permissionDecision, 'deny'); assert.match(gp.permissionDecisionReason, /counts only a fresh read-only reviewer/);
+  assert.notEqual(launch({ description: 'review the change', subagent_type: 'Explore' }).permissionDecision, 'deny');
+  assert.notEqual(launch({ description: 'Fix the review findings', subagent_type: 'general-purpose' }).permissionDecision, 'deny');
+  fs.rmSync(dir, { recursive: true, force: true }); }
+
 });
