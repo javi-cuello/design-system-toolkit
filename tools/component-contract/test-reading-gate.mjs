@@ -43,6 +43,12 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('…a held-out count that is not the count that fell stays red, the stated count said', wrong.failed && wrong.lines.some((l) => /2 held-out component\(s\).*its Reading-held-out trailer says 1/.test(l)), wrong.lines.join('\n'));
   const unwritten = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] } });
   ok('a set whose line the copy did not write is a skip, said, never a pass', unwritten.skipped && !unwritten.failed && unwritten.lines.some((l) => /^skip: outside: lib: its held-out set's self line was not written/.test(l)), unwritten.lines.join('\n'));
+  // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:
+  // the base read again holds what is main's apart, said, and the change is held to what is the same in both)
+  const mainMoved = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map(), new Map(), { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
+  ok('outsideFalls onBase: a fall the base\'s own reading shows too is main\'s, said with a re-read owed, never the change\'s red; a held-out one counted, never named', !mainMoved.failed && mainMoved.lines.includes("outside: lib: 2 panel component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh): b, c") && mainMoved.lines.includes("outside: lib: 1 held-out component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh)") && !mainMoved.lines.join().includes('h2'), mainMoved.lines.join('\n'));
+  const both = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, new Map(), new Map(), { panel: { sameSet: ['a', 'b'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
+  ok('…and a component the same on the base that the change leaves out stays red, named, beside main\'s', both.failed && both.lines.some((l) => /^outside: lib: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: b$/.test(l)) && both.lines.some((l) => /already moved on main since abc123456: .*: c$/.test(l)), both.lines.join('\n'));
   const T = fs.mkdtempSync(path.join(R, 'held-trailers-')), tg = (...a) => spawnSync('git', ['-C', T, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
   tg('init', '-q', '-b', 'main'); tg('commit', '-q', '--allow-empty', '-m', 'base');
   tg('commit', '-q', '--allow-empty', '-m', 'older\n\nReading-held-out: lib: 5: an older count, since corrected');
@@ -156,8 +162,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   // (--round: the self line eval.mjs appends to the rounds ledger, every accepted self component the same but
-  // OUTSIDE_FALL's, its commit the reader's own)
-  if (a.includes('--round')) { const fell = (process.env.OUTSIDE_FALL || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c)), commit: (await import('node:child_process')).execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() }) + '\\n'); process.exit(0); }
+  // OUTSIDE_FALL's, this change's alone (the base's own reader, taken out into base-code, drops none), its commit the
+  // reader's own)
+  if (a.includes('--round')) { const cp = await import('node:child_process'), fell = ((fileURLToPath(import.meta.url).includes(\`\${path.sep}base-code\${path.sep}\`) ? '' : process.env.OUTSIDE_FALL) || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c)), commit: (() => { try { return cp.execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })() }) + '\\n'); process.exit(0); }
   // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
   // browser components given)
   if (a.includes('--refusals') && process.env.EVAL_FAIL) process.exit(4); // (a failing eval: staleAccepted says it, never passes over it)
@@ -250,6 +257,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const unreadable = gate();
   ok('…one whose held-out set cannot be read is a skip, said with no name, never a pass', unreadable.status === 77 && /^skip: outside: r: its held-out set cannot be read: not judged$/m.test(unreadable.stdout) && /^outside: q: panel: 2 the same/m.test(unreadable.stdout), said(unreadable));
   fs.rmSync(path.join(pub, 'r'), { recursive: true, force: true });
+  // (report 71729e4e: main moved q's rule after the ledger's line, never re-read; the batch's own files touch none of it.
+  // Main's move is said as main's, never the batch's red; a component the batch itself moves stays red)
+  const workWas = git('rev-parse', 'HEAD').stdout.trim(), dropsBy = (d) => fs.writeFileSync(evalFile, fs.readFileSync(evalFile, 'utf8').replace(/: process\.env\.OUTSIDE_FALL\) \|\| '[^']*'\)/, `: process.env.OUTSIDE_FALL) || '${d}')`));
+  git('checkout', '-q', 'main'); dropsBy('rule'); git('commit', '-qam', 'main moves rule'); git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main');
+  const mainMove = gate();
+  ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
+  dropsBy('rule,box'); git('commit', '-qam', 'the batch moves box');
+  const batchMove = gate();
+  ok('…and beside it, a component the batch itself moves is red, named, main\'s said apart', batchMove.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: box$/m.test(batchMove.stdout) && /already moved on main since .*: rule$/m.test(batchMove.stdout), said(batchMove));
+  git('checkout', '-q', 'main'); git('reset', '-q', '--hard', 'HEAD~1'); git('checkout', '-q', 'work'); git('reset', '-q', '--hard', workWas);
   // (the gate's later cases count the readings it starts: q's ledger leaves, so q is read no more)
   fs.rmSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
