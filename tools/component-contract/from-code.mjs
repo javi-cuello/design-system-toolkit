@@ -6100,7 +6100,7 @@ async function main() {
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
       // (and those of them whose glyph is the box's own masked background, paintsAsBox: the rest paint by an svg's fill)
-      const boxMark = new Set(raw.filter((e) => paintsAsBox(!!e.mark, !!e.svgInside)).map((e) => e.id)); for (const e of raw) delete e.svgInside;
+      const boxMark = new Set(raw.filter((e) => paintsAsBox(!!e.mark, !!e.svgInside)).map((e) => e.id)), svgWrap = new Set(raw.filter((e) => e.mark && e.svgInside).map((e) => e.id)); for (const e of raw) delete e.svgInside;
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
       // a box laid out as a grid: its tracks as the sheet writes them, the one place their sizing is said (the computed
       // list is px alone, css-grid-1 §7.2.6); one whose code states no grid, no tracks nor a child's lines (a box centring
@@ -6595,7 +6595,7 @@ async function main() {
           // its glyphs currentColor: that keyword, the code's own statement, never the token the inherited colour resolves
           // to; a mark painted with a token stays that token: markInherits)
         if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) {
-            const paint = figmaContract && await authoredPaintKeyword(L.tab, styledAt(id), boxMark.has(id), styles);
+            const paint = figmaContract && await authoredPaintKeyword(L.tab, svgWrap.has(id) ? `${styledAt(id)} > svg` : styledAt(id), boxMark.has(id), styles);
             const kw = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint);
             x.background = kw ? 'currentColor' : icon;
             if (kw) inherited.add(id);
