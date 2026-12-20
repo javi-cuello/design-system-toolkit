@@ -63,10 +63,9 @@
     {
       "id": "display-contents-passes-inheritance",
       "fact": "An element drawn display: contents generates no box, so a box value set on it (order, flex, a size, position, margin) lays nothing out; its children still inherit from it, so a value its child takes as inherit is the one set on it.",
-      "status": "derived",
-      "source": "CSS Display 3, display: contents (https://drafts.csswg.org/css-display-3/#valdef-display-contents): the element generates no box but stays in the element tree for inheritance; CSS Cascade 4, inheritance (https://drafts.csswg.org/css-cascade-4/#inheriting). Checked in Chrome by the date picker read on 2026-12-20 (its chevron button took the holder order through its box-less host)",
-      "on": "2026-12-20",
-      "settles": "a test in tools/component-contract/test-from-code.mjs reading in Chrome a control inside a display: contents host whose holder sets its order and size"
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2\" and \"a control inside a contents host that takes its size by inherit reads the size its holder sets on the host: 24\" (in Chrome); CSS Display 3, display: contents (https://drafts.csswg.org/css-display-3/#valdef-display-contents): the element generates no box but stays in the element tree for inheritance; CSS Cascade 4, inheritance (https://drafts.csswg.org/css-cascade-4/#inheriting)",
+      "on": "2026-12-20"
     }
   ]
 }

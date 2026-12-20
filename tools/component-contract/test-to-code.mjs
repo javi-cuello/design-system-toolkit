@@ -2348,6 +2348,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a host that draws no box passes its holder\'s flow place, size and limits, grid cell, offsets and margin to its control, at no weight',
     !!own && ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'grid-row', 'grid-column', 'position', 'inset', 'translate', 'margin'].every((q) => own.d[q] === 'inherit'));
   ok('with no library given, no placed control is reached through a button', !sheetRules(toCss(tile, 'tile', { naming: EL })).some((r) => /> button/.test(r.sel)));
+  // a root that hugs behind that host: the hug is the host's at no weight, so the size a holder sets on the host reaches
+  // the button by inheritance (a date picker's chevron button, 24 wide on hover, read back hugging: its own fit-content
+  // outweighed the inherited 24, 2026-12-20); markup with no holder still hugs, the host's fit-content inherited; with
+  // class naming the control is the root and keeps it
+  const hugger = under({ contract: 1, component: 'Hug button', props: {}, anatomy: { root: { kind: 'container', width: 'hug', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', order: 0, text: 'Go' } }, variants: [] }, { elements: { 'Hug button': 'button' } });
+  const hugEl = sheetRules(toCss(hugger, 'hug-button', { naming: EL })), hugClass = toCss(hugger, 'hug-button');
+  ok('a root that hugs behind a host that draws no box hugs on the host, at no weight, so its holder\'s size reaches the control',
+    hugEl.some((r) => r.sel === ':where(ds-hug-button:not([hidden]))' && r.d['inline-size'] === 'fit-content')
+    && !hugEl.some((r) => /> button$/.test(r.sel) && !/^:where/.test(r.sel) && 'inline-size' in r.d)
+    && hugEl.some((r) => /^:where\(ds-hug-button:not\(\[hidden\]\) > button\)$/.test(r.sel) && r.d['inline-size'] === 'inherit')
+    && has(hugClass, /^\.hug-button$/, { 'inline-size': 'fit-content' }), hugEl);
 }
 // a part scaled with a parent that is stretched between its own parent's edges takes its share of that parent's size, the
 // grandparent's less both offsets (a library's skeleton shimmer, scaled inside a fill stretched over the box)

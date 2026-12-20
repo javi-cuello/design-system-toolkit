@@ -3343,6 +3343,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
   // (a prop whose key code cannot use is never set by the markup (to-markup's unusable-name): it is at its default, so a
   // condition on its default always holds and is left out, and a rule on another value never applies and is not written)
+  // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
+  const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
   for (const r0 of rules) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
@@ -3376,7 +3378,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       // (a part inside a placed component this one passes in, its own: keyed apart, written as it is)
       const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id.replace(EDGE, ''), rootCond, mains, library);
       // (the rule's own lines, written only where it holds any: one that only sets a property under test writes none)
-      const own = [];
+      const own = [], onHost = [];
       let dimmed = false, undimmed = false;
       const tested = [], blocks = [];
       for (const [p, { v, note, knob: k, hook }] of decls) {
@@ -3395,11 +3397,17 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // sets it, or takes it away, has it so while empty as well (report f0002698))
         // (and a size drawn says whose hook it reads where it is routed apart (`hook`, a placed turn's: drawn), none for '')
         const hid = hook !== undefined ? hook : id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : id;
+        // (a root that hugs behind a host that draws no box: the hug is the host's, at no weight, and the control takes it
+        // by the inherit rule above, so a size its holder sets on the host stands over it, as Figma's instance takes the
+        // size its holder gives it; markup with no holder hugs as before. Only where no root rule sizes that axis otherwise,
+        // whose own value on the control would outweigh the inherited hug)
+        if (id === 'root' && hugsOnHost.has(p) && v === 'fit-content') { onHost.push(`    ${p}: ${hid && readOf(hid, p) ? hooked(hid, p, text) : text};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
+      if (onHost.length) lines.push(`  :where(${n.root}${rootCond}:not([hidden])) {`, ...onHost, '  }');
       if (own.length || !(tested.length || blocks.length)) lines.push(`  ${selector} {`, ...own, '  }');
       const paragraphs = `${selector.includes(',') ? `:is(${selector})` : selector}:has(> [data-paragraph])`;
       if (blocks.length) lines.push(`  ${paragraphs} {`, ...blocks, '  }');

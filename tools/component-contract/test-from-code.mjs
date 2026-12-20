@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
+import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -1806,6 +1806,35 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   // (2026-12-11, no guesses: a prop the code does not pass stays absent, held by the compare to the contract's default)
   ok('no args carried is no value: never the one that asks for none', axisValueOf(state, {}) === undefined
     && axisValueOf({ Off: {}, On: { loading: true } }, { 'data-loading': 'false' }) === 'Off' && axisValueOf(state, { 'data-loading': 'false' }) === 'default' && axisValueOf({ Off: {}, On: { disabled: true } }, {}) === 'Off');
+  // an enum's arg the host states at a value no other takes is that axis stated at the one that asks for none: the
+  // generated markup writes every enum prop (data-spacing-deprecated="none"), so a held icon's `none`, overriding the
+  // `spacious` its placed main gives that part, is read and survives the second leg (2026-12-20, a date picker's clear icon)
+  // (only at the arg's own default in its contract, the value toParity gives no args: a value stated that is no other
+  // value's, a bogus one or a hand-written size="sm" against a default md, says nothing; no contract, no default read)
+  { const sp = { none: {}, 'spacious (24px)': { spacingDeprecated: 'spacious-24px' } }, d = { spacingDeprecated: 'none' };
+    ok('an enum arg stated at its contract default reads as the value that asks for none', axisValueOf(sp, { 'data-spacing-deprecated': 'none' }, false, null, d) === 'none'
+      && axisValueOf(sp, { 'data-spacing-deprecated': 'spacious-24px' }, false, null, d) === 'spacious (24px)' && axisValueOf(sp, {}, false, null, d) === undefined);
+    ok('an enum arg stated at a value that is not its default reads as nothing: never the no-args value', axisValueOf(sp, { 'data-spacing-deprecated': 'bogus' }, false, null, d) === undefined
+      && axisValueOf(sp, { 'data-spacing-deprecated': 'none' }) === undefined
+      && axisValueOf({ md: {}, lg: { size: 'lg' } }, { size: 'sm' }, false, null, { size: 'md' }) === undefined && axisValueOf({ md: {}, lg: { size: 'lg' } }, { size: 'md' }, false, null, { size: 'md' }) === 'md'); }
+  { const three = { none: {}, compact: { spacing: 'compact' }, spacious: { spacing: 'spacious' } }, d = { spacing: 'none' };
+    ok('a three-value enum reads its default as the no-args value, another stated as itself', axisValueOf(three, { 'data-spacing': 'none' }, false, null, d) === 'none'
+      && axisValueOf(three, { 'data-spacing': 'compact' }, false, null, d) === 'compact' && axisValueOf(three, { 'data-spacing': 'roomy' }, false, null, d) === undefined); }
+  { const props = [{ key: 'type', name: 'typeOption', renamed: 'type', attr: true }];
+    const axes = attrsByArg({ Type: { Round: {}, Square: { typeOption: 'square' } } }, props), d = defaultsByArg({ props: { type: { type: 'enum', values: ['round', 'square'], default: 'round' }, label: { type: 'string' } } }, props);
+    ok('a renamed arg\'s default is keyed as its host carries it, and read there', JSON.stringify(d) === '{"type":"round"}' && axisValueOf(axes.Type, { type: 'round' }, false, null, d) === 'Round'
+      && axisValueOf(axes.Type, { type: 'oval' }, false, null, d) === undefined && JSON.stringify(defaultsByArg({ props: { size: { default: 'md' } } })) === '{"size":"md"}'); }
+  { const fe = { Rest: {}, Strong: { emphasis: true, tone: 'bold' } }, d = { tone: 'plain' };
+    ok('a value asking a flag and an enum is stated off by its enum at its default alone', axisValueOf(fe, { 'data-tone': 'plain' }, false, null, d) === 'Rest'
+      && axisValueOf(fe, { 'data-tone': 'loud' }, false, null, d) === undefined && restStated([{ emphasis: true, tone: 'bold' }], { 'data-tone': 'plain' }, null) === false); }
+  // (the walk's placed instance, ~the instance branch: its contract's default read through placedAxes, axes and combinations)
+  { const fc = { props: { spacing: { type: 'enum', values: ['none', 'spacious-24px'], default: 'none' } } }, d = defaultsByArg(fc);
+    const axes = { Spacing: { none: {}, 'spacious (24px)': { spacing: 'spacious-24px' } } };
+    const combos = { 'Spacing=none': {}, 'Spacing=spacious (24px)': { args: { spacing: 'spacious-24px' } } };
+    ok('a placed instance stating its contract default reads that axis at the no-args value, axes and combinations alike', placedAxes(axes, null, { 'data-spacing': 'none' }, { defaults: d }).w.Spacing === 'none'
+      && placedAxes(axes, null, { 'data-spacing': 'bogus' }, { defaults: d }).w.Spacing === undefined && placedAxes(axes, null, { 'data-spacing': 'none' }).w.Spacing === undefined
+      && placedAxes(null, combos, { 'data-spacing': 'none' }, { defaults: d }).w.Spacing === 'none' && placedAxes(null, combos, { 'data-spacing': 'spacious-24px' }, { defaults: d }).w.Spacing === 'spacious (24px)'
+      && placedAxes(null, combos, { 'data-spacing': 'bogus' }, { defaults: d }).w.Spacing === undefined && placedAxes(null, combos, {}, { defaults: d }).w.Spacing === undefined); }
   // a placed component its holder's pointer state forwards one to (forwardedAt): the value the mapping takes at the
   // pseudo-class the reader forced on it, never one it did not force, and an attribute's value first
   { const st = { Rest: {}, Hover: { pseudo: 'hover' }, Focus: { pseudo: 'focus-visible' }, Disabled: { disabled: true } };
@@ -4919,9 +4948,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { derive, mainsFrom } = createRequire(import.meta.url)('./derive.cjs');
   const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, sizing: 'FIXED/FIXED', fills: ['#888888'] });
   const chip = { name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', w: 48, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [box('A', 24, 24, 0, 0), box('B', 24, 24, 24, 0)] }] };
-  const panel = { name: 'Panel', id: '2:1', props: {}, variants: [{ name: 'Panel', type: 'COMPONENT', w: 120, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [
-    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', x: 0, y: 0, w: 48, h: 24, sizing: 'HUG/HUG' }, box('Tail', 16, 16, 48, 0)] }] };
-  const contentsRead = (css) => {
+  // (`held`: the width the panel holds the chip at, fixed; none, it hugs)
+  const panelOf = (held) => ({ name: 'Panel', id: '2:1', props: {}, variants: [{ name: 'Panel', type: 'COMPONENT', w: 120, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [
+    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', x: 0, y: 0, w: held || 48, h: 24, sizing: held ? 'FIXED/HUG' : 'HUG/HUG' }, box('Tail', 16, 16, held || 48, 0)] }] });
+  const contentsRead = (css, held = null) => {
+    const panel = panelOf(held);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'contents-host-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
     try {
@@ -4943,6 +4974,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // covers from-code: children-order css-order
     ok('a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2',
       r.status === 0 && !!got && got.anatomy.chip.order === 0 && got.anatomy.tail.order === 1, JSON.stringify([r.status, got && got.anatomy, r.stderr.slice(-400)]));
+    // a control that takes its size from that host, `inherit`, reads the host's: 24 where its holder's rule sizes the host
+    // over the host's own hug (to-code's placed root, c9d74f9c4), a hug where none does (browser-fact:display-contents-passes-inheritance)
+    const inherits = '[data-part="chip"] { display: contents !important; } [data-part="chip"] > :first-child { inline-size: inherit !important; }';
+    const [held, hugs] = [contentsRead(inherits, 24), contentsRead(inherits)];
+    // covers from-code: size-fixed size-hug
+    ok('a control inside a contents host that takes its size by inherit reads the size its holder sets on the host: 24',
+      held.r.status === 0 && !!held.got && held.got.anatomy.chip.width === 24, JSON.stringify([held.r.status, held.got && held.got.anatomy.chip, held.r.stderr.slice(-400)]));
+    ok('…and with no holder size on the host, the host\'s own hug',
+      hugs.r.status === 0 && !!hugs.got && hugs.got.anatomy.chip.width === 'hug', JSON.stringify([hugs.r.status, hugs.got && hugs.got.anatomy.chip, hugs.r.stderr.slice(-400)]));
   }
 }
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
@@ -5314,7 +5354,7 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
-// covers from-code: size-fixed
+// covers from-code: size-fixed size-hug
 ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a calc() of one or a keyword leaves the width to the room',
   rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
 ok('rootSaysWidth: …a custom property is its own only where it resolves to a length that is no percentage; one resolving to 100%, or unresolved, is the room\'s',

@@ -1648,13 +1648,18 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
    and not "false" (markup that writes every flag as a string: selected="false"), off where it is absent or "false".
    Never class, style or the walk's own marks. */
 const HTML_BOOLEAN = new Set(['disabled', 'checked', 'selected', 'readonly', 'required', 'hidden', 'open', 'multiple', 'autofocus', 'inert', 'novalidate', 'formnovalidate', 'default', 'reversed', 'ismap', 'allowfullscreen', 'async', 'defer', 'nomodule', 'playsinline', 'loop', 'muted', 'controls', 'autoplay']);
-export function carries(attrs, k, v) {
+/* The attribute an element carries an arg as, its value, else undefined. Tested by test-from-code.mjs (carries). */
+export function attrOf(attrs, k) {
   // (an arg as markup spells an attribute: isChecked as is-checked, the house's own words for a placed web component)
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   // (and an arg to-markup renamed off an HTML attribute's name, typeOption for Type, which its markup still writes under
   // that attribute: type)
   const renamed = /^([a-z]+)Option\d*$/.exec(String(k));
-  const own = attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
+  return attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
+}
+export function carries(attrs, k, v) {
+  const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  const own = attrOf(attrs, k);
   if (v === true) return own != null && own !== 'false';
   // (an attribute written "false" is off; one absent is off only where it is HTML's own boolean attribute, which its
   // absence states false (HTML, boolean attributes: https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes);
@@ -1679,17 +1684,67 @@ export function attrsByArg(axes, props) {
    whose <button> is disabled because it is busy stays loading), then the pointer state the reader forced on the element
    itself (`pseudo`, the class without its colon: a placed component its holder's state forwards one to, forwardedAt),
    the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
-   off. None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
+   off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
-export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null) {
+export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null) {
   const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
   const hit = fits((k, v) => carries(attrs, k, v)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v)) : undefined) || forced;
-  // (the value that asks for no args, only where the attributes state every other value off: each asks a flag the element
-  // says false, written "false" or an HTML boolean attribute absent (carries); a flag merely unwritten says nothing)
   const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
-  const statedOff = rest && others.length && others.every(([, a]) => Object.entries(a).some(([k, v]) => v === true && carries(attrs, k, false)));
-  return (hit || (statedOff ? rest : []))[0];
+  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults) ? rest : []))[0];
+}
+
+/* Whether an element's attributes state off every value that asks for args (`others`, each its args), so it is at the one
+   that asks for none: each asks a flag the element says false, written "false" or an HTML boolean attribute absent
+   (carries; a flag merely unwritten says nothing), or an enum arg the element states at that arg's own default in the
+   contract (`defaults`, defaultsByArg), the value to-markup's toParity gives no args, as generated markup writes every
+   enum prop, its default too (data-spacing-deprecated="none"). A value stated that is not the default (hand-written
+   size="sm" where the default is md) says nothing; no defaults, no enum read (2026-12-20, no guesses). Tested by
+   test-from-code.mjs. */
+export function restStated(others, attrs, defaults = null) {
+  const atDefault = (k, v) => typeof v === 'string' && defaults != null && defaults[k] != null && attrOf(attrs, k) === String(defaults[k]) && !others.some((b) => typeof b[k] === 'string' && carries(attrs, k, b[k]));
+  return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false)) || atDefault(k, v)));
+}
+
+/* Each contract prop's own default, keyed by its arg as a placed one's mapping names it (attrsByArg's: to-markup's
+   propsOf name, a prop renamed off an HTML attribute's name, typeOption, back to its own, type). `props`: to-markup's
+   propsOf, or none where the mapping keys args by the contract's own keys. A prop with no default stated is left out.
+   Tested by test-from-code.mjs. */
+export function defaultsByArg(c, props = []) {
+  const byKey = new Map(props.map((x) => [x.key, x]));
+  const out = {};
+  for (const [key, p] of Object.entries((c && c.props) || {})) {
+    if (!p || p.default == null) continue;
+    const x = byKey.get(key);
+    out[x && x.attr && x.renamed ? x.key : x ? x.name : key] = p.default;
+  }
+  return out;
+}
+
+/* A placed instance's value on each axis of its component's mapping, from the attributes it carries (axisValueOf), and
+   the value it would take were it not disabled where that differs (`enabledAs`, inheritedDisabled's mark); or, for a
+   mapping that names whole combinations, the one whose args it carries, the most of them, else the one that asks for
+   none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
+   test-from-code.mjs. */
+export function placedAxes(axes, combos, attrs, { innerDisabled = false, pseudo = null, defaults = null } = {}) {
+  const w = {}, enabledAs = {};
+  const plain = Object.fromEntries(Object.entries(attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
+  if (axes) for (const [ax, vals] of Object.entries(axes)) {
+    const got = axisValueOf(vals, attrs, innerDisabled, pseudo, defaults);
+    if (got != null) w[ax] = got;
+    const was = axisValueOf(vals, plain, false, pseudo, defaults);
+    if (got != null && was != null && was !== got) enabledAs[ax] = was;
+  }
+  if (!axes && combos) {
+    const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
+    const asks = named.filter(([, a]) => Object.keys(a).length);
+    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v)));
+    const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+    const rest = named.find(([, a]) => !Object.keys(a).length);
+    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults) ? rest : null);
+    if (at) for (const part of at[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
+  }
+  return { w, enabledAs };
 }
 
 /* A design prop the engine's rule joined to no arg, where the toolkit's own markup renamed it off an HTML attribute's name
@@ -4327,6 +4382,10 @@ export async function governedSource(project, name) {
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
     combosOf: (slug) => combosFor(project.targets.find((y) => y.kind === 'component' && y.folder === slug)),
+    // its contract's defaults, by the contract's own keys (defaultsByArg): a governed mapping lists args only for the values
+    // that ask for some, never the arg and spelling its code gives the default, so one naming an arg otherwise never
+    // matches and restStated reads no enum there (fails safe, no guess)
+    defaultsOf: (slug, fc) => defaultsByArg(fc),
     render: renderOn(tab),
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)
@@ -4631,6 +4690,8 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // there, type="square", which is what a reading of the placed one finds: attrsByArg)
     axesOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? attrsByArg(mappingOf(x).axes || null, propsOf(x, library)) : null; },
     combosOf: () => null,
+    // (its contract's defaults, by each arg as axesOf names it: defaultsByArg)
+    defaultsOf: (slug, fc) => { const x = Object.values(library).find((y) => y.folder === slug); return defaultsByArg(fc, x ? propsOf(x, library) : []); },
     // each read on a clean page (render, below): a forced pointer state never outlives the args it was forced for
     statesAsArg: true,
     // the placed components a render at these args forces a pointer state of their own on (forwardedAt), each part id
@@ -6108,6 +6169,9 @@ async function main() {
         const ownSel = turnedHere ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, contents ? 'contents' : null);
         for (const p of SIZING_CSS) {
           own[p] = loose ? null : await authoredWidth(L.tab, ownSel, p, { raw: true, cache: styles });
+          // (a control that takes it from its box-less host, `inherit`, has the host's own: to-code writes a placed root's
+          // hug there and its holder's size over it, browser-fact:display-contents-passes-inheritance)
+          if (contents && /^\s*inherit\s*$/.test(own[p] || '')) own[p] = await authoredWidth(L.tab, boxSelector(e.id), p, { raw: true, cache: styles });
           up[p] = await authoredWidth(L.tab, loose ? `[data-contract-id="${e.parent}"]` : `[data-contract-up~="${e.id}"]`, p, { raw: true, cache: styles });
         }
         if (own.display == null && turnedHere) own.display = 'block';
@@ -6206,23 +6270,13 @@ async function main() {
           const w = {};
           // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
           // variant); a flag by its presence. Never class, style or the walk's own marks
-          const has = (k, v) => carries(x.attrs, k, v);
-          // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark)
-          const plain = Object.fromEntries(Object.entries(x.attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
-          if (axes) for (const [ax, vals] of Object.entries(axes)) {
-            const got = axisValueOf(vals, x.attrs, x.innerDisabled, C.forwarded.get(id));
-            if (got != null) w[ax] = got;
-            const was = axisValueOf(vals, plain, false, C.forwarded.get(id));
-            if (got != null && was != null && was !== got) (x.enabledAs ||= {})[ax] = was;
-          }
-          // a mapping that names whole combinations: the one whose args the markup carries, the most of them, by its name
-          // (one that asks for no args is the component's default, never read off markup that passes none)
+          // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
+          // whole combinations read the same way; the value that asks for no args only where the markup states every other
+          // off, an enum at its contract's own default: placedAxes, restStated)
           const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
-          if (combos) {
-            const fit = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a) && Object.keys(a.args || a).length && Object.entries(a.args || a).every(([k, v]) => has(k, v)));
-            const best = fit.sort((a, b) => Object.keys(b[1].args || b[1]).length - Object.keys(a[1].args || a[1]).length)[0];
-            if (best) for (const part of best[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
-          }
+          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null });
+          Object.assign(w, pa.w);
+          if (Object.keys(pa.enabledAs).length) x.enabledAs = { ...(x.enabledAs || {}), ...pa.enabledAs };
           if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
           // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
           // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
