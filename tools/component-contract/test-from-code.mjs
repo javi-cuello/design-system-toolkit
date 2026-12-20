@@ -198,6 +198,17 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       !saysCurrentColor([[D('color', 'var(--x, currentColor)')], [D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], 'color')
       && !saysCurrentColor([[D('color', 'var(--glyph)')], [D('--glyph', 'currentColor'), D('color', 'var(--ds-text)')]], 'color')
       && !saysCurrentColor([[D('color', 'currentColor')], [D('color', 'inherit')], []], 'color'));
+    // (a mark drawn as a box, its glyph painted in its own color, whose own color is the keyword (to-markup's markSays,
+    // style="color: currentColor") paints in the colour around it, a token on its placer whatever: the code's own statement;
+    // an svg mark's paint is its fill, and a mark naming a token or declaring none says no keyword: paintsCurrentColor)
+    { const { paintsCurrentColor } = await import('../parity/external.mjs');
+      ok('a box mark whose own color is currentColor, reached through a var too, paints the keyword; an svg, a token or none does not',
+        paintsCurrentColor([[D('color', 'currentColor')], [D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true)
+        && paintsCurrentColor([[D('color', 'var(--glyph)')], [D('--glyph', 'currentColor'), D('color', 'var(--ds-icon)')]], true)
+        && !paintsCurrentColor([[D('color', 'currentColor')], [D('color', 'var(--ds-icon)')]], false)
+        && !paintsCurrentColor([[D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true)
+        && !paintsCurrentColor([[], [D('color', 'currentColor')]], true)
+        && paintsCurrentColor([[D('fill', 'currentColor')]], false)); }
     // (and a custom property set to inherit, unset or revert takes its parent's: the chain goes on there)
     ok('a var set to inherit on the element is followed to the parent\'s value',
       saysCurrentColor([[D('background-color', 'var(--bg)'), D('--bg', 'inherit')], [D('--bg', 'currentColor')]], 'background')

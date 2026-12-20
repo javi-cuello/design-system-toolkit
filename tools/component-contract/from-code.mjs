@@ -5309,7 +5309,7 @@ async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, authoredCurrentColor, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -6549,7 +6549,7 @@ async function main() {
           // its glyphs currentColor: that keyword, the code's own statement, never the token the inherited colour resolves
           // to; a mark painted with a token stays that token: markInherits)
         if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) {
-            const paint = figmaContract && (await authoredCurrentColor(L.tab, styledAt(id), 'fill', styles) || await authoredCurrentColor(L.tab, styledAt(id), 'background', styles));
+            const paint = figmaContract && await authoredPaintKeyword(L.tab, styledAt(id), mark.has(id), styles);
             x.background = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint) ? 'currentColor' : icon;
             if (boxFill != null) boxGone.add(id);
           }

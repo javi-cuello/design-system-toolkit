@@ -1275,8 +1275,9 @@ export function varChain(levels, property, { leading = false, value } = {}) {
    reads whichever of background-color and the background shorthand wins the cascade on the element. Each var() followed
    to where it is set (a custom property inherits: one set to inherit, unset or revert takes its parent's), an unset or
    initial one to its fallback; a value with anything beside one whole var() or the keyword (a colour, a token's var whose
-   value is a colour) is no keyword. Tested by test-from-code.mjs. */
-export function saysCurrentColor(levels, property) {
+   value is a colour) is no keyword. `own`: the element's own declaration alone, on color too (whether it states the keyword
+   itself, paintsCurrentColor). Tested by test-from-code.mjs. */
+export function saysCurrentColor(levels, property, { own = false } = {}) {
   const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i, KEY = /^\s*currentcolor\s*$/i;
   const L0 = levels || [];
   const declared = (styles) => (property === 'background' ? winningOf(styles, ['background-color', 'background']) : winning(styles, property, { raw: true }));
@@ -1292,7 +1293,7 @@ export function saysCurrentColor(levels, property) {
     const set = j < L0.length ? winning(L0[j], m[1], { raw: true }) : null;
     return set != null && !/^\s*initial\s*$/i.test(set) ? resolve(set, j, depth + 1) : resolve(m[2], i, depth + 1);
   };
-  if (property !== 'color' && property !== 'fill') return resolve(L0[0] && declared(L0[0]), 0, 0) === 'key';
+  if (own || (property !== 'color' && property !== 'fill')) return resolve(L0[0] && declared(L0[0]), 0, 0) === 'key';
   for (let i = 0; i < L0.length; i++) {
     const r = resolve(declared(L0[i]), i, 0);
     if (r === 'pass' || (r === 'key' && property === 'color')) continue;
@@ -1312,6 +1313,19 @@ export function winningOf(styles, properties) {
     if (p.important || /!important/.test(p.value)) important = value; else normal = value;
   }
   return important ?? normal;
+}
+/* Whether a mark's glyph paints in the colour around the mark, as the code states it: its own fill or background, followed
+   up its var chain, is the keyword (saysCurrentColor); or, for a mark drawn as a box (`box`: no svg, its glyph painted in
+   its own color, which the reader reads), the color the mark itself declares is the keyword, so the glyph is the colour
+   around it (CSS Color 4 §6.4: currentcolor on color is inherit). A mark that declares no color of its own, or one that
+   names a token, says no keyword. Tested by test-from-code.mjs. */
+export function paintsCurrentColor(levels, box) {
+  if (saysCurrentColor(levels, 'fill') || saysCurrentColor(levels, 'background')) return true;
+  return !!box && saysCurrentColor(levels, 'color', { own: true });
+}
+export async function authoredPaintKeyword(tab, selector, box, cache = null) {
+  const levels = await matchedLevels(tab, selector, cache);
+  return !!levels && paintsCurrentColor(levels, box);
 }
 export async function authoredCurrentColor(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
