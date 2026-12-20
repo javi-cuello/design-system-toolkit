@@ -32,7 +32,7 @@
  * Written 2026-10-05 from a scratch run that found three real differences in
  * one library's Button in 31 seconds.
  */
-import { CLEARED, throughHooks, hookFrom } from '../component-contract/rules.mjs';
+import { CLEARED, throughHooks, hookFrom, NUMBER } from '../component-contract/rules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
-import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner } from './values.mjs';
+import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { lockfiles } from './session.mjs';
 import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
@@ -766,7 +766,7 @@ export function cssShadows(css) {
   if (cur.trim()) parts.push(cur);
   return parts.map((p) => {
     const color = (p.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-    const nums = p.replace(color, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?(?=px)|\b0\b/g) || [];
+    const nums = p.replace(color, '').match(new RegExp(`${NUMBER}(?=px)|\\b0\\b`, 'g')) || [];
     return { inset: /\binset\b/.test(p), x: +nums[0] || 0, y: +nums[1] || 0, blur: +nums[2] || 0, spread: +nums[3] || 0, color };
   });
 }
@@ -1023,7 +1023,7 @@ export async function authoredWidth(tab, selector, property, { raw = false, cach
   // control so, to-code's through (browser-fact:display-contents-passes-inheritance); read as the word, a pinned close
   // button's `inset: inherit` was both edges, stretched. throughInherit)
   const v = throughInherit(levels, property, undefined, { rtl: rtlOf(levels) }).value;
-  return raw ? v : v != null && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(v.trim()) ? +parseFloat(v) : null;
+  return raw ? v : pxOf(v);
 }
 
 /* What `inherit` takes: the parent's value (CSS Cascade 4 §7.3.1, https://www.w3.org/TR/css-cascade-4/#inherit), for an
@@ -1031,14 +1031,15 @@ export async function authoredWidth(tab, selector, property, { raw = false, cach
    writes none, as a property inherits (§7.2), for any other the initial value, none written. A custom property inherits
    (CSS Variables 1 §2). */
 const INHERIT = /^\s*inherit\s*$/i;
-export const INHERITED_CSS = /^(--[\w-]+|color|font(-[\w-]+)?|line-height|letter-spacing|word-spacing|text-(align|align-last|indent|transform|shadow|rendering|wrap)|white-space(-collapse)?|direction|visibility|cursor|writing-mode|hyphens|overflow-wrap|word-break|tab-size|caret-color|accent-color|list-style(-[\w-]+)?|quotes|fill(-[\w-]+)?|stroke(-[\w-]+)?|-webkit-text-[\w-]+)$/;
+export const INHERITED_CSS = /^(--[\w-]+|color|color-scheme|color-interpolation(-filters)?|font(-[\w-]+)?|line-height|line-break|letter-spacing|word-spacing|word-wrap|text-(align|align-all|align-last|indent|transform|shadow|rendering|wrap|wrap-mode|wrap-style|orientation|justify|combine-upright|underline-position|underline-offset|decoration-skip-ink|emphasis(-[\w-]+)?|size-adjust|spacing-trim|autospace|anchor)|white-space(-collapse)?|hanging-punctuation|direction|visibility|cursor|pointer-events|writing-mode|hyphens|hyphenate-[\w-]+|overflow-wrap|word-break|tab-size|caret-color|caret-shape|accent-color|forced-color-adjust|print-color-adjust|image-rendering|image-orientation|list-style(-[\w-]+)?|quotes|border-collapse|border-spacing|caption-side|empty-cells|orphans|widows|ruby-(position|align)|math-(depth|style|shift)|fill(-[\w-]+)?|stroke(-[\w-]+)?|marker(-start|-mid|-end)?|paint-order|clip-rule|shape-rendering|dominant-baseline|-webkit-text-[\w-]+)$/;
 /* A side's physical longhand (top, margin-right) for its logical one by direction, horizontal writing assumed
    (inset-inline-end is right left to right; CSS Logical Properties 1 §4, https://www.w3.org/TR/css-logical-1/#box). */
 export function physicalSide(name, rtl = false) {
-  const m = /^(inset|margin|padding|border)-(inline|block)-(start|end)(-width)?$/.exec(name);
-  if (!m || (m[1] === 'border') !== !!m[4]) return name;
-  const side = m[2] === 'block' ? (m[3] === 'start' ? 'top' : 'bottom') : (m[3] === 'start') !== rtl ? 'left' : 'right';
-  return m[1] === 'inset' ? side : `${m[1]}-${side}${m[4] || ''}`;
+  const m = /^(inset|margin|padding|border)-(?:inline|block)-(?:start|end)(-width)?$/.exec(name);
+  if (!m) return name;
+  // (the physical side whose logical name by this direction is `name`: values.mjs shorthandOf, the one map of the two)
+  const sides = ['top', 'right', 'bottom', 'left'].map((x) => (m[1] === 'inset' ? x : m[1] === 'border' ? `border-${x}-width` : `${m[1]}-${x}`));
+  return sides.find((x) => (shorthandOf(x, { logical: true, rtl }) || {}).longhand === name) || name;
 }
 /* A property's value at an element as written (`levels` its own styles and then each ancestor's, `read(level, name)` one
    level's value as written), an `inherit` followed up the levels: the parent's, by any name that writes it (a side
@@ -1051,15 +1052,18 @@ export function throughInherit(levels, property, read = (l, n) => winning(l || [
   const passes = INHERITED_CSS.test(property), side = physicalSide(property, rtl);
   // (a size by its other name: width is inline-size in horizontal writing, height block-size, as their min and max)
   const sized = /^((?:min-|max-)?)(width|height|inline-size|block-size)$/.exec(property), other = sized && `${sized[1]}${{ width: 'inline-size', height: 'block-size', 'inline-size': 'width', 'block-size': 'height' }[sized[2]]}`;
-  const at = (l, i) => (i === 0 ? read(l, property) : read(l, property) ?? (other ? read(l, other) : sideWinner(l || [], side, rtl, (n) => firstSet(levels.slice(i), n))));
+  // (an ancestor's sides by its own direction: a parent's inset-inline-end is its right where it runs left to right,
+  // whatever the element's; `read(level, name, i)` is told the level's index so)
+  const at = (l, i) => (i === 0 ? read(l, property, i) : read(l, property, i) ?? (other ? read(l, other, i) : shorthandOf(side) ? sideWinner(l || [], side, rtlAt(levels, i, rtl), (n) => firstSet(levels.slice(i), n)) : null));
   for (let i = 0; i < (levels || []).length; i++) {
     const v = at(levels[i], i);
     if (v == null ? !(i === 0 ? unwritten : passes) : !INHERIT.test(v)) return v == null ? { value: null, at: -1 } : { value: v, at: i };
   }
   return { value: null, at: -1 };
 }
-// the direction an element's levels write, as it inherits
+// the direction an element's levels write, as it inherits; rtlAt, the level `i`'s own (`rtl` the element's, level 0)
 const rtlOf = (levels) => /^\s*rtl\s*$/i.test(throughInherit(levels, 'direction', undefined, { unwritten: true }).value || '');
+const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : rtlOf(levels.slice(i)));
 
 /* The selector of the rule a property's winning declaration on the element came from (null: inline, or none): which
    condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
@@ -1165,7 +1169,7 @@ export function hooksThrough(got) {
     const valueOf = (name) => throughInherit(levels, name, undefined, { unwritten: true }).value;
     // (and the rule that set it, by its selector: the declaration that wins it at the nearest level that sets it)
     // (as winning picks it: !important over the rest, a declaration Chrome could not parse left out)
-    const fromOf = (name) => { for (const level of levels) { let normal = null, important = null; for (const st of level || []) for (const p of st.cssProperties || []) { if (p.name !== name || p.disabled || p.parsedOk === false || p.value == null) continue; const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null }; if (p.important || /!important/.test(p.value)) important = got; else normal = got; } if (important || normal) return important || normal; } return null; };
+    const fromOf = (name) => { for (const level of levels) { let normal = null, important = null; for (const st of level || []) for (const p of st.cssProperties || []) { if (p.name !== name || p.disabled || p.parsedOk === false || p.value == null) continue; const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null }; if (p.important || /!important/.test(p.value)) important = got; else normal = got; } const won = important || normal; if (won && !INHERIT.test(won.value)) return won; } return null; };
     return levels.map((level) => (level || []).map((st) => (!(st.cssProperties || []).some((p) => p.value && p.value.includes('__')) ? st
       : { ...st, cssProperties: st.cssProperties.flatMap((p) => { if (!p.value || p.name.startsWith('--') || !p.value.includes('__')) return [p]; const v = throughHooks(p.value, valueOf), from = hookFrom(p.value, fromOf); return v == null ? [] : [{ ...p, value: v, ...(from && { hookFrom: from }) }]; }) })));
   };
@@ -1195,7 +1199,7 @@ export async function authoredVars(tab, selector, property, cache = null, opts =
    authoredVars follows a property's. */
 export async function authoredSideVars(tab, selector, longhand, rtl = false, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  const t = levels && throughInherit(levels, longhand, (l) => sideWinner(l || [], longhand, rtl, (name) => firstSet(levels, name)), { rtl });
+  const t = levels && throughInherit(levels, longhand, (l, _n, i) => sideWinner(l || [], longhand, rtlAt(levels, i, rtl), (name) => firstSet(levels.slice(i), name)), { rtl });
   return t && t.value ? varChain(levels.slice(t.at), null, { value: t.value }) : [];
 }
 
@@ -1205,7 +1209,7 @@ export async function authoredSideVars(tab, selector, longhand, rtl = false, cac
    there, never taken for unwritten. */
 export async function authoredSide(tab, selector, longhand, rtl = false, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  return levels ? throughInherit(levels, longhand, (l) => sideWinner(l || [], longhand, rtl, (name) => firstSet(levels, name)), { rtl }).value : null;
+  return levels ? throughInherit(levels, longhand, (l, _n, i) => sideWinner(l || [], longhand, rtlAt(levels, i, rtl), (name) => firstSet(levels.slice(i), name)), { rtl }).value : null;
 }
 
 /* The custom properties a value lists as whole layers of its own (a box-shadow that adds a ring to an effect token:
@@ -1405,8 +1409,11 @@ export function winning(styles, property, { raw = false } = {}) {
   }
   const v = important ?? normal;
   if (raw) return v;
-  return v && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(v.trim()) ? +parseFloat(v) : null;
+  return pxOf(v);
 }
+// a value written as a px length, as a number; null for anything else (rules.mjs NUMBER, a length in exponent form too)
+const PX_LENGTH = new RegExp(`^${NUMBER}px$`);
+const pxOf = (v) => (v != null && PX_LENGTH.test(String(v).trim()) ? +parseFloat(v) : null);
 
 /* A project's code library, opened: the library built elsewhere that its
    context document's `code.parity` describes (tools/parity/project.mjs

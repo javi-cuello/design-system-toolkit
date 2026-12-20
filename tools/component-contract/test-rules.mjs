@@ -248,6 +248,13 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
   // its box read as no vector and design-shape filled it in, 2026-12-20)
   ok('a placed component\'s mask with no arcs stretched over its box keeps the main\'s paths',
     JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === JSON.stringify({ arcs: false, paths: sq }), JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)));
+  // end to end, a status glyph as a placed component draws it: several paths of their own rules (a disc, its mark cut
+  // out), no arcs, its mask written at 16 by 16 and laid out at 20 by 20 inside the instance: read back off the box,
+  // the paths as drawn, each with its rule
+  const glyph = [{ windingRule: 'NONZERO', data: 'M 8 0 L 16 8 L 8 16 L 0 8 Z' }, { windingRule: 'EVENODD', data: 'M 7 3 L 9 3 L 9 10 L 7 10 Z M 7 11 L 9 11 L 9 13 L 7 13 Z' }];
+  const gm = pathsToMask(glyph, 16, 16), gb = pathsOfBox({ maskImage: gm, ariaHidden: true, children: 0, text: '' }, 'graphic');
+  ok('a placed status glyph\'s mask of several paths and no arcs, laid out larger, reads back as its paths with their rules',
+    JSON.stringify(maskOfBox(gb, gm, 20, 20, true)) === JSON.stringify({ arcs: false, paths: glyph }), JSON.stringify(maskOfBox(gb, gm, 20, 20, true)));
   // a third of 14 by 24 lays out 4.671875 by 8 (1/64 px steps), of 4 by 24 1.328125 by 8: even, though w/4·24 is
   // 7.969 (not within 0.01, nor the scales within 1e-3); a 1000-unit viewBox at 1000.5 by 1000 is uneven, though its
   // scales differ by under 1e-3 (half a pixel, many units)

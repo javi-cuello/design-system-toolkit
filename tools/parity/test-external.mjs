@@ -523,4 +523,9 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
   fail = false;
   ok('a failed prefetch caches nothing: the read asks again, raising its own error, then answering once Chrome does',
     fresh.size === 0 && raised && (await authoredVars(flaky, '.a', 'color', fresh)).join() === '--c1'); }
+// a hook set to inherit at the nearest level that sets it: the rule that set it is the parent's, further up
+{ const { hooksThrough } = await import('./external.mjs');
+  const levels = [[{ selector: '.part', cssProperties: [{ name: 'background', value: 'var(--x__part__bg, red)' }] }], [{ selector: '.mid', cssProperties: [{ name: '--x__part__bg', value: 'inherit' }] }], [{ selector: '.host', cssProperties: [{ name: '--x__part__bg', value: 'blue' }] }]];
+  const p = hooksThrough({ levels }).levels[0][0].cssProperties[0];
+  ok('a hook set to inherit is followed up: its value and the rule that set it are the parent\'s', p.value === 'blue' && p.hookFrom === '.host'); }
 console.log(`${n}/${n} passed`);

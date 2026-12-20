@@ -39,8 +39,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     [{ cssProperties: [{ name: 'position', value: 'absolute' }, { name: 'right', value: '0px' }] }], [{ cssProperties: [{ name: 'left', value: '9px' }] }]]]]);
   const got = await Promise.all(['position', 'left', 'right', 'inline-size'].map((p) => authoredWidth(null, sel, p, { raw: true, cache })));
   const px = await authoredWidth(null, sel, 'right', { cache });
-  ok('a value taken as inherit is read as the parent\'s as written, none where the parent writes none',
-    JSON.stringify(got) === '["absolute",null,"0px",null]' && px === 0, JSON.stringify([got, px]));
+  ok('a value taken as inherit is read as the parent\'s as written', got[0] === 'absolute' && got[2] === '0px', JSON.stringify(got));
+  ok('…none where the parent writes none', got[1] === null && got[3] === null, JSON.stringify(got));
+  ok('…and in px where it is a px length', px === 0, JSON.stringify(px));
 }
 // …by any name the parent writes it under: a holder writes its place logically (inset-inline-end), its control takes
 // `inset: inherit` (right); an inherited property past a parent that writes none; the word in any case; and every reader
@@ -53,9 +54,34 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const got = await Promise.all(['right', 'top', 'margin-left', 'color', 'width'].map((p) => authoredWidth(null, sel, p, { raw: true, cache })));
   const side = await authoredSide(null, sel, 'padding-left', false, cache), value = await authoredValue(null, sel, 'margin-left', cache), px = await authoredWidth(null, sel, 'right', { cache });
   const chain = varChain(cache.get(sel), 'inline-size');
-  ok('an inherit is followed by the name the parent writes it under, past a parent that writes none of an inherited property, in any case, by every reader',
-    JSON.stringify(got) === '["0px","2px","4px","red","var(--w)"]' && side === '3px' && value === '4px' && px === 0 && JSON.stringify(chain) === '["--w","--t"]', JSON.stringify([got, side, value, px, chain]));
+  ok('an inherit is followed by the logical name the parent writes it under', got[0] === '0px' && got[1] === '2px' && got[2] === '4px', JSON.stringify(got));
+  ok('…past a parent that writes none of an inherited property', got[3] === 'red', JSON.stringify(got));
+  ok('…by a size\'s other name', got[4] === 'var(--w)', JSON.stringify(got));
+  ok('…the word in any case', got[1] === '2px' && side === '3px', JSON.stringify([got, side]));
+  ok('…by authoredSide and authoredValue alike', side === '3px' && value === '4px', JSON.stringify([side, value]));
+  ok('…by authoredWidth in px', px === 0, JSON.stringify(px));
+  ok('…and by varChain through a custom property set to inherit', JSON.stringify(chain) === '["--w","--t"]', JSON.stringify(chain));
 }
+// an ancestor's logical sides by its own direction, not the element's: a left-to-right holder's inset-inline-end is its
+// right, though the control inside runs right to left; a right-to-left holder's is its left
+{ const { authoredWidth, authoredSide } = await import('../parity/external.mjs');
+  const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
+  const sel = '.c';
+  const ltr = new Map([[sel, [L({ direction: 'rtl', right: 'inherit', left: 'inherit', 'padding-right': 'inherit' }), L({ direction: 'ltr', 'inset-inline-end': '5px', 'padding-inline-end': '6px' })]]]);
+  const rtl = new Map([[sel, [L({ right: 'inherit', left: 'inherit', 'padding-left': 'inherit' }), L({ 'inset-inline-end': '5px', 'padding-inline-end': '6px' }), L({ direction: 'rtl' })]]]);
+  const a = await Promise.all(['right', 'left'].map((p) => authoredWidth(null, sel, p, { raw: true, cache: ltr })));
+  const b = await Promise.all(['right', 'left'].map((p) => authoredWidth(null, sel, p, { raw: true, cache: rtl })));
+  ok('an inherit of a side reads a left-to-right parent\'s inline end as its right, though the element runs right to left', JSON.stringify(a) === '["5px",null]', JSON.stringify(a));
+  ok('…and a right-to-left parent\'s as its left, its direction inherited from further up', JSON.stringify(b) === '[null,"5px"]', JSON.stringify(b));
+  ok('…by authoredSide alike', await authoredSide(null, sel, 'padding-right', true, ltr) === '6px' && await authoredSide(null, sel, 'padding-left', false, rtl) === '6px'); }
+// the logical side's physical name by direction, through values.mjs shorthandOf's one map; any other name as it is
+{ const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
+  ok('a logical side is its physical longhand by direction', physicalSide('inset-inline-end') === 'right' && physicalSide('inset-inline-end', true) === 'left' && physicalSide('margin-block-start') === 'margin-top'
+    && physicalSide('padding-inline-start', true) === 'padding-right' && physicalSide('border-inline-start-width') === 'border-left-width');
+  ok('…and any other name is itself', physicalSide('border-inline-start') === 'border-inline-start' && physicalSide('width') === 'width' && physicalSide('inset-inline') === 'inset-inline');
+  ok('inherited properties include pointer-events, text-orientation, border-spacing and the rest; others do not',
+    ['pointer-events', 'text-orientation', 'border-spacing', 'border-collapse', 'color-scheme', 'paint-order', 'text-underline-offset', 'widows'].every((x) => INHERITED_CSS.test(x))
+    && !['width', 'border-color', 'text-decoration-color', 'text-overflow', 'opacity'].some((x) => INHERITED_CSS.test(x))); }
 // the props a mark says the component it marks is given (to-markup's data-with), read as that instance's, each
 // variant's as its set; a mark that stayed a graphic keeps none (a search's base at Large and Expanded, 2026-12-10)
 { const { markWithRead } = await import('./from-code.mjs');
