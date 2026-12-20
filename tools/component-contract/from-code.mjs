@@ -2026,7 +2026,13 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
     for (const a of [base, ...vs.map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) {
       if (!named.has(id) || e.kind !== 'instance' || [a, base].some((x) => Object.keys(x).some((k) => k.startsWith(`${id}/`)))) continue;
       const m = mainOf(e.component, e.key), d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
-      if (d && named.get(id).has(d.key)) { drawingLayers(a, id, e, d, mainOf, atProps); moved = true; }
+      if (!d || !named.get(id).has(d.key)) continue;
+      drawingLayers(a, id, e, d, mainOf, atProps); moved = true;
+      // (a mark the reading colours, in the base or any variant, states its colour there: its glyph laid down in the
+      // main's colour too would say two, one of them the colour the code replaced. Review, 2026-12-20)
+      if ([base, ...vs.map((v) => v.add || {})].some((x) => x[id] && 'background' in x[id]) || vs.some((v) => Object.hasOwn(v.set || {}, `${id}.background`))) {
+        const g = a[`${id}/${d.key}`]; delete g.background; delete g.collections;
+      }
     }
   }
   // (the variants whose `when` holds wherever v's does, fewest props named first: their adds and their sets' modesIn
@@ -2041,6 +2047,7 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
   const drawn = (v, to) => ({ ...((v.set && v.set[`${to}.modes`]) || ((v.add || {})[to] || addedUnder(v, to) || base[to] || {}).modes || {}) });
   // (each base move, `${id}\n${k}` → the layer it went to: a variant that no longer says it there clears it there)
   const baseMoved = new Map();
+  const keys = (v) => Object.keys(v.when || {}).length;
   const take = (a, id, e, said, v, put) => {
     const pairs = parse(e.modesIn);
     if (pairs.length) said[id] = pairs; else if (v) delete said[id]; // (a variant's add of the mark says its own, or none)
@@ -2057,6 +2064,23 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
     }
     if (e.modes && !Object.keys(e.modes).length) delete e.modes;
   };
+  // (a mark one variant adds, saying a mode inside, whose mode a variant that partly overlaps it sets: where both hold the
+  // set lands on the added mark, so a layer at both their props, empty, is put in for the loop below to move it into,
+  // after every variant as narrow as it; one left empty is taken out. Review, 2026-12-20)
+  const fits = (a, b) => Object.entries(a.when || {}).every(([k, x]) => !(k in (b.when || {})) || b.when[k] === x);
+  const made = [];
+  for (const u of [...vs]) for (const [id, e] of Object.entries(u.add || {})) {
+    const ks = parse(e.modesIn).map(([k]) => k);
+    if (u.combination || !ks.length) continue;
+    for (const v of [...vs]) {
+      const m = v !== u && !v.combination && fits(u, v) && (v.set || {})[`${id}.modes`];
+      if (!m || typeof m !== 'object' || !ks.some((k) => k in m) || under(v).includes(u) || under(u).includes(v)) continue;
+      const when = { ...u.when, ...v.when };
+      if (vs.some((x) => !x.combination && sameWhen(x.when || {}, when))) continue;
+      const w = { when, set: {} }, at = vs.findIndex((x) => x.combination || keys(x) > keys(w));
+      vs.splice(at < 0 ? vs.length : at, 0, w); saidBy.set(w, {}); made.push(w);
+    }
+  }
   const inBase = {}, emptied = [];
   for (const [id, e] of Object.entries(base)) take(base, id, e, inBase);
   for (const v of fromCode.variants || []) {
@@ -2082,14 +2106,21 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
       if (!(k in now)) continue;
       delete now[k]; (v.set ||= {})[`${to}.modes`] = now; moved = true;
     }
-    if (!s) continue;
     for (const [id, pairs] of Object.entries(said)) {
-      const m = s[`${id}.modes`];
+      // (none of its own: the last set under it that gives the mark modes is what lands there, where it names a mode
+      // said inside, a set of v's own written to move it)
+      let m = v.set && v.set[`${id}.modes`];
+      if (!(v.set && `${id}.modes` in v.set)) {
+        const up = under(v).filter((u) => u.set && `${id}.modes` in u.set).pop(), h = up && up.set[`${id}.modes`];
+        if (!h || typeof h !== 'object' || !pairs.some(([k, path]) => k in h && ((v.add || {})[`${id}/${path}`] || addedUnder(v, `${id}/${path}`) || base[`${id}/${path}`]))) continue;
+        m = (v.set ||= {})[`${id}.modes`] = { ...h };
+      }
       if (!m || typeof m !== 'object') continue;
+      const vs_ = v.set;
       for (const [k, path] of pairs) {
         const to = `${id}/${path}`;
         if (!(k in m) || !((v.add || {})[to] || addedUnder(v, to) || base[to])) continue;
-        s[`${to}.modes`] = { ...drawn(v, to), [k]: m[k] }; delete m[k]; moved = true;
+        vs_[`${to}.modes`] = { ...drawn(v, to), [k]: m[k] }; delete m[k]; moved = true;
       }
       // (kept, emptied: the set replaces the mark's whole modes, so dropping it would bring the base's back)
       if (!Object.keys(m).length) emptied.push([v, id]);
@@ -2098,13 +2129,17 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
   // (an emptied set dropped where nothing under it draws the mark with any modes: no add, no base, no wider variant's set
   // left with some; the widest first, so a wider one dropped is not counted. 2026-12-20: a button's icon, added with
   // none, kept an empty set in every variant that moved its mode inside)
-  const keys = (v) => Object.keys(v.when || {}).length;
   for (const [v, id] of emptied.sort(([a], [b]) => keys(a) - keys(b))) {
     if (Object.keys(((v.add || {})[id] || addedUnder(v, id) || base[id] || {}).modes || {}).length) continue;
     if (under(v).some((u) => u.set && u.set[`${id}.modes`] && Object.keys(u.set[`${id}.modes`]).length)) continue;
     if (under(v).some((u) => u.set && `${id}.modes` in u.set && !emptied.some(([x, i]) => x === u && i === id))) continue;
+    // (nor where a variant that partly overlaps v's sets the mark some modes: where both hold, v's set overrides it, and
+    // dropped, that variant's modes came back. Review, 2026-12-20)
+    if (vs.some((u) => u !== v && !under(v).includes(u) && Object.entries(u.when || {}).every(([k, x]) => !(k in (v.when || {})) || v.when[k] === x)
+      && u.set && u.set[`${id}.modes`] && Object.keys(u.set[`${id}.modes`]).length)) continue;
     delete v.set[`${id}.modes`];
   }
+  for (const w of made) if (!Object.keys(w.set).length) vs.splice(vs.indexOf(w), 1);
   return moved;
 }
 

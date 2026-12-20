@@ -6152,6 +6152,22 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     JSON.stringify(r.variants[1].set['mark/box/glyph.modes']) === '{"other":"o","tone":"sel"}' && JSON.stringify(r.variants[1].set['mark.modes']) === '{}'
     && r.variants[2].set['mark.modes'].tone === 'sel' && !('mark/box/glyph.modes' in r.variants[2].set), JSON.stringify(r));
 }
+{ // (review, 2026-12-20) a mode set by a variant that partly overlaps the one adding the mark lands at both their props
+  // on the added mark: a layer at both, moving it to the glyph; an emptied set a partly overlapping set's modes would
+  // come back through is kept
+  const r = { anatomy: { root: { kind: 'container' } }, variants: [
+    { when: { i: true }, add: { mark: { kind: 'instance', parent: 'root', modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } } },
+    { when: { s: true }, set: { 'mark.modes': { tone: 'sel' } } }, { when: { i: true, s: true, t: true }, set: { 'mark.width': 3 } }] };
+  modesInside(r);
+  const w = r.variants.findIndex((v) => JSON.stringify(v.when) === '{"i":true,"s":true}');
+  ok('modesInside: a mode set by a variant partly overlapping the one that adds the mark goes to its layer where both hold, a layer at both props put in before any narrower one',
+    w === 2 && JSON.stringify(r.variants[w].set) === '{"mark.modes":{},"mark/box/glyph.modes":{"other":"o","tone":"sel"}}' && r.variants[1].set['mark.modes'].tone === 'sel', JSON.stringify(r.variants));
+  const q = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box' } },
+    variants: [{ when: { s: true }, set: { 'mark.modes': { own: 'y' } } }, { when: { i: true, t: true }, set: { 'mark.modes': { tone: 'danger' } } }] };
+  modesInside(q);
+  ok('…and an emptied set a partly overlapping variant\'s modes would come back through, once dropped, is kept; no layer is put in where none moves',
+    JSON.stringify(q.variants[1].set['mark.modes']) === '{}' && q.variants[1].set['mark/box/glyph.modes'].tone === 'danger' && q.variants.length === 2, JSON.stringify(q.variants));
+}
 { // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
   // chevron added by iconAfter=true, its glyph's mode set at iconAfter + isSelected): its drawing's layers put there, the mode on its glyph
   const chev = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16 }, box: { kind: 'container', parent: 'root', width: 16 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', collections: { 'C/icon': 'Col' }, width: 16, paths: [{ data: 'M0' }] } }, variants: [] };
@@ -6171,6 +6187,17 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   const q = read();
   modesInside(q);
   ok('…with no library to read the drawing from, nothing is put down: the mode stays on the mark', q.variants[1].set['mark.modes'].tone === 'sel' && !('mark/box' in q.variants[0].add), JSON.stringify(q));
+  // (review, 2026-12-20: a mark the reading colours states its colour there; its glyph laid down in the main's colour
+  // too would say two, one the colour the code replaced)
+  const flat = { component: 'Flat', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'C/icon', collections: { 'C/icon': 'Col' } } }, variants: [] };
+  const both = (nm) => ({ Chev: chev, Flat: flat })[nm] || null;
+  const fa = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Flat', background: 'C/inverse', modes: { tone: 'glyph' }, modesIn: 'tone=glyph' } }, variants: [] };
+  const fb = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Chev', background: 'C/icon' } },
+    variants: [{ when: { s: true }, set: { 'mark.background': 'C/inverse', 'mark.modes': { tone: 'sel' }, 'mark.modesIn': 'tone=box%2Fglyph' } }] };
+  modesInside(fa, both, atP); modesInside(fb, both, atP);
+  ok('…a mark the reading colours, in the base or a variant, keeps that colour alone: its glyph is laid down with no colour or collections of the main\'s',
+    fa.anatomy['mark/glyph'] && fa.anatomy['mark/glyph'].modes.tone === 'glyph' && !('background' in fa.anatomy['mark/glyph']) && !('collections' in fa.anatomy['mark/glyph']) && fa.anatomy.mark.background === 'C/inverse'
+    && fb.anatomy['mark/box/glyph'] && !('background' in fb.anatomy['mark/box/glyph']) && !('collections' in fb.anatomy['mark/box/glyph']) && fb.variants[0].set['mark/box/glyph.modes'].tone === 'sel', JSON.stringify([fa, fb]));
 }
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
   const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };
