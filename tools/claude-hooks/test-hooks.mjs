@@ -713,6 +713,51 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
   assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null, 'once a session');
 });
 
+// slowness (loose-ends.mjs, report 2eef2e4e) through hooks.mjs: a front's crossing is kept whether it was asked or the
+// reply already held a lesson, so a later Stop does not ask it again; a new front's crossing asks, naming the way out.
+// A copy of the hooks in a repo of its own, which is then the hooks' toolkit and the only repo they read.
+test('a slow front\'s crossing is kept when the reply already holds a lesson, and a new one asks with the way out, through hooks.mjs', (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-slow-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const d of ['tools/claude-hooks', 'tools/shared']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true, filter: (f) => !f.includes('node_modules') });
+  fs.writeFileSync(path.join(dir, 'tools/claude-hooks/gates.mjs'), 'export const stopGate = () => null;\nexport const scriptWritten = () => ({});\nexport const isReview = () => false;\nexport const reviewRounds = () => ({});\n');
+  fs.mkdirSync(path.join(dir, 'tools/toolkit-check'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tools/toolkit-check/closing.mjs'), '');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-slow-tmp-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const genv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (cwd, args, extra = {}) => { const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...genv, ...extra } }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const remote = path.join(tmp, 'remote.git');
+  git(tmp, ['init', '-q', '--bare', '-b', 'main', remote]);
+  git(dir, ['init', '-q', '-b', 'main']); git(dir, ['remote', 'add', 'origin', remote]);
+  fs.writeFileSync(path.join(dir, '.gitignore'), '.claude/\n'); git(dir, ['add', '.']); git(dir, ['commit', '-qm', 'base']); git(dir, ['push', '-q', 'origin', 'main']);
+  const session_id = `test-slow-${process.pid}`;
+  // (a front this session made, its one unlanded commit 10 h old: past the default appetite of 120 min)
+  const front = (name) => {
+    const d = path.join(dir, '.claude', 'worktrees', name);
+    git(dir, ['worktree', 'add', '-q', '-b', `worktree-${name}`, d, 'origin/main']);
+    fs.writeFileSync(path.join(d, 'f.txt'), name); git(d, ['add', 'f.txt']);
+    git(d, ['commit', '-qm', name], { GIT_AUTHOR_DATE: new Date(Date.now() - 10 * 3600e3).toISOString() });
+    const file = path.join(git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']), 'worktree-sessions.json');
+    const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    all[session_id] = [...(all[session_id] || []), name]; fs.writeFileSync(file, JSON.stringify(all));
+  };
+  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_LOCK_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
+  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY; delete env.TOOLKIT_LOOSE;
+  const transcript_path = path.join(tmp, `${session_id}.jsonl`);
+  fs.writeFileSync(transcript_path, JSON.stringify({ type: 'user', uuid: 's1', message: { content: 'go on' } }) + '\n');
+  const stop = (msg) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: false }), encoding: 'utf8', env });
+  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
+  front('long-one');
+  assert.equal(blocked(stop('Done.\nlesson: none — a long migration, sized right')), null, 'met by the reply: no ask');
+  const seen = path.join(tmp, `toolkit-loose-${session_id}`);
+  assert.match(fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : '', /^lesson\|slow\|front\|.*\|long-one\|7200000\|4$/m, 'the crossing is kept though nothing was asked');
+  assert.equal(blocked(stop('Done.')), null, 'so a later Stop does not ask it');
+  front('left-open');
+  assert.match(blocked(stop('Done.')) || '', /left-open at 600 min, past its appetite of 120 min[^]*bin\/land[^]*parked[^]*git worktree remove/, 'a new crossing asks, naming the way out');
+  assert.equal(blocked(stop('Done.')), null, 'once');
+});
+
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
 const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1', waits } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));

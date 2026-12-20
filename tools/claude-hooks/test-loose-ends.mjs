@@ -919,7 +919,7 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
       git(d, ['commit', '-qm', name], { GIT_AUTHOR_DATE: new Date(now - hours * H).toISOString() });
       remember(main, session, name);
     };
-    front('me', 'old-front', 10); front('me', 'new-front', 0.2); front('other', 'their-front', 20);
+    front('me', 'old-front', 10); front('me', 'new-front', 0.3); front('other', 'their-front', 20);
     const slow = (plan = '', waits = []) => slowness('me', { repos: [main], plan, now, waits });
     const fronts = await slow();
     assert.deepEqual(fronts.map((s) => s.what.split(' ')[1]), ['old-front'], 'past the default appetite asks; under it, or another session\'s, is quiet');
@@ -927,7 +927,11 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     assert.deepEqual(await slow('## Budget\nappetite (old-front): 12 h\n'), [], 'the plan\'s own appetite for that front');
     assert.equal((await slow('appetite: 1 h\n')).length, 1, 'the piece\'s appetite is not a front\'s');
     assert.equal((await slow('appetite (old-front): 4 h\n'))[0].key === fronts[0].key, false, 'a new appetite is a new crossing');
-    assert.equal((await slow('appetite (new-front): 5 min\n')).length, 2, 'a front past its own short appetite');
+    assert.equal((await slow('appetite (new-front): 10 min\n')).length, 2, 'a front past its own short appetite');
+    // the way out is named with the ask: land, park or remove
+    assert.match(fronts[0].what, /bin\/land[^]*parked[^]*git worktree remove/, 'the ask names the way out');
+    // the pass shares one budget: over it, it asks nothing that Stop
+    assert.deepEqual(await slowness('me', { repos: [main], plan: '', now, waits: [], budgetMs: 0 }), [], 'over the budget: quiet');
     // a wait on the lock, from the lock's own ledger: this session's, over the default, ended or still waiting
     const waits = [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now - 60e3 }, { session: 'me', pid: 2, at: now - 5 * 60e3, end: null },
       { session: 'other', pid: 3, at: now - 3 * H, end: now }, { session: 'me', pid: 4, at: now - 45 * 60e3, end: null }];
@@ -944,6 +948,33 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     const t = path.join(tmp, 't.jsonl'); fs.writeFileSync(t, JSON.stringify({ type: 'user', uuid: 'p1', message: { role: 'user', content: [{ type: 'text', text: 'go' }] } }) + '\n');
     const { failureCheck } = await import('./loose-ends.mjs');
     assert.deepEqual((await failureCheck(t, { turn: 'p1', session: 'me', repos: [main], waits: [] })).slow.map((s) => s.key), [fronts[0].key], 'the Stop hook\'s failure path carries it');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('a front\'s appetite is floored at 15 min, and its crossings double: asked at 1, 2, 4, 8 times it, not at each multiple', async () => {
+  const { slowness, frontAppetiteMs, crossing } = await import('./loose-ends.mjs');
+  const { remember } = await import('../shared/worktree.mjs');
+  const M = 60e3, H = 3600e3;
+  assert.equal(frontAppetiteMs('appetite (x): 5 min\n', 'x'), 15 * M, 'a 5 min appetite is read as 15');
+  assert.equal(frontAppetiteMs('appetite (x): 40 min\n', 'x'), 40 * M);
+  assert.deepEqual([0.5, 1, 2, 3, 4, 7, 8, 15, 16].map((k) => crossing(k * H, H)), [0, 1, 2, 2, 4, 4, 8, 8, 16]);
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-cross-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (dir, args, extra = {}) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: { ...env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  try {
+    const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+    execFileSync('git', ['clone', '-q', remote, main], { stdio: 'ignore' });
+    fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n'); git(main, ['add', '.']); git(main, ['commit', '-qm', 'base']); git(main, ['push', '-q', 'origin', 'main']);
+    const d = path.join(main, '.claude', 'worktrees', 'tiny'), t0 = Date.now();
+    git(main, ['worktree', 'add', '-q', '-b', 'worktree-tiny', d, 'origin/main']);
+    fs.writeFileSync(path.join(d, 'f.txt'), 'x'); git(d, ['add', 'f.txt']); git(d, ['commit', '-qm', 'x']);
+    remember(main, 'me', 'tiny');
+    // (its age from the earlier of the folder's birth and the commit: both just now, so `now` sets the age)
+    const keys = async (plan, mins) => (await slowness('me', { repos: [main], plan, now: t0 + mins * M, waits: [] })).map((s) => s.key.split('|').slice(-2).join('|'));
+    assert.deepEqual(await keys('appetite (tiny): 5 min\n', 12), [], 'under the floor: quiet, though past its own 5 min');
+    const at = async (mins) => (await keys('appetite (tiny): 5 min\n', mins))[0];
+    assert.deepEqual([await at(16), await at(31), await at(46), await at(61), await at(121)], [`${15 * M}|1`, `${15 * M}|2`, `${15 * M}|2`, `${15 * M}|4`, `${15 * M}|8`], 'one key from 2 to under 4 times');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

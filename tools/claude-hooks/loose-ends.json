@@ -197,8 +197,10 @@
     ]
   },
   "slow": {
-    "_": "Slowness without a failure asks for the same lesson (slowness; §D 28, report 2eef2e4e), from data no prose resets. A front (worktree.mjs fronts: a worktree this session made, with unlanded commits, not parked in its plan) older than its appetite: its age from the earlier of its folder's creation time (what land-history.jsonl records as born) and its branch's first unlanded commit; its appetite a plan line \"appetite (<front>): N min\" (or h, d) naming that worktree, else `frontMin`, twice the median born→landed over the 150 lands before 2026-12-20 19:30 (62 min; a slow day's own percentile would call its slowness normal), rounded. Asked once per front per whole multiple of its appetite crossed. A lock wait of this session (tools/shared/lock.mjs lockWaits, ended or live) longer than `waitMin`, the 90th percentile of queued→step over that day's 33 land attempts (32 min), rounded: asked once per wait.",
+    "_": "Slowness without a failure asks for the same lesson (slowness; §D 28, report 2eef2e4e), from data no prose resets. A front (worktree.mjs fronts: a worktree this session made, with unlanded commits, not parked in its plan) older than its appetite: its age from the earlier of its folder's creation time (what land-history.jsonl records as born) and its branch's first unlanded commit; its appetite a plan line \"appetite (<front>): N min\" (or h, d) naming that worktree, else `frontMin`, twice the median born→landed over the 150 lands before 2026-12-20 19:30 (62 min; a slow day's own percentile would call its slowness normal), rounded; never under `floorMin`, so a tiny appetite does not cross a new multiple on almost every Stop. Asked once per front at 1, 2, 4, 8 … times its appetite. The pass runs at every Stop: its git calls share `budgetMs`, each capped at 3 s, and a pass over it asks nothing that Stop. A lock wait of this session (tools/shared/lock.mjs lockWaits, ended or live) longer than `waitMin`, the 90th percentile of queued→step over that day's 33 land attempts (32 min), rounded: asked once per wait.",
     "frontMin": 120,
+    "floorMin": 15,
+    "budgetMs": 500,
     "waitMin": 30
   }
 }

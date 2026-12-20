@@ -560,41 +560,39 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
 
 const SLOW = VOCAB.slow, MIN = 60e3;
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/* A front's appetite in ms: the plan's line "appetite (<front>): N min" (h, d) naming it, else the default (loose-ends.json slow). */
+/* A front's appetite in ms: the plan's line "appetite (<front>): N min" (h, d) naming it, else the default (loose-ends.json
+   slow), never under `floorMin`: a tiny appetite would cross a new multiple on almost every Stop. */
 export function frontAppetiteMs(plan, name) {
   const line = String(plan || '').match(new RegExp(`^\\W*appetite\\W*\\(\\s*(?:worktree-)?${esc(name)}\\s*\\)\\W*:.*$`, 'im'));
-  return (line && STAGES.appetiteMs(line[0])) || SLOW.frontMin * MIN;
+  return Math.max((line && STAGES.appetiteMs(line[0])) || SLOW.frontMin * MIN, SLOW.floorMin * MIN);
 }
-/* When a front began, in ms: the earlier of its folder's creation (land-history.jsonl's born) and its branch's first
-   unlanded commit's author time. null where neither can be read. */
-function frontStart(main, name, fresh) {
-  const times = [];
-  try { const b = fs.statSync(path.join(main, '.claude', 'worktrees', name)).birthtimeMs; if (b > 0) times.push(b); } catch { /* gone */ }
-  try {
-    const first = (fresh(main, `refs/heads/worktree-${name}`) || [])[0];
-    if (first) times.push(1000 * Number(execFileSync('git', ['-C', main, 'log', '-1', '--format=%at', first], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()));
-  } catch { /* no branch */ }
-  const ok = times.filter(Number.isFinite);
-  return ok.length ? Math.min(...ok) : null;
-}
+/* The crossing a front's age has reached, in multiples of its appetite: 1, 2, 4, 8 … (0 under it), so a front left
+   open is asked again ever more rarely, never on every multiple. */
+export const crossing = (age, ms) => { const k = Math.floor(age / ms); return k < 1 ? 0 : 2 ** Math.floor(Math.log2(k)); };
 /* What says this session is slow, from data no prose resets (§D 28, report 2eef2e4e; values in loose-ends.json slow):
-   each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, keyed by the whole
-   multiple crossed, so each crossing is asked once; and each lock wait of `session` (lock.mjs lockWaits, or `waits`)
-   longer than the default, ended or live, keyed by the wait. → [{ key, what }]; the Stop hook asks for a lesson on each
-   as on a failure (stopCheck). `plan` defaults to the session's plan file. */
-export async function slowness(session, { repos = [], plan, now = Date.now(), waits } = {}) {
+   each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, its age from the
+   earlier of its folder's creation (land-history.jsonl's born) and its first unlanded commit's author time, keyed by
+   the crossing reached (crossing), so each is asked once; and each lock wait of `session` (lock.mjs lockWaits, or
+   `waits`) longer than the default, ended or live, keyed by the wait. → [{ key, what }]; the Stop hook asks for a
+   lesson on each as on a failure (stopCheck). `plan` defaults to the session's plan file. It runs at every Stop: its
+   git calls share one budget (`budgetMs`), each capped at 3 s, and a pass over it says nothing that Stop. */
+export async function slowness(session, { repos = [], plan, now = Date.now(), waits, budgetMs = SLOW.budgetMs } = {}) {
   if (!session) return [];
+  const deadline = Date.now() + budgetMs;
   if (plan === undefined) { try { plan = fs.readFileSync((await import('./state-dir.mjs')).planPath(session), 'utf8'); } catch { plan = ''; } }
-  const { fronts, fresh } = await import('../shared/worktree.mjs');
+  const { fronts } = await import('../shared/worktree.mjs');
   const out = [];
   for (const main of new Set(repos)) {
-    let open = []; try { open = fronts(main, session, plan); } catch { /* not a repo */ }
+    let open = []; try { open = fronts(main, session, plan, { deadline }); } catch { /* not a repo */ }
     for (const f of open) {
-      const start = frontStart(main, f.name, fresh), ms = frontAppetiteMs(plan, f.name);
-      const k = start === null ? 0 : Math.floor((now - start) / ms);
-      if (k >= 1) out.push({ key: `lesson|slow|front|${main}|${f.name}|${ms}|${k}`, what: `front ${f.name} at ${Math.round((now - start) / MIN)} min, past its appetite of ${Math.round(ms / MIN)} min` });
+      let born = null; try { born = fs.statSync(path.join(main, '.claude', 'worktrees', f.name)).birthtimeMs || null; } catch { /* gone */ }
+      const times = [born, f.first].filter((t) => Number.isFinite(t) && t > 0);
+      if (!times.length) continue;
+      const start = Math.min(...times), ms = frontAppetiteMs(plan, f.name), k = crossing(now - start, ms);
+      if (k) out.push({ key: `lesson|slow|front|${main}|${f.name}|${ms}|${k}`, what: `front ${f.name} at ${Math.round((now - start) / MIN)} min, past its appetite of ${Math.round(ms / MIN)} min; land it (bin/land), mark it parked on its line in the plan, or remove the worktree (git worktree remove)` });
     }
   }
+  if (Date.now() > deadline) return [];
   if (!waits) { try { waits = (await import('../shared/lock.mjs')).lockWaits(); } catch { waits = []; } }
   for (const w of waits) {
     const d = (w.end ?? now) - w.at;

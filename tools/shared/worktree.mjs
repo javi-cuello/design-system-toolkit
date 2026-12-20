@@ -141,25 +141,37 @@ export function ensure(anyDir, work, base = 'origin/main') {
   return dir;
 }
 /* The branch's commits origin/main does not hold by content (git cherry, so a commit bin/land cherry-picked under a new
-   SHA counts as held), oldest first; merge commits left out. null when the commit is gone (branch deleted, gc). */
-export function fresh(dir, sha) {
-  let out; try { out = git(dir, 'cherry', 'origin/main', sha); } catch { return null; }
-  return out.split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2))
-    .filter((c) => git(dir, 'rev-list', '--parents', '-n', '1', c).split(' ').length === 2);
+   SHA counts as held), oldest first; merge commits left out. null when the commit is gone (branch deleted, gc). Two git
+   calls whatever the count: the cherry, then one log for every commit's parents. */
+export function fresh(dir, sha, opts) { return freshCommits(dir, sha, opts)?.map((c) => c.sha) ?? null; }
+/* fresh's commits with their author time in ms: [{ sha, at }]. `deadline` (ms since the epoch) caps every git call at
+   3 s and at the time left, and a call past it throws, read as the commit gone (null). */
+function freshCommits(dir, sha, { deadline } = {}) {
+  const run = (...a) => {
+    if (deadline === undefined) return git(dir, ...a);
+    const left = Math.min(3000, deadline - Date.now());
+    if (left < 1) throw new Error('past the deadline');
+    return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  };
+  let plus; try { plus = run('cherry', 'origin/main', sha).split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2)); } catch { return null; }
+  if (!plus.length) return [];
+  let log; try { log = run('log', '--no-walk=unsorted', '--format=%H %at %P', ...plus); } catch { return null; }
+  const by = new Map(log.split('\n').map((l) => l.split(' ')).map(([h, at, ...p]) => [h, { sha: h, at: 1000 * Number(at), merge: p.length > 1 }]));
+  return plus.map((c) => by.get(c)).filter((c) => c && !c.merge).map(({ sha: s, at }) => ({ sha: s, at }));
 }
 /* The record of which worktrees each session made or reopened: { session: [name, ...] }, in the common .git. */
-const sessionsFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktree-sessions.json');
+const sessionsFile = (main) => path.join(execFileSync('git', ['-C', main, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(), 'worktree-sessions.json');
 const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(main), 'utf8')); } catch { return {}; } };
 
 /* The fronts cap: at most two fronts run at once (ruled 2026-12-04, after four side fronts stalled the main one). A front
    is a worktree `session` made (the record above: the repo keeps no other owner) whose branch holds commits origin/main
    lacks by content, unless a line of the session's `plan` names it, then says "parked": parked work waits for a later stage. A
    worktree with nothing committed yet, or all of it landed, is no front. */
-export function fronts(main, session, plan = '') {
+export function fronts(main, session, plan = '', { deadline } = {}) {
   // the name, then "parked" later on its line, not undone ("not", "no longer", "unparked")
   const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
   return (made(main)[session] || []).filter((name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git')) && !parked(name))
-    .map((name) => ({ name, ahead: (fresh(main, `refs/heads/worktree-${name}`) || []).length }))
+    .map((name) => { const c = freshCommits(main, `refs/heads/worktree-${name}`, { deadline }) || []; return { name, ahead: c.length, first: c[0]?.at ?? null }; })
     .filter((f) => f.ahead > 0);
 }
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
