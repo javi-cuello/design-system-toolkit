@@ -785,16 +785,16 @@ export const keywordFill = (bg, colour, says) => says === true && colour != null
    alone, where ownGlyphColour runs, and only for a glyph it is run over (saidGlyph by the module's `glyphs`); on any other
    leg, or a part no said glyph, keywordFill reads the box. Tested by test-from-code.mjs. */
 export const glyphKeywordByDesign = (self, glyphs, e) => !!self && saidGlyph(glyphs, e);
-/* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
-   no colour on the mark of its own (`own` false), the part is a mark (`isMark`: a plain svg glyph with no colour rule is
-   not), the mark's own paint (its fill, or the background of a mark drawn as a masked box), followed up its var chain,
-   is the keyword (`says`, external.mjs saysCurrentColor: a mark painted with a token is no keyword), and the design (`here`, its anatomy at this
-   combination) binds the instance no colour of its own and draws one graphic under it, painted currentColor. Else the
-   token read stays. Tested by test-from-code.mjs. */
 /* Whether a mark's authored color or fill (`v`) is a colour of its own: a reset that hands the colour on (currentColor,
    inherit, unset, revert), or a stroke icon's fill: none, sets none; `initial` does (CanvasText for color, black for
    fill: CSS Color 4 §7, SVG 2 fill's initial value). Tested by test-from-code.mjs. */
 export const setsColour = (v) => v != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer|none|transparent)\s*$/i.test(v);
+/* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
+   no colour on the mark of its own (`own` false), the part is a mark (`isMark`: a plain svg glyph with no colour rule is
+   not), the mark's own paint (its fill, or the background of a mark drawn as a masked box), followed up its var chain,
+   is the keyword (`says`, external.mjs paintsCurrentColor: a mark painted with a token is no keyword), and the design (`here`, its anatomy at this
+   combination) binds the instance no colour of its own and draws one graphic under it, painted currentColor. Else the
+   token read stays. Tested by test-from-code.mjs. */
 export const markInherits = (isMark, own, here, id, says) => !own && says === true && inheritsColour(markDesignFill(isMark, here, id));
 /* The fill the design gives a part (`here`, its anatomy at this combination): its own; for a mark (a placed icon the code
    draws as one element, `isMark`) that sets none, the fill the graphics the design draws under it share. None (undefined)
@@ -2105,7 +2105,7 @@ export function markColourInside(fromCode, mainOf, atProps) {
   // the variant places the same drawing there (no other component, key or props of it, whose graphic is not that one);
   // so does one on a mark another variant adds whose colour went inside, where the two can hold together (compatible:
   // the set lands on that add) and every such add took it to the same graphic (review of 8fd55c58a: a button's chevron,
-  // added by iconAfter, coloured by iconAfter with an appearance)
+  // added by one boolean prop, coloured by that prop with a style variant)
   for (const v of fromCode.variants || []) {
     const s = v.set;
     if (!s) continue;

@@ -1215,6 +1215,21 @@ export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(
 // (and where a var() starts, in any case, as CSS reads function names)
 const varAt = (v, from = 0) => { const r = /var\(/gi; r.lastIndex = from; const m = r.exec(v); return m ? m.index : -1; };
 const outsideVars = (v) => { let out = '', d = 0; for (let i = 0; i < v.length; i++) { if (!d && v.slice(i, i + 4).toLowerCase() === 'var(') { d = 1; i += 3; continue; } if (d) { if (v[i] === '(') d++; else if (v[i] === ')') d--; continue; } out += v[i]; } return out; };
+// a CSS-wide keyword that hands a value on to the parent's: on color, and on a custom property (which inherits)
+const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
+/* Where a custom property `name` is set for an element, `levels` its styles and then each ancestor's (varChain's): the
+   value and the level it is set at, the nearest that sets it, one set to inherit, unset or revert passing to its parent's
+   (a custom property inherits). Null where none sets it or it is set to initial (the guaranteed-invalid value): a var()
+   of it then draws its fallback. The one var resolution varChain and saysCurrentColor share. Tested by test-external.mjs
+   (varChain) and test-from-code.mjs (saysCurrentColor). */
+export function customProperty(levels, name) {
+  for (let at = 0; at < levels.length; at++) {
+    const value = winning(levels[at], name, { raw: true });
+    if (value == null || PASS.test(value)) continue;
+    return /^\s*initial\s*$/i.test(value) ? null : { value, at };
+  }
+  return null;
+}
 export function varChain(levels, property, { leading = false, value } = {}) {
   const names = [];
   // every var() a value writes, in order (a shorthand's `var(--stroke-1) solid var(--stroke-neutral-soft)` writes two),
@@ -1243,10 +1258,8 @@ export function varChain(levels, property, { leading = false, value } = {}) {
       const inner = v.slice(at + 4, end), m = /^\s*(--[\w-]+)\s*(?:,([\s\S]*))?$/.exec(inner);
       if (m && !names.includes(m[1])) {
         names.push(m[1]);
-        // (a var set to initial is unset, the guaranteed-invalid value: its fallback draws, as where none sets it)
-        const i = L.findIndex((styles) => winning(styles, m[1], { raw: true }) != null);
-        const unset = i >= 0 && /^\s*initial\s*$/i.test(winning(L[i], m[1], { raw: true }));
-        if (i >= 0 && !unset) walk(winning(L[i], m[1], { raw: true }), depth + 1, L.slice(i), C); else if (!leading) walk(m[2], depth + 1, L, C);
+        const set = customProperty(L, m[1]);
+        if (set) walk(set.value, depth + 1, L.slice(set.at), C); else if (!leading) walk(m[2], depth + 1, L, C);
       }
       at = leading ? -1 : varAt(v, end);
     }
@@ -1258,7 +1271,6 @@ export function varChain(levels, property, { leading = false, value } = {}) {
   // Limit: a declared colour whose var() is set nowhere (and has no fallback) is invalid at computed time, so the element
   // inherits the next ancestor's; the declaring level is taken as written and that case is not followed past it)
   if (value === undefined && property === 'color') {
-    const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
     const at = levels.findIndex((styles) => { const c = winning(styles, 'color', { raw: true }); return c != null && !PASS.test(c); });
     if (at > 0) { walk(winning(levels[at], 'color', { raw: true }), 0, levels.slice(at), levels.slice(at + 1)); return names; }
   }
@@ -1278,9 +1290,9 @@ export function varChain(levels, property, { leading = false, value } = {}) {
    value is a colour) is no keyword. `own`: the element's own declaration alone, on color too (whether it states the keyword
    itself, paintsCurrentColor). Tested by test-from-code.mjs. */
 export function saysCurrentColor(levels, property, { own = false } = {}) {
-  const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i, KEY = /^\s*currentcolor\s*$/i;
+  const KEY = /^\s*currentcolor\s*$/i;
   const L0 = levels || [];
-  const declared = (styles) => (property === 'background' ? winningOf(styles, ['background-color', 'background']) : winning(styles, property, { raw: true }));
+  const declared = (styles) => winning(styles, property === 'background' ? BACKGROUND : property, { raw: true });
   // 'key', 'pass' (a CSS-wide keyword that hands the value on) or false, for a value written at level i
   const resolve = (v, i, depth) => {
     if (v == null || depth > 8) return false;
@@ -1288,10 +1300,8 @@ export function saysCurrentColor(levels, property, { own = false } = {}) {
     if (PASS.test(v)) return depth ? false : 'pass';
     const m = /^\s*var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)\s*$/.exec(v);
     if (!m) return false;
-    let j = i;
-    while (j < L0.length) { const s = winning(L0[j], m[1], { raw: true }); if (s != null && !PASS.test(s)) break; j++; }
-    const set = j < L0.length ? winning(L0[j], m[1], { raw: true }) : null;
-    return set != null && !/^\s*initial\s*$/i.test(set) ? resolve(set, j, depth + 1) : resolve(m[2], i, depth + 1);
+    const set = customProperty(L0.slice(i), m[1]);
+    return set ? resolve(set.value, i + set.at, depth + 1) : resolve(m[2], i, depth + 1);
   };
   if (own || (property !== 'color' && property !== 'fill')) return resolve(L0[0] && declared(L0[0]), 0, 0) === 'key';
   for (let i = 0; i < L0.length; i++) {
@@ -1302,31 +1312,27 @@ export function saysCurrentColor(levels, property, { own = false } = {}) {
   }
   return false;
 }
-/* winning's, over several properties that set one value (a longhand and its shorthand): the declaration that wins among
-   them, as written. A longhand Chrome lists empty beside a shorthand that writes a var() is that shorthand's piece, not
-   read. Tested by test-from-code.mjs (saysCurrentColor). */
-export function winningOf(styles, properties) {
-  let normal = null, important = null;
-  for (const st of styles || []) for (const p of st.cssProperties || []) {
-    if (!properties.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || !String(p.value).trim()) continue;
-    const value = String(p.value).replace(/\s*!important\s*$/, '');
-    if (p.important || /!important/.test(p.value)) important = value; else normal = value;
-  }
-  return important ?? normal;
-}
-/* Whether a mark's glyph paints in the colour around the mark, as the code states it: its own fill or background, followed
-   up its var chain, is the keyword (saysCurrentColor); or, for a mark drawn as a box (`box`: no svg, its glyph painted in
-   its own color, which the reader reads), the color the mark itself declares is the keyword, so the glyph is the colour
-   around it (CSS Color 4 §6.4: currentcolor on color is inherit). A mark that declares no color of its own, or one that
-   names a token, says no keyword. Tested by test-from-code.mjs. */
+/* Whether a mark's glyph paints in the colour around the mark, as the code states it, the mark's own paint read first.
+   An svg mark (`box` false): its fill, its own else the nearest ancestor's (fill inherits), followed up its var chain, is
+   the keyword (saysCurrentColor). A mark drawn as a box (`box`: no svg, its glyph its background, painted in its own color
+   where that background is currentColor): no fill is read, an ancestor's included; its own winning background, where it
+   declares one, must be the keyword (a token there is the glyph's colour, whatever its color says); then the color it
+   declares itself, where it states one (not inherit, unset or revert), must be the keyword (CSS Color 4 §6.4: currentcolor
+   on color is inherit), else its background keyword is the colour around it. A mark that declares neither says no
+   keyword. Tested by test-from-code.mjs. */
 export function paintsCurrentColor(levels, box) {
-  if (saysCurrentColor(levels, 'fill') || saysCurrentColor(levels, 'background')) return true;
-  return !!box && saysCurrentColor(levels, 'color', { own: true });
+  if (!box) return saysCurrentColor(levels, 'fill');
+  const own = (levels || [])[0] || [];
+  const background = winning(own, BACKGROUND, { raw: true }), colour = winning(own, 'color', { raw: true });
+  if (background != null && !saysCurrentColor(levels, 'background')) return false;
+  return colour != null && !PASS.test(colour) ? saysCurrentColor(levels, 'color', { own: true }) : background != null;
 }
+/* paintsCurrentColor over the page's matched styles of the element at `selector`. */
 export async function authoredPaintKeyword(tab, selector, box, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return !!levels && paintsCurrentColor(levels, box);
 }
+/* saysCurrentColor over the page's matched styles of the element at `selector`. */
 export async function authoredCurrentColor(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return !!levels && saysCurrentColor(levels, property);
@@ -1337,11 +1343,16 @@ const firstSet = (levels, name) => { for (const styles of levels) { const v = wi
 
 /* The winning declaration of a property among styles listed lowest precedence
    first (as Chrome lists matched rules, inline last): the last !important, else
-   the last; in px, or as written with `raw`. */
+   the last; in px, or as written with `raw`. `property` may be a list of the
+   properties that set one value (a longhand and its shorthand): the declaration
+   that wins among them. An empty value is none: a longhand Chrome lists empty
+   beside a shorthand that writes a var() is that shorthand's piece, not read. */
+const BACKGROUND = ['background-color', 'background'];
 export function winning(styles, property, { raw = false } = {}) {
   let normal = null, important = null;
-  for (const st of styles) for (const p of st.cssProperties || []) {
-    if (p.name !== property || p.disabled || p.parsedOk === false || p.value == null) continue;
+  const names = Array.isArray(property) ? property : [property];
+  for (const st of styles || []) for (const p of st.cssProperties || []) {
+    if (!names.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || !String(p.value).trim()) continue;
     const value = String(p.value).replace(/\s*!important\s*$/, '');
     if (p.important || /!important/.test(p.value)) important = value; else normal = value;
   }

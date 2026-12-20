@@ -208,7 +208,14 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         && !paintsCurrentColor([[D('color', 'currentColor')], [D('color', 'var(--ds-icon)')]], false)
         && !paintsCurrentColor([[D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true)
         && !paintsCurrentColor([[], [D('color', 'currentColor')]], true)
-        && paintsCurrentColor([[D('fill', 'currentColor')]], false)); }
+        && paintsCurrentColor([[D('fill', 'currentColor')]], false));
+      // (review of 375b054d4: a box mark's paint is its own background, never a fill an ancestor sets; its own color says
+      // the keyword only where its background does not name a token)
+      ok('a box mark painted a token on its background says no keyword, whatever fill an ancestor or its own color says',
+        !paintsCurrentColor([[D('background-color', 'var(--ds-icon)')], [D('fill', 'currentColor'), D('--ds-icon', '#44546f')]], true)
+        && !paintsCurrentColor([[D('background-color', 'var(--ds-icon)'), D('color', 'currentColor')], [D('--ds-icon', '#44546f')]], true)
+        && !paintsCurrentColor([[D('background-color', 'currentColor'), D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true)
+        && paintsCurrentColor([[D('background-color', 'currentColor')], [D('color', 'var(--ds-icon)')]], true)); }
     // (and a custom property set to inherit, unset or revert takes its parent's: the chain goes on there)
     ok('a var set to inherit on the element is followed to the parent\'s value',
       saysCurrentColor([[D('background-color', 'var(--bg)'), D('--bg', 'inherit')], [D('--bg', 'currentColor')]], 'background')
@@ -823,7 +830,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('ownGlyphColour: a said mark the code colours none of its own loses the colour read around it, in the base, a variant\'s set and its added layers; one it colours keeps its own',
     tookCol && !('background' in col.anatomy.a) && !('a.background' in col.variants[0].set) && !('background' in col.variants[0].add.c) && col.anatomy.b.background === 'Red' && col.variants[0].set['b.background'] === 'Pink'
     && ownGlyphColour(col, saidCol, new Set(['b'])) === false, JSON.stringify(col));
-  // the real page's shape (atlassian button, 2026-12-20): a chevron mark a variant adds (iconAfter), said, no colour of the
+  // the real page's shape (a project's button, 2026-12-20): a chevron mark a variant adds (iconAfter), said, no colour of the
   // code's own, read currentColor (markInherits: its paint the keyword, the design's glyph currentColor): kept, else the
   // drawing's main colour (color/icon) came back on its glyph (markColourInside, modesInside)
   { const chev = { kind: 'instance', parent: 'container/after', order: 0, width: 12, height: 12, background: 'currentColor', component: 'Chevron down', key: 'kc' };
