@@ -563,6 +563,22 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   // wrapper, the part's rules where markup with none reaches them; review of 2026-12-17)
   const undone = { ...rail('stretch'), variants: [...rail('stretch').variants, { when: { orientation: 'vertical', fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical: 'min' } } }] };
   ok('…a third variant undoing the stretch where both hold: no wrapper', !sheetRules(toCss(undone, 'rail')).some((r) => /data-turn/.test(r.sel))); }
+// 2026-12-20: a holder that resizes a placed component's part turned a quarter, scaled across and centred down (a
+// button's spinner arc drawn 21.76 where its component's is 14.5): the wrapper is the box that lays the part out, so its
+// sizes read the part's hooks, the holder's value on the parent's axes (turnedBox, its own width the wrapper's height),
+// and the part inside stays at the wrapper's swapped sizes; the hook reached only the part, the wrapper kept 14.5
+{ const spin = { contract: 1, component: 'Spin', folder: 'spin', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 },
+    arc: { kind: 'graphic', parent: 'root', order: 0, width: 12, height: 4, rotation: 90, position: 'absolute', absolute: { x: 6, y: 2, end: -2, bottom: 10 }, constraints: { horizontal: 'scale', vertical: 'center' }, background: '#000' } }, variants: [] };
+  const hold = { contract: 1, component: 'Hold', folder: 'hold', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+    sp: { kind: 'instance', parent: 'root', order: 0, component: 'Spin', key: 's', width: 24, height: 24 },
+    'sp/arc': { kind: 'graphic', parent: 'sp', order: 0, width: 18, height: 6, rotation: 90, background: '#000' } }, variants: [] };
+  const library = { Spin: spin, Hold: hold }, N = { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library };
+  const own = toCss(spin, 'spin', N), held = toCss(hold, 'hold', N);
+  const rawAt = (css, sel) => Object.assign({}, ...sheetRules(css).filter((r) => r.sel === sel).map((r) => r.raw));
+  const wrap = rawAt(own, '.ds-spin > [data-turn="arc"]'), part = rawAt(own, '.ds-spin > [data-turn="arc"] > .ds-spin__arc'), sp = rawAt(held, '.ds-hold > .ds-hold__sp');
+  ok('a holder resizing a placed component\'s turned, scaled part resizes its wrapper: the wrapper reads the part\'s size hook, set to the part\'s width on the parent\'s block axis; the part inside keeps the wrapper\'s swapped sizes',
+    wrap['block-size'] === 'var(--ds-spin__arc__block-size, 0.75rem)' && wrap['inline-size'] === '25%' && part['block-size'] === '100cqw' && part['inline-size'] === '100cqh'
+    && sp['--ds-spin__arc__block-size'] === 'var(--ds-hold__sp-arc__block-size, 1.125rem)' && !('--ds-spin__arc__inline-size' in sp), JSON.stringify([wrap, part]) + held); }
 // an overlapping group (a gap below 0) the design stacks first on top: each child says its place by z-index, the first
 // highest, the box isolated; the same group stacked last on top writes none
 // 2026-12-10: and a group apart (a gap of 0 or more) stacked first on top says it the same way, so the reading reads its

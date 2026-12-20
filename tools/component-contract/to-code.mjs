@@ -1650,17 +1650,20 @@ export function turnedParts(c) {
   const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
     || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]))
     && !turnsPlaced(id);
-  const entry = entryOf(c);
+  const entry = entryOf(c), placed = new Set();
   for (const id of ids) {
     if (id === 'root' || !all[id] || placedAt(id) || copyOf(c, id) || Object.keys(all).some((k) => k !== id && copyOf(c, k) === id)) continue;
     if (entry && [entry.value, entry.placeholder, entry.input].includes(id)) continue;
     let held = false;
     for (let p = all[id].parent; p && all[p]; p = all[p].parent) if (all[p].kind === 'instance' || all[p].kind === 'slot') { held = true; break; }
-    if (!held) out.add(id);
+    if (!held) { out.add(id); if (turnsPlaced(id)) placed.add(id); }
   }
-  TURNED.set(c, { t, out });
+  TURNED.set(c, { t, out, placed });
   return out;
 }
+/* The parts of turnedParts whose wrapper is placed in some combination (placedTurn): there the wrapper's sizes are the
+   part's, on the parent's axes, so the part's size hooks are read by the wrapper, the part inside drawn at its sizes. */
+export const placedTurns = (c) => (turnedParts(c), TURNED.get(c).placed);
 
 /* What a text bound to a text property of `contract` shows: that property's default (css.mjs `words`, which says its
    white space from it); null for any other layer. Shared with to-markup, which says what an instance's override changes
@@ -1700,7 +1703,13 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
   const mk = placedOf(e ? a : B, host, M)[rel], vector = !!mk && vectorSvgOf(m, (back || {})[mk] || mk, placedSettings(m, mains, t));
-  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, { ...ctx(x, par), vector }, namesFor(placedSettings(m, mains, t))).decls);
+  // (a part the placed component draws in a placed turn's wrapper (placedTurn): its sizes are the wrapper's, which reads
+  // its size hooks, on the parent's axes (turnedBox), so a resize reaches the box that lays it out, never the part alone)
+  const SIZE = /^(min-|max-)?(inline|block)-size$/, turnedSizes = placedTurn(own);
+  const plain = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, { ...ctx(x, par), vector }, namesFor(placedSettings(m, mains, t))).decls);
+  const styled = (x, par) => (turnedSizes && x.kind !== 'instance'
+    ? [...plain(x, par).filter(([p]) => !SIZE.test(p)), ...declarations(turnedBox(x), ctx(x, par), namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => SIZE.test(p))]
+    : plain(x, par));
   const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
@@ -3367,8 +3376,12 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
         // (a size kept only while the part is empty, `::empty`, is the part's own and reads its hook too: a placer that
         // sets it, or takes it away, has it so while empty as well (report f0002698))
-        const hid = id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : id;
-        if (readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        // (and a placed turn's wrapper reads its part's size hooks, a placer's turned sizes (overrideOf), so the part's own
+        // sizes inside it, the wrapper's swapped (100cqh, 100cqw), read none)
+        const SIZE = /^(min-|max-)?(inline|block)-size$/, turnOf = id.endsWith('::turn') && id.slice(0, -'::turn'.length);
+        const hid = id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : turnOf && SIZE.test(p) && placedTurns(c).has(turnOf) ? turnOf : id;
+        const inTurn = SIZE.test(p) && /^100cq[hw]$/.test(v) && placedTurns(c).has(id);
+        if (!inTurn && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
