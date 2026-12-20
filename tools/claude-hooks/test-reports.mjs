@@ -489,6 +489,8 @@ test('a main that cannot be read is said, and refuses no claim; a Report: line t
   const m = R.readMain(tk);
   assert.equal(m.commits.length, 0);
   assert.equal(m.strays.length, 1);
+  commit(tk, 'tools/test-y.mjs', 'chore\n\nReport: none — no report: a ruling of the person\nRules: none');
+  assert.equal(R.readMain(tk).strays.length, 1, 'a Report: none trailer git reads is no stray');
   assert.match(R.countsLine(R.counts(R.fold(R.events(), m.commits), m.commits, Date.now(), m)), /does not read as a trailer/);
 });
 

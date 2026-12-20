@@ -185,7 +185,8 @@ export function readMain(toolkit = TOOLKIT, ref = 'origin/main') {
   for (const c of out.split('\u0000').filter((x) => x.trim())) {
     const [sha, ct, trailers, body, files] = c.split('\u0001');
     const ids = [...new Set((trailers || '').split(/[\u0002,\s]+/).filter((x) => ID.test(x)))];
-    if (!ids.length) { if (/^Report:/m.test(body || '')) strays.push(sha.slice(0, 10)); continue; }
+    // a Report: line git read as a trailer but naming no id ("Report: none — <why>") settles nothing and is no stray
+    if (!ids.length) { if (!(trailers || '').trim() && /^Report:/m.test(body || '')) strays.push(sha.slice(0, 10)); continue; }
     // the commit's date; the later of it and the author date only for a reopen's time fallback (late)
     const [committed, authored] = ct.split(' ').map(Number);
     // a commit of prose alone (a knowledge page, a guide) has no code a test could hold, so it settles as a test does
