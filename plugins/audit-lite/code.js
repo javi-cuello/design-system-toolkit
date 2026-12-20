@@ -93,6 +93,12 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
   // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
   const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
   if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
+  // a pointer state the library lists with no pseudo-class to draw it is the product's to set, drawn as the state
+  // attribute (to-markup propsOf): never mapped to one by its name (toolkit-standard §D 15), said for the person to rule
+  if (Array.isArray(t.pointerStates) && t.pseudoClasses) {
+    const { slug } = require('../shared/slug.mjs'), drawn = new Set(Object.keys(t.pseudoClasses).map(slug));
+    for (const s of t.pointerStates) if (!drawn.has(slug(s))) saidOnce(`settings: pointer state ${s} has no pseudoClasses entry, so it is drawn as the state attribute the product sets, never a pseudo-class taken by its name; rule it in the context document's audit-settings pseudoClasses`);
+  }
   // (a project whose pseudo-classes draw none by :focus-visible keeps the house's focus state: figma-standard rule 39 reads it, so it is never lost)
   const focusKey = (m) => (Object.entries(m || {}).find(([, v]) => v === ':focus-visible') || [])[0];
   if (!t.focusState) { const f = focusKey(t.pseudoClasses) || focusKey((house.variants || {}).pseudoClasses); if (f) t.focusState = f; }
