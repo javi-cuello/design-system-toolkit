@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses, judgeFalls, baseUsable , takeBase } from './reading-gate.mjs';
@@ -24,6 +24,55 @@ const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-te
 // (the alias key and the roots file, the test's own, never this machine's)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
+
+{ // an outside library's reading kept by every input (report 48ec009a)
+  const was = process.env.TOOLKIT_READING_GATE_CACHE;
+  process.env.TOOLKIT_READING_GATE_CACHE = path.join(R, 'outside-cache');
+  const { outsideParts, outsideKey, readKept, copyOf, GATE } = await import('./reading-gate.mjs');
+  const base = { side: 'head', label: 'lib', code: { 'tools/component-contract/eval.mjs': 'a1', 'tools/component-contract/derive.cjs': 'd1' }, copy: 'c1', last: { panel: { sameSet: ['x'] } }, held: ['h'], runner: 'r1' };
+  let reads = 0;
+  const read = async () => { reads++; return { now: { panel: { sameSet: ['x', 'y'] } }, whole: true }; };
+  const first = await readKept(outsideParts(base), read);
+  ok('outside cache: a miss is read in full, as today', reads === 1 && !first.kept && first.now.panel.sameSet.length === 2, [reads, first]);
+  const second = await readKept(outsideParts(base), read);
+  ok('outside cache: a hit, every input the same, is reused unread', reads === 1 && second.kept && JSON.stringify(second.now) === JSON.stringify(first.now), [reads, second]);
+  await readKept(outsideParts(base), async () => { reads++; return { error: 'broke' }; });
+  const moved = { side: 'base', label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', env: { jobs: 1, readCache: '' } };
+  for (const [k, v] of Object.entries(moved)) ok(`outside cache: a moved ${k} moves the key`, outsideKey(outsideParts({ ...base, [k]: v })) !== outsideKey(outsideParts(base)));
+  ok('outside cache: a failed reading is never kept', reads === 1);
+  await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
+  await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
+  ok('outside cache: a reading not whole (an eval exit 1, a component not read) is never kept', reads === 3, [reads]);
+  ok('outside cache: the Chrome major is in the key, as the counts\' is', outsideParts(base).chrome === chrome && outsideKey(outsideParts({ ...base, chrome: chrome + 1 })) !== outsideKey(outsideParts(base)));
+  const after = await readKept(outsideParts({ ...base, copy: 'c9' }), read);
+  ok('outside cache: a moved input reads again', reads === 4 && !after.kept, [reads]);
+  { // (a knowledge page is a reading's input too: changed in the tree, its key moves; added on one side, the other holds null)
+    const { kbKeys } = await import('./reading-gate.mjs');
+    const kr = path.join(R, 'kb-repo'), dir = path.join(kr, 'knowledge', 'ui', 'components'); fs.mkdirSync(dir, { recursive: true });
+    const g = (...a) => execFileSync('git', ['-C', kr, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
+    g('init', '-q'); fs.writeFileSync(path.join(dir, 'button.md'), 'a\n'); g('add', '.'); g('commit', '-q', '-m', 'b');
+    const same = kbKeys(kr, 'HEAD');
+    ok('outside cache: knowledge pages as at the base key alike', JSON.stringify(same.head) === JSON.stringify(same.base), same);
+    fs.writeFileSync(path.join(dir, 'button.md'), 'b\n'); fs.writeFileSync(path.join(dir, 'tabs.md'), 't\n');
+    const now = kbKeys(kr, 'HEAD');
+    ok('outside cache: a changed knowledge page moves the head key', now.head['knowledge/ui/components/button.md'] !== now.base['knowledge/ui/components/button.md'], now);
+    ok('outside cache: a page only one side has is null on the other', now.base['knowledge/ui/components/tabs.md'] === null && now.head['knowledge/ui/components/tabs.md'], now);
+  }
+  // (derive.cjs is in the gate's code, so a batch touching it always misses)
+  const gateFiles = codeFiles(HERE, GATE).map((f) => path.relative(path.join(HERE, '..', '..'), f));
+  ok('outside cache: derive.cjs is in the code the key holds', gateFiles.includes('tools/component-contract/derive.cjs'), gateFiles);
+  ok('outside cache: a change to derive.cjs moves the key', outsideKey(outsideParts({ ...base, code: { ...base.code, 'tools/component-contract/derive.cjs': 'd2' } })) !== outsideKey(outsideParts(base)));
+  // (the re-derived copy hashed whole, round-trip/ too, but .git; two copies of it alike wherever they were made)
+  const mk = (d) => { fs.mkdirSync(path.join(d, 'p', 'round-trip'), { recursive: true }); fs.mkdirSync(path.join(d, '.git'), { recursive: true }); fs.writeFileSync(path.join(d, 'p', 'c.json'), `{"at":"${d}"}`); fs.writeFileSync(path.join(d, 'p', 'round-trip', 'rounds.jsonl'), 'l1\n'); fs.writeFileSync(path.join(d, '.git', 'index'), String(Math.random())); return d; };
+  const c1 = mk(path.join(R, 'copy-1')), c2 = mk(path.join(R, 'copy-2'));
+  ok('outside cache: two copies of one library hash alike, .git aside', copyOf(c1, c1) === copyOf(c2, c2));
+  const before = copyOf(c1, c1);
+  fs.writeFileSync(path.join(c1, 'p', 'round-trip', 'rounds.jsonl'), 'l1\nl2\n');
+  ok('outside cache: a moved round-trip file moves the copy\'s hash', copyOf(c1, c1) !== before);
+  fs.writeFileSync(path.join(c1, 'p', 'c.json'), '{"re-derived":1}');
+  ok('outside cache: a re-derived contract moves the copy\'s hash', copyOf(c1, c1) !== copyOf(c2, c2));
+  if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was;
+}
 
 { // the outside libraries held to their rounds ledger (report 181bb66f; round-trip's rulings, 2026-12-18)
   const line = (o) => JSON.stringify({ commit: 'abc123456789', leg: 'self', sameSet: [], ...o });
@@ -128,6 +177,8 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
 {
   const repo = path.join(R, 'tk');
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: notBuilt });
+  // (the plugin's code.js, which eval.mjs reads by path: in the gate's code (GATE), so the outside readings are kept by it)
+  fs.mkdirSync(path.join(repo, 'plugins', 'design-system-snapshot'), { recursive: true }); fs.copyFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), path.join(repo, 'plugins', 'design-system-snapshot', 'code.js'));
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
@@ -160,11 +211,11 @@ export { worseRows, ROW_KINDS, roundsFile } from './eval-real.mjs';
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
-  // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both)
+  // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
   // (STARTS: each reading started, one line, the side by the folder it reads from)
   if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
-  if (process.env.SLOW) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
+  if (process.env.SLOW && (!process.env.SLOW_ONLY || process.argv.includes(process.env.SLOW_ONLY))) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : a.includes('--browser') ? 'browser' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
@@ -174,6 +225,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // line takes over, a part of the set or nothing the same)
   const outsideBase = fileURLToPath(import.meta.url).includes(path.sep + 'base-code' + path.sep) && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep);
   if (outsideBase && process.env.BASE_EXIT && a.includes('--self')) process.exit(Number(process.env.BASE_EXIT));
+  // (HEAD_EXIT: this change's own self reading of an outside library exits so, a component not read)
+  if (!outsideBase && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep) && process.env.HEAD_EXIT && a.includes('--self')) process.exit(Number(process.env.HEAD_EXIT));
   // (--round: the self line eval.mjs appends to the rounds ledger, every accepted self component the same but
   // OUTSIDE_FALL's, this change's alone (the base's own reader, taken out into base-code, drops none), its commit the
   // reader's own)
@@ -247,54 +300,89 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (w, a private project its context document says is archived, accepted on both legs: said, never read nor counted)
   fs.cpSync(path.join(R, 'p'), path.join(R, 'w'), { recursive: true });
   fs.writeFileSync(path.join(R, 'w', 'figma-design-system', 'design-system-context.md'), '# w\n\n```json project\n{ "name": "W", "phase": "archived" }\n```\n');
+  // (the stand-in eval reads by its env, never its inputs: each outside run its own kept readings, report 48ec009a)
+  let ogN = 0; const og = (e = {}) => gate({ ...e, TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-out-${++ogN}`) });
   const same = gate();
   fs.rmSync(path.join(R, 'w'), { recursive: true, force: true });
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('…nor an archived project\'s, said by its alias', new RegExp(`^archived: ${aliasOf('w')}: its accepted readings are not judged$`, 'm').test(same.stdout) && !/^w:/m.test(same.stdout), said(same));
   ok('an outside library is held to its ledger\'s self line on the base, read on a copy, its live ledger untouched; a line no base commit wrote is not its base', /^outside: the self leg alone \(second leg not read at land\), every library at once$/m.test(same.stdout) && /^outside: q: panel: 2 the same, as at the ledger's last self line on the base/m.test(same.stdout) && fs.readFileSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length === 2, said(same));
-  const outFall = gate({ OUTSIDE_FALL: 'rule' });
+  const outFall = og({ OUTSIDE_FALL: 'rule' });
   ok('…a panel component the change leaves out of its sameSet is red, named by the library\'s label', outFall.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*, no longer the same: rule$/m.test(outFall.stdout), said(outFall));
   git('commit', '-q', '--allow-empty', '-m', 'meant\n\nReading: q/rule: the rule is drawn as a part now');
-  const outMeant = gate({ OUTSIDE_FALL: 'rule' });
+  const outMeant = og({ OUTSIDE_FALL: 'rule' });
   git('reset', '-q', '--hard', 'HEAD~1');
   // (review of 905f4b0ca: a fall is read on the base again; one the base does not share stays red, and a run where nothing
   // fell reads no base)
   const startsFile = path.join(R, 'outside-starts'), basesRead = () => { try { return fs.readFileSync(startsFile, 'utf8').split('\n').filter((l) => /-base(\/|$)/.test(l)).length; } catch { return 0; } };
   fs.rmSync(startsFile, { force: true });
-  const notShared = gate({ OUTSIDE_FALL: 'rule', STARTS: startsFile });
+  const notShared = og({ OUTSIDE_FALL: 'rule', STARTS: startsFile });
   ok('a fall the base read again does not share stays red, named, held to the line and the base', notShared.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: rule$/m.test(notShared.stdout) && !/already moved on main/.test(notShared.stdout) && basesRead() > 0, said(notShared));
   fs.rmSync(startsFile, { force: true });
-  const greenRun = gate({ STARTS: startsFile });
+  const greenRun = og({ STARTS: startsFile });
+  // (report 48ec009a: --warm, then the gate on the same tree and cache: the warmed reading is a hit, never read again;
+  // a head reading that exits 1 is never kept, so the next run reads it again)
+  const outsideReads = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.includes(`${path.sep}outside${path.sep}`) && !/-base(\/|$)/.test(l)).length; } catch { return 0; } };
+  const warmCache = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-warm') }, warmStarts = path.join(R, 'warm-starts');
+  const warmed = spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { encoding: 'utf8', env: { ...env, ...warmCache, STARTS: warmStarts }, timeout: 60000 });
+  const warmedReads = outsideReads(warmStarts); fs.rmSync(warmStarts, { force: true });
+  const afterWarm = gate({ ...warmCache, STARTS: warmStarts });
+  ok('a warmed outside reading is a hit when the gate runs: read once, by the warm, judged as before', warmed.status === 0 && warmedReads > 0 && outsideReads(warmStarts) === 0 && afterWarm.status === 0 && /^outside: q: panel: 2 the same/m.test(afterWarm.stdout), [said(warmed), warmedReads, said(afterWarm)]);
+  { // (a stopped --warm, as land.mjs stops it: SIGTERM to its group; every reading's group ended, its temp folder gone)
+    const tmpd = path.join(R, 'warm-tmp'), late = path.join(R, 'warm-late'), st = path.join(R, 'warm-stop-starts'); fs.mkdirSync(tmpd);
+    const w = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { env: { ...env, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-stop'), TMPDIR: tmpd, SLOW: late, STARTS: st }, stdio: 'ignore', detached: true });
+    const exited = new Promise((r) => w.on('close', r));
+    for (let i = 0; i < 300 && !outsideReads(st); i++) await new Promise((r) => setTimeout(r, 100));
+    const began = outsideReads(st) > 0, leftBefore = fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length;
+    process.kill(-w.pid, 'SIGTERM'); await exited;
+    await new Promise((r) => setTimeout(r, 3500));
+    ok('a stopped warm leaves no reading alive (its late write never lands) and no temp folder', began && leftBefore === 1 && !fs.existsSync(late) && fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length === 0, [began, leftBefore, fs.existsSync(late), fs.readdirSync(tmpd)]);
+  }
+  const partCache = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-part') }, partStarts = path.join(R, 'part-starts');
+  gate({ ...partCache, HEAD_EXIT: '1' }); gate({ ...partCache, STARTS: partStarts });
+  ok('a head outside reading that exits 1 is never kept: the next run reads it again', outsideReads(partStarts) > 0);
   ok('…and a run where nothing fell reads no base', greenRun.status === 0 && /^outside: q: panel: 2 the same/m.test(greenRun.stdout) && basesRead() === 0 && fs.existsSync(startsFile), said(greenRun));
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
   // (the step's ceiling bounds it: a step begun 29 minutes ago leaves less than a minute past the margin, so each outside
   // library is a skip said, never the step killed at its ceiling; 2026-12-18, a carbon land's gate killed at 30 min)
-  const ceilingLate = gate({ TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 29 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' });
+  const ceilingLate = og({ TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 29 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' });
   ok('an outside library the step\'s ceiling leaves too little time for is a skip said, never read', ceilingLate.status === 77 && /^skip: outside: q: too little of the step's ceiling is left to read it/m.test(ceilingLate.stdout) && !/^outside: q: panel/m.test(ceilingLate.stdout), said(ceilingLate));
   // (two libraries read at once, each in its own copy, each said; and one whose held-out set cannot be read is a skip)
   fs.cpSync(path.join(pub, 'q'), path.join(pub, 'r'), { recursive: true });
-  const two = gate();
+  const two = og();
   ok('two outside libraries are read at once, each held to its own ledger and said', two.status === 0 && /^outside: q: panel: 2 the same/m.test(two.stdout) && /^outside: r: panel: 2 the same/m.test(two.stdout), said(two));
+  { // (a warm stopped once q is read, r still reading, as land.mjs stops it at the lock: q kept, r with no entry, so the
+    // gate under the lock reads r alone; the cache is per library, written only for a reading returned whole)
+    const oc = path.join(R, 'cache-cut'), st = path.join(R, 'cut-starts'), after = path.join(R, 'cut-after');
+    const kept = () => { try { return fs.readdirSync(oc).filter((x) => x.endsWith('.json')).length; } catch { return 0; } };
+    const w = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { env: { ...env, TOOLKIT_READING_GATE_CACHE: oc, SLOW: path.join(R, 'cut-late'), SLOW_ONLY: 'r', STARTS: st }, stdio: 'ignore', detached: true });
+    const exited = new Promise((r) => w.on('close', r));
+    for (let i = 0; i < 300 && !(kept() >= 1 && outsideReads(st) >= 3); i++) await new Promise((r) => setTimeout(r, 100));
+    const keptAtStop = kept();
+    process.kill(-w.pid, 'SIGTERM'); await exited;
+    const cut = gate({ TOOLKIT_READING_GATE_CACHE: oc, STARTS: after });
+    ok('a warm stopped after one library is done leaves that library kept, and the gate reads only the rest', keptAtStop === 1 && outsideReads(after) === 2 && cut.status === 0 && /^outside: q: panel: 2 the same/m.test(cut.stdout) && /^outside: r: panel: 2 the same/m.test(cut.stdout), [keptAtStop, outsideReads(after), said(cut)]);
+  }
   fs.writeFileSync(path.join(pub, 'r', 'figma-design-system', 'round-trip', 'held-out.json'), '{ not json');
-  const unreadable = gate();
+  const unreadable = og();
   ok('…one whose held-out set cannot be read is a skip, said with no name, never a pass', unreadable.status === 77 && /^skip: outside: r: its held-out set cannot be read: not judged$/m.test(unreadable.stdout) && /^outside: q: panel: 2 the same/m.test(unreadable.stdout), said(unreadable));
   fs.rmSync(path.join(pub, 'r'), { recursive: true, force: true });
   // (report 71729e4e: main moved q's rule after the ledger's line, never re-read; the batch's own files touch none of it.
   // Main's move is said as main's, never the batch's red; a component the batch itself moves stays red)
   const workWas = git('rev-parse', 'HEAD').stdout.trim(), dropsBy = (d) => fs.writeFileSync(evalFile, fs.readFileSync(evalFile, 'utf8').replace(/: process\.env\.OUTSIDE_FALL\) \|\| '[^']*'\)/, `: process.env.OUTSIDE_FALL) || '${d}')`));
   git('checkout', '-q', 'main'); dropsBy('rule'); git('commit', '-qam', 'main moves rule'); git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main');
-  const mainMove = gate();
+  const mainMove = og();
   ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
   // (review of 905f4b0ca: a base reading that is a part of the set, holds nothing the same, or did not read a component
   // never excuses: the red stays, held to the ledger's line, said with why)
-  const basePartial = gate({ BASE_ROUND: '{"partial":true}' });
+  const basePartial = og({ BASE_ROUND: '{"partial":true}' });
   ok('a base reading that is a part of the set excuses nothing: red, held to the ledger\'s line, said', basePartial.status === 1 && /^outside: q: not read on the base too \(its panel line is a part of the set\): held to the ledger's line alone$/m.test(basePartial.stdout) && /^outside: q: 1 panel component\(s\) the same at the ledger's last self line on the base, [0-9a-f]+, no longer the same: rule$/m.test(basePartial.stdout), said(basePartial));
-  const baseEmpty = gate({ BASE_ROUND: '{"sameSet":[]}' });
+  const baseEmpty = og({ BASE_ROUND: '{"sameSet":[]}' });
   ok('…nor one holding nothing the same', baseEmpty.status === 1 && /^outside: q: not read on the base too \(its panel line holds nothing the same\)/m.test(baseEmpty.stdout), said(baseEmpty));
-  const baseShort = gate({ BASE_EXIT: '1' });
+  const baseShort = og({ BASE_EXIT: '1' });
   ok('…nor one whose reading exits 1, a component not read', baseShort.status === 1 && /^outside: q: not read on the base too \(eval --self .* exited 1/m.test(baseShort.stdout), said(baseShort));
   dropsBy('rule,box'); git('commit', '-qam', 'the batch moves box');
-  const batchMove = gate();
+  const batchMove = og();
   ok('…and beside it, a component the batch itself moves is red, named, main\'s said apart', batchMove.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: box$/m.test(batchMove.stdout) && /already moved on main since .*: rule$/m.test(batchMove.stdout), said(batchMove));
   git('checkout', '-q', 'main'); git('reset', '-q', '--hard', 'HEAD~1'); git('checkout', '-q', 'work'); git('reset', '-q', '--hard', workWas);
   // (the gate's later cases count the readings it starts: q's ledger leaves, so q is read no more)

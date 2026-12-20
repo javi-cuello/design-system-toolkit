@@ -47,7 +47,7 @@ fs.mkdirSync(path.join(main, 'bin'));
 // counts' cache: a state read once, as a base or a change, is free after) in ${count}.cold; s_reading_gate's function is
 // declared so land.mjs reads its home from the check, as it does the real one's
 const READS = 'tools/component-contract/reader.mjs tools/parity/hosts.mjs';
-fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ns_reading_gate() {\n    node tools/component-contract/reading-gate.mjs --check-registered\n}\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif [ -f tools/component-contract/reading-gate.mjs ]; then S=$(git ls-tree HEAD ${READS} | git hash-object --stdin); B=$(git ls-tree origin/main ${READS} | git hash-object --stdin); if [ "$S" != "$B" ]; then echo read >> "${count}.read"; for X in "$B" "$S"; do grep -qx "$X" "${count}.seen" 2>/dev/null || { echo "$X" >> "${count}.seen"; echo "$X" >> "${count}.cold"; }; done; fi; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ns_reading_gate() {\n    node tools/component-contract/reading-gate.mjs --check-registered\n}\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\nif [ -n "$WARM_SEEN" ]; then { kill -0 "$(cat "$WARM_SEEN.pid" 2>/dev/null)" 2>/dev/null && echo alive || echo gone; } >> "$WARM_SEEN"; fi\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif [ -f tools/component-contract/reading-gate.mjs ]; then S=$(git ls-tree HEAD ${READS} | git hash-object --stdin); B=$(git ls-tree origin/main ${READS} | git hash-object --stdin); if [ "$S" != "$B" ]; then echo read >> "${count}.read"; for X in "$B" "$S"; do grep -qx "$X" "${count}.seen" 2>/dev/null || { echo "$X" >> "${count}.seen"; echo "$X" >> "${count}.cold"; }; done; fi; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
 for (const f of ['a', 'b', 'c', 'd', 'e']) fs.writeFileSync(path.join(main, `${f}.txt`), `${f}\n`);
 git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'push', '-q', 'origin', 'main');
@@ -696,6 +696,23 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(r3.code, 1, r3.out); assert.match(r.out + r3.out, /worktree-rg3 is red on main/, r3.out);
   assert.deepEqual({ checks, read, cold }, { checks: 4, read: 3, cold: 2 }, r.out);
   assert.equal(queued(main).length, 0, 'the queue is empty');
+  // a green branch moving what the gate reads queues at once, never waiting for its warm; as it goes to take the lock
+  // (TOOLKIT_LOCK_SLOTS=2: the warm on the spare slot, the land on slot 0) the warm is stopped once the lock is the land's,
+  // its process gone (report 48ec009a)
+  const warmSeen = path.join(tmp, 'warm-seen'), warmPid = `${warmSeen}.pid`;
+  fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'reading-gate.mjs'), `import fs from 'node:fs';\nif (process.argv[2] === '--reads') console.log(${JSON.stringify(READS.split(' ').join('\n'))});\nif (process.argv[2] === '--warm') { fs.writeFileSync(${JSON.stringify(warmPid)}, String(process.pid)); await new Promise((r) => setTimeout(r, 600000)); }\n`);
+  git(main, 'commit', '-qam', 'a gate whose warm never starts reading'); git(main, 'push', '-q', 'origin', 'HEAD:main');
+  const gw = wt('rgw'); put(gw, 'tools/component-contract/reader.mjs', 'reader, rgw\n');
+  const sw = process.env.TOOLKIT_LOCK_SLOTS; process.env.TOOLKIT_LOCK_SLOTS = '2';
+  process.env.WARM_SEEN = warmSeen;
+  const tw = Date.now(); r = await quiet(() => land(gw));
+  delete process.env.WARM_SEEN;
+  if (sw === undefined) delete process.env.TOOLKIT_LOCK_SLOTS; else process.env.TOOLKIT_LOCK_SLOTS = sw;
+  // (the stub check, run under the lock, read the warm's pid: gone, so settleWarm stopped it before the land's check)
+  assert.equal(fs.existsSync(warmSeen) && fs.readFileSync(warmSeen, 'utf8').trim(), 'gone', 'the warm was stopped once the lock was the land\'s, before its check ran');
+  assert.equal(r.code, 0, r.out); assert.ok(Date.now() - tw < 300000, `the land never waited on its warm (${Date.now() - tw} ms)`);
+  assert.ok(fs.existsSync(warmPid), 'the warm ran');
+  assert.throws(() => process.kill(+fs.readFileSync(warmPid, 'utf8'), 0), 'the warm was stopped as the land went to take the lock, no process left');
   // a gate that cannot say what it reads (an older tree, one a branch broke): said, and its folder blames as before
   fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'reading-gate.mjs'), 'process.exit(1);\n');
   git(main, 'commit', '-qam', 'a gate with no --reads'); git(main, 'push', '-q', 'origin', 'HEAD:main');
@@ -858,6 +875,64 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   if (was === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = was;
   assert.ok(before && after && before !== after, 'a file changed in a registered root\'s home (no git) moves the print');
 }
+// (w) the reading gate's outside readings warmed before the lock, on the merged tree, only where the batch moves a file
+// the gate reads (report 48ec009a)
+{ const { warmOutside } = await import('./land.mjs');
+  const d = path.join(tmp, 'warm'), g = path.join(d, 'tools', 'component-contract'), mark = path.join(tmp, 'warm-ran');
+  fs.mkdirSync(g, { recursive: true });
+  fs.writeFileSync(path.join(g, 'reading-gate.mjs'), `import fs from 'node:fs';\nif (process.argv[2] === '--reads') { console.log('tools/component-contract/eval.mjs'); process.exit(0); }\nif (process.argv[2] === '--warm' && process.env.WARM_ORPHAN) { const os = await import('node:os'), { spawn } = await import('node:child_process'), path = await import('node:path'); const w = fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-warm-')); const k = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { detached: true, stdio: 'ignore' }); process.on('SIGTERM', () => {}); fs.writeFileSync(process.env.WARM_ORPHAN, k.pid + '\\n' + w); setInterval(() => {}, 1000); }\nelse if (process.argv[2] === '--warm') { fs.writeFileSync(${JSON.stringify(mark)}, process.env.TOOLKIT_LOCK_HELD ? 'held' : 'unheld'); if (process.env.WARM_SLOW) await new Promise((r) => setTimeout(r, 60000)); }\n`);
+  fs.writeFileSync(path.join(g, 'eval.mjs'), '1'); fs.writeFileSync(path.join(d, 'other.txt'), '1');
+  const c = (m) => { execFileSync('git', ['-C', d, 'add', '.']); execFileSync('git', ['-C', d, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', m]); return execFileSync('git', ['-C', d, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); };
+  execFileSync('git', ['-C', d, 'init', '-q']); const onto = c('i');
+  fs.writeFileSync(path.join(d, 'other.txt'), '2'); const o = c('other');
+  // (one measuring slot: no warm, it could only hold the slot its land waits for; two: it takes a spare slot, never slot 0)
+  const slotsWas = process.env.TOOLKIT_LOCK_SLOTS;
+  assert.equal(warmOutside(d, o).idle, true, 'with one measuring slot there is no warm');
+  process.env.TOOLKIT_LOCK_SLOTS = '2';
+  assert.equal(await warmOutside(d, onto).done, null, 'a batch moving no file the gate reads warms nothing');
+  assert.ok(!fs.existsSync(mark), 'nothing warmed for a batch the gate does not read');
+  fs.writeFileSync(path.join(g, 'eval.mjs'), '2'); c('reader');
+  assert.equal(await warmOutside(d, o).done, 0, 'a batch moving a file the gate reads runs --warm, exit 0');
+  assert.equal(fs.readFileSync(mark, 'utf8'), 'held', 'the warm ran on the merged tree, under the measuring lock');
+  // (a red quick check stops the warm and is said at once: quickCheck calls stop, never waits for done)
+  process.env.WARM_SLOW = '1'; fs.rmSync(mark);
+  const t0 = Date.now(), w = warmOutside(d, o);
+  for (let i = 0; i < 100 && !fs.existsSync(mark); i++) await new Promise((r) => setTimeout(r, 100));
+  await w.stop(); await w.done; delete process.env.WARM_SLOW;
+  assert.ok(fs.existsSync(mark) && Date.now() - t0 < 30000, 'a stopped warm ends at once, the reading under the lock with it');
+  // (as the land goes to take the lock, TOOLKIT_LOCK_SLOTS=1: the warm is stopped, never waited on, whether it reads or still waits for a slot,
+  // its group gone within a few seconds and its tree removed)
+  const { settleWarm } = await import('./land.mjs');
+  process.env.WARM_SLOW = '1'; fs.rmSync(mark, { force: true });
+  let removed = 0; const reading = warmOutside(d, o);
+  for (let i = 0; i < 100 && !fs.existsSync(mark); i++) await new Promise((r) => setTimeout(r, 100));
+  const t1 = Date.now(); await settleWarm({ warm: reading, remove: () => removed++ });
+  assert.ok(fs.existsSync(mark) && Date.now() - t1 < 8000 && removed === 1, `a warm reading is stopped at the lock, never waited on (${Date.now() - t1} ms)`);
+  const lockJs = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lock.mjs');
+  // (TOOLKIT_LOCK_SLOTS=2: a measure takes the spare slot, leaving slot 0, which a measure without `spare` takes after
+  // the five-probe grace, about 1.8 s; the warm is watched 3.5 s, past it)
+  const holder = spawn(process.execPath, [lockJs, '--run', 'a measure holding the spare slot', '--', process.execPath, '-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });
+  await new Promise((r) => setTimeout(r, 1500)); fs.rmSync(mark, { force: true });
+  const waiting = warmOutside(d, o);
+  await new Promise((r) => setTimeout(r, 3500));
+  const started = fs.existsSync(mark);
+  const t2 = Date.now(); await settleWarm({ warm: waiting, remove: () => removed++ });
+  assert.ok(Date.now() - t2 < 8000 && removed === 2 && !started && !fs.existsSync(mark), 'a warm never takes slot 0, free beside a measure on the spare slot past the probe grace: it waits, and is stopped at the lock, its tree removed; the gate reads');
+  try { process.kill(-holder.pid, 'SIGKILL'); } catch { /* gone */ }
+  // (a stop ends the warm's whole tree: a reading in a group of its own that ignores SIGTERM, under a gate whose busy
+  // loop never runs its handler, is killed, and the temp folders it made, under the land's own, go with it)
+  await new Promise((r) => setTimeout(r, 300));
+  const orphan = path.join(tmp, 'warm-orphan');
+  process.env.WARM_ORPHAN = orphan;
+  const stuck = warmOutside(d, o);
+  for (let i = 0; i < 100 && !fs.existsSync(orphan); i++) await new Promise((r) => setTimeout(r, 100));
+  delete process.env.WARM_ORPHAN;
+  const [kid, made] = fs.readFileSync(orphan, 'utf8').split('\n');
+  assert.ok(fs.existsSync(made), 'the reading made its temp folder');
+  await stuck.stop();
+  assert.throws(() => process.kill(+kid, 0), 'a reading in its own group, deaf to SIGTERM, is gone after stop');
+  assert.ok(!fs.existsSync(made), `the warm's temp folder is gone after stop (${made})`);
+  delete process.env.WARM_SLOW; if (slotsWas === undefined) delete process.env.TOOLKIT_LOCK_SLOTS; else process.env.TOOLKIT_LOCK_SLOTS = slotsWas; }
 // (t2) in a git repo, a file already modified and edited again moves its print, a space in its name and an untracked folder's file included
 { const { dirtyPrint } = await import('./land.mjs');
   const d = path.join(tmp, 'dp'); fs.mkdirSync(d); execFileSync('git', ['-C', d, 'init', '-q']); fs.writeFileSync(path.join(d, 'a b.txt'), '1');

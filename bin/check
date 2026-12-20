@@ -914,7 +914,7 @@ tools/shared/test-kb-quotes.mjs                                  chrome
 tools/shared/test-kb-restated.mjs                                tree
 tools/shared/test-knowledge.mjs                                  -
 tools/shared/test-land-contracts.mjs                             -
-tools/shared/test-land.mjs                                       -
+tools/shared/test-land.mjs                                       chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-lock.mjs                                       -
 tools/shared/test-machines.mjs                                   -
 tools/shared/test-mode-description.mjs                           -

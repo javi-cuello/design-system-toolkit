@@ -111,15 +111,16 @@ export function acceptedOf(home, { inPlace = false } = {}) {
 /* What a project gives a reading, hashed: every file of its copy, by path and bytes, but its readings and what an
    accept writes (round-trip/ and parity/from-code/, which the legs rewrite). The folder the copy was made into is
    read as one name wherever a file says it (the context document's routing points at the copy), so two copies of
-   one project hash alike. */
-export function inputsOf(dir, into = dir) {
+   one project hash alike. `whole`: those folders too, but .git, whose index and commit differ copy to copy (an outside
+   library's kept reading, copyOf). */
+export function inputsOf(dir, into = dir, { whole = false } = {}) {
   const h = createHash('sha1'), at = Buffer.from(into);
   const bytes = (f) => { const b = fs.readFileSync(f); return b.includes(at) ? Buffer.from(b.toString('latin1').split(into).join('<copy>'), 'latin1') : b; };
   const walk = (d, rel) => {
     let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)); } catch { return; }
     for (const e of es) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (e.name !== 'round-trip' && !/(^|\/)parity\/from-code$/.test(r)) walk(path.join(d, e.name), r); continue; }
+      if (e.isDirectory()) { if (whole ? e.name !== '.git' : (e.name !== 'round-trip' && !/(^|\/)parity\/from-code$/.test(r))) walk(path.join(d, e.name), r); continue; }
       if (e.isFile()) h.update(r).update('\0').update(bytes(path.join(d, e.name))).update('\0');
     }
   };
@@ -238,8 +239,11 @@ export const JOBS = () => Number(process.env.TOOLKIT_READING_GATE_JOBS) || 4;
 /* A node run, stopped with every process it started (its own group) once past `timeout`, killed GRACE_MS after if
    still there: a reading stopped alone left its from-code children writing into a copy after the gate had removed it. */
 export const GRACE_MS = () => Number(process.env.TOOLKIT_READING_GATE_GRACE_MS) || 5000;
+// (each run's group while it lives: a stopped --warm ends them all, warmOutside)
+const live = new Set();
 const run = (args, { env, timeout }) => new Promise((done) => {
   const c = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  live.add(c.pid);
   let out = '', err = '', over = false;
   c.stdout.on('data', (d) => { out += d; if (out.length > 1 << 20) out = out.slice(-(1 << 19)); });
   c.stderr.on('data', (d) => { err += d; if (err.length > 1 << 20) err = err.slice(-(1 << 19)); });
@@ -247,7 +251,7 @@ const run = (args, { env, timeout }) => new Promise((done) => {
   let kill = null;
   const t = setTimeout(() => { over = true; stop('SIGTERM'); kill = setTimeout(() => stop('SIGKILL'), GRACE_MS()); }, timeout);
   // (the group, not the child: a child that left on SIGTERM can leave its own children ignoring it)
-  c.on('close', (status) => { clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, stdout: out, stderr: err }); });
+  c.on('close', (status) => { live.delete(c.pid); clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, stdout: out, stderr: err }); });
 });
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], t0 = Date.now() }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own)
@@ -331,6 +335,30 @@ export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = c
 const prefixOf = (label, leg) => sha(`${label}\0${leg}`).slice(0, 12);
 const KEPT_NAME = /^[0-9a-f]{12}-[0-9a-f]{40}\.json$/;
 export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, parts.leg)}-${sha(JSON.stringify(parts))}.json`);
+/* An outside library's reading kept (report 48ec009a: under the lock, atlassian 1475 s, carbon 941 s, material3 760 s):
+   one side's new self lines ({ now }), kept by every input of that reading, byte for byte: the side's toolkit code
+   (GATE's closure, path → blob id: the reader, the gate's own and the re-derive's, derive.cjs within it), the copy as
+   re-derived by that side's own write.cjs, every file of it, round-trip/ too (copyOf), the ledger's base lines it is
+   held to, the held-out set, the runner, the Chrome major (the self leg reads through Chrome), node's version and the
+   environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
+   reused, a miss read in full. Only a whole reading is kept: every eval exit 0, every component read (readOutside's
+   `whole`), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept ages out only what no land used. */
+export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = chromeMajor(), node = process.version, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, env });
+export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
+export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
+export function keptOutside(parts) {
+  const file = outsideKey(parts);
+  try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(JSON.stringify(k.parts) === JSON.stringify(parts) && k.now)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { now: k.now }; } catch { return null; }
+}
+export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
+/* One side's reading, kept or read: `read` runs only on a miss. */
+export async function readKept(parts, read) {
+  const k = keptOutside(parts);
+  if (k) return { ...k, kept: true };
+  const r = await read();
+  keepOutside(parts, r);
+  return r;
+}
 /* The stored browser readings a browser read of `acc` does not rewrite (parity/from-code/, whose files inputsOf leaves out,
    and their round-trip/taken.json entries), hashed: eval.mjs ownRowsOf takes a placed component's rows from its reading
    there, so a placing component's count moves with it. `into`: the copy's folder, read as one name, as inputsOf reads it. */
@@ -735,7 +763,23 @@ export function takeBase(repo, base, to) {
   execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
   return path.join(to, 'tools');
 }
-export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null } = {}) {
+/* The knowledge pages a reader reads (knowledge/ui/components), keyed as codeKey keys code: path → blob id in the working
+   tree (head) and at `base`, over the union of both sides' pages, null where a side has none. Tested by test-reading-gate.mjs. */
+export function kbKeys(repo, base, dir = 'knowledge/ui/components') {
+  const atBase = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '--name-only', base, '--', dir], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const here = fs.existsSync(path.join(repo, dir)) ? fs.readdirSync(path.join(repo, dir), { recursive: true }).map((f) => path.join(dir, String(f))).filter((f) => fs.statSync(path.join(repo, f)).isFile()) : [];
+  const rels = [...new Set([...atBase, ...here])].sort();
+  const there = new Set(here), ids = here.length ? execFileSync('git', ['-C', repo, 'hash-object', '--', ...here], { encoding: 'utf8' }).trim().split('\n') : [];
+  const byRel = new Map(here.map((r, i) => [r, ids[i]]));
+  return { head: Object.fromEntries(rels.map((r) => [r, there.has(r) ? byRel.get(r) : null])), base: keyAt(repo, base, rels) };
+}
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, headCode = undefined, baseCode = undefined } = {}) {
+  // (the code that keeps each side's reading: none where it cannot be read, and that side read in full, unkept)
+  const tried = (f) => { try { return f() || null; } catch { return null; } };
+  if (headCode === undefined) headCode = tried(() => codeKey(repo, codeFiles(HERE, GATE)));
+  if (baseCode === undefined) baseCode = tried(() => closureAt(repo, base, GATE));
+  // (the knowledge pages a reading judges a component's kind by are its inputs too: a page changed misses the cache)
+  if (headCode && baseCode) { const kb = tried(() => kbKeys(repo, base)); if (kb) { headCode = { ...headCode, ...kb.head }; baseCode = { ...baseCode, ...kb.base }; } else headCode = baseCode = null; }
   const projects = req('../snapshot/projects.cjs');
   const onBaseOf = new Map(), onBase = (c) => (onBaseOf.has(c) ? onBaseOf.get(c) : onBaseOf.set(c, spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0).get(c));
   const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land), every library at once`];
@@ -743,7 +787,7 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
   for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
     let homes;
     try { homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home))); } catch (e) { jobs.push(Promise.resolve({ lines: [`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`], skipped: 1 })); continue; }
-    for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools }));
+    for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, baseCode }));
   }
   let failed = false, skipped = 0, judged = 0;
   for (const r of await Promise.all(jobs)) { lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
@@ -755,18 +799,21 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
 async function readOutside(evalFile, root, label, ledger, { left, budget, whole = false }) {
   const text = fs.readFileSync(ledger, 'utf8');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
+  // (`read`: every step exited 0, every component read; only such a reading is kept, keepOutside)
+  let read = true;
   for (const args of [[`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())], ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: left() });
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
+    if (r.status !== 0) read = false;
   }
-  return { now: lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length)) };
+  return { now: lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length)), whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
    (outsideFalls `onBase`). */
-async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools }) {
+async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, baseCode }) {
   const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
   // (the copies are made one after another, synchronously: yield first, so the private readings start before them)
   await null;
@@ -789,7 +836,10 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     const d = await rederiveCopy(c.root, h.name, base, { timeout: left });
     if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}`);
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
-    const head = await readOutside(evalFile, c.root, h.name, ledger, { left, budget });
+    // (kept by every input, byte for byte: outsideParts; a miss reads in full)
+    const keyOf = (side, code, copy) => outsideParts({ side, label: h.name, code, copy, last, held });
+    const readHead = () => readOutside(evalFile, c.root, h.name, ledger, { left, budget });
+    const head = headCode ? await readKept(keyOf('head', headCode, copyOf(c.root, into)), readHead) : await readHead();
     if (head.error) return skip(head.error);
     // (a fall against the ledger's line is held to the base read again, on a second copy: the line may be older than
     // main's reader commits or the library's retaken data, and a move already on main is never the change's. The base
@@ -805,7 +855,8 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
           const w = await run([path.join(tools, 'component-contract', 'write.cjs'), underRoot(cb.root, () => req('../snapshot/projects.cjs').layout(null, h.name)).paths.components, '--only', ...d.folders], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: cb.root }, timeout: left() });
           if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})` };
         }
-        return await readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true });
+        const read = () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true });
+        return baseCode ? await readKept(keyOf('base', baseCode, copyOf(cb.root, intoBase)), read) : await read();
       } finally { fs.rmSync(intoBase, { recursive: true, force: true }); }
     });
     const r = await judgeFalls(h.name, last, head.now, { excused: excusedOf(root), heldExcused, readBase });
@@ -983,10 +1034,28 @@ export function staleAccepted({ say = console.log } = {}) {
   return n;
 }
 
+/* The outside libraries read before the lock (`--warm`, land.mjs, report 48ec009a): the readings judgeOutside makes,
+   kept (readKept), the judgement thrown away. It never refuses: under the lock the gate runs unchanged, reusing what
+   this kept only where every input is the same. */
+export async function warmOutside({ repo = TOOLKIT, mains = undefined } = {}) {
+  const base = baseOf(repo, mains);
+  if (!base) return { lines: ['warm: no base'] };
+  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-warm-')));
+  // (stopped (land.mjs: at the lock, or on a red quick check), every reading's group ended and the temp folder removed
+  // before it exits: no eval left writing into a tree removed under it; a library it finished stays kept, one cut short
+  // leaves no entry, since keepOutside writes only after a reading returns whole)
+  const end = (sig) => { for (const pid of live) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } } fs.rmSync(work, { recursive: true, force: true }); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  process.on('SIGTERM', () => end('SIGTERM')); process.on('SIGINT', () => end('SIGINT'));
+  let taken = null;
+  const baseTools = () => (taken ||= (async () => takeBase(repo, base, path.join(work, 'base-code')))());
+  try { return await judgeOutside({ repo, base, work, baseTools }); } catch (e) { return { lines: [`warm: ${sentence(e.message)}`] }; } finally { fs.rmSync(work, { recursive: true, force: true }); }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   // (--reads <rev>…: GATE's files at those revs, one a line, for land.mjs's blame; 1 where a rev holds no gate)
   if (process.argv[2] === '--reads' && process.argv.length > 3) { const r = readsAt(TOOLKIT, process.argv.slice(3)); if (!r) process.exit(1); console.log(r.join('\n')); process.exit(0); }
-  if (!['--check-registered', '--stale-registered'].includes(process.argv[2]) || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered | --stale-registered | --reads <rev>…'); process.exit(2); }
+  if (process.argv[2] === '--warm' && process.argv.length === 3) { try { const r = await warmOutside(); for (const l of r.lines || []) console.log(l); } catch (e) { console.log(`warm: ${e.message}`); } process.exit(0); }
+  if (!['--check-registered', '--stale-registered'].includes(process.argv[2]) || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered | --stale-registered | --warm | --reads <rev>…'); process.exit(2); }
   if (process.argv[2] === '--stale-registered') { staleAccepted(); process.exit(0); }
   process.exit(await checkRegistered());
 }

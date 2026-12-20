@@ -205,7 +205,9 @@ export async function yieldIfWanted(what, { say = (l) => console.error(l), pause
 /* stop: asked every 2 s while waiting; once true, the wait ends unheld and hold resolves null (bin/land: another holder
    landed this branch, so waiting on for the lock would only make holders yield to no one: 2026-11-22, an hour). */
 /* short: the short slot (shortFile), else a measuring slot but slot 0 as a measure takes one, no want note. */
-export function hold(what, { say = (l) => console.error(l), first = false, stop = null, short = false } = {}) {
+/* spare: a measure that never takes slot 0 (the land's warm, report 48ec009a: started before its land queues, it would
+   otherwise take slot 0 and keep its own land waiting behind it); with one slot there is none to spare, and it is not run */
+export function hold(what, { say = (l) => console.error(l), first = false, stop = null, short = false, spare = false } = {}) {
   if (process.env.TOOLKIT_LOCK_HELD) return Promise.resolve(true);
   try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
   return new Promise((resolve) => {
@@ -219,7 +221,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
       process.off('SIGTERM', onTerm); process.off('SIGINT', onInt); record();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start, ...(short ? { short: true } : {}) });
-    const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !short || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
+    const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !(short || spare) || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
     child = spawn('python3', ['-c', HOLD, note, ...files], { stdio: ['pipe', 'pipe', 'ignore'] });
     child.on('error', (e) => finish(false, `python3 could not run (${e.code || e.message})`));
     child.on('close', () => finish(false, 'the lock holder stopped before taking it')); // after its output is read
@@ -322,7 +324,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const dash = argv.indexOf('--');
   if (argv[0] !== '--run' || dash < 2 || dash === argv.length - 1) { console.error('usage: lock.mjs --run <what> -- <command…> | --who'); process.exit(2); }
   // waits without bound: a waiter that gave up would turn a busy machine into a red check
-  await hold(argv[1]);
+  await hold(argv[1], { spare: process.env.TOOLKIT_LOCK_SPARE === '1' });
   // the child inherits the priority hold() lowered, and TOOLKIT_LOCK_HELD
   const r = spawnSync(argv[dash + 1], argv.slice(dash + 2), { stdio: 'inherit', env: process.env });
   release();

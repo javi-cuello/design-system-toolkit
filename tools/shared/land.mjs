@@ -33,7 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { hold, release, lockLost } from './lock.mjs';
+import { hold, release, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, temp, fresh } from './worktree.mjs';
 import { createRequire } from 'node:module';
@@ -526,9 +526,76 @@ function ownSuites(dir, onto) {
   return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => stepName(r.s)) };
 }
 
+/* The reading gate's outside readings kept before the lock, on the merged tree `dir`, where it moves a file the gate reads
+   (readsOf) since `onto`: { done, stop }, `done` its exit code (null where none ran), `stop()` ends it and every
+   reading it started, resolved once its group is gone. It runs as a measure under the measuring lock (lock.mjs --run: a
+   measuring slot, niced, slot 0 only while no check or land waits for it). The land never waits on it: it is stopped as
+   the land goes to take the lock (settleWarm) and on a red quick check. Its cache is per library, so a warm cut short
+   leaves the libraries it finished kept, and the gate under the lock reads only the rest. */
+const LOCK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lock.mjs');
+export function warmOutside(dir, onto) {
+  const none = { idle: true, done: Promise.resolve(null), stop: async () => {} };
+  // (one measuring slot: the warm could only hold the slot the land waits for, so there is none)
+  if (slots() < 2) return none;
+  const reads = readsOf(dir, onto);
+  if (!reads) return none;
+  const files = tryGit(dir, 'diff', '--name-only', onto, 'HEAD').out.split('\n').filter(Boolean);
+  if (!files.some((f) => reads.has(f))) return none;
+  // (its temp folders under one the land owns and removes once the warm is gone: a SIGKILLed warm leaks none; never
+  // TOOLKIT_LOCK_HELD, a land inside a holder's, so it takes a slot of its own as land.mjs's measure does)
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-warm-')));
+  const env = { ...process.env, TOOLKIT_LOCK_SPARE: '1', TMPDIR: tmp }; delete env.TOOLKIT_LOCK_HELD;
+  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
+  const c = spawn(process.execPath, [LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { cwd: dir, stdio: 'ignore', detached: true, env });
+  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
+  // (every group in its process tree, each reading in one of its own: walked down from its pid, and kept, since a group
+  // orphaned by its parent's end is no longer under it)
+  const groups = new Set([c.pid]);
+  const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
+  const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
+  const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
+  // (a land that exits past its finally (hold's signal handler, process.exit): the warm's tree killed and its folder
+  // removed, synchronously)
+  const onExit = () => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); };
+  process.on('exit', onExit);
+  // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
+  // then its folder removed)
+  let stopped = null;
+  const stop = () => (stopped ||= (async () => {
+    walk(); signal('SIGTERM');
+    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
+    if (alive()) { walk(); signal('SIGKILL'); }
+    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
+    process.off('exit', onExit); fs.rmSync(tmp, { recursive: true, force: true });
+  })());
+  return { done, stop };
+}
+/* The process groups of `pid` and every process under it, one ps read. */
+export function groupsUnder(pid) {
+  let rows;
+  try { rows = execFileSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
+  const kids = new Map(), pgid = new Map();
+  for (const [p, pp, g] of rows) { pgid.set(p, g); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
+  const out = new Set();
+  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.add(pgid.get(p)); todo.push(...(kids.get(p) || [])); }
+  return [...out];
+}
+const STOP_MS = 3000;
+
+/* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
+   gate hits the libraries it finished and reads the rest. */
+let pendingWarm = null;
+export async function settleWarm(q = pendingWarm) {
+  if (q === pendingWarm) pendingWarm = null;
+  if (!q || !q.warm) return;
+  const { warm, remove } = q; q.warm = null;
+  try { await warm.stop(); } finally { remove(); }
+}
+
 async function quickCheck(main, sha) {
   tryGit(main, 'fetch', '-q', 'origin');
   const onto = git(main, 'rev-parse', 'origin/main'), t = temp(main, onto);
+  let kept = false, warm = null;
   try {
     const m = tryGit(t.dir, '-c', 'user.name=bin-land', '-c', 'user.email=bin-land@localhost', 'merge', '-q', '--no-edit', sha);
     if (!m.ok) {
@@ -536,6 +603,10 @@ async function quickCheck(main, sha) {
       // a merge refused for another reason (unrelated histories) says that reason, never "conflict"
       return files.length ? { code: 1, conflict: files } : { code: 1, out: m.out, failed: [`merging with origin/main: ${m.out.split('\n')[0]}`] };
     }
+    // (beside it, where the batch moves a file the reading gate reads (--reads), the outside libraries read on this merged
+    // tree before the lock (reading-gate.mjs --warm, which never refuses): under the lock the gate reuses a reading only
+    // where every input is the same, report 48ec009a: atlassian 1475 s, carbon 941 s, material3 760 s held the lock)
+    warm = warmOutside(t.dir, onto);
     const quick = await new Promise((resolve) => {
       let out = '';
       const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_NO_EVENT: '1' } }); // (its red is the land's, which records it once)
@@ -548,8 +619,18 @@ async function quickCheck(main, sha) {
         resolve({ code: code ?? 1, out, failed });
       });
     });
-    return quick.code !== 0 ? quick : ownSuites(t.dir, onto) || quick;
-  } finally { t.remove(); }
+    // (a red is said at once, the warm stopped: no reading is owed a batch that will not queue)
+    const r = quick.code !== 0 ? quick : ownSuites(t.dir, onto) || quick;
+    if (r.code !== 0) return r;
+    // (green: queued at once, the warm left running on its tree, stopped as the land goes to take the lock: settleWarm)
+    if (warm.idle) return r;
+    kept = true;
+    pendingWarm = { warm, remove: () => t.remove() };
+    return r;
+  } finally {
+    // (a red, or a throw past the warm's start (ownSuites): the warm stopped before its tree goes)
+    if (!kept) { try { await warm?.stop(); } finally { t.remove(); } }
+  }
 }
 
 /* After the push, the projects' contracts the landed derive rewrites, so the derive and what it makes move as one step:
@@ -794,7 +875,9 @@ export function withdraw(from, target) {
    the outcome from the program, never from a shell's text: every exit but 0, red where a check said so. */
 export async function land(from, target, opts = {}) {
   lastSaid = ''; endedRed = false; queuedOn = false;
-  const code = await landRun(from, target, opts);
+  let code;
+  // (a warm the run never settled at the lock (queued again, landed by another, short of the lock): stopped, its tree removed)
+  try { code = await landRun(from, target, opts); } finally { const q = pendingWarm; pendingWarm = null; if (q?.warm) { try { await q.warm.stop(); } finally { q.remove(); } } }
   // (a run that leaves the branch queued, held back or short of the lock, has not failed: a later run lands it)
   if (code !== 0 && !queuedOn) logFailure('land', endedRed ? 'red' : 'refused', lastSaid);
   return code;
@@ -886,6 +969,9 @@ async function landRun(from, target, { again = false, after = null } = {}) {
       if (o) { endedRed = o === 'red'; return o === 'landed' ? 0 : 1; }
       continue; // queued again at this commit by a second bin/land of it: wait on
     }
+    // (the warm, left filling the cache while the land waited, stopped once the lock is this land's, never waited on:
+    // the gate reuses the libraries it finished and reads the rest)
+    await settleWarm();
     let out;
     // (the frozen root is one step's: never left to a later step or an in-process caller's own bin/check, and removed, with
     // any a freeze stopped past its budget left, once the step is done)
