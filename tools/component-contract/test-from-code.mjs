@@ -1674,6 +1674,88 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     // main's own colour, else nothing would write any)
     glyphsDown({}, fixed, mainOf, {});
     ok('…a fixed icon (no swap takes it) keeps the main\'s own colour on its glyph', fixed[1].add['w/moon/vector'].background === 'Own', JSON.stringify(fixed)); }
+  // (a main whose root states a fill of its own at the instance's props, an avatar's surface behind its image: the colour
+  // read on the instance is that fill's override, never the glyph's; moved down, the second trip read the image coloured
+  // and boxed and the instance bare, and to-figma dropped the image's box: 2026-12-20, a page layout's avatar)
+  { const { glyphsDown } = await import('./from-code.mjs');
+    const avatar = { props: {}, variants: [], anatomy: { root: { kind: 'container', background: 'Surface' }, image: { kind: 'graphic', parent: 'root', width: 24, height: 24 } } };
+    const icon = { props: {}, variants: [], anatomy: { root: { kind: 'container' }, vector: { kind: 'graphic', parent: 'root' } } };
+    const mainOf = (n) => ({ Avatar: avatar, Icon: icon })[n] || null;
+    const anatomy = { av: { kind: 'instance', parent: 'root', component: 'Avatar', background: 'Overlay' }, ic: { kind: 'instance', parent: 'root', component: 'Icon', background: 'Ink' } };
+    glyphsDown(anatomy, [], mainOf, {});
+    ok('…a main whose root states its own fill keeps the colour on the instance; a bare root still moves it to the glyph',
+      anatomy.av.background === 'Overlay' && !('av/image' in anatomy) && anatomy.ic.background === undefined && !!anatomy['ic/vector'] && anatomy['ic/vector'].background === 'Ink', JSON.stringify(anatomy)); }
+  // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
+  // paints and a glyph coloured of its own: the colour moves only where it is the glyph's own there and not the root's,
+  // any other left as read; decided at each variant's own props where it sets them)
+  { const { glyphsDown } = await import('./from-code.mjs');
+    const main = (root, glyph, extra = {}) => ({ props: {}, variants: [], ...extra, anatomy: { root: { kind: 'container', ...(root && { background: root }) }, glyph: { kind: 'graphic', parent: 'root', ...(glyph && { background: glyph }) } } });
+    const mains = { Clear: main('transparent'), Ghost: main('Ghost'), Tile: main('Surface', 'Ink'),
+      Toggle: main(null, 'Ink', { props: { filled: { type: 'boolean', default: false, figma: 'Filled' } }, variants: [{ when: { filled: true }, set: { 'root.background': 'Surface' } }] }) };
+    const mainOf = (n) => mains[n] || null, valueOf = (x) => (x === 'Ghost' ? 'rgba(0, 0, 0, 0)' : undefined);
+    const inst = (component, background) => ({ kind: 'instance', parent: 'root', component, background });
+    const anatomy = { a: inst('Clear', 'X'), b: inst('Ghost', 'X'), c: inst('Tile', 'Ink'), d: inst('Tile', 'Surface'), e: inst('Tile', 'Other') };
+    glyphsDown(anatomy, [], mainOf, {}, valueOf);
+    ok('…a root painting nothing (transparent, a token valued clear) is no fill: the colour moves to the glyph',
+      (anatomy['a/glyph'] || {}).background === 'X' && (anatomy['b/glyph'] || {}).background === 'X' && anatomy.a.background === undefined && anatomy.b.background === undefined, JSON.stringify(anatomy));
+    ok('…a painted root and a coloured glyph: the glyph\'s own colour moves, the root\'s or another stays on the instance',
+      (anatomy['c/glyph'] || {}).background === 'Ink' && anatomy.c.background === undefined && anatomy.d.background === 'Surface' && !('d/glyph' in anatomy) && anatomy.e.background === 'Other' && !('e/glyph' in anatomy), JSON.stringify(anatomy));
+    const t = { t: inst('Toggle', 'Ink') }, vs = [{ when: { on: true }, set: { 't.with': { Filled: true }, 't.background': 'Surface' } }, { when: { hot: true }, set: { 't.background': 'Hot' } }];
+    glyphsDown(t, vs, mainOf, {}, valueOf);
+    ok('…a variant\'s colour is decided at the props it sets: filled there, the root\'s colour stays on the instance; elsewhere it moves',
+      (t['t/glyph'] || {}).background === 'Ink' && vs[0].set['t.background'] === 'Surface' && !('t/glyph.background' in vs[0].set) && vs[1].set['t/glyph.background'] === 'Hot', JSON.stringify([t, vs]));
+    // (second review: the per-scope decision also starts a move, never only stops one: a base whose colour is the
+    // root's, or that has none, and a variant whose colour is the glyph's at its own props still gets the glyph)
+    const r = { r: { ...inst('Toggle', 'Surface'), with: { Filled: true } } }, rv = [{ when: { off: true }, set: { 'r.with': { Filled: false }, 'r.background': 'Ink' } }];
+    glyphsDown(r, rv, mainOf, {}, valueOf);
+    ok('…a base whose colour is the root\'s keeps it on the instance; a variant\'s glyph colour at its own props still moves to the glyph',
+      !!r['r/glyph'] && r.r.background === 'Surface' && rv[0].set['r/glyph.background'] === 'Ink', JSON.stringify([r, rv]));
+    // (review of a0ff91ecf: the instance keeps the base's Surface, so the variant's own colour there is replaced by the
+    // root's own fill at its props, none at Filled:false, never deleted, or the variant inherits Surface under the Ink)
+    const { CLEARED } = await import('./rules.mjs');
+    ok('…a variant whose colour moves to the glyph, where the instance keeps the base\'s, says the root\'s own fill there (none), never inherits the base\'s',
+      rv[0].set['r.background'] === CLEARED, JSON.stringify(rv));
+    const f = { f: { ...inst('Toggle', 'Surface'), with: { Filled: true } } }, fv = [{ when: { off: true }, set: { 'f.with': { Filled: false }, 'f.background': 'Ink' } }, { when: { hot: true }, set: { 'f.background': 'Ink' } }, { when: { alt: true }, add: { f: { ...inst('Toggle'), with: { Filled: false } } } }];
+    glyphsDown(f, fv, mainOf, {}, valueOf);
+    ok('…base `with` fix: a variant that sets no props is decided at the anatomy\'s props, never an add\'s (filled: the root\'s Surface, so Ink, the glyph\'s own, moves and the root keeps Surface)',
+      fv[1].set['f/glyph.background'] === 'Ink' && fv[1].set['f.background'] === 'Surface' && fv[0].set['f.background'] === CLEARED, JSON.stringify(fv));
+    const u = { u: inst('Tile') }, uv = [{ when: { hot: true }, set: { 'u.background': 'Ink' } }];
+    glyphsDown(u, uv, mainOf, {}, valueOf);
+    ok('…a base with no colour over a painted root and a variant colouring the glyph its own: the glyph is made and the colour moves',
+      !!u['u/glyph'] && u.u.background === undefined && uv[0].set['u/glyph.background'] === 'Ink' && !('u.background' in uv[0].set), JSON.stringify([u, uv]));
+    // (second review: an alias of the glyph's token, the same value through the snapshot, is the glyph's colour)
+    const al = { p: inst('Tile', 'InkAlias'), q: inst('Tile', 'SurfaceAlias') }, alOf = (x) => ({ Ink: '#111111', InkAlias: '#111111', Surface: '#ffffff', SurfaceAlias: '#ffffff' })[x];
+    glyphsDown(al, [], mainOf, {}, alOf);
+    ok('…an alias of the glyph\'s token moves to the glyph; an alias of the root\'s stays on the instance',
+      (al['p/glyph'] || {}).background === 'InkAlias' && al.p.background === undefined && al.q.background === 'SurfaceAlias' && !('q/glyph' in al), JSON.stringify(al));
+    // (review of a0ff91ecf: values are compared in every mode; two tokens alike in light and apart in dark are two colours)
+    const md = { p: inst('Tile', 'LightTwin'), q: inst('Tile', 'InkTwin') }, mdOf = (x) => ({ Ink: ['#111111', '#eeeeee'], LightTwin: ['#111111', '#222222'], InkTwin: ['#111111', '#eeeeee'], Surface: ['#ffffff', '#000000'] })[x];
+    glyphsDown(md, [], mainOf, {}, mdOf);
+    ok('…a token equal to the glyph\'s in light only, apart in dark, stays on the instance; one equal in every mode moves',
+      md.p.background === 'LightTwin' && !('p/glyph' in md) && (md['q/glyph'] || {}).background === 'InkTwin' && md.q.background === undefined, JSON.stringify(md));
+    // (review of 644e435b7: with no instance in the anatomy, adds that place it at different props give a set-only
+    // variant no base: it is decided at the main's defaults whatever the adds' order, and an add's own variant at its own)
+    const order = (flip) => { const adds = [{ when: { a: true }, add: { f: { ...inst('Toggle', 'Ink'), with: { Filled: false } } } }, { when: { b: true }, add: { f: { ...inst('Toggle', 'Ink'), with: { Filled: true } } } }];
+      const ov = [{ when: { d: true }, add: { f: { ...inst('Toggle'), with: { Filled: true } } }, set: { 'f.background': 'Surface' } }, ...(flip ? adds.reverse() : adds), { when: { c: true }, set: { 'f.background': 'Surface' } }];
+      glyphsDown({}, ov, mainOf, {}, valueOf); return [ov[3], ov[0]]; };
+    const [o1, o2] = [order(false), order(true)];
+    ok('…base `with` with only adds: a set-only variant is decided the same in either add order (the main\'s defaults), an add\'s variant at its own props',
+      JSON.stringify(o1) === JSON.stringify(o2) && o1[0].set['f/glyph.background'] === 'Surface' && !('f/glyph.background' in o1[1].set) && o1[1].set['f.background'] === 'Surface', JSON.stringify([o1, o2]));
+    // (review of 644e435b7: another variant's set that keeps a colour on the instance, applying together with this one,
+    // keeps it as a scope does: this one's is replaced by the root's fill at its props, never deleted; one that cannot
+    // apply with it (a when apart) leaves it deleted)
+    const k = { k: { ...inst('Toggle'), with: { Filled: true } } }, kv = [{ when: { hot: true }, set: { 'k.background': 'Surface' } },
+      { when: { off: true }, set: { 'k.with': { Filled: false }, 'k.background': 'Ink' } }, { when: { hot: false, cold: true }, set: { 'k.with': { Filled: false }, 'k.background': 'Ink' } }];
+    glyphsDown(k, kv, mainOf, {}, valueOf);
+    ok('…a variant whose colour moves, beside another\'s set keeping a colour on the instance where both apply, says the root\'s fill there; apart, it is deleted',
+      kv[0].set['k.background'] === 'Surface' && kv[1].set['k/glyph.background'] === 'Ink' && kv[1].set['k.background'] === CLEARED && kv[2].set['k/glyph.background'] === 'Ink' && !('k.background' in kv[2].set), JSON.stringify(kv));
+    // (a root fill clear in some modes only paints: the colour read as the root's stays on the instance, and a variant's
+    // colour moved to the glyph says that fill's token there, never none)
+    const half = { Half: main('HalfClear', 'Ink') }, halfOf = (n) => half[n] || mainOf(n), hOf = (x) => ({ HalfClear: ['rgba(0, 0, 0, 0)', '#ffffff'], Ink: ['#111111', '#eeeeee'] })[x];
+    const h = { h: inst('Half', 'HalfClear') }, hv = [{ when: { x: true }, set: { 'h.background': 'Ink' } }];
+    glyphsDown(h, hv, halfOf, {}, hOf);
+    ok('…a root fill clear in some modes only paints: the root\'s colour stays on the instance, a variant\'s moved colour states the fill\'s token there',
+      h.h.background === 'HalfClear' && !!h['h/glyph'] && hv[0].set['h/glyph.background'] === 'Ink' && hv[0].set['h.background'] === 'HalfClear', JSON.stringify([h, hv])); }
   // the second trip draws the first reading's layers against the design's props: a combination layer's rest (a library's
   // Select, a toggletip at no label, inline, small) held nowhere under the design's `enabled`, and the part a hover also
   // adds was hidden at rest by the sheet (log14, second leg +1)

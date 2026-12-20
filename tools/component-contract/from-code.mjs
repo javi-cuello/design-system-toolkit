@@ -4501,7 +4501,10 @@ export async function slotsDrawn(tab, args, wait) {
 /* The second trip's contract with an icon's colour, said on the instance as the first reading compares it, back on the
    one glyph inside, as the design says it and as the sheet writes it (to-figma's glyph, undone): `anatomy` and each
    variant's add and set, changed in place, beside `mainOf`, the library's mains. Tested by test-from-code.mjs. */
-export function glyphsDown(anatomy, variants, mainOf, props = {}) {
+export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () => undefined) {
+  // (a token's values, one per mode the page can be drawn in: `valueOf` may say one or a list; two tokens are one colour
+  // only where they match in every mode, never in one by coincidence)
+  const valuesOf = (x) => { const v = valueOf(x); return v === undefined ? undefined : [].concat(v); };
   const opened = variants.flatMap((v) => Object.keys(v.add || {}));
   // (keyed as the main names its one glyph; an icon, which the library holds no contract for, as the snapshot names
   // an icon's vector, `icon`: the sheet writes the colour whatever the key. A main that is anything but its root and
@@ -4516,22 +4519,55 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}) {
     // (the main's glyph whole, its colour too where the instance says none, so the sheet finds nothing of it
     // overridden but the colour)
     const { parent: _, ...g } = rest[0][1];
-    return [`${id}/${g.name ? camel(g.name) : rest[0][0]}`, g];
+    return [`${id}/${g.name ? camel(g.name) : rest[0][0]}`, g, m, rest[0][0]];
   };
+  // whether a colour read on the instance (`colour`, undefined where it says none) is its glyph's, at the instance's props
+  // there (`w`, a variant's own where it sets them): a main whose root paints nothing there colours only its glyph, so
+  // it is; one whose root paints (an avatar's surface, an icon tile's) has two colours an instance can override, so it is
+  // the glyph's only where it is the glyph's own colour there and not the root's; any other is left as read (§D 15).
+  // Painting nothing: none, or a colour or a token valued clear (readCleared's painted)
+  // (a token paints nothing only where it is clear in every mode)
+  const paints = (v) => { const vs = typeof v === 'string' && valuesOf(v); return typeof v === 'string' && v !== CLEARED && !clearValue(v) && !(vs && vs.every((x) => clearValue(x))); };
+  const glyphs = (m, gk, w, colour) => {
+    if (!m) return true;
+    const A = atProps(m, w || {}), fill = A.root && A.root.background;
+    if (!paints(fill)) return true;
+    // (by the values each resolves to where the snapshot has them, the same in every mode, so an alias of the glyph's
+    // token is the glyph's, and two tokens alike in one mode only are two colours)
+    const own = A[gk] && A[gk].background, key = (x) => { const vs = valuesOf(x); return vs && vs.some((y) => y !== undefined) ? JSON.stringify(vs) : undefined; };
+    const is = (a, b) => a === b || (key(a) !== undefined && key(a) === key(b));
+    return colour != null && is(colour, own) && !is(colour, fill);
+  };
+  // the props a variant places the instance at, where it sets them (its set's, else its add's), else the scope's (`w`)
+  const setAt = (v, id, w) => (`${id}.with` in v.set ? v.set[`${id}.with`] : ((v.add || {})[id] || {}).with ?? w);
   // a glyph for every instance a colour lands on (its own, or a variant's set), so a set has a part to land on
   // (or one a scope colours, the anatomy's or a variant's that adds it: where another adds it with no colour, its glyph
   // is added there too with none, so the colour another scope gave it does not stay on it, and to-code draws the
   // drawing's own colour there: drawn's markColours)
-  const addColoured = new Set([anatomy, ...variants.map((v) => v.add || {})].flatMap((s) => Object.entries(s).filter(([, e]) => e && e.background != null).map(([id]) => id)));
-  const coloured = (id) => addColoured.has(id) || variants.some((v) => v.set && `${id}.background` in v.set);
+  // (the props the instance is placed at where a variant does not set them: the base's, the anatomy's own as read; with
+  // no instance there, the adds' where they all agree, else the main's defaults (a set-only variant beside adds at
+  // different props has no one base, and is never decided by whichever add came last); an add's own variant is decided
+  // at its add's, setAt. Alike where a scope's colour is decided and where a variant's set is moved)
+  const baseWith = (id) => {
+    if (scopes[0][1][id]) return scopes[0][1][id].with;
+    const ws = [...new Set(scopes.slice(1).filter(([, as]) => as[id]).map(([, as]) => JSON.stringify(as[id].with ?? null)))];
+    return ws.length === 1 ? JSON.parse(ws[0]) ?? undefined : undefined;
+  };
   const down = (scope) => {
     const keys = {};
     for (const [id, e] of Object.entries(scope)) {
       const g = glyphOf(id, e, scope);
-      if (!g || (e.background == null && !coloured(id))) continue;
-      const [key, own] = g;
+      if (!g) continue;
+      const [key, own, m, gk] = g;
+      // (each colour decided at its own scope's props: the glyph is made where any scope's colour is its glyph's, this
+      // one's, another add's or a variant's set; where this one's is not, it stays on the instance and the glyph has none)
+      const here = e.background != null && glyphs(m, gk, e.with, e.background);
+      const elsewhere = scopes.some(([s, as]) => s !== scope && as[id] && as[id].background != null && glyphs(m, gk, as[id].with, as[id].background))
+        || variants.some((v) => v.set && `${id}.background` in v.set && glyphs(m, gk, setAt(v, id, baseWith(id)), v.set[`${id}.background`]));
+      if (!here && !elsewhere) continue;
+      mainsOf[id] = [m, gk, baseWith(id)];
       keys[id] = key;
-      const { background, ...rest } = e;
+      const { background: read, ...kept } = e, background = here ? read : undefined, rest = here ? kept : e;
       // (a scope that leaves it no colour, where another colours it, leaves the glyph none too: the main's own colour
       // there is its drawing's own, which to-code's drawn says on the mark's rule, never an override on the part's; only
       // a drawing an instance swap takes, swappedDrawing, the one to-code draws so: any other keeps the main's colour)
@@ -4541,9 +4577,29 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}) {
     }
     return keys;
   };
+  // (each scope as read, before down moves any colour out of it)
+  const scopes = [anatomy, ...variants.map((v) => v.add).filter(Boolean)].map((s) => [s, { ...s }]);
+  const mainsOf = {};
   const keys = down(anatomy);
   for (const v of variants) if (v.add) Object.assign(keys, down(v.add));
-  for (const v of variants) if (v.set) for (const [id, key] of Object.entries(keys)) if (`${id}.background` in v.set) { v.set[`${key}.background`] = v.set[`${id}.background`]; delete v.set[`${id}.background`]; }
+  // (a variant's colour, at the props that variant places the instance at, where it sets them)
+  for (const [id, key] of Object.entries(keys)) {
+    const [m, gk, w] = mainsOf[id];
+    // (each variant's colour decided before any is moved, so another's set that stays on the instance is seen as read)
+    const decided = variants.filter((v) => v.set && `${id}.background` in v.set).map((v) => [v, glyphs(m, gk, setAt(v, id, w), v.set[`${id}.background`])]);
+    for (const [v, moves] of decided) {
+      if (!moves) continue;
+      const at = setAt(v, id, w);
+      v.set[`${key}.background`] = v.set[`${id}.background`];
+      // (where a scope, or another variant's set that can hold with this one (compatible), keeps a colour on the instance,
+      // the variant's own there is replaced, never deleted, or the instance would paint that colour under the glyph's: the
+      // root's own fill at the variant's props, else none, as to-code writes a contract's none)
+      const kept = scopes.some(([s]) => s[id] && s[id].background != null) || decided.some(([u, um]) => u !== v && !um && compatible(u, v));
+      if (!kept) { delete v.set[`${id}.background`]; continue; }
+      const fill = m && (atProps(m, at || {}).root || {}).background;
+      v.set[`${id}.background`] = paints(fill) ? fill : CLEARED;
+    }
+  }
 }
 /*
  * The library as the toolkit itself renders it (--self): each component's web component and sheet, from its contract,
@@ -4591,7 +4647,10 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     const mainOf = req('./derive.cjs').byComponentName(Object.values(library));
     const anatomy = { ...placedLooks(first.anatomy, mainOf) }, variants = inDesignStates(JSON.parse(JSON.stringify(first.variants || [])), first, c);
     for (const v of variants) if (v.add) v.add = placedLooks(v.add, mainOf, { ...anatomy, ...v.add }, v.set || {});
-    glyphsDown(anatomy, variants, mainOf, c.props);
+    // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
+    // tokens alike in light and apart in dark are two colours)
+    const modes = [...new Set([...project.parity.tiers, ...Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || [])].map((m) => String(m).toLowerCase()))];
+    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; });
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);
