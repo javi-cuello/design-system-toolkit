@@ -1962,7 +1962,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // a part stretched to its parent (Figma's stretch constraint, both edges held at its offsets) is as big as the
       // instance makes that parent less those offsets, a size its component states none of (its constraints and offsets
       // say it, figma-fact:resize-moves-absolute-by-constraint, figma-fact:absolute-follows-constraints-in-instance): no override (a focus ring 4 out on every side of a
-      // 16 box, 24 in the instance); compared without that size, the rest as below
+      // 16 box, 24 in the instance); compared without that size. A design's alone: a reading's cut is wholeHosts' test of a
+      // host the contract keeps whole, and a size a contract states there is one derive kept
       const stretchedAs = (y) => {
         const c = x.constraints || {}, a = x.absolute || {}, pi = anatomy[anatomy[k].parent] || {}, r = { ...y };
         let any = false;
@@ -1981,7 +1982,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // Checkbox icon's box at 1, 1, scaled), so their absence is the component's own; one the reading does state is
       // compared, so a part code places elsewhere stays a difference (a design's are compared as walked, above)
       const unstated = (m, by) => { const r = { ...m }; for (const f of ['absolute', 'constraints']) if (by[f] === undefined) delete r[f]; return r; };
-      if (reading) return [y, stretchedAs(y)].some((v) => look(arcForm(sized(v))) === look(arcForm(unstated(sized(x), v))));
+      if (reading) return look(arcForm(sized(y))) === look(arcForm(unstated(sized(x), y)));
       // a design's: its component's part as the walk records it inside an instance (asInInstance), where the walk keeps
       // no point of its own: one placed out of an auto layout's flow at a point keeps it and its constraints there
       // (element), so is compared whole (one the design states at the component's point is its own above, any other kept)

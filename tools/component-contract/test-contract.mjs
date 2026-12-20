@@ -651,12 +651,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: instance-overrides nested-instance
   ok('a layer stretched to its parent in a placed component, as big as the parent less its offsets, is its component\'s: left out, never removed where the walk leaves the instance closed; another size stays an override',
     !/mark\/box/.test(said(same)) && over.anatomy['mark/box/ring'] && over.anatomy['mark/box/ring'].width === 28, said(same));
-  // a reading's alike: code reads the ring's drawn size and no constraints there, its component's all the same
-  const placeless = (k) => { const { constraints: _c, absolute: _a, parent: _p, ...r } = mains('Mark').anatomy[k]; return r; };
-  const read = (w) => { const A = { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', with: { Checked: 'False' }, width: 24, height: 24, order: 0 }, 'mark/box': { kind: 'container', parent: 'mark', width: 16, height: 16, order: 0 }, 'mark/box/dot': { ...placeless('box/dot'), parent: 'mark/box' }, 'mark/box/ring': { ...placeless('box/ring'), parent: 'mark/box', width: w, height: w } };
-    ownInsides(A, mains, { partial: true, reading: true }); return Object.keys(A); };
-  ok('…and in a reading, the ring code draws as big as the parent less the offsets is its component\'s; another size stays',
-    !read(24).includes('mark/box/ring') && read(28).includes('mark/box/ring'), JSON.stringify([read(24), mains('Mark').anatomy]));
 }
 {
   // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)
