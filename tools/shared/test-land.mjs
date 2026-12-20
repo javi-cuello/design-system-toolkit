@@ -27,7 +27,7 @@ process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE
 // bin/train measure, which a green land that empties the queue starts (report 30d8e619): a stub that records each call
 const trainCalls = path.join(tmp, 'train-calls');
 fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n');\n`);
-process.env.TOOLKIT_LAND_TRAIN = path.join(tmp, 'train-stub.mjs');
+process.env.TOOLKIT_TRAIN_MJS = path.join(tmp, 'train-stub.mjs');
 const trainCalled = () => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
 const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const { land, queued, judgeInForTest } = await import('./land.mjs');

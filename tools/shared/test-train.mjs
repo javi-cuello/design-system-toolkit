@@ -21,7 +21,7 @@ const env = {
   ...process.env, TOOLKIT_STATE_DIR: path.join(tmp, 'state'), TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1',
   TOOLKIT_TRAIN_LAND: path.join(tmp, 'land.mjs'), TOOLKIT_TRAIN_POLL: '200', CLAUDE_CODE_SESSION_ID: SESSION,
   TOOLKIT_PROJECTS_ROOT: path.join(tmp, 'no-projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(tmp, 'roots'),
-  TRAIN_T: tmp, GIT_AUTHOR_NAME: 't', GIT_COMMITTER_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_EMAIL: 't@t',
+  TRAIN_T: tmp, TOOLKIT_TRAIN_MJS: TRAIN, GIT_AUTHOR_NAME: 't', GIT_COMMITTER_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_EMAIL: 't@t',
 };
 delete env.TOOLKIT_LOCK_HELD; // (the children's env: a lander would think the train's lock its own)
 Object.assign(process.env, env); // the lock and state this test touches are its own
@@ -375,7 +375,38 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
     await until(() => { try { return fs.readFileSync(`${libs}-w`, 'utf8').includes('--projects lib-b'); } catch { return false; } });
     await new Promise((res) => setTimeout(res, 1500)); assert.equal(fs.readFileSync(`${libs}-w`, 'utf8'), '\n--projects lib-b\n', 'the one-project run, once');
+    // the command whole stays due: a land since its refused run starts it again (review of 9e82d86a: only lib-b was)
+    land('tools/a/m6.txt');
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    await until(() => fs.readFileSync(`${libs}-w`, 'utf8') === '\n--projects lib-b\n\n--projects lib-b\n');
+    await new Promise((res) => setTimeout(res, 1500));
+    // a compound command takes no --projects appended: said, not started
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/whole.sh && true\``, 'prose')); land('tools/a/m7.txt');
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    await until(() => /no measure started for lib-b/.test(fs.readFileSync(runsLog().filter((x) => x.measure?.log).pop().measure.log, 'utf8')));
     fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
+
+// review of 9e82d86a: the command whole's last run is only its own; flat compares runs of one library; a compound
+// command takes no --projects; a pid file is taken whole and atomically, a stale one replaced, a live one kept
+{ const T = await import(TRAIN); T.runs(main);
+  const logOf = (n, reading) => { const f = path.join(tmp, `u-${n}.log`); fs.writeFileSync(f, `train: measure begins\n${reading}\ntrain: measure exited 0\n`); return f; };
+  const now = Date.now() + 1e6, rec = (lib, started, reading) => ({ at: started, measure: { lib, measure: 'm', log: logOf(`${lib}-${started}`, reading), started } });
+  const all = [rec(null, now, 'w'), rec('a', now + 1, 'r'), { at: now + 2, landed: [{ branch: 'x' }] }, rec('b', now + 3, 'r')];
+  assert.equal(T.lastOf(all, null).started, now, 'a one-project run is never the command whole\'s last');
+  assert.equal(T.lastOf(all, 'a').started, now + 1);
+  assert.equal(T.lastOf(all.slice(0, 1), 'a').started, now, 'the command whole counts for each library');
+  assert.match(T.replanDue(main, all), /^the full measure of/, 'two libraries\' readings never read as flat');
+  assert.match(T.replanDue(main, [...all, { at: now + 4, landed: [{ branch: 'y' }] }, rec('b', now + 5, 'r')]), /^flat:/, 'the same library flat');
+  assert.equal(T.forLib('sh m.sh', 'a'), 'sh m.sh --projects a');
+  assert.equal(T.forLib('sh m.sh --projects a,b', 'b'), 'sh m.sh --projects b');
+  assert.equal(T.forLib('sh m.sh && sh n.sh', 'a'), null); assert.equal(T.forLib('sh m.sh | tee x', 'a'), null);
+  const pf = path.join(tmp, 'u.pid');
+  assert.equal(T.takePid(pf), true); assert.equal(fs.readFileSync(pf, 'utf8'), String(process.pid));
+  const live = spawn('sleep', ['30']); fs.writeFileSync(pf, String(live.pid));
+  assert.equal(T.takePid(pf), live.pid, 'a live holder is kept'); assert.equal(fs.readFileSync(pf, 'utf8'), String(live.pid));
+  live.kill(); await new Promise((res) => live.on('exit', res));
+  assert.equal(T.takePid(pf), true, 'a stale one replaced'); assert.equal(fs.readFileSync(pf, 'utf8'), String(process.pid));
+  assert.deepEqual(fs.readdirSync(tmp).filter((f) => f.startsWith('u.pid.')), [], 'nothing left aside'); fs.rmSync(pf); }
 
 // --watch: runs follow each other until nothing is ready or queued, a land in flight waited for
 { reset();

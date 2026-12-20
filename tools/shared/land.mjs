@@ -83,6 +83,9 @@ export const queued = (main) => { let names = []; try { names = fs.readdirSync(q
   return names.filter((f) => !f.endsWith('.tmp') && !f.startsWith('.')).map((f) => readJSON(path.join(queueDir(main), f))).filter((q) => q?.branch && q.sha).sort((a, b) => a.at - b.at); };
 const outcomes = (main) => path.join(queueDir(main), '.outcomes');
 /* What became of a branch's commit on the queue (landed, red, refused, withdrawn…), or null: none recorded. */
+/* bin/train's train.mjs in the main checkout, never a worktree's copy (gone once the worktree is removed);
+   TOOLKIT_TRAIN_MJS stubs it in tests. */
+export const trainOf = (main) => process.env.TOOLKIT_TRAIN_MJS || path.join(main, 'tools', 'shared', 'train.mjs');
 export const outcomeOf = (main, branch, sha) => readJSON(path.join(outcomes(main), `${encodeURIComponent(branch)}@${sha}`))?.outcome || null;
 /* Off the queue, only as queued: a branch queued again at a newer commit meanwhile stays. The outcome is kept for the
    bin/land that queued it, which may be another process waiting on the lock. */
@@ -492,8 +495,7 @@ async function step(main, me, state) {
   // a green land that leaves the queue empty starts the measure (bin/train measure: each library its land made due), in
   // the background, so this land never waits on it; one still queued starts it at its own land (report 30d8e619)
   if (!queued(main).length) {
-    const train = process.env.TOOLKIT_LAND_TRAIN || path.join(path.dirname(fileURLToPath(import.meta.url)), 'train.mjs');
-    const env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
+    const train = trainOf(main), env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
     try { spawn(process.execPath, [train, 'measure'], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
   }
   return null;
