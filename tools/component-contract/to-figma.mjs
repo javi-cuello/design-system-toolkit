@@ -571,6 +571,13 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // (under a part filled by place, its path in the component: its key there, the rest of the path after it)
       const rel0 = id.slice(h.length + 1), from = [...moved.keys()].filter((p) => rel0.startsWith(`${p}/`)).sort((p, q) => q.length - p.length)[0];
       const rel = from ? `${moved.get(from)}${rel0.slice(from.length)}` : rel0;
+      // (an instance between them drawn as another component than this one places there was swapped, and a swap replaces
+      // its children with its new component's (figma-fact:swap-replaces-children): this one's part at that path is its own
+      // component's, never the one drawn, so the inner one fills it. Which by key where both state one, else by name; a
+      // library's table column's icon tile swapped for another tile, its box read at its cell's own tile's padding)
+      // (one the drawn side misses is the library's there: a part under it is filled from neither, left missing)
+      const other = (u) => { const p = M[u.slice(h.length + 1)], d = out[u] || library[u]; return !!p && !!d && p.kind === 'instance' && d.kind === 'instance' && (p.key && d.key ? p.key !== d.key : String(p.component).toLowerCase() !== String(d.component).toLowerCase()); };
+      if (!from && ups.some((u) => u.length > h.length && other(u))) continue;
       const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
       // (only where the drawn side holds no layer of its own at that place: one it holds is that part, said its own way)
       const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];

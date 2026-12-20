@@ -2969,6 +2969,31 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const lib2 = { ...lib, 'bar/lead': { ...lib['bar/lead'], with: { Icon: 'star', Size: 'l' } }, 'bar/lead/icon': { ...lib['bar/lead/icon'], component: 'Icons/star' } };
   const out2 = ownInPlaced(lib2, { root: lib.root, bar: lib.bar, 'bar/lead': lib2['bar/lead'] }, mains2);
   ok('…but only the prop that swaps it: another prop restated leaves a different part missing', !('bar/lead/icon' in out2), JSON.stringify(out2)); }
+{ // (2026-12-20) a part inside an inner instance swapped for another component than the outer one places there (a cell's
+  // icon tile swapped for another tile): the outer one's part at that path is its own tile's, never the one drawn, so the
+  // inner instance fills it, at its own props (a library's table column, its tile's box read at 0 padding beside 4)
+  const { ownInPlaced } = await import('./to-figma.mjs');
+  const tileA = { component: 'Tile A', figma: { key: 'KA' }, props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'inner/s' } }, variants: [] };
+  const tileB = { component: 'Tile B', figma: { key: 'KB' }, props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 4, end: 4, bottom: 4, start: 4 } }, width: 24 } }, variants: [] };
+  const cell = { component: 'Cell', props: {}, anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', component: 'Tile A', key: 'KA' }, 'slot/box': { ...tileA.anatomy.box, parent: 'slot' } }, variants: [] };
+  const mains = (n, k) => [tileA, tileB, cell].find((c) => (k ? (c.figma || {}).key === k : c.component === n)) || null;
+  const lib = { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, 'cell/slot': { kind: 'instance', parent: 'cell', component: 'Tile B', key: 'KB' }, 'cell/slot/box': { ...tileB.anatomy.box, parent: 'cell/slot' } };
+  const out = ownInPlaced(lib, { root: lib.root, cell: lib.cell, 'cell/slot': lib['cell/slot'] }, mains, new Set(), { byPlace: true });
+  ok('a part inside an inner instance swapped for another component is filled by that instance, never the outer one\'s own there',
+    JSON.stringify((out['cell/slot/box'] || {}).layout) === JSON.stringify(tileB.anatomy.box.layout) && out['cell/slot/box'].width === 24, JSON.stringify(out['cell/slot/box']));
+  // (the outer one's own there where it places that same component: its overrides still win, Figma's outermost override)
+  const cellB = { ...cell, anatomy: { ...cell.anatomy, slot: { ...cell.anatomy.slot, component: 'Tile B', key: 'KB' }, 'slot/box': { ...tileB.anatomy.box, parent: 'slot', width: 30 } } };
+  const mainsB = (n, k) => [tileA, tileB, cellB].find((c) => (k ? (c.figma || {}).key === k : c.component === n)) || null;
+  const outB = ownInPlaced(lib, { root: lib.root, cell: lib.cell, 'cell/slot': lib['cell/slot'] }, mainsB, new Set(), { byPlace: true });
+  ok('…where the outer one places that same component, its own part there still fills it', (outB['cell/slot/box'] || {}).width === 30, JSON.stringify(outB['cell/slot/box']));
+  // (and under an inner instance the drawn side misses, which the library holds as another component than the outer one
+  // places there: its parts are that other one's, filled from neither)
+  const tileC = { ...tileA, anatomy: { ...tileA.anatomy, mark: { kind: 'instance', parent: 'box', component: 'Mark A', key: 'MA' }, 'mark/glyph': { kind: 'container', parent: 'mark', width: 16 } } };
+  const cellC = { ...cell, anatomy: { ...cell.anatomy, 'slot/mark': { ...tileC.anatomy.mark, parent: 'slot/box' }, 'slot/mark/glyph': { ...tileC.anatomy['mark/glyph'], parent: 'slot/mark' } } };
+  const mainsC = (n, k) => [tileC, cellC].find((c) => (k ? (c.figma || {}).key === k : c.component === n)) || null;
+  const libC = { root: lib.root, cell: lib.cell, 'cell/slot': { ...lib['cell/slot'], component: 'Tile A', key: 'KA' }, 'cell/slot/mark': { kind: 'instance', parent: 'cell/slot', component: 'Mark B', key: 'MB' }, 'cell/slot/mark/glyph': { kind: 'container', parent: 'cell/slot/mark', width: 14 } };
+  const outC = ownInPlaced(libC, { root: libC.root, cell: libC.cell, 'cell/slot': libC['cell/slot'] }, mainsC, new Set(), { byPlace: true });
+  ok('…and a part under an instance the drawn side misses, the library\'s another component there, is filled from neither', !('cell/slot/mark/glyph' in outC), JSON.stringify(outC['cell/slot/mark/glyph'])); }
 { // (2026-12-18) a 16 drawing swapped into an icon's 12 slot, its layers a box and a glyph: a reading from code draws it as a
   // mark at 12 and says none of its insides, so each is filled at the drawing's own size at that box (12/16), as the
   // mark draws the whole drawing, never at its own 16; a drawing placed at its own box keeps its sizes
