@@ -153,7 +153,7 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
-- One measure command: `measure.mjs --root <dir> --projects <label,…>`; it runs every step from the checkout's HEAD in a temporary worktree, naming what is uncommitted as not measured. Re-read only what moved (`eval --projects`).
+- One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
