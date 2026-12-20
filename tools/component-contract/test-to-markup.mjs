@@ -468,9 +468,9 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     const axes = toParity(sel, 'sel', { naming: ELEMENT, library: { Sel: sel }, framework: 'web-components' }).axes;
     const taken = mappingArgs(Object.values(axes)), dflt = axisDefault(sel, 'State', axes.State);
     ok('…a placed select forced to hover reads hover over its state\'s default, never data-appearance as its state', dflt === 'Default' && taken.has('state') && taken.has('appearance') && !taken.has('pseudo')
-      && axisValueOf(axes.State, { state: 'default', 'data-appearance': 'default' }, false, 'hover', { dflt, taken }) === 'Hover'
-      && axisValueOf(axes.State, { state: 'disabled' }, false, 'hover', { dflt, taken }) === 'Disabled'
-      && axisValueOf(axes.State, { 'data-appearance': 'default' }, false, null, { dflt, taken }) === undefined
+      && axisValueOf(axes.State, { state: 'default', 'data-appearance': 'default' }, false, 'hover', null, { dflt, taken }) === 'Hover'
+      && axisValueOf(axes.State, { state: 'disabled' }, false, 'hover', null, { dflt, taken }) === 'Disabled'
+      && axisValueOf(axes.State, { 'data-appearance': 'default' }, false, null, null, { dflt, taken }) === undefined
       && !carries({ 'data-appearance': 'default' }, 'state', 'default', taken), JSON.stringify({ axes, dflt, taken: [...taken] }));
     ok('…and a combinations mapping\'s args, bare or under args, are the mapping\'s too, never on or args itself',
       JSON.stringify([...mappingArgs([{ 'Size=S, Tone=Info': { args: { size: 's', tone: 'info' }, on: 'x' }, 'Size=M': { size: 'm' } }])].sort()) === JSON.stringify(['size', 'tone'])); }
