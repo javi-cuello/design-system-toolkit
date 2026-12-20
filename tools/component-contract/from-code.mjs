@@ -1673,6 +1673,24 @@ export function carries(attrs, k, v, taken = null) {
   return Object.entries(attrs).some(([n, x]) => n.startsWith('data-') && !/^data-(contract-id|figma-)/.test(n) && !theirs(n) && x === String(v));
 }
 
+/* Every arg a mapping's tables name (each an axis's options, or a mapping's combinations, by name to its args, bare or
+   under `args`), never `pseudo`, `on` or `args` itself: the attributes no other axis is read off (carries' `taken`).
+   Tested by test-from-code.mjs. */
+export function mappingArgs(tables) {
+  return new Set((tables || []).flatMap((t) => Object.values(t && typeof t === 'object' ? t : {}).flatMap((x) => (x && typeof x === 'object' ? Object.keys(x.args || x).filter((a) => !['pseudo', 'on', 'args'].includes(a)) : []))));
+}
+
+/* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that
+   Figma name, its default by its figmaValues word, else the option said alike; null where the contract says none
+   (axisValueOf's `dflt`). Tested by test-from-code.mjs. */
+export function axisDefault(fc, ax, vals) {
+  const squash = (y) => String(y).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const e = fc && Object.entries(fc.props || {}).find(([k, p]) => (p.figma || k) === ax);
+  if (!e || e[1].default == null) return null;
+  const p = e[1], i = (p.values || []).indexOf(p.default), w = i >= 0 ? (p.figmaValues || [])[i] : undefined;
+  return w !== undefined && w in vals ? w : Object.keys(vals).find((o) => squash(o) === squash(p.default)) ?? null;
+}
+
 /* A mapping's axes with each arg named as the attribute the toolkit's markup writes it as on its host: a prop renamed in
    code (to-markup's `renamed`, Type as typeOption, as type is the element's own) keeps its contract name there, so a
    placed one's attributes are read by that name. `props`: to-markup's propsOf. Tested by test-from-code.mjs. */
@@ -4252,7 +4270,7 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         const table = (t.mapping.axes || {})[p.figma];
         if (!table || typeof table !== 'object') continue;
         const valueOf = (o) => (p.type === 'boolean' ? (/^true$/i.test(o) ? true : /^false$/i.test(o) ? false : null) : ((p.figmaValues || []).indexOf(o) >= 0 ? p.values[p.figmaValues.indexOf(o)] : p.values.find((v) => sq(v) === sq(o)) ?? null));
-        const args = new Set(Object.values(table).flatMap((x) => (x && typeof x === 'object' ? Object.keys(x.args || x).filter((a) => !['pseudo', 'on', 'args'].includes(a)) : [])));
+        const args = mappingArgs([table]);
         if (args.size !== 1) continue;
         const [arg] = args;
         const e = { arg, values: {} };
@@ -6362,11 +6380,10 @@ async function main() {
           // off, an enum at its contract's own default: placedAxes, restStated)
           // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
           // forced pointer state beats it)
-          const taken = new Set(Object.values(axes || {}).flatMap((o) => Object.values(o || {}).flatMap((a) => (a && typeof a === 'object' ? Object.keys(a.args || a).filter((k) => k !== 'pseudo') : []))));
-          const squash = (y) => String(y).toLowerCase().replace(/[^a-z0-9]/g, '');
-          const dfltOf = (ax, vals) => { const e = fc && Object.entries(fc.props || {}).find(([k, p]) => (p.figma || k) === ax); if (!e || e[1].default == null) return null; const p = e[1], i = (p.values || []).indexOf(p.default), w = i >= 0 ? (p.figmaValues || [])[i] : undefined; return w !== undefined && w in vals ? w : Object.keys(vals).find((o) => squash(o) === squash(p.default)) ?? null; };
+          // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
           const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
-          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf });
+          const taken = mappingArgs([...Object.values(axes || {}), combos]);
+          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals) });
           Object.assign(w, pa.w);
           if (Object.keys(pa.enabledAs).length) x.enabledAs = { ...(x.enabledAs || {}), ...pa.enabledAs };
           if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));

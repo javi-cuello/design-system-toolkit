@@ -17,7 +17,7 @@ import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
-import { codeFigma, axisValueOf } from './from-code.mjs';
+import { codeFigma, axisValueOf, axisDefault, mappingArgs, carries } from './from-code.mjs';
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, BASE as BASE_CSS } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
@@ -461,6 +461,19 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     ok('…an interaction prop\'s default asks for the state attribute its element carries; one only a pointer moves stays the absence of it',
       JSON.stringify(ax.Rest) === JSON.stringify({ state: 'rest' }) && axisValueOf(ax, { state: 'rest' }) === 'Rest' && axisValueOf(ax, { state: 'loading' }) === 'Loading' && JSON.stringify(ln.Rest) === '{}', JSON.stringify({ ax, ln }));
   }
+  { // (a placed select its holder forces to hover, on this mapping: the axis's default word from its contract (axisDefault)
+    // lets the forced state beat the default alone, and every arg the mapping names (mappingArgs) keeps data-appearance
+    // from being read as the state; from-code reads placed components so)
+    const sel = { contract: 1, component: 'Sel', props: { state: { type: 'enum', values: ['default', 'hover', 'focus', 'disabled'], default: 'default', role: 'interaction', pointer: ['hover', 'focus'], figma: 'State' }, appearance: { type: 'enum', values: ['default', 'subtle'], default: 'default', figma: 'Appearance' } }, anatomy: { root: { kind: 'container' } } };
+    const axes = toParity(sel, 'sel', { naming: ELEMENT, library: { Sel: sel }, framework: 'web-components' }).axes;
+    const taken = mappingArgs(Object.values(axes)), dflt = axisDefault(sel, 'State', axes.State);
+    ok('…a placed select forced to hover reads hover over its state\'s default, never data-appearance as its state', dflt === 'Default' && taken.has('state') && taken.has('appearance') && !taken.has('pseudo')
+      && axisValueOf(axes.State, { state: 'default', 'data-appearance': 'default' }, false, 'hover', { dflt, taken }) === 'Hover'
+      && axisValueOf(axes.State, { state: 'disabled' }, false, 'hover', { dflt, taken }) === 'Disabled'
+      && axisValueOf(axes.State, { 'data-appearance': 'default' }, false, null, { dflt, taken }) === undefined
+      && !carries({ 'data-appearance': 'default' }, 'state', 'default', taken), JSON.stringify({ axes, dflt, taken: [...taken] }));
+    ok('…and a combinations mapping\'s args, bare or under args, are the mapping\'s too, never on or args itself',
+      JSON.stringify([...mappingArgs([{ 'Size=S, Tone=Info': { args: { size: 's', tone: 'info' }, on: 'x' }, 'Size=M': { size: 'm' } }])].sort()) === JSON.stringify(['size', 'tone'])); }
   { // (a part a variant adds under the name a part of the base already has, a shortcut's second icon: the path is the
     // first one's, as the store spells it plainly, never taken over by the later one)
     const sc = { contract: 1, component: 'Shortcut', props: { two: { type: 'boolean', default: false, figma: 'Show Icon 2', shows: ['showIcon2Icon'] } },
