@@ -1979,6 +1979,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         let any = false;
         for (const [axis, size, near, far] of [['horizontal', 'width', 'x', 'end'], ['vertical', 'height', 'y', 'bottom']]) {
           if (c[axis] !== 'stretch' || x[size] !== undefined || ![pi[size], y[size], a[near], a[far]].every((v) => typeof v === 'number')) continue;
+          // (half a pixel: the walk rounds a placed layer's size and offsets apart, so a stretch can sum off by a rounding)
           if (Math.abs(y[size] - (pi[size] - a[near] - a[far])) > 0.5) return y;
           delete r[size]; any = true;
         }
