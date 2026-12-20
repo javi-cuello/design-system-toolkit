@@ -405,7 +405,12 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   // (an item waiting on the session's own agent, lock or land is blocked only if the turn took a step: one that only
   // waits has stopped, and stepped is false only on a turn with no tool call, so it never wrote)
   if (!stepped) for (const it of open.items) if (blocked(it.text) && SELF_WAIT.test(it.text)) found.push({ key: `self-wait|${turn}|${it.text}`, say: `an Open: item that waits on this session's own background work, on a turn that took no step, line ${it.line}: ${it.text.slice(0, 120)}. Take the step it allows now (read its output, check the lock or the land), or end only once it reports` });
-  if (failed && failed.failures.length && !failed.lesson && !LESSON_SAID.test(String(message))) found.push({ key: `lesson|${turn}`, say: `this turn shows a failure (${failed.failures.join('; ').slice(0, 300)}) and no lesson was written: say "lesson: report <id> — <the mistake that would repeat, one line>" (a report opened with bin/report open) or "lesson: none — <why it cannot repeat>" in the reply or the plan's Lessons (§D 28)` });
+  const ASK = 'say "lesson: report <id> — <the mistake that would repeat, one line>" (a report opened with bin/report open) or "lesson: none — <why it cannot repeat>" in the reply or the plan\'s Lessons (§D 28)';
+  if (failed && !failed.lesson && !LESSON_SAID.test(String(message))) {
+    if (failed.failures.length) found.push({ key: `lesson|${turn}`, say: `this turn shows a failure (${failed.failures.join('; ').slice(0, 300)}) and no lesson was written: ${ASK}` });
+    // (slowness without a failure asks the same, once per front and crossing or per wait: its key is the crossing's)
+    for (const s of failed.slow || []) found.push({ key: s.key, say: `this session runs slow (${s.what}) and no lesson was written: ${ASK}` });
+  }
   if (wrote) {
     for (const h of scanMessage(message, ctx)) {
       found.push(h.kind === VOCAB.deferral.kind
@@ -419,12 +424,12 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   if (state) found.push(...stateFindings(state, open, wrote));
   const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
   if (!fresh.length) return null;
-  // (a failure's lesson has its own fix: an Open: item does not meet it)
-  const lesson = fresh.some((f) => f.key.startsWith('lesson|')), rest = fresh.length > (lesson ? 1 : 0);
+  // (a failure's or slowness's lesson has its own fix: an Open: item does not meet it)
+  const lesson = fresh.some((f) => f.key.startsWith('lesson|')), rest = fresh.some((f) => !f.key.startsWith('lesson|'));
   return {
     keys: fresh.map((f) => f.key),
     reason: `Loose ends in this turn (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
-      + (lesson ? 'Write the failure\'s "lesson:" line itself, in the reply or the plan: naming the failure under Open: does not meet it. ' : '')
+      + (lesson ? 'Write the "lesson:" line itself, in the reply or the plan: naming the failure or the slowness under Open: does not meet it. ' : '')
       + (rest ? `Close ${lesson ? 'each other one' : 'each'} now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); `
       + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. ' : '')
       + (fresh.some((f) => f.key.startsWith('research|')) ? `${RESEARCH_FIX} ` : '')
@@ -451,10 +456,13 @@ const HANDBACK = /agent-message from="([\w-]+)">\s*\[Subagent hand-back\][^\n]*?
    clean. A land or check that failed is read from what it recorded of itself (events.mjs: `session`'s events whose time
    falls in the turn), never from a shell's text. An agent that did not finish is one the deadline hook denied
 (events.mjs: an agent/deadline event for its id, any time), read at its hand-back, its background notification or its
-foreground result, never from its report's words: a reviewer quotes failure phrases. No transcript: none. */
-export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events } = {}) {
-  const out = { failures: [], lesson: false };
+foreground result, never from its report's words: a reviewer quotes failure phrases. `slow` is slowness's over `repos`
+(a front past its appetite, a long lock wait). No transcript: none. */
+export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events, repos = [], waits } = {}) {
+  const out = { failures: [], lesson: false, slow: [] };
   if (!transcript || !fs.existsSync(transcript)) return out;
+  // (slowness without a failure: the same ask, from the session's fronts and lock waits, never the turn's text)
+  out.slow = await slowness(session, { repos, waits });
   const { linesBackward, backgroundOutcomes, backgroundId, mayEnd, mayAgentLaunch } = await import('./stop-items.mjs');
   const { isReview } = await import('./gates.mjs');
   const calls = new Map(), results = [], notes = [];
@@ -544,6 +552,53 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
     const i = c.input || {}, put = [i.new_string, i.content, ...(i.edits || []).map((e) => e.new_string)].filter((x) => typeof x === 'string').join('\n');
     if (PLAN_PATH.test(String(i.file_path || '')) && LESSON_SAID.test(put)) out.lesson = true;
     if (c.name === 'Bash' && PLAN_NAMED.test(String(i.command || '')) && lessonIn(i.command)) out.lesson = true;
+  }
+  return out;
+}
+
+/* ── slowness ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const SLOW = VOCAB.slow, MIN = 60e3;
+const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/* A front's appetite in ms: the plan's line "appetite (<front>): N min" (h, d) naming it, else the default (loose-ends.json slow). */
+export function frontAppetiteMs(plan, name) {
+  const line = String(plan || '').match(new RegExp(`^\\W*appetite\\W*\\(\\s*(?:worktree-)?${esc(name)}\\s*\\)\\W*:.*$`, 'im'));
+  return (line && STAGES.appetiteMs(line[0])) || SLOW.frontMin * MIN;
+}
+/* When a front began, in ms: the earlier of its folder's creation (land-history.jsonl's born) and its branch's first
+   unlanded commit's author time. null where neither can be read. */
+function frontStart(main, name, fresh) {
+  const times = [];
+  try { const b = fs.statSync(path.join(main, '.claude', 'worktrees', name)).birthtimeMs; if (b > 0) times.push(b); } catch { /* gone */ }
+  try {
+    const first = (fresh(main, `refs/heads/worktree-${name}`) || [])[0];
+    if (first) times.push(1000 * Number(execFileSync('git', ['-C', main, 'log', '-1', '--format=%at', first], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()));
+  } catch { /* no branch */ }
+  const ok = times.filter(Number.isFinite);
+  return ok.length ? Math.min(...ok) : null;
+}
+/* What says this session is slow, from data no prose resets (§D 28, report 2eef2e4e; values in loose-ends.json slow):
+   each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, keyed by the whole
+   multiple crossed, so each crossing is asked once; and each lock wait of `session` (lock.mjs lockWaits, or `waits`)
+   longer than the default, ended or live, keyed by the wait. → [{ key, what }]; the Stop hook asks for a lesson on each
+   as on a failure (stopCheck). `plan` defaults to the session's plan file. */
+export async function slowness(session, { repos = [], plan, now = Date.now(), waits } = {}) {
+  if (!session) return [];
+  if (plan === undefined) { try { plan = fs.readFileSync((await import('./state-dir.mjs')).planPath(session), 'utf8'); } catch { plan = ''; } }
+  const { fronts, fresh } = await import('../shared/worktree.mjs');
+  const out = [];
+  for (const main of new Set(repos)) {
+    let open = []; try { open = fronts(main, session, plan); } catch { /* not a repo */ }
+    for (const f of open) {
+      const start = frontStart(main, f.name, fresh), ms = frontAppetiteMs(plan, f.name);
+      const k = start === null ? 0 : Math.floor((now - start) / ms);
+      if (k >= 1) out.push({ key: `lesson|slow|front|${main}|${f.name}|${ms}|${k}`, what: `front ${f.name} at ${Math.round((now - start) / MIN)} min, past its appetite of ${Math.round(ms / MIN)} min` });
+    }
+  }
+  if (!waits) { try { waits = (await import('../shared/lock.mjs')).lockWaits(); } catch { waits = []; } }
+  for (const w of waits) {
+    const d = (w.end ?? now) - w.at;
+    if (w.session === session && d > SLOW.waitMin * MIN) out.push({ key: `lesson|slow|wait|${w.pid}|${w.at}`, what: `a lock wait of ${Math.round(d / MIN)} min, over ${SLOW.waitMin} min${w.end ? '' : ' (still waiting)'}` });
   }
   return out;
 }

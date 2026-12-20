@@ -897,6 +897,56 @@ test('a turn that shows a failure blocks once until a "lesson:" line is in the r
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+/* ── slowness asks for the same lesson (slowness; §D 28, report 2eef2e4e) ───────────────────────────────────────────── */
+
+test('a front past its appetite, or a long lock wait, asks for a lesson once per crossing; one under it, or another session\'s, is quiet', async () => {
+  const { slowness } = await import('./loose-ends.mjs');
+  const { remember } = await import('../shared/worktree.mjs');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-slow-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (dir, args, extra = {}) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: { ...env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  try {
+    const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+    execFileSync('git', ['clone', '-q', remote, main], { stdio: 'ignore' });
+    fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n'); git(main, ['add', '.']); git(main, ['commit', '-qm', 'base']); git(main, ['push', '-q', 'origin', 'main']);
+    const now = Date.now(), H = 3600e3;
+    // (a front whose first unlanded commit is `hours` old: its age is read from git, never from the plan's prose)
+    const front = (session, name, hours) => {
+      const d = path.join(main, '.claude', 'worktrees', name);
+      git(main, ['worktree', 'add', '-q', '-b', `worktree-${name}`, d, 'origin/main']);
+      fs.writeFileSync(path.join(d, 'f.txt'), name); git(d, ['add', 'f.txt']);
+      git(d, ['commit', '-qm', name], { GIT_AUTHOR_DATE: new Date(now - hours * H).toISOString() });
+      remember(main, session, name);
+    };
+    front('me', 'old-front', 10); front('me', 'new-front', 0.2); front('other', 'their-front', 20);
+    const slow = (plan = '', waits = []) => slowness('me', { repos: [main], plan, now, waits });
+    const fronts = await slow();
+    assert.deepEqual(fronts.map((s) => s.what.split(' ')[1]), ['old-front'], 'past the default appetite asks; under it, or another session\'s, is quiet');
+    assert.match(fronts[0].what, /old-front at 600 min, past its appetite of 450 min/);
+    assert.deepEqual(await slow('## Budget\nappetite (old-front): 12 h\n'), [], 'the plan\'s own appetite for that front');
+    assert.equal((await slow('appetite: 1 h\n')).length, 1, 'the piece\'s appetite is not a front\'s');
+    assert.equal((await slow('appetite (old-front): 4 h\n'))[0].key === fronts[0].key, false, 'a new appetite is a new crossing');
+    assert.equal((await slow('appetite (new-front): 5 min\n')).length, 2, 'a front past its own short appetite');
+    // a wait on the lock, from the lock's own ledger: this session's, over the default, ended or still waiting
+    const waits = [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now - 60e3 }, { session: 'me', pid: 2, at: now - 5 * 60e3, end: null },
+      { session: 'other', pid: 3, at: now - 3 * H, end: now }, { session: 'me', pid: 4, at: now - 45 * 60e3, end: null }];
+    assert.deepEqual((await slow('appetite (old-front): 12 h\n', waits)).map((s) => s.what), ['a lock wait of 89 min, over 30 min', 'a lock wait of 45 min, over 30 min (still waiting)']);
+    // the ask is the failure's own: once per key, met by a lesson line in the reply or the plan
+    const failed = { failures: [], lesson: false, slow: fronts };
+    const blocks = stopCheck('Done.', { wrote: false, turn: 't1', ctx, failed });
+    assert.match(blocks.reason, /past its appetite[^]*lesson: report <id>/);
+    assert.doesNotMatch(blocks.reason, /Close each/, 'a slowness ask alone names no other loose end');
+    assert.equal(stopCheck('Done.', { wrote: false, turn: 't2', ctx, failed, seen: new Set(blocks.keys) }), null, 'asked once, on a later turn too');
+    assert.equal(stopCheck('Done.\nlesson: none — a long migration, sized right', { wrote: false, turn: 't1', ctx, failed }), null, 'met by the reply');
+    assert.equal(stopCheck('Done.', { wrote: false, turn: 't1', ctx, failed: { ...failed, slow: [] } }), null, 'nothing over: no barrier');
+    assert.deepEqual(await slowness('', { repos: [main], now, waits }), [], 'no session: none');
+    const t = path.join(tmp, 't.jsonl'); fs.writeFileSync(t, JSON.stringify({ type: 'user', uuid: 'p1', message: { role: 'user', content: [{ type: 'text', text: 'go' }] } }) + '\n');
+    const { failureCheck } = await import('./loose-ends.mjs');
+    assert.deepEqual((await failureCheck(t, { turn: 'p1', session: 'me', repos: [main], waits: [] })).slow.map((s) => s.key), [fronts[0].key], 'the Stop hook\'s failure path carries it');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('the events file keeps a week: an append drops older lines, and a file with none older is left as it is', async () => {
   const { logFailure, KEEP_MS } = await import('./events.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-events-'));

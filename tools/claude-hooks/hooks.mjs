@@ -499,8 +499,8 @@ if (mode === 'stop') {
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
    an empty Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
    made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
-   nothing" while its background task runs; a failure the turn shows (failureCheck) with no "lesson:" line in the reply or
-   the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
+   nothing" while its background task runs; a failure the turn shows (failureCheck), or a front of this session past its
+   appetite or a lock wait of its too long (slowness, each crossing once), with no "lesson:" line in the reply or the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
    wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
@@ -518,10 +518,12 @@ async function looseEnds() {
     const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote });
     // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
     let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
-    const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '' });
+    const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '', repos: ecosystemDirs() });
     found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed });
-    // the kept keys are what end the loop: a block whose keys could not be kept is not made
-    if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
+    // the kept keys are what end the loop: a block whose keys could not be kept is not made; a slowness crossing is kept
+    // asked or met (a lesson already in the reply), so it is said once, never again on a later turn
+    const keep = [...new Set([...(found ? found.keys : []), ...failed.slow.map((s) => s.key).filter((k) => !seen.has(k))])];
+    if (keep.length) fs.appendFileSync(seenFile, keep.join('\n') + '\n');
   } catch (e) {
     found = payload.stop_hook_active ? null : { reason: `The loose-ends stop check (${SHOWN}/tools/claude-hooks/loose-ends.mjs) failed and did not read this turn's last message: ${String(e?.message ?? e).split('\n')[0]}. Fix it, then end again.` };
   }
