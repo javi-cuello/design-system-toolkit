@@ -540,6 +540,8 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
   // (each part filled by place, by host: the library's path there to its component's key, so a part under it is looked
   // for under that key, the parts of a swapped-in icon its host colours, content/arrowRight/icon as content/icon/icon)
   const byPlaceAt = new Map();
+  // (each part's fill an outer host overrides on a layer an inner swap replaced, the layer's name kept: carried onto it)
+  const carried = new Map();
   // an instance whose insides the library keeps whole (it hides a layer, in any variant: `whole`, wholeHosts over the
   // whole contract) is one the reading keeps whole too (from-code's wholeIn): a part missing there is one code did
   // not draw, never filled
@@ -566,7 +568,16 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
     for (const h of ups) {
       const e = out[h], m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
       if (!m) continue;
-      if (!seen.has(h)) seen.set(h, placedAs(out, h, m, mains).M);
+      // (a swap the drawn side states at the very value the library's same instance there states, its key beside it
+      // (derive's withKeys), is that key: the design's own record of what that value names at this instance, as Figma's
+      // swap property names its key (figma-fact:swap-property-names-its-key); a reading that draws the placed component
+      // whole reads no child to key it by, and the swap's target is then the key's, never a bare value no part matches.
+      // A value the library states otherwise, or keys nowhere, gives none: the part is compared, or left missing)
+      if (!seen.has(h)) {
+        const l = library[h], lk = (l && l.kind === 'instance' && (l.key && e.key ? l.key === e.key : String(l.component).toLowerCase() === String(e.component).toLowerCase()) && l.withKeys) || {};
+        const add = Object.fromEntries(Object.entries(lk).filter(([f]) => !((e.withKeys || {})[f]) && (e.with || {})[f] != null && String((e.with || {})[f]) === String((l.with || {})[f])));
+        seen.set(h, placedAs(Object.keys(add).length ? { ...out, [h]: { ...e, withKeys: { ...(e.withKeys || {}), ...add } } } : out, h, m, mains).M);
+      }
       const M = seen.get(h), y = library[id], moved = byPlaceAt.get(h) || new Map();
       // (under a part filled by place, its path in the component: its key there, the rest of the path after it)
       const rel0 = id.slice(h.length + 1), from = [...moved.keys()].filter((p) => rel0.startsWith(`${p}/`)).sort((p, q) => q.length - p.length)[0];
@@ -577,7 +588,22 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       // library's table column's icon tile swapped for another tile, its box read at its cell's own tile's padding)
       // (one the drawn side misses is the library's there: a part under it is filled from neither, left missing)
       const other = (u) => { const p = M[u.slice(h.length + 1)], d = out[u] || library[u]; return !!p && !!d && p.kind === 'instance' && d.kind === 'instance' && (p.key && d.key ? p.key !== d.key : String(p.component).toLowerCase() !== String(d.component).toLowerCase()); };
-      if (!from && ups.some((u) => u.length > h.length && other(u))) continue;
+      // (but a fill this one overrides on a layer there is kept on the
+      // swapped-in one's layer of the same name, as Figma keeps an override across a swap where the layers' names match
+      // (help.figma.com/hc/en-us/articles/360039150733), derive placedAs's own carry: carried onto the inner one's fill.
+      // An app bar's leading icon colour, kept over its icon button's own after the button's icon was swapped)
+      if (!from && ups.some((u) => u.length > h.length && other(u))) {
+        // (an override: the outer one's fill there differs from what the nearest instance between them, the one that
+        // places the swapped layer, draws there of its own; one equal to it says nothing of the outer one)
+        const u = ups.filter((w) => w.length > h.length && other(w)).pop(), x0 = M[rel];
+        const nm = (e, k) => (e && e.name != null ? e.name : k.split('/').pop());
+        const v = ups.filter((w) => w.length > h.length && w.length < u.length && out[w] && out[w].kind === 'instance').pop();
+        const vm = v && mains(out[v].component, out[v].key), own = vm ? (placedAs(out, v, vm, mains).M[id.slice(v.length + 1)] || null) : null;
+        if (x0 && y && x0.kind === 'graphic' && y.kind === 'graphic' && x0.background !== undefined && nm(x0, rel) === nm(y, id) && own && own.kind === 'graphic'
+          && (own.background !== x0.background || own.fillStyle !== x0.fillStyle) && !carried.has(id))
+          carried.set(id, Object.fromEntries(['background', 'fillStyle', 'collections'].filter((k) => x0[k] !== undefined).map((k) => [k, x0[k]])));
+        continue;
+      }
       const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
       // (only where the drawn side holds no layer of its own at that place: one it holds is that part, said its own way)
       const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
@@ -626,6 +652,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
         // (each way: what resized says, a constraint's own size, wins; drawingAt fills the way it leaves unsaid)
         Object.assign(f, drawingAt(M, rel, h, out, mains, m), r); }
       if (asFolded) { delete f.background; delete f.fillStyle; delete f.collections; if (opened && !opened.has(y0.parent)) for (const k of Object.keys(f)) if (GLYPH_BOX.has(k) || GLYPH_DRAWING.has(k)) delete f[k]; }
+      if (carried.has(id) && f.kind === 'graphic' && !asFolded) Object.assign(f, carried.get(id));
       out[id] = f;
       if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
       break;

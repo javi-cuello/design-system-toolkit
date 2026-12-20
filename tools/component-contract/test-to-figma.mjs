@@ -2999,6 +2999,35 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const libC = { root: lib.root, cell: lib.cell, 'cell/slot': { ...lib['cell/slot'], component: 'Tile A', key: 'KA' }, 'cell/slot/mark': { kind: 'instance', parent: 'cell/slot', component: 'Mark B', key: 'MB' }, 'cell/slot/mark/glyph': { kind: 'container', parent: 'cell/slot/mark', width: 14 } };
   const outC = ownInPlaced(libC, { root: libC.root, cell: libC.cell, 'cell/slot': libC['cell/slot'] }, mainsC, new Set(), { byPlace: true });
   ok('…and a part under an instance the drawn side misses, the library\'s another component there, is filled from neither', !('cell/slot/mark/glyph' in outC), JSON.stringify(outC['cell/slot/mark/glyph'])); }
+{ // (2026-12-20) an icon button placed in a host, its content icon swapped by an instance-swap property: a reading that
+  // draws the button whole states the swap's value and no key (no child read to key it by), the library's same instance
+  // the same value with its key beside it; the swap's target is that key's, so the icon is filled (a section's pagination
+  // arrow left missing beside it)
+  const { ownInPlaced } = await import('./to-figma.mjs');
+  const btn = { component: 'Btn', figma: { key: 'KB' }, props: { icon: { type: 'instance', figma: 'Icon (16)', swaps: ['content/icon'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, content: { kind: 'container', parent: 'root', layout: { direction: 'row' }, order: 0 }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/star', key: 'ks', width: 16, height: 16, order: 0 } }, variants: [] };
+  const mains = (n, k) => ((k ? k === 'KB' : n === 'Btn') ? btn : null);
+  const next = { kind: 'instance', parent: 'root', component: 'Btn', key: 'KB', with: { 'Icon (16)': 'arrow-right' } };
+  const lib = { root: { kind: 'container' }, next: { ...next, withKeys: { 'Icon (16)': 'ar' } }, 'next/content': { kind: 'container', parent: 'next', layout: { direction: 'row' }, order: 0 }, 'next/content/arrowRight': { kind: 'instance', parent: 'next/content', component: 'Icon/arrow-right', key: 'ar', width: 16, height: 16, order: 0, name: 'arrow-right' } };
+  const out = ownInPlaced(lib, { root: lib.root, next, 'next/content': lib['next/content'] }, mains, new Set(), { byPlace: true });
+  ok('a placed icon button\'s swapped icon, its value the library\'s there, takes the key the library states beside it: filled', (out['next/content/arrowRight'] || {}).key === 'ar', JSON.stringify(out['next/content/arrowRight']));
+  // (the reading's value another than the library's: no key taken, the part left missing, a row)
+  const outO = ownInPlaced(lib, { root: lib.root, next: { ...next, with: { 'Icon (16)': 'arrow-left' } }, 'next/content': lib['next/content'] }, mains, new Set(), { byPlace: true });
+  ok('…its value another than the library\'s: no key taken, left missing', !('next/content/arrowRight' in outO), JSON.stringify(outO['next/content/arrowRight'])); }
+{ // (2026-12-20) a host that overrides the colour of its placed icon button's glyph, the button's icon swapped by the
+  // button's own prop: Figma keeps an override across a swap where the layers' names match
+  // (help.figma.com/hc/en-us/articles/360039150733), so the glyph is the host's colour, never the button's own beside it
+  const { ownInPlaced } = await import('./to-figma.mjs');
+  const btn = { component: 'Btn', figma: { key: 'KB' }, props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/star', key: 'ks' }, 'icon/g': { kind: 'graphic', parent: 'icon', background: 'C/btn', name: 'g' } }, variants: [] };
+  const bar = { component: 'Bar', figma: { key: 'KR' }, props: {}, anatomy: { root: { kind: 'container' }, lead: { kind: 'instance', parent: 'root', component: 'Btn', key: 'KB', with: { Icon: 'star' } }, 'lead/icon': { kind: 'instance', parent: 'lead', component: 'Icons/star', key: 'ks' }, 'lead/icon/g': { kind: 'graphic', parent: 'lead/icon', background: 'C/bar', name: 'g' } }, variants: [] };
+  const mains = (n, k) => [btn, bar].find((c) => (k ? c.figma.key === k : c.component === n)) || null;
+  const lead = { kind: 'instance', parent: 'bar', component: 'Btn', key: 'KB', with: { Icon: 'person' }, withKeys: { Icon: 'kp' } };
+  const lib = { root: { kind: 'container' }, bar: { kind: 'instance', parent: 'root', component: 'Bar', key: 'KR' }, 'bar/lead': lead, 'bar/lead/icon': { kind: 'instance', parent: 'bar/lead', component: 'Icons/person', key: 'kp' }, 'bar/lead/icon/g': { kind: 'graphic', parent: 'bar/lead/icon', background: 'C/bar', name: 'g' } };
+  const out = ownInPlaced(lib, { root: lib.root, bar: lib.bar, 'bar/lead': lead }, mains);
+  ok('a glyph its host recolours inside a placed button whose icon the button swaps keeps the host\'s colour, Figma\'s override kept across the swap', (out['bar/lead/icon/g'] || {}).background === 'C/bar', JSON.stringify(out['bar/lead/icon/g']));
+  // (the host stating the button's own colour there overrides nothing: the button's own fills it)
+  const mainsS = (n, k) => [btn, { ...bar, anatomy: { ...bar.anatomy, 'lead/icon/g': { ...bar.anatomy['lead/icon/g'], background: 'C/btn' } } }].find((c) => (k ? c.figma.key === k : c.component === n)) || null;
+  const outS = ownInPlaced({ ...lib, 'bar/lead/icon/g': { ...lib['bar/lead/icon/g'], background: 'C/btn' } }, { root: lib.root, bar: lib.bar, 'bar/lead': lead }, mainsS);
+  ok('…the host stating the button\'s own colour there: the button\'s own', (outS['bar/lead/icon/g'] || {}).background === 'C/btn', JSON.stringify(outS['bar/lead/icon/g'])); }
 { // (2026-12-18) a 16 drawing swapped into an icon's 12 slot, its layers a box and a glyph: a reading from code draws it as a
   // mark at 12 and says none of its insides, so each is filled at the drawing's own size at that box (12/16), as the
   // mark draws the whole drawing, never at its own 16; a drawing placed at its own box keeps its sizes
