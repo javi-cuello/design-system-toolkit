@@ -2374,7 +2374,13 @@ else {
   // as one placedAs leaves unresolved is. 2026-12-20: a navigation search's icon collapsed to its padding)
   const { Search: _s, ...L0 } = L, L4 = { ...L0, 'Search (remote k)': { ...glyph('Search (remote k)', 'k-search'), folder: 'search-remote-k' } };
   const rout = toElement(L4.Hold, 'hold', { naming: ELEMENT, library: L4 });
-  ok('…and given one its key resolves to under another name, that drawing\'s render is placed in the mark', /render: renderSearchRemoteK\b/.test(rout), rout); }
+  ok('…and given one its key resolves to under another name, that drawing\'s render is placed in the mark', /render: renderSearchRemoteK\b/.test(rout), rout);
+  // (…and under the value with a folder before it ("Search" for the library's "Icons/Search", a Figma name without its
+  // page): the mark's data-icon is the value, which names no drawing either, so the keyed one's render is placed too.
+  // 2026-12-20: a list item's swapped divider drawn as an empty mark, the item 1px short of the design's)
+  const L5 = { ...L0, 'Icons/Search': { ...glyph('Icons/Search', 'k-search'), folder: 'icons-search' } };
+  const fout = toElement(L5.Hold, 'hold', { naming: ELEMENT, library: L5 });
+  ok('…and given one whose name is the value under a folder, that drawing\'s render is placed in the mark', /render: renderIconsSearch\b/.test(fout), fout); }
 
 { // a mark the placed component draws (a picker's chevron, a wrapper the library does not hold naming its glyph by a
   // prop) that the holder draws with another glyph there (a clear icon where a value is held): passed as that glyph

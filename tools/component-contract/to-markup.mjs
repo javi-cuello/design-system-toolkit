@@ -641,12 +641,13 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   // (a swap whose target placedAs resolved by the key the instance states (withKeys) to a drawing of another name than
   // the value the prop passes: the placed component draws its mark by that value's name, which names no drawing, so the
   // keyed one is drawn in its place, as one placedAs leaves unresolved is. 2026-12-20: "Search" passed for a library's
-  // "Search (remote …)", the icon drawn as nothing)
+  // "Search (remote …)", the icon drawn as nothing; and "Horizontal/Middle-inset" for "Dividers/Horizontal/Middle-inset",
+  // a Figma name without its folder, which the mark's data-icon names no drawing by either)
   const low = (x) => String(x).toLowerCase();
   const keyedAway = (sid, Lm) => {
     if (!(into || {})[sid] || !Lm) return false;
     const q = Object.values(m.props || {}).find((y) => y.type === 'instance' && (y.swaps || []).includes(sid)), w = q && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
-    return !!w && low(Lm.component) !== low(w[1]) && !low(Lm.component).endsWith(`/${low(w[1])}`);
+    return !!w && low(Lm.component) !== low(w[1]);
   };
   // (a part of the component's own, not one inside a nested instance, which that instance's entry carries, nor its slot's
   // sample, which it draws itself as the slot's fallback, or which what this one puts there replaces)
