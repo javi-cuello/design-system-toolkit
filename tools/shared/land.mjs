@@ -489,6 +489,13 @@ async function step(main, me, state) {
   // dashboards that landing changed, healed only before queuing)
   const healed = await healServices(main);
   if (healed) say(healed);
+  // a green land that leaves the queue empty starts the measure (bin/train measure: each library its land made due), in
+  // the background, so this land never waits on it; one still queued starts it at its own land (report 30d8e619)
+  if (!queued(main).length) {
+    const train = process.env.TOOLKIT_LAND_TRAIN || path.join(path.dirname(fileURLToPath(import.meta.url)), 'train.mjs');
+    const env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
+    try { spawn(process.execPath, [train, 'measure'], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
+  }
   return null;
 }
 

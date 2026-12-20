@@ -338,7 +338,44 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   git(main, 'switch', '-q', '-c', 'elsewhere');
   r = train(main, 'run', '--now', '--plan', plan);
   assert.match(r.out, /no measure started \(a reader batch landed\): the main checkout .* is on elsewhere: the measure reads main as landed\. next: git -C .* pull --ff-only/, r.out);
-  git(main, 'switch', '-q', 'main'); git(main, 'merge', '-q', '--ff-only', 'origin/main'); }
+  git(main, 'switch', '-q', 'main'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
+  // report 30d8e619: bin/train measure starts the stage's measure once per library (--projects rewritten), never twice
+  // while one runs; work landed mid-run gets one follow-on run per library, however many lands; a land on main outside
+  // the train (bin/land alone) makes each library due; a whole-stage run's waitLine starts that project's own run
+  { const libs = path.join(tmp, 'libs'), gate = path.join(tmp, 'gate');
+    fs.writeFileSync(path.join(tmp, 'lib.sh'), `#!/bin/sh\necho "$2" >> "${libs}"\nwhile [ ! -e "${gate}" ]; do sleep 0.1; done\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/lib.sh --projects a,b\``, 'prose'));
+    const count = () => { try { return fs.readFileSync(libs, 'utf8').trim().split('\n').sort().join(' '); } catch { return ''; } };
+    const land = (f) => { fs.writeFileSync(path.join(main, f), `${f}\n`); git(main, 'add', f); git(main, 'commit', '-qm', f); git(main, 'push', '-q', 'origin', 'HEAD:main'); };
+    land('tools/a/m1.txt');
+    r = train(main, 'measure', '--plan', plan);
+    assert.match(r.out, /full measure of stage S7 for a started \(a reader (land since its last measure|batch landed)\)/, r.out);
+    assert.match(r.out, /full measure of stage S7 for b started/, r.out);
+    await until(() => count() === 'a b');
+    assert.equal(runsLog().filter((x) => x.measure?.lib).slice(-2).map((x) => `${x.measure.lib} ${!!x.measure.pid}`).join(','), 'a true,b true');
+    // running: no second run for either library
+    r = train(main, 'measure', '--plan', plan); assert.doesNotMatch(r.out, /started/, r.out);
+    // two lands mid-run: once the runs end, one follow-on each, never two
+    land('tools/a/m2.txt'); land('tools/a/m3.txt');
+    assert.doesNotMatch(train(main, 'measure', '--plan', plan).out, /started/);
+    fs.writeFileSync(gate, '');
+    await until(() => count() === 'a a b b');
+    await new Promise((res) => setTimeout(res, 1500)); assert.equal(count(), 'a a b b', 'one follow-on per library');
+    // a land still queued: no start (the debounce), whatever is due
+    land('tools/a/m4.txt');
+    const qd = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue'); fs.mkdirSync(qd, { recursive: true });
+    fs.writeFileSync(path.join(qd, 'worktree-z'), JSON.stringify({ branch: 'worktree-z', sha: git(main, 'rev-parse', 'HEAD'), at: Date.now() }));
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /no measure started \(.*\): on bin\/land's queue still: worktree-z/, r.out);
+    fs.rmSync(path.join(qd, 'worktree-z'));
+    // waitLine: a whole-stage run refused on lib-b starts lib-b's one-project run, once
+    const { waitLine } = await import('../component-contract/measure.mjs');
+    fs.writeFileSync(path.join(tmp, 'whole.sh'), `#!/bin/sh\necho "$*" >> "${libs}-w"\n[ "$#" = 0 ] && { echo ${JSON.stringify(`${waitLine(['lib-b'])}, under the S2 bar`)}; exit 2; }\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/whole.sh\``, 'prose'));
+    land('tools/a/m5.txt');
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    await until(() => { try { return fs.readFileSync(`${libs}-w`, 'utf8').includes('--projects lib-b'); } catch { return false; } });
+    await new Promise((res) => setTimeout(res, 1500)); assert.equal(fs.readFileSync(`${libs}-w`, 'utf8'), '\n--projects lib-b\n', 'the one-project run, once');
+    fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
 
 // --watch: runs follow each other until nothing is ready or queued, a land in flight waited for
 { reset();

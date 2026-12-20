@@ -24,6 +24,11 @@ process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
 // its own state dir and session: a failed land's event (events.mjs) never reaches the session running these tests
 process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE_SESSION_ID = 'test-land-session';
+// bin/train measure, which a green land that empties the queue starts (report 30d8e619): a stub that records each call
+const trainCalls = path.join(tmp, 'train-calls');
+fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n');\n`);
+process.env.TOOLKIT_LAND_TRAIN = path.join(tmp, 'train-stub.mjs');
+const trainCalled = () => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
 const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const { land, queued, judgeInForTest } = await import('./land.mjs');
 
@@ -173,6 +178,10 @@ r = await quiet(() => land(E));
 assert.equal(r.code, 0, r.out);
 assert.match(r.out, /landed worktree-e \(1 commit\)/, 'only the new commit');
 assert.equal(remoteHas('e.txt'), 'e2');
+{ const t0 = Date.now(), n0 = trainCalled(); while (trainCalled() === n0 && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50));
+  assert.match(r.out, /the queue is empty: bin\/train measure started/, r.out);
+  assert.ok(trainCalled() >= 1, 'a green land that empties the queue calls bin/train measure');
+  assert.equal(fs.readFileSync(trainCalls, 'utf8').split('\n').filter(Boolean).pop(), 'measure'); }
 
 // (f) a landed tree is recorded: pushing it again checks nothing
 const n = runs();
