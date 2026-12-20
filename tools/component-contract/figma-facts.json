@@ -136,6 +136,19 @@
       "settles": "resize a nested rectangle in an instance through the bridge, then reset the main's size and read whether the instance keeps its own"
     },
     {
+      "id": "angular-gradient-sweep",
+      "fact": "A GRADIENT_ANGULAR paint sweeps from the direction of its second handle (the inverse of its gradientTransform maps (1, 0.5) there from its image of (0.5, 0.5); with the identity transform, the layer's +x), clockwise on screen, its stops spread evenly over the turn measured in the layer's unit square (x / width, y / height), so on a box that is not square its band edges fall off CSS's geometric rays. Between neighbouring stops it blends straight in sRGB, and where the stops do not reach 0 or 1 the last blends on round the seam into the first (no end colour is held). A stroke's angular paint spreads over the layer's own box, not the stroke's bounds; the same opaque paint listed twice draws as once. So a CSS conic-gradient(from <handle angle + 90>deg, …) with the seam's colour at 0 and 360deg draws it exactly in a square box whose unit square is the layer's, stretched back to the layer's sides.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), run in the \"Toolkit probes\" file, 2026-12-20: hard-edged quarter bands, smooth stops 0.12 to 0.93, the paint twice, and an outside 20px stroke, each exported to PNG at 4x and read; the turned case rules out the transform's own image (270) for its inverse's (90). Before it: Figma REST API file property types (Paint) name the handles only; plugin typings 1.142.0 say gradientTransform is \"the positioning of the gradient within the layer\"",
+      "probe": "tools/component-contract/probes/angular-gradient-sweep.mjs",
+      "probed": {
+        "result": "holds: 100x100 transform [[1,0,0],[0,1,0]] (read back [[1,0,0],[0,1,0]]): band middles red, blue, green, yellow at unit 0.3, 90.3, 180.3, 270.3 (screen 0.3, 90.3, 180.2, 270.3; spans 90, 90, 90, 90); the inverse's handle at 0, the transform's own at 0; 200x100 transform [[1,0,0],[0,1,0]] (read back [[1,0,0],[0,1,0]]): band middles red, blue, green, yellow at unit 0.1, 90.1, 180.1, 270.1 (screen 0.1, 90.2, 180.1, 270.2; spans 90.25, 89.75, 90.25, 89.75); the inverse's handle at 0, the transform's own at 0; 100x100 transform [[0,1,0],[-1,0,1]] (read back [[0,1,0],[-1,0,1]]): band middles red, blue, green, yellow at unit 90.1, 180.3, 270.1, 0 (screen 90.1, 180.2, 270.1, 0; spans 90.25, 90, 89.75, 90); the inverse's handle at 90, the transform's own at 270; stops 0.12 red, 0.5 blue, 0.93 green read at 0.02, 0.06, 0.1, 0.31, 0.5, 0.715, 0.95, 0.98 of the turn: 121/135/1, 174/82/1, 228/28/1, 128/1/128, 0/0/254, 1/127/127, 27/227/1, 68/187/1 (a blend round the seam predicts 121/134/0, 174/81/0, 228/27/0, 128/0/128, 0/0/255, 0/127/128, 27/228/0, 67/188/0; off by 1 at most); the paint twice against once: off by 0 at most; an outside 20 stroke on 200x100: its red-to-blue edge at 26.575 on screen (the layer's box predicts 26.57, the stroke's bounds 30.26)",
+        "figma": "126.13.5",
+        "on": "2026-12-20"
+      },
+      "on": "2026-12-20"
+    },
+    {
       "id": "image-fill-turn",
       "fact": "An image fill's own rotation turns in the same direction as the layer's rotation.",
       "status": "unchecked",

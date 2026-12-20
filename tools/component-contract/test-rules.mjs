@@ -230,14 +230,18 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
   ok('a mask stretched over a box of another size than its viewBox: its radii in the box\'s pixels, its paths the main\'s; unevenly, no radii',
     JSON.stringify(fu.paths) === JSON.stringify(flag) && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 10.5, 18)) === '[[10.5,0,1.5],[10.5,9.75,1.5]]'
     && JSON.stringify(radiiInBox(fu.vertexRadii, fm, 14, 24)) === JSON.stringify(fr) && radiiInBox(fu.vertexRadii, fm, 10.5, 24) === null);
-  // (round 6: inside a placed component, stretched, the radii alone in box pixels and no paths, as the walk records an
+  // (round 6: inside a placed component, stretched or at its own size, the radii alone in box pixels and no paths, as the walk records an
   // instance's part; a self-drawn mask keeps its own paths and radii at any size; each side within 1/64 px, Chrome's layout unit)
   const fb = pathsOfBox({ maskImage: fm, ariaHidden: true, children: 0, text: '' }, 'graphic'), sq = [{ windingRule: 'NONZERO', data: 'M 0 0 L 14 0 L 14 24 L 0 24 Z' }];
-  ok('a placed component\'s mask stretched over its box: its radii in box pixels, no paths; self-drawn or at its own size, paths and radii as drawn',
+  // (S2 a-epic: at its own size too, no paths inside a placed component, as the walk records none there at any size:
+  // paths at one size and none at another made a reading's variant unset them, `paths: null`, which the second leg drew
+  // as no mask at all, a box read back as a rectangle)
+  ok('a placed component\'s mask over its box, stretched or at its own size: its radii in box pixels, no paths; self-drawn, paths and radii as drawn',
     JSON.stringify(maskOfBox(fb, fm, 10.5, 18, true)) === '{"arcs":true,"vertexRadii":[[10.5,0,1.5],[10.5,9.75,1.5]]}'
     && JSON.stringify(maskOfBox(fb, fm, 10.5, 24, true)) === '{"arcs":true}'
     && JSON.stringify(maskOfBox(fb, fm, 10.5, 18, false)) === JSON.stringify({ arcs: true, paths: flag, vertexRadii: fr })
-    && JSON.stringify(maskOfBox(fb, fm, 14.005, 23.995, true)) === JSON.stringify({ arcs: true, paths: flag, vertexRadii: fr })
+    && JSON.stringify(maskOfBox(fb, fm, 14.005, 23.995, true)) === JSON.stringify({ arcs: true, vertexRadii: fr })
+    && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 14, 24, true)) === '{"arcs":false}'
     && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === '{"arcs":false}'
     && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, false)) === JSON.stringify({ arcs: false, paths: sq }) && maskOfBox(null, fm, 7, 12, true) === null);
   // a third of 14 by 24 lays out 4.671875 by 8 (1/64 px steps), of 4 by 24 1.328125 by 8: even, though w/4·24 is

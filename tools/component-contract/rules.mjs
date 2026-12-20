@@ -528,15 +528,16 @@ export function pathsFromMask(v) {
    arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. Chrome lays a box out in 1/64 px
    (browser-fact:layout-unit-64th), so each side reads within 1/64 of its scaled length: the same size within 1/64 a
    side, even while w·vh and h·vw differ by no more than (vw + vh)/64. maskOfBox: what a reading states of a box's mask paths `p` (pathsOfBox): its paths and the radii of its arcs
-   as drawn; inside a placed component (`inPlaced`) stretched over a box of another size, as the walk records a part of an
-   instance scaled from its main, its radii alone, in the box's pixels, and no paths (none recorded there: derive's
-   ownInsides; the main's paths in box pixels would be another vector); { arcs } says its corners are rounded vertex by
-   vertex. A self-drawn mask (no placed component) keeps its own paths and radii however the page lays it out. */
+   as drawn; inside a placed component (`inPlaced`), stretched over a box of another size or at its own, as the walk
+   records a part of an instance, its radii alone, in the box's pixels, and no paths (the walk records none inside an
+   instance at any size: derive's ownInsides and readAs; the main's paths in box pixels would be another vector, and
+   paths at one size and none at another would unset them in a reading's variant, `paths: null`, which a second trip
+   draws as no mask); { arcs } says its corners are rounded vertex by vertex. A self-drawn mask (no placed component) keeps its own paths and radii however the page lays it out. */
 export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
 export function maskOfBox(p, v, w, h, inPlaced) {
   if (!p) return null;
   const u = unroundPaths(p);
-  if (inPlaced && maskScale(v, w, h) !== 1) { const vr = u && radiiInBox(u.vertexRadii, v, w, h); return { arcs: !!u, ...(vr ? { vertexRadii: vr } : {}) }; }
+  if (inPlaced) { const vr = u && radiiInBox(u.vertexRadii, v, w, h); return { arcs: !!u, ...(vr ? { vertexRadii: vr } : {}) }; }
   return u ? { arcs: true, paths: u.paths, vertexRadii: u.vertexRadii } : { arcs: false, paths: p };
 }
 export function maskScale(v, w, h) {
@@ -803,9 +804,12 @@ export function gradientCss(g, box, colour) {
     if (g.stops.some((st) => colour(st.color) == null)) return { unread: [] };
     return { value: `radial-gradient(${r.rx}% ${r.ry}% at ${r.x}% ${r.y}%, ${g.stops.map((st) => `${colour(st.color)} ${+(st.position * 100).toFixed(2)}%`).join(', ')})`, unread: [] };
   }
-  // an angular one: where Figma's transform starts its sweep, and which way it turns, is not established from a source
-  // here, so a conic is not guessed; a diamond one no CSS gradient draws (four linear ramps meeting along the diagonals)
-  if (g && g.type === 'GRADIENT_ANGULAR') return { unread: ['background (an angular gradient: where Figma starts its sweep is not established, so no conic-gradient is guessed)'] };
+  // an angular one: Figma sweeps clockwise from its second handle with its stops spread over the turn in the layer's
+  // unit square (figma-fact:angular-gradient-sweep); CSS's conic rays are geometric (CSS Images 4 §3.3: "the unique ray
+  // anchored at the center ... that passes through the given point"), so only on a square box, its transform a turn,
+  // would a conic-gradient draw the same bands, and none is written yet (a stretched box would need the conic drawn
+  // square and scaled); a diamond one no CSS gradient draws (four linear ramps meeting along the diagonals)
+  if (g && g.type === 'GRADIENT_ANGULAR') return { unread: ['background (an angular gradient: Figma spreads its stops over the layer\'s unit square and CSS\'s conic over the box\'s own angles, so no conic-gradient is written)'] };
   if (g && g.type === 'GRADIENT_DIAMOND') return { unread: ['background (a diamond gradient, which no CSS gradient draws)'] };
   if (!g || g.type !== 'GRADIENT_LINEAR' || !Array.isArray(g.stops) || !g.stops.length) return { unread: ['background (a gradient other than linear)'] };
   const [a, b, c] = Array.isArray(g.transform) ? g.transform[0] : [null, null, null];
@@ -1117,4 +1121,81 @@ export function inWordsOf(library, drawn) {
     const rest = lq.role === 'interaction' && dq && dq.role === 'interaction' && v === lq.default;
     return [dk, dq && dq.type === 'enum' && !dq.values.includes(v) && rest ? dq.default : v];
   }));
+}
+
+/* An angular gradient stroke all round, outside, one width, as a ring CSS draws exactly (figma-fact:angular-gradient-sweep:
+   Figma sweeps clockwise from its second handle, its stops spread over the layer's unit square, a stroke's paint over
+   the layer's own box, the last stop blending round the seam into the first). CSS's conic rays are geometric, so the
+   conic is drawn on a box `k` = width / height times taller than the ring, where the layer's unit square is square, and
+   scaled back by scaleY(1 / k): its angles are then the unit square's. The ring is that box's padding, its widths and
+   corners taken `k` times taller so they scale back to the stroke's, the content box masked out (CSS Masking 1
+   mask-composite: exclude); padding, not a border, as Chrome snaps a border's width to whole pixels (3.92 drew 3). Each paint a background layer, top first as CSS lists them (Figma's list is bottom up).
+   Only a paint whose transform turns (no stretch, no mirror) and whose stops are opaque colours written raw is drawn: a
+   token's colour leaves the seam's blend unsaid. Returns { after: [[prop, value]] } for the part's ::after, or
+   { unread: [why] }; null where the stroke is not an angular one. Tested by test-to-code.mjs. */
+export function angularRingCss(e) {
+  const b = e && e.border, paints = b ? (Array.isArray(b.color) ? b.color : [b.color]) : [];
+  if (!paints.length || !paints.every((p) => p && typeof p === 'object' && p.type === 'GRADIENT_ANGULAR')) return null;
+  const said = (why) => ({ unread: [`border (an angular gradient stroke ${why})`] });
+  const sw = b.width, W = e.width, H = e.height, R = Array.isArray(e.radius) ? (e.radius.every((x) => x === e.radius[0]) ? e.radius[0] : null) : e.radius || 0;
+  if (b.align !== 'outside' || typeof sw !== 'number' || !(sw > 0) || b.sides || b.dash) return said('other than outside, all round at one width, undashed: only that ring is drawn');
+  if (typeof W !== 'number' || typeof H !== 'number' || !(W > 0) || !(H > 0) || typeof R !== 'number') return said('on a box whose size or corners are not one fixed number');
+  // (a box that clips what it holds, overflow: hidden, clips its own ::after too, so the ring outside would be cut away)
+  if (e.overflow === 'hidden') return said('on a box that clips: its ::after, outside the box, would be clipped away');
+  const n = (x) => +x.toFixed(4), k = W / H, hex = (c) => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const layers = [];
+  for (const p of paints) {
+    const T = p.transform, st = p.stops;
+    if (!Array.isArray(T) || !Array.isArray(st) || !st.length) return said('recorded without its transform or stops');
+    const [[a, bb, c], [d, f, g]] = T, det = a * f - bb * d;
+    if (!(det > 0) || Math.abs(a - f) > 1e-6 || Math.abs(bb + d) > 1e-6) return said('whose transform stretches or mirrors it, which no conic draws');
+    if (p.opacity != null && p.opacity !== 1) return said('at a paint opacity');
+    if (!st.every((s) => typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color))) return said('a stop of which is a token or translucent: the seam\'s blend is not said');
+    if (st.some((s, i) => i && s.position < st[i - 1].position)) return said('whose stops are out of order');
+    const inv = (x, y) => [(f * x - bb * y + bb * g - c * f) / det, (-d * x + a * y + c * d - a * g) / det];
+    const [cu, cv] = inv(0.5, 0.5), [hx, hy] = inv(1, 0.5), from = (((Math.atan2(hy - cv, hx - cu) * 180) / Math.PI + 90) % 360 + 360) % 360;
+    const first = st[0], last = st[st.length - 1], gap = 1 - last.position + first.position;
+    const seam = gap > 0 ? hex(rgb(last.color).map((x, i) => x + (rgb(first.color)[i] - x) * ((1 - last.position) / gap))) : null;
+    // (a seam stop the writer adds written in degrees, 0deg and 360deg, the paint's own in %: the same place to CSS (CSS
+    // Images 4 <angle-percentage> stops), told apart on reading, as a seam stop and a paint's own stop at 0 or 1 in its
+    // colour draw the same)
+    const stops = [...(seam && first.position > 0 ? [`${seam} 0deg`] : []), ...st.map((s) => `${s.color.toLowerCase()} ${n(s.position * 100)}%`), ...(seam && last.position < 1 ? [`${seam} 360deg`] : [])];
+    layers.unshift(`conic-gradient(from ${n(from)}deg at ${n(((cu * W + sw) / (W + 2 * sw)) * 100)}% ${n(((cv * H + sw) / (H + 2 * sw)) * 100)}%, ${stops.join(', ')}) border-box`);
+  }
+  const out = R > 0 ? R + sw : 0, tall = (H + 2 * sw) * k;
+  return { after: [['content', '""'], ['position', 'absolute'], ['left', `${n(-sw)}px`], ['top', `${n(H / 2 - tall / 2)}px`], ['box-sizing', 'border-box'], ['width', `${n(W + 2 * sw)}px`], ['height', `${n(tall)}px`],
+    ['padding', `${n(sw * k)}px ${n(sw)}px`], ['border-radius', `${n(out)}px / ${n(out * k)}px`], ['background', layers.join(', ')],
+    ['mask', 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)'], ['mask-composite', 'exclude'], ['transform', `scaleY(${n(1 / k)})`], ['pointer-events', 'none']] };
+}
+
+/* angularRingCss's ::after read back, as the page computes it ({ image: its background-image, left, top, width, height,
+   padLeft, padTop: px numbers, transform: its computed matrix }) on a part `W` x `H`: the stroke's width, outside,
+   and each conic layer back to Figma's angular paint (a seam stop the writer added, written 0deg or 360deg, dropped; a
+   stop in % the paint's own, Chrome's computed background-image keeping each stop's unit: browser-fact:conic-stop-unit-kept). Null where it is not that ring. Tested by test-from-code.mjs. */
+export function angularRingRead(o, W, H) {
+  if (!o || !/conic-gradient/.test(o.image || '')) return null;
+  const m = String(o.transform || '').match(/^matrix\(([^)]*)\)$/), mm = m && m[1].split(',').map(Number);
+  if (!mm || mm[0] !== 1 || mm[1] || mm[2] || !(mm[3] > 0) || mm[4] || mm[5]) return null;
+  const k = W / H, sw = o.padLeft;
+  if (!(sw > 0) || Math.abs(o.padTop - sw * k) > 0.05 || Math.abs(mm[3] - 1 / k) > 1e-3 || Math.abs(o.left + sw) > 0.05) return null;
+  const hex = (c) => { if (c[0] === '#') return c.toLowerCase(); const v = c.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number); return '#' + v.map((x) => Math.round(x).toString(16).padStart(2, '0')).join(''); };
+  const paints = [];
+  for (const L of o.image.match(/conic-gradient\((?:[^()]|\([^()]*\))*\)/g) || []) {
+    const body = L.slice('conic-gradient('.length, -1), parts = body.split(/,(?![^()]*\))/).map((s) => s.trim());
+    let from = 0, X = 50, Y = 50;
+    if (!/^(rgb|#)/.test(parts[0])) {
+      const head = parts.shift(), f = head.match(/from (-?[\d.]+)deg/), at = head.match(/at (-?[\d.]+)% (-?[\d.]+)%/);
+      if (f) from = +f[1]; if (at) { X = +at[1]; Y = +at[2]; }
+    }
+    // (a stop in degrees is a seam stop the writer added, 0deg first or 360deg last, dropped; any other is not its ring)
+    const read = parts.map((s) => { const c = s.match(/^(rgba?\([^)]*\)|#[0-9a-f]+)\s+(-?[\d.]+)(%|deg)$/i); return c && { position: +(+c[2] / 100).toFixed(4), color: hex(c[1]), deg: c[3] === 'deg' ? +c[2] : null }; });
+    if (read.some((s) => !s)) return null;
+    const stops = read.filter((s, i) => !(s.deg === 0 && i === 0) && !(s.deg === 360 && i === read.length - 1)).map(({ position, color, deg }) => (deg == null ? { position, color } : null));
+    if (!stops.length || stops.some((s) => !s)) return null;
+    const cu = ((X / 100) * (W + 2 * sw) - sw) / W, cv = ((Y / 100) * (H + 2 * sw) - sw) / H, t = ((from - 90) * Math.PI) / 180;
+    const cs = Math.cos(t), sn = Math.sin(t), r = (x) => +x.toFixed(6) + 0;
+    paints.unshift({ type: 'GRADIENT_ANGULAR', transform: [[r(cs), r(sn), r(0.5 - cs * cu - sn * cv)], [r(-sn), r(cs), r(0.5 + sn * cu - cs * cv)]], stops });
+  }
+  return paints.length ? { color: paints.length === 1 ? paints[0] : paints, width: +sw.toFixed(4), align: 'outside' } : null;
 }

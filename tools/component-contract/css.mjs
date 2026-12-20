@@ -23,7 +23,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -113,7 +113,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility;
@@ -315,7 +315,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // a stroke in the channel that takes the room Figma's takes (code-standard rule 63)
   // a stroke with no paint draws nothing, whatever its weight
   const b = take('border');
-  const rings = [];
+  const rings = [], before = [], after = [];
   // a gradient stroke: box-shadow and outline paint one colour, so its one channel is border-image over a border, which
   // takes room as a stroke Figma puts in the layout does, all round at one width with square corners (border-image draws
   // no rounded corner, CSS Backgrounds 3 §6); any other gradient stroke is said, not painted one colour
@@ -335,7 +335,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (b.dash) unread.push('border.dash (no pattern recorded)');
     }
   }
-  const ch = vector ? null : strokeChannel(e);
+  // an angular gradient stroke: a conic ring on the part's ::after where the caller draws one (rules.mjs angularRingCss),
+  // else said; a list of paints any other stroke channel would take for one colour, said too
+  const angular = vector || !b || b === CLEARED ? null : angularRingCss(e);
+  const listed = !vector && b && b !== CLEARED && Array.isArray(b.color);
+  if (angular && angular.after && pseudo) after.push(...angular.after);
+  else if (angular) unread.push(...(angular.unread || ['border (an angular gradient stroke on a part whose ::after is not its own)']));
+  else if (listed) unread.push('border (a list of stroke paints, which no one CSS stroke channel draws)');
+  const ch = vector || angular || listed ? null : strokeChannel(e);
   if (ch === 'gradient') {
     const g = gradientStroke(e, (f) => (raw(f) ? f : names.token(f)));
     // (a stop whose colour names no token leaves gradientCss saying nothing: said here, the border never dropped silently)
@@ -418,15 +425,31 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       if (of.length === 1 && !of[0].blurType && typeof of[0].blur === 'number') put(prop, `blur(${+(of[0].blur / 2).toFixed(4)}px)`);
       else if (of.length) unread.push(`shadow (${of.some((l) => l.blurType) ? `a ${String(of.find((l) => l.blurType).blurType).toLowerCase()} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blur, a mask no blur() draws` : `${of.length} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blurs, where one blur() draws one`})`);
     }
+    // a blend other than NORMAL no box-shadow layer carries (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow):
+    // where the caller draws a ::before (`pseudo`), the blended layers, one mode, top of Figma's list, the box drawing no
+    // border, go to that ::before over the box, its own box-shadow under mix-blend-mode, which blends the whole element
+    // (Compositing 1, https://www.w3.org/TR/compositing-1/#mix-blend-mode); from-code reads them back off it
+    const shades = shadow.layers.filter((l) => l.type === 'DROP_SHADOW' || l.type === 'INNER_SHADOW');
+    const blendOf = (l) => (l.blendMode && l.blendMode !== 'NORMAL' ? l.blendMode : null);
+    const k = shades.findIndex(blendOf), modes = new Set(shades.map(blendOf).filter(Boolean));
+    const lifted = pseudo && k >= 0 && modes.size === 1 && shades.slice(k).every(blendOf) && !e.border ? new Set(shades.slice(k)) : null;
+    const top = [];
     for (const l of shadowOrder(shadow.layers)) {
       if (l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR') continue;
       if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no box-shadow draws)`); continue; }
       const c = raw(l.color) ? l.color : names.token(l.color);
       if (c === undefined) { unread.push(`shadow (its colour ${l.color}, no token named)`); continue; }
-      rings.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${n(l.x)} ${n(l.y)} ${n(l.blur)} ${n(l.spread)} ${c}`);
+      (lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${n(l.x)} ${n(l.y)} ${n(l.blur)} ${n(l.spread)} ${c}`);
+      if (lifted && lifted.has(l)) continue;
+      // (a layer blended other than NORMAL, Figma's default (snapshot 0.135.0): no box-shadow layer carries a blend mode
+      // (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow) and mix-blend-mode blends the whole
+      // element (Compositing 1, https://www.w3.org/TR/compositing-1/#mix-blend-mode): drawn, its blend said, never dropped)
+      if (l.blendMode && l.blendMode !== 'NORMAL') unread.push(`shadow.blendMode (${String(l.blendMode).toLowerCase()}: no box-shadow layer carries a blend mode)`);
     }
+    if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', ')], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
   }
   if (rings.length) put('box-shadow', rings.join(', '));
+  if ((before.length || after.length) && !['absolute', 'fixed'].includes(e.position) && !e.absolute) put('position', 'relative');
 
   const opacity = take('opacity');
   if (opacity !== undefined) put('opacity', typeof opacity === 'string' ? names.token(opacity) : String(opacity), literal(opacity));
@@ -616,7 +639,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
 
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)
   for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(k);
-  return { decls, unread };
+  return { decls, unread, ...(before.length && { before }), ...(after.length && { after }) };
 }
 
 /* The kinds that hold parts: a container, and a slot, which Figma draws as a frame holding its default contents. */

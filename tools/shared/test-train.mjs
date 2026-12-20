@@ -303,7 +303,8 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     fs.writeFileSync(plan, table(`\`sh ${tmp}/refused.sh\``, `\`sh ${tmp}/exit.sh\``));
     const k8 = wt('k8'); edit(k8, 'tools/a/k8.txt', 'k8\n'); reviewed(k8); assert.equal(train(k8, 'ready').code, 0);
     r = train(main, 'run', '--now', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
-    const sr = await until(() => { const s = train(main, 'status', '--plan', plan).out; return /re-plan due/.test(s) && s; });
+    // (both: under load a status can say the re-plan before the measure's own line says it ended)
+    const sr = await until(() => { const s = train(main, 'status', '--plan', plan).out; return /: ended/.test(s) && /re-plan due/.test(s) && s; });
     assert.match(sr, /: ended; measure `sh .*refused\.sh` exit 2/, sr); assert.doesNotMatch(sr, /waiting on/, sr);
     assert.match(sr, /re-plan due: (flat: )?the full measure of \d\d:\d\d /, sr);
     train(main, 'replanned');

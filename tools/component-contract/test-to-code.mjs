@@ -1672,6 +1672,32 @@ const require = createRequire(import.meta.url);
   ok('a part inside a placed component\'s own numbered copy is named once, counted by that component\'s hook',
     sel === '.cal > .cal__week > .week__day:nth-child(2 of .week__day) > .day__label', sel);
 }
+// a part two deep inside a numbered copy (a page's copied cell, the icon tile it places, the tile's box): counted under
+// the copied cell, never left unread because the tile between has no copies of its own (2026-12-20: a column page's
+// first five cells' icon glyphs written by the markup and never read)
+{
+  const tile = { contract: 1, component: 'Tile', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' } }, variants: [] };
+  const cell = { contract: 1, component: 'Cell', props: {}, anatomy: { root: { kind: 'container' }, tile: { kind: 'instance', parent: 'root', component: 'Tile' } }, variants: [] };
+  const page = { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container' },
+    cell: { kind: 'instance', parent: 'root', order: 0, component: 'Cell' }, 'cell/tile': { kind: 'instance', parent: 'cell', component: 'Tile' }, 'cell/tile/box': { kind: 'container', parent: 'cell/tile' },
+    cell_2: { kind: 'instance', parent: 'root', order: 1, component: 'Cell' }, 'cell_2/tile': { kind: 'instance', parent: 'cell_2', component: 'Tile' }, 'cell_2/tile/box': { kind: 'container', parent: 'cell_2/tile' } }, variants: [] };
+  const mains = (n) => ({ Tile: { ...tile, folder: 'tile' }, Cell: { ...cell, folder: 'cell' } })[n] || null;
+  const first = copySelector(page, namer('page'), 'cell/tile/box', mains), second = copySelector(page, namer('page'), 'cell_2/tile/box', mains);
+  ok('a part two deep inside a numbered copy is counted under that copy, the first and the second',
+    first === '.page > .page__cell:nth-child(1 of .page__cell) > .cell__tile > .tile__box' && second === '.page > .page__cell:nth-child(2 of .page__cell) > .cell__tile > .tile__box', `${first} | ${second}`);
+  // (and copies inside copies, a row's copied cell in a copied row: each counted among its own, the row's and the cell's)
+  const row = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', order: 0, component: 'Cell2' }, cell_2: { kind: 'instance', parent: 'root', order: 1, component: 'Cell2' } }, variants: [] };
+  const cell2 = { contract: 1, component: 'Cell2', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' } }, variants: [] };
+  const grid = { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  for (const r of ['row', 'row_2']) {
+    grid.anatomy[r] = { kind: 'instance', parent: 'root', order: r === 'row' ? 0 : 1, component: 'Row' };
+    for (const c of ['cell', 'cell_2']) { grid.anatomy[`${r}/${c}`] = { kind: 'instance', parent: r, order: c === 'cell' ? 0 : 1, component: 'Cell2' }; grid.anatomy[`${r}/${c}/box`] = { kind: 'container', parent: `${r}/${c}` }; }
+  }
+  const gm = (n) => ({ Row: { ...row, folder: 'row' }, Cell2: { ...cell2, folder: 'row__cell' } })[n] || null;
+  const deep = copySelector(grid, namer('page'), 'row_2/cell_2/box', gm);
+  ok('a part in a numbered copy inside a numbered copy is counted among the row\'s copies and the cell\'s',
+    /\.page__row:nth-child\(2 of \.page__row\)/.test(deep || '') && /:nth-child\(2 of [^)]*cell\)/.test(deep || ''), deep);
+}
 
 // a placed icon whose lone glyph a variant fades (a library's disabled chip: 0.38 on the glyph, the instance faded too where
 // it is elevated): code colours the instance, so the glyph's opacity is written there, times the instance's own
@@ -2905,6 +2931,49 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // covers to-code: drop-shadow inner-shadow shadow-multiple
   ok('an effect with no style is drawn layer by layer as box-shadow, a blur as its filter',
     v['box-shadow'] === '0 2.5px 6px 0 rgb(0 0 0 / 0.25), inset 0 1px 3px 2px var(--shadow-inner)' && v.filter === 'blur(2px)' && !d.unread.length, JSON.stringify(d)); }
+// a shadow layer blended other than NORMAL (snapshot 0.135.0's effect blendMode): drawn, and its blend said unread, as no
+// box-shadow layer carries a blend mode (CSS Backgrounds 3 box-shadow); NORMAL, Figma's default, says nothing (2026-12-20)
+{ const lay = (blendMode) => declarations({ kind: 'container', shadow: { layers: [{ type: 'INNER_SHADOW', x: 0, y: 0, blur: 4, spread: 0, color: 'rgb(0 0 0 / 0.05)', ...(blendMode && { blendMode }) }] } }, {}, names);
+  const m = lay('MULTIPLY'), n = lay('NORMAL');
+  ok('a shadow layer\'s blend mode no box-shadow draws is said, the shadow drawn', m.decls.some(([p, x]) => p === 'box-shadow' && x === 'inset 0 0 4px 0 rgb(0 0 0 / 0.05)') && m.unread.some((u) => /^shadow\.blendMode \(multiply/.test(u)) && !n.unread.length, JSON.stringify([m, n])); }
+// an angular gradient stroke outside, all round, is drawn by the part's ::after as a conic ring, drawn square on a box
+// width / height times taller and scaled back (figma-fact:angular-gradient-sweep), the seam's blend at 0 and 360deg;
+// two paints, two layers; a stretched transform stays said (2026-12-20)
+{ const paint = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.93, color: '#ffa900' }] };
+  const e = (p) => ({ kind: 'graphic', width: 200, height: 100, radius: 8, absolute: { x: 0, y: 0 }, border: { color: [p, p], align: 'outside', width: 2 } });
+  const d = declarations(e(paint), { pseudo: true }, names), a = Object.fromEntries(d.after || []);
+  const bad = declarations(e({ ...paint, transform: [[2, 0, 0], [0, 1, 0]] }), { pseudo: true }, names);
+  ok('an angular gradient stroke outside is a conic ring on the ::after, square and scaled back', a.background === 'conic-gradient(from 180deg at 50% 50%, #d1ad14 0deg, #82b536 12%, #ffa900 93%, #d1ad14 360deg) border-box, conic-gradient(from 180deg at 50% 50%, #d1ad14 0deg, #82b536 12%, #ffa900 93%, #d1ad14 360deg) border-box'
+    && a.transform === 'scaleY(0.5)' && a.padding === '4px 2px' && a['border-radius'] === '10px / 20px' && a.height === '208px' && a.top === '-54px' && a['mask-composite'] === 'exclude' && !d.unread.length && !Object.fromEntries(d.decls).outline
+    && !bad.after && bad.unread.some((u) => /stretches/.test(u)), JSON.stringify([d, bad])); }
+// review of e0245c162 (2026-12-20): a box that clips cuts its own ::after away, so its ring outside stays said; the
+// reader drops each seam stop the writer added on its own, written in degrees (a first stop at 0 and a last short of 1:
+// one at 360deg alone)
+{ const { angularRingRead } = await import('./rules.mjs');
+  const p = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0, color: '#82b536' }, { position: 0.9, color: '#ffa900' }] };
+  const e = { kind: 'graphic', width: 200, height: 100, radius: 8, absolute: { x: 0, y: 0 }, border: { color: p, align: 'outside', width: 2 } };
+  const clipped = declarations({ ...e, overflow: 'hidden' }, { pseudo: true }, names), a = Object.fromEntries(declarations(e, { pseudo: true }, names).after || []);
+  const back = angularRingRead({ image: a.background.replace(/ border-box$/, ''), left: -2, padLeft: 2, padTop: 4, transform: 'matrix(1, 0, 0, 0.5, 0, 0)' }, 200, 100);
+  ok('…a box that clips keeps its angular stroke said; a lone seam stop at 100% is dropped on reading',
+    !clipped.after && clipped.unread.some((u) => /clips/.test(u)) && /#82b536 0%, #ffa900 90%, #82b536 360deg\)/.test(a.background) && !!back && JSON.stringify(back.color.stops) === JSON.stringify(p.stops), JSON.stringify([clipped, a.background, back])); }
+// a box ringed at focus by a box of its own (its ::after) beside its own conic ring there: the focus ring keeps the
+// ::after, whichever part is drawn first, the conic said, and nothing of the ring's ::after carries into focus (its unsets
+// written before the ring's own, so `inset` sets the `left` and `top` they unset: review of aefbb87b1)
+{ const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const ang = { type: 'GRADIENT_ANGULAR', transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }] };
+  const css = toCss({ component: 'Sq', props: { state }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'Bg', border: { color: ang, align: 'outside', width: 2 } } },
+    variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', radius: 4 } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  ok('…an angular stroke on a box a focus ring rings by its ::after is said there; the ring\'s ::after keeps nothing of the conic\'s',
+    has(css, /^\.ds-sq::after$/, { 'mask-composite': 'exclude' }) && has(css, /focus-visible\)+::after$/, { outline: /^var\(--ds-ring/, padding: 'unset', mask: 'unset', background: 'unset', transform: 'unset', height: 'unset', left: 'unset', top: 'unset' })
+    && /focus-visible\)+::after \{[^}]*left: unset;[^}]*top: unset;[^}]*inset: -4px;/.test(css) && /angular gradient stroke on a part whose ::after is the focus ring/.test(css), css); }
+// where the caller draws a ::before (pseudo), the blended layers on top go there under mix-blend-mode, the box's own
+// box-shadow keeps the rest and the box is positioned for it; a blend under a NORMAL layer stays said (2026-12-20)
+{ const sh = (blendMode) => ({ type: 'INNER_SHADOW', x: 0, y: 0, blur: 4, spread: 0, color: 'rgb(0 0 0 / 0.05)', ...(blendMode && { blendMode }) });
+  const d = declarations({ kind: 'container', shadow: { layers: [sh(), sh('MULTIPLY')] } }, { pseudo: true }, names);
+  const v = Object.fromEntries(d.decls), b = Object.fromEntries(d.before || []);
+  const under = declarations({ kind: 'container', shadow: { layers: [sh('MULTIPLY'), sh()] } }, { pseudo: true }, names);
+  ok('a blended shadow layer on top is drawn by a ::before in its blend', v['box-shadow'] === 'inset 0 0 4px 0 rgb(0 0 0 / 0.05)' && v.position === 'relative' && b['box-shadow'] === 'inset 0 0 4px 0 rgb(0 0 0 / 0.05)' && b['mix-blend-mode'] === 'multiply' && b.inset === '0' && !d.unread.length
+    && !under.before && under.unread.some((u) => /^shadow\.blendMode/.test(u)), JSON.stringify([d, under])); }
 // a gradient stroke: a border painted by border-image where it takes room, all round, square; any other said, never one
 // colour or a var(--object-object) (2026-11-28)
 { const g = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: 'rgb(255 0 0)' }, { position: 1, color: 'rgb(0 0 255)' }] };

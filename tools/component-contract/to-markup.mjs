@@ -2338,8 +2338,13 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       if (w === undefined) throw new Error(`${c.component}: ${fig}'s options ${JSON.stringify(p.figmaValues)} spell no true and false, so which variant is which cannot be known`);
       return w;
     };
-    if (p.role === 'interaction') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), v === p.default ? {} : (p.pointer || []).includes(v) && PSEUDO[v] ? { pseudo: PSEUDO[v] } : { [name]: v }]));
-    else if (p.type === 'enum') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), v === p.default ? {} : { [name]: v }]));
+    // (an interaction prop's default likewise, where its element carries the state as an attribute (propsOf: more than one
+    // value no pointer forces); else the default is the absence of every other state)
+    if (p.role === 'interaction') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), v === p.default ? (x && x.attr ? { [name]: v } : {}) : (p.pointer || []).includes(v) && PSEUDO[v] ? { pseudo: PSEUDO[v] } : { [name]: v }]));
+    // (an enum's default too, by the arg its element always carries (h writes `name: value` whatever it is): a placed
+    // component given its own default over a holder's other value (a logo set back to its set's default inside a part
+    // that places another) is read off that attribute, never left absent to be held to the holder's)
+    else if (p.type === 'enum') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), { [name]: v }]));
     else if (entry && key === entry.flag) {
       // has a value: the input holds the Value's sample text
       const value = props.find((y) => y.type === 'value'), arg = framework === 'react' ? 'defaultValue' : 'value';

@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
-import { lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, maskOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { angularRingRead, lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, maskOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -5683,6 +5683,14 @@ async function main() {
             // whose corner is no more than its clearance on a box at the ring's own edge, the outline inside it)
             // (beside its own outline too: then that outline is the box's own stroke, as css.mjs draws one outside, centred or dashed)
             { const o = afterRing(s, getComputedStyle(n, '::after'), n.getBoundingClientRect(), corner, outlineDrawn); if (o) { if (e.outline) e.ownOutline = e.outline; e.outline = o; } }
+            // a ::after drawing a conic ring (css.mjs, an angular gradient stroke: rules.mjs angularRingCss): what
+            // angularRingRead takes back to the stroke, below
+            { const f = getComputedStyle(n, '::after');
+              if (f.content && f.content !== 'none' && /conic-gradient/.test(f.backgroundImage) && /^exclude(, exclude)*$/.test(f.maskComposite)) e.conicRing = { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height) }; }
+            // a ::before over the whole box drawing a shadow under a blend (css.mjs, a blended effect layer no box-shadow
+            // carries): its layers, read below as the shadow's top ones in that blend, as the page renders them
+            { const f = getComputedStyle(n, '::before');
+              if (f.content && f.content !== 'none' && f.position === 'absolute' && f.boxShadow && f.boxShadow !== 'none' && f.mixBlendMode && f.mixBlendMode !== 'normal' && ['top', 'right', 'bottom', 'left'].every((k) => parseFloat(f[k]) === 0)) e.blendShadow = { css: f.boxShadow, blend: f.mixBlendMode }; }
             // a css border takes room, as a Figma stroke in the layout does: each side's width, one where all are alike
             const EDGES = ['Top', 'Right', 'Bottom', 'Left'];
             const bw = EDGES.map((k) => (s[`border${k}Style`] !== 'none' ? px(s[`border${k}Width`]) || 0 : 0));
@@ -6291,6 +6299,19 @@ async function main() {
           const g = await borderGradient(im, async (c) => tok('background', c, `${id}.border`, ['border-image', 'border-image-source']));
           if (g) x.border.color = g; else notes.push(`${id}: border (a border-image no Figma paint reads)`);
         }
+        // an angular gradient stroke drawn as a conic ring on the ::after (rules.mjs angularRingRead), every stop named by
+        // its token where the code names one, else the raw hex the writer drew (angularRingCss takes no other); one it
+        // cannot take back is said
+        if (x.conicRing) {
+          const o = x.conicRing; delete x.conicRing;
+          const ring = angularRingRead(o, o.w, o.h);
+          if (!ring) notes.push(`${id}: border (a conic ring on its ::after no Figma stroke reads)`);
+          else if (x.border) notes.push(`${id}: border (a conic ring on its ::after beside a stroke of its own)`);
+          else {
+            const named = async (p) => ({ ...p, stops: await Promise.all(p.stops.map(async (st) => { const c = await tok('background', st.color, `${id}.border`, ['background::after', 'background-image::after']); return { ...st, color: /^(rgba?\(|#)/.test(c) ? st.color : c }; })) });
+            x.border = { ...ring, color: Array.isArray(ring.color) ? await Promise.all(ring.color.map(named)) : await named(ring.color) };
+          }
+        }
         // (a mark's fill read here is its box's, markFill: kept below as its own where nothing replaces it, boxFillKept)
         let boxFill;
         // its fills bottom up (rules.mjs fillsFromCss): the colour, then each layer over it, every colour named by its token
@@ -6388,7 +6409,7 @@ async function main() {
         if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind);
           // (its corners rounded vertex by vertex, drawn as arcs in its paths: each vertex and radius back, and the radius
           // Figma reads off such a vector, mixed; rules.mjs unroundPaths)
-          // (inside a placed component, stretched over a box of another size, its radii alone in the box's pixels and no
+          // (inside a placed component, at any size, its radii alone in the box's pixels and no
           // paths, as the walk records an instance's part: rules.mjs maskOfBox; scaled unevenly, no one radius, unread)
           const o = maskOfBox(p, x.clipBox.maskImage, x.clipBox.width, x.clipBox.height, insidePlaced(raw, id, mark));
           if (o) { const { arcs, ...said } = o; Object.assign(x, said, arcs && (x.radius === undefined || x.radius === 0) ? { radius: 'mixed' } : {}); }
@@ -6489,6 +6510,15 @@ async function main() {
           }
         }
         delete x.shadowAll; delete x.shadowAt; delete x.ringsUsed; delete x.ownStroke;
+        // the blended layers a ::before draws over the box (css.mjs), on top of its own, each in that ::before's blend
+        if (x.blendShadow) {
+          const { css: bc, blend } = x.blendShadow; delete x.blendShadow;
+          if (typeof x.shadow === 'string') notes.push(`${id}: a blended shadow beside the effect style ${x.shadow}, which the contract holds as one effect style alone`);
+          else {
+            const lifted = await shadowLayers(await shadowsWithPlaces(bc, null), (c) => tok('background', c, `${id}.shadow`, ['box-shadow::before']));
+            x.shadow = { layers: [...((x.shadow && x.shadow.layers) || []), ...lifted.layers.map((l) => ({ ...l, blendMode: blendFromCss(blend).toUpperCase() }))] };
+          }
+        }
         // a blur, a filter or backdrop-filter that is one blur() (css.mjs): a layer of the shadow, after its shadows
         { const blurs = blurLayers(x.filterCss, x.backdropCss); delete x.filterCss; delete x.backdropCss; const was = x.shadow; x.shadow = withBlurs(x.shadow, blurs); if (x.shadow === undefined && was === undefined) delete x.shadow;
           // (beside an effect style's name, a blur the contract cannot hold with it: said, never dropped quietly)

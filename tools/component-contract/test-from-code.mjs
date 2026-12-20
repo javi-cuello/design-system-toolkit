@@ -4810,6 +4810,52 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // covers from-code: stroke-inside stroke-outside stroke-per-side inner-shadow
     ok('…and an inner shadow ring beside a stroke, inside, outside, on one side or taking room, reads back as the stroke and that shadow: no row',
       ringRead.every(([, good]) => good), JSON.stringify(ringRead.filter(([, good]) => !good)));
+    // 2026-12-20, review of e0245c162: and end to end, the walk takes the ring back from the page: two paints draw two mask
+    // layers, which Chrome computes as `exclude, exclude` (a self read gave the ring no reading, drawn: null); its
+    // stops short of 0 and 1, each seam stop the writer added dropped
+    { const ang = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.93, color: '#ffa900' }] };
+      const rg = selfRead(centredGroupSpec(), undefined, { patch: (k) => { for (const e of [k.anatomy['group/lead'], ...(k.variants || []).map((v) => (v.anatomy || {})['group/lead']).filter(Boolean)]) Object.assign(e, { border: { color: [ang, ang], align: 'outside', width: 2 } }); } });
+      const rl = rg.got && rg.got.anatomy['group/lead'];
+      ok('…and an angular gradient stroke, two paints, drawn as a conic ring reads back through the page\'s walk as its paints: no row',
+        rg.r.status === 0 && !!rg.rows && !rg.rows.length && JSON.stringify(((rl || {}).border || {}).color) === JSON.stringify([ang, ang]), JSON.stringify([rg.rows, rl && rl.border, rg.r.stderr && rg.r.stderr.slice(-800)])); }
+    // 2026-12-20: an angular gradient stroke drawn as a conic ring on the part's ::after (rules.mjs angularRingCss), read
+    // in Chrome as the walk reads it and taken back by angularRingRead to the same paints, the seam's stops dropped
+    // (review of aefbb87b1: the writer's seam stops in degrees, Chrome keeping the unit, browser-fact:conic-stop-unit-kept,
+    // so a paint's own stops at 0 and 1 in one colour stay, [A 0, B .5, A 1] and [R .1, G .5, O 1] read back whole)
+    { const { angularRingRead } = await import('./rules.mjs'), { declarations } = await import('./css.mjs'), { launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+      const paint = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.325, color: '#0469ff' }, { position: 0.93, color: '#ffa900' }] };
+      const both = { ...paint, stops: [{ position: 0, color: '#ff0000' }, { position: 0.5, color: '#0000ff' }, { position: 1, color: '#ff0000' }] };
+      const last = { ...paint, stops: [{ position: 0.1, color: '#ff0000' }, { position: 0.5, color: '#00ff00' }, { position: 1, color: '#ffa500' }] };
+      const css = (l) => l.map(([p, v]) => `${p}:${v}`).join(';');
+      const browser = await launch({});
+      try {
+        const tab = await attach(await newPage(browser.endpoint));
+        const own = [];
+        for (const q of [both, last]) {
+          const Q = { kind: 'graphic', width: 100, height: 50, radius: 4, absolute: { x: 0, y: 0 }, border: { color: q, align: 'outside', width: 2 } }, dq = declarations(Q, { pseudo: true }, { token: (t) => `var(--${t})`, textStyle: () => [] });
+          await navigate(tab, 'http://conic-ring.test/', { html: `<!doctype html><style>#r{position:absolute;box-sizing:border-box;width:${Q.width}px;height:${Q.height}px;${css(dq.decls)}} #r::after{${css(dq.after || [])}}</style><body style="margin:0"><div id="r"></div>` });
+          const oq = await call(tab, () => { const n = document.getElementById('r'), s = getComputedStyle(n), f = getComputedStyle(n, '::after');
+            return { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height) }; });
+          own.push([q, oq, angularRingRead(oq, oq.w, oq.h)]);
+        }
+        ok('…and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds',
+          own.every(([q, , b]) => !!b && JSON.stringify(b.color.stops) === JSON.stringify(q.stops)) && !/\) [\d.]+deg/.test(own[0][1].image) && /\) 0deg,/.test(own[1][1].image) && !/ 360deg/.test(own[1][1].image), JSON.stringify(own));
+      const P = { kind: 'graphic', width: 173.294464, height: 88.403587, radius: 7.8, absolute: { x: 0, y: 0 }, border: { color: [paint, paint], align: 'outside', width: 2 } };
+      const d = declarations(P, { pseudo: true }, { token: (t) => `var(--${t})`, textStyle: () => [] });
+        await navigate(tab, 'http://conic-ring.test/', { html: `<!doctype html><style>#r{position:absolute;box-sizing:border-box;width:${P.width}px;height:${P.height}px;${css(d.decls)}} #r::after{${css(d.after || [])}}</style><body style="margin:0"><div id="r"></div>` });
+        const o = await call(tab, () => { const n = document.getElementById('r'), s = getComputedStyle(n), f = getComputedStyle(n, '::after');
+          return { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height), composite: f.maskComposite }; });
+        const back = angularRingRead(o, o.w, o.h);
+        ok('…and an angular gradient stroke drawn as a conic ring on the ::after reads back in Chrome as its paints, outside, at its width',
+          /^exclude(, exclude)*$/.test(o.composite) && / 0deg,.* 360deg\)/.test(o.image) && !!back && back.align === 'outside' && back.width === 2 && JSON.stringify(back.color) === JSON.stringify([paint, paint]), JSON.stringify([o, back]));
+      } finally { await browser.close(); } }
+    // 2026-12-20: a shadow layer blended MULTIPLY on top of a plain one: css.mjs draws it on the part's ::before under
+    // mix-blend-mode, and the walk reads it back off that ::before as the top layer in that blend: no row
+    { const sp = centredGroupSpec(), put3 = (n) => { if (n.name === 'Lead') Object.assign(n, { effect: 'literal', effects: ['DROP_SHADOW', 'INNER_SHADOW'], effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#ff0000' }, { type: 'INNER_SHADOW', x: 0, y: 0, blur: 6, spread: 0, color: '#000000', blendMode: 'MULTIPLY' }] }); (n.children || []).forEach(put3); };
+      sp.variants.forEach(put3);
+      const rg = selfRead(sp), ls = ((rg.got && rg.got.anatomy['group/lead'] || {}).shadow || {}).layers || [];
+      ok('…and a shadow layer blended MULTIPLY reads back off the ::before that draws it, in its blend, on top: no row',
+        rg.r.status === 0 && !!rg.rows && !rg.rows.length && ls.length === 2 && ls[0].type === 'DROP_SHADOW' && !ls[0].blendMode && ls[1].type === 'INNER_SHADOW' && ls[1].blendMode === 'MULTIPLY', JSON.stringify([rg.rows, ls, rg.r.stderr && rg.r.stderr.slice(-400)])); }
     // 2026-12-11 (S2 F26): end to end, a part a boolean variable shows per mode (its name marked with an emoji, as a
     // remote library's are) and blurs of both kinds, a layer blur listed before a shadow: the sheet writes them, the
     // reader reads the variable back from the part's display under each mode's attribute and each blur from its filter,

@@ -1856,7 +1856,7 @@ const hostIn = (c, id, mains, copies = false, sample = false) => {
   return memo.get(k);
 };
 const hostInNow = (c, id, mains, copies = false, sample = false) => { const a = allOf(c); const h = sample ? hostOf(a, id, sample) : hostThrough(a, id, mains), m = h && a[h].component && mains(a[h].component, a[h].key);
-  if (!m || (!copies && (copyOf(c, h) || Object.keys(a).some((k) => k !== h && copyOf(c, k) === h))) || (hostOf(a, h, sample) && !hostIn(c, h, mains, false, sample))) return false;
+  if (!m || (!copies && (copyOf(c, h) || Object.keys(a).some((k) => k !== h && copyOf(c, k) === h))) || (hostOf(a, h, sample) && !hostIn(c, h, mains, copies, sample))) return false;
   const withs = [a[h].with, ...(c.variants || []).flatMap((v) => [((v.add || {})[h] || {}).with, (v.set || {})[`${h}.with`]])].filter((w, i) => i === 0 || w);
   // (or among what the combination that draws the part draws alone: a base part beside a layer another combination draws
   // in its place, a picker's chevron and the clear icon at rest, matched there; drawnWhere), by the component placed
@@ -2125,13 +2125,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         extra.push([ring.parent, [...(P.position !== 'absolute' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
         // (a box of its own taking the box's corners, `inherit`, where the ring's differ (mixed): said, as for an outline)
         if (box === 'inherit' && differs) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
+        // (a conic ring css.mjs drew there first, the box's angular stroke, yields: that stroke a row, whichever is drawn first)
+        if ((out[`${ring.parent}::after`] || {}).conic) (ringNotes[ring.parent] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
         out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(P, layer ? ring.clear : 0) }], ['border-radius', { v: box }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, { v: layer && p === 'outline-offset' ? ring.own : v, note, knob }])]), unread: [] };
         continue;
       }
       // (where another combination could ring this box by a box of its own, that box draws nothing here: the cascade
       // unsets only what a combination draws, so its rule would otherwise reach this one beside the outline; so one box
       // is never ringed twice, whichever way each combination rings it)
-      if (ownable(c, ring.parent, t)) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
+      // (never over the box's own conic ring, its angular stroke, drawn there at this combination)
+      if (ownable(c, ring.parent, t) && !(out[`${ring.parent}::after`] || {}).conic) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
       extra.push([ring.parent, corners ? [...ring.decls, ['border-radius', corners]] : ring.decls]);
       if (differs && !corners) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): an outline follows its box's own`);
       continue;
@@ -2196,7 +2199,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread, rooms } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, rooms, before, after } = declarations(e, { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -2238,6 +2241,14 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
     out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
+    // (a layer css.mjs draws over the box, its blended shadow: the box's ::before)
+    if (before) out[`${id}::before`] = { decls: new Map(before.map(([p, v]) => [p, { v }])), unread: [] };
+    // (an angular gradient stroke css.mjs draws as a conic ring: the box's ::after)
+    // (one whose ::after another ring already holds, the focus ring's, keeps its stroke a row: never two rings in one)
+    // (a focus ring's box drawn there first keeps it, whichever comes first; a `content: none` there, no box, gives way)
+    const held = out[`${id}::after`], none = held && held.decls.size === 1 && (held.decls.get('content') || {}).v === 'none';
+    if (after && held && !none) (ringNotes[id] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
+    else if (after) out[`${id}::after`] = { decls: new Map(after.map(([p, v]) => [p, { v }])), unread: [], conic: true };
     // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
     // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
     // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and
@@ -2725,10 +2736,11 @@ export function rulesOf(c, mains, t = HOUSE) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
       const given = cascadeOf(held, id);
       const own = new Map();
-      for (const [p, d] of decls) if (d.given ? given.has(p) && !sameDecl(given.get(p), d) : !given.has(p) || !sameDecl(given.get(p), d)) own.set(p, d);
       // a property the rules before it set that this combination does not draw goes back to the element's own
       // (to no value at all, `initial`, where the part is keyed afresh by another placing there: drawn's `back`)
+      // (written first, so a shorthand this combination draws, `inset`, sets the longhands an unset names, `left`, after it)
       for (const [p] of given) if (!decls.has(p) && given.get(p).v !== 'unset') own.set(p, back ? { v: 'unset', given: true } : { v: 'unset' });
+      for (const [p, d] of decls) if (d.given ? given.has(p) && !sameDecl(given.get(p), d) : !given.has(p) || !sameDecl(given.get(p), d)) own.set(p, d);
       if (own.size) parts[id] = own;
     }
     // a part a pointer state takes away (a field's chevron at focus, where another stands): the markup holds it at every
@@ -2754,7 +2766,8 @@ export function rulesOf(c, mains, t = HOUSE) {
   }
   for (const [key, miss] of groupBy(selfCheck(c, rules, mains, t, draw), (o) => JSON.stringify([o.when, o.except || []]))) {
     const [when, except] = JSON.parse(key), parts = {};
-    for (const o of miss) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
+    // (unsets first, as the rules above write them: a shorthand drawn after an unset longhand sets it)
+    for (const o of [...miss].sort((a, b) => (a.want == null ? 0 : 1) - (b.want == null ? 0 : 1))) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
   const lean = mergeAxes(c, rules);
@@ -3022,8 +3035,12 @@ export const sampleSelector = (c, n, id, mains, library = {}) => (!hostIn(c, id,
    reaches it (a rule would hold for every copy), but the markup sets it through `parts`, and a reading finds it under
    its own copy, counted among those that share the hook (partSelector's :nth-child). */
 export const copySelector = (c, n, id, mains, library = {}) => {
-  const a = allOf(c), h = hostOf(a, id);
-  if (!h || hostIn(c, id, mains) || !hostIn(c, id, mains, true)) return null;
+  const a = allOf(c), h0 = hostOf(a, id);
+  if (!h0 || hostIn(c, id, mains) || !hostIn(c, id, mains, true)) return null;
+  // (the copy is the outermost placed instance above it that has numbered copies: a part two deep, an icon tile's box
+  // inside a copied cell, is counted under that cell, never under the tile, which has none of its own)
+  const copied = (k) => !!copyOf(c, k) || Object.keys(a).some((x) => x !== k && copyOf(c, x) === k);
+  let h = h0; for (let q = h0; q && q !== 'root' && a[q]; q = a[q].parent) if (a[q].kind === 'instance' && copied(q)) h = q;
   const s = chain(c, n, id, '', mains, library), own = n.part(partSeg(c, h)), seg = n.part(partSeg(c, copyOf(c, h) || h)), i = s.indexOf(own);
   // (a chain that names the copy by no hook of this component's has counted it already, by the placed component's own
   // (chain's ownSeg: a copy of a held host's): that is the selector. Spliced at no index, it was no selector at all

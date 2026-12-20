@@ -17,7 +17,7 @@ import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
-import { codeFigma } from './from-code.mjs';
+import { codeFigma, axisValueOf } from './from-code.mjs';
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, BASE as BASE_CSS } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
@@ -441,6 +441,20 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     /\[data-part="icon"\] \{[^}]*padding: 0\.125rem/.test(css) && /\[data-part="icon-inner-vector"\] \{[^}]*block-size: 1rem;[^}]*background: var\(--fill-info\)/.test(css) && /\[tone="error"\]\) > [^{]*\[data-part="icon-inner-vector"\] \{\s*background: var\(--fill-error\)/.test(css) && !/key on|foreign on/.test(css), css);
   const m = toParity(chip, 'chip', { naming: ELEMENT, library: lib, framework: 'web-components' });
   ok('…read by its own hooks', m.layers['Icon > Inner > Vector'] === 'ds-chip > [data-part="icon"] > [data-part="inner"] > [data-part="icon-inner-vector"]' && m.layers['Swapped > Vector'] === 'ds-chip > [data-part="swapped"] > [data-part="swapped-vector"]', JSON.stringify(m.layers['Swapped > Vector']));
+  // (an enum's default by the attribute its element always carries, as every other value: a placed chip set back to
+  // its own default inside a holder that places another tone is read off that attribute, never left absent and held to
+  // the holder's own)
+  ok('…an enum\'s default value asks for the arg its element carries, as every other value does', JSON.stringify(m.axes.Tone) === JSON.stringify({ Info: { tone: 'info' }, Error: { tone: 'error' } }) && axisValueOf(m.axes.Tone, { tone: 'info' }) === 'Info' && /tone: tone/.test(toElement(chip, 'chip', { naming: ELEMENT, library: lib })), JSON.stringify(m.axes));
+  { // (an interaction prop's default by its attribute too, where the element carries the state as one (two states no
+    // pointer forces: rest, loading): a placed button set back to rest inside a holder that places it loading is read
+    // off it; a prop whose only other value a pointer forces keeps its default as the absence of that state)
+    const bt = { contract: 1, component: 'Btn', props: { state: { type: 'enum', values: ['rest', 'loading', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, anatomy: { root: { kind: 'container' } } };
+    const ax = toParity(bt, 'btn', { naming: ELEMENT, library: { Btn: bt }, framework: 'web-components' }).axes.State;
+    const lk = { ...bt, component: 'Lk', props: { state: { ...bt.props.state, values: ['rest', 'hover'] } } };
+    const ln = toParity(lk, 'lk', { naming: ELEMENT, library: { Lk: lk }, framework: 'web-components' }).axes.State;
+    ok('…an interaction prop\'s default asks for the state attribute its element carries; one only a pointer moves stays the absence of it',
+      JSON.stringify(ax.Rest) === JSON.stringify({ state: 'rest' }) && axisValueOf(ax, { state: 'rest' }) === 'Rest' && axisValueOf(ax, { state: 'loading' }) === 'Loading' && JSON.stringify(ln.Rest) === '{}', JSON.stringify({ ax, ln }));
+  }
   { // (a part a variant adds under the name a part of the base already has, a shortcut's second icon: the path is the
     // first one's, as the store spells it plainly, never taken over by the later one)
     const sc = { contract: 1, component: 'Shortcut', props: { two: { type: 'boolean', default: false, figma: 'Show Icon 2', shows: ['showIcon2Icon'] } },
