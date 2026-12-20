@@ -100,7 +100,7 @@ const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\
 /* The order of a plan's stages (§D 28): by what each unblocks, then by its impact for its size, never by what is in
    flight. Four columns carry it: Needs (stage ids, `report <id>`, `session <name>`, `person: <what>`, each with an
    optional note in parentheses; the only place one stage names another, a Backlog stage included), Unblocks (outside
-   the plan only: `session <name>`, `report <id>`), Impact (aim 3, stage 2, upkeep 1) and Size (appetite in days: 1, 3,
+   the plan only: `session <name>`, `report <id>`), Impact (speed 3, aim 3, stage 2, upkeep 1; a speed stage counts every stage still to run as needing it) and Size (appetite in days: 1, 3,
    5 or 10). A stage is done on a logged exit 0 or a waived exit; a Backlog stage never is, and needs no exit command. A
    stage not done is blocked while a stage it needs is not done, a report it needs is open or awaiting a ruling, or it
    waits on a person or another session; a blocked stage is skipped, never ranked lower. The rest rank by the stages
@@ -108,7 +108,7 @@ const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\
    then Impact ÷ Size, then row order. A table without any of the four columns is an older plan: warned (orderWarning),
    never refused; a table with any of them is held to all four. */
 export const ORDER_COLUMNS = ['Needs', 'Unblocks', 'Impact', 'Size'];
-export const IMPACT = { aim: 3, stage: 2, upkeep: 1 };
+export const IMPACT = { speed: 3, aim: 3, stage: 2, upkeep: 1 };
 export const SIZES = [1, 3, 5, 10];
 // a cell's entries: split at commas and semicolons outside parentheses, a "person:" entry running to the next semicolon
 function entries(cell) {
@@ -161,9 +161,9 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
   const read = (row, backlog) => {
     const needs = shaped ? entries(cellOf(row, 'Needs')).map(needOf) : [];
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
-    const impact = IMPACT[String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0]];
+    const kind = String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0], impact = IMPACT[kind];
     const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
-    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), impact, size: SIZES.includes(size) ? size : undefined };
+    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
   };
   const stages = rows.map((r) => read(r, false));
   const backlog = later.flat().filter((r) => !stages.some((s) => s.id === r.id)).map((r) => read(r, true));
@@ -178,7 +178,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
       if (u.kind === 'stage') gaps.push(`${s.id}'s Unblocks names ${u.id}: one stage names another only in Needs, so put ${s.id} in ${u.id}'s Needs (§D 28)`);
       else if (!OUTSIDE(u)) gaps.push(`${s.id}'s Unblocks entry "${u.id}": outside the plan only, "session <name>" or "report <id>" (§D 28)`);
     }
-    if (!s.done && s.impact === undefined) gaps.push(`${s.id}'s Impact: aim, stage or upkeep (§D 28)`);
+    if (!s.done && s.impact === undefined) gaps.push(`${s.id}'s Impact: speed, aim, stage or upkeep (§D 28)`);
     if (!s.done && s.size === undefined) gaps.push(`${s.id}'s Size: its appetite in days, ${SIZES.join(', ')} (§D 28)`);
   }
   // a cycle of needs: no stage on it can ever start
@@ -212,6 +212,9 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
     const seen = new Set(), queue = [s.id];
     while (queue.length) { const at = queue.shift(); for (const t of all) if (!seen.has(t.id) && t.id !== s.id && t.needs.some((n) => n.kind === 'stage' && n.id === at)) { seen.add(t.id); queue.push(t.id); } }
     s.dependents = [...seen].filter((id) => !by.get(id).done);
+    // a speed stage (Impact speed) makes every stage after it faster, so every one still to run counts as needing it
+    // (the person, 2026-12-15: "things that can improve speed shouldn't be left to the end")
+    if (s.kind === 'speed') s.dependents = all.filter((t) => t.id !== s.id && !t.done && !s.needs.some((n) => n.kind === 'stage' && n.id === t.id)).map((t) => t.id);
     s.score = s.dependents.length + s.outside.length;
     s.ratio = s.impact && s.size ? s.impact / s.size : 0;
   }

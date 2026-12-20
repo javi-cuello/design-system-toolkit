@@ -281,6 +281,12 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   const FREE = ORDERED('| S0 base | a | m | `true` | – | – | upkeep | 5 |\n| S1 next | b | m | `false` | – | – | aim | 1 |\n');
   fs.writeFileSync(planPath(s.id), ORDER(FREE, 'S0'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /top-ranked unblocked one, S1 \(unblocks 0, impact ÷ size 3/, 'impact for its size ranks stages that unblock as much');
+  // a speed stage counts every stage still to run as needing it, so it is never left to the end (the person, 2026-12-15)
+  const SPEED = ORDERED('| S0 base | a | m | `true` | – | – | aim | 1 |\n| S1 mid | b | m | `false` | S0 | – | aim | 1 |\n| S2 fast | c | m | `false` | – | – | speed | 3 |\n');
+  fs.writeFileSync(planPath(s.id), ORDER(SPEED, 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /top-ranked unblocked one, S2 \(unblocks 2/, 'a speed stage ranks before the stages it makes faster');
+  fs.writeFileSync(planPath(s.id), ORDER(SPEED, 'S2'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a speed stage may be current ahead of a stage that unblocks one');
   fs.writeFileSync(planPath(s.id), ORDER(ORDERED('| S0 base | a | m | `true` | S1 | – | upkeep | 5 |\n| S1 next | b | m | `false` | S0 | – | aim | 1 |\n'), 'S0'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a cycle of needs, S0 → S1 → S0/, 'a needs cycle is refused');
   fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| S0 | session other', '| S7 | session other'), 'S0'));
@@ -288,7 +294,7 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| – | – | upkeep | 5 |', '| – | S1 | upkeep | 5 |'), 'S0'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0's Unblocks names S1: one stage names another only in Needs/, 'a stage named in Unblocks is refused');
   fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| upkeep | 5 |', '| high | 2 |'), 'S0'));
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0's Impact: aim, stage or upkeep[^]*S0's Size: its appetite in days, 1, 3, 5, 10/, 'Impact and Size are on their scales');
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0's Impact: speed, aim, stage or upkeep[^]*S0's Size: its appetite in days, 1, 3, 5, 10/, 'Impact and Size are on their scales');
   fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| Needs | Unblocks | Impact | Size |', '| Needs | x | y | z |'), 'S0'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /Unblocks, Impact, Size column\(s\)/, 'a table that orders its stages carries all four columns');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
