@@ -848,7 +848,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   const before = readJSON(qfile(main, branch));
   if (before?.after && !after) say(`${branch} was held back until ${before.after}: queued again without it, that hold is dropped`);
   const at = Date.now();
-  writeJSON(qfile(main, branch), { branch, sha, at, ...(after && { after }) });
+  writeJSON(qfile(main, branch), { branch, sha, at, pid: process.pid, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
   // (said, never a refusal: a git error here leaves the queue as it is)
   try { for (const o of overlaps(main, { branch, sha, after }, queued(main))) say(o); } catch { /* nothing said */ }

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep } from './measure.mjs';
+import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep, strictState, strictDiff, waitQueue, baseRefusalIn, pinAfterQueue, strictOfLedgers } from './measure.mjs';
 import { legArgs, roundArgs, stepFailed } from './eval.mjs';
 
 let failed = 0;
@@ -32,13 +32,14 @@ ok('stepsOf: a project with no repo has its token build said skipped', stepsOf('
 const meetsFake = (bar = () => false, asked = []) => async (p) => { const n = asked.filter((x) => x === p).length; asked.push(p); const b = bar(p, n);
   return { ok: b && n > 0, rows: [[p, b ? '96% / 97%' : '80% / 90%', b ? '95% / 95%' : '85% / 85%', '0', '0', b && n > 0 ? 'pass' : b ? 'not read twice the same (eval.mjs --self --twice): x' : 'panel low, held-out low']], bars: [b], under: [!b] }; };
 const go = async (projects, rcOf = () => 0, opts = {}) => {
+  // (falls and the base check are their own cases': off unless a case gives strictOf or baseRefusal)
   const out = fs.mkdtempSync(path.join(tmp, 'out-')), ran = [], said = [], events = [];
   let live = 0, most = 0;
   const run = async (args, log) => { live++; most = Math.max(most, live); ran.push({ args, log }); events.push(`start ${path.basename(log, '.log')}`);
     await new Promise((r) => setTimeout(r, opts.ms ? opts.ms(log) : 5)); live--; events.push(`end ${path.basename(log, '.log')}`); return rcOf(args); };
   // (the guard on a run of several is its own cases': off unless a case asks for it)
   const rc = await measureAll({ root: '/r', projects, legs: opts.legs || ['self-twice', 'second'], jobs: 4, out, anyway: opts.anyway ?? true }, { layout: opts.layout || ((p) => where(p)), refusal: opts.refusal || (() => null), run,
-    stale: opts.stale, meetsOf: opts.meetsOf || meetsFake(), say: (l) => { said.push(l); events.push(`say ${l}`); }, now: () => new Date(2026, 11, 18, 9, 5) });
+    stale: opts.stale, strictOf: opts.strictOf, baseRefusal: opts.baseRefusal, meetsOf: opts.meetsOf || meetsFake(), say: (l) => { said.push(l); events.push(`say ${l}`); }, now: () => new Date(2026, 11, 18, 9, 5) });
   const done = fs.existsSync(path.join(out, 'done.log')) ? fs.readFileSync(path.join(out, 'done.log'), 'utf8').trim().split('\n') : [];
   return { rc, ran, said, done, out, most, events };
 };
@@ -147,6 +148,99 @@ ok('stepFailed: 0 and 1 are no failure, 2 and a crash\'s 2 are', !stepFailed(0) 
 // the guard is trial.cjs's own, the one eval's writing modes run
 const src = fs.readFileSync(new URL('./measure.mjs', import.meta.url), 'utf8');
 ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /labelRefusal\b.*=\s*req\('\.\.\/shared\/trial\.cjs'\)/.test(src) && /refusal: labelRefusal/.test(src) && typeof createRequire(import.meta.url)('../shared/trial.cjs').labelRefusal === 'function');
+
+// falls (report 57317848): a unit strict by the last completed measure and not now is said, and fails the run
+{ const nsd = { name: 'd', rows: 2, left: 0, assisted: 0, unsaid: ['text-width'] };
+  const line = (date, strictly, read, notStrict, more = {}) => ({ date, commit: 'c', library: 'lib-a', strictly, of: Object.keys(read).length, read, notStrict, ...more });
+  const st = strictState({ self: line('d1', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]), figma: line('d1', 1, { a: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6, set: 'held-out' } });
+  ok('strictState: per stage leg, the strict units its ledger line read (read less notStrict); the held-out set by count, never named; other legs left out',
+    JSON.stringify(st.self.names) === '["a","b","c"]' && /rows 2 .*unsaid text-width 1/.test(st.self.notStrict.d) && st['self held-out'].names === null && st['self held-out'].strictly === 5 && !st.figma, JSON.stringify(st));
+  ok('strictState: a line whose read less notStrict is not its strict count is held by count alone', strictState({ self: line('d1', 2, { a: 1, b: 1, c: 1 }, []) }).self.names === null);
+  ok('strictState: an untagged line (strictly null) gives nothing', !strictState({ self: line('d1', null, { a: 1 }, []) }).self);
+  const before = strictState({ self: line('d1', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } });
+  const now = strictState({ self: line('d2', 3, { a: 1, b: 1, c: 1, d: 1 }, [{ ...nsd, name: 'b', held: ['stale'] }]), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd2', commit: 'c', strictly: 4, of: 6 } });
+  const d = strictDiff('lib-a', before, now);
+  ok('strictDiff: each unit strict last time and not now is a fall, with why; each strict now and not then a rise; the held-out set by count',
+    d.lines.includes('fall: lib-a self: b left strict (rows 2 · left 0 · assisted 0 · unsaid text-width 1 · stale)') && d.lines.includes('rise: lib-a self: d now strict (was rows 2 · left 0 · assisted 0 · unsaid text-width 1)')
+    && d.lines.includes('fall: lib-a self held-out: strictly 5 → 4 of 6 (a held-out unit is never named)') && JSON.stringify(d.falls) === '["lib-a self b","lib-a self held-out 1"]' && d.lines.length === 3, JSON.stringify(d));
+  ok('strictDiff: a leg whose line is the same one (not read again), or with no last measure, says nothing', !strictDiff('lib-a', before, before).lines.length && !strictDiff('lib-a', null, now).lines.length && !strictDiff('lib-a', {}, now).lines.length);
+  // (1) a unit renamed or removed is not read now: said by count on its own line, never a fall; one read and not strict stays a fall
+  const gone = strictDiff('lib-a', before, strictState({ self: line('d2', 1, { a: 1 }, []), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }));
+  ok('strictDiff (1): units strict last time and not read now are one line by count, never a fall',
+    gone.lines.includes('not read now: lib-a self: 2 units strict last time: b, c') && !gone.falls.length && !gone.lines.some((l) => l.startsWith('fall:')), JSON.stringify(gone));
+  const mixed = strictDiff('lib-a', before, strictState({ self: line('d2', 1, { a: 1, b: 1 }, [{ ...nsd, name: 'b' }]) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }));
+  ok('strictDiff (1): beside one not read, a unit read and no longer strict stays a fall',
+    mixed.lines.includes('not read now: lib-a self: 1 unit strict last time: c') && JSON.stringify(mixed.falls) === '["lib-a self b"]', JSON.stringify(mixed));
+  { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? strictState({ self: line('d2', 1, { a: 1 }, []), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }) : before) });
+    ok('measureAll (1): a renamed or removed unit is said, and the run exits 0', t.rc === 0 && t.said.includes('not read now: lib-a self: 2 units strict last time: b, c') && /^measure: no step failed: /.test(t.said.at(-1)), t.said.join('\n')); }
+  // (6) a leg in the last measure with no strict line now is said, not skipped
+  const legGone = strictDiff('lib-a', before, strictState({ self: line('d2', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]) }, { self: { date: 'd2', commit: 'c', strictly: 5, of: 6 } }));
+  ok('strictDiff (6): a leg in the last line and missing now is said, never skipped unsaid', legGone.lines.includes('not compared: lib-a second: no strict reading now (last d1 c: strictly 2 of 2)') && !legGone.falls.length, JSON.stringify(legGone));
+  // (5) a project found in several ledgers under the root: said, never null with falls skipped unsaid
+  { let thrown = ''; try { strictOfLedgers('lib-a', [{ home: '/x/a', last: {} }, { home: '/y/a', last: {} }], []); } catch (e) { thrown = e.message; }
+    ok('strictOfLedgers (5): found in several ledgers throws, naming them', /found in 2 ledgers \(\/x\/a, \/y\/a\)/.test(thrown) && strictOfLedgers('lib-a', [], []) === null, thrown);
+    const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => strictOfLedgers('lib-a', [{ home: '/x/a', last: {} }, { home: '/y/a', last: {} }], []) });
+    ok('measureAll (5): a project in several ledgers is said, falls not read', t.said.some((l) => /^measure: lib-a strict units not read: found in 2 ledgers/.test(l)), t.said.join('\n')); }
+  // the run: the ledger read before the first step and after each round; a fall said, in done.log, and the run fails
+  { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? now : before) });
+    ok('measureAll falls: a fall and a rise said after the round, into done.log too; any fall fails the run, its last line naming each',
+      t.rc === 1 && t.said.includes('fall: lib-a self: b left strict (rows 2 · left 0 · assisted 0 · unsaid text-width 1 · stale)') && t.said.some((l) => l.startsWith('rise: lib-a self: d now strict'))
+      && t.done.some((l) => l.endsWith('fall: lib-a self: b left strict (rows 2 · left 0 · assisted 0 · unsaid text-width 1 · stale)'))
+      && /^measure: no step failed; 2 fell from strict: lib-a self b, lib-a self held-out 1: /.test(t.said.at(-1)) && t.events.findIndex((e) => e.startsWith('say fall:')) > t.events.indexOf('end lib-a-round'), t.said.join('\n')); }
+  { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? strictState({ self: line('d2', 4, { a: 1, b: 1, c: 1, d: 1 }, []) }) : before) });
+    ok('measureAll falls: rises alone fail nothing', t.rc === 0 && t.said.some((l) => l.startsWith('rise: lib-a self: d now strict')) && !t.said.some((l) => l.startsWith('fall:')) && /^measure: no step failed: /.test(t.said.at(-1)), t.said.join('\n')); }
+  { const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => { throw new Error('no ledger'); } });
+    ok('measureAll falls: a ledger that cannot be read is said, and fails nothing', t.rc === 0 && t.said.includes('measure: lib-a strict units not read: no ledger'), t.said.join('\n')); }
+  { let n = 0; const t = await go(['lib-a'], (args) => (args.includes('--round') ? 2 : 0), { legs: ['self', 'second'], strictOf: async () => (n++ ? now : before) });
+    ok('measureAll falls: a round that failed is not compared', n === 1 && !t.said.some((l) => l.startsWith('fall:')), t.said.join('\n')); } }
+
+// the base (report 57317848): before each step, the pinned tree asked as eval's guard asks; a move stops the run at once
+{ let n = 0; const t = await go(['lib-a', 'lib-b'], () => 0, { legs: ['self', 'second'], ms: (log) => (log.includes('/lib-b-') ? 1 : 30), baseRefusal: (p) => (++n > 3 ? `refused: this toolkit checkout (HEAD) is behind origin/main, and ${p} is a real project` : null) });
+  const moved = t.said.filter((l) => /^measure: stopped before/.test(l));
+  ok('measureAll base: a move found before a step stops every chain at once, in one line; no step runs after it, the run fails and says so',
+    t.rc === 1 && moved.length === 1 && /^measure: stopped before lib-[ab] \S+: the base moved: refused: this toolkit checkout \(HEAD\) is behind origin\/main/.test(moved[0]) && t.ran.length === 3
+    && t.done.some((l) => /skipped: the base moved/.test(l)) && /^measure: a step failed \(the base moved\): /.test(t.said.at(-1)) && !t.said.some((l) => /read once/.test(l)), `${t.ran.length}\n${t.done.join('\n')}\n${t.said.join('\n')}`); }
+{ const asked = []; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], stale: () => [], baseRefusal: (p) => { asked.push(p); return null; } });
+  ok('measureAll base: asked before each step that runs, never a skipped one; none moved, nothing stops', t.rc === 0 && asked.length === 4 && t.ran.length === 4, `${asked.length} ${t.ran.length}`); }
+// (3) the refusal's own text said; "the base moved" only for the behind-origin one
+{ const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], baseRefusal: () => 'refused: lib-a has no trial copy here' });
+  ok('measureAll base (3): a refusal not behind origin is said in its own text, never as the base moved',
+    t.rc === 1 && t.said.includes('measure: stopped before lib-a derive: the pinned guard refused: refused: lib-a has no trial copy here') && !t.said.some((l) => /base moved/.test(l)) && !t.done.some((l) => /base moved/.test(l)) && !t.ran.length, t.said.join('\n')); }
+// (7, 2) the pinned tree's own trial.cjs, asked in a process from that tree; a crash said and stops as a refusal does
+{ const tree = (body) => { const d = fs.mkdtempSync(path.join(tmp, 'tree-')); fs.mkdirSync(path.join(d, 'tools', 'shared'), { recursive: true }); fs.writeFileSync(path.join(d, 'tools', 'shared', 'trial.cjs'), body); return d; };
+  const refusing = tree("exports.labelRefusal = (p) => `refused in ${require('fs').realpathSync(process.cwd())} under ${process.env.TOOLKIT_PROJECTS_ROOT}: ${p}`;"), allowing = tree('exports.labelRefusal = () => null;'), crashing = tree("exports.labelRefusal = () => { throw new Error('guard broke'); };");
+  ok('baseRefusalIn (7): the pinned tree\'s own trial.cjs labelRefusal, in a process from that tree under the root', baseRefusalIn(refusing, '/r')('lib-a') === `refused in ${fs.realpathSync(refusing)} under /r: lib-a` && baseRefusalIn(allowing, '/r')('lib-a') === null);
+  const why = baseRefusalIn(crashing, '/r')('lib-a');
+  ok('baseRefusalIn (2): a guard child that crashes is said, never null', /^the pinned tree's guard did not answer \(exit 1\): .*guard broke/.test(why || ''), String(why));
+  const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], baseRefusal: baseRefusalIn(crashing, '/r') });
+  ok('measureAll base (2): a crashed guard stops the run before any step, said on a line', t.rc === 1 && !t.ran.length && t.said.some((l) => /^measure: stopped before lib-a derive: the pinned guard failed: the pinned tree's guard did not answer/.test(l)), t.said.join('\n')); }
+
+// the land queue: waited on before the tree is pinned, polled with a cap
+{ const said = [], slept = []; let n = 0;
+  const r = await waitQueue(() => (n++ < 2 ? [{ branch: 'worktree-x', sha: 'abcdef123456', at: 0 }] : []), { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 100 });
+  ok('waitQueue: queued lands said once, by branch, then polled until the queue is empty', r === true && slept.length === 2 && said.length === 2 && /^measure: waits on bin\/land's queue \(worktree-x abcdef12\)/.test(said[0]) && /queue drained/.test(said[1]), said.join('\n')); }
+{ const said = []; let t = 0;
+  const r = await waitQueue(() => [{ branch: 'worktree-x', sha: 'abcdef123456', at: 0 }], { say: (l) => said.push(l), sleep: async (ms) => { t += ms; }, every: 10, cap: 35, now: () => t });
+  ok('waitQueue: past its cap it goes on, said (the base check before each step stops it at a move)', r === false && t >= 35 && t <= 45 && /still queued after/.test(said.at(-1)), said.join('\n')); }
+{ const said = []; const r = await waitQueue(() => [], { say: (l) => said.push(l), sleep: async () => { throw new Error('slept'); } });
+  ok('waitQueue: an empty queue waits for nothing and says nothing', r === true && !said.length); }
+// (4) an entry whose bin/land is gone is skipped, said once; one alive, or with no pid, is waited on
+{ const said = [], slept = []; let n = 0;
+  const r = await waitQueue(() => [{ branch: 'worktree-dead', sha: 'deadbeef0000', at: 0, pid: 999999 }, ...(n++ < 1 ? [{ branch: 'worktree-live', sha: 'abcdef123456', at: 1, pid: 42 }] : [])],
+    { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 50, now: () => slept.length * 10, alive: (pid) => pid === 42 });
+  ok('waitQueue (4): an entry whose pid is not alive is skipped, said once; a live one waited on', r === true && slept.length === 1 && said.filter((l) => /skips bin\/land's queue entry worktree-dead deadbeef: its bin\/land \(pid 999999\) is gone/.test(l)).length === 1 && said.some((l) => /waits on bin\/land's queue \(worktree-live abcdef12\)/.test(l)), said.join('\n')); }
+{ const said = [], slept = [];
+  const r = await waitQueue(() => [{ branch: 'worktree-dead', sha: 'deadbeef0000', at: 0, pid: 999999 }], { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 50, now: () => slept.length * 10, alive: () => false });
+  ok('waitQueue (4): a queue of dead entries alone waits for nothing (never the full hour)', r === true && !slept.length, said.join('\n'));
+  let polls = 0; const r2 = await waitQueue(() => (polls++ < 1 ? [{ branch: 'worktree-old', sha: 'abcdef123456', at: 0 }] : []), { say: () => {}, sleep: async () => {}, every: 10, alive: () => false });
+  ok('waitQueue (4): an entry with no pid (queued before entries carried it) is waited on', r2 === true && polls === 2); }
+ok('pidAlive (4): the liveness worktree.mjs sweeps by, this process alive', (await import('../shared/worktree.mjs')).pidAlive(process.pid) === true);
+// (7) the tree pinned only after the queue is waited on, and no wait where a label is unknown
+{ const ev = [], q = () => { ev.push('queued'); return []; };
+  const t = await pinAfterQueue(true, q, () => { ev.push('pin'); return 'tree'; }, async (queued) => { ev.push('wait'); queued(); });
+  ok('pinAfterQueue (7): the queue waited on, then the tree pinned', t === 'tree' && ev.join() === 'wait,queued,pin', ev.join());
+  ev.length = 0; await pinAfterQueue(false, q, () => { ev.push('pin'); }, async () => { ev.push('wait'); });
+  ok('pinAfterQueue (7): a label unknown: no wait, pinned (and refused) at once', ev.join() === 'pin', ev.join()); }
 
 // the CLI: a usage error and an unknown label exit 2, under a root holding no project, nothing written
 const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./measure.mjs', import.meta.url)), ...args], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock') } });

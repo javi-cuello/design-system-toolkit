@@ -80,7 +80,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mainOf, link, fresh } from './worktree.mjs';
+import { mainOf, link, fresh, pidAlive } from './worktree.mjs';
 import { queued, readsOf, replay, outcomeOf, worktreeOf, ownMessagesWhy, trainOf } from './land.mjs';
 import { holder, describe, hold, release } from './lock.mjs';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
@@ -103,7 +103,7 @@ const T = (...p) => { if (!repoKey) throw new Error('train: no repo named'); ret
 const W = (...p) => { const f = T(...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
 const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const writeJSON = (f, v) => { const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, f); };
-const alive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const alive = (pid) => !!pid && pidAlive(pid);
 /* A pid file taken atomically: written whole aside, then linked in place (link fails where one is, so no reader meets it
    empty); one whose process is gone is moved aside first (a rename only one caller wins), and put back where the moved
    one names a live process another caller had just taken. True when taken; else the holder's pid. */

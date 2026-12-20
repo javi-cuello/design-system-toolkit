@@ -229,7 +229,7 @@ export function sweepTemp(main, now = Date.now(), alive = pidAlive) {
   if (gone.length) try { git(main, 'worktree', 'prune'); } catch { /* the next prune */ }
   return gone;
 }
-function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+export function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 export function temp(anyDir, rev) {
   const main = mainOf(anyDir);
   sweepTemp(main); // each new one clears what killed runs left

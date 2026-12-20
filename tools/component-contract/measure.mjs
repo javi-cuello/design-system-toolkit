@@ -34,6 +34,21 @@
  * before any step, on a usage error, an unknown label, a project this checkout may not write (trial.cjs labelRefusal,
  * the guard eval's writing modes run), or a project under the bar in a run of several.
  * The share, the bar and the verdict go to the terminal and done.log; a share that cannot be read is said, and fails nothing.
+ * Falls (report 57317848): before a project's first step, its rounds ledger's last line per stage leg is read (strictState:
+ * the units strict by it, read less notStrict; the held-out set by its count alone, a held-out unit never named); after
+ * each round, the lines it appended are held to those (strictDiff): `fall: <library> <leg>: <unit> left strict (<why>)`
+ * for each unit strict last time, read now and not strict, `rise: … now strict (was <why>)` for the converse; units strict
+ * last time and not read now (renamed, removed) are one `not read now:` line by count, never a fall, and a leg with no
+ * strict line now one `not compared:` line; a project found in several ledgers is said, its falls not read; to the terminal and
+ * done.log; any fall makes the run exit 1, its last line naming each. A carbon panel moved 100% to 96.6% between two
+ * measures of one day (2026-12-20) and nothing said so. The ledger is the one record: no file of measure's own.
+ * The base (report 57317848): before the tree is pinned, bin/land's queue (land.mjs queued) is waited on, polled every
+ * 30 s for an hour at most, then gone on from, said, an entry whose bin/land is gone skipped (its pid, worktree.mjs
+ * pidAlive); before each step, the pinned tree's own trial.cjs labelRefusal is
+ * asked, the guard each eval and write.cjs step runs, and a refusal stops every chain at once, in one line with its own
+ * text ("the base moved" only for main past the pinned commit; a guard that crashes is said and stops as one), each step
+ * after it skipped: a land mid-run had cost an hour's self leg, then refused the
+ * second (2026-12-20).
  * 2026-12-18: the stage's measure was a hand script per round, its roots, legs and projects typed in each time; then a
  * script per library (derive, self, second, round), each read twice where once would have shown it under the bar.
  * 2026-12-19 (report 73d2c0c5): a whole-stage re-measure was planned while one project's last reading sat well under
@@ -41,12 +56,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { legArgs, roundArgs, stepFailed } from './eval.mjs';
+import { legArgs, roundArgs, stepFailed, notStrictWhy } from './eval.mjs';
 import { MEASURES } from '../shared/status.mjs';
-import { temp } from '../shared/worktree.mjs';
+import { temp, pidAlive } from '../shared/worktree.mjs';
 
 const req = createRequire(import.meta.url);
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -57,6 +72,65 @@ export const USAGE = 'usage: measure.mjs --root <dir> --projects <label,label…
 // the refusal's first line, read by bin/train (train.mjs readMeasure) as a measure waiting on these projects
 export const waitLine = (ps) => `measure: waits on ${ps.join(', ')}: a whole-stage re-measure waits on their fronts`;
 const hhmm = (d) => d.toTimeString().slice(0, 5);
+
+/* The strict units of a project's last ledger lines (status.mjs ledgers' `last`, the panel's and the held-out set's), per
+   stage leg: { [leg | '<leg> held-out']: { at, strictly, of, names (null: held by count), notStrict: { unit: why }, read } }.
+   An untagged line (strictly null) gives nothing. Pure. */
+export function strictState(panel = {}, held = {}) {
+  const out = {};
+  for (const [lines, set] of [[panel, null], [held, 'held-out']]) for (const leg of MEASURES[STAGE].legs) {
+    const x = (lines || {})[leg];
+    if (!x || x.strictly == null) continue;
+    const notStrict = Object.fromEntries((x.notStrict || []).map((e) => [e.name, notStrictWhy(e)])), read = Object.keys(x.read || {});
+    // (a held-out unit is never named; a panel line whose read less notStrict is not its strict count, an untagged
+    // reading among them, is held by its count)
+    const names = set ? null : read.filter((c) => !(c in notStrict)).sort();
+    out[set ? `${leg} ${set}` : leg] = { at: `${x.date} ${x.commit}`, strictly: x.strictly, of: x.of, names: names && names.length === x.strictly ? names : null, notStrict, read };
+  }
+  return out;
+}
+/* What moved between two strictStates, on each leg whose line is a new one: { lines, falls: ['<library> <leg> <unit>'] }.
+   A unit strict last time and read now but not strict is a fall; one not read now (renamed, removed, left out) is no
+   fall, said on one line by count; a leg in the last measure with no line now is said, never compared. Pure. */
+export function strictDiff(label, before, now) {
+  const lines = [], falls = [];
+  for (const [leg, b] of Object.entries(before || {})) if (!(now || {})[leg]) lines.push(`not compared: ${label} ${leg}: no strict reading now (last ${b.at}: strictly ${b.strictly} of ${b.of})`);
+  for (const [leg, n] of Object.entries(now || {})) {
+    const b = (before || {})[leg];
+    if (!b || b.at === n.at) continue;
+    if (b.names && n.names) {
+      const gone = b.names.filter((c) => !n.names.includes(c)), unread = gone.filter((c) => !n.read.includes(c));
+      for (const u of gone.filter((c) => n.read.includes(c))) { lines.push(`fall: ${label} ${leg}: ${u} left strict (${n.notStrict[u] || 'not strict'})`); falls.push(`${label} ${leg} ${u}`); }
+      if (unread.length) lines.push(`not read now: ${label} ${leg}: ${unread.length} unit${unread.length > 1 ? 's' : ''} strict last time: ${unread.join(', ')}`);
+      for (const u of n.names.filter((c) => !b.names.includes(c))) lines.push(`rise: ${label} ${leg}: ${u} now strict (${b.notStrict[u] ? `was ${b.notStrict[u]}` : 'not read last time'})`);
+    } else if (n.strictly !== b.strictly) {
+      lines.push(`${n.strictly < b.strictly ? 'fall' : 'rise'}: ${label} ${leg}: strictly ${b.strictly} → ${n.strictly} of ${n.of}${n.names ? '' : leg.endsWith(' held-out') ? ' (a held-out unit is never named)' : ' (units not named: a reading untagged)'}`);
+      if (n.strictly < b.strictly) falls.push(`${label} ${leg} ${b.strictly - n.strictly}`);
+    }
+  }
+  return { lines, falls };
+}
+
+/* bin/land's queue waited on before the tree is pinned (a land mid-run moves main past it): queued() → its entries
+   (land.mjs queued), polled `every` ms up to `cap` ms, then gone on from, said. An entry whose bin/land is gone (its pid
+   not alive: worktree.mjs pidAlive) is skipped, said once; one with no pid (queued before entries carried it) is waited
+   on. → true when it drained. */
+export async function waitQueue(queued, { say = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), every = 30e3, cap = 3600e3, now = Date.now, alive = pidAlive } = {}) {
+  const dead = new Set();
+  const live = () => queued().filter((x) => { if (x.pid == null || alive(x.pid)) return true;
+    const k = `${x.branch} ${String(x.sha).slice(0, 8)}`; if (!dead.has(k)) { dead.add(k); say(`measure: skips bin/land's queue entry ${k}: its bin/land (pid ${x.pid}) is gone`); } return false; });
+  let q = live();
+  if (!q.length) return true;
+  const t0 = now();
+  say(`measure: waits on bin/land's queue (${q.map((x) => `${x.branch} ${String(x.sha).slice(0, 8)}`).join(', ')}): a land mid-run would move main past the pinned commit`);
+  while (q.length) {
+    if (now() - t0 >= cap) { say(`measure: bin/land's queue still queued after ${Math.round(cap / 60e3)} min (${q.map((x) => x.branch).join(', ')}): measuring anyway; a move stops it before its next step`); return false; }
+    await sleep(every);
+    q = live();
+  }
+  say(`measure: bin/land's queue drained after ${Math.round((now() - t0) / 1000)}s`);
+  return true;
+}
 
 /* A project's steps in order, each { name, args (to node, from the toolkit's root), prep, failed(rc), one (what its rc 1
    says, where 1 is no failure) } or { name, skip: why }. */
@@ -107,11 +181,31 @@ export function optionsOf({ root, projects, legs, jobs, out, rest: given = [] },
   return { root: path.resolve(root), projects: ps, legs: ls, jobs: +(jobs || 4), out: path.resolve(out || path.join(req('../snapshot/projects.cjs').defaultRoot(), 'temp', `measure-${stamp}-${path.basename(path.resolve(root))}-${pid}`)), anyway: given.includes('--anyway') };
 }
 
+/* The pinned tree's own guard (`dir`/tools/shared/trial.cjs labelRefusal), asked in a process under `root` as each step's
+   is → (label) → its refusal's first line, or null where it allows. A child that crashes (no exit 0) is said as one and
+   stops the run as a refusal does: a guard that cannot answer allows nothing. */
+export const baseRefusalIn = (dir, root) => (p) => {
+  const r = spawnSync(process.execPath, ['-e', `process.stdout.write(require(${JSON.stringify(path.join(dir, 'tools', 'shared', 'trial.cjs'))}).labelRefusal(${JSON.stringify(p)}) || '')`], { cwd: dir, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+  return r.status === 0 ? r.stdout.trim().split('\n')[0] || null
+    : `the pinned tree's guard did not answer (${r.error ? r.error.message : r.status == null ? `killed by ${r.signal}` : `exit ${r.status}`}): ${((e) => e.find((l) => /^\w*Error\b/.test(l)) || e.at(-1))(String(r.stderr || '').trim().split('\n').filter(Boolean)) || 'no output'}`;
+};
+/* The tree pinned only once bin/land's queue (queued) is waited on, and only where every label is known (an unknown one
+   is refused at once, never after a wait): a land mid-run moves main past the pin. → pin()'s tree. */
+export async function pinAfterQueue(known, queued, pin, wait = waitQueue) { if (known) await wait(queued); return pin(); }
+/* A project's strictState from its ledgers found under the root (status.mjs foundIn: panel, held-out). One found in
+   several roots cannot be held to one last measure: thrown, so measureAll says it (falls not read), never skipped unsaid. */
+export function strictOfLedgers(p, at, held) {
+  if (!at.length) return null;
+  if (at.length > 1) throw new Error(`found in ${at.length} ledgers (${at.map((x) => x.home || x.root).join(', ')}), so no one last measure to hold it to`);
+  if (held.length > 1) throw new Error(`its held-out set found in ${held.length} ledgers, so no one last measure to hold it to`);
+  return strictState(at[0].last, held.length === 1 ? held[0].last : {});
+}
 /* Every project measured, side by side. layout(label) → its layout or { error }; refusal(label) → why this checkout may
    not write it, or nothing; run(args, log) → a promise of its exit code; stale(label, layout) → its stale contracts (none:
    no derive; not given: derive always); meetsOf(label) → a promise of status.mjs meets(STAGE, [label]) ({ ok, rows, bars });
-   say(line) to the terminal. → 0, 1 or 2. */
-export async function measureAll({ root, projects, legs, jobs, out, anyway = false }, { layout, refusal, run, stale = null, meetsOf, say = console.log, now = () => new Date() }) {
+   say(line) to the terminal; strictOf(label) → a promise of its strictState (none: no falls read); baseRefusal(label) →
+   why the pinned tree's guard refuses its next step, or nothing (none: not asked). → 0, 1 or 2. */
+export async function measureAll({ root, projects, legs, jobs, out, anyway = false }, { layout, refusal, run, stale = null, meetsOf, strictOf = null, baseRefusal = null, say = console.log, now = () => new Date() }) {
   const ws = Object.fromEntries(projects.map((p) => [p, layout(p)]));
   const bad = projects.map((p) => ws[p].error || refusal(p)).filter(Boolean);
   if (bad.length) { for (const b of bad) say(b); return 2; }
@@ -132,16 +226,30 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
   fs.mkdirSync(out, { recursive: true });
   const done = path.join(out, 'done.log'), line = (l) => fs.appendFileSync(done, `== ${hhmm(now())} ${l}\n`);
   say(`measure: ${projects.join(', ')} under ${root}, legs ${legs.join(', ')}; logs in ${out}`);
-  let failed = false;
-  const tell = (l) => { line(l); say(`measure: ${l}`); };
+  let failed = false, moved = null;
+  const tell = (l) => { line(l); say(`measure: ${l}`); }, fellBy = {};
   // (each project's chain on its own: its share is read the moment its round ends, whatever the others are at)
   await Promise.all(projects.map(async (p) => { try {
-    let stopped = null, own = false;
+    let stopped = null, own = false, base = null;
+    // (the ledger's strict units before any step: what this measure's rounds are held to)
+    const strictNow = async () => { try { return await strictOf(p); } catch (e) { tell(`${p} strict units not read: ${String(e && e.message || e).split('\n')[0]}`); return null; } };
+    if (strictOf) base = await strictNow();
+    const said = new Set();
     const steps = async (list) => { for (const s of list) {
+      if (moved) { own = true; line(`${p} ${s.name} skipped: ${moved}`); continue; }
       if (stopped || s.skip) { line(`${p} ${s.name} skipped: ${stopped || s.skip}`); continue; }
+      // (asked before each step as its own guard would ask: a move stops every chain here, never after a leg's hour)
+      const why = baseRefusal && baseRefusal(p);
+      // (the refusal's own text said; "the base moved" only for the behind-origin one, main past the pin)
+      if (why || moved) { failed = true; own = true; if (!moved) { const w = String(why).split('\n')[0]; moved = /\bis behind /.test(w) ? 'the base moved' : /^the pinned tree's guard did not answer/.test(w) ? 'the pinned guard failed' : 'the pinned guard refused'; tell(`stopped before ${p} ${s.name}: ${moved}: ${w}`); } line(`${p} ${s.name} skipped: ${moved}`); continue; }
       const t = Date.now(), rc = await run(s.args, path.join(out, `${p}-${s.name}.log`));
       line(`${p} ${s.name} rc ${rc} ${Math.round((Date.now() - t) / 1000)}s${rc === 1 && !s.failed(1) ? ` (${s.one})` : ''}`);
       if (s.failed(rc)) { failed = true; own = true; if (s.prep) stopped = `${s.name} ended ${rc}, and eval refuses what it leaves stale`; }
+      // (a round that ended appended its lines: held to the last measure's, each move said once; the falls the latest round's)
+      else if (strictOf && base && /^round/.test(s.name)) {
+        const n = await strictNow();
+        if (n) { const d = strictDiff(p, base, n); fellBy[p] = d.falls; for (const l of d.lines) if (!said.has(l)) { said.add(l); line(l); say(l); } }
+      }
     } };
     const share = async () => { try { const m = await meetsOf(p), r = m.rows[0]; return { ...m, bar: !!m.bars[0], shown: `panel ${r[1]}, held-out ${r[2]}`, why: r[5] }; }
       catch (e) { tell(`${p} ${STAGE} not read: ${String(e && e.message || e).split('\n')[0]}`); return null; } };
@@ -161,8 +269,9 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
   // (one project's throw stops that project alone, said, never the others' chains)
   } catch (e) { failed = true; try { tell(`${p} stopped: ${String(e && e.message || e).split('\n')[0]}`); } catch { /* the done log cannot be written: the run's exit says it failed */ } } }));
   fs.appendFileSync(done, `== all done ${hhmm(now())}\n`);
-  say(`measure: ${failed ? 'a step failed' : 'no step failed'}: ${done}`);
-  return failed ? 1 : 0;
+  const fell = Object.values(fellBy).flat();
+  say(`measure: ${failed ? 'a step failed' : 'no step failed'}${moved ? ` (${moved})` : ''}${fell.length ? `; ${fell.length} fell from strict: ${fell.join(', ')}` : ''}: ${done}`);
+  return failed || fell.length ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -173,9 +282,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (set before the layouts and the guard are read: both read the root at call time, as each step does)
   process.env.TOOLKIT_PROJECTS_ROOT = o.root;
   const P = req('../snapshot/projects.cjs'), { labelRefusal } = req('../shared/trial.cjs');
+  // (bin/land's queue drained before the tree is pinned: a land mid-run moves main past it, and its next leg is refused)
+  // (only where every label has a layout: an unknown one is refused below at once, never after a wait)
+  const { queued } = await import('../shared/land.mjs');
   // (pinned before anything is read: the derive check, the steps and the verdict all read the one commit; a refusal
   // after it costs one tree, removed at exit; the children are stopped on a signal before the tree goes)
-  const pin = pinTree(TOOLKIT), kids = new Set();
+  const pin = await pinAfterQueue(o.projects.every((p) => !P.layout(null, p).error), () => queued(TOOLKIT), () => pinTree(TOOLKIT)), kids = new Set();
   process.on('exit', () => { for (const c of kids) c.kill('SIGTERM'); pin.remove(); });
   for (const [sig, rc] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => process.exit(rc));
   const S = await import(path.join(pin.dir, 'tools', 'shared', 'status.mjs'));
@@ -186,6 +298,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const today = await S.staleAll(at.length === 1 ? at : [], MEASURES[STAGE].legs);
     return S.meets(STAGE, [p], panel, held, o.root, { staleNow: (x) => today.get(x) });
   };
+  // (the ledger's last panel and held-out lines for one project, read afresh: a round just appended)
+  const strictOf = async (p) => strictOfLedgers(p, S.foundIn(S.ledgers({ registered: true }), p, o.root), S.foundIn(S.ledgers({ set: 'held-out', registered: true }), p, o.root));
+  // (the pinned tree's own guard, in a process as each step's is: main moved past the pin refuses there, so here first)
+  const baseRefusal = baseRefusalIn(pin.dir, o.root);
   const run = runStep(o.root, pin.dir, kids);
-  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => E.staleContracts(w.paths.components), meetsOf });
+  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => E.staleContracts(w.paths.components), meetsOf, strictOf, baseRefusal });
 }

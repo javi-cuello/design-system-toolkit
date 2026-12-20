@@ -202,5 +202,11 @@
       "literal": "['Needs', 'Unblocks', 'Impact', 'Size']",
       "reason": "the stage table's column names that toolkit-standard §D 28 fixes for every plan, not a Figma size axis or any project's value"
     }
+  ],
+  "tools/component-contract/measure.mjs": [
+    {
+      "literal": "/^\\w*Error\\b/",
+      "reason": "a crashed child's stderr line naming its JavaScript exception class (TypeError, Error), not the house value"
+    }
   ]
 }
