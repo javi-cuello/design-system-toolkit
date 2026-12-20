@@ -278,6 +278,12 @@ ok('a value given (one side of a shorthand) is followed as a property\'s is: thr
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'
   && varChain([[]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad,--space-4' && varChain([[]], null, { value: '' }).length === 0);
+// (a custom property set to inherit on the element takes its parent's value, a var followed on from there; one set empty,
+// `--x: ;`, is a value of its own, never passed over to an ancestor's: winning skips an empty value only among a list)
+ok('a var set to inherit is followed to the parent\'s var; one set empty stops there',
+  varChain([[D('background-color', 'var(--bg)'), D('--bg', 'inherit')], [D('--bg', 'var(--tok)')]], 'background-color').join() === '--bg,--tok'
+  && varChain([[D('background-color', 'var(--x)'), D('--x', ' ')], [D('--x', 'var(--tok)')]], 'background-color').join() === '--x'
+  && winning([D('--x', '')], '--x', { raw: true }) === '');
 // a field's stroke written through a custom property of its own (`inset 0 0 0 var(--field-w) var(--field-c)`, the
 // property set to a token per state): each part followed to the token, as a property's own value is (2026-12-04)
 { const { strokeVarChain } = await import('./external.mjs');

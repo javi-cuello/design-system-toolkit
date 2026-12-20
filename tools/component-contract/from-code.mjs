@@ -795,6 +795,11 @@ export const setsColour = (v) => v != null && !/^\s*(currentcolor|inherit|unset|
    is the keyword (`says`, external.mjs paintsCurrentColor: a mark painted with a token is no keyword), and the design (`here`, its anatomy at this
    combination) binds the instance no colour of its own and draws one graphic under it, painted currentColor. Else the
    token read stays. Tested by test-from-code.mjs. */
+/* Whether a part paints its glyph as a box, its own masked background (external.mjs paintsCurrentColor's `box`): a mark
+   (`isMark`, the walk's: no svg element itself) that holds no svg (`svgInside`). A box that wraps an svg (glyphBox: a
+   data-icon span around its inlined glyph) paints by that svg's fill, as an svg mark does; the tag alone never decides.
+   Tested by test-from-code.mjs. */
+export const paintsAsBox = (isMark, svgInside) => !!isMark && !svgInside;
 export const markInherits = (isMark, own, here, id, says) => !own && says === true && inheritsColour(markDesignFill(isMark, here, id));
 /* The fill the design gives a part (`here`, its anatomy at this combination): its own; for a mark (a placed icon the code
    draws as one element, `isMark`) that sets none, the fill the graphics the design draws under it share. None (undefined)
@@ -5826,7 +5831,7 @@ async function main() {
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
           // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
-          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
+          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') { e.mark = true; if (n.querySelector('svg')) e.svgInside = true; } const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -6094,6 +6099,8 @@ async function main() {
       // (one taken from a var's computed length: kept only where the tokens name it back, never as the length a window gave)
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
+      // (and those of them whose glyph is the box's own masked background, paintsAsBox: the rest paint by an svg's fill)
+      const boxMark = new Set(raw.filter((e) => paintsAsBox(!!e.mark, !!e.svgInside)).map((e) => e.id)); for (const e of raw) delete e.svgInside;
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
       // a box laid out as a grid: its tracks as the sheet writes them, the one place their sizing is said (the computed
       // list is px alone, css-grid-1 §7.2.6); one whose code states no grid, no tracks nor a child's lines (a box centring
@@ -6588,7 +6595,7 @@ async function main() {
           // its glyphs currentColor: that keyword, the code's own statement, never the token the inherited colour resolves
           // to; a mark painted with a token stays that token: markInherits)
         if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) {
-            const paint = figmaContract && await authoredPaintKeyword(L.tab, styledAt(id), mark.has(id), styles);
+            const paint = figmaContract && await authoredPaintKeyword(L.tab, styledAt(id), boxMark.has(id), styles);
             const kw = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint);
             x.background = kw ? 'currentColor' : icon;
             if (kw) inherited.add(id);

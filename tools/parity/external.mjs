@@ -1216,6 +1216,8 @@ export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(
 const varAt = (v, from = 0) => { const r = /var\(/gi; r.lastIndex = from; const m = r.exec(v); return m ? m.index : -1; };
 const outsideVars = (v) => { let out = '', d = 0; for (let i = 0; i < v.length; i++) { if (!d && v.slice(i, i + 4).toLowerCase() === 'var(') { d = 1; i += 3; continue; } if (d) { if (v[i] === '(') d++; else if (v[i] === ')') d--; continue; } out += v[i]; } return out; };
 // a CSS-wide keyword that hands a value on to the parent's: on color, and on a custom property (which inherits)
+// (Limit: revert-layer is taken as revert, the parent's value; where an earlier cascade layer sets the property, that
+// layer's value would win, and it is not read)
 const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
 /* Where a custom property `name` is set for an element, `levels` its styles and then each ancestor's (varChain's): the
    value and the level it is set at, the nearest that sets it, one set to inherit, unset or revert passing to its parent's
@@ -1345,14 +1347,16 @@ const firstSet = (levels, name) => { for (const styles of levels) { const v = wi
    first (as Chrome lists matched rules, inline last): the last !important, else
    the last; in px, or as written with `raw`. `property` may be a list of the
    properties that set one value (a longhand and its shorthand): the declaration
-   that wins among them. An empty value is none: a longhand Chrome lists empty
-   beside a shorthand that writes a var() is that shorthand's piece, not read. */
+   that wins among them. There an empty value is none: a longhand Chrome lists
+   empty beside a shorthand that writes a var() is that shorthand's piece, not
+   read. A single property's empty value is read as written: a custom property
+   set empty (`--x: ;`) is a valid value of its own (CSS Variables 1). */
 const BACKGROUND = ['background-color', 'background'];
 export function winning(styles, property, { raw = false } = {}) {
   let normal = null, important = null;
   const names = Array.isArray(property) ? property : [property];
   for (const st of styles || []) for (const p of st.cssProperties || []) {
-    if (!names.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || !String(p.value).trim()) continue;
+    if (!names.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || (names.length > 1 && !String(p.value).trim())) continue;
     const value = String(p.value).replace(/\s*!important\s*$/, '');
     if (p.important || /!important/.test(p.value)) important = value; else normal = value;
   }

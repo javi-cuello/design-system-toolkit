@@ -214,8 +214,13 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       ok('a box mark painted a token on its background says no keyword, whatever fill an ancestor or its own color says',
         !paintsCurrentColor([[D('background-color', 'var(--ds-icon)')], [D('fill', 'currentColor'), D('--ds-icon', '#44546f')]], true)
         && !paintsCurrentColor([[D('background-color', 'var(--ds-icon)'), D('color', 'currentColor')], [D('--ds-icon', '#44546f')]], true)
-        && !paintsCurrentColor([[D('background-color', 'currentColor'), D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true)
-        && paintsCurrentColor([[D('background-color', 'currentColor')], [D('color', 'var(--ds-icon)')]], true)); }
+        && !paintsCurrentColor([[D('background-color', 'currentColor'), D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], true));
+      // (a box that wraps an svg, glyphBox's span around its inlined glyph, is painted by that svg's fill, never read as a
+      // masked box: paintsAsBox decides by what paints, not the tag)
+      const { paintsAsBox } = await import('./from-code.mjs');
+      ok('a span wrapping an svg, painted fill: currentColor with no background or color of its own, paints the keyword',
+        paintsCurrentColor([[D('fill', 'currentColor')]], paintsAsBox(true, true)) === true
+        && paintsAsBox(true, false) === true && paintsAsBox(false, false) === false); }
     // (and a custom property set to inherit, unset or revert takes its parent's: the chain goes on there)
     ok('a var set to inherit on the element is followed to the parent\'s value',
       saysCurrentColor([[D('background-color', 'var(--bg)'), D('--bg', 'inherit')], [D('--bg', 'currentColor')]], 'background')
