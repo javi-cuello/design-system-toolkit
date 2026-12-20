@@ -1001,6 +1001,9 @@ test('a review is a read-only reviewer: an implementer applying review fixes, or
   assert.equal(reviewLaunch({ description: 'Fix front-size review findings', subagent_type: 'general-purpose' }), null);
   assert.equal(reviewLaunch({ description: 'Apply review fixes', subagent_type: 'general-purpose' }), null);
   assert.equal(reviewLaunch({ description: 'Build the pnpm guard', subagent_type: 'general-purpose' }), null);
+  for (const d of ['Preview the docs site', 'Reviewer setup', 'Write review gate tests', 'Implement review feedback', 'Addressing review notes', 'Updated after review', 'Rework per review', 'Applying the review'])
+    assert.equal(reviewLaunch({ description: d, subagent_type: 'general-purpose' }), null, d);
+  assert.equal(reviewLaunch({ description: 'Plan the review gate', subagent_type: 'Plan' }), null, 'a typed agent is its own work');
   assert.equal(isReview({ name: 'Agent', input: { description: 'Build it', prompt: 'then review', subagent_type: 'Explore' } }), false);
   assert.equal(isReview({ name: 'Agent', input: { description: 'Review the plan', subagent_type: 'Plan' } }), false, 'only Explore, as the push gate says');
   assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'code-reviewer' } }), false, 'a custom type may write');

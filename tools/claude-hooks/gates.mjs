@@ -154,13 +154,17 @@ export function isReview(c) {
 }
 
 /* An agent launched as a review the push gate would not count, refused at launch rather than at the land: its
-   description says review, its type is not Explore, and its description names no fix (an implementer of a review's
-   findings says fix, apply or address). 2026-12-20 (report 7afa35a0): a general-purpose review ran, the land was
-   refused, and the review ran twice. */
+   description names a review as its work (the word, not "preview", and not a review as its object: tests, docs, a plan
+   or a gate of reviews), its type is a general one (general-purpose, unset, fork, claude), and it names no fix (an
+   implementer of a review's findings says fix, apply, address, implement, update or rework). Refused once: the same
+   description again in the session goes through (hooks.mjs). 2026-12-20 (report 7afa35a0): a general-purpose review
+   ran, the land was refused, and the review ran twice. */
 export function reviewLaunch(input = {}) {
-  const d = String(input.description || '');
-  if (!/review/i.test(d) || input.subagent_type === 'Explore' || /\b(fix|fixes|fixing|apply|applies|address|build)\b/i.test(d)) return null;
-  return `This agent's description says review, but the push gate counts only a fresh read-only reviewer: subagent_type Explore with "review" in its description (toolkit-standard §D 13), so this one (${input.subagent_type || 'general-purpose'}) would not count and the land would be refused. Launch the review as Explore; an agent that builds a review's findings says fix, apply or address in its description.`;
+  const d = String(input.description || ''), type = input.subagent_type || 'general-purpose';
+  if (!/\breview(s|ing)?\b/i.test(d) || !['general-purpose', 'fork', 'claude'].includes(type)) return null;
+  if (/\b(fix\w*|appl(y|ies|ying|ied)|address\w*|build\w*|implement\w*|updat\w*|rework\w*)\b/i.test(d)) return null;
+  if (/\breview(s|ing)?\s+(gate|test|tests|docs|workflow|setup|plan|rounds?)\b|\b(test|tests|docs|plan|setup)\b.*\breview/i.test(d)) return null;
+  return `This agent's description says review, but the push gate counts only a fresh read-only reviewer: subagent_type Explore with "review" in its description (toolkit-standard §D 13), so this one (${type}) would not count and the land would be refused. Launch the review as Explore; an agent that builds a review's findings says fix, apply or address in its description. Not a review: launch it again as it is, refused once.`;
 }
 
 /* Review rounds, per reviewed tree. One fix went through four review rounds, each finding a new Medium or High in the

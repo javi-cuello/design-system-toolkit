@@ -267,7 +267,11 @@ if (mode === 'edit') {
   }
   // a review launched as a type the push gate does not count is refused at launch (gates.mjs reviewLaunch)
   if (!refused && !gatesOff && ['Agent', 'Task'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
-    try { const { reviewLaunch } = await import('./gates.mjs'); refused = reviewLaunch(payload.tool_input || {}) || refused; } catch { /* a check that fails never blocks */ }
+    try {
+      const { reviewLaunch } = await import('./gates.mjs'), why = reviewLaunch(payload.tool_input || {});
+      const mark = path.join(os.tmpdir(), `toolkit-review-launch-${payload.session_id || 'none'}-${createHash('sha1').update(String(payload.tool_input?.description)).digest('hex').slice(0, 12)}`);
+      if (why && !fs.existsSync(mark)) { fs.writeFileSync(mark, ''); refused = why; }
+    } catch { /* a check that fails never blocks */ }
   }
   // the main session nearing a compaction saves its rulings and prunes its plan first, once a cycle (marked in say)
   const save = !refused ? await saveAsk() : '';
