@@ -241,9 +241,13 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     && JSON.stringify(maskOfBox(fb, fm, 10.5, 24, true)) === '{"arcs":true}'
     && JSON.stringify(maskOfBox(fb, fm, 10.5, 18, false)) === JSON.stringify({ arcs: true, paths: flag, vertexRadii: fr })
     && JSON.stringify(maskOfBox(fb, fm, 14.005, 23.995, true)) === JSON.stringify({ arcs: true, vertexRadii: fr })
-    && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 14, 24, true)) === '{"arcs":false}'
-    && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === '{"arcs":false}'
+    && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 14, 24, true)) === JSON.stringify({ arcs: false, paths: sq })
+    && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === JSON.stringify({ arcs: false, paths: sq })
     && JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, false)) === JSON.stringify({ arcs: false, paths: sq }) && maskOfBox(null, fm, 7, 12, true) === null);
+  // (a placed component's mask with no arcs, stretched (a 14 px status glyph at 17.5), keeps the main's paths: with none,
+  // its box read as no vector and design-shape filled it in, 2026-12-20)
+  ok('a placed component\'s mask with no arcs stretched over its box keeps the main\'s paths',
+    JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)) === JSON.stringify({ arcs: false, paths: sq }), JSON.stringify(maskOfBox(sq, pathsToMask(sq, 14, 24), 7, 12, true)));
   // a third of 14 by 24 lays out 4.671875 by 8 (1/64 px steps), of 4 by 24 1.328125 by 8: even, though w/4·24 is
   // 7.969 (not within 0.01, nor the scales within 1e-3); a 1000-unit viewBox at 1000.5 by 1000 is uneven, though its
   // scales differ by under 1e-3 (half a pixel, many units)

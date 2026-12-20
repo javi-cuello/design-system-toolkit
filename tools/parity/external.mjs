@@ -1019,16 +1019,47 @@ export function storyIndex(out) {
 export async function authoredWidth(tab, selector, property, { raw = false, cache = null } = {}) {
   const levels = await matchedLevels(tab, selector, cache);
   if (!levels) return null;
-  // (a value taken as `inherit` is the parent's as written, the next level's (CSS Cascade 4, inheriting), none where no
-  // level writes one: a box-less host passes its holder's place and size to its control so, to-code's through
-  // (browser-fact:display-contents-passes-inheritance); read as the word, a pinned close button's `inset: inherit` was
-  // both edges, stretched)
-  const inherits = (i) => i < levels.length - 1 && String(winning(levels[i], property, { raw: true }) ?? '').trim() === 'inherit';
-  let i = 0;
-  while (inherits(i)) i++;
-  const v = winning(levels[i], property, { raw });
-  return raw && String(v ?? '').trim() === 'inherit' ? null : v;
+  // (a value taken as `inherit` is the parent's as written: a box-less host passes its holder's place and size to its
+  // control so, to-code's through (browser-fact:display-contents-passes-inheritance); read as the word, a pinned close
+  // button's `inset: inherit` was both edges, stretched. throughInherit)
+  const v = throughInherit(levels, property, undefined, { rtl: rtlOf(levels) }).value;
+  return raw ? v : v != null && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(v.trim()) ? +parseFloat(v) : null;
 }
+
+/* What `inherit` takes: the parent's value (CSS Cascade 4 §7.3.1, https://www.w3.org/TR/css-cascade-4/#inherit), for an
+   inherited property (`INHERITED_CSS`, each property's definition table: Inherited yes) its parent's own where the parent
+   writes none, as a property inherits (§7.2), for any other the initial value, none written. A custom property inherits
+   (CSS Variables 1 §2). */
+const INHERIT = /^\s*inherit\s*$/i;
+export const INHERITED_CSS = /^(--[\w-]+|color|font(-[\w-]+)?|line-height|letter-spacing|word-spacing|text-(align|align-last|indent|transform|shadow|rendering|wrap)|white-space(-collapse)?|direction|visibility|cursor|writing-mode|hyphens|overflow-wrap|word-break|tab-size|caret-color|accent-color|list-style(-[\w-]+)?|quotes|fill(-[\w-]+)?|stroke(-[\w-]+)?|-webkit-text-[\w-]+)$/;
+/* A side's physical longhand (top, margin-right) for its logical one by direction, horizontal writing assumed
+   (inset-inline-end is right left to right; CSS Logical Properties 1 §4, https://www.w3.org/TR/css-logical-1/#box). */
+export function physicalSide(name, rtl = false) {
+  const m = /^(inset|margin|padding|border)-(inline|block)-(start|end)(-width)?$/.exec(name);
+  if (!m || (m[1] === 'border') !== !!m[4]) return name;
+  const side = m[2] === 'block' ? (m[3] === 'start' ? 'top' : 'bottom') : (m[3] === 'start') !== rtl ? 'left' : 'right';
+  return m[1] === 'inset' ? side : `${m[1]}-${side}${m[4] || ''}`;
+}
+/* A property's value at an element as written (`levels` its own styles and then each ancestor's, `read(level, name)` one
+   level's value as written), an `inherit` followed up the levels: the parent's, by any name that writes it (a side
+   through its whole group, physical and logical, values.mjs sideWinner: a control's `inset: inherit` takes the
+   inset-inline-end its holder writes), an inherited property past a parent that writes none; `unwritten` (a custom
+   property's, which inherits) a level that writes nothing passes too. { value, at: the level that wrote it, -1 none }.
+   Limit: the parent's value is returned as written, an em or a var() in it unresolved, which the browser resolves at
+   the parent. Tested by test-from-code.mjs. */
+export function throughInherit(levels, property, read = (l, n) => winning(l || [], n, { raw: true }), { rtl = false, unwritten = false } = {}) {
+  const passes = INHERITED_CSS.test(property), side = physicalSide(property, rtl);
+  // (a size by its other name: width is inline-size in horizontal writing, height block-size, as their min and max)
+  const sized = /^((?:min-|max-)?)(width|height|inline-size|block-size)$/.exec(property), other = sized && `${sized[1]}${{ width: 'inline-size', height: 'block-size', 'inline-size': 'width', 'block-size': 'height' }[sized[2]]}`;
+  const at = (l, i) => (i === 0 ? read(l, property) : read(l, property) ?? (other ? read(l, other) : sideWinner(l || [], side, rtl, (n) => firstSet(levels.slice(i), n))));
+  for (let i = 0; i < (levels || []).length; i++) {
+    const v = at(levels[i], i);
+    if (v == null ? !(i === 0 ? unwritten : passes) : !INHERIT.test(v)) return v == null ? { value: null, at: -1 } : { value: v, at: i };
+  }
+  return { value: null, at: -1 };
+}
+// the direction an element's levels write, as it inherits
+const rtlOf = (levels) => /^\s*rtl\s*$/i.test(throughInherit(levels, 'direction', undefined, { unwritten: true }).value || '');
 
 /* The selector of the rule a property's winning declaration on the element came from (null: inline, or none): which
    condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
@@ -1131,7 +1162,7 @@ export async function fetchLevels(tab, selector) {
    token's var()s) reads what the part draws, hook or not. Tested by test-external.mjs. */
 export function hooksThrough(got) {
   const lift = (levels) => {
-    const valueOf = (name) => { for (const level of levels) { const v = winning(level || [], name, { raw: true }); if (v != null) return v; } return null; };
+    const valueOf = (name) => throughInherit(levels, name, undefined, { unwritten: true }).value;
     // (and the rule that set it, by its selector: the declaration that wins it at the nearest level that sets it)
     // (as winning picks it: !important over the rest, a declaration Chrome could not parse left out)
     const fromOf = (name) => { for (const level of levels) { let normal = null, important = null; for (const st of level || []) for (const p of st.cssProperties || []) { if (p.name !== name || p.disabled || p.parsedOk === false || p.value == null) continue; const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null }; if (p.important || /!important/.test(p.value)) important = got; else normal = got; } if (important || normal) return important || normal; } return null; };
@@ -1164,8 +1195,8 @@ export async function authoredVars(tab, selector, property, cache = null, opts =
    authoredVars follows a property's. */
 export async function authoredSideVars(tab, selector, longhand, rtl = false, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  const piece = levels && sideWinner(levels[0] || [], longhand, rtl, (name) => firstSet(levels, name));
-  return piece ? varChain(levels, null, { value: piece }) : [];
+  const t = levels && throughInherit(levels, longhand, (l) => sideWinner(l || [], longhand, rtl, (name) => firstSet(levels, name)), { rtl });
+  return t && t.value ? varChain(levels.slice(t.at), null, { value: t.value }) : [];
 }
 
 /* One side of an element's box as written (padding-left, a corner's radius): its piece of whichever of its longhands and
@@ -1174,7 +1205,7 @@ export async function authoredSideVars(tab, selector, longhand, rtl = false, cac
    there, never taken for unwritten. */
 export async function authoredSide(tab, selector, longhand, rtl = false, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  return levels ? sideWinner(levels[0] || [], longhand, rtl, (name) => firstSet(levels, name)) : null;
+  return levels ? throughInherit(levels, longhand, (l) => sideWinner(l || [], longhand, rtl, (name) => firstSet(levels, name)), { rtl }).value : null;
 }
 
 /* The custom properties a value lists as whole layers of its own (a box-shadow that adds a ring to an effect token:
@@ -1211,10 +1242,10 @@ export async function authoredLayerVars(tab, selector, property, index, count, c
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? shadowLayerVarChain(levels, property, index, count) : [];
 }
-/* A property's value as its winning rule writes it, var()s unresolved. */
+/* A property's value as its winning rule writes it, var()s unresolved, an `inherit` followed (throughInherit). */
 export async function authoredValue(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  return levels ? winning(levels[0] || [], property, { raw: true }) : null;
+  return levels ? throughInherit(levels, property, undefined, { rtl: rtlOf(levels) }).value : null;
 }
 export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec(p)).filter(Boolean).map((m) => m[1]) : []);
 
@@ -1285,7 +1316,9 @@ export function varChain(levels, property, { leading = false, value } = {}) {
     const at = levels.findIndex((styles) => { const c = winning(styles, 'color', { raw: true }); return c != null && !PASS.test(c); });
     if (at > 0) { walk(winning(levels[at], 'color', { raw: true }), 0, levels.slice(at), levels.slice(at + 1)); return names; }
   }
-  walk(value !== undefined ? value : winning(levels[0] || [], property, { raw: true }), 0, levels, value === undefined && property === 'color' ? levels.slice(1) : levels);
+  // (a property set to inherit, its parent's as written, followed from there: throughInherit)
+  const own = value === undefined && property !== 'color' ? throughInherit(levels, property) : null, from = own && own.at > 0 ? levels.slice(own.at) : levels;
+  walk(value !== undefined ? value : own ? own.value : winning(levels[0] || [], property, { raw: true }), 0, from, value === undefined && property === 'color' ? levels.slice(1) : from);
   return names;
 }
 
@@ -1350,7 +1383,8 @@ export async function authoredCurrentColor(tab, selector, property, cache = null
 }
 
 // a custom property's value where it is set, the element's own styles first, then each ancestor's (as it inherits)
-const firstSet = (levels, name) => { for (const styles of levels) { const v = winning(styles, name, { raw: true }); if (v != null) return v; } return null; };
+// (one set to inherit takes its parent's: throughInherit)
+const firstSet = (levels, name) => throughInherit(levels, name, undefined, { unwritten: true }).value;
 
 /* The winning declaration of a property among styles listed lowest precedence
    first (as Chrome lists matched rules, inline last): the last !important, else

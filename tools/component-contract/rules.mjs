@@ -532,12 +532,14 @@ export function pathsFromMask(v) {
    records a part of an instance, its radii alone, in the box's pixels, and no paths (the walk records none inside an
    instance at any size: derive's ownInsides and readAs; the main's paths in box pixels would be another vector, and
    paths at one size and none at another would unset them in a reading's variant, `paths: null`, which a second trip
-   draws as no mask); { arcs } says its corners are rounded vertex by vertex. A self-drawn mask (no placed component) keeps its own paths and radii however the page lays it out. */
+   draws as no mask); { arcs } says its corners are rounded vertex by vertex. One with no arcs keeps the main's paths as
+   drawn there, at any size: with none, the box is no vector, and the design's shape filled it in, a guess (eight status
+   icons at 1.25, 2026-12-20). A self-drawn mask (no placed component) keeps its own paths and radii however the page lays it out. */
 export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
 export function maskOfBox(p, v, w, h, inPlaced) {
   if (!p) return null;
   const u = unroundPaths(p);
-  if (inPlaced) { const vr = u && radiiInBox(u.vertexRadii, v, w, h); return { arcs: !!u, ...(vr ? { vertexRadii: vr } : {}) }; }
+  if (u && inPlaced) { const vr = radiiInBox(u.vertexRadii, v, w, h); return { arcs: true, ...(vr ? { vertexRadii: vr } : {}) }; }
   return u ? { arcs: true, paths: u.paths, vertexRadii: u.vertexRadii } : { arcs: false, paths: p };
 }
 export function maskScale(v, w, h) {
