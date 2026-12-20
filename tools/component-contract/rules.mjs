@@ -516,6 +516,22 @@ export function pathsFromMask(v) {
   const out = [...svg.matchAll(/<path d='([^']*)'(?: fill-rule='(nonzero|evenodd)')?\/>/g)].map((x) => ({ windingRule: x[2] ? x[2].toUpperCase() : 'NONE', data: x[1] }));
   return out.length ? out : null;
 }
+/* How much a box's mask is stretched (pathsToMask's viewBox, preserveAspectRatio none) over the box as the page lays it
+   out, `w` by `h`: 1 where it is drawn at its own size, k where evenly scaled, null where unevenly. A walked vector's
+   corners are in its own pixels, a scaled instance's too (a 14 by 24 flag radius 2 placed at 10.5 by 18 walks radius
+   1.5 at 10.5, 0), while its paths stay the main's (none recorded at the instance), so a reading scales the radii alone.
+   Unevenly scaled, a circular corner is no circle (SVG 2 path A, one rx and ry,
+   svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): no one radius, null. radiiInBox: the radii a mask's
+   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. */
+export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
+export function maskScale(v, w, h) {
+  let svg; try { svg = decodeURIComponent((/^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"/i.exec(String(v || '')) || [])[1] || ''); } catch { return 1; }
+  const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);
+  if (!vb || !(w > 0) || !(h > 0)) return 1;
+  const sx = w / +vb[1], sy = h / +vb[2];
+  if (Math.abs(sx - 1) < 1e-3 && Math.abs(sy - 1) < 1e-3) return 1;
+  return Math.abs(sx - sy) > 1e-3 ? null : sx;
+}
 /* The paths a reading takes off a box: only a vector's as the markup draws one (an empty element hidden from readers,
    to-markup's graphic), never a clip a project puts on a container or on words, nor an icon mark (data-icon); and only
    where the design's part there is a vector (`kind`, its element's kind in the design). `box`: { clipPath, maskImage,
