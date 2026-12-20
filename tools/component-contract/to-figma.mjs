@@ -511,6 +511,15 @@ function resized(x, side, h, root) {
    SVG's viewBox scales its content so). The box as `side` states it, else as `M` does; { } where the part sits in no
    drawing, a size is not known, or the box is the drawing's own. From the drawing's own part, never `M`'s, so a scale
    placedAs gave a direct part of it is not taken twice. */
+/* Corners `radii` ([x, y, radius] each) of a part drawn at `was`'s size, at `now`'s: scaled by the one ratio both ways
+   (within 0.01 of a pixel), as Figma scales an instance's part (ownInPlaced); unscaled, as they are; scaled unevenly,
+   undefined (a circular corner stretched is no one radius). */
+function radiiScaled(radii, was, now) {
+  const W = was.width, H = was.height, w = now.width, h = now.height;
+  if (![W, H, w, h].every((n) => typeof n === 'number' && n > 0) || (Math.abs(w - W) <= 0.01 && Math.abs(h - H) <= 0.01)) return radii;
+  const k = w / W;
+  return Math.abs(k * H - h) > 0.01 ? undefined : radii.map((t) => (Array.isArray(t) ? t.map((n) => +(n * k).toFixed(2) + 0) : t));
+}
 function drawingAt(M, rel, h, side, mains, m) {
   let nk = null;
   for (let p = (M[rel] || {}).parent; p && p !== 'root'; p = (M[p] || {}).parent) if ((M[p] || {}).kind === 'instance') { nk = p; break; }
@@ -651,6 +660,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       { const r = !x.parent || x.parent === 'root' ? resized(x, out, h, atProps(m, out[h].with || {}).root || m.anatomy.root || {}) : {};
         // (each way: what resized says, a constraint's own size, wins; drawingAt fills the way it leaves unsaid)
         Object.assign(f, drawingAt(M, rel, h, out, mains, m), r); }
+      // (a vector's corners rounded vertex by vertex, scaled evenly with it, in the instance's pixels, as the walk records
+      // a scaled instance's part: a 14 by 24 flag's [14, 0, 2] at 10.5 by 18 walks [10.5, 0, 1.5]; unevenly, no one
+      // radius, left out: rules.mjs maskScale)
+      if (f.vertexRadii) { const vr = radiiScaled(f.vertexRadii, x, f); if (vr) f.vertexRadii = vr; else delete f.vertexRadii; }
       if (asFolded) { delete f.background; delete f.fillStyle; delete f.collections; if (opened && !opened.has(y0.parent)) for (const k of Object.keys(f)) if (GLYPH_BOX.has(k) || GLYPH_DRAWING.has(k)) delete f[k]; }
       if (carried.has(id) && f.kind === 'graphic' && !asFolded) Object.assign(f, carried.get(id));
       out[id] = f;

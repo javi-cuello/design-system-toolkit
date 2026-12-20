@@ -3922,6 +3922,37 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-12-20 (S2 a-spot round 6): a placed component's own vector mask stretched over an instance scaled from it (a 14 by
+// 24 flag at 10.5 by 18) reads as the walk records that part: its corners in the instance's pixels and no paths, so the
+// pair draws through the placed component; before, the main's paths beside radii in box pixels, a pair that draws wrong
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-placed-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+  put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+  put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+  put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+  const flag = [{ windingRule: 'NONZERO', data: 'M 0 24 L 0 0 L 14 0 L 14 13 L 1.5 13 L 1.5 24 L 0 24 Z' }], fr = [[14, 0, 2], [14, 13, 2]];
+  put(path.join(comps, 'tele', 'contract.json'), { contract: 1, component: 'Tele', props: {}, anatomy: { root: { kind: 'container', width: 14, height: 24 },
+    flag: { kind: 'graphic', parent: 'root', order: 0, width: 14, height: 24, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, radius: 'mixed', vertexRadii: fr, paths: flag, background: '#ff0000' } }, variants: [] });
+  put(path.join(comps, 'tele', 'figma.json'), { name: 'Tele', id: '1:2', page: 'P', description: '', props: {}, key: 'k2', default: { name: 'Tele', type: 'COMPONENT', w: 14, h: 24, sizing: 'FIXED/FIXED', children: [{ name: 'Flag', type: 'VECTOR', w: 14, h: 24, radius: 'mixed', vertexRadii: fr, paths: flag }] }, variants: [] });
+  put(path.join(comps, 'host', 'contract.json'), { contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 40, background: '#000000' },
+    tele: { kind: 'instance', parent: 'root', order: 0, component: 'Tele', key: 'k2', width: 10.5, height: 18 },
+    'tele/flag': { kind: 'graphic', parent: 'tele', order: 0, width: 10.5, height: 18, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, radius: 'mixed', vertexRadii: [[10.5, 0, 1.5], [10.5, 9.75, 1.5]], background: '#ff0000' } }, variants: [] });
+  put(path.join(comps, 'host', 'figma.json'), { name: 'Host', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Host', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [{ name: 'Tele', type: 'INSTANCE', w: 10.5, h: 18, children: [{ name: 'Flag', type: 'VECTOR', w: 10.5, h: 18 }] }] }, variants: [] });
+  try {
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed component\'s stretched mask in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'host', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'host.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, f = ((j && j.asFigma.anatomy) || {})['tele/flag'];
+      // covers to-code,from-code: vector-shape
+      ok('the self leg reads a placed component\'s mask stretched over a smaller instance as the walk records it: its radii in the instance\'s pixels, no paths, nothing assisted',
+        r.status === 0 && !!f && JSON.stringify(f.vertexRadii) === '[[10.5,0,1.5],[10.5,9.75,1.5]]' && f.radius === 'mixed' && f.paths === undefined && !Object.keys(j.assisted || {}).length, JSON.stringify([r.status, f, j && j.assisted, r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // 2026-12-11 (S2 F25): a vector no clip or mask can draw, an open path or a stroke along it, is drawn as an inline SVG
 // of its own paths (to-markup's svg data-vector, css.mjs's fill and stroke on it) and read back off it: its paths, its
 // corners rounded vertex by vertex, its fill and its stroke, centred as Figma strokes an open path whatever it records

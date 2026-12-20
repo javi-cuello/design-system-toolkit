@@ -522,15 +522,26 @@ export function pathsFromMask(v) {
    1.5 at 10.5, 0), while its paths stay the main's (none recorded at the instance), so a reading scales the radii alone.
    Unevenly scaled, a circular corner is no circle (SVG 2 path A, one rx and ry,
    svgwg.org/svg2-draft/paths.html#PathDataEllipticalArcCommands): no one radius, null. radiiInBox: the radii a mask's
-   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. */
+   arcs were read back as (unroundPaths), in the box's pixels so; null unevenly. Within 0.01 of a scale, as px reads a
+   length. maskOfBox: what a reading states of a box's mask paths `p` (pathsOfBox): its paths and the radii of its arcs
+   as drawn; inside a placed component (`inPlaced`) stretched over a box of another size, as the walk records a part of an
+   instance scaled from its main, its radii alone, in the box's pixels, and no paths (none recorded there: derive's
+   ownInsides; the main's paths in box pixels would be another vector); { arcs } says its corners are rounded vertex by
+   vertex. A self-drawn mask (no placed component) keeps its own paths and radii however the page lays it out. */
 export const radiiInBox = (radii, v, w, h) => { const k = maskScale(v, w, h); return !k ? null : k === 1 ? radii : radii.map((t) => t.map((n) => +(n * k).toFixed(2) + 0)); };
+export function maskOfBox(p, v, w, h, inPlaced) {
+  if (!p) return null;
+  const u = unroundPaths(p);
+  if (inPlaced && maskScale(v, w, h) !== 1) { const vr = u && radiiInBox(u.vertexRadii, v, w, h); return { arcs: !!u, ...(vr ? { vertexRadii: vr } : {}) }; }
+  return u ? { arcs: true, paths: u.paths, vertexRadii: u.vertexRadii } : { arcs: false, paths: p };
+}
 export function maskScale(v, w, h) {
   let svg; try { svg = decodeURIComponent((/^\s*url\(\s*"data:image\/svg\+xml,([^"]*)"/i.exec(String(v || '')) || [])[1] || ''); } catch { return 1; }
   const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(svg);
   if (!vb || !(w > 0) || !(h > 0)) return 1;
   const sx = w / +vb[1], sy = h / +vb[2];
-  if (Math.abs(sx - 1) < 1e-3 && Math.abs(sy - 1) < 1e-3) return 1;
-  return Math.abs(sx - sy) > 1e-3 ? null : sx;
+  if (Math.abs(w - +vb[1]) <= 0.01 && Math.abs(h - +vb[2]) <= 0.01) return 1;
+  return Math.abs(sx * +vb[2] - h) > 0.01 ? null : sx;
 }
 /* The paths a reading takes off a box: only a vector's as the markup draws one (an empty element hidden from readers,
    to-markup's graphic), never a clip a project puts on a container or on words, nor an icon mark (data-icon); and only

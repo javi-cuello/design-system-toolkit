@@ -2952,6 +2952,17 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const r = roundTrip(lib, drawn, { whens: true }).rows, plain = roundTrip(lib, drawn).rows;
   ok('roundTrip, asked whens, says the combinations each row was found in; unasked, says none',
     r.length === 1 && JSON.stringify(r[0].whens) === '[{"size":"l"}]' && plain.length === 1 && !('whens' in plain[0])); }
+{ // (2026-12-20) a vector placed inside an instance scaled from its main (a 14 by 24 flag at 10.5 by 18), its corners
+  // rounded vertex by vertex: drawn through the placed component, its corners in the instance's pixels as the walk records
+  // them ([10.5, 0, 1.5]), no paths where the reading states none; unevenly scaled, no radii
+  const { ownInPlaced } = await import('./to-figma.mjs');
+  const fr = [[14, 0, 2], [14, 13, 2]], paths = [{ windingRule: 'NONE', data: 'M 0 24 L 0 0 L 14 0 L 14 13 L 1.5 13 L 1.5 24 L 0 24 Z' }];
+  const main = { component: 'Tele', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 14, height: 24 }, flag: { kind: 'graphic', parent: 'root', width: 14, height: 24, constraints: { horizontal: 'scale', vertical: 'scale' }, radius: 'mixed', vertexRadii: fr, paths } } };
+  const at = (w, h, vr) => { const lib = { root: { kind: 'container' }, tele: { kind: 'instance', parent: 'root', component: 'Tele', width: w, height: h }, 'tele/flag': { kind: 'graphic', parent: 'tele', width: w, height: h, radius: 'mixed', ...(vr ? { vertexRadii: vr } : {}) } };
+    return ownInPlaced(lib, { root: lib.root, tele: lib.tele }, (n) => (n === 'Tele' ? main : null))['tele/flag'] || {}; };
+  const s = at(10.5, 18, [[10.5, 0, 1.5], [10.5, 9.75, 1.5]]), own = at(14, 24, fr), uneven = at(10.5, 24, [[10.5, 0, 2]]);
+  ok('a placed vector scaled with its instance is drawn with its corners in the instance\'s pixels, no paths; at its own size its own; unevenly none',
+    JSON.stringify(s.vertexRadii) === '[[10.5,0,1.5],[10.5,9.75,1.5]]' && !s.paths && JSON.stringify(own.vertexRadii) === JSON.stringify(fr) && !('vertexRadii' in uneven), JSON.stringify([s, own, uneven])); }
 { // (2026-11-27) a part inside an instance placed in another: where the inner instance states props of its own (an app
   // bar's leading icon button given Icon: account_circle), the outer one's drawing of it is not it, so the inner one fills
   // the part, its swap applied
