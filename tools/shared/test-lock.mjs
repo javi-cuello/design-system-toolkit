@@ -340,13 +340,17 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   const done = lockWaits();
   assert.deepEqual([done.length, done[0]?.call, done[0]?.end != null], [1, callPrint(cmd), true], 'and its wait is recorded');
   h.kill(); process.env.TOOLKIT_LOCK_DIR = was; }
-// waiters ending at once each keep their line (an append, not a read and rewrite), and a stale line is pruned
+// waiters ending at once each keep their line (appends only, never a read and rewrite), and a stale day's file is removed
 { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-ledger-')));
-  const now = Date.now(), file = path.join(d, 'toolkit-waits.jsonl');
-  fs.writeFileSync(file, JSON.stringify({ session: 's', call: 'old', pid: 1, at: now - 3 * 86_400_000, end: now - 2 * 86_400_000 }) + '\n');
+  const now = Date.now(), day = (ms) => path.join(d, `toolkit-waits-${new Date(ms).toISOString().slice(0, 10)}.jsonl`);
+  fs.writeFileSync(day(now - 3 * 86_400_000), JSON.stringify({ session: 's', call: 'old', pid: 1, at: now - 3 * 86_400_000, end: now - 3 * 86_400_000 }) + '\n');
+  const legacy = path.join(d, 'toolkit-waits.jsonl'); fs.writeFileSync(legacy, JSON.stringify({ session: 's', call: 'undated', pid: 1, at: now - 1, end: now }) + '\n');
   const n = 8, each = 40, script = `const { recordWait } = await import(${JSON.stringify(LOCK)}); for (let i = 0; i < ${each}; i++) recordWait({ session: 's', call: 'c', pid: process.pid, at: Date.now() - 1, end: Date.now() });`;
   await Promise.all(Array.from({ length: n }, () => new Promise((r) => spawn('node', ['--input-type=module', '-e', script], { stdio: 'ignore', env: { ...process.env, TOOLKIT_LOCK_DIR: d } }).on('close', r))));
-  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const was = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = d;
+  const lines = (await import('./lock.mjs')).lockWaits(); process.env.TOOLKIT_LOCK_DIR = was;
   assert.equal(lines.filter((l) => l.call === 'c').length, n * each, 'every line of waiters ending at once is kept');
-  assert.equal(lines.filter((l) => l.call === 'old').length, 0, 'a line ended over a day ago is pruned'); }
-console.log('test-lock: 78 assertions passed');
+  assert.equal(lines.filter((l) => l.call === 'old').length, 0, 'a day ended over a day ago is removed');
+  assert.ok(!fs.existsSync(day(now - 3 * 86_400_000)), 'its file is gone, removed whole, nothing rewritten');
+  assert.equal(lines.filter((l) => l.call === 'undated').length, 1, 'the undated file of before is read while it is fresh'); }
+console.log('test-lock: 80 assertions passed');

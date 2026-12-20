@@ -147,24 +147,28 @@ export function ownCall() {
   } catch { /* no ps: no call, the wait counts against no one */ }
   return ownCall_;
 }
-/* Each wait that ended, one line in toolkit-waits.jsonl beside the lock: { session, call, pid, at, end }, written by the
-   waiter when its wait ends (taken, stopped, given up, or killed by SIGTERM or SIGINT: a Bash timeout or TaskStop), for
-   a call ownCall found. The line is appended in one write, so two waiters ending at once both keep theirs; when the
-   oldest line ended over a day ago, the file is pruned through a tmp file and a rename, so a reader never sees it cut
-   (claude-hooks/events.mjs logFailure does the same). lockWaits gives them with the live waits (a want note carrying
-   `call`, `end` null). */
-const waitsFile = () => path.join(lockDir(), 'toolkit-waits.jsonl');
+/* Each wait that ended, one line in toolkit-waits-<UTC day of its end>.jsonl beside the lock: { session, call, pid, at,
+   end }, written by the waiter when its wait ends (taken, stopped, given up, or killed by SIGTERM or SIGINT: a Bash
+   timeout or TaskStop), for a call ownCall found. Every writer only appends, in one write, so waiters ending at once all
+   keep theirs; a day's file is removed whole once the day before yesterday is past, every line in it then ended over a
+   day ago. 2026-12-20: the prune read the one file and renamed a rewrite over it, losing a line appended in between
+   (CI, 8 writers: 319 of 320). The undated toolkit-waits.jsonl of before is read, and removed once a day untouched.
+   lockWaits gives them with the live waits (a want note carrying `call`, `end` null). */
 const DAY_MS = 86_400_000; // a day in milliseconds (24 × 3600 × 1000)
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const waitFiles = () => { try { return fs.readdirSync(lockDir()).filter((f) => /^toolkit-waits(-\d{4}-\d\d-\d\d)?\.jsonl$/.test(f)); } catch { return []; } };
 export function recordWait(w) {
   try {
-    const file = waitsFile(), stale = (l) => { try { return !(JSON.parse(l).end > w.end - DAY_MS); } catch { return true; /* a cut line */ } };
-    let lines = []; try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* none yet */ }
-    if (lines.length && stale(lines[0])) { const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, lines.filter((l) => !stale(l)).map((l) => l + '\n').join('')); fs.renameSync(tmp, file); }
-    fs.appendFileSync(file, JSON.stringify(w) + '\n');
+    fs.appendFileSync(path.join(lockDir(), `toolkit-waits-${dayOf(w.end)}.jsonl`), JSON.stringify(w) + '\n');
+    const keep = dayOf(w.end - DAY_MS);
+    for (const f of waitFiles()) {
+      const g = path.join(lockDir(), f), day = f.match(/\d{4}-\d\d-\d\d/)?.[0];
+      try { if (day ? day < keep : fs.statSync(g).mtimeMs < w.end - DAY_MS) fs.rmSync(g, { force: true }); } catch { /* gone */ }
+    }
   } catch { /* unrecorded: the wait counts against the agent's minutes */ }
 }
 export function lockWaits() {
-  let done = []; try { done = fs.readFileSync(waitsFile(), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { /* none */ }
+  const done = waitFiles().flatMap((f) => { try { return fs.readFileSync(path.join(lockDir(), f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } });
   return [...done, ...waiters().filter((w) => w.call).map((w) => ({ session: w.session, call: w.call, pid: w.pid, at: w.at, end: null }))];
 }
 export function waiters() {
