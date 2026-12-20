@@ -1018,7 +1018,16 @@ export function storyIndex(out) {
    !important across @layers, where the cascade reverses layer order. */
 export async function authoredWidth(tab, selector, property, { raw = false, cache = null } = {}) {
   const levels = await matchedLevels(tab, selector, cache);
-  return levels ? winning(levels[0], property, { raw }) : null;
+  if (!levels) return null;
+  // (a value taken as `inherit` is the parent's as written, the next level's (CSS Cascade 4, inheriting), none where no
+  // level writes one: a box-less host passes its holder's place and size to its control so, to-code's through
+  // (browser-fact:display-contents-passes-inheritance); read as the word, a pinned close button's `inset: inherit` was
+  // both edges, stretched)
+  const inherits = (i) => i < levels.length - 1 && String(winning(levels[i], property, { raw: true }) ?? '').trim() === 'inherit';
+  let i = 0;
+  while (inherits(i)) i++;
+  const v = winning(levels[i], property, { raw });
+  return raw && String(v ?? '').trim() === 'inherit' ? null : v;
 }
 
 /* The selector of the rule a property's winning declaration on the element came from (null: inline, or none): which

@@ -30,6 +30,18 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   ok('an inset and an outer ring of one colour and spread are a centred stroke of twice the spread', JSON.stringify(r) === `{"colour":"${C}","width":1.4933,"used":[1,2]}`, JSON.stringify(r));
   ok('…and an inset ring alone, two spreads or two colours are none', !centreRing([`${C} 0px 0px 0px 1px inset`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 2px`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, 'rgb(0, 0, 0) 0px 0px 0px 1px']));
   ok('…and a whole inside stroke beside an effect of its colour and spread is none: that stroke and that effect', !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 1px`]) && !centreRing([`${C} 0px 0px 0px 2px inset`, `${C} 0px 0px 0px 2px`])); }
+// a value a control takes as `inherit` is read as its parent's as written, none where the parent writes none: to-code's
+// box-less host passes its holder's place to its control so (a notification's close button, pinned top and end, read
+// stretched on both axes off its `inset: inherit`, 2026-12-20)
+{ const { authoredWidth } = await import('../parity/external.mjs');
+  const sel = '[data-contract-id="close"] > :first-child';
+  const cache = new Map([[sel, [[{ cssProperties: [{ name: 'position', value: 'inherit' }, { name: 'left', value: 'inherit' }, { name: 'right', value: 'inherit' }, { name: 'inline-size', value: 'inherit' }] }],
+    [{ cssProperties: [{ name: 'position', value: 'absolute' }, { name: 'right', value: '0px' }] }], [{ cssProperties: [{ name: 'left', value: '9px' }] }]]]]);
+  const got = await Promise.all(['position', 'left', 'right', 'inline-size'].map((p) => authoredWidth(null, sel, p, { raw: true, cache })));
+  const px = await authoredWidth(null, sel, 'right', { cache });
+  ok('a value taken as inherit is read as the parent\'s as written, none where the parent writes none',
+    JSON.stringify(got) === '["absolute",null,"0px",null]' && px === 0, JSON.stringify([got, px]));
+}
 // the props a mark says the component it marks is given (to-markup's data-with), read as that instance's, each
 // variant's as its set; a mark that stayed a graphic keeps none (a search's base at Large and Expanded, 2026-12-10)
 { const { markWithRead } = await import('./from-code.mjs');
