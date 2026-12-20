@@ -781,6 +781,10 @@ export const inheritsColour = (v) => typeof v === 'string' && /^\s*currentcolor\
    and the box's computed `color` is that very colour, measured. The code's statement, whatever the design names there
    (toolkit-standard §D 15: never a token by value the code does not state). Tested by test-from-code.mjs. */
 export const keywordFill = (bg, colour, says) => says === true && colour != null && sameColour(bg, colour);
+/* Whether a part's box keyword is left to markInherits' decision rather than keywordFill's: on the self leg (`self`)
+   alone, where ownGlyphColour runs, and only for a glyph it is run over (saidGlyph by the module's `glyphs`); on any other
+   leg, or a part no said glyph, keywordFill reads the box. Tested by test-from-code.mjs. */
+export const glyphKeywordByDesign = (self, glyphs, e) => !!self && saidGlyph(glyphs, e);
 /* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
    no colour on the mark of its own (`own` false), the part is a mark (`isMark`: a plain svg glyph with no colour rule is
    not), the mark's own paint (its fill, or the background of a mark drawn as a masked box), followed up its var chain,
@@ -1953,12 +1957,19 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
    read as, that glyph's key beside the swap (withKeys). What icon-as-instance takes from the design, read from
    the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
    by test-from-code.mjs. */
-export function labelGlyphs(fromCode, glyphs = {}) {
+function glyphNames(glyphs) {
   const said = Object.entries(glyphs && typeof glyphs === 'object' ? glyphs : {}).filter(([n, k]) => typeof n === 'string' && !!n && typeof k === 'string' && !!k);
   // (a glyph a holder passes to a placed component by its own name, as the design spells a swap's value (menu), is the
   // one the module names whole (Icons/menu), where only one it names ends so)
   const whole = (n) => { if (typeof n !== 'string' || !n) return null; if (said.some(([x]) => x === n)) return n; const ends = said.filter(([x]) => x.endsWith(`/${n}`)); return ends.length === 1 ? ends[0][0] : null; };
-  const keyOf = (n) => said.find(([x]) => x === n)[1];
+  return { whole, keyOf: (n) => said.find(([x]) => x === n)[1] };
+}
+/* Whether a part read at one render (`e`) is one labelGlyphs reads as a design component's instance: a graphic whose
+   asset the module's `glyphs` names. The reader's per-render test for the marks ownGlyphColour is run over (`said`), so
+   both decide on the one set. Tested by test-from-code.mjs. */
+export const saidGlyph = (glyphs, e) => !!(e && e.kind === 'graphic' && glyphNames(glyphs).whole(e.asset));
+export function labelGlyphs(fromCode, glyphs = {}) {
+  const { whole, keyOf } = glyphNames(glyphs);
   const out = new Set();
   const as = (e) => { const n = e && e.kind === 'graphic' && whole(e.asset); if (!n) return; e.kind = 'instance'; e.component = n; e.key = keyOf(n); delete e.asset; out.add(e); };
   for (const e of Object.values(fromCode.anatomy || {})) as(e);
@@ -2088,12 +2099,25 @@ export function markColourInside(fromCode, mainOf, atProps) {
   };
   const base = fromCode.anatomy || {}, inside = {};
   for (const [id, e] of Object.entries(base)) { const d = place(base, id, e); if (d) { down(base, id, e, d); inside[id] = at(id, d.key); } }
-  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) { const d = place(v.add, id, e); if (d) down(v.add, id, e, d); }
+  const added = [];
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) { const d = place(v.add, id, e); if (d) { down(v.add, id, e, d); added.push([v, id, at(id, d.key)]); } }
   // a variant's colour on a mark whose base colour went inside goes to the same graphic, its collections with it, where
-  // the variant places the same drawing there (no other component, key or props of it, whose graphic is not that one)
+  // the variant places the same drawing there (no other component, key or props of it, whose graphic is not that one);
+  // so does one on a mark another variant adds whose colour went inside, where the two can hold together (compatible:
+  // the set lands on that add) and every such add took it to the same graphic (review of 8fd55c58a: a button's chevron,
+  // added by iconAfter, coloured by iconAfter with an appearance)
   for (const v of fromCode.variants || []) {
     const s = v.set;
-    if (s) for (const [id, g] of Object.entries(inside)) {
+    if (!s) continue;
+    const goes = new Map(Object.entries(inside));
+    const onAdds = new Map();
+    for (const [w, id, g] of added) if (w !== v && !Object.hasOwn(inside, id) && compatible(w, v)) onAdds.set(id, [...(onAdds.get(id) || []), g]);
+    // (only where no compatible add of that id leaves its colour on the mark, nor takes it to another graphic)
+    for (const [id, gs] of onAdds) {
+      const all = (fromCode.variants || []).filter((w) => w !== v && w.add && w.add[id] && compatible(w, v));
+      if (gs.length === all.length && gs.every((g) => g === gs[0])) goes.set(id, gs[0]);
+    }
+    for (const [id, g] of goes) {
       // (nor where the variant adds its own layer there or removes it: that layer is not the base's drawing)
       if (!Object.hasOwn(s, `${id}.background`) || ['component', 'key', 'with'].some((f) => Object.hasOwn(s, `${id}.${f}`))
         || Object.hasOwn(v.add || {}, id) || (v.remove || []).includes(id)) continue;
@@ -2266,8 +2290,9 @@ export function ownGlyphColour(fromCode, said, own = new Set(), inherited = new 
     // the code's own paint the keyword and the design's glyph painted currentColor, the code's statement that the glyph
     // takes the colour around it; taken off, the drawing's main colour came back in its place. 2026-12-20, a button's
     // chevron. keywordFill differs: it reads the code's keyword on any box, with no look at the design, so a keyword it
-    // wrote on a said mark is the colour around it and goes, as any other; the reader writes it on no mark the design
-    // is read for, so a mark's keyword at one render is markInherits' alone)
+    // wrote on a said mark is the colour around it and goes, as any other; on the self leg the reader has it read no said
+    // glyph's box (glyphKeywordByDesign, at each render), so a keyword on one is markInherits' at that render. `inherited`
+    // holds ids for the whole component, never per render: the per-render decision is that skip)
     const around = (c) => !(inherited.has(id) && inheritsColour(c));
     for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) if (a[id] && said.has(a[id]) && 'background' in a[id] && around(a[id].background)) { delete a[id].background; took = true; }
     for (const v of fromCode.variants || []) if (v.set && `${id}.background` in v.set && !(`${id}.kind` in v.set) && !(`${id}.asset` in v.set) && around(v.set[`${id}.background`])) { delete v.set[`${id}.background`]; took = true; }
@@ -6530,10 +6555,12 @@ async function main() {
         } else if (x.background) {
           // (a fill the code writes as currentColor, followed up its var chain, painted in the very colour the box
           // inherits, measured: that keyword (to-code writes it); else the token its var chain names (tok))
-          // (a mark the design is read for is no box keywordFill reads: whether its keyword is the glyph's colour is
-          // markInherits' one decision, per render, below; a box the code paints that keyword is no surface of its own)
+          // (on the self leg, a glyph ownGlyphColour is run over (saidGlyph, the one set labelGlyphs reads) is no box
+          // keywordFill reads: whether its keyword is the glyph's colour is markInherits' decision at this render, below,
+          // so a keyword on it at a render is markInherits' alone; a box the code paints that keyword is no surface of its
+          // own. Another leg runs no ownGlyphColour: keywordFill reads every box, a mark's too)
           const says = await authoredCurrentColor(L.tab, styledAt(id), 'background', styles);
-          const byDesign = !!figmaContract && mark.has(id);
+          const byDesign = glyphKeywordByDesign(L.self, L.figmaOf ? (L.figmaOf(name) || {}).glyphs : null, x);
           const colour = says && !byDesign ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
           x.background = keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
           boxFill = byDesign && says === true ? undefined : x.background;
