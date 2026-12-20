@@ -385,6 +385,18 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     fs.writeFileSync(plan, table(`\`sh ${tmp}/whole.sh && true\``, 'prose')); land('tools/a/m7.txt');
     r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
     await until(() => /no measure started for lib-b/.test(fs.readFileSync(runsLog().filter((x) => x.measure?.log).pop().measure.log, 'utf8')));
+    // report 3c25c1d5: a cell of two commands naming different libraries cannot be narrowed: one run of it whole, never one
+    // per library (three identical products measures ran at once)
+    await new Promise((res) => setTimeout(res, 1500));
+    const dup = path.join(tmp, 'dup');
+    fs.writeFileSync(path.join(tmp, 'dup.sh'), `#!/bin/sh\necho "$*" >> "${dup}"\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/dup.sh --projects a,b; sh ${tmp}/dup.sh --projects c,d\``, 'prose')); land('tools/a/m8.txt');
+    r = train(main, 'measure', '--plan', plan);
+    assert.equal(r.out.match(/full measure of stage S7 (for \S+ )?started/g)?.length, 1, r.out); assert.doesNotMatch(r.out, / for [ab] started/, r.out);
+    await until(() => fs.existsSync(dup) && fs.readFileSync(dup, 'utf8').split('\n').filter(Boolean).length >= 2);
+    await new Promise((res) => setTimeout(res, 1500));
+    assert.equal(fs.readFileSync(dup, 'utf8'), '--projects a,b\n--projects c,d\n', 'the command whole, once');
+    assert.equal(runsLog().filter((x) => x.measure?.log).pop().measure.lib, null, 'recorded as the command whole');
     fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
 
 // review of 9e82d86a: the command whole's last run is only its own; flat compares runs of one library; a compound
@@ -402,8 +414,11 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   assert.equal(T.forLib('sh m.sh --projects a,b', 'b'), 'sh m.sh --projects b');
   assert.deepEqual(T.libsOf('sh m.sh --projects a,b'), ['a', 'b']); assert.deepEqual(T.libsOf('sh m.sh'), [null]);
   assert.deepEqual(T.libsOf('m --projects a,b & m --root p --projects c,d'), [null], 'two --projects lists: the command whole, never a copy per library that runs the second list again');
-  assert.equal(T.forLib('m --projects a,b & m --root p --projects c,d', 'a'), null, 'a waited project of a two-list command: no copy that runs the other list again');
+  assert.equal(T.forLib('m --projects a,b & m --root p --projects c,d', 'a'), 'm --projects a,b & m --root p --projects c,d', 'a waited project of a two-list command: the command whole, never a copy that runs the other list again');
   assert.equal(T.forLib('sh m.sh && sh n.sh', 'a'), null); assert.equal(T.forLib('sh m.sh | tee x', 'a'), null);
+  // (report 3c25c1d5: every --projects narrowed where they name one list; the command whole where they differ)
+  assert.equal(T.forLib('sh m.sh --projects a,b && sh n.sh --projects=a,b', 'b'), 'sh m.sh --projects b && sh n.sh --projects b');
+  assert.equal(T.forLib('sh m.sh --projects a,b && sh n.sh --projects c', 'a'), 'sh m.sh --projects a,b && sh n.sh --projects c');
   const pf = path.join(tmp, 'u.pid');
   assert.equal(T.takePid(pf), true); assert.equal(fs.readFileSync(pf, 'utf8'), String(process.pid));
   const live = spawn('sleep', ['30']); fs.writeFileSync(pf, String(live.pid));
