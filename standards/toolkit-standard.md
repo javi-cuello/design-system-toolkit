@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.110.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.111.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -15,7 +15,7 @@ What holds for everything the toolkit contains, whatever kind of thing it is: ho
 
 Guidance past the rules, fundamentals and patterns with their sources, is in [`knowledge/`](../knowledge/README.md) (§D 21). The values tools read from the standards (defaults and the registry of settings keys) are in [`audit-settings.json`](audit-settings.json); each standard's history is in [`changelog/`](changelog/); the cases that test the standards are in [`tests/cases.md`](tests/cases.md).
 
-**Precedence.** An explicit instruction in the session outranks every standard. A project's context document decides the facts about that project, and overrides a figma, naming or code rule with a dated ruling and an `**Overrides:**` line (clause C). Where this file and a specific standard disagree on a rule's substance, the specific standard wins and this file has a bug.
+**Precedence.** An explicit instruction in the session outranks every standard for the work it asks for, never the toolkit's own process: where a request made for one moment would build a worse process into the toolkit (a second owner of a fact, a patch, a step skipped by a gate or a test, a run nobody owns), the best process is built, the clash is said in one line with its reason, and the request's aim is met within that process (the maintainer, 2026-12-20: "adopt the best processes for the toolkit even if they contradict a particular demand from me that might had been for a specific moment"). A project's context document decides the facts about that project, and overrides a figma, naming or code rule with a dated ruling and an `**Overrides:**` line (clause C). Where this file and a specific standard disagree on a rule's substance, the specific standard wins and this file has a bug.
 
 ---
 
