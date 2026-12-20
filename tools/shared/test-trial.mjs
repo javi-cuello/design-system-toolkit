@@ -334,6 +334,25 @@ try {
   const wf = writeContracts(repo, { TOOLKIT_WRITE_PROJECT: '1' });
   ok('TOOLKIT_WRITE_PROJECT=1: write.cjs writes the real project from a branch, saying once that the guard is off', wf.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')) && (wf.stderr.match(/the project-write guard is off/g) || []).length === 1, said(wf));
   git(repo, 'clean', '-qfdx');
+  // …but never a copy made by hand (report 3ebe0805: an eval ran with the override against an rsync copy): under a
+  // projects root that is no real one, or among the trial copies, only a copy trial.cjs copy marked is written
+  // (the machine's temp folder moved aside: this test's scratch folders lie in it, and a hand copy there passes)
+  fs.mkdirSync(fakeTmp, { recursive: true });
+  const handOf = (at) => { fs.cpSync(repo, path.join(at, 'px'), { recursive: true }); return path.join(at, 'px'); };
+  const handRefused = (r) => r.status === 2 && /^refused: TOOLKIT_WRITE_PROJECT=1 writes the real project or a copy trial\.cjs copy made/m.test(r.stderr) && /make the copy with trial\.cjs copy/.test(r.stderr);
+  for (const [what, at] of [['a copy made by hand beside the projects', path.join(tmp, 'temp', 'hand')], ['one rsynced among the trial copies', path.join(tmp, 'temp', 'trial', 'hand-rsync')]]) {
+    const hr = writeContracts(handOf(at), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: at, TMPDIR: fakeTmp });
+    ok(`TOOLKIT_WRITE_PROJECT=1: ${what} is refused, naming trial.cjs copy, and nothing is written`, handRefused(hr) && !fs.existsSync(path.join(compsOf(path.join(at, 'px')), 'button', 'contract.json')), said(hr));
+  }
+  const made = path.join(tmp, 'temp', 'made');
+  const madeC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(made)} })`], { TMPDIR: fakeTmp });
+  const madeW = writeContracts(path.join(made, 'px'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
+  ok('TOOLKIT_WRITE_PROJECT=1: a copy trial.cjs copy made there (its .trial-copy) is written', madeC.status === 0 && madeW.status === 0 && fs.existsSync(path.join(compsOf(path.join(made, 'px')), 'button', 'contract.json')), said(madeC) + said(madeW));
+  const bw = node([path.join(cc, 'write.cjs'), path.join(root, '_repos', 'pc', 'code', 'design', 'components')], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: root, TMPDIR: fakeTmp });
+  ok('TOOLKIT_WRITE_PROJECT=1: a branch\'s trial copy (its .trial-branch) is written', bw.status === 0 && fs.existsSync(path.join(root, '.trial-branch')), said(bw));
+  const rw = writeContracts(repo, { TOOLKIT_WRITE_PROJECT: '1', TMPDIR: fakeTmp });
+  ok('TOOLKIT_WRITE_PROJECT=1: the real project is still written as before, the machine\'s temp folder aside', rw.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')), said(rw));
+  git(repo, 'clean', '-qfdx');
 
   // the contract editor on a branch: a request refused for its own reason says that reason, and only a write is refused
   const KEY = 'a'.repeat(40);

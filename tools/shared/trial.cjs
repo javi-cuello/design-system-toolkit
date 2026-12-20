@@ -32,7 +32,9 @@
  * service's rulings (written through the running service, which runs from main).
  *
  * Two allowances, neither a global switch by default:
- *   TOOLKIT_WRITE_PROJECT=1      writes a real project on purpose, and says once that the guard is off
+ *   TOOLKIT_WRITE_PROJECT=1      writes a real project on purpose, and says once that the guard is off; never a copy
+ *                                made by hand (cp, rsync): among the trial copies or under a TOOLKIT_PROJECTS_ROOT
+ *                                that is no real root, only a copy trial.cjs copy marked (.trial-copy) is written
  *   TOOLKIT_WRITE_REPO=<repo>    writes inside that one repo: a project's own check (project-check/check.mjs) sets it for
  *                                its REPO, so its pre-push gates do not hang on which branch the toolkit is on. Its
  *                                limit: the repo's whole tree, a home or store routed outside it still refused; and
@@ -206,10 +208,31 @@ function projectOf(p, { newProject = false } = {}) {
   return projectsAll().find((x) => x.paths.some(under)) || null;
 }
 
+/* The copy root a path lies in where no trial.cjs copy made it, or null (report 3ebe0805: 2026-12-20, an eval ran with
+   TOOLKIT_WRITE_PROJECT=1 against a copy made by rsync, and only a brief's line forbade it). Asked only under the
+   override: a path among the trial copies, or under a TOOLKIT_PROJECTS_ROOT that is neither the default root, a
+   registered one nor the machine's temp folder, is written only where COPIED (or a branch's MARK) sits at or above it
+   in that copy. Its limit: a hand copy in the machine's temp folder is not told from a test's fixture, and passes. */
+const COPIED = '.trial-copy';
+function handCopyOf(p) {
+  const env = process.env.TOOLKIT_PROJECTS_ROOT;
+  const top = inside(TRIAL, p) ? real(TRIAL)
+    : env && !underTemp(env) && ![DEFAULT_ROOT, ...registeredRoots()].some((r) => real(r) === real(env)) && inside(env, p) ? path.dirname(real(env)) : null;
+  if (!top) return null;
+  for (let at = real(p); at !== top && at.startsWith(top + path.sep); at = path.dirname(at)) {
+    if ([COPIED, MARK].some((m) => fs.existsSync(path.join(at, m)))) return null;
+    if (path.dirname(at) === top) return at;
+  }
+  return null;
+}
+
 let saidOff = false;
 /* Why this run may not write `where`, or null. */
 function projectWriteRefusal(where, opts = {}) {
   if (process.env.TOOLKIT_WRITE_PROJECT === '1') {
+    const hand = pathsOf(where).map(handCopyOf).find(Boolean);
+    if (hand) return `refused: TOOLKIT_WRITE_PROJECT=1 writes the real project or a copy trial.cjs copy made, and ${hand} is neither: a copy made by hand (cp, rsync) carries no ${COPIED} at its root.\n` +
+      '  make the copy with trial.cjs copy: node tools/shared/trial.cjs copy <label>, then run again under the TOOLKIT_PROJECTS_ROOT it prints, without TOOLKIT_WRITE_PROJECT';
     if (!saidOff) { saidOff = true; console.error('TOOLKIT_WRITE_PROJECT=1: the project-write guard is off for this run (shared/trial.cjs)'); }
     return null;
   }
@@ -431,6 +454,9 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
     let had = []; try { had = fs.readFileSync(mark, 'utf8').split('\n').filter(Boolean); } catch { /* the first mark */ }
     if (!had.includes(branch)) fs.writeFileSync(mark, [...had, branch].join('\n') + '\n');
   }
+  // (the mark a copy leaves, `into`'s included: the override writes a copy only where it sits, handCopyOf; none in the
+  // machine's temp folder, which handCopyOf never asks of, so a gate's copy there holds its projects alone)
+  if (!inside(os.tmpdir(), root)) { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, COPIED), ''); }
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other
