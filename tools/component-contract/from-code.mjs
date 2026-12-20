@@ -557,7 +557,8 @@ export function afterRing(s, f, r, corner, drawn) {
   const d = px(s.borderTopWidth) + px(f.top), c = corner(f.borderTopLeftRadius, r.width - 2 * d, r.height - 2 * d);
   return { color: f.outlineColor, width: fo.width, offset: fo.offset - d, radius: c.radius, full: !!c.full, after: true, grow: +(fo.offset + fo.width).toFixed(2) };
 }
-export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAt', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
+// (`padding`: a mark with no layout keeps its own, as the walk reads a box's, ownPaddingRead naming it by its tokens)
+export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAt', 'shadowAll', 'ringsUsed', 'layout', 'padding', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
    its own text content. Tested by test-from-code.mjs. */
@@ -2554,6 +2555,7 @@ export function stateModes(keys, doc = document, style = getComputedStyle) {
 export const INSTANCE_CSS = {
   background: ['background-color', 'background-image', 'background'], paint: ['background-image', 'background'],
   layout: ['justify-content', 'align-items', 'flex-direction', 'gap', 'row-gap', 'column-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
+  padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
   radius: ['border-top-left-radius', 'border-radius'], full: ['border-top-left-radius', 'border-radius'],
   border: ['border-top-width', 'border-top-color', 'border-top', 'border', 'border-width', 'border-color', 'box-shadow'],
   shadow: ['box-shadow'], shadowAt: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
@@ -3116,6 +3118,22 @@ export async function paddingRead(layout, rtl, sideOf, tokOf) {
   if (!layout.padding) { const said = await paddingWritten(layout.padding, rtl, sideOf); if (said) layout.padding = said; }
   if (layout.padding) for (const k of Object.keys(layout.padding)) layout.padding[k] = await tokOf(layout.padding[k], paddingCss(rtl)[k]);
   return layout;
+}
+
+/* The padding of a box no layout lays out (css.mjs: a frame with no auto layout, derive's element-level `padding`), from
+   the four sides as read (`read`, paddingOf's): each side that is not 0 or that the code writes (`sideOf(longhand)`,
+   authoredSide), by its token (`tokOf(value, longhand)`), as the design says only the sides it binds; none, null. Tested by
+   test-from-code.mjs, in Chrome. */
+export async function ownPaddingRead(read, rtl, sideOf, tokOf) {
+  const out = {};
+  for (const [k, p] of Object.entries(paddingCss(rtl))) {
+    const v = (read || {})[k];
+    if (v == null) continue;
+    const written = await sideOf(p);
+    if (v === 0 && (written == null || String(written).trim() === '')) continue;
+    out[k] = await tokOf(v, p);
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /* Each placed component's key from what the code places (`others`: the code's name for it, the module's folder, to the
@@ -4711,7 +4729,8 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   };
   // the code's props as a story's controls say them: to-markup's own, at their defaults, a string's at its stand-in
   // (standIn), so a reading tells the words a prop gives from a literal equal to them
-  const own = propsOf(c, library).filter((x) => x.type !== 'event');
+  // (under the library's settings, as its markup is written: which pointer states are the browser's, to-markup propsOf)
+  const own = propsOf(c, library, undefined, settingsOf(c.folder)).filter((x) => x.type !== 'event');
   // a text entry's has-value is its input's, no prop of the markup's (to-markup folds it): the story says it as a
   // boolean that fills the value when on, so the reading has it under the design's name
   const { entryOf, entrySample } = await import('./to-code.mjs'), entry = entryOf(c), valueProp = entry && own.find((x) => x.type === 'value');
@@ -4747,7 +4766,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     swapPartsOf: (slug) => { const x = servedAt(slug); return x ? partsById(() => drawnMapping(x), container) : null; },
     // (each arg by the attribute its host carries it as: a prop renamed in code, Type as typeOption, keeps its own name
     // there, type="square", which is what a reading of the placed one finds: attrsByArg)
-    axesOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? attrsByArg(mappingOf(x).axes || null, propsOf(x, library)) : null; },
+    axesOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? attrsByArg(mappingOf(x).axes || null, propsOf(x, library, undefined, settingsOf(x.folder))) : null; },
     combosOf: () => null,
     // (its contract's defaults, by each arg as axesOf names it: defaultsByArg)
     defaultsOf: (slug, fc) => { const x = Object.values(library).find((y) => y.folder === slug); return defaultsByArg(fc, x ? propsOf(x, library) : []); },
@@ -5775,7 +5794,8 @@ async function main() {
             }
             // (start and end by its direction: right to left, the start is the right, paddingOf)
             const pad = paddingOf(s, px);
-            if (Object.values(pad).some(Boolean)) (e.layout = e.layout || {}).padding = pad;
+            // (one on a box no flex or grid lays out is its own, as css.mjs writes a frame's with no auto layout: ownPaddingRead)
+            if (Object.values(pad).some(Boolean)) { if (e.layout) e.layout.padding = pad; else e.padding = pad; }
             // (its direction, which side is its start: its padding's and its border's, read below and at the tokens)
             if (s.direction === 'rtl') e.rtl = true;
             if (!clear(s.backgroundColor)) e.background = s.backgroundColor;
@@ -6391,6 +6411,8 @@ async function main() {
         A.take(aDrawing ? 'design-shape' : 'design-kind', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
         delete x.box;
+        // (a box with no layout: its padding the sides it has or the code writes, each by its token, ownPaddingRead)
+        if (x.padding && !x.layout) { const own = await ownPaddingRead(x.padding, x.rtl, (p) => authoredSide(L.tab, styledAt(id), p, !!x.rtl, styles), (v, p) => tok('space', v, `${id}.padding`, [p])); if (own) x.padding = own; else delete x.padding; }
         if (x.layout) {
           // a 0 padding the code writes is said, as it writes it (paddingSaid)
           // (its padding as written, each side's token: paddingRead)

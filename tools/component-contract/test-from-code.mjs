@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf } from './from-code.mjs';
+import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -5529,6 +5529,13 @@ ok('codeFigma: the design component a generated module names, read from its text
       const lay = await paddingRead({ direction: 'row' }, false, (p) => authoredSide(tab, '#a', p, false), async (v, p) => ((await authoredSideVars(tab, '#a', p, false)).includes('--z') ? 'space/0' : v));
       // covers from-code: padding var-float
       ok('the reader settles that padding side by side: the side the token writes is the token, the rest the 0 written', JSON.stringify(lay.padding) === JSON.stringify({ top: 'space/0', end: 0, bottom: 0, start: 0 }), JSON.stringify(lay));
+      // a box no layout lays out keeps its own padding (css.mjs: a frame's with no auto layout, a cross glyph's bound at its
+      // start and end, read as nothing while the sheet wrote none): the sides it has or the code writes, each by its token
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --q: 2px } #p { padding-inline: var(--q) } #z { padding-block-start: 0 } #n { margin: 0 }</style><div id="p"></div><div id="z"></div><div id="n"></div>' });
+      const own = async (q) => { const read = await tab.send('Runtime.evaluate', { expression: `(() => { const s = getComputedStyle(document.querySelector('${q}')); return { top: parseFloat(s.paddingTop), end: parseFloat(s.paddingRight), bottom: parseFloat(s.paddingBottom), start: parseFloat(s.paddingLeft) }; })()`, returnByValue: true });
+        return ownPaddingRead(read.result.value, false, (p) => authoredSide(tab, q, p, false), async (v, p) => ((await authoredSideVars(tab, q, p, false)).includes('--q') ? 'space/025' : v)); };
+      const [opp, oz, on] = [await own('#p'), await own('#z'), await own('#n')];
+      ok('a box with no layout reads its own padding by the sides it has or the code writes, each by its token; none, none', JSON.stringify(opp) === JSON.stringify({ end: 'space/025', start: 'space/025' }) && JSON.stringify(oz) === JSON.stringify({ top: 0 }) && on === null, JSON.stringify([opp, oz, on]));
       // a square corner and an opacity the code writes with a token (to-code's var(--corner-radius-0), and its disabled
       // dim, var(--ds-dim, var(--state-disabled-opacity))): read from its words, never the design's guess (design-zero-token,
       // opacity-token); written raw, the number stays
@@ -5823,6 +5830,37 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 // 2026-11-27: a mark (data-icon, a component the library does not hold) keeps its layout as read, the room about its glyph
 // to-code writes on it, so a frame's padding goes round
 ok('a mark keeps its layout and its corners, stroke and clipping as read', ['layout', 'radius', 'border', 'overflow'].every((k) => (MARK_FIELDS || []).includes(k)));
+// (S2, 2026-12-20: a mark with no layout keeps its own padding as read, the walk's `padding` beside `layout`, as css.mjs
+// writes a frame's with no auto layout and a holder sets it on a placed drawing through its hook: a remove button's cross,
+// its start and end space/025, was read with none in every state; ownPaddingRead then names each side by its token)
+// (in a page: a data-icon mark, no flex about it, padded by its holder's hook; the walk's mark step, boxStyling's layout
+// and padding by its own halves (flowOf, paddingOf), kept by MARK_FIELDS, then ownPaddingRead on what it kept)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { authoredSide, authoredSideVars } = await import('../parity/external.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a padded mark in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await tab.send('DOM.enable'); await tab.send('CSS.enable');
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --space-025: 2px } .ds-tag__remove { --ds-cross-pad: var(--space-025) } .ds-tag__cross { display: inline-block; inline-size: 16px; block-size: 16px; padding-inline: var(--ds-cross-pad, 0) }</style><button class="ds-tag__remove"><span class="ds-tag__cross" data-icon="Cross" aria-hidden="true"></span></button>' });
+      const e = await call(tab, ([flowSrc, padSrc, marks]) => {
+        const flowOf = new Function(`return ${flowSrc}`)(), paddingOf = new Function(`return ${padSrc}`)(), px = (v) => +parseFloat(v).toFixed(2);
+        const s = getComputedStyle(document.querySelector('[data-icon]')), own = {}, e = {};
+        if (/flex/.test(s.display)) own.layout = flowOf(s, px);
+        const pad = paddingOf(s, px);
+        if (Object.values(pad).some(Boolean)) { if (own.layout) own.layout.padding = pad; else own.padding = pad; }
+        for (const k of marks) if (own[k] !== undefined) e[k] = own[k];
+        return e;
+      }, [flowOf.toString(), paddingOf.toString(), MARK_FIELDS]);
+      const q = '[data-icon]';
+      const pad = e.padding && !e.layout ? await ownPaddingRead(e.padding, false, (p) => authoredSide(tab, q, p, false), async (v, p) => ((await authoredSideVars(tab, q, p, false)).includes('--space-025') ? 'space/025' : v)) : null;
+      ok('a mark with no layout, padded by its holder\'s hook, keeps its padding through the walk and reads its start and end by their token',
+        JSON.stringify(pad) === JSON.stringify({ end: 'space/025', start: 'space/025' }), JSON.stringify({ e, pad }));
+    } finally { await browser.close(); }
+  }
+}
 // (and in a page: to-code's sheet for a mark padded about its glyph, read off its computed style by the reader's own halves
 // (flowOf, paddingOf): its layout as the design says it, its box the design's frame, 16 glyph and 4 room each side, and
 // the glyph painted on it kept to its content box)

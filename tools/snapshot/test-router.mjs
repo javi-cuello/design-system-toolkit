@@ -2844,6 +2844,14 @@ test('pointer states and the focus state derive from pseudoClasses, the one owne
   assert.strictEqual(own.focusState, 'Kept', "the project's own :focus-visible state is its focus state");
 });
 
+test('a pointer state the library lists with no pseudo-class to draw it is said, never mapped by its name', () => {
+  const said = [], was = console.warn;
+  console.warn = (...a) => said.push(a.join(' '));
+  try { contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover', Press: ':active' }, pointerStates: ['Hover', 'pressed', 'focused-ring'] } }); } finally { console.warn = was; }
+  assert.ok(said.some((l) => /pointer state pressed has no pseudoClasses entry/.test(l)) && said.some((l) => /pointer state focused-ring has no pseudoClasses entry/.test(l)), said.join('\n'));
+  assert.ok(!said.some((l) => /pointer state Hover\b/.test(l)), 'one the settings draw is not said');
+});
+
 test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {
   const house = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'standards', 'audit-settings.json'), 'utf8'))['audit-defaults'];
   const pick = (t) => [t.a11yTarget, t.a11yLevel, t.minTarget, t.textContrast, t.largeTextContrast];

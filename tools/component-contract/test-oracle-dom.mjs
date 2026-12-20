@@ -268,4 +268,10 @@ else {
   ok('a pointer state is forced as the settings name its pseudo-class, the house\'s unless given',
     argsFor(c, {}, { state: 'press' }).pseudo.join() === 'active' && argsFor(c, {}, { state: 'focus' }).pseudo.join() === 'focus-visible' && argsFor(c, {}, { state: 'tap' }, own).pseudo.join() === 'hover');
 }
+// a pointer state the library's settings give no pseudo-class (pressed, where they name only Hover and Focus) is the
+// product's prop, as propsOf offers it under those settings: passed as the state argument, never forced as a `:pressed`
+{ const c = { props: { state: { type: 'enum', role: 'interaction', values: ['default', 'hover', 'pressed'], default: 'default', pointer: ['hover', 'pressed'] } }, anatomy: {} };
+  const own = { pseudoClasses: { Hover: ':hover', Focus: ':focus-visible' } }, pr = argsFor(c, {}, { state: 'pressed' }, own), hv = argsFor(c, {}, { state: 'hover' }, own);
+  ok('a pointer state the settings draw by no pseudo-class is the state argument, not a forced pseudo-class; one they draw is forced',
+    !pr.pseudo.length && pr.args.state === 'pressed' && hv.pseudo.join() === 'hover' && !('state' in hv.args), JSON.stringify([pr, hv])); }
 console.log(`${n} passed`);

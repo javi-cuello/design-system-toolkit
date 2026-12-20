@@ -637,7 +637,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // smoothing): code places a component and leaves its look to its own sheet (to-code's PLACED, code-standard rule 5),
   // so what the markup cannot pass is code's to say. (Not its fill: on an instance that is an icon's colour, which code
   // writes)
-  const LOOK = new Set(['layout', 'radius', 'border', 'shadow', 'overflow', 'smoothing']);
+  const LOOK = new Set(['layout', 'padding', 'radius', 'border', 'shadow', 'overflow', 'smoothing']);
   // (only where the design states one: a look the reading shows and the design leaves to the component is the
   // component's own sheet drifting, a difference)
   // (and only where the reading drew the placed component's own there, asOwn: a look code drew of its own is a difference;
@@ -670,7 +670,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const swappedByProp = (el) => Object.values(contract.props || {}).some((p) => (p.type === 'instance' || p.type === 'swap') && (p.swaps || []).includes(el));
   const inInstance = (el) => { for (let up = (all[el] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return true; return false; };
   const saysWith = (el) => !swappedByProp(el) && !inInstance(el);
-  const foreignOwn = (el, field, row) => noMain(el) && field !== 'with.Size' && /^(with|layout|overflow)(\.|$)/.test(field) && !(/^with(\.|$)/.test(field) && saysWith(el)) && !/^layout\.(width|height|position)(\.|$)/.test(field) && !swapRow(el, field, row) && foreignAsOwn(el, field, row);
+  const foreignOwn = (el, field, row) => noMain(el) && field !== 'with.Size' && /^(with|layout|padding|overflow)(\.|$)/.test(field) && !(/^with(\.|$)/.test(field) && saysWith(el)) && !/^layout\.(width|height|position)(\.|$)/.test(field) && !swapRow(el, field, row) && foreignAsOwn(el, field, row);
   const foreignAsOwn = (el, field, row) => !!row && rowAnatomies(row).every((A) => {
     const x = A !== NONE && A[el], d = row.drawn ?? null;
     // (no instance there, no own to hold it to: no excuse)
@@ -2358,7 +2358,7 @@ export async function selfKeys(label, where, only = []) {
     if (!scopedTo(sheet, `ds-${c.folder}`)) unscoped.push(sheet);
     if (!need.has(c.folder)) continue;
     let spec = ''; try { spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true })); } catch { /* none: its hash says so */ }
-    own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library)), JSON.stringify(entryOf(c) || null)]);
+    own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library, undefined, settingsOf(c.folder))), JSON.stringify(entryOf(c) || null)]);
     // (with its library's settings and which library holds it: a context document's per-library settings are the project's)
     // (and the project's own icon files it draws in place, ownIconFiles: the project's, as its contract is)
     mine[c.folder] = hash([JSON.stringify(c), spec, JSON.stringify(settingsOf(c.folder)), String(libraries ? libraries.fileOf(c.folder) : ''), ...ownIconFiles(c, library).map(({ file, svg }) => `${file}\0${svg}`)]);

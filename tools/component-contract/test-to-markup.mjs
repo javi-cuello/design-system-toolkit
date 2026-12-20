@@ -125,6 +125,12 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
     && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['ＬＯＡＤＩＮＧ'] }).find((x) => x.key === 'state').busy.join())(library.Button) === 'loading'
     && /variants\.busyStates is 7/.test((() => { try { busyOf({ ...HOUSE, busyStates: 7 }); return ''; } catch (e) { return e.message; } })())); }
 ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /state\?: "rest" \| "loading";/.test(button));
+{ // (2026-12-20, a remove button's pressed: a pointer state the settings give no pseudo-class is the sheet's attribute,
+  // to-code condition's [state="pressed"], so the markup offers it as the prop's value, or no markup reaches that rule)
+  const c = { contract: 1, component: 'Remove', props: { state: { type: 'enum', values: ['default', 'hover', 'pressed'], default: 'default', role: 'interaction', pointer: ['hover', 'pressed'], figma: 'state' } }, anatomy: { root: { kind: 'container' } } };
+  const st = (t) => (propsOf(c, {}, undefined, t).find((x) => x.key === 'state') || { values: [] }).values.join();
+  ok('a pointer state with no pseudo-class in the settings is the prop\'s own value, as the sheet keys it; one with a pseudo-class is the browser\'s',
+    st(HOUSE) === 'default,pressed' && st({ ...HOUSE, pseudoClasses: { ...HOUSE.pseudoClasses, Pressed: ':active' } }) === '', st(HOUSE)); }
 ok('React: a part a later layer takes away is drawn where its own layer adds it and the other does not', /\{showIcon && !\(state === "loading"\) && \(/.test(button) && /\{state === "loading" && \(/.test(button));
 ok('React: a placed component is imported and given its values by its own names', /import \{ IconContainer \} from '\.\.\/icon-container\/icon-container';/.test(button) && /<IconContainer className="ds-button__spinner" icon="loader-circle" size="16" \/>/.test(button));
 // (S2 F10: a ring is the sheet's outline only where nothing code paints otherwise than the design may reach its band,

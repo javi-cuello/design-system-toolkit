@@ -174,6 +174,18 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // a root with no auto layout is a box all the same: a custom element is inline by default, 0 wide, so a part
   // centred at 50% of it lands at its start
   else if (root) put('display', e.width === undefined || e.width === 'hug' ? 'inline-block' : 'block');
+  // a frame with no auto layout keeps the padding bound on it (derive's element-level `padding`, a cross glyph's frame bound
+  // at its start and end): each bound side said by its logical longhand, two of one axis by that axis's shorthand, the
+  // sides the design does not bind unwritten; written as declarations, so a placer's hook on them reads as any other's.
+  // It moves nothing: the frame's size is its own (border-box, to-code's reset) and its layers are placed from its padding
+  // edge (CSS 2.2 §10.1), as Figma keeps the padding of a frame with no layout and places nothing by it
+  const ownPad = take('padding');
+  if (ownPad && typeof ownPad === 'object') {
+    for (const [axis, a, b] of [['block', 'top', 'bottom'], ['inline', 'start', 'end']]) {
+      if (ownPad[a] !== undefined && ownPad[b] !== undefined) put(`padding-${axis}`, ownPad[a] === ownPad[b] ? len(ownPad[a]) : `${len(ownPad[a])} ${len(ownPad[b])}`, literal(ownPad[a]) || literal(ownPad[b]));
+      else for (const [k, edge] of [[a, 'start'], [b, 'end']]) if (ownPad[k] !== undefined) put(`padding-${axis}-${edge}`, len(ownPad[k]), literal(ownPad[k]));
+    }
+  }
 
   // fill, hug or a size: hug is the box's own, fill grows along the parent's flow or stretches across it
   for (const [k, prop, along] of [['width', 'inline-size', row], ['height', 'block-size', !row]]) {

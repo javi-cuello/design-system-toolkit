@@ -28,7 +28,7 @@ import { expand, variantDefaults, camel, contractLibrary } from './layers.mjs';
 import { selfSiteFiles, ELEMENT } from './site.mjs';
 import { serveSite, facesMissing } from './served.mjs';
 import { facesOf } from './faces.mjs';
-import { partSeg, entryOf, entrySample, pseudoName, HOUSE } from './to-code.mjs';
+import { partSeg, entryOf, entrySample, pseudoName, pseudoClasses, HOUSE } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
@@ -433,13 +433,15 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
 
 /* ---------- one component ---------- */
 
-/* The render function's arguments for a combination, through to-markup's own API (propsOf): a pointer state is
-   forced on the page, not passed. */
+/* The render function's arguments for a combination, through to-markup's own API (propsOf, under the component's
+   settings): a pointer state the settings draw by a pseudo-class is forced on the page, not passed; one they draw by
+   none is the product's prop, passed. */
 export function argsFor(c, library, combo, settings = HOUSE) {
-  const api = propsOf(c, library), entry = entryOf(c), args = {}, pseudo = [];
+  const api = propsOf(c, library, undefined, settings), entry = entryOf(c), args = {}, pseudo = [], ps = pseudoClasses(settings);
   for (const [k, v] of Object.entries(combo)) {
     const p = c.props[k] || {};
-    if (p.role === 'interaction' && (p.pointer || []).includes(v)) { pseudo.push(pseudoName(v, settings)); continue; }
+    // (one the settings draw by no pseudo-class is the product's prop, propsOf's, as the sheet keys it: passed below)
+    if (p.role === 'interaction' && (p.pointer || []).includes(v) && ps[v]) { pseudo.push(pseudoName(v, settings)); continue; }
     if (entry && k === entry.flag) {
       const val = api.find((x) => x.type === 'value');
       if (val && v === entry.on) args[val.name] = entrySample(c, entry);

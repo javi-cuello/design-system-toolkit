@@ -425,7 +425,9 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
     const base = { key, p, name: argId(key) };
     if (p.role === 'interaction') {
-      const own = (p.values || []).filter((v) => !(p.pointer || []).includes(v));
+      // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
+      // condition's attribute, toParity's axis)
+      const ps = pseudoClasses(settings), own = (p.values || []).filter((v) => !((p.pointer || []).includes(v) && ps[v]));
       if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(settings)) });
       continue;
     }
@@ -2271,10 +2273,10 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     phpOf(host, 0, base), ''].join('\n');
 }
 
-/* The gallery's story file (frontend-build's scaffold): the controls the gallery renders the real snippet with, each
-   at its default; what a server cannot be handed there (a slot, an event) is left out, as the stories leave it out. */
-export function toGallery(c, { library = {} } = {}) {
-  const props = propsOf(c, library, PHP).filter((x) => x.type !== 'event' && x.type !== 'node');
+/* The gallery's story file (frontend-build's scaffold): the controls the gallery renders the real snippet with (propsOf,
+   under the component's settings, as its snippet is written), each at its default; what a server cannot be handed there (a slot, an event) is left out, as the stories leave it out. */
+export function toGallery(c, { library = {}, settings = HOUSE } = {}) {
+  const props = propsOf(c, library, PHP, settings).filter((x) => x.type !== 'event' && x.type !== 'node');
   const control = (x) => (x.type === 'enum' ? `['type' => 'select', 'options' => [${x.values.map(phpStr).join(', ')}], 'default' => ${phpDefault(x)}]`
     : x.type === 'boolean' ? `['type' => 'boolean', 'default' => ${phpDefault(x)}]`
     : `['type' => 'text', 'default' => ${x.type === 'number' && x.default !== undefined ? phpStr(phpDefault(x)) : phpDefault(x)}]`);
@@ -2725,7 +2727,7 @@ export function filesFor(c, folder, { framework, naming, library = {}, styleshee
   const fault = namingFault(framework, naming);
   if (fault) throw new Error(fault);
   const parity = `/* ${BANNER} */\nexport const parity = ${JSON.stringify(toParity(c, folder, { naming, library, platform, framework, settings }), null, 2)};\nexport default parity;\n`;
-  if (framework === 'kirby') return { [`${folder}.php`]: toSnippet(c, folder, { naming, library, settings, settingsOf }), 'parity.mjs': parity, [`${folder}.stories.php`]: toGallery(c, { library }) };
+  if (framework === 'kirby') return { [`${folder}.php`]: toSnippet(c, folder, { naming, library, settings, settingsOf }), 'parity.mjs': parity, [`${folder}.stories.php`]: toGallery(c, { library, settings }) };
   const ext = framework === 'react' ? 'tsx' : 'js';
   return {
     [`${folder}.${ext}`]: framework === 'react' ? toReact(c, folder, { naming, library, stylesheet, settings, settingsOf }) : toElement(c, folder, { naming, library, settings, settingsOf }),

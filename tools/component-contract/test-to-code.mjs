@@ -196,6 +196,12 @@ ok('auto layout is flex: direction, gap, padding (shortest form), alignment, eac
 { const a = toCss({ contract: 1, component: 'Pad', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 4, end: 12, bottom: 6, start: 8 } } } }, variants: [] }, 'pad', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   ok('padding that differs between start and end is written logically, so a right-to-left page keeps the design\'s start and end (a physical shorthand swapped them)',
     !sets(a, 'padding') && has(a, '.ds-pad', { 'padding-block': '0.25rem 0.375rem', 'padding-inline': '0.5rem 0.75rem' }), a); }
+// a frame with no auto layout keeps the padding bound on it (derive's element-level `padding`, a remove button's cross glyph
+// bound at its start and end, read as nothing in every state while the sheet wrote none): each bound side said, logically,
+// the sides it does not bind unwritten, and none of it a layout's
+{ const pd = declarations({ kind: 'instance', padding: { start: 'S/2', end: 'S/2' }, width: 12, height: 12 }, { holds: true }, names), d = Object.fromEntries(pd.decls), one = decl({ kind: 'container', padding: { top: 'S/2', start: 'S/4' } }, { holds: true });
+  ok('a frame\'s own padding (no auto layout) is written by its bound sides alone, never as unread', d['padding-inline'] === 'var(--s-2)' && !('padding-block' in d) && !('padding' in d) && !('display' in d) && !pd.unread.includes('padding')
+    && one['padding-block-start'] === 'var(--s-2)' && one['padding-inline-start'] === 'var(--s-4)' && !('padding-inline-end' in one) && !('padding-block-end' in one), JSON.stringify([pd, one])); }
 // (and one model key: a layer that takes the padding away resets `padding`, which unsets the logical longhands too, and one
 // that sets another asymmetric padding after it is not unset by it: the 2026-12-05 landing check read a project's field
 // padding as 0 where logical longhands and a `padding: unset` shared a rule)
@@ -2364,6 +2370,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     has(sheet, /\.ds-switch > \.ds-switch__knob$/, { 'justify-content': 'flex-end', background: 'var(--c-success)' }) && !sheetRules(sheet).some((r) => r.sel === '.ds-switch > .ds-switch__knob' && ('gap' in r.d || 'flex-direction' in r.d))
     && has(sheet, /data-on="false"[^{]*> \.ds-switch__knob$/, { 'background': 'var(--c-off)' }) && selfCheck(sw, rulesOf(sw, mains).rules, mains).length === 0);
   ok('where a variant drops the instance\'s override, the component\'s own value there (none: unset)', has(sheet, /read-only[^{]*> \.ds-switch__knob$/, { 'background': 'unset' }));
+  // the padding an instance with no auto layout has bound on itself (derive's element-level `padding`, OWN), over a
+  // component root that has none: written on the instance by its bound sides, never dropped as not its own
+  {
+    const glyph = { contract: 1, component: 'Glyph', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 } }, variants: [] };
+    const holder = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'instance', parent: 'root', component: 'Glyph', width: 12, height: 12, padding: { start: 'S/1', end: 'S/1' } } }, variants: [] };
+    const hs = toCss(holder, 'holder', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (x) => (x === 'Glyph' ? glyph : null) });
+    ok('a placed instance\'s own padding, with no auto layout, is written on it by its bound sides', has(hs, /\.ds-holder > \.ds-holder__glyph$/, { 'padding-inline': 'var(--s-1)' }) && !holds(hs, 'padding-block', /./), hs);
+  }
   // one a variant adds (a small toggle's), where a further combination drops its override: the component's own value, never unset
   const small = { ...sw, props: { ...sw.props, small: { type: 'boolean', default: false, axis: true, figma: 'Small' } }, anatomy: { root: sw.anatomy.root },
     variants: [{ when: { small: true }, add: { knob: sw.anatomy.knob } }, { when: { small: true, on: false }, set: { 'knob.background': 'C/off', 'knob.layout': null } }] };
