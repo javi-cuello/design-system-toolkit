@@ -1959,6 +1959,20 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       };
       { const s = scaledAs(y), placeless = (m) => { const o = { ...m }; for (const f of reading ? ['absolute', 'constraints'] : ['absolute']) if (s[f] === undefined) delete o[f]; return o; };
         if (s !== y && look(arcForm(s)) === look(arcForm(placeless(x)))) return true; }
+      // a part stretched to its parent (Figma's stretch constraint, both edges held at its offsets) is as big as the
+      // instance makes that parent less those offsets, a size its component states none of (its constraints and offsets
+      // say it, figma-fact:resize-moves-absolute-by-constraint, figma-fact:absolute-follows-constraints-in-instance): no override (a focus ring 4 out on every side of a
+      // 16 box, 24 in the instance); compared without that size, the rest as below
+      const stretchedAs = (y) => {
+        const c = x.constraints || {}, a = x.absolute || {}, pi = anatomy[anatomy[k].parent] || {}, r = { ...y };
+        let any = false;
+        for (const [axis, size, near, far] of [['horizontal', 'width', 'x', 'end'], ['vertical', 'height', 'y', 'bottom']]) {
+          if (c[axis] !== 'stretch' || x[size] !== undefined || ![pi[size], y[size], a[near], a[far]].every((v) => typeof v === 'number')) continue;
+          if (Math.abs(y[size] - (pi[size] - a[near] - a[far])) > 0.5) return y;
+          delete r[size]; any = true;
+        }
+        return any ? r : y;
+      };
       // an icon's size said by its width, as code says it (a Size that is its width and height): to-figma's iconSize
       // equivalence, for a reading (from-code)
       const sized = (y) => { const { Size, ...w } = y.with || {}; const same = Size != null && String(Size) === String(y.width) && y.width === y.height; const { with: _, ...r } = y; return same ? (Object.keys(w).length ? { ...r, with: w } : r) : y; };
@@ -1967,12 +1981,12 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // Checkbox icon's box at 1, 1, scaled), so their absence is the component's own; one the reading does state is
       // compared, so a part code places elsewhere stays a difference (a design's are compared as walked, above)
       const unstated = (m, by) => { const r = { ...m }; for (const f of ['absolute', 'constraints']) if (by[f] === undefined) delete r[f]; return r; };
-      if (reading) return look(arcForm(sized(y))) === look(arcForm(unstated(sized(x), y)));
+      if (reading) return [y, stretchedAs(y)].some((v) => look(arcForm(sized(v))) === look(arcForm(unstated(sized(x), v))));
       // a design's: its component's part as the walk records it inside an instance (asInInstance), where the walk keeps
       // no point of its own: one placed out of an auto layout's flow at a point keeps it and its constraints there
       // (element), so is compared whole (one the design states at the component's point is its own above, any other kept)
       const walked = (m) => (m.absolute && m.position === 'absolute' ? m : asInInstance({ ...m }));
-      return look(arcForm(y)) === look(arcForm(walked(x)));
+      return [y, stretchedAs(y)].some((v) => look(arcForm(v)) === look(arcForm(walked(x))));
     };
     // (and a slot the instance fills holds what its caller put there, every layer of it said, one like a sample too: a
     // drawing then holds the slot to them alone, its samples taken out, which a cut one would be, to-figma's slotsHeld)

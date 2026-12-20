@@ -635,6 +635,30 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     && 'chip/text' in derive(holder('Text/strong', 'Save'), ['Chip']).anatomy && selfCheck(holder('Text/danger', 'Save'), over, ['Chip'], { mains }).length === 0);
 }
 {
+  // (2026-12-20) a layer stretched to its parent in a placed component (a focus ring 4 out on every side of a 16 box) is
+  // as big there as the parent less its offsets, 24, a size its component states none of: no override, left out. Kept, an
+  // instance the walk opened at one combination stated the ring and one it left closed at another removed it, so the
+  // contract said no ring where the placed component draws one (a radio's checked focus state)
+  const ring = (w) => ({ name: 'Ring', type: 'RECTANGLE', x: -4, y: -4, w, h: w, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', strokes: ['Border/focus'], strokeWeight: 2 });
+  const box = (w) => ({ name: 'Box', type: 'FRAME', x: 4, y: 4, w: 16, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'RECTANGLE', x: 0, y: 0, w: 16, h: 16, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['Bg/dot'] }, ring(w)] });
+  const mark = { name: 'Mark', id: '9:40', props: { Checked: ['False', 'True'] }, variants: ['False', 'True'].map((v) => ({ name: `Checked=${v}`, type: 'COMPONENT', layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', children: [box(24)] })) };
+  const placed = (v, open, w) => ({ name: 'Mark', type: 'INSTANCE', instanceOf: 'Mark', props: { Checked: v }, layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', ...(open && { overrides: ['name'], children: [box(w)] }) });
+  const radio = (w) => ({ name: 'Radio', id: '9:41', props: { Checked: ['False', 'True'] }, variants: [
+    { name: 'Checked=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('False', true, w)] },
+    { name: 'Checked=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('True', false)] }] });
+  const mains = mainsFrom({ Mark: mark }), said = (c) => JSON.stringify([c.anatomy, c.variants]);
+  const same = derive(radio(24), ['Mark'], { mains }), over = derive(radio(28), ['Mark'], { mains });
+  // covers derive: instance-overrides nested-instance
+  ok('a layer stretched to its parent in a placed component, as big as the parent less its offsets, is its component\'s: left out, never removed where the walk leaves the instance closed; another size stays an override',
+    !/mark\/box/.test(said(same)) && over.anatomy['mark/box/ring'] && over.anatomy['mark/box/ring'].width === 28, said(same));
+  // a reading's alike: code reads the ring's drawn size and no constraints there, its component's all the same
+  const placeless = (k) => { const { constraints: _c, absolute: _a, parent: _p, ...r } = mains('Mark').anatomy[k]; return r; };
+  const read = (w) => { const A = { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', with: { Checked: 'False' }, width: 24, height: 24, order: 0 }, 'mark/box': { kind: 'container', parent: 'mark', width: 16, height: 16, order: 0 }, 'mark/box/dot': { ...placeless('box/dot'), parent: 'mark/box' }, 'mark/box/ring': { ...placeless('box/ring'), parent: 'mark/box', width: w, height: w } };
+    ownInsides(A, mains, { partial: true, reading: true }); return Object.keys(A); };
+  ok('…and in a reading, the ring code draws as big as the parent less the offsets is its component\'s; another size stays',
+    !read(24).includes('mark/box/ring') && read(28).includes('mark/box/ring'), JSON.stringify([read(24), mains('Mark').anatomy]));
+}
+{
   // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)
   // (2026-12-18) an icon a held instance's swap puts in, its target held too: drawn at the size the component places it
   // (its glyph scaled to it) and in the colour the component gives its own icon (Figma keeps that override across the
