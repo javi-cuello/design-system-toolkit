@@ -1187,14 +1187,14 @@ export function scratchOf(run, L) {
   let last;
   // (a note pushed straight after the check for it is one that guarded itself)
   const notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
-  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx, lacking: new Set() };
+  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx, lacking: new Set() };
   C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
   C.stale = () => [...run.undrawn].some((k) => !before.has(k));
   C.merge = () => {
     for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
     run.ties.push(...C.ties);
     for (const [rule, ats] of Object.entries(A.out())) run.A.add(rule, ...ats);
-    for (const k of ['declared', 'layered', 'ownIcon', 'boxKept', 'boxGone', 'undrawn', 'lacking']) for (const x of C[k]) run[k].add(x);
+    for (const k of ['declared', 'layered', 'ownIcon', 'boxKept', 'boxGone', 'inherited', 'undrawn', 'lacking']) for (const x of C[k]) run[k].add(x);
     for (const [k, v] of own) if (!run.a11y.has(k)) run.a11y.set(k, v);
     if (run.remPx == null) run.remPx = C.remPx;
   };
@@ -2249,22 +2249,26 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
 }
 
 /* Each mark labelGlyphs read as a design component's instance (`said`) that the code sets no colour on of its own (`own`,
-   the ids whose color or fill the code authors): the colour read there is the colour around it, no override of the
+   the ids whose color or fill the code authors; `inherited` the ids markInherits read the keyword currentColor on,
+   whose keyword stays): the colour read there is the colour around it, no override of the
    icon, so it is taken off, in the base, a variant's added layers and every variant's set of it. The toolkit's sheet
    writes a colour the design sets on an icon, or on its glyph inside, as the icon's own color (to-code's glyph
    colour), so on the self leg a mark with none is one the design leaves its own colour: read from the code, never the
    design. Changes the reading in place; true where any colour was taken off. Tested by test-from-code.mjs. */
-export function ownGlyphColour(fromCode, said, own = new Set()) {
+export function ownGlyphColour(fromCode, said, own = new Set(), inherited = new Set()) {
   const ids = new Set();
   for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) if (said.has(e) && !own.has(id)) ids.add(id);
   let took = false;
   for (const id of ids) {
     // (only where the said mark is what is drawn there: a variant's added layer of another kind, or a set that draws
     // another kind there, keeps its colour)
-    // (nor the keyword currentColor: read only where the code's own paint, followed up its var chain, is that keyword
-    // (markInherits, keywordFill), the code's statement that the glyph takes the colour around it, as the design paints
-    // it; taken off, the drawing's main colour came back in its place. 2026-12-20, a button's chevron)
-    const around = (c) => c !== 'currentColor';
+    // (nor the keyword currentColor where markInherits read it (`inherited`, by where it came from, never by its value):
+    // the code's own paint the keyword and the design's glyph painted currentColor, the code's statement that the glyph
+    // takes the colour around it; taken off, the drawing's main colour came back in its place. 2026-12-20, a button's
+    // chevron. keywordFill differs: it reads the code's keyword on any box, with no look at the design, so a keyword it
+    // wrote on a said mark is the colour around it and goes, as any other; the reader writes it on no mark the design
+    // is read for, so a mark's keyword at one render is markInherits' alone)
+    const around = (c) => !(inherited.has(id) && inheritsColour(c));
     for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) if (a[id] && said.has(a[id]) && 'background' in a[id] && around(a[id].background)) { delete a[id].background; took = true; }
     for (const v of fromCode.variants || []) if (v.set && `${id}.background` in v.set && !(`${id}.kind` in v.set) && !(`${id}.asset` in v.set) && around(v.set[`${id}.background`])) { delete v.set[`${id}.background`]; took = true; }
   }
@@ -2275,8 +2279,9 @@ export function ownGlyphColour(fromCode, said, own = new Set()) {
    with, markFill's, named; `now` the colour the reading says there after its glyph's): a placed component the library
    does not hold, drawn as a mark with its surface painted (a button's brand fill), which to-code writes as a box's
    background. Such a fill is no colour around a glyph, so ownGlyphColour keeps it; one the glyph's colour replaced
-   (iconHere) is the glyph's. Tested by test-from-code.mjs. */
-export const boxFillKept = (mark, box, now) => !!mark && box != null && JSON.stringify(box) === JSON.stringify(now);
+   (iconHere) is the glyph's, and one the code paints currentColor is the colour around it, no surface of its own.
+   Tested by test-from-code.mjs. */
+export const boxFillKept = (mark, box, now) => !!mark && box != null && !inheritsColour(box) && JSON.stringify(box) === JSON.stringify(now);
 /* The ids whose colour is the code's own (ownGlyphColour's `own`): those whose color or fill it authors (`ownIcon`), and
    each whose box fill was kept (`kept`, boxFillKept) at no render where its glyph's colour replaced it (`gone`): a mark
    kept at one combination and replaced at another keeps no colour as its own, as one id holds every render. Tested by
@@ -5357,7 +5362,7 @@ async function main() {
   // (only where the instance's component holds that layer: one it does not is read, and said)
   const insides = figmaContract ? instanceInsides(m.elements, figmaContract, (n) => [...official.values()].find((c) => c.component === n) || null) : null;
   if (insides) m = { ...m, elements: insides.elements };
-  const layered = new Set(), ownIcon = new Set(), boxKept = new Set(), boxGone = new Set();
+  const layered = new Set(), ownIcon = new Set(), boxKept = new Set(), boxGone = new Set(), inherited = new Set();
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();
   const a11y = new Map();
@@ -5417,7 +5422,7 @@ async function main() {
       }
     };
     const undrawn = new Set();
-    const RUN = { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y, undrawn, forwarded: new Map(), remPx: null, lacking: new Set() };
+    const RUN = { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, inherited, a11y, undrawn, forwarded: new Map(), remPx: null, lacking: new Set() };
     await show({});
     // the code's own props and their starting values
     const story = await L.api();
@@ -5533,7 +5538,7 @@ async function main() {
       return typeof r.width === 'number' ? r.width : r.width === 'fill' && r.canvas && typeof r.canvas.width === 'number' ? r.canvas.width : room;
     };
     const read = async (asked, C = RUN) => {
-      const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y } = C;
+      const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, inherited, a11y } = C;
       // (the code's args; `asked` keeps a boolean said by an empty text a boolean, as the design's combination names it)
       const words = { words: L.container !== '#storybook-root' };
       let args = emptiedArgs(asked, props, words);
@@ -6525,10 +6530,13 @@ async function main() {
         } else if (x.background) {
           // (a fill the code writes as currentColor, followed up its var chain, painted in the very colour the box
           // inherits, measured: that keyword (to-code writes it); else the token its var chain names (tok))
+          // (a mark the design is read for is no box keywordFill reads: whether its keyword is the glyph's colour is
+          // markInherits' one decision, per render, below; a box the code paints that keyword is no surface of its own)
           const says = await authoredCurrentColor(L.tab, styledAt(id), 'background', styles);
-          const colour = says ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
+          const byDesign = !!figmaContract && mark.has(id);
+          const colour = says && !byDesign ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
           x.background = keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
-          boxFill = x.background;
+          boxFill = byDesign && says === true ? undefined : x.background;
         }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
         delete x.icon;
@@ -6554,7 +6562,9 @@ async function main() {
           // to; a mark painted with a token stays that token: markInherits)
         if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) {
             const paint = figmaContract && await authoredPaintKeyword(L.tab, styledAt(id), mark.has(id), styles);
-            x.background = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint) ? 'currentColor' : icon;
+            const kw = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint);
+            x.background = kw ? 'currentColor' : icon;
+            if (kw) inherited.add(id);
             if (boxFill != null) boxGone.add(id);
           }
           else if (boxFill != null && markOwnOnly(own, byMark)) boxGone.add(id);
@@ -7179,7 +7189,7 @@ async function main() {
       // icon: to-code writes a colour the design sets on an icon, or inside it, as the icon's own color; read from the
       // code, so what asIcon would drop on the design's word is gone first: ownGlyphColour)
       const ownColour = ownColourIds(ownIcon, boxKept, boxGone);
-      if (L.self && ownGlyphColour(fromCode, saidGlyphs, ownColour)) declared.add('glyph-colour');
+      if (L.self && ownGlyphColour(fromCode, saidGlyphs, ownColour, inherited)) declared.add('glyph-colour');
       const asIcon = (id, e, when = null) => {
         const fe = figmaEl(id), said = saidGlyphs.has(e);
         // (an icon in a folder, Icon/house, or one named bare, as a library that keeps its icons unfoldered names them: Add)

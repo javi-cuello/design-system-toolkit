@@ -829,15 +829,34 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   { const chev = { kind: 'instance', parent: 'container/after', order: 0, width: 12, height: 12, background: 'currentColor', component: 'Chevron down', key: 'kc' };
     const kw = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconAfter: true }, add: { 'container/after/chevronDown': chev } },
       { when: { iconAfter: true, appearance: 'primary' }, set: { 'container/after/chevronDown.background': 'currentColor', 'container/after/chevronDown.modes': { h: 'primary' } } }] };
-    ownGlyphColour(kw, new Set([chev]));
+    ownGlyphColour(kw, new Set([chev]), new Set(), new Set(['container/after/chevronDown']));
     ok('ownGlyphColour: a said mark read as the keyword currentColor (the code\'s own paint, markInherits) keeps it, in an added layer and a variant\'s set',
-      chev.background === 'currentColor' && kw.variants[1].set['container/after/chevronDown.background'] === 'currentColor', JSON.stringify(kw)); }
+      chev.background === 'currentColor' && kw.variants[1].set['container/after/chevronDown.background'] === 'currentColor', JSON.stringify(kw));
+    // (review: kept by where the keyword came from, markInherits' ids, never by its value: a keyword keywordFill wrote on
+    // a mark's box, with no look at the design, is the colour around it and goes)
+    const kf = { ...chev }, other = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconAfter: true }, add: { 'container/after/chevronDown': kf } },
+      { when: { iconAfter: true, appearance: 'primary' }, set: { 'container/after/chevronDown.background': 'currentColor' } }] };
+    ownGlyphColour(other, new Set([kf]));
+    ok('ownGlyphColour (review): a said mark\'s keyword markInherits did not read is the colour around it, taken off in an added layer and a variant\'s set',
+      !('background' in kf) && !('container/after/chevronDown.background' in other.variants[1].set), JSON.stringify(other)); }
+  // (review: the three steps in the order the reader runs them: ownGlyphColour keeps markInherits' keyword, markColourInside
+  // puts it on the drawing's glyph, and modesInside lays no main colour (color/icon) over it)
+  { const main = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16 }, box: { kind: 'container', parent: 'root', width: 16 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', collections: { 'C/icon': 'Col' }, width: 16 } }, variants: [] };
+    const mains = (n) => (n === 'Chev' ? main : null), atP = (m) => m.anatomy;
+    const run = (inh) => { const mark = { kind: 'instance', parent: 'root', component: 'Chev', width: 12, background: 'currentColor', key: 'kc' };
+      const r = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { i: true }, add: { 'root/mark': mark } }] };
+      ownGlyphColour(r, new Set([mark]), new Set(), inh); markColourInside(r, mains, atP); modesInside(r, mains, atP); return r; };
+    const kept = run(new Set(['root/mark'])), gone = run(new Set()), g = kept.variants[0].add['root/mark/box/glyph'];
+    ok('ownGlyphColour → markColourInside → modesInside: markInherits\' keyword ends on the drawing\'s glyph, never the main\'s colour; one it did not read leaves none',
+      g && g.background === 'currentColor' && !('collections' in g) && !('background' in kept.variants[0].add['root/mark'])
+      && !JSON.stringify(gone).includes('currentColor') && !JSON.stringify(gone).includes('C/icon'), JSON.stringify([kept, gone])); }
   // a mark's box fill (markFill: a placed button the library does not hold, its surface painted) is the code's own fill,
   // never the colour around a glyph: kept where it is still what the reading says there, not where the glyph's colour
   // replaced it (iconHere) nor where no box was filled (S2 F20, a page layout's create button lost its brand fill)
   ok('boxFillKept: a mark whose box the code fills keeps it as its own colour; a glyph colour put over it, a part no mark, or no fill, does not',
     boxFillKept(true, 'Brand', 'Brand') && !boxFillKept(true, 'Brand', 'Ink') && !boxFillKept(false, 'Brand', 'Brand') && !boxFillKept(true, undefined, undefined)
     && boxFillKept(true, ['Brand', 'IMAGE:x'], ['Brand', 'IMAGE:x']));
+  ok('boxFillKept (review): a mark\'s box the code paints currentColor is the colour around it, no surface fill of its own', !boxFillKept(true, 'currentColor', 'currentColor'));
   // (review: one id holds every render, so a box fill kept at one combination and replaced by the glyph's colour at
   // another is no colour of its own; a colour the code authors stays its own)
   ok('ownColourIds: the authored, and each box fill kept at no render where the glyph replaced it',
