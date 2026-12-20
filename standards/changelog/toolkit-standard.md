@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.109.0 (2026-12-20): §D 28: a parked piece names its plan back, `outcome: park — fix: <approach>; reopens: <what frees it>`; the hooks refuse a bare park, naming the shape (report cd330879).
 - 2.108.0 (2026-12-19): §D 28: a turn whose calls show a failure (a background job unfinished, a red land or check, a timeout, a review's second round) writes its `lesson:` line that turn, in the reply or the plan.
 - 2.107.0 (2026-12-19): §D 28: a piece closing on evidence of a repeatable mistake writes `lesson: report <id> — …` or `lesson: none — <why>`; §D 8: a report's `--meanwhile` shows in every session's brief until it settles.
 - 2.106.0 (2026-12-19): §D 13 Review: a change that must keep a behaviour goes to review with an equality test over generated inputs, never hand-picked cases alone.

@@ -1128,6 +1128,14 @@ test('a plan outlives its pieces: each close measures again into it, and only a 
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours'));
   assert.match(String(stopGate(s.id, s.file, REPOS, close)), /"outcome:" line under Goal/, 'a piece closes on one of four outcomes (§D 28)');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours\noutcome: land'));
+  const parked = (o) => fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\nx\ncourse: kept; the split shows most rows are ours\n${o}`));
+  parked('outcome: park');
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /parks with no plan to come back: write it as "outcome: park — fix: <approach>; reopens: <what frees it>"/, 'a bare park is refused, naming the shape it wants (report cd330879)');
+  parked('outcome: park — waits on F4');
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /parks with no plan to come back/, 'a park with only its why is refused too');
+  parked('outcome: park — fix: retry the reader once F4 lands; reopens: F4 merged');
+  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a park naming its fix and what reopens it closes the piece');
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours\noutcome: land'));
   assert.equal(stopGate(s.id, s.file, REPOS, close), null);
   assert.equal(fs.existsSync(planPath(s.id)), true, 'the plan is kept for the next piece');
   assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: Array(150).fill('b').join('\n') } }, TOOLKIT)), /Write the plan/, 'the next piece completes the same plan, not a blank one');
@@ -1150,8 +1158,8 @@ test('a staged plan\'s head: from its title, past a leading status line and fenc
   assert.equal(headLines('# Plan\n```\n# c\n```\n' + body) > 80, true, 'a heading in a fence is not the log');
   assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 78);
   assert.equal(headLines('# Plan\n' + 'l\n\n'.repeat(60) + '# Log\n'), 60, 'blank lines are not counted');
-  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — waits on F4', 'outcome: park, waits on F4', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
-  for (const no of ['outcome: land | split | park | kill', 'outcome: land, park', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
+  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — fix: retry the reader once F4 lands; reopens: F4 merged', 'outcome: parked, fix: a cached reader; reopens: the person rules', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
+  for (const no of ['outcome: park', 'outcome: park — waits on F4', 'outcome: parked — waits on the person', 'outcome: park — fix: a cached reader', 'outcome: land | split | park | kill', 'outcome: land, park', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
 });
 
 test('a plan is done only by a line saying so, never a sentence about when it will be', () => {
@@ -1748,14 +1756,16 @@ test('piece appetite: once its duration is spent, the plan gate refuses a new ag
   const tree = { id: 'wt1', name: 'Bash', input: { command: 'bin/worktree parser' } };
   const ed = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: 'b' } };
   const gate = (c) => planGate(s.id, s.file, REPOS, c, TOOLKIT);
-  assert.match(String(gate(agent)), /^Appetite spent: [^\n]*outcome:[^\n]*land or park\.$/, 'a new agent past the appetite is refused, in one line');
+  assert.match(String(gate(agent)), /^Appetite spent: [^\n]*outcome:[^\n]*land or park \("outcome: park — fix: <approach>; reopens: <what frees it>"\)\.$/, 'a new agent past the appetite is refused, in one line');
   assert.match(String(gate(tree)), /^Appetite spent/, 'a new worktree too');
   assert.equal(gate(ed), null, 'an edit is never refused for the appetite');
   assert.equal(gate({ id: 'run1', name: 'Agent', input: running.message.content[0].input }), null, 'a run already started is never refused');
   fs.writeFileSync(planPath(s.id), text('x\noutcome: split into two'));
   assert.match(String(gate(agent)), /^Appetite spent/, 'split settles nothing: land or park');
-  fs.writeFileSync(planPath(s.id), text('x\noutcome: park — waits on the person'));
-  assert.equal(gate(agent), null, 'an outcome of park lets the next run start');
+  fs.writeFileSync(planPath(s.id), text('x\noutcome: park'));
+  assert.match(String(gate(agent)), /^Appetite spent/, 'a bare park settles nothing: it names no way back');
+  fs.writeFileSync(planPath(s.id), text('x\noutcome: park — fix: a cached reader; reopens: the person rules on F4'));
+  assert.equal(gate(agent), null, 'a park with its fix and what reopens it lets the next run start');
   s.clean();
 });
 
@@ -1795,7 +1805,7 @@ test('piece clock: plans are matched by path, an earlier piece\'s outcome settle
   fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader\noutcome: land'), outcomes: 'outcome: land', at: t0 }) + '\n');
   const agent = { id: 'o-new', name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } };
   assert.match(String(planGate(s.id, s.file, REPOS, agent, TOOLKIT)), /^Appetite spent/, 'the outcome the piece started with is the last piece\'s: it settles nothing');
-  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — waits on the person'));
+  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — fix: a cached reader; reopens: the person rules'));
   assert.equal(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-2' }, TOOLKIT), null, 'an outcome written in this piece settles it');
   fs.rmSync(P, { force: true }); s.clean();
 });

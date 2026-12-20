@@ -1394,13 +1394,20 @@ export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_
 const remeasured = (text) => /^\W*after\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Measure'));
 // and the course re-assessed from it: a "course:" line under Goal, what the measure says of the direction (kept, corrected, why)
 const reassessed = (text) => /^\W*course\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Goal'));
-// and the piece's outcome, one of four (§D 28): landed, split into pieces, parked with what unblocks it, or killed
-// a list of choices (land | park, land, park) is no outcome; an outcome followed by its why (park, waits on F4) is one
-export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)(?![-\w])(?!\s*[|/])(?!\s*,\s*(?:land|landed|split|park|parked|kill|killed)\b)/im;
+// and the piece's outcome, one of four (§D 28): landed, split into pieces, parked with its fix and what reopens it, or killed
+// a list of choices (land | park, land, park) is no outcome; an outcome followed by its why (land, waits on F4) is one;
+// a park counts only with its plan back, PARK_SHAPE: a bare park, or one with only a why, is no outcome
+export const PARK_SHAPE = 'outcome: park — fix: <approach>; reopens: <what frees it>';
+const PARKS = String.raw`(?:park|parked)(?=[ \t*_\x60"]*[—–:,-]?[ \t]*fix\W*:[ \t]*[^;\s][^;\n]*;[ \t]*reopens\W*:[ \t]*\S)`;
+const outcomeOf = (words) => new RegExp(String.raw`^\W*outcome\W*:[ \t*_\x60"]*(${words}|${PARKS})(?![-\w])(?!\s*[|/])(?!\s*,\s*(?:land|landed|split|park|parked|kill|killed)\b)`, 'im');
+export const OUTCOME = outcomeOf('land|landed|split|kill|killed');
+// an outcome line that parks without PARK_SHAPE: refused, naming the shape it wants
+const BARE_PARK = /^\W*outcome\W*:[ \t*_`"]*park(?:ed)?(?![-\w])/im;
+export const parkGap = (goal) => BARE_PARK.test(goal) && !OUTCOME.test(goal) ? `its "outcome:" line parks with no plan to come back: write it as "${PARK_SHAPE}" (§D 28)` : '';
 const concluded = (text) => OUTCOME.test(section(text, 'Goal'));
 export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
 // an outcome that settles a piece past its appetite or its review cap: it lands or it parks, never extended (§D 28)
-export const SETTLED = /^\W*outcome\W*:[ \t*_`"]*(land|landed|park|parked)(?![-\w])(?!\s*[|/])(?!\s*,\s*(?:land|landed|split|park|parked|kill|killed)\b)/im;
+export const SETTLED = outcomeOf('land|landed');
 // a call that starts a new run: an agent, or a worktree made with bin/worktree
 const WORKTREE_RUN = /(^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/worktree(?![\w.-])/;
 const spawns = (c) => c.name === 'Agent' || c.name === 'Task' || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
@@ -1411,7 +1418,7 @@ export function appetiteSpent(text, plan, now = Date.now()) {
   if (planDone(text)) return '';
   const budget = section(text, 'Budget'), piece = pieceStart(text, plan, section(text, 'Goal'), budget, now), ms = appetiteMs(budget);
   if (!piece || now - piece.at <= ms || settled(text, plan)) return '';
-  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - piece.at) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park.`;
+  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - piece.at) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park ("${PARK_SHAPE}").`;
 }
 /* The Goal's outcome says land or park for this piece: an outcome line the open piece's start record already saw is an
    earlier piece's. A plan with no appetite keeps no start record, so any land or park outcome counts there. */
@@ -1421,7 +1428,7 @@ export function settled(text, plan) {
   const piece = openPiece(plan, goal);
   return !piece || outcomeLines(goal) !== piece.outcomes;
 }
-export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park; fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
+export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park ("${PARK_SHAPE}"); fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
 
 /* Plans other sessions left open (no Status: done), oldest first: each is taken up, revised or marked done. */
 export function openPlans(session, dir = stateDir()) {
@@ -1470,8 +1477,9 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     const owes = text === null ? [] : [...(!planDone(text) ? progressGaps(text, goal, plan) : []), ...lessonGaps(st, text, goal, openPiece(plan, goal), { session })];
     if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || !concluded(text) || (Number.isFinite(began) && changed + SLACK < began))) {
       carry(session, st); save(session, st);
-      if (planDone(text) && remeasured(text) && !concluded(text)) return `The plan at ${plan} is marked done but says no outcome: add an "outcome:" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28). Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
-      return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and an \"outcome:\" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28); update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.` + (owes.length ? ` It also owes ${owes.join('; ')}.` : '');
+      if (remeasured(text) && !concluded(text) && parkGap(goal)) return `The plan at ${plan} ${parkGap(goal)}. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
+      if (planDone(text) && remeasured(text) && !concluded(text)) return `The plan at ${plan} is marked done but says no outcome: add an "outcome:" line under Goal, one of land, split, park ("${PARK_SHAPE}") or kill (§D 28). Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
+      return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and an \"outcome:\" line under Goal, one of land, split, park (\"${PARK_SHAPE}\") or kill (§D 28); update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.` + (owes.length ? ` It also owes ${owes.join('; ')}.` : '');
     }
     if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
     if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
