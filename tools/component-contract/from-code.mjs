@@ -2261,8 +2261,12 @@ export function ownGlyphColour(fromCode, said, own = new Set()) {
   for (const id of ids) {
     // (only where the said mark is what is drawn there: a variant's added layer of another kind, or a set that draws
     // another kind there, keeps its colour)
-    for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) if (a[id] && said.has(a[id]) && 'background' in a[id]) { delete a[id].background; took = true; }
-    for (const v of fromCode.variants || []) if (v.set && `${id}.background` in v.set && !(`${id}.kind` in v.set) && !(`${id}.asset` in v.set)) { delete v.set[`${id}.background`]; took = true; }
+    // (nor the keyword currentColor: read only where the code's own paint, followed up its var chain, is that keyword
+    // (markInherits, keywordFill), the code's statement that the glyph takes the colour around it, as the design paints
+    // it; taken off, the drawing's main colour came back in its place. 2026-12-20, a button's chevron)
+    const around = (c) => c !== 'currentColor';
+    for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) if (a[id] && said.has(a[id]) && 'background' in a[id] && around(a[id].background)) { delete a[id].background; took = true; }
+    for (const v of fromCode.variants || []) if (v.set && `${id}.background` in v.set && !(`${id}.kind` in v.set) && !(`${id}.asset` in v.set) && around(v.set[`${id}.background`])) { delete v.set[`${id}.background`]; took = true; }
   }
   return took;
 }

@@ -823,6 +823,15 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('ownGlyphColour: a said mark the code colours none of its own loses the colour read around it, in the base, a variant\'s set and its added layers; one it colours keeps its own',
     tookCol && !('background' in col.anatomy.a) && !('a.background' in col.variants[0].set) && !('background' in col.variants[0].add.c) && col.anatomy.b.background === 'Red' && col.variants[0].set['b.background'] === 'Pink'
     && ownGlyphColour(col, saidCol, new Set(['b'])) === false, JSON.stringify(col));
+  // the real page's shape (atlassian button, 2026-12-20): a chevron mark a variant adds (iconAfter), said, no colour of the
+  // code's own, read currentColor (markInherits: its paint the keyword, the design's glyph currentColor): kept, else the
+  // drawing's main colour (color/icon) came back on its glyph (markColourInside, modesInside)
+  { const chev = { kind: 'instance', parent: 'container/after', order: 0, width: 12, height: 12, background: 'currentColor', component: 'Chevron down', key: 'kc' };
+    const kw = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconAfter: true }, add: { 'container/after/chevronDown': chev } },
+      { when: { iconAfter: true, appearance: 'primary' }, set: { 'container/after/chevronDown.background': 'currentColor', 'container/after/chevronDown.modes': { h: 'primary' } } }] };
+    ownGlyphColour(kw, new Set([chev]));
+    ok('ownGlyphColour: a said mark read as the keyword currentColor (the code\'s own paint, markInherits) keeps it, in an added layer and a variant\'s set',
+      chev.background === 'currentColor' && kw.variants[1].set['container/after/chevronDown.background'] === 'currentColor', JSON.stringify(kw)); }
   // a mark's box fill (markFill: a placed button the library does not hold, its surface painted) is the code's own fill,
   // never the colour around a glyph: kept where it is still what the reading says there, not where the glyph's colour
   // replaced it (iconHere) nor where no box was filled (S2 F20, a page layout's create button lost its brand fill)
