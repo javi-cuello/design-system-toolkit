@@ -658,6 +658,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const m = derive(mixed, ['Mark'], { mains }), drawn = (v) => expand(m, { checked: v })['mark/box/ring'];
   ok('…but one another variant keeps as an override is kept where it is only stretched: never removed nor dropped where drawn',
     !/"remove":\[[^\]]*mark\/box/.test(said(m)) && drawn(false) && drawn(false).width === 24 && drawn(true) && drawn(true).width === 28, said(m));
+  // (2026-12-20) the cut is a design's derive alone (anatomies' passes, `stretched`): any other caller of ownInsides, to-figma's
+  // test of a hidden layer or a contract drawn back, compares the size as stated (the walk's copy: no point, no constraints
+  // but a scale on both axes, asInInstance), or a placed tab's swapped icon, stated beside its stretched indicator, was cut as its component's in the reading (material3 tabs, a videocam drawn null)
+  const asDesign = (stretched) => { const own = (k) => { const e = JSON.parse(JSON.stringify(mains('Mark').anatomy[k])); delete e.absolute; if (!(e.constraints && e.constraints.horizontal === 'scale' && e.constraints.vertical === 'scale')) delete e.constraints; return e; };
+    const A = { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', with: { Checked: 'False' }, width: 24, height: 24, order: 0 }, 'mark/box': { ...own('box'), parent: 'mark' }, 'mark/box/dot': { ...own('box/dot'), parent: 'mark/box' }, 'mark/box/ring': { ...own('box/ring'), parent: 'mark/box', width: 24, height: 24 } };
+    ownInsides(A, mains, { partial: true, ...(stretched && { stretched }) }); return Object.keys(A); };
+  ok('…and only a design\'s derive cuts it: ownInsides asked by any other caller keeps the stretched size as stated',
+    asDesign(false).includes('mark/box/ring') && !asDesign(true).includes('mark/box/ring'), JSON.stringify([asDesign(false), asDesign(true)]));
 }
 {
   // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)

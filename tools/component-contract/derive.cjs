@@ -1217,7 +1217,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     const whole = new Set();
     for (let grew = true; grew;) {
       grew = false;
-      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: NODE_IDS.get(f.anatomy) }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
+      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: NODE_IDS.get(f.anatomy), stretched: true }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
     // (and, for `found` alone, an instance walked with no layer showing, `emptied`: its every layer hidden there, which no
     // layer of the contract can say, so the drawing hides them all; never a reason to keep it whole elsewhere, which would
@@ -1233,12 +1233,12 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     const stretchedKept = new Set();
     for (const [i, f] of flat.entries()) {
       const a = JSON.parse(JSON.stringify(f.anatomy)), hits = new Set();
-      ownInsides(a, mains, { whole, emptied: emptiedOf(i), ids: NODE_IDS.get(f.anatomy), stretchedHits: hits });
+      ownInsides(a, mains, { whole, emptied: emptiedOf(i), ids: NODE_IDS.get(f.anatomy), stretchedHits: hits, stretched: true });
       for (const k of Object.keys(a)) if (!hits.has(k) && f.anatomy[k] && !Object.keys(a).some((o) => o.startsWith(k + '/') && hits.has(o))) stretchedKept.add(k);
     }
     for (const [i, f] of flat.entries()) {
       const emptied = emptiedOf(i);
-      const here = new Set(), fo = new Set(), cuts = new Set(), parts = ownCut ? new Map() : null; ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts, cutParts: parts, stretchedKept }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      const here = new Set(), fo = new Set(), cuts = new Set(), parts = ownCut ? new Map() : null; ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts, cutParts: parts, stretchedKept, stretched: true }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
       // (`ownCut`: by the same `when`, each layer cut as its component's own, as the design states it: what a drawing
       // draws where that component cannot be placed and a box stands in for it, so a part the design draws is drawn)
       if (ownCut && parts.size) ownCut.set(JSON.stringify(f.when), Object.fromEntries(parts));
@@ -1688,7 +1688,7 @@ const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'sca
 const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -2001,6 +2001,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // (the stretched size alone: collected, not cut, where `stretchedHits` asks; never cut where `stretchedKept` names
       // the layer, one another variant keeps as differing from its component, as a layer cut in one variant and kept in
       // another is removed or dropped by the variants' delta though drawn in both)
+      // (`stretched`: a design's derive alone, anatomies' passes; any other caller, a reading drawn back into a contract
+      // or to-figma's test of a hidden layer, compares the size as stated, or a placed tab's swapped icon is cut as its
+      // component's)
+      if (!stretched) return false;
       const s = stretchedAs(y);
       if (s === y || look(arcForm(s)) !== look(arcForm(walked(x)))) return false;
       if (stretchedHits) { stretchedHits.add(k); return false; }
