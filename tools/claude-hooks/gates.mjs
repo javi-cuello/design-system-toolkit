@@ -520,10 +520,17 @@ const TRAIN = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/train[ \t]+(?:ready|run)(
    `bin/land''`, `2>\'; echo \' --withdraw` and `{ bin/land; }` too). Not read: a quoted name (`'bin/land'`) and a `<<` bareShell takes for a here-doc;
    the gate holds an agent's slip, not a command written to get past it. */
 const LAND_LEAD = /^(?:\{|!|if|then|do|else|exec|env|xargs|time|timeout|nice|nohup|sh|bash|zsh|node|\w+=\S*|-\S*|\d+[smhd]?)$/;
+const NODE_NO_SCRIPT = /^(?:-c|--check|-e|--eval|-p|--print|-v|--version|-h|--help)(?:=.*)?$/;
 const landSends = (seg, escaped) => {
   const w = seg.replace(/(?:^|\s)#.*$/, '').replace(/['"\\]/g, '').trim().split(/\s+/);
   const isLand = (x) => /^(?:\S*\/)?(?:bin\/land|tools\/shared\/land\.mjs)$/.test(x || '');
-  let i = 0; while (i < w.length && LAND_LEAD.test(w[i])) i += /^-\w$/.test(w[i]) && !isLand(w[i + 1]) ? 2 : 1; // a short flag takes a value (`env -u X`)
+  let i = 0, node = false;
+  while (i < w.length && LAND_LEAD.test(w[i])) {
+    // node that checks, evaluates or prints runs no script: `node --check tools/shared/land.mjs` only parses it (report 587d6582)
+    if (node && NODE_NO_SCRIPT.test(w[i])) return false;
+    node ||= w[i] === 'node';
+    i += /^-\w$/.test(w[i]) && !isLand(w[i + 1]) ? 2 : 1; // a short flag takes a value (`env -u X`)
+  }
   if (!isLand(w[i])) return false;
   const a = w.slice(i + 1);
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
@@ -1067,8 +1074,15 @@ export const section = (text, h) => {
 // each repo's check ends on one of these: the toolkit's ("green…", "== N FAILED…"), and the projects' own
 // ("== all green", "== FAILURES above", "RED")
 // (a project's bin/check, tools/project-check/check.mjs, closes "toolkit gates: green" or "toolkit gates: N RED")
-const CHECK_END = /^[\s>*`=-]*(?:toolkit gates: )?(green\b|all green\b|[1-9]\d* FAILED\b|FAILURES above\b|(?:[1-9]\d* )?RED\b)/m;
+// (bin/check also closes "RED: the commit messages above" when a commit message would be refused)
+// the closing lines' alternatives, written once in what JS and sed -E both read, so the credit and the advised filter
+// cannot drift (review of 5f6360ff: the filter dropped the RED ending, so that run earned no credit)
+const CHECK_ENDS = '(toolkit gates: )?(green|all green|[1-9][0-9]* FAILED|FAILURES above|([1-9][0-9]* )?RED)';
+const CHECK_END = new RegExp(`^[\\s>*\`=-]*${CHECK_ENDS}\\b`, 'm');
 // run as a command, not named as an argument (`cat bin/check` reads it)
+// the sed address that keeps a bin/check run from its closing line on (CHECK_ENDS): `tail -2` lost
+// `== N FAILED` under two or more failures, and the plan gate kept refusing a run it had asked for (2026-12-20)
+export const CHECK_TAIL = `^[ >*=-]*${CHECK_ENDS}`;
 const CHECK_RUN = /(^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/check(?![\w.-])/;
 /* The repo a check ran in: the folder its path names (`~/Projects/x/bin/check`), else the
    last `cd` or `pushd` before it, joined by `&&`, `;` or inside `( )`, else the call's own folder; null, so no repo
@@ -1094,7 +1108,7 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   // the files this one touches, its Measure), or marked done and a new one written
   ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Claims for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
   ...PLAN.filter((h) => !new RegExp(`^#+\\s*${h}\\b`, 'im').test(text)).map((h) => `the ${h} section`),
-  ...work.filter((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))).map((r) => `a bin/check run in ${r} whose closing line came back (${quickOf(r) ? `\`cd ${r} && bin/check --quick 2>&1 | tail -2\`: under a minute, no measuring lock, enough before the work; ${fs.existsSync(path.join(r, "bin", "land")) ? "bin/land" : "the push"} runs the full one; ` : ''}pasted text alone is not a run; output redirected to a file, or cut to a preview, hides that line: pipe it through tail; run it as the command, not behind time or env)`),
+  ...work.filter((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))).map((r) => `a bin/check run in ${r} whose closing line came back (${quickOf(r) ? `\`cd ${r} && bin/check --quick 2>&1 | sed -En '/${CHECK_TAIL}/,$p'\`: its closing line and every failure it names, which a fixed tail cuts off past one failure; under a minute, no measuring lock, enough before the work; ${fs.existsSync(path.join(r, "bin", "land")) ? "bin/land" : "the push"} runs the full one; ` : ''}pasted text alone is not a run; output redirected to a file, or cut to a preview, hides that line; run it as the command, not behind time or env)`),
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or

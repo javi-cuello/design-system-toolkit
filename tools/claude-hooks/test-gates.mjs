@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
+import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
@@ -355,6 +355,23 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'a check after the first edit is read from the transcript: nothing to write');
   late.clean();
   const dated = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' }); // see session(): a shell call's span is read from disk
+  // the advised filter keeps the closing line of a red run with several failures, which `tail -2` cut (2026-12-20)
+  {
+    const red = 'step a ok\n== 3 FAILED (detail above each):\n  - s_one\n  - s_two\n  - s_three\n';
+    const run = (filter) => spawnSync('sh', ['-c', filter], { input: red, encoding: 'utf8' }).stdout;
+    const advised = (() => { const u = session([user('go'), edit('a.mjs', 200)], { checked: false }); fs.writeFileSync(planPath(u.id), PLAN_TEXT); const t = String(planGate(u.id, u.file, REPOS, next, TOOLKIT)); u.clean(); return t; })().match(/bin\/check --quick 2>&1 \| ([^`]+)`/)?.[1] || '';
+    assert.equal(advised, `sed -En '/${CHECK_TAIL}/,$p'`, 'the plan gate advises the filter that keeps the closing line');
+    assert.doesNotMatch(run('tail -2'), /FAILED/, 'tail -2 loses the closing line past one failure');
+    // every closing line the credit reads, the filter keeps: bin/check's RED ending and a project's toolkit gates line too
+    const ends = ['green (quick)', 'RED: the commit messages above (reword them with git commit --amend, then check again)', 'toolkit gates: 2 RED', 'toolkit gates: green'];
+    for (const out of [run(advised), ...ends.map((e) => spawnSync('sh', ['-c', advised], { input: `x ok\n${e}\n`, encoding: 'utf8' }).stdout)]) {
+      assert.match(out, /^(== 3 FAILED|green \(quick\)|RED: the commit|toolkit gates: )/, `the advised filter keeps the closing line: ${out}`);
+      const p = session([dated(withId(call('Bash', { command: `bin/check --quick 2>&1 | ${advised}` }), 'ct1')), dated(checkResult('ct1', out)), user('go'), edit('a.mjs', 200)], { checked: false });
+      fs.writeFileSync(planPath(p.id), PLAN_TEXT);
+      assert.equal(planGate(p.id, p.file, REPOS, next, TOOLKIT), null, `the filtered run counts: ${out}`);
+      p.clean();
+    }
+  }
   const bg = session([dated(withId(call('Bash', { command: 'bin/check', run_in_background: true }), 'bg1')), dated(checkResult('bg1', 'Command running in background with ID: b1.')), harness('<task-notification>\n<tool-use-id>bg1</tool-use-id>\n<status>completed</status>\n</task-notification>'), user('go'), edit('a.mjs', 200)], { checked: false });
   fs.writeFileSync(planPath(bg.id), PLAN_TEXT);
   assert.equal(planGate(bg.id, bg.file, REPOS, next, TOOLKIT), null, 'a background run counts once its notification says it ended');
@@ -757,6 +774,9 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   // the second review: a wrapper, a flag's value, a shell keyword, land.mjs run directly
   for (const c of ['xargs -n 1 bin/land', 'env -u X bin/land', 'timeout 600 bin/land', 'nice bin/land', 'sh bin/land', 'if true; then bin/land; fi', 'for x in 1; do bin/land; done', 'node tools/shared/land.mjs']) assert.equal(isPush(c), true, c);
   assert.equal(isPush('node tools/shared/land.mjs --withdraw'), false, 'land.mjs withdrawing is no push');
+  // report 587d6582: land.mjs named as an argument, or parsed by node --check, is no land
+  for (const c of ['node --check tools/shared/land.mjs', 'node -c tools/shared/land.mjs', 'grep x tools/shared/land.mjs', 'git diff tools/shared/land.mjs', 'cat tools/shared/land.mjs', 'sed -n 1p tools/shared/land.mjs']) assert.equal(isPush(c), false, `land.mjs named, not run: ${c}`);
+  for (const c of ['bin/land', 'node tools/shared/land.mjs', 'cd x && bin/land', 'node --check x.mjs; bin/land', 'node --trace-warnings tools/shared/land.mjs']) assert.equal(isPush(c), true, `still a land: ${c}`);
   const W1 = path.join(TOOLKIT, '.claude/worktrees/w1');
   const s = session([user('build it'), edit('.claude/worktrees/w1/a.mjs', 200)]);
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
