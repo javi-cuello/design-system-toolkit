@@ -53,6 +53,7 @@ node tools/snapshot/check-specs.cjs --rederive-at <base> <dir>...  # a frozen co
 node tools/snapshot/recipes.cjs --repo <project repo>         # what a project's screens repeat
 node tools/snapshot/projects.cjs homes [--judged]              # --judged: what a land judges, round-trip's reference copies, nothing frozen
 node tools/snapshot/projects.cjs stores [--judged]            # each project's components store, where its layout keeps it, or why it cannot be checked
+node tools/snapshot/projects.cjs roots --public               # each registered public root (round-trip's outside libraries), for bin/land's re-derive
 ```
 
 ## What it reads and writes

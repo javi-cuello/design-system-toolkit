@@ -39,6 +39,12 @@ try {
   const homes = JSON.parse(node(`console.log(JSON.stringify(require(${JSON.stringify(path.join(ROOT, 'tools/snapshot/projects.cjs'))}).judgedHomes()))`).stdout);
   ok('the copies\' labels alone, each once, the first root to hold one judging it', homes.map((h) => `${h.name}@${path.basename(h.root)}`).join() === 'a@copies,z@copies,y@more', JSON.stringify(homes));
   ok('…never the projects root, registered or not, nor a public root\'s library', !homes.some((h) => h.root === def || h.root === pub));
+  // (projects.cjs roots --public, which bin/land's re-derive reads: the registered roots holding the public mark alone,
+  // never one marked but not registered, a root registered but not there, nor the private ones)
+  { const unreg = path.join(tmp, 'unregistered'); fs.mkdirSync(unreg); fs.writeFileSync(path.join(unreg, '.round-trip-public'), '');
+    const listed = spawnSync(process.execPath, [path.join(ROOT, 'tools/snapshot/projects.cjs'), 'roots', '--public'], { encoding: 'utf8', env });
+    ok('roots --public lists the registered public roots alone, one per line', listed.status === 0 && listed.stdout === `${pub}\n`, JSON.stringify(listed.stdout + listed.stderr));
+    fs.rmSync(unreg, { recursive: true }); }
 
   const freeze = () => { const r = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/trial.cjs'), 'freeze'], { encoding: 'utf8', env }); return { root: r.stdout.trim(), line: r.stderr.trim(), status: r.status }; };
   const f1 = freeze();

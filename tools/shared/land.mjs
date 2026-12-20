@@ -556,7 +556,9 @@ async function quickCheck(main, sha) {
    a project's files change only as the toolkit's output (toolkit-standard §D 2), and the land's check lets through
    exactly these, "re-derived at land" (snapshot/check-specs.cjs againstBase, whose kept reading of a store its check
    read this reuses). From the landed tree, over every registered store at once, each where its layout keeps it
-   (projects.cjs stores): the folders it lists, and only those, are written (component-contract/write.cjs --only), and
+   (projects.cjs stores), and every public root's under that root (projects.cjs roots --public: round-trip's outside
+   libraries, whose repo has no remote, so their commit stays local, said): the folders it lists, and only those, are
+   written (component-contract/write.cjs --only), and
    in the project's repo only those paths are committed, "Contracts re-derived after <subject of the last commit that
    moved a file derive reads>" with a Toolkit: trailer naming those files, and pushed as HEAD to the default branch,
    never prompting. Only a repo on its default branch, tracking it, holding no commit its upstream lacks but the land's
@@ -583,10 +585,16 @@ function rederive(dir, base, sha) {
     }
   };
   const node = (...a) => run([process.execPath, ...a], { timeout: 900000 });
+  // (a store under a public root is read and written under that root, as its layout resolves there)
+  const nodeIn = (root, ...a) => run([process.execPath, ...a], { timeout: 900000, env: root ? { ...process.env, TOOLKIT_PROJECTS_ROOT: root } : process.env });
   const pg = (cwd, ...a) => run(['git', ...a], { cwd });
   // where a repo may be written: its default branch, tracking it ({ remote, branch }); else { why }
   const target = (cwd) => {
     const head = pg(cwd, 'symbolic-ref', '-q', '--short', 'HEAD').out || 'a detached HEAD';
+    // (a repo with no remote at all, as round-trip's outside libraries are: committed on its default branch, nothing to
+    // push; only there, as a land's reading of it reads that branch's tip (trial.cjs judgedAt). With no remote, no
+    // commit of its own can be told from one pushed, so the branch alone is checked)
+    if (!pg(cwd, 'remote').out) return ['main', 'master'].includes(head) ? { local: true, branch: head } : { why: `on ${head === 'a detached HEAD' ? head : `branch ${head}`}, not main or master, with no remote` };
     const up = pg(cwd, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');
     const remote = up.ok ? up.out.split('/')[0] : 'origin';
     // (the remote's HEAD as last fetched, else asked of the remote: a repo pushed from a `git init` has none recorded)
@@ -613,11 +621,15 @@ function rederive(dir, base, sha) {
   };
   // (named, never the push default: HEAD to the default branch; a refused push says every line of why, a hook's reason
   // coming before git's own last line)
-  const push = (cwd, t) => { const p = run(['git', 'push', '-q', t.remote, `HEAD:refs/heads/${t.branch}`], { cwd, timeout: 120000, env: quietEnv(cwd) }); if (!p.ok) p.err = p.whole || p.err; return p; };
+  const push = (cwd, t) => { if (t.local) return { ok: true, local: true }; const p = run(['git', 'push', '-q', t.remote, `HEAD:refs/heads/${t.branch}`], { cwd, timeout: 120000, env: quietEnv(cwd) }); if (!p.ok) p.err = p.whole || p.err; return p; };
   // every registered store, where its layout puts it (projects.cjs stores: a repo's snapshot.config.json paths)
-  const listed = node(tool('snapshot/projects.cjs'), 'stores');
-  if (!listed.ok) { tell(`contracts not re-derived: the project list did not read (${listed.err})`); return said; }
-  const listedStores = listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1) }; }).filter((s) => path.isAbsolute(s.comps) && fs.existsSync(s.comps)); // (a note, a store not read or not there, is bin/check's to say)
+  const listOf = (root) => {
+    const listed = nodeIn(root, tool('snapshot/projects.cjs'), 'stores');
+    if (!listed.ok) { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the project list did not read (${listed.err})`); return null; }
+    return listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1), root }; }).filter((s) => path.isAbsolute(s.comps) && fs.existsSync(s.comps)); // (a note, a store not read or not there, is bin/check's to say)
+  };
+  const listedStores = listOf(null);
+  if (!listedStores) return said;
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
   const { pinAbove } = createRequire(import.meta.url)('./toolkit-pin.cjs');
@@ -627,7 +639,7 @@ function rederive(dir, base, sha) {
   for (const { label, comps } of listedStores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;
     const t = target(comps);
-    if (t.why) continue;
+    if (t.why || t.local) continue;
     const a = ahead(comps);
     if (!a.ours) continue;
     // (stranded beside another session's commit: a push would carry that too, so it waits, said)
@@ -638,21 +650,33 @@ function rederive(dir, base, sha) {
   // only a landing that moved a file the derive reads re-derives
   const inputs = node(tool('snapshot/check-specs.cjs'), '--inputs');
   const moved = inputs.ok ? pg(dir, 'diff', '--name-only', base, sha, '--', ...inputs.out.split('\n').filter(Boolean)).out.split('\n').filter(Boolean) : ['tools', 'standards'];
-  if (!moved.length || !listedStores.length) return said;
+  if (!moved.length) return said;
+  // and every public root's (round-trip's outside libraries, projects.cjs roots --public), each under its root, listed
+  // only once derive moved: the land's reading gate holds them to the base's derive too (reading-gate.mjs judgeOutside),
+  // so one left stale by a derive change turned every later land red on main's own state (report a450daac, 2026-12-20:
+  // one atlassian and five material3)
+  const pub = node(tool('snapshot/projects.cjs'), 'roots', '--public');
+  if (!pub.ok) tell(`public libraries' contracts not re-derived: their roots did not read (${pub.err})`);
+  for (const root of pub.ok ? pub.out.split('\n').filter(Boolean) : []) listedStores.push(...(listOf(root) || []));
+  if (!listedStores.length) return said;
   const derived = unpinned();
   if (!derived.length) return said;
-  const c = node(tool('snapshot/check-specs.cjs'), ...derived.map((s) => s.comps), '--against', base, '--contracts', '--json');
-  let all = null; try { all = JSON.parse(c.out); } catch { tell(`contracts not re-derived: the check gave no answer (${c.err || 'no output'})`); return said; }
+  // (one check per root, its stores read under it)
+  const all = {};
+  for (const root of [...new Set(derived.map((s) => s.root))]) {
+    const c = nodeIn(root, tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.comps), '--against', base, '--contracts', '--json');
+    try { Object.assign(all, JSON.parse(c.out)); } catch { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
+  }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
-  for (const { label, comps } of derived) {
+  for (const { label, comps, root } of derived) {
     const r = all[path.resolve(comps)] || all[fs.realpathSync(comps)];
     if (!r) { tell(`${label}: contracts not re-derived: the check did not read its store`); continue; }
     const folders = r.rederive || [];
     // a contract neither derive made is the project's to settle, said apart, never written over
     if (folders.length && r.bad.length) tell(`${label}: left as it is, ${r.bad.length} contract(s) the landed derive cannot account for: ${r.bad.join('; ')}`);
     if (!folders.length) continue;
-    const names = folders.join(', '), rels = folders.map((d) => `${d}/contract.json`), cmd = `node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}`;
-    const write = (which) => { const w = node(tool('component-contract/write.cjs'), comps, '--only', ...which); if (!w.ok) tell(`${label}: ${which.join(', ')}: write.cjs failed (${w.err}): run ${cmd}`); return w.ok; };
+    const names = folders.join(', '), rels = folders.map((d) => `${d}/contract.json`), cmd = `${root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : ''}node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}`;
+    const write = (which) => { const w = nodeIn(root, tool('component-contract/write.cjs'), comps, '--only', ...which); if (!w.ok) tell(`${label}: ${which.join(', ')}: write.cjs failed (${w.err}): run ${cmd}`); return w.ok; };
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) { if (write(folders)) tell(`${label}: ${names} re-derived; not in a git repo: written, nothing committed`); continue; }
     const tracked = pg(comps, 'ls-files', '--', ...rels).out.split('\n').filter(Boolean);
     const loose = folders.filter((d) => !tracked.includes(`${d}/contract.json`));
@@ -673,7 +697,7 @@ function rederive(dir, base, sha) {
     const cm = pg(comps, 'commit', '-q', '-m', `${RE_DERIVED}${subject}`, '-m', `Toolkit: ${moved.join(', ')}`, '--', ...changed);
     if (!cm.ok) { tell(`${label}: ${done} re-derived, not committed (${cm.err}): commit ${changed.join(', ')}`); continue; }
     const p = push(comps, t);
-    tell(p.ok ? `${label}: ${done} re-derived, committed and pushed` : `${label}: ${done} re-derived and committed; the push was refused (${p.err}): the next bin/land pushes it, or push it`);
+    tell(p.local ? `${label}: ${done} re-derived and committed; no remote to push to` : p.ok ? `${label}: ${done} re-derived, committed and pushed` : `${label}: ${done} re-derived and committed; the push was refused (${p.err}): the next bin/land pushes it, or push it`);
   }
   return said;
 }

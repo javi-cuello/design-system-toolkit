@@ -422,9 +422,14 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 { git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), text); };
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
+// (each listing's root logged, so a land that moves no derive is seen to list no public root)
+if (process.argv[2] === 'stores' && process.env.TOOLKIT_STORES_LOG) fs.appendFileSync(process.env.TOOLKIT_STORES_LOG, root + '\\n');
 if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system', 'snapshot', 'components');
   // (both note forms the real one prints for a store that cannot be checked: a layout not read, a store not there)
-  console.log(p + '\\t' + (fs.existsSync(path.join(root, p, 'layout-bad')) ? 'layout not read: the snapshot-routing block is not valid JSON' : fs.existsSync(h) ? h : 'no store at ' + h)); }\n`);
+  console.log(p + '\\t' + (fs.existsSync(path.join(root, p, 'layout-bad')) ? 'layout not read: the snapshot-routing block is not valid JSON' : fs.existsSync(h) ? h : 'no store at ' + h)); }
+// (the registered roots that hold the public mark, as the real one lists them)
+if (process.argv[2] === 'roots' && process.argv[3] === '--public') { const f = process.env.TOOLKIT_ROUND_TRIP_ROOTS || ''; const l = f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\\n').filter(Boolean) : [];
+  for (const r of l) if (fs.existsSync(path.join(r, '.round-trip-public'))) console.log(r); }\n`);
   put('tools/snapshot/check-specs.cjs', `const fs = require('fs'), path = require('path'); const args = process.argv.slice(2);
 if (args[0] === '--inputs') { console.log('tools/component-contract/derive.cjs\\ntools/snapshot/spec.cjs'); process.exit(0); }
 const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('');
@@ -492,6 +497,25 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const shortP = project('p14');
   fs.writeFileSync(path.join(shortP.repo, 'snapshot.config.json'), JSON.stringify({ name: 'p14', toolkitPin: 'abc1234' }) + '\n');
   git(shortP.repo, 'add', '.'); git(shortP.repo, 'commit', '-qm', 'pinned short'); git(shortP.repo, 'push', '-q', 'origin', 'main');
+  // lib1 is an outside library under a public root (round-trip's, one repo with no remote, as round-trip-libraries is),
+  // which the land's reading gate holds to the base's derive: re-derived and committed there too, nothing to push
+  // (report a450daac: left stale by a derive change, every later land was red on main's own state); another session's
+  // uncommitted reading beside it stays as it was
+  const pubRoot = path.join(tmp, 'public-libraries'), lib = path.join(pubRoot, 'lib1', 'figma-design-system', 'snapshot', 'components');
+  // lib2, beside it, has an uncommitted contract: refused, left as it is; lib3, under a second public root on a branch
+  // of its own, is never committed there, as a land reads that repo's default branch (trial.cjs judgedAt)
+  const libStore = (root, name) => { const s = path.join(root, name, 'figma-design-system', 'snapshot', 'components');
+    for (const d of ['alpha', 'beta']) { fs.mkdirSync(path.join(s, d), { recursive: true }); fs.writeFileSync(path.join(s, d, 'figma.json'), '{}\n'); fs.writeFileSync(path.join(s, d, 'contract.json'), was); }
+    return s; };
+  libStore(pubRoot, 'lib1'); const lib2 = libStore(pubRoot, 'lib2');
+  fs.writeFileSync(path.join(pubRoot, '.round-trip-public'), ''); fs.writeFileSync(path.join(pubRoot, 'rounds.jsonl'), '{}\n');
+  git(tmp, 'init', '-q', '-b', 'main', pubRoot); git(pubRoot, 'add', '.'); git(pubRoot, 'commit', '-qm', 'libraries');
+  fs.writeFileSync(path.join(pubRoot, 'rounds.jsonl'), '{}\n{"theirs":1}\n');
+  fs.writeFileSync(path.join(lib2, 'alpha', 'contract.json'), 'd1\ns1 local\n');
+  const pubRoot2 = path.join(tmp, 'public-libraries-2'), lib3 = libStore(pubRoot2, 'lib3');
+  fs.writeFileSync(path.join(pubRoot2, '.round-trip-public'), '');
+  git(tmp, 'init', '-q', '-b', 'main', pubRoot2); git(pubRoot2, 'add', '.'); git(pubRoot2, 'commit', '-qm', 'libraries'); git(pubRoot2, 'checkout', '-q', '-b', 'feature');
+  fs.writeFileSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS, `${pubRoot}\n${pubRoot2}\n`);
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -546,6 +570,20 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p9: its uncommitted spec holds it back
   assert.equal(read(specced, 'alpha'), was);
   assert.match(r.out, /p9: uncommitted changes to alpha\/figma\.json: not re-derived/, r.out);
+  // lib1: re-derived under its public root and committed in its repo alone, the other session's file left uncommitted
+  assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), now, r.out);
+  assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'Contracts re-derived after spec: a moved field', r.out);
+  assert.deepEqual(git(pubRoot, 'show', '--name-only', '--format=').split('\n').sort(), ['lib1/figma-design-system/snapshot/components/alpha/contract.json', 'lib1/figma-design-system/snapshot/components/beta/contract.json']);
+  assert.deepEqual(git(pubRoot, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), ['M lib2/figma-design-system/snapshot/components/alpha/contract.json', 'M rounds.jsonl'], 'the other session\'s work stays as it was, uncommitted');
+  assert.match(r.out, /lib1: alpha, beta re-derived and committed; no remote to push to/, r.out);
+  // lib2: its uncommitted contract refused and untouched, nothing of it written
+  assert.equal(fs.readFileSync(path.join(lib2, 'alpha', 'contract.json'), 'utf8'), 'd1\ns1 local\n', r.out);
+  assert.equal(fs.readFileSync(path.join(lib2, 'beta', 'contract.json'), 'utf8'), was, r.out);
+  assert.match(r.out, /lib2: uncommitted changes to alpha\/contract\.json: not re-derived, nothing committed/, r.out);
+  // lib3: no remote, on a branch of its own: skipped, said, nothing written or committed
+  assert.equal(fs.readFileSync(path.join(lib3, 'alpha', 'contract.json'), 'utf8'), was, r.out);
+  assert.equal(git(pubRoot2, 'rev-list', '--count', 'HEAD'), '1', r.out);
+  assert.match(r.out, /lib3: on branch feature, not main or master, with no remote: not re-derived, nothing written/, r.out);
   // the waiter of the batch's other branch is told the same lines
   // (its outcome carries them, and a bin/land waiting on it says them, once)
   const v2 = { branch: 'worktree-n15b', sha: v2sha };
@@ -561,7 +599,15 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.writeFileSync(path.join(stranded.repo, 'notes.txt'), 'theirs\n'); git(stranded.repo, 'commit', '-qam', 'their work');
   const before = git(tracked.origin, 'rev-parse', 'main');
   const W = wt('n16'); fs.writeFileSync(path.join(W, 'tools', 'unread.txt'), 'n16\n'); git(W, 'add', 'tools'); git(W, 'commit', '-qm', 'n16');
+  // (lib1 made stale again: a land that moves no derive lists no public root, so touches none of its stores)
+  fs.writeFileSync(path.join(lib, 'alpha', 'contract.json'), was); git(pubRoot, 'commit', '-qm', 'stale again', '--', path.join(lib, 'alpha', 'contract.json'));
+  const storesLog = path.join(tmp, 'stores-log'); process.env.TOOLKIT_STORES_LOG = storesLog;
   r = await quiet(() => land(W));
+  delete process.env.TOOLKIT_STORES_LOG;
+  assert.ok(!fs.readFileSync(storesLog, 'utf8').split('\n').some((l) => l === pubRoot || l === pubRoot2), `no public root listed: ${fs.readFileSync(storesLog, 'utf8')}`);
+  assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), was, r.out);
+  assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'stale again', r.out);
+  fs.rmSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS);
   process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects');
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);

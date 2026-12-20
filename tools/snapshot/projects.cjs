@@ -1531,6 +1531,12 @@ if (require.main === module && process.argv[2] === 'stores') {
     console.log(`${h.name}\t${note || dir}`);
   });
 }
+// Every public root registered here that is there (round-trip's outside libraries: registeredRoots holding PUBLIC_MARK),
+// one per line, for bin/land's re-derive, which lists each one's stores under it (`stores` with TOOLKIT_PROJECTS_ROOT):
+//   node tools/snapshot/projects.cjs roots --public    → <root>
+if (require.main === module && process.argv[2] === 'roots' && process.argv[3] === '--public') {
+  for (const r of registeredRoots()) if (fs.existsSync(r) && publicRoot(r)) console.log(r);
+}
 // Every name that identifies a project, one per line, for the check that no
 // toolkit file names one (bin/check): each label, the Figma file keys and ids
 // its routing names, and the name, organisation and host of each project
@@ -1580,7 +1586,7 @@ if (require.main === module && process.argv[2] === 'settings') {
 }
 
 // No subcommand, or one this file does not know: the usage, never a silent exit 0.
-if (require.main === module && !['homes', 'stores', 'names', 'settings'].includes(process.argv[2])) {
-  console.error('usage: node tools/snapshot/projects.cjs homes [--judged] | stores [--judged] | names | settings <project> [fileKey]');
+if (require.main === module && !['homes', 'stores', 'names', 'settings', 'roots'].includes(process.argv[2])) {
+  console.error('usage: node tools/snapshot/projects.cjs homes [--judged] | stores [--judged] | roots --public | names | settings <project> [fileKey]');
   process.exit(2);
 }
