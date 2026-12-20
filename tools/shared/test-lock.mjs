@@ -324,4 +324,29 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.equal(done[0].call, callPrint(cmd), 'by the same call');
   assert.ok(done[0].end - done[0].at > 1000, 'spanning the wait');
   process.env.TOOLKIT_LOCK_DIR = was; }
-console.log('test-lock: 73 assertions passed');
+// a waiter killed while it waits (a Bash call's timeout or TaskStop sends SIGTERM) records its wait, then exits 143
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-killed-')));
+  const e = { ...process.env, TOOLKIT_LOCK_DIR: d, TOOLKIT_LOCK_SLOTS: '1', CLAUDE_PID: '1', CLAUDE_CODE_SESSION_ID: 'kill-session' };
+  const h = spawn('node', [LOCK, '--run', 'the holder', '--', 'sleep', '30'], { stdio: 'ignore', env: e });
+  await until(() => fs.existsSync(path.join(d, 'toolkit-measure.holder.json')));
+  const cmd = `node ${LOCK} --run 'a killed read' -- true`, q = cmd.replace(/'/g, `'"'"'`);
+  const w = spawn('/bin/sh', ['-c', `true && eval '${q}' < /dev/null && pwd -P >| ${path.join(d, 'x-cwd')}`], { env: e, stdio: 'ignore' });
+  const was = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = d;
+  const { lockWaits, callPrint } = await import('./lock.mjs');
+  await until(() => lockWaits().length > 0);
+  const pid = lockWaits()[0]?.pid, code = new Promise((r) => w.on('close', r));
+  process.kill(pid, 'SIGTERM');
+  assert.equal(await code, 143, 'the killed waiter exits as SIGTERM would have ended it');
+  const done = lockWaits();
+  assert.deepEqual([done.length, done[0]?.call, done[0]?.end != null], [1, callPrint(cmd), true], 'and its wait is recorded');
+  h.kill(); process.env.TOOLKIT_LOCK_DIR = was; }
+// waiters ending at once each keep their line (an append, not a read and rewrite), and a stale line is pruned
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-ledger-')));
+  const now = Date.now(), file = path.join(d, 'toolkit-waits.jsonl');
+  fs.writeFileSync(file, JSON.stringify({ session: 's', call: 'old', pid: 1, at: now - 3 * 86_400_000, end: now - 2 * 86_400_000 }) + '\n');
+  const n = 8, each = 40, script = `const { recordWait } = await import(${JSON.stringify(LOCK)}); for (let i = 0; i < ${each}; i++) recordWait({ session: 's', call: 'c', pid: process.pid, at: Date.now() - 1, end: Date.now() });`;
+  await Promise.all(Array.from({ length: n }, () => new Promise((r) => spawn('node', ['--input-type=module', '-e', script], { stdio: 'ignore', env: { ...process.env, TOOLKIT_LOCK_DIR: d } }).on('close', r))));
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.equal(lines.filter((l) => l.call === 'c').length, n * each, 'every line of waiters ending at once is kept');
+  assert.equal(lines.filter((l) => l.call === 'old').length, 0, 'a line ended over a day ago is pruned'); }
+console.log('test-lock: 78 assertions passed');

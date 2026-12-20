@@ -13,7 +13,8 @@
  *
  * Time the agent's own calls spent waiting for the measuring lock does not count (report f53e5239): the deadline moves
  * out by it (waitedMs), read from the lock's record of each wait (tools/shared/lock.mjs lockWaits), matched to the
- * agent by session and by the print of one of its own Bash commands (callPrint). Only waits count: an agent that is
+ * agent by session, by the print of one of its own Bash commands (callPrint) and by falling inside that call's span
+ * in its transcript; a background call counts nothing. Only waits count: an agent that is
  * not waiting is bounded by the wall clock as before.
  */
 import fs from 'node:fs';
@@ -77,27 +78,37 @@ export function windDownCommand(command) {
   return parts.length > 0 && parts.every((p) => /^cd(\s|$)/.test(p) || /^git(\s+-C\s+\S+)?\s+(add|commit|status|diff|log)(\s|$)/.test(p));
 }
 
-/* The prints of the agent's own Bash commands (callPrint), read from its transcript. */
+/* The agent's own Bash calls, read from its transcript: each call's print (callPrint) and its span, from the tool_use
+   row's time to its tool_result row's (null while it still runs). A background call (run_in_background) is left out:
+   the agent works on while it queues, so its wait is no time lost. */
 export function agentCalls(file) {
-  const calls = new Set();
-  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { return calls; }
+  const calls = new Map(); // tool_use id → { print, from, to }
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
   for (const line of text.split('\n')) {
-    if (!line.includes('"tool_use"')) continue;
+    if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }
-    for (const c of Array.isArray(row?.message?.content) ? row.message.content : [])
-      if (c?.type === 'tool_use' && c.name === 'Bash' && c.input?.command) calls.add(callPrint(c.input.command));
+    const t = Date.parse(row?.timestamp);
+    for (const c of Array.isArray(row?.message?.content) ? row.message.content : []) {
+      if (c?.type === 'tool_use' && c.name === 'Bash' && c.input?.command && !c.input.run_in_background && Number.isFinite(t))
+        calls.set(c.id, { print: callPrint(c.input.command), from: t, to: null });
+      else if (c?.type === 'tool_result' && calls.has(c.tool_use_id)) calls.get(c.tool_use_id).to = Number.isFinite(t) ? t : null;
+    }
   }
-  return calls;
+  return [...calls.values()];
 }
 
 /* Milliseconds since `start` the agent's own calls spent waiting for the measuring lock: the waits of its session whose
-   call is one of its own (agentCalls), each cut to [start, now] (a wait still running counts to now), overlapping
-   waits counted once. */
-export function waitedMs({ calls, waits = [], session, start, now = Date.now() }) {
-  const spans = waits.filter((w) => w.session === session && calls.has(w.call))
-    .map((w) => [Math.max(w.at, start), Math.min(w.end ?? now, now)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+   call print is one of its own calls', each cut to that call's span (agentCalls: a sibling agent or the main session,
+   sharing the session id, running the same command at another time counts nothing) and to [start, now] (a wait or a
+   call still running counts to now), overlapping waits counted once. */
+export function waitedMs({ calls = [], waits = [], session, start, now = Date.now() }) {
+  const spans = [];
+  for (const w of waits) if (w.session === session)
+    for (const c of calls) if (c.print === w.call)
+      spans.push([Math.max(w.at, c.from, start), Math.min(w.end ?? now, c.to ?? now, now)]);
+  const cut = spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   let total = 0, until = -Infinity;
-  for (const [a, b] of spans) { if (b > until) { total += b - Math.max(a, until); until = b; } }
+  for (const [a, b] of cut) { if (b > until) { total += b - Math.max(a, until); until = b; } }
   return total;
 }
 /* The agent's lock wait, read from disk: its transcript's calls and the lock's waits. */

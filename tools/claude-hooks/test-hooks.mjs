@@ -817,6 +817,14 @@ test("deadline: time the agent's own calls spent waiting for the measuring lock 
   assert.match(deadlineCase(0, { rows: ran, waits: (ago, s) => wait(17, 5, { call: callPrint('npm test') })(ago, s) }).deny, /deadline passed/, "another call's wait");
   // a wait still running counts to now: a live want note with the call (the test's own pid: alive)
   assert.equal(deadlineCase(0, { rows: ran, waits: (ago, s) => [{ live: true, first: false, pid: process.pid, what: 'eval', session: s, call: callPrint(evalCmd), at: Date.parse(ago(10)) }] }).deny, '', 'a running wait');
+  // a sibling agent or the main session shares the session id: its wait on the same command, outside this agent's own
+  // call (tool_use to tool_result), counts nothing; a call still running (no result yet) spans to now
+  const short = (ago) => [ran(ago)[0], ran(ago)[1], { type: 'user', timestamp: ago(16), message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } }];
+  assert.match(deadlineCase(0, { rows: short, waits: wait(15, 3) }).deny, /deadline passed/, "a sibling's wait on the same command, after this agent's call ended");
+  assert.equal(deadlineCase(0, { rows: (ago) => ran(ago).slice(0, 2), waits: wait(17, 5) }).deny, '', 'a call still running spans to now');
+  // a background call: the agent works on while it queues, so its wait is no time lost
+  const bg = (ago) => [ran(ago)[0], { type: 'assistant', timestamp: ago(17), message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: evalCmd, run_in_background: true } }] } }, ran(ago)[2]];
+  assert.match(deadlineCase(0, { rows: bg, waits: wait(17, 5) }).deny, /deadline passed/, 'a background call\'s wait');
 });
 
 test('deadline: git add, and a commit whose message holds a heredoc or a quoted >, still go through past it', () => {

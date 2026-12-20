@@ -148,14 +148,19 @@ export function ownCall() {
   return ownCall_;
 }
 /* Each wait that ended, one line in toolkit-waits.jsonl beside the lock: { session, call, pid, at, end }, written by the
-   waiter when its wait ends (taken, stopped or given up), for a call ownCall found; lines ended over a day ago are
-   dropped at the append. lockWaits gives them with the live waits (a want note carrying `call`, `end` null). */
+   waiter when its wait ends (taken, stopped, given up, or killed by SIGTERM or SIGINT: a Bash timeout or TaskStop), for
+   a call ownCall found. The line is appended in one write, so two waiters ending at once both keep theirs; when the
+   oldest line ended over a day ago, the file is pruned through a tmp file and a rename, so a reader never sees it cut
+   (claude-hooks/events.mjs logFailure does the same). lockWaits gives them with the live waits (a want note carrying
+   `call`, `end` null). */
 const waitsFile = () => path.join(lockDir(), 'toolkit-waits.jsonl');
 const DAY_MS = 86_400_000; // a day in milliseconds (24 × 3600 × 1000)
-function recordWait(w) {
+export function recordWait(w) {
   try {
-    let keep = []; try { keep = fs.readFileSync(waitsFile(), 'utf8').split('\n').filter((l) => { try { return JSON.parse(l).end > w.end - DAY_MS; } catch { return false; } }); } catch { /* none yet */ }
-    fs.writeFileSync(waitsFile(), [...keep, JSON.stringify(w)].join('\n') + '\n');
+    const file = waitsFile(), stale = (l) => { try { return !(JSON.parse(l).end > w.end - DAY_MS); } catch { return true; /* a cut line */ } };
+    let lines = []; try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* none yet */ }
+    if (lines.length && stale(lines[0])) { const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, lines.filter((l) => !stale(l)).map((l) => l + '\n').join('')); fs.renameSync(tmp, file); }
+    fs.appendFileSync(file, JSON.stringify(w) + '\n');
   } catch { /* unrecorded: the wait counts against the agent's minutes */ }
 }
 export function lockWaits() {
@@ -201,8 +206,13 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
   try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
   return new Promise((resolve) => {
     let timer = null, poll = null, buf = '', done = false, waited = false;
+    const record = () => { if (waited && ownCall()) recordWait({ session: process.env.CLAUDE_CODE_SESSION_ID || '', call: ownCall(), pid: process.pid, at: start, end: Date.now() }); };
+    // a waiter killed while it waits (a Bash call's timeout, TaskStop: SIGTERM; ^C: SIGINT) records its wait, then ends
+    // as the signal would have ended it (128 + its number), unless another handler of the process owns that signal
+    const killed = (sig) => { record(); waited = false; if (process.listenerCount(sig) <= 1) process.exit(128 + os.constants.signals[sig]); };
+    const onTerm = () => killed('SIGTERM'), onInt = () => killed('SIGINT');
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
-      if (waited && ownCall()) recordWait({ session: process.env.CLAUDE_CODE_SESSION_ID || '', call: ownCall(), pid: process.pid, at: start, end: Date.now() });
+      process.off('SIGTERM', onTerm); process.off('SIGINT', onInt); record();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start, ...(short ? { short: true } : {}) });
     const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !short || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
@@ -215,7 +225,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
       for (let i; (i = buf.indexOf('\n')) >= 0;) {
         const l = buf.slice(0, i); buf = buf.slice(i + 1);
         if (l === 'busy') {
-          waited = true;
+          if (!waited) { process.on('SIGTERM', onTerm); process.on('SIGINT', onInt); } waited = true;
           // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
           // holder read live, longWaits)
           const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},"call":"${ownCall()}",`)); } catch { /* unsaid: no one yields to it */ } };
