@@ -646,8 +646,21 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   const low = (x) => String(x).toLowerCase();
   const keyedAway = (sid, Lm) => {
     if (!(into || {})[sid] || !Lm) return false;
-    const q = Object.values(m.props || {}).find((y) => y.type === 'instance' && (y.swaps || []).includes(sid)), w = q && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
-    return !!w && low(Lm.component) !== low(w[1]);
+    // (the prop the layer names at the instance's props, swappedBy, as placedAs reads it; else the one that swaps it)
+    const sw = (y) => !!y && y.type === 'instance' && (y.swaps || []).includes(sid), by = (atProps(m, e.with)[sid] || {}).swappedBy;
+    const q = (by && sw((m.props || {})[by]) ? m.props[by] : null) || Object.values(m.props || {}).find(sw), w = q && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
+    if (!!w && low(Lm.component) !== low(w[1])) return true;
+    // (and one that is a component, not a drawing alone, in place of the placed one's own: its markup draws no component
+    // from the value (givenOf passes it only as the holder's own instance, placedItem, which an instance placed inside
+    // another never is), so it is drawn in that part's place, as one placedAs left unresolved was. 2026-12-20: a tag's
+    // popover item's slot, swapped to a definition item by key, drawn as the empty slot)
+    // (never for the holder's own instance, no instance above it, where the swap takes content (swapOf's `swapped`):
+    // placedItem passes that component as the content already, so drawn here too it would be drawn twice, or replace it)
+    const top = !(function up(p) { return !!p && !!a[p] && (a[p].kind === 'instance' || up(a[p].parent)); })(e.parent);
+    const pk = Object.keys(m.props || {}).find((k) => m.props[k] === q), x = top && propsOf(m, library, lang, settings).find((y) => y.key === pk);
+    if (x && x.type === 'node' && x.swapped) return false;
+    const own = atProps(m, e.with)[sid], ownM = own && own.kind === 'instance' && mainOf(own.component, own.key);
+    return !isDrawing(Lm) && ownM !== Lm;
   };
   // (a part of the component's own, not one inside a nested instance, which that instance's entry carries, nor its slot's
   // sample, which it draws itself as the slot's fallback, or which what this one puts there replaces)

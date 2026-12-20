@@ -501,8 +501,25 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const other = { ...named, variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Badge', 'st.key': 'kX' } }] };
   ok('…but a swap at that key to a component of another name is never opened', foreignOpened(other, { Tag: tagK, Pick: other }).size === 0, JSON.stringify([...foreignOpened(other, { Tag: tagK, Pick: other })]));
 }
+{ // a placed component's swap property, given a component of the library's by key (not a drawing alone): placedAs
+  // resolves it, so placed and design name one component, but the placed one's markup draws no component from the value:
+  // drawn in the part's place. 2026-12-20: a tag's popover item's slot, swapped to a definition item, drawn as the empty slot
+  const slot = { component: 'Slot', figma: { key: 'k-slot' }, props: {}, anatomy: { root: { kind: 'container' }, hint: { kind: 'text', parent: 'root', content: 'Swap me' } }, variants: [] };
+  const def = { component: 'Def', figma: { key: 'k-def' }, props: { text: { type: 'text', figma: 'Text', default: 'x' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{text}' } }, variants: [] };
+  const item = { component: 'Item', figma: { key: 'k-item' }, props: { swap: { type: 'instance', figma: 'Swap slot', swaps: ['body/slot'] } },
+    anatomy: { root: { kind: 'container' }, body: { kind: 'container', parent: 'root' }, 'body/slot': { kind: 'instance', parent: 'body', component: 'Slot', key: 'k-slot', swappedBy: 'swap' } }, variants: [] };
+  const mainOf = (n, k) => [slot, def, item].find((x) => (k ? x.figma.key === k : x.component === n)) || null;
+  const a = (v, k) => ({ root: { kind: 'container' }, it: { kind: 'instance', parent: 'root', component: 'Item', key: 'k-item', with: { 'Swap slot': v }, withKeys: { 'Swap slot': k } },
+    'it/body': { kind: 'container', parent: 'it' }, 'it/body/def': { kind: 'instance', parent: 'it/body', component: v, key: k }, ...(v === 'Def' && { 'it/body/def/label': { kind: 'text', parent: 'it/body/def', content: 'Hi' } }) });
+  ok('a swap property given a component of the library\'s by key draws that component in the part\'s place', (insideOf(a('Def', 'k-def'), 'it', mainOf).slot || {}).render === def, JSON.stringify(insideOf(a('Def', 'k-def'), 'it', mainOf)));
+  ok('…and given its own default, draws nothing in its place', !(insideOf(a('Slot', 'k-slot'), 'it', mainOf).slot || {}).render, JSON.stringify(insideOf(a('Slot', 'k-slot'), 'it', mainOf)));
+  // (two props swapping one layer: the value read is the prop its layer names, swappedBy, never the first listed)
+  const two = { ...item, props: { other: { type: 'instance', figma: 'Other slot', swaps: ['body/slot'] }, ...item.props } }, mainOf2 = (n, k) => (n === 'Item' || k === 'k-item' ? two : mainOf(n, k));
+  const b = { ...a('Slot', 'k-slot'), it: { ...a('Slot', 'k-slot').it, with: { 'Other slot': 'Def', 'Swap slot': 'Slot' }, withKeys: { 'Other slot': 'k-def', 'Swap slot': 'k-slot' } } };
+  ok('…with two props swapping that layer, the one its layer names (swappedBy) is read: its own default, nothing drawn', !(insideOf(b, 'it', mainOf2).slot || {}).render, JSON.stringify(insideOf(b, 'it', mainOf2)));
+}
 { // a component the library does not hold, swapped in where no prop swaps it: its look and the limits of its size inline
-  const tile = { component: 'Tile', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const tile ={ component: 'Tile', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const cell = { component: 'Cell', props: {}, anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', component: 'Tile' } }, variants: [] };
   const mainOf = (n) => ({ Tile: tile, Cell: cell })[n] || null;
   const a = { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, 'cell/slot': { kind: 'instance', parent: 'cell', component: 'Foreign', minWidth: 24, maxWidth: 24, radius: 3 } };
@@ -2436,6 +2453,12 @@ else {
     'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/star': { kind: 'instance', parent: 'pick/menu', component: 'Star', key: 'k-star' } }, variants: [] };
   const L = { Slot: { ...slot, folder: 'slot' }, Grid: { ...grid, folder: 'grid' }, Pick: { ...pick, folder: 'pick' }, Date: { ...date, folder: 'date' }, Rate: { ...rate, folder: 'rate' } };
   const po = toElement(pick, 'pick', { naming: ELEMENT, library: L }), ro = toElement(rate, 'rate', { naming: ELEMENT, library: L });
+  // (the holder's own instance passes that component as the swap's content (placedItem): never drawn again in the swapped
+  // part's place too, which would draw it twice, or replace the content, its hooks lost; 2026-12-20 review)
+  { const keyedSlot = { ...L, Pick: { ...L.Pick, anatomy: { ...L.Pick.anatomy, 'menu/slot': { ...L.Pick.anatomy['menu/slot'], key: 'k-slot' } } } };
+    const dout = toElement(date, 'date', { naming: ELEMENT, library: keyedSlot });
+    ok('a component the holder\'s own instance passes as a swap\'s content is drawn once, as that content, not again in the part\'s place',
+      /slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(dout) && !/"slot": \{ render/.test(dout), dout); }
   // (givenOf: the value a holder gives such a swap is told a component of the library's or a drawing by its key alone;
   // one with no key is refused, to the caller's refusal or thrown, never matched by its name; no-guess row 81)
   { const said = [], refuse = (why) => said.push(why), fig = { 'slot {Options}': 'Grid' };

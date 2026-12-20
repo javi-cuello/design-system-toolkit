@@ -1582,6 +1582,30 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…while inside one its swap property sets, at its default, a variant switched is found", Array.isArray((await walk(host(X1, dot("I4:9;4:8;4:4", dotB)), 1)).children));
   ok("…and inside one swapped to another component, against that component's own layers", Array.isArray((await walk(host(X2, dot("I4:9;4:8;4:6", dotB)), 1)).children));
   ok("…one whose insides are the chosen component's own walks nothing", !("children" in await walk(host(X2, dot("I4:9;4:8;4:6", dotA)), 1)) && !("children" in await walk(host(X1, dot("I4:9;4:8;4:4", dotA)), 1)));
+  // 0.142.0: one whose own swap property is off its component's default is walked inside, so the swapped part's own
+  // drawing, what Figma states on that node (here its clip, off where its target's root clips), is recorded on it; at its
+  // default, and with nothing else changed, it walks nothing (a derive took the part's styling from the swapped-out walk)
+  const X3 = { ...X2, id: "4:10", key: "kx3", clips: undefined, clipsContent: true };
+  const hostSet = { ...hostMain, componentPropertyDefinitions: { "Icon#1:2": { type: "INSTANCE_SWAP", defaultValue: X1.id } } };
+  const hostAt = (m, own) => ({ ...host(m, dot("I4:9;4:8;4:6", dotA)), getMainComponentAsync: async () => hostSet,
+    children: [{ ...xOf("I4:9;4:8", m, dot("I4:9;4:8;4:6", dotA)), clipsContent: own }] });
+  const [off, at0] = [await walk(hostAt(X3, false), 1), await walk(hostAt(X1, false), 1)];
+  // covers walk: nested-instance
+  ok("…one whose swap property is off its default records the swapped part's own drawing, its clip off where its target's root clips", Array.isArray(off.children) && off.children[0].name === "Icon" && !("clips" in off.children[0]) && (await walk(hostAt(X3, true), 1)).children[0].clips === true, JSON.stringify(off));
+  ok("…and at its default walks nothing", !("children" in at0), JSON.stringify(at0));
+  // (0.142.1, review) the default is its variant's own: a variant placing X3 where the set's default says X1, an instance
+  // of it keeping X3, walks nothing (a set states one defaultValue; every instance of that variant read off it)
+  const variantX3 = { ...hostSet, children: [xOf("4:8", X3, dot("I4:8;4:6", dotA))] };
+  const ofVariant = await walk({ ...hostAt(X3, false), getMainComponentAsync: async () => variantX3 }, 1);
+  // covers walk: nested-instance
+  ok("…one at its own variant's swap, off its set's default, walks nothing", !("children" in ofVariant), JSON.stringify(ofVariant));
+  // (review, 0.142.0) another library's one, opened for its swap alone, spends the run's foreign budget: past it, left
+  // bare and said; never marked foreign (a reader takes a foreign layer as a container)
+  const farSet = { ...hostSet, remote: true };
+  const farAt = () => ({ ...hostAt(X3, false), getMainComponentAsync: async () => farSet });
+  const tiny = vm.runInContext(src.replace("const FOREIGN_BUDGET = 50000;", "const FOREIGN_BUDGET = 1;") + "\n;({ walk, said: () => unreadable })", vm.createContext({ figma, console, setTimeout, clearTimeout }));
+  const [s1, s2] = [await tiny.walk(farAt(), 1), await tiny.walk(farAt(), 1)];
+  ok("…another library's one opened for its swap alone spends the foreign budget, left bare and said past it, never marked foreign", Array.isArray(s1.children) && !("foreign" in s1) && !("children" in s2) && tiny.said().some((x) => /left bare/.test(x.reason)), JSON.stringify([s1, s2, tiny.said()]));
 }
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)

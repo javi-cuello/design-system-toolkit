@@ -695,6 +695,9 @@ const PLACE_ASIDE = new WeakMap();
    to its component's part by the record, `I<instance>;<layer>`, rather than by its place. */
 const NODE_IDS = new WeakMap();
 const PART_OF_ID = new WeakMap();
+// each of a contract's walked trees' overrides, by part, with the props the tree was drawn at
+// (overriddenAt): kept beside the contract as PART_OF_ID is, never written
+const OVERRIDDEN = new WeakMap();
 
 /* Whether a walk from 0.33.0 on took a spec: some layer of it carries a field that release or a later one records (the
    visible effects' kinds, `effects`; corner smoothing, a mask, a text's auto resize, its place among its siblings, an
@@ -1428,6 +1431,23 @@ function glyphCollections(m, withProps) {
    target's own drawing where the library holds it), its own nested instances' styling left to theirs, and each part
    keyed as the instance names its layer (asPlaced). `swapped`: the swapped parts whose drawing is not the library's;
    `back`: each key to the component's own. */
+/* The styling fields the walk lists as overridden somewhere in a walked instance at part `k` of contract `m`, at props
+   `at` (the snapshot's `overrides`: per overridden layer inside the instance, its overridden Figma fields, without the
+   layer's id), each as the contract field (or a border's sub-field) it would set. Figma carries an instance's own
+   override across a swap (figma-fact:swap-carries-stroke-override), but the walk cannot say which listed layer is the
+   instance's own: it records no id, skips hidden layers (kidsOf, isShown) and stops at its depth, so a layer it does not
+   record under the part may hold any of them. None is carried; each is named a gap where a swap drops it (placedAs). */
+const FIELD_OF = {
+  clipsContent: ['overflow'], fills: ['background'], fillStyleId: ['fillStyle'], strokes: ['border.color'], strokeStyleId: ['border.color'],
+  strokeWeight: ['border.width'], strokeTopWeight: ['border.width'], strokeRightWeight: ['border.width'], strokeBottomWeight: ['border.width'], strokeLeftWeight: ['border.width'],
+  strokeAlign: ['border.align'], dashPattern: ['border.dash'], strokeCap: ['border.cap'], effects: ['shadow'], effectStyleId: ['shadow'], opacity: ['opacity'], blendMode: ['blend'],
+  cornerRadius: ['radius'], topLeftRadius: ['radius'], topRightRadius: ['radius'], bottomLeftRadius: ['radius'], bottomRightRadius: ['radius'], cornerSmoothing: ['smoothing'],
+};
+function overriddenAt(m, at, k) {
+  const out = new Set();
+  for (const r of OVERRIDDEN.get(m) || []) if (Object.entries(r.when).every(([p, v]) => at[p] === v)) for (const o of r.by.get(k) || []) for (const f of String(o).split(',')) for (const y of FIELD_OF[f] || []) out.add(y);
+  return [...out].sort();
+}
 function placedAs(anatomy, id, m, mains) {
 const e = anatomy[id];
 const drawn = atProps(m, e.with);
@@ -1464,6 +1484,32 @@ let M = { ...drawn };
       M[sid] = { ...was, component: target, ...(tkey && { key: tkey }) };
       if (T) {
         into[sid] = T;
+        // (its styling is no longer as walked: the walk's record there was the swapped-out component's, so a style the
+        // target's root has and that record lacks was never cleared; cleared, below, would say it none, and the host
+        // then give it back as its own override. 2026-12-20: a popover's slot swapped to a definition item, its root's
+        // transparent fill said on every holder, read back as a black slot)
+        // (and a style that walk recorded on the part equal to the swapped-out component's own root's at its props is that
+        // component's, not an override: carried, the target would state it as its own and its host give it back. Only one
+        // differing from that root's is the instance's own, which the swap carries (figma-fact swap-carries-stroke-override),
+        // and stays. 2026-12-20 review)
+        // (a styling field the walk lists as overridden in the part is not carried either: Figma carries the instance's own
+        // override across the swap, but the walk cannot say the field is the part's own rather than a layer's under it it
+        // does not record (overriddenAt); named a gap, never a value. 2026-12-20 review: carried on the walk's silence)
+        // (unless the instance's own walk recorded the swapped part itself, its target placed there (pe, isPlaced): that
+        // record is what Figma draws on the node, read live at walk time (the snapshot opens an instance whose swap property
+        // is off its default, 0.142.0), never a model of what the swap carried (plugin-api.d.ts: swapComponent keeps
+        // overrides by heuristics). The listed fields are then left to the target's root here, and the host's part states
+        // its walked value wherever it differs from that root)
+        const listed = walked.has(sid) ? overriddenAt(m, propsAt(m, e.with), sid) : [];
+        if (listed.length && isPlaced) { for (const f of new Set(listed.map((y) => y.split('.')[0]))) delete M[sid][f]; }
+        else if (listed.length) gap(`${id}/${sid}`, 'swap-override-unattributed', `the walk lists ${listed.join(', ')} overridden in the swapped part, and records no id saying the part's own layer holds them, not one under it it skips (hidden, or past its depth)`);
+        const O0 = walked.delete(sid) && was.component && mains(was.component, _k || null), oR = O0 && atProps(O0, was.with).root;
+        if (oR) {
+          for (const f of OWN) if (M[sid][f] !== undefined && sorted(M[sid][f]) === sorted(oR[f])) delete M[sid][f];
+          // (with the collection a dropped field's name was bound from, where nothing it still says names it, as ownStyling)
+          const C = M[sid].collections, still = new Set(Object.entries(M[sid]).filter(([k]) => k !== 'collections').flatMap(([, x]) => words(x)));
+          if (C && typeof C === 'object') { const c = Object.fromEntries(Object.entries(C).filter(([t]) => still.has(t))); if (Object.keys(c).length) M[sid].collections = c; else delete M[sid].collections; }
+        }
         const tA = atProps(T, M[sid].with);
         // (a colour the component states on its own icon's layer, where that icon's own component does not draw it
         // (an override, or an icon no stored contract draws), carried to the target's layer of the same path: Figma
@@ -1882,7 +1928,18 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // override; compared without it
       const pinned = (y) => { if (!y.absolute) return y; const c = y.constraints || {}, a = { ...y.absolute };
         if (c.vertical === 'max' && a.bottom != null) delete a.y; if (c.horizontal === 'max' && a.end != null) delete a.x; return { ...y, absolute: a }; };
-      if (look(arcForm(pinned(y))) === look(arcForm(pinned(x)))) return true;
+      // (and one centred in it (Figma's center constraint) moved as far from both edges, its size kept: centred where the
+      // parent's size puts it (figma-fact absolute-follows-constraints-in-instance), no override, as none can move it
+      // (figma-fact no-nested-position-override); compared at its component's point. 2026-12-20: a toggle's hidden icon
+      // 14 from the top of an instance 52 high, 12 in its 48-high component)
+      const centred = (y) => {
+        const c = y.constraints || {}, xc = x.constraints || {}, xa = x.absolute || {};
+        if (!y.absolute) return y;
+        const a = { ...y.absolute }, num = (...v) => v.every((n) => typeof n === 'number');
+        for (const [axis, near, far] of [['horizontal', 'x', 'end'], ['vertical', 'y', 'bottom']]) if (c[axis] === 'center' && xc[axis] === 'center' && num(a[near], a[far], xa[near], xa[far]) && Math.abs((a[near] - xa[near]) - (a[far] - xa[far])) < 0.01) { a[near] = xa[near]; a[far] = xa[far]; }
+        return { ...y, absolute: a };
+      };
+      if (look(arcForm(pinned(centred(y)))) === look(arcForm(pinned(x)))) return true;
       // a part scaled with its parent (Figma's scale constraint) is as big, and as far in, as the instance makes that
       // parent: its size and point the parent's share of its own, no override (a card's state layer 80 high in an
       // instance 80 high, of a frame 360 square); its point unstated where it states none, as the walk records none
@@ -2125,7 +2182,7 @@ function derive(stored, known = [], options = {}) {
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
   return underBuild(options.prefixedTokens, () => {
     // (a contract's layer ids, PART_OF_ID, kept on the one recordSettings hands back)
-    const kept = (c) => { const r = recorded(c); if (r !== c && PART_OF_ID.has(c)) PART_OF_ID.set(r, PART_OF_ID.get(c)); return r; };
+    const kept = (c) => { const r = recorded(c); if (r !== c) for (const W of [PART_OF_ID, OVERRIDDEN]) if (W.has(c)) W.set(r, W.get(c)); return r; };
     const first = kept(deriveWith(stored, known, options, null));
     const turned = turnedOf(first);
     const out = turned.size ? kept(deriveWith(stored, known, options, turned)) : first;
@@ -2358,6 +2415,8 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   const contract = { contract: SHAPE, component: spec.name, figma: { name: spec.figmaName || spec.name, ...(spec.key ? { key: spec.key } : {}), id: spec.id }, props, anatomy: base.anatomy, variants: [] };
   // (each layer's node id, in every tree read, to the part it is: PART_OF_ID, for an instance of this component)
   { const partOf = new Map(); for (const t of trees) for (const { node, segs } of t.list) if (node && typeof node.id === 'string' && !partOf.has(node.id)) partOf.set(node.id, idOf(segs)); PART_OF_ID.set(contract, partOf); }
+  // (and each tree's overrides, by part, at the props it was drawn at: OVERRIDDEN, for overriddenAt)
+  OVERRIDDEN.set(contract, rows.map((r, i) => ({ when: r.when, by: new Map(trees[i].list.filter(({ node }) => node && Array.isArray(node.overrides) && node.overrides.length).map(({ node, segs }) => [idOf(segs), node.overrides])) })));
   const off = (r) => Object.keys(defaults).filter((k) => r.when[k] !== defaults[k]);
   for (const size of [1, 2, 3]) {
     for (const r of rows.slice(1)) {

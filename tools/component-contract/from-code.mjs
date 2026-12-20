@@ -5581,7 +5581,8 @@ async function main() {
           // something inside draws one: glyphless)
           // (and its layout, the room about the glyph a component the library does not hold keeps in its frame, which to-code
           // writes on the mark as a box's)
-          if (kind === 'graphic' && e.mark) { const own = {}; boxStyling(own); for (const k of MARK_FIELDS) if (own[k] !== undefined) e[k] = own[k];
+          // (its box computing no clip, `openBox`: whose rule says so is asked after the walk, as for an instance)
+          if (kind === 'graphic' && e.mark) { const own = {}; boxStyling(own); for (const k of MARK_FIELDS) if (own[k] !== undefined) e[k] = own[k]; if (s.overflow === 'visible') e.openBox = true;
             // (a glyph box whose svg covers it whole: its layout places nothing, fillsBox)
             if (boxGlyph && e.layout && fillsBox(n.getBoundingClientRect(), n.children[0].getBoundingClientRect())) delete e.layout;
             const fill = markFill(s, seeThrough); if (fill) { e.background = fill; if (glyphless(n.children.length, n.textContent, ['::before', '::after'].map((p) => getComputedStyle(n, p).content))) delete e.icon; } }
@@ -6208,6 +6209,11 @@ async function main() {
         // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
         // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
         if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.clipless = true; }
+        // (an icon mark, a placed component drawn as one box, likewise: a clip this component's own rule stops there is
+        // said, UNCLIPPED, as the design states it on the instance; unsaid it reads as its component's own clip, and the
+        // part as the component's own. S2: a swipe row's list item's trailing icon, more_vert's clip stopped. Asked only
+        // where the component its mark names (data-key, else its name) clips at the props it says, as for an instance)
+        if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.overflow = UNCLIPPED; }
         delete x.slug; delete x.attrs; delete x.statedWith; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override

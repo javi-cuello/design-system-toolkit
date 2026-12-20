@@ -635,6 +635,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     && 'chip/text' in derive(holder('Text/strong', 'Save'), ['Chip']).anatomy && selfCheck(holder('Text/danger', 'Save'), over, ['Chip'], { mains }).length === 0);
 }
 {
+  // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)
   // (2026-12-18) an icon a held instance's swap puts in, its target held too: drawn at the size the component places it
   // (its glyph scaled to it) and in the colour the component gives its own icon (Figma keeps that override across the
   // swap), so a placed copy is the component's, left out; a colour of the instance's own stays. A list item's trailing
@@ -645,12 +646,34 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const more = { name: 'More', id: '9:31', props: {}, variants: [{ name: 'More', type: 'COMPONENT', w: 24, h: 24, sizing: 'FIXED/FIXED', clips: true, children: [glyph(4, 16, 10, 4, 'Text/strong')] }] };
   const row = (fill) => ({ name: 'Row', id: '9:32', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
     { name: 'Trail', type: 'INSTANCE', instanceOf: 'Trail', props: { Icon: 'More' }, layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
-      { name: 'Icon', type: 'INSTANCE', instanceOf: 'More', w: 20, h: 20, sizing: 'FIXED/FIXED', overrides: ['fills'], children: [glyph(3.333333, 13.333333, 8.333333, 3.333333, fill)] }] }] }] });
+      { name: 'Icon', type: 'INSTANCE', instanceOf: 'More', w: 20, h: 20, sizing: 'FIXED/FIXED', clips: true, overrides: ['fills'], children: [glyph(3.333333, 13.333333, 8.333333, 3.333333, fill)] }] }] }] });
   const mains = mainsFrom({ Trail: trail, More: more }), as = (fill) => derive(row(fill), ['Trail', 'More', 'Arrow'], { mains }).anatomy;
   const same = as('Text/muted'), own = as('Text/danger');
   // covers derive: instance-overrides nested-instance
   ok('an icon a held instance swaps in, its target held, is drawn scaled to its place and in its component\'s icon colour: a copy left out, a colour of its own kept',
     !Object.keys(same).some((k) => k.startsWith('trail/')) && own['trail/icon/glyph'] && own['trail/icon/glyph'].background === 'Text/danger', JSON.stringify([same, own]));
+  // (and a field the swapped-out icon's walk lists as overridden there, clipsContent or fills, is never carried across the
+  // swap on the walk's silence: the row's own walk of the swapped icon, what Figma draws on that node (the snapshot opens
+  // an instance whose swap property is off its default, 0.142.0), is what is stated, its target's root where it says
+  // nothing; with no such record, the listed field is named a gap, never a value. 2026-12-20 review)
+  const unclipped = (ovs, { clip = false, open = true } = {}) => {
+    const t = { ...trail, variants: [{ ...trail.variants[0], children: [{ ...trail.variants[0].children[0], overrides: ovs, children: [] }] }] };
+    const r = row('Text/muted'), held = r.variants[0].children[0];
+    if (!clip) delete held.children[0].clips;
+    if (!open) delete held.children;
+    const c = derive(r, ['Trail', 'More', 'Arrow'], { mains: mainsFrom({ Trail: t, More: more }) });
+    return { icon: c.anatomy['trail/icon'], gaps: ((c.unstated || {}).gaps || []).filter((g) => g.kind === 'swap-override-unattributed').map((g) => g.why) };
+  };
+  const [clip, fill, none, asTarget] = [unclipped(['clipsContent,name']), unclipped(['fills']), unclipped([]), unclipped(['clipsContent,name'], { clip: true })];
+  // covers derive: instance-overrides nested-instance
+  ok('a clip or fill the swapped-out icon\'s walk lists as overridden is taken from the row\'s own walk of the swapped icon: its unclip stated, a clip as its target\'s left out, no gap',
+    [clip, fill, none].every((x) => x.icon && x.icon.overflow === 'visible' && !x.gaps.length) && (!asTarget.icon || asTarget.icon.overflow === undefined) && !asTarget.gaps.length,
+    JSON.stringify([clip, fill, none, asTarget]));
+  const [clipBare, fillBare] = [unclipped(['clipsContent,name'], { open: false }), unclipped(['fills'], { open: false })];
+  // covers derive: instance-overrides nested-instance
+  ok('…while with no walked record of the swapped icon, a listed clip or fill is named a gap with its field, never a value',
+    clipBare.gaps.length === 1 && /overflow/.test(clipBare.gaps[0]) && fillBare.gaps.length === 1 && /background/.test(fillBare.gaps[0]) && !/overflow/.test(fillBare.gaps[0]),
+    JSON.stringify([clipBare, fillBare]));
 }
 {
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has
@@ -884,7 +907,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('a swap with no placed instance takes the key stated beside its value and draws that main; unheld, the value and that key; unkeyed, the value alone, never the main icon\'s folder',
       keyed['s/i'].component === 'Page' && keyed['s/i'].key === 'kp' && !!keyed['s/i/g'] && unheld['s/i'].component === 'Page' && unheld['s/i'].key === 'kp'
       && bare['s/i'].component === 'Page' && !('key' in bare['s/i']) && Object.values({ keyed, unheld, bare }).every((M) => !/Set \//.test(M['s/i'].component)));
-    ok('an instance placed there whose key is not the swap\'s is not the target: the stated key is', other['s/i'].key === 'kp'); }
+    ok('an instance placed there whose key is not the swap\'s is not the target: the stated key is', other['s/i'].key === 'kp');
+    // (the swapped part's walk was the swapped-out component's: a style the target's root has is its own, never cleared)
+    const walkedTile = { ...tile, asWalked: { 's/i': ['Set / Globe#kg'] } }, filled = { ...pg, anatomy: { ...pg.anatomy, root: { kind: 'container', fillStyle: 'Clear/Clear' } } };
+    const sw = placedAs({ x: { kind: 'instance', component: 'Tile', with: { 'icon <Icon>': 'Page' }, withKeys: { 'icon <Icon>': 'kp' } } }, 'x', walkedTile, byComponentName([walkedTile, filled])).M['s/i'];
+    ok('a swap target\'s root style is its own, not cleared by the swapped-out component\'s walk', sw.component === 'Page' && sw.fillStyle === undefined, sw);
+    // (and the swapped-out component's own root style, as walked on the part, is not the target's override: only a style
+    // the walk records that differs from that component's own root is one; 2026-12-20 review)
+    const globe = { component: 'Set / Globe', figma: { key: 'kg' }, props: {}, anatomy: { root: { kind: 'container', fillStyle: 'Old/Fill' } }, variants: [] };
+    const newFill = { ...pg, anatomy: { ...pg.anatomy, root: { kind: 'container', fillStyle: 'New/Fill' } } };
+    const rawWith = (fill) => ({ ...tile, anatomy: { ...tile.anatomy, 's/i': { ...tile.anatomy['s/i'], fillStyle: fill } }, asWalked: { 's/i': ['Set / Globe#kg'] } });
+    const swOf = (fill) => placedAs({ x: { kind: 'instance', component: 'Tile', with: { 'icon <Icon>': 'Page' }, withKeys: { 'icon <Icon>': 'kp' } } }, 'x', rawWith(fill), byComponentName([rawWith(fill), globe, newFill])).M['s/i'];
+    ok('a swapped part walked in its old component\'s own root style carries none of it to the target; a style of its own it does', swOf('Old/Fill').fillStyle === undefined && swOf('Own/Fill').fillStyle === 'Own/Fill', [swOf('Old/Fill'), swOf('Own/Fill')]); }
   const two = { component: 'Two', props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Kind' } }, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Other' } },
     variants: [{ when: { kind: 'b' }, set: { 'box.component': 'Box' } }], asWalked: { box: ['Other'] } };
   const at = (kind) => placedAs({ x: { kind: 'instance', component: 'Two', with: { Kind: kind } } }, 'x', two, byComponentName([two, Bx])).M.box;
@@ -1284,6 +1318,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: constraint-max instance-overrides
   ok('a part pinned to the far edge is no override where only its near offset moves with the instance\'s size; its far offset is',
     !tall({ x: 0, y: 794, end: 0, bottom: 0 }) && tall({ x: 0, y: 794, end: 0, bottom: 8 }));
+  // a part centred in a button the instance makes taller (52 for 48) stands as far from both edges, its size kept: no
+  // override; one moved off the centre is one
+  const btn = { contract: 1, component: 'Btn', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', position: 'absolute', absolute: { x: 12, y: 12, end: 12, bottom: 12 }, constraints: { horizontal: 'center', vertical: 'center' } } } };
+  const centredIn = (abs) => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Btn', height: 52 }, 'b/icon': { kind: 'container', parent: 'b', position: 'absolute', absolute: abs, constraints: { horizontal: 'center', vertical: 'center' } } }; ownInsides(x, (n) => (n === 'Btn' ? btn : null)); return !!x['b/icon']; };
+  // covers derive: constraint-center instance-overrides
+  ok('a part centred in its parent is no override where the instance\'s size moves it as far from both edges; one off the centre is',
+    !centredIn({ x: 12, y: 14, end: 12, bottom: 14 }) && centredIn({ x: 12, y: 14, end: 12, bottom: 12 }));
+  // (only where its component's part is centred too: one pinned to the top there, moved as far from both edges, is an override)
+  const topBtn = { ...btn, anatomy: { ...btn.anatomy, icon: { ...btn.anatomy.icon, constraints: { horizontal: 'center', vertical: 'min' } } } };
+  const pinnedIn = (abs) => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Btn', height: 52 }, 'b/icon': { kind: 'container', parent: 'b', position: 'absolute', absolute: abs, constraints: { horizontal: 'center', vertical: 'center' } } }; ownInsides(x, (n) => (n === 'Btn' ? topBtn : null)); return !!x['b/icon']; };
+  ok('a part centred in an instance whose component pins it to the top is an override, moved as far from both edges or not',
+    pinnedIn({ x: 12, y: 14, end: 12, bottom: 14 }) && pinnedIn({ x: 12, y: 12, end: 12, bottom: 12 }));
   // a part scaled with its component's frame is as big as the instance makes it: its size the instance's share of its
   // own, no override (a card's state layer 80 high in an instance 80 high, of a frame 360 square); another size is one
   const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 360 }, layer: { kind: 'container', parent: 'root', width: 360, height: 360, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };

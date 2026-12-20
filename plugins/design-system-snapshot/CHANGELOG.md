@@ -1,6 +1,15 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.142.1] - 2026-12-20
+### Fixed
+- An instance's swap is off only where the component its bound layer draws differs, by key, from the one its own variant's bound layer draws: a set states one default per property, so every instance of a variant that places another component there read as swapped and was walked inside; ids of one remote component also differ between imports. A component unread on either side is not called off.
+
+## [0.142.0] - 2026-12-20
+### Added
+- An instance whose own instance-swap property is off its component's default is walked inside, so the part it swaps records what Figma draws on that node (its clip, fills, strokes, radii) by the walk's own recorders, read live, never modelled from the swap (Figma's swapComponent keeps overrides by heuristics, plugin-api.d.ts). derive then states the swapped part's styling from that record, where it named a `swap-override-unattributed` gap; a snapshot without it keeps the gap. More layers walked per library: instances with a non-default swap (an icon button with its icon chosen). Retake needed for it to show.
+- Such an instance of another library's component spends the run's foreign-layer budget like any other foreign instance walked, and is left bare past it (its swapped part then named a gap by the derive); it is not marked `foreign`.
+
 ## [0.141.1] - 2026-12-18
 ### Fixed
 - Deleted is now no page above the main, so a main inside a frame or section deleted with it is read too, where 0.141.0 took only one with no parent and the unstored probe would ask for a re-take for ever. A deleted main whose read Figma refuses is said in unreadable and left out, never the snapshot's end, and one met but gone is said on the page `Deleted from the file`, not `Another library`.

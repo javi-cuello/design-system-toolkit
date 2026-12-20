@@ -1,4 +1,4 @@
-// Design system snapshot — v0.141.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.142.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.141.1';
+const VERSION = '0.142.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2045,16 +2045,32 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     const asLibrary = !!(wholeAt && wholeAt.has(treeName) && wholeAt.get(treeName).has(trail.join('.')));
     // An instance holding a nested instance of another component than its main's copy there is walked too: Figma lists
     // that change in no `overrides` (swappedInside). Asked only where nothing else opens it.
-    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < depthCap && await swappedInside(n, mc, cps);
+    // and one whose own instance-swap property is off its component's default (0.142.0; its variant's, by key, 0.142.1): the part it swaps is then another
+    // component than its main's, and what Figma draws on that node (its clip, fills, strokes, radii) is read here, live,
+    // by the walk's own recorders, never modelled from the swap (plugin-api.d.ts: swapComponent keeps overrides by
+    // heuristics). A derive took the part's styling from the swapped-out component's walk, or named it a gap
+    let swapOff = false;
+    // (off its variant's own, not its set's: a set states one defaultValue per property (plugin-api.d.ts
+    // componentPropertyDefinitions, "on this component set") while each variant may place another component in the layer
+    // the property sets, and node ids differ between imports of one remote component; so the component the instance's
+    // bound layer draws is compared by key with the one its main's bound layer draws, unread on either side: not off)
+    const boundIn = (/** @type {any} */ x, /** @type {string} */ k) => { for (const c of ('children' in x && kidsOf(x)) || []) { try { if (c.type === 'INSTANCE' && c.componentPropertyReferences && c.componentPropertyReferences.mainComponent === k) return c; } catch (e) { /* unread: not this one */ } if (c.type !== 'INSTANCE') { const f = boundIn(c, k); if (f) return f; } } return null; };
+    const keyAt = async (/** @type {any} */ x) => { if (!x) return null; const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); return (m && m.key) || null; };
+    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) { if (cps[k].type !== 'INSTANCE_SWAP' || !defs[k]) continue; const [a, b] = [await keyAt(boundIn(n, k)), await keyAt(mc && boundIn(mc, k))]; if (a && b && a !== b) { swapOff = true; break; } } } catch (e) { /* a set held in error: as before */ }
+    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < depthCap && (swapOff || await swappedInside(n, mc, cps));
     const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
-    if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
+    // another library's instance opened for its off-default swap alone spends the same budget (never marked `foreign`: a
+    // reader takes a foreign layer as a container, and this one is read as the instance it is)
+    const swapForeign = foreign && swapped && swapOff;
+    if ((forForeign || swapForeign) && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
     else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < depthCap) {
       // (`overrides` said wherever the library's instance says it, even of none the drawing has: it is what a reader tells an instance read through its overrides by)
       if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
       for (const c of kidsOf(n)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, undefined, true)); } finally { trail.pop(); } }
       o.children = kids;
-      if (forForeign) { o.foreign = true; const size = (x) => (x.children || []).reduce((a, c) => a + 1 + size(c), 0); foreignLeft -= size(o); }
+      const size = (x) => (x.children || []).reduce((a, c) => a + 1 + size(c), 0);
+      if (forForeign) { o.foreign = true; foreignLeft -= size(o); } else if (swapForeign) foreignLeft -= size(o);
     }
     // An instance left bare whose main is one of the library's own icons: the store keeps no spec of an icon page's
     // components, so no reader had the colour its glyph is drawn in, and a holder's icon colour was measured nowhere (a

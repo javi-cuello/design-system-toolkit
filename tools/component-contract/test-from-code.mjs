@@ -2993,10 +2993,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // covers from-code: clips-content
   ok('a reading of an outside icon whose clip its holder folded in, drawn clipped, says no override; one the holder leaves unclipped says hidden',
     (read(true)['tip/info'] || {}).overflow === undefined && (read(false)['tip/info'] || {}).overflow === 'hidden', JSON.stringify([read(true), read(false)]));
-  // (an instance that swaps the folded icon for another component draws that one's clip, never the folded one's)
-  const O = { ...I, component: 'Other' }, swapTip = { ...tip(true), props: { icon: { type: 'instance', figma: 'Icon', swaps: ['info'] } } };
-  const swappedRead = colourKept({ add() {} }, { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', component: 'Tip', with: { Icon: 'Other' } }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Other', overflow: 'hidden' } }, byComponentName([I, O, swapTip]), { reading: true });
-  ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden', (swappedRead['tip/info'] || {}).overflow === 'hidden', JSON.stringify(swappedRead));
+  // (an instance that swaps the folded icon for another component draws that one's clip, never the folded one's: the
+  // walk's record was the swapped-out icon's, so the target's own root says it. One whose root does not clip, drawn
+  // clipped, says hidden; one whose root clips, drawn clipped, says nothing. 2026-12-20: the case had a target that clips
+  // say hidden, the folded icon's walked record read as the target's)
+  const swapTip = { ...tip(true), props: { icon: { type: 'instance', figma: 'Icon', swaps: ['info'] } } };
+  const swappedRead = (O) => colourKept({ add() {} }, { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', component: 'Tip', with: { Icon: 'Other' } }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Other', overflow: 'hidden' } }, byComponentName([I, O, swapTip]), { reading: true });
+  const open = swappedRead({ ...I, component: 'Other', anatomy: { ...I.anatomy, root: { kind: 'container' } } }), shut = swappedRead({ ...I, component: 'Other' });
+  ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden where that one does not clip, nothing where it does', (open['tip/info'] || {}).overflow === 'hidden' && (shut['tip/info'] || {}).overflow === undefined, JSON.stringify([open, shut]));
 }
 { const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }
@@ -4194,6 +4198,47 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Label text'] === '0' && !('Note' in (bar.j.anatomy.ind.with || {})) && bare.r.status === 0 && !('Label text' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
       ok('…and a drawing\'s swap its own boolean hides there reads back as given, from the attribute its element carries; not given, none',
         bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Swap mark'] === 'Mark/Inset' && bare.r.status === 0 && !('Swap mark' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (S2, 2026-12-20) end to end on the self leg: an icon a placed component swaps in two levels down, drawn as one box
+// (a mark), whose clip this component stops (the design says overflow visible on the instance): read as UNCLIPPED from
+// the rule that wins its overflow, this component's own through the hooks; unsaid it read as its component's own
+// clipped icon and the part dropped as that component's own (a swipe row's list item's trailing more_vert, drawn none)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trail-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  try {
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    const spec = (name, id, key, kids = [], props = {}) => ({ name, id, page: 'P', description: '', props, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const glyph = (folder, name, key, id) => { put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, figma: { name, key, id }, props: {}, anatomy: { root: { kind: 'container', width: 24, height: 24, overflow: 'hidden' }, icon: { kind: 'graphic', parent: 'root', width: 4, height: 16, background: '#000000' } }, variants: [] }); put(path.join(comps, folder, 'figma.json'), spec(name, id, key, [{ name: 'icon', type: 'VECTOR', w: 4, h: 16 }])); };
+    glyph('arrow', 'Icons/arrow', 'ka', '5:1'); glyph('more', 'more', 'km', '5:2');
+    put(path.join(comps, 'trail', 'contract.json'), { contract: 1, component: 'Trail', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 'hug' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/arrow', key: 'ka', width: 20, height: 20, order: 0, swappedBy: 'icon' } }, variants: [] });
+    put(path.join(comps, 'trail', 'figma.json'), spec('Trail', '6:1', 'kt', [{ name: 'Icon', type: 'INSTANCE', component: 'Icons/arrow', w: 20, h: 20 }], { Icon: 'INSTANCE_SWAP' }));
+    put(path.join(comps, 'item', 'contract.json'), { contract: 1, component: 'Item', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, stateLayer: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', firstOnTop: true }, width: 'fill', height: 'hug' }, 'stateLayer/trail': { kind: 'instance', parent: 'stateLayer', component: 'Trail', key: 'kt', with: { Icon: 'arrow' }, withKeys: { Icon: 'ka' }, exposed: true, width: 'hug', height: 'hug', order: 0 } }, variants: [] });
+    put(path.join(comps, 'item', 'figma.json'), spec('Item', '6:2', 'ki', [{ name: 'State layer', type: 'FRAME', children: [{ name: 'Trail', type: 'INSTANCE', component: 'Trail', children: [{ name: 'Icon', type: 'INSTANCE', component: 'Icons/arrow' }] }] }]));
+    put(path.join(comps, 'swipe', 'contract.json'), { contract: 1, component: 'Swipe', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, item: { kind: 'instance', parent: 'root', component: 'Item', key: 'ki', order: 0 },
+      'item/stateLayer': { kind: 'container', parent: 'item', order: 0, layout: { direction: 'row', firstOnTop: true }, width: 'fill', height: 'hug' }, 'item/stateLayer/trail': { kind: 'instance', parent: 'item/stateLayer', component: 'Trail', key: 'kt', with: { Icon: 'more' }, withKeys: { Icon: 'km' }, exposed: true, width: 'hug', height: 'hug', order: 0 },
+      'item/stateLayer/trail/icon': { kind: 'instance', parent: 'item/stateLayer/trail', component: 'more', key: 'km', width: 20, height: 20, order: 0, overflow: 'visible' } }, variants: [] });
+    put(path.join(comps, 'swipe', 'figma.json'), spec('Swipe', '6:3', 'ks', [{ name: 'Item', type: 'INSTANCE', component: 'Item', children: [{ name: 'State layer', type: 'FRAME', children: [{ name: 'Trail', type: 'INSTANCE', component: 'Trail', children: [{ name: 'Icon', type: 'INSTANCE', component: 'more' }] }] }] }]));
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a swapped icon mark\'s stopped clip in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'swipe', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'swipe.json');
+      const icon = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy['item/stateLayer/trail/icon'] : null;
+      ok('the self leg reads an icon mark whose clip this component stops two placed levels down as UNCLIPPED, and keeps the part',
+        r.status === 0 && !!icon && icon.component === 'more' && icon.overflow === 'visible', JSON.stringify([icon, r.stderr.slice(-300)]));
+      // (and one whose component's root does not clip, the same visible written on it: no clip stopped, nothing said.
+      // 2026-12-20 review: the mark's read asked no clip of its component, so it said visible where the design says nothing)
+      const c = JSON.parse(fs.readFileSync(path.join(comps, 'more', 'contract.json'), 'utf8')); delete c.anatomy.root.overflow; put(path.join(comps, 'more', 'contract.json'), c);
+      const r2 = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'swipe', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const icon2 = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy['item/stateLayer/trail/icon'] : null;
+      ok('the self leg reads an icon mark whose component does not clip, written visible, as no stopped clip',
+        r2.status === 0 && (!icon2 || icon2.overflow === undefined), JSON.stringify([icon2, r2.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }

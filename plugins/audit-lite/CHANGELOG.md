@@ -2,6 +2,15 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.124] - 2026-12-20
+### Changed
+- The code it shares with the snapshot plugin (0.142.1) is regenerated: an instance's swap reads off only where its bound layer's component differs, by key, from its own variant's.
+
+## [0.25.123] - 2026-12-20
+### Changed
+- The code it shares with the snapshot plugin (0.142.0) is regenerated: an instance whose instance-swap property is off its default is walked inside.
+- …and another library's instance opened for its swap alone spends the walk's foreign-layer budget.
+
 ## [0.25.122] - 2026-12-18
 ### Changed
 - The code it shares with the snapshot plugin (0.141.1) is regenerated: a main inside a frame deleted with it is read as deleted too, and a deleted main Figma refuses to read is said, never the end of the run.
