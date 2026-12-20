@@ -68,12 +68,15 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
   const sel = '.c';
   const ltr = new Map([[sel, [L({ direction: 'rtl', right: 'inherit', left: 'inherit', 'padding-right': 'inherit' }), L({ direction: 'ltr', 'inset-inline-end': '5px', 'padding-inline-end': '6px' })]]]);
-  const rtl = new Map([[sel, [L({ right: 'inherit', left: 'inherit', 'padding-left': 'inherit' }), L({ 'inset-inline-end': '5px', 'padding-inline-end': '6px' }), L({ direction: 'rtl' })]]]);
+  const rtl = new Map([[sel, [L({ direction: 'ltr', right: 'inherit', left: 'inherit', 'padding-left': 'inherit' }), L({ 'inset-inline-end': '5px', 'padding-inline-end': '6px' }), L({ direction: 'rtl' })]]]);
   const a = await Promise.all(['right', 'left'].map((p) => authoredWidth(null, sel, p, { raw: true, cache: ltr })));
   const b = await Promise.all(['right', 'left'].map((p) => authoredWidth(null, sel, p, { raw: true, cache: rtl })));
   ok('an inherit of a side reads a left-to-right parent\'s inline end as its right, though the element runs right to left', JSON.stringify(a) === '["5px",null]', JSON.stringify(a));
   ok('…and a right-to-left parent\'s as its left, its direction inherited from further up', JSON.stringify(b) === '[null,"5px"]', JSON.stringify(b));
-  ok('…by authoredSide alike', await authoredSide(null, sel, 'padding-right', true, ltr) === '6px' && await authoredSide(null, sel, 'padding-left', false, rtl) === '6px'); }
+  ok('…by authoredSide alike', await authoredSide(null, sel, 'padding-right', true, ltr) === '6px' && await authoredSide(null, sel, 'padding-left', false, rtl) === '6px');
+  // (a logical name inherited, too: the right-to-left element's inset-inline-end takes its left-to-right parent's, its right)
+  const logical = new Map([[sel, [L({ direction: 'rtl', 'inset-inline-end': 'inherit' }), L({ direction: 'ltr', right: '7px' })]]]);
+  ok('…and an inherited logical side by the parent\'s direction, not the element\'s', await authoredWidth(null, sel, 'inset-inline-end', { raw: true, cache: logical }) === '7px'); }
 // the logical side's physical name by direction, through values.mjs shorthandOf's one map; any other name as it is
 { const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
   ok('a logical side is its physical longhand by direction', physicalSide('inset-inline-end') === 'right' && physicalSide('inset-inline-end', true) === 'left' && physicalSide('margin-block-start') === 'margin-top'

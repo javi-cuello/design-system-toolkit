@@ -1029,8 +1029,10 @@ export async function authoredWidth(tab, selector, property, { raw = false, cach
 /* What `inherit` takes: the parent's value (CSS Cascade 4 §7.3.1, https://www.w3.org/TR/css-cascade-4/#inherit), for an
    inherited property (`INHERITED_CSS`, each property's definition table: Inherited yes) its parent's own where the parent
    writes none, as a property inherits (§7.2), for any other the initial value, none written. A custom property inherits
-   (CSS Variables 1 §2). */
-const INHERIT = /^\s*inherit\s*$/i;
+   (CSS Variables 1 §2). `unset` is `inherit` for an inherited property (§7.3.3), and `revert` (and `revert-layer`,
+   taken as revert) is too where no user agent or user rule writes it (§7.3.4), as is assumed here. */
+const INHERIT = /^\s*inherit\s*$/i, INHERIT_INHERITED = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
+const takesParent = (v, property) => (INHERITED_CSS.test(property) ? INHERIT_INHERITED : INHERIT).test(v);
 export const INHERITED_CSS = /^(--[\w-]+|color|color-scheme|color-interpolation(-filters)?|font(-[\w-]+)?|line-height|line-break|letter-spacing|word-spacing|word-wrap|text-(align|align-all|align-last|indent|transform|shadow|rendering|wrap|wrap-mode|wrap-style|orientation|justify|combine-upright|underline-position|underline-offset|decoration-skip-ink|emphasis(-[\w-]+)?|size-adjust|spacing-trim|autospace|anchor)|white-space(-collapse)?|hanging-punctuation|direction|visibility|cursor|pointer-events|writing-mode|hyphens|hyphenate-[\w-]+|overflow-wrap|word-break|tab-size|caret-color|caret-shape|accent-color|forced-color-adjust|print-color-adjust|image-rendering|image-orientation|list-style(-[\w-]+)?|quotes|border-collapse|border-spacing|caption-side|empty-cells|orphans|widows|ruby-(position|align)|math-(depth|style|shift)|fill(-[\w-]+)?|stroke(-[\w-]+)?|marker(-start|-mid|-end)?|paint-order|clip-rule|shape-rendering|dominant-baseline|-webkit-text-[\w-]+)$/;
 /* A side's physical longhand (top, margin-right) for its logical one by direction, horizontal writing assumed
    (inset-inline-end is right left to right; CSS Logical Properties 1 §4, https://www.w3.org/TR/css-logical-1/#box). */
@@ -1049,19 +1051,23 @@ export function physicalSide(name, rtl = false) {
    Limit: the parent's value is returned as written, an em or a var() in it unresolved, which the browser resolves at
    the parent. Tested by test-from-code.mjs. */
 export function throughInherit(levels, property, read = (l, n) => winning(l || [], n, { raw: true }), { rtl = false, unwritten = false } = {}) {
-  const passes = INHERITED_CSS.test(property), side = physicalSide(property, rtl);
+  const passes = INHERITED_CSS.test(property);
   // (a size by its other name: width is inline-size in horizontal writing, height block-size, as their min and max)
   const sized = /^((?:min-|max-)?)(width|height|inline-size|block-size)$/.exec(property), other = sized && `${sized[1]}${{ width: 'inline-size', height: 'block-size', 'inline-size': 'width', 'block-size': 'height' }[sized[2]]}`;
   // (an ancestor's sides by its own direction: a parent's inset-inline-end is its right where it runs left to right,
   // whatever the element's; `read(level, name, i)` is told the level's index so)
-  const at = (l, i) => (i === 0 ? read(l, property, i) : read(l, property, i) ?? (other ? read(l, other, i) : shorthandOf(side) ? sideWinner(l || [], side, rtlAt(levels, i, rtl), (n) => firstSet(levels.slice(i), n)) : null));
+  // (a logical name, too, by the level's own direction: a parent's inset-inline-end is its right where it runs left to right)
+  const at = (l, i) => { if (i === 0) return read(l, property, i); const dir = rtlAt(levels, i, rtl), side = physicalSide(property, dir); return read(l, property, i) ?? (other ? read(l, other, i) : shorthandOf(side) ? sideWinner(l || [], side, dir, (n) => firstSet(levels.slice(i), n)) : null); };
   for (let i = 0; i < (levels || []).length; i++) {
     const v = at(levels[i], i);
-    if (v == null ? !(i === 0 ? unwritten : passes) : !INHERIT.test(v)) return v == null ? { value: null, at: -1 } : { value: v, at: i };
+    if (v == null ? !(i === 0 ? unwritten : passes) : !takesParent(v, property)) return v == null ? { value: null, at: -1 } : { value: v, at: i };
   }
   return { value: null, at: -1 };
 }
 // the direction an element's levels write, as it inherits; rtlAt, the level `i`'s own (`rtl` the element's, level 0)
+// Limit: an ancestor's direction is read from its matched styles only, no attributes being at hand in `levels`: a `dir`
+// attribute counts only as far as a rule Chrome lists for it says so (the user agent's `[dir=rtl]`), and `dir=auto`,
+// which the browser settles by the text, is not seen
 const rtlOf = (levels) => /^\s*rtl\s*$/i.test(throughInherit(levels, 'direction', undefined, { unwritten: true }).value || '');
 const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : rtlOf(levels.slice(i)));
 
@@ -1169,7 +1175,7 @@ export function hooksThrough(got) {
     const valueOf = (name) => throughInherit(levels, name, undefined, { unwritten: true }).value;
     // (and the rule that set it, by its selector: the declaration that wins it at the nearest level that sets it)
     // (as winning picks it: !important over the rest, a declaration Chrome could not parse left out)
-    const fromOf = (name) => { for (const level of levels) { let normal = null, important = null; for (const st of level || []) for (const p of st.cssProperties || []) { if (p.name !== name || p.disabled || p.parsedOk === false || p.value == null) continue; const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null }; if (p.important || /!important/.test(p.value)) important = got; else normal = got; } const won = important || normal; if (won && !INHERIT.test(won.value)) return won; } return null; };
+    const fromOf = (name) => { const { value, at } = throughInherit(levels, name, undefined, { unwritten: true }); return at < 0 ? null : { value, from: winning(levels[at] || [], name, { from: true }) }; };
     return levels.map((level) => (level || []).map((st) => (!(st.cssProperties || []).some((p) => p.value && p.value.includes('__')) ? st
       : { ...st, cssProperties: st.cssProperties.flatMap((p) => { if (!p.value || p.name.startsWith('--') || !p.value.includes('__')) return [p]; const v = throughHooks(p.value, valueOf), from = hookFrom(p.value, fromOf); return v == null ? [] : [{ ...p, value: v, ...(from && { hookFrom: from }) }]; }) })));
   };
@@ -1297,7 +1303,8 @@ export function varChain(levels, property, { leading = false, value } = {}) {
     // from the level that sets it, as a glyph painted currentColor in its icon's colour)
     // (only where the value itself says it, outside any var(): a fallback's currentColor applies only where its var is
     // unset, and is followed there, below; a name like --currentcolor-x is no keyword)
-    if (/(^|[^\w-])currentcolor(?![\w-])/i.test(outsideVars(v))) { for (let i = 0; i < C.length; i++) { const c = winning(C[i], 'color', { raw: true }); if (c != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer)\s*$/i.test(c)) { walk(c, depth + 1, C.slice(i), C.slice(i + 1)); break; } } }
+    // (color: currentColor is color: inherit, CSS Color 4 §6.4: read so, through throughInherit)
+    if (/(^|[^\w-])currentcolor(?![\w-])/i.test(outsideVars(v))) { const c = throughInherit(C, 'color', (l, n) => { const x = winning(l || [], n, { raw: true }); return x != null && /^\s*currentcolor\s*$/i.test(x) ? 'inherit' : x; }, { unwritten: true }); if (c.at >= 0) walk(c.value, depth + 1, C.slice(c.at), C.slice(c.at + 1)); }
     for (let at = varAt(v); at >= 0; ) {
       let d = 0, end = at + 3;
       for (; end < v.length; end++) { if (v[end] === '(') d++; else if (v[end] === ')' && --d === 0) break; }
@@ -1316,13 +1323,9 @@ export function varChain(levels, property, { leading = false, value } = {}) {
   // ancestor's that does, and the vars it names are the token the code meant, as the design binds on the text itself.
   // Limit: a declared colour whose var() is set nowhere (and has no fallback) is invalid at computed time, so the element
   // inherits the next ancestor's; the declaring level is taken as written and that case is not followed past it)
-  if (value === undefined && property === 'color') {
-    const at = levels.findIndex((styles) => { const c = winning(styles, 'color', { raw: true }); return c != null && !PASS.test(c); });
-    if (at > 0) { walk(winning(levels[at], 'color', { raw: true }), 0, levels.slice(at), levels.slice(at + 1)); return names; }
-  }
   // (a property set to inherit, its parent's as written, followed from there: throughInherit)
-  const own = value === undefined && property !== 'color' ? throughInherit(levels, property) : null, from = own && own.at > 0 ? levels.slice(own.at) : levels;
-  walk(value !== undefined ? value : own ? own.value : winning(levels[0] || [], property, { raw: true }), 0, from, value === undefined && property === 'color' ? levels.slice(1) : from);
+  const own = value === undefined ? throughInherit(levels, property, undefined, { unwritten: property === 'color' }) : null, from = own && own.at > 0 ? levels.slice(own.at) : levels;
+  walk(own ? own.value : value, 0, from, own && property === 'color' ? from.slice(1) : from);
   return names;
 }
 
@@ -1397,17 +1400,21 @@ const firstSet = (levels, name) => throughInherit(levels, name, undefined, { unw
    that wins among them. There an empty value is none: a longhand Chrome lists
    empty beside a shorthand that writes a var() is that shorthand's piece, not
    read. A single property's empty value is read as written: a custom property
-   set empty (`--x: ;`) is a valid value of its own (CSS Variables 1). */
+   set empty (`--x: ;`) is a valid value of its own (CSS Variables 1). `from`: the
+   selector of the rule it won from instead, null inline or none. */
 const BACKGROUND = ['background-color', 'background'];
-export function winning(styles, property, { raw = false } = {}) {
+export function winning(styles, property, { raw = false, from = false } = {}) {
   let normal = null, important = null;
   const names = Array.isArray(property) ? property : [property];
   for (const st of styles || []) for (const p of st.cssProperties || []) {
     if (!names.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || (names.length > 1 && !String(p.value).trim())) continue;
-    const value = String(p.value).replace(/\s*!important\s*$/, '');
-    if (p.important || /!important/.test(p.value)) important = value; else normal = value;
+    const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null };
+    if (p.important || /!important/.test(p.value)) important = got; else normal = got;
   }
-  const v = important ?? normal;
+  const won = important ?? normal;
+  // (`from`: the selector of the rule it won from, null inline or none)
+  if (from) return won ? won.from : null;
+  const v = won ? won.value : null;
   if (raw) return v;
   return pxOf(v);
 }

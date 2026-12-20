@@ -528,4 +528,15 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
   const levels = [[{ selector: '.part', cssProperties: [{ name: 'background', value: 'var(--x__part__bg, red)' }] }], [{ selector: '.mid', cssProperties: [{ name: '--x__part__bg', value: 'inherit' }] }], [{ selector: '.host', cssProperties: [{ name: '--x__part__bg', value: 'blue' }] }]];
   const p = hooksThrough({ levels }).levels[0][0].cssProperties[0];
   ok('a hook set to inherit is followed up: its value and the rule that set it are the parent\'s', p.value === 'blue' && p.hookFrom === '.host'); }
+// unset and revert on an inherited property (a custom property, color) take the parent's, as inherit does; on one that
+// does not inherit, unset is the word as written
+{ const { hooksThrough, authoredValue } = await import('./external.mjs');
+  const levels = [[{ selector: '.part', cssProperties: [{ name: 'background', value: 'var(--x__part__bg, red)' }] }], [{ selector: '.mid', cssProperties: [{ name: '--x__part__bg', value: 'unset' }] }], [{ selector: '.host', cssProperties: [{ name: '--x__part__bg', value: 'blue' }] }]];
+  const p = hooksThrough({ levels }).levels[0][0].cssProperties[0];
+  ok('a hook set to unset is followed up as inherit: its value and the rule that set it are the parent\'s', p.value === 'blue' && p.hookFrom === '.host', JSON.stringify(p));
+  const got = await Promise.all(['unset', 'revert', 'revert-layer'].map((k) => authoredValue(null, '.a', 'color', new Map([['.a', [[D('color', k)], [D('color', 'var(--up)')]]]]))));
+  ok('authoredValue of a color set to unset, revert or revert-layer is the parent\'s', got.every((v) => v === 'var(--up)'), JSON.stringify(got));
+  ok('…and a width set to unset is the word, width not inheriting', await authoredValue(null, '.a', 'width', new Map([['.a', [[D('width', 'unset')], [D('width', '4px')]]]])) === 'unset');
+  ok('varChain follows a custom property set to unset to the parent\'s', varChain([[D('color', 'var(--x)'), D('--x', 'unset')], [D('--x', 'var(--up)')]], 'color').join() === '--x,--up'); }
+ok('a px length with a leading plus sign is read, as CSS writes a number', winning([P('+4px')], 'border-top-width') === 4);
 console.log(`${n}/${n} passed`);
