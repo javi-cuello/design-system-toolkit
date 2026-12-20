@@ -161,7 +161,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   // the walk's own decisions, each the function it calls: a box inside a placed component painted clear is marked; the
   // colour around a placed icon is kept unless the design leaves the icon its own there and the code sets none; a fill
   // reads as currentColor only where the design names it so and the page paints it the colour the box inherits
-  { const { paintedClear, iconHere, keywordFill, markInherits } = await import('./from-code.mjs'), clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
+  { const { paintedClear, iconHere, keywordFill, markInherits, setsColour, markDesignFill } = await import('./from-code.mjs'), { saysCurrentColor } = await import('../parity/external.mjs'), clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
     const cs = (bg, img = 'none') => ({ backgroundColor: bg, backgroundImage: img });
     ok('the walk marks a box inside a placed component painted clear; outside one, painted, layered or a text, it does not',
       paintedClear('it', 'container', false, undefined, cs('rgba(0, 0, 0, 0)'), clear) && paintedClear('it', 'graphic', true, undefined, cs('rgba(0, 0, 0, 0)'), clear)
@@ -174,15 +174,45 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       !iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none, { color: true }) && !iconHere(false, null, 'i', none, { fill: true })
       && iconHere(true, here, 'i', none, { color: true }) && iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none, {}));
     ok('a fill reads as currentColor where the design names it so and the page paints the colour the box inherits; else the colour measured',
-      keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'currentColor') && !keywordFill('rgb(12, 102, 228)', 'rgb(0, 0, 0)', 'currentColor')
-      && !keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'color/text/selected') && !keywordFill('rgb(12, 102, 228)', null, 'currentColor'));
+      keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'currentColor', true) && !keywordFill('rgb(12, 102, 228)', 'rgb(0, 0, 0)', 'currentColor', true)
+      && !keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'color/text/selected', true) && !keywordFill('rgb(12, 102, 228)', null, 'currentColor', true));
+    // (review of c9d58bf18: a fill the code writes as a token whose colour happens to be the box's own is that token, never
+    // currentColor: the keyword only where the code's fill, followed up its var chain, says it)
+    const D = (name, value) => ({ cssProperties: [{ name, value }] });
+    ok('a fill whose var chain ends in a token reads that token though it paints the colour the box inherits; one ending in currentColor reads the keyword',
+      !keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'currentColor', saysCurrentColor([[D('background-color', 'var(--bg)')], [D('--bg', 'var(--color-brand)')], [D('--color-brand', '#0c66e4')]], 'background-color'))
+      && keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', 'currentColor', saysCurrentColor([[D('background-color', 'var(--bg)')], [D('--bg', 'currentColor')]], 'background-color')));
+    // (and the chain itself: a hook set to currentColor, forwarded through a wrapper's var, says the keyword; a token on the
+    // wrapper's or placer's color, a colour written raw, or none declared anywhere, does not; an unset var falls to its
+    // fallback; inherit and currentColor on color pass to the next level up)
+    ok('a colour followed up its var chain says currentColor only where the code writes the keyword, never a token set above',
+      saysCurrentColor([[D('color', 'var(--glyph)')], [D('--glyph', 'var(--hook)')], [D('--hook', 'currentColor'), D('color', 'var(--ds-text)')]], 'color')
+      && !saysCurrentColor([[], [D('color', 'var(--ds-icon)')], [D('--ds-icon', '#44546f')]], 'color')
+      && !saysCurrentColor([[D('color', 'inherit')], [D('color', '#44546f')]], 'color')
+      && saysCurrentColor([[D('color', 'currentColor')], [D('color', 'var(--x, currentColor)')]], 'color')
+      && !saysCurrentColor([[], []], 'color') && !saysCurrentColor([[D('background-color', '#fff')]], 'background-color')
+      && !saysCurrentColor([[], [D('background-color', 'currentColor')]], 'background-color'));
+    ok('a mark\'s authored color: initial is a colour of its own (CanvasText); currentColor, inherit, unset, revert and none hand it on',
+      setsColour('initial') && setsColour('var(--c)') && !['currentColor', 'inherit', 'unset', 'revert', 'none', 'transparent', null].some(setsColour));
     // (a held icon drawn as a mark whose one glyph the design paints currentColor, the code setting no colour on the mark of
     // its own (it takes the colour around it): currentColor, never the token the inherited colour resolves to; a glyph
     // the design binds to a token, or a mark the code colours itself, keeps the token read)
     const cur = { ...here, 'i/f': { kind: 'container', parent: 'i' }, 'i/f/g': { kind: 'graphic', parent: 'i/f', background: 'currentColor' } };
     ok('a mark the code leaves the colour around, whose one glyph the design paints currentColor, reads currentColor; a token glyph, a colour of its own or no design keeps the token',
-      markInherits(false, cur, 'i') && !markInherits(true, cur, 'i') && !markInherits(false, { ...cur, 'i/f/g': { ...cur['i/f/g'], background: 'Color/icon' } }, 'i') && !markInherits(false, null, 'i')
-      && !markInherits(false, { ...cur, 'i/f/h': { kind: 'graphic', parent: 'i/f', background: 'currentColor' } }, 'i')); }
+      markInherits(true, false, cur, 'i', true) && !markInherits(true, true, cur, 'i', true) && !markInherits(true, false, { ...cur, 'i/f/g': { ...cur['i/f/g'], background: 'Color/icon' } }, 'i', true) && !markInherits(true, false, null, 'i', true)
+      && !markInherits(true, false, { ...cur, 'i/f/h': { kind: 'graphic', parent: 'i/f', background: 'currentColor' } }, 'i', true));
+    // (review of c9d58bf18: where the inherited colour comes from is checked, a token on the wrapper's or placer's color
+    // stays that token; a plain svg glyph that is no mark keeps its read; an instance the design binds a token of its own
+    // keeps it too)
+    ok('a mark whose colour, followed up its var chain, is a token set above, a part that is no mark, or an instance the design binds a token keeps the token',
+      !markInherits(true, false, cur, 'i', false) && !markInherits(false, false, cur, 'i', true)
+      && !markInherits(true, false, { ...cur, i: { ...cur.i, background: 'Color/icon' } }, 'i', true) && markInherits(true, false, { ...cur, i: { ...cur.i, background: 'currentColor' } }, 'i', true));
+    // (the real page: a swapped icon drawn as a masked box, its colour on the box's background through the hooks, the
+    // design's currentColor on the one glyph under it: the fill the box is compared with is that glyph's, for a mark only)
+    ok('a mark\'s design fill is its own, else its one glyph\'s; a part that is no mark, or a mark over two graphics, has none',
+      markDesignFill(true, cur, 'i') === 'currentColor' && markDesignFill(false, cur, 'i') === undefined
+      && markDesignFill(true, { ...cur, 'i/f/h': { kind: 'graphic', parent: 'i/f', background: 'currentColor' } }, 'i') === undefined
+      && markDesignFill(false, { ...cur, i: { ...cur.i, background: 'Tone/x' } }, 'i') === 'Tone/x' && markDesignFill(true, null, 'i') === undefined); }
   // a foreign icon's lone glyph straight under it: roundTrip compares its colour as the instance's (to-figma glyph), so
   // a colour there, or a variant's set of it (an error state's red), is the design's (review of the first cut)
   const lone = { anatomy: { icon: { kind: 'instance', component: 'Icons/x' }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'C/medium' } }, variants: [{ when: { error: true }, set: { 'icon/icon.background': 'C/red' } }] };

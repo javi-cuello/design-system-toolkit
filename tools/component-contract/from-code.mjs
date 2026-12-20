@@ -777,17 +777,30 @@ export function varWidthOn([q, v]) {
 /* A colour named as CSS's currentColor keyword (the colour a box inherits), alone. */
 export const inheritsColour = (v) => typeof v === 'string' && /^\s*currentcolor\s*$/i.test(v);
 /* Whether a fill the page painted (`bg`, computed) reads as currentColor: only where the design names that part's fill so
-   (`designBg`) and the box's computed `color` is that very colour, measured, never the rule as written. Tested by
-   test-from-code.mjs. */
-export const keywordFill = (bg, colour, designBg) => inheritsColour(designBg) && colour != null && sameColour(bg, colour);
+   (`designBg`), the code's fill followed up its var chain is the keyword (`says`, external.mjs saysCurrentColor: never a
+   token set somewhere above that happens to match), and the box's computed `color` is that very colour, measured. Tested
+   by test-from-code.mjs. */
+export const keywordFill = (bg, colour, designBg, says) => says === true && inheritsColour(designBg) && colour != null && sameColour(bg, colour);
 /* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
-   no colour on the mark of its own (`own` false: it takes the colour around it, the code's own statement) and the design
-   (`here`, its anatomy at this combination) draws one graphic under it, painted currentColor. Else the token read stays.
-   Tested by test-from-code.mjs. */
-export const markInherits = (own, here, id) => {
-  if (own || !here) return false;
+   no colour on the mark of its own (`own` false), the part is a mark (`isMark`: a plain svg glyph with no colour rule is
+   not), the colour it takes, followed up its var chain, is the keyword (`says`, external.mjs saysCurrentColor: a token
+   the code puts on the wrapper's or placer's color is no keyword), and the design (`here`, its anatomy at this
+   combination) binds the instance no colour of its own and draws one graphic under it, painted currentColor. Else the
+   token read stays. Tested by test-from-code.mjs. */
+/* Whether a mark's authored color or fill (`v`) is a colour of its own: a reset that hands the colour on (currentColor,
+   inherit, unset, revert), or a stroke icon's fill: none, sets none; `initial` does (CanvasText for color, black for
+   fill: CSS Color 4 §7, SVG 2 fill's initial value). Tested by test-from-code.mjs. */
+export const setsColour = (v) => v != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer|none|transparent)\s*$/i.test(v);
+export const markInherits = (isMark, own, here, id, says) => !own && says === true && inheritsColour(markDesignFill(isMark, here, id));
+/* The fill the design gives a part (`here`, its anatomy at this combination): its own; for a mark (a placed icon the code
+   draws as one element, `isMark`) that sets none, the fill of the one graphic the design draws under it. None (undefined)
+   otherwise: a plain svg glyph that is no mark, or a mark over two graphics. Tested by test-from-code.mjs. */
+export const markDesignFill = (isMark, here, id) => {
+  if (!here) return undefined;
+  if (here[id] && here[id].background != null) return here[id].background;
+  if (!isMark) return undefined;
   const glyphs = Object.entries(here).filter(([k, v]) => k.startsWith(`${id}/`) && v && v.kind === 'graphic');
-  return glyphs.length === 1 && inheritsColour(glyphs[0][1].background);
+  return glyphs.length === 1 ? glyphs[0][1].background : undefined;
 };
 /* Whether a placed instance's own children can be drawn over one another, as the page lays them out: with two or more
    drawn, one placed out of the flow, or two whose boxes meet, a box of either's own descendants included (a part that
@@ -5295,7 +5308,7 @@ async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, authoredCurrentColor, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -6509,9 +6522,9 @@ async function main() {
           // that keyword (to-code writes it); else the token its var chain names (tok). Code states both, the keyword and
           // the token it resolves to; the design's form chooses which of the two stated facts the reading says, never a
           // value the code does not state)
-          const named = figmaContract ? (drawnHere()[id] || {}).background : null;
+          const named = figmaContract ? markDesignFill(mark.has(id), drawnHere(), id) : null;
           const colour = inheritsColour(named) ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
-          x.background = keywordFill(x.background, colour, named) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
+          x.background = keywordFill(x.background, colour, named, colour != null && (await authoredCurrentColor(L.tab, styledAt(id), 'background-color', styles) || await authoredCurrentColor(L.tab, styledAt(id), 'background', styles))) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
           boxFill = x.background;
         }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
@@ -6520,7 +6533,7 @@ async function main() {
           // a glyph whose colour the code sets on it, in any render: else it is the colour around it (asIcon)
           const at = `[data-contract-id="${id}"]`;
           // (a reset that hands it on, svg { fill: currentColor } or color: inherit, or a stroke icon's fill: none, sets none of its own)
-          const sets = (v) => v != null && !/^\s*(currentcolor|inherit|unset|initial|revert|none|transparent)\s*$/i.test(v);
+          const sets = setsColour;
           // (on the toolkit's own page, a colour its rule keys to the mark, a swapped drawing's own (to-code's `::icon=`),
           // is that drawing's, no colour this component sets: markOwn)
           const keyed = async (p) => { const sel = L.self && await authoredSelector(L.tab, at, p, styles); return !!sel && await call(L.tab, markOwn, selectorParts(sel), at); };
@@ -6533,9 +6546,10 @@ async function main() {
           // (nor where the colour drawn there is the code's rule keyed to the mark alone, the swapped drawing's own colour
           // (to-code's `::icon=`): the code states it is no override there, so none is read, markOwnOnly)
           // (its own box fill is the mark's drawing there too, never kept as the mark's own colour: boxGone)
-          // (one the code leaves the colour around, where the design paints its one glyph currentColor: that keyword, the
-          // code's own statement, never the token the inherited colour resolves to: markInherits)
-          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) { x.background = markInherits(own, figmaContract ? drawnHere() : null, id) ? 'currentColor' : icon; if (boxFill != null) boxGone.add(id); }
+          // (a mark the code leaves the colour around, that colour followed up its var chain the keyword, where the design
+          // paints its one glyph currentColor: that keyword, the code's own statement, never the token the inherited
+          // colour resolves to; a token set on the wrapper's or placer's color stays that token: markInherits)
+          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) { x.background = mark.has(id) && !own && figmaContract && markInherits(mark.has(id), own, drawnHere(), id, await authoredCurrentColor(L.tab, at, 'color', styles)) ? 'currentColor' : icon; if (boxFill != null) boxGone.add(id); }
           else if (boxFill != null && markOwnOnly(own, byMark)) boxGone.add(id);
         }
         if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
