@@ -1650,20 +1650,17 @@ export function turnedParts(c) {
   const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
     || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]))
     && !turnsPlaced(id);
-  const entry = entryOf(c), placed = new Set();
+  const entry = entryOf(c);
   for (const id of ids) {
     if (id === 'root' || !all[id] || placedAt(id) || copyOf(c, id) || Object.keys(all).some((k) => k !== id && copyOf(c, k) === id)) continue;
     if (entry && [entry.value, entry.placeholder, entry.input].includes(id)) continue;
     let held = false;
     for (let p = all[id].parent; p && all[p]; p = all[p].parent) if (all[p].kind === 'instance' || all[p].kind === 'slot') { held = true; break; }
-    if (!held) { out.add(id); if (turnsPlaced(id)) placed.add(id); }
+    if (!held) out.add(id);
   }
-  TURNED.set(c, { t, out, placed });
+  TURNED.set(c, { t, out });
   return out;
 }
-/* The parts of turnedParts whose wrapper is placed in some combination (placedTurn): there the wrapper's sizes are the
-   part's, on the parent's axes, so the part's size hooks are read by the wrapper, the part inside drawn at its sizes. */
-export const placedTurns = (c) => (turnedParts(c), TURNED.get(c).placed);
 
 /* What a text bound to a text property of `contract` shows: that property's default (css.mjs `words`, which says its
    white space from it); null for any other layer. Shared with to-markup, which says what an instance's override changes
@@ -2270,9 +2267,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         // width the wrapper's height (cqh, cqw: css-contain-3 §6), centred (its inline shift signed by direction, as its
         // logical inset is: rules.mjs CENTRE_SHIFT) and turned)
         const at = declarations(turnedBox(e), { root: false, holds: false, row: true, anchors: false, box, pull: null }, namesFor(t)).decls;
-        out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['container-type', { v: 'size' }], ...at.map(([p, v, note]) => [p, { v, note }]), ...['z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
+        // (the wrapper's sizes read the part's size hooks (`hook`), a placer's turned sizes (overrideOf), and the part's
+        // own inside it, the wrapper's swapped, read none: so in this combination alone, as sheetOf writes them)
+        const SIZE = /^(min-|max-)?(inline|block)-size$/;
+        out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['container-type', { v: 'size' }], ...at.map(([p, v, note]) => [p, { v, note, ...(SIZE.test(p) && { hook: id }) }]), ...['z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
-        for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v });
+        for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v, ...(SIZE.test(p) && { hook: '' }) });
       } else if (turnBoxed(e, parent)) {
         const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
@@ -2754,7 +2754,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   }
   for (const [key, miss] of groupBy(selfCheck(c, rules, mains, t, draw), (o) => JSON.stringify([o.when, o.except || []]))) {
     const [when, except] = JSON.parse(key), parts = {};
-    for (const o of miss) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }) });
+    for (const o of miss) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
   const lean = mergeAxes(c, rules);
@@ -2855,7 +2855,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     const gone = new Set(withTurns(c, hidden));
     for (const [id, { decls }] of Object.entries(now)) {
       const got = cascadeOf(held, id);
-      for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }) });
+      for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }), ...(d.hook !== undefined && { hook: d.hook }) });
       // (a pointer state's hide is the check below's, never a declaration this one lacks)
       for (const [p, g] of got) if (!decls.has(p) && g.v !== 'unset' && !(p === 'display' && gone.has(id))) out.push({ when: m, part: id, property: p, want: undefined, got: g.v });
     }
@@ -3362,7 +3362,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       const own = [];
       let dimmed = false, undimmed = false;
       const tested = [], blocks = [];
-      for (const [p, { v, note, knob: k }] of decls) {
+      for (const [p, { v, note, knob: k, hook }] of decls) {
         if (UNDER_TEST.has(p)) { tested.push([p, v]); continue; }
         // (what the blocks' grid sets, under :has alone; a part taken away, display: none, in both, as the :has rule
         // outweighs the plain one)
@@ -3376,12 +3376,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
         // (a size kept only while the part is empty, `::empty`, is the part's own and reads its hook too: a placer that
         // sets it, or takes it away, has it so while empty as well (report f0002698))
-        // (and a placed turn's wrapper reads its part's size hooks, a placer's turned sizes (overrideOf), so the part's own
-        // sizes inside it, the wrapper's swapped (100cqh, 100cqw), read none)
-        const SIZE = /^(min-|max-)?(inline|block)-size$/, turnOf = id.endsWith('::turn') && id.slice(0, -'::turn'.length);
-        const hid = id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : turnOf && SIZE.test(p) && placedTurns(c).has(turnOf) ? turnOf : id;
-        const inTurn = SIZE.test(p) && /^100cq[hw]$/.test(v) && placedTurns(c).has(id);
-        if (!inTurn && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        // (and a size drawn says whose hook it reads where it is routed apart (`hook`, a placed turn's: drawn), none for '')
+        const hid = hook !== undefined ? hook : id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : id;
+        if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);

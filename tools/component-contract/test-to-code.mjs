@@ -578,7 +578,20 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   const wrap = rawAt(own, '.ds-spin > [data-turn="arc"]'), part = rawAt(own, '.ds-spin > [data-turn="arc"] > .ds-spin__arc'), sp = rawAt(held, '.ds-hold > .ds-hold__sp');
   ok('a holder resizing a placed component\'s turned, scaled part resizes its wrapper: the wrapper reads the part\'s size hook, set to the part\'s width on the parent\'s block axis; the part inside keeps the wrapper\'s swapped sizes',
     wrap['block-size'] === 'var(--ds-spin__arc__block-size, 0.75rem)' && wrap['inline-size'] === '25%' && part['block-size'] === '100cqw' && part['inline-size'] === '100cqh'
-    && sp['--ds-spin__arc__block-size'] === 'var(--ds-hold__sp-arc__block-size, 1.125rem)' && !('--ds-spin__arc__inline-size' in sp), JSON.stringify([wrap, part]) + held); }
+    && sp['--ds-spin__arc__block-size'] === 'var(--ds-hold__sp-arc__block-size, 1.125rem)' && !('--ds-spin__arc__inline-size' in sp), JSON.stringify([wrap, part]) + held);
+  // (review of 4ab274473: only where the combination places the turn; one that turns the part in the flow keeps the
+  // part's own hooks on the part, its wrapper on swapped axes reading none, or a holder's value sized both, crossed;
+  // and the part inside a placed turn reads none in either)
+  const both = { ...spin, props: { mode: { type: 'enum', values: ['flow', 'placed'], default: 'flow', figma: 'Mode' } },
+    anatomy: { root: { kind: 'container', width: 16, height: 16, layout: { direction: 'row' } }, arc: { kind: 'graphic', parent: 'root', order: 0, width: 12, height: 4, rotation: 90, background: '#000' } },
+    variants: [{ when: { mode: 'placed' }, set: { 'arc.position': 'absolute', 'arc.absolute': spin.anatomy.arc.absolute, 'arc.constraints': spin.anatomy.arc.constraints } }] };
+  const css2 = toCss(both, 'spin', { ...N, library: { Spin: both, Hold: hold } });
+  const fw = rawAt(css2, '.ds-spin > [data-turn="arc"]'), fp = rawAt(css2, '.ds-spin > [data-turn="arc"] > .ds-spin__arc');
+  const pw = rawAt(css2, '.ds-spin:where([data-mode="placed"]) > [data-turn="arc"]'), pp = rawAt(css2, '.ds-spin:where([data-mode="placed"]) > [data-turn="arc"] > .ds-spin__arc');
+  const sizes = (r) => Object.entries(r).filter(([q]) => /(inline|block)-size$/.test(q)).map(([, v]) => v);
+  ok('…turned in the flow in one combination and placed in another: the flow\'s wrapper reads no hook of the part, the part does; the placed one\'s wrapper reads it, the part inside none',
+    sizes(fw).length && !sizes(fw).some((v) => /--ds-spin__arc/.test(v)) && sizes(fp).some((v) => /--ds-spin__arc/.test(v))
+    && /--ds-spin__arc__block-size/.test(pw['block-size'] || '') && !sizes(pp).some((v) => /--ds-spin__arc/.test(v)), JSON.stringify([fw, fp, pw, pp])); }
 // an overlapping group (a gap below 0) the design stacks first on top: each child says its place by z-index, the first
 // highest, the box isolated; the same group stacked last on top writes none
 // 2026-12-10: and a group apart (a gap of 0 or more) stacked first on top says it the same way, so the reading reads its

@@ -138,7 +138,10 @@ export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'numbe
    the design's float noise alone (8.333331% and 8.333333%) is still written as the design states it, never dropped as
    near enough: what the code says is the design's own number (no-guess row 89). The reader's tolerance is sameAsRead's
    alone. Tested by test-rules.mjs. */
-export const sameDecl = (a, b) => (!a || !b ? a === b : a.v === b.v);
+/* (and as read: a size whose hook to-code routes apart, `hook` (a placed turn's wrapper reading its part's, the part
+   inside reading none), is another declaration than the same value read by its own part's hook, so each combination
+   that routes it so says so) */
+export const sameDecl = (a, b) => (!a || !b ? a === b : a.v === b.v && a.hook === b.hook);
 
 /* A colour written as itself (no variable): css.mjs writes it so, and the editor's preview draws it so. */
 /* A colour written as a literal, never a token's name: hex or a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,
