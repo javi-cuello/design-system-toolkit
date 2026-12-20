@@ -1875,7 +1875,16 @@ delete globalThis.figma;
       { const P = [{ windingRule: 'NONZERO', data: 'M 0 0 L 4 4 L 0 4 Z' }], box = { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'container', parent: 'root' }, 'mark/vector': { kind: 'graphic', parent: 'mark', paths: P, background: 'Icon/soft' } }, variants: [] };
         const b = (p) => ic({ box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/mark': { kind: 'container', parent: 'box' }, 'box/mark/vector': { kind: 'graphic', parent: 'box/mark', background: 'Icon/strong', ...(p && { paths: p }) } });
         ok('…a vector in a frame inside the instance, its component\'s own outline, against a copy cut of it, is no row; another outline is',
-          roundTrip(b(), b(P), { mains: D.byComponentName([box]) }).rows.length === 0 && roundTrip(b(), b([{ windingRule: 'NONZERO', data: 'M 0 0 L 2 2 Z' }]), { mains: D.byComponentName([box]) }).rows.length > 0); }
+          roundTrip(b(), b(P), { mains: D.byComponentName([box]) }).rows.length === 0 && roundTrip(b(), b([{ windingRule: 'NONZERO', data: 'M 0 0 L 2 2 Z' }]), { mains: D.byComponentName([box]) }).rows.length > 0);
+        // (2026-12-20, S2 second leg: a placed icon's glyph the first reading read as written, the component's own outline,
+        // dropped as unsaid, and the second read through a clip-path at six significant digits kept: a row on 15
+        // combinations of one link. A browser's reading of the component's outline is that outline; a digit off is not)
+        const Q = [{ windingRule: 'EVENODD', data: 'M 2 1.5 C 1.723858 1.5 1.5 1.723858 1.5 2 L 13.664213 8.530331 Z' }], qbox = { ...box, anatomy: { ...box.anatomy, 'mark/vector': { ...box.anatomy['mark/vector'], paths: Q } } };
+        const served = (d) => [{ windingRule: 'EVENODD', data: d }], qm = { mains: D.byComponentName([qbox]), layoutUnit: true };
+        ok('…the component\'s outline a browser served at six significant digits, against the exact one, is no row; a sixth digit off, or not a browser\'s reading, is',
+          roundTrip(b(Q), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), qm).rows.length === 0
+          && roundTrip(b(Q), b(served('M 2 1.5 C 1.72387 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), qm).rows.length > 0
+          && roundTrip(b(Q), b(served('M 2 1.5 C 1.72386 1.5 1.5 1.72386 1.5 2 L 13.6642 8.53033 Z')), { mains: qm.mains }).rows.length > 0); }
       // (inside a held instance, as that instance's component colours its icon there, never the icon's own glyph colour)
       const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, info: { kind: 'instance', parent: 'root', component: 'Icon/house' }, 'info/vector': { kind: 'graphic', parent: 'info', background: 'Icon/soft' } }, variants: [] };
       const held = (inner) => ic({ tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Icon/house', ...inner } });

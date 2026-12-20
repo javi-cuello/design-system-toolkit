@@ -280,14 +280,16 @@ const PATH_CLOSED = (d) => String(d).trim().split(/(?=M)/i).every((sub) => /Z\s*
 /* A shape's outline inside an instance equal to its component's own there (at the instance's props) is that component's:
    a reading drawing the instance open lists it, a contract cutting the copy does not, so it is compared as unsaid on
    either side, before any reading of the outline (openStroke, glyph). Another outline stays, a row against a side
-   lacking it. */
-function ownOutline(x, mains) {
+   lacking it. `layoutUnit` (one side a browser's reading): the component's outline as a browser serialises it (pathsAsServed,
+   six significant digits) is that outline too, as roundTrip's compare holds it, or a reading drawn through a clip-path
+   keeps the outline the other side's exact copy drops. */
+function ownOutline(x, mains, layoutUnit = false) {
   if (!x || !mains) return x;
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths)) continue;
-    const own = placedOwn(x, id, mains);
-    if (own && own.kind === 'graphic' && JSON.stringify(own.paths) === JSON.stringify(e.paths)) { const { paths: _, ...rest } = e; out[id] = rest; }
+    const own = placedOwn(x, id, mains), at = JSON.stringify(e.paths);
+    if (own && own.kind === 'graphic' && Array.isArray(own.paths) && (JSON.stringify(own.paths) === at || (layoutUnit && JSON.stringify(pathsAsServed(own.paths)) === at))) { const { paths: _, ...rest } = e; out[id] = rest; }
   }
   return out;
 }
@@ -1120,7 +1122,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(ownOutline(x, mains))))))))))), mains), mains, opened, opaque)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(ownClip(shadowDefaults(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(ownOutline(x, mains, layoutUnit))))))))))), mains), mains, opened, opaque)), mains));
     const A = expanded[i];
     anatNow = A;
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
