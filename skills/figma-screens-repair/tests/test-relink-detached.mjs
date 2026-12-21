@@ -296,8 +296,7 @@ const btn = () => component('btn');
     const of = (name) => { const e = known.get(name); assert.ok(e, 'the typings have no ' + name); return [...e.own, ...e.from.flatMap(of)]; };
     const node = (k) => k.split('_').map((w) => w[0] + w.slice(1).toLowerCase()).join('') + 'Node';
     const now = [...new Set([...list('KNOWN').map(node), 'StyledTextSegment'].flatMap(of))].filter((k) => !/^getRange/.test(k)).sort();
-    if (process.argv.includes('--write')) { kept.properties = now; fs.writeFileSync(file, JSON.stringify(kept, null, 1) + '\n'); }
-    ok('…and the kept list is the typings\' (--write rewrites it)', JSON.stringify(now) === JSON.stringify(kept.properties), JSON.stringify({ more: now.filter((k) => !kept.properties.includes(k)), gone: kept.properties.filter((k) => !now.includes(k)) }));
+    ok('…and the kept list is the typings\' (the red names what to add and drop)', JSON.stringify(now) === JSON.stringify(kept.properties), JSON.stringify({ more: now.filter((k) => !kept.properties.includes(k)), gone: kept.properties.filter((k) => !now.includes(k)) }));
   }
 }
 {
