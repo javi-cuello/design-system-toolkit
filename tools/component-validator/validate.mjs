@@ -63,7 +63,7 @@ const shared = {
   strokeNotInside: (id, msg) => ({ node: (n, a, add) => { if (n.strokes && n.strokeAlign && n.strokeAlign !== 'INSIDE' && !(n.strokeAlign === 'OUTSIDE' && ring(n.name) && id === 'W5')) add(id, n.name, `its stroke sits ${n.strokeAlign === 'CENTER' ? 'on the edge, half in and half out' : 'outside the shape'}`, msg); } }),
   lineHeightAuto: (id) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.lineHeight === 'auto') add(id, n.name, 'its line height is set to Auto', 'in Figma: set an explicit line height on the text style \u2014 Auto resolves to whatever the font happens to report, so the build and the drawing drift apart as soon as the font changes'); if (n.type === 'TEXT' && n.textStyle === 'literal') add(id, n.name, 'plain text with no text style applied', 'in Figma: apply a text style \u2014 loose text carries no name, so the build has nothing to map it to and it will not follow a change to the type scale', undefined, undefined, 'no-style'); } }),
   truncationOff: (id, align) => ({ node: (n, a, add) => { const p = a[a.length - 1]; if (n.type === 'TEXT' && n.truncation === 'DISABLED' && p && (w(p) === 'FIXED' || w(p) === 'FILL') && (n.text || '').length > 0 && (n.textAutoResize !== 'WIDTH_AND_HEIGHT')) add(id, n.name, 'truncation is off, inside a parent that limits its width', align); } }),
-  fixedText: (id, align) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.textAutoResize === 'NONE') add(id, n.name, 'a text box at a fixed size', align); } }),
+  fixedText: (id, align) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.textAutoResize === 'NONE') add(id, n.name, 'a text box at a fixed size', align, undefined, undefined, 'text-box'); } }),
   fixedHeightWithText: (id, align) => ({ node: (n, a, add) => { if (n.type !== 'TEXT' && h(n) === 'FIXED' && hasText(n) && !/slot|placeholder/i.test(n.name)) add(id, n.name, `a fixed height of ${n.h}px around text`, align); } }),
   // Where a child sits is the PARENT's doing, instance or not.
   absolute: (id, align) => ({ onInstance: true, node: (n, a, add) => { if (n.absolute) { const clip = a.find(x => x.clips); add(id, n.name, clip ? `positioned freely inside "${clip.name}", which clips` : 'positioned freely, outside the layout', align); } } }),
@@ -643,7 +643,7 @@ const TARGETS = {
     shared.unboundFill('A13', 'in Figma: bind the fill to a Material role variable \u2014 a raw colour does not follow the theme, so it stays put in dark mode'),
     shared.multiFillIcon('A14', 'in Figma: one fill, bound to a content colour \u2014 the build tints an icon as a single colour, so a second one disappears; accept it as an image if the colours matter'),
     // The size an icon is placed at is this component's choice.
-    { onInstance: true, node: (n, a, add) => { if (isIcon(n) && ![20, 24, 40, 48].includes(n.w)) add('A14', n.name, `icon ${n.w}×${n.h}`, 'in Figma: size the icon 24, or 20 / 40 / 48 \u2014 other sizes are re-scaled by the build and the strokes shift off the pixel grid'); } },
+    { onInstance: true, node: (n, a, add) => { if (isIcon(n) && ![20, 24, 40, 48].includes(n.w)) add('A14', n.name, `icon ${n.w}×${n.h}`, 'in Figma: size the icon 24, or 20 / 40 / 48 \u2014 other sizes are re-scaled by the build and the strokes shift off the pixel grid', undefined, undefined, 'size'); } },
     shared.absolute('A15', 'in Figma: put the child and the thing it is pinned to in their own frame, so the relationship survives; in code: a Box with align or offset'),
   ],
 };
@@ -905,7 +905,7 @@ export function validate(components, target, { textStyles, framework, frameworkM
      * their advice, which is the thing the reader acts on.
      */
     const k = f.shared
-      ? [f.class, 'shared', f.shared, f.detail].join('\0')
+      ? [f.class, 'shared', f.shared, f.align].join('\0')
       : [f.class, f.component, f.layer, f.align].join('\0');
     const had = byKey.get(k);
     if (had) {

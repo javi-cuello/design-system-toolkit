@@ -342,11 +342,17 @@ ok('mui · and a square one is not', !t1('MU8').some((f) => f.component === 'Chi
   // text that raise every question they can, on every target: no two decisions share a key.
   const every = [{ name: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', w: 100, h: 100, children: [
     { name: 'Glow', type: 'FRAME', w: 100, h: 100, fills: ['GRADIENT_DIAMOND'], blendMode: 'PLUS_LIGHTER', effect: 'literal', effects: ['INNER_SHADOW', 'DROP_SHADOW:spread', 'DROP_SHADOW', 'DROP_SHADOW', 'BACKGROUND_BLUR', 'PROGRESSIVE_BLUR', 'NOISE'], strokes: ['SOLID'], strokeAlign: 'CENTER' },
-    { name: 'Text', type: 'TEXT', w: 100, h: 20, text: 'Text', lineHeight: 'auto', textStyle: 'literal', textAutoResize: 'NONE', truncation: 'DISABLED' }] }] }];
+    { name: 'Text', type: 'TEXT', w: 100, h: 20, text: 'Text', lineHeight: 'auto', textStyle: 'literal', textAutoResize: 'NONE', truncation: 'DISABLED' },
+    { name: 'Icon', type: 'INSTANCE', instanceOf: 'Icon/Star', w: 18, h: 18, children: [{ name: 'a', type: 'VECTOR', w: 9, h: 9, fills: ['SOLID'] }, { name: 'b', type: 'VECTOR', w: 9, h: 9, fills: ['GRADIENT_LINEAR'] }] },
+    { name: 'Label', type: 'FRAME', w: 100, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Label', type: 'TEXT', w: 100, h: 20, text: 'Label', textStyle: 'Body', textAutoResize: 'NONE' }] }] }] }];
   for (const t of targets) {
     const f = validate(every, t), keys = f.map((x) => x.component + '|' + x.key);
     ok(`keys \u00b7 ${t}: two questions about one layer never share a key`, f.length > 1 && new Set(keys).size === keys.length);
   }
+  ok('keys \u00b7 the fixture raises the pairs that once shared one', validate(every, 'android').filter((x) => x.class === 'A14' && x.layer === 'Icon').length === 2 && validate(every, 'ios').filter((x) => x.class === 'I5' && x.layer === 'Label').length === 2);
+  const line = (r) => ({ name: 'Text', type: 'TEXT', w: 9, h: 9, text: 'x', textStyle: 'Body', lineHeightRatio: r });
+  const w16 = validate([{ name: 'Input', props: {}, variants: [{ name: 'Input', type: 'COMPONENT', w: 9, h: 9, children: [line(1), line(1.15)] }] }], 'web').filter((x) => x.class === 'W16');
+  ok('W16 \u00b7 one style at two tight line heights is one decision, both named', w16.length === 1 && w16[0].details.length === 2);
   ok('W11 \u00b7 a loose effect keeps the key its rows on record have', validate(every, 'web').some((x) => x.key === 'W11|Glow' && x.detail.includes('no style behind it')));
   // snapshot 0.94.0 writes a diamond gradient as an object with its stops, not the bare word: W11 still fires (2026-11-28)
   const obj = [{ name: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', w: 100, h: 100, children: [

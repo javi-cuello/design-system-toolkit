@@ -93,7 +93,7 @@ Each finding also carries these fields:
 | `lands` | figma, both, code or accept, read from its advice |
 | `expected` | The target's name for it, where it has one, so a row can render as a comparison |
 
-The `key` form is `<class>|<layer or shared cause>`.
+The `key` form is `<class>|<layer or shared cause>`. Where a class asks several questions of one layer, `|<question>` follows, such as `W11|Glow|blend`.
 
 Findings collapse on their advice, not their detail. A layer gets one decision per advice, with every particular it covers kept. A layer that raises two different questions still gets two rows.
 
