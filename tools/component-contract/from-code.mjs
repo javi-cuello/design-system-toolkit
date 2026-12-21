@@ -3208,6 +3208,11 @@ export async function paddingRead(layout, rtl, sideOf, tokOf) {
   return layout;
 }
 
+/* A box's padding, whether a layout lays it out (`layout.padding`) or it is the box's own with none (`padding`, as the walk
+   reads a box no flex or grid lays out): a box that pads what it holds sizes round it either way, so every reader of the
+   padding, or of a box sized by it, reads both; none, null. Tested by test-from-code.mjs. */
+export const boxPadding = (e) => (e && ((e.layout && e.layout.padding) || e.padding)) || null;
+
 /* The padding of a box no layout lays out (css.mjs: a frame with no auto layout, derive's element-level `padding`), from
    the four sides as read (`read`, paddingOf's): each side that is not 0 or that the code writes (`sideOf(longhand)`,
    authoredSide), by its token (`tokOf(value, longhand)`), as the design says only the sides it binds; none, null. Tested by
@@ -6320,16 +6325,16 @@ async function main() {
               if (e.kind === 'graphic' && !mark.has(e.id)) continue;
               const v = String(pos[axis === 'width' ? 'inline-size' : 'block-size'] ?? pos[axis] ?? '').trim();
               // an absolutely placed box with no size of its own shrinks to fit what it holds (css2 §10.3.7), which
-              // Figma says as hug where it has auto layout; a percentage of its parent, or no auto layout, is the
-              // length it renders at
+              // Figma says as hug where it has auto layout or pads what it holds (its own padding, no layout: boxPadding); a
+              // percentage of its parent, or neither, is the length it renders at
               // (as text shrinks to fit its words, and a placed component its own main, which sizes it, where the design's
               // part hugs on that axis: else the size it renders at, so one drawn at the wrong size still shows)
               const designHugs = (e.kind === 'instance' || mark.has(e.id)) && designHugsOn(figmaContract, e.id, axis);
               // (a share of the parent the sheet writes, a scale constraint's 35.625%, is that share of the parent's length, never
               // the box the engine rounds it to: shareOf)
               const share = /%\s*$/.test(v) && up ? shareOf(v, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
-              e[axis] = autoSized(v) && (e.layout || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
-              if (designHugs && !e.layout && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
+              e[axis] = autoSized(v) && (e.layout || boxPadding(e) || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
+              if (designHugs && !e.layout && !boxPadding(e) && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
             }
             // (and its far edges as derive writes them, by its own sizes: turnedBack, to-code's turnedBox inverse)
             if (wrapped && e.absolute) e.absolute = turnedBack(e.absolute, e.width, e.height);
@@ -6389,7 +6394,7 @@ async function main() {
           // a box that hugs but holds no part (a native control's own text, an empty slot): what it hugs is nothing
           // Figma can hold, so the size it renders at is its size (Figma draws an empty box at 100)
           // (a slot holding words is a text that hugs them, not an empty box)
-          if (v === 'hug' && ['container', 'slot'].includes(e.kind) && !e.asText && !e.layout && e.box && !raw.some((x) => x.parent === e.id)) e[axis] = e.box[i];
+          if (v === 'hug' && ['container', 'slot'].includes(e.kind) && !e.asText && !e.layout && !boxPadding(e) && e.box && !raw.some((x) => x.parent === e.id)) e[axis] = e.box[i];
           // the outer box filling the room it is given: that room, a canvas fact, as derive records Figma's root fill
           if (e.parent == null && v === 'fill' && e.box) e.canvas = { ...(e.canvas || {}), [axis]: e.box[i] };
         }
@@ -7089,7 +7094,7 @@ async function main() {
         const fDepth = fid.split('/').length, cDepth = cid.split('/').length;
         const wraps = fid.split('/').slice(0, -1).filter((seg, i, a) => fBase[a.slice(0, i + 1).join('/')]?.kind === 'instance');
         if (f.kind !== c.kind || fDepth !== cDepth) structure.push(`${fid}: a ${f.kind} ${fDepth > cDepth ? `inside ${wraps.length ? `the ${wraps.map((w) => fBase[fid.split('/').slice(0, fid.split('/').indexOf(w) + 1).join('/')]?.component || w).join(' and ')} instance` : `${fDepth - cDepth} more layer(s)`}` : ''} in Figma; a ${c.kind} (${cid}) in code`);
-        const pad = (e) => e.layout && e.layout.padding ? ['top', 'bottom'].map((k) => value(e.layout.padding[k]) || 0) : [0, 0];
+        const pad = (e) => boxPadding(e) ? ['top', 'bottom'].map((k) => value(boxPadding(e)[k]) || 0) : [0, 0];
         const [fp, cp] = [pad(f), pad(c)];
         if ((fp[0] !== cp[0] || fp[1] !== cp[1]) && (f.minHeight != null || c.minHeight != null)) structure.push(`${fid}: its height from ${f.minHeight != null ? `a set height of ${value(f.minHeight)}` : `padding (${fp[0]} top, ${fp[1]} bottom)`} in Figma, from ${c.minHeight != null ? `a set height of ${c.minHeight}` : `padding (${cp[0]} top, ${cp[1]} bottom)`} in code`);
       }
@@ -7370,7 +7375,7 @@ async function main() {
           if (typeof have === 'number' && sameAsRead(have, want)) continue;
           // fill only where the box spans its parent's room (its box less the parent's padding on that axis)
           const pe = e.parent && fromCode.anatomy[e.parent], pb = e.parent && boxes[e.parent] && boxes[e.parent].box;
-          const pad = pe && pe.layout && pe.layout.padding ? (i ? ['top', 'bottom'] : ['start', 'end']).reduce((t, k) => t + (+val(pe.layout.padding[k]) || 0), 0) : 0;
+          const pad = boxPadding(pe) ? (i ? ['top', 'bottom'] : ['start', 'end']).reduce((t, k) => t + (+val(boxPadding(pe)[k]) || 0), 0) : 0;
           // on the parent's main axis the room is what its other children and gaps leave
           const main = pe && pe.layout && (pe.layout.direction === 'column' ? 1 : 0) === i;
           const sibs = main ? Object.entries(fromCode.anatomy).filter(([k, o]) => k !== id && o.parent === e.parent && boxes[k] && boxes[k].box) : [];
