@@ -5267,7 +5267,8 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    box's, then its fallback; a calc() of px and rem summed), null where none. Nested rules are read with `&` resolved;
    media and supports conditions where they hold; @import's sheets where readable; layers by sheet order. `said`: what
    it could not weigh, as lines (a rule in a container query, not evaluated here; an unreadable @import; two rules
-   giving one field different values, none taken, the cascade not weighed; a value
+   giving one field different values across layers or with !important, none taken; among the rest the most specific,
+   then the last, wins; a value
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
@@ -5275,6 +5276,28 @@ export function emptyRuleOf(n, forms, min, within = null) {
   const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
   const said = [], hits = [], rules = [], seen = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
+  // (a complex selector's specificity, [ids, classes, types], as Selectors 4 §17 counts it: :where() none, :is() :not()
+  // :has() and an :nth-child()'s `of S` their most specific argument, a legacy pseudo-element (:before) a type's)
+  const specificity = (t) => {
+    const out = [0, 0, 0], add = (x) => { for (let k = 0; k < 3; k++) out[k] += x[k]; };
+    const most = (list) => split(list).map(specificity).reduce((m, x) => (x[0] - m[0] || x[1] - m[1] || x[2] - m[2]) > 0 ? x : m, [0, 0, 0]);
+    const ident = (i) => { let j = i; while (j < t.length && /[\w\-\\]/.test(t[j]) || t.charCodeAt(j) > 127) j += t[j] === '\\' ? 2 : 1; return j; };
+    const args = (i) => { let d = 0, j = i; for (; j < t.length; j++) { if (t[j] === '(') d++; else if (t[j] === ')' && --d === 0) break; } return [t.slice(i + 1, j), j + 1]; };
+    for (let i = 0; i < t.length;) {
+      const ch = t[i];
+      if (ch === '#') { out[0]++; i = ident(i + 1); } else if (ch === '.') { out[1]++; i = ident(i + 1); }
+      else if (ch === '[') { out[1]++; while (i < t.length && t[i] !== ']') i++; i++; }
+      else if (ch === ':') {
+        const el = t[i + 1] === ':', j = ident(i + (el ? 2 : 1)), name = t.slice(i + (el ? 2 : 1), j).toLowerCase();
+        let arg = null; i = j; if (t[i] === '(') [arg, i] = args(i);
+        if (el || ['before', 'after', 'first-line', 'first-letter'].includes(name)) out[2]++;
+        else if (name === 'where') { /* none */ } else if (['is', 'not', 'has', 'matches', '-webkit-any'].includes(name)) add(most(arg));
+        else { out[1]++; const of = /^(?:nth-child|nth-last-child)$/.test(name) && arg && /\sof\s/i.exec(arg); if (of) add(most(arg.slice(of.index + of[0].length))); }
+      } else if (/[a-zA-Z_\-]/.test(ch) || t.charCodeAt(i) > 127) { out[2]++; i = ident(i); }
+      else i++;
+    }
+    return out;
+  };
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
   const visit = (list, parent, layer) => { for (const r of list) {
     const kind = r.constructor && r.constructor.name;
@@ -5302,7 +5325,7 @@ export function emptyRuleOf(n, forms, min, within = null) {
       seen.push(x);
       // (:empty holds on no text either: where the box holds text beside its elements, emptied of them it is still not empty)
       if (f === ':empty' && [...n.childNodes].some((c) => c.nodeType !== 1 && c.nodeType !== 8)) { said.push(`${x}: :empty never holds on this box, which holds text beside its elements; not read`); continue; }
-      hits.push({ style: r.style, sel: x, layer }); break;
+      hits.push({ style: r.style, sel: x, layer, weight: specificity(x) }); break;
     }
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
@@ -5336,12 +5359,18 @@ export function emptyRuleOf(n, forms, min, within = null) {
   };
   const sides = {};
   for (const [side, props] of Object.entries(min)) {
-    const given = hits.flatMap((h) => props.map((p) => h.style.getPropertyValue(p).trim()).filter(Boolean).map((raw) => ({ raw, layer: h.layer })));
+    const given = hits.flatMap((h) => props.map((p) => [h.style.getPropertyValue(p).trim(), h.style.getPropertyPriority(p)]).filter(([raw]) => raw).map(([raw, important]) => ({ raw, important, layer: h.layer, weight: h.weight })));
     if (!given.length) continue;
-    // (several rules giving it different values: the cascade, specificity and layer order, is not weighed here, so none
-    // is taken, never the last in sheet order: said, and the field left unread)
-    if (new Set(given.map((g) => g.raw)).size > 1) { said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}): which wins is not weighed (specificity, layer order), so none is read`); continue; }
-    const last = given[given.length - 1];
+    // (several rules giving it different values: the cascade's winner (CSS Cascade 5 §6.1) where only specificity and
+    // order of appearance part them, the most specific, the last in sheet order among equals (hits come in that order);
+    // across layers or with !important, not weighed here, so none is taken: said, and the field left unread)
+    let last = given[given.length - 1];
+    if (new Set(given.map((g) => g.raw)).size > 1) {
+      if (given.some((g) => g.important || g.layer !== given[0].layer)) { said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}) across layers or !important: which wins is not weighed, so none is read`); continue; }
+      last = given.reduce((m, g) => ((g.weight[0] - m.weight[0] || g.weight[1] - m.weight[1] || g.weight[2] - m.weight[2]) >= 0 ? g : m));
+    }
+    // (a winner that gives it no size, unset or auto: the box keeps none while empty)
+    if (/^(unset|initial|revert|revert-layer|auto|none)$/i.test(last.raw)) continue;
     const resolved = toPx(resolve(last.raw));
     if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
     sides[side] = { raw: last.raw, resolved };

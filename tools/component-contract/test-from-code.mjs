@@ -5301,17 +5301,27 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       const css = `.a { & :not(:has(*)) { min-width: 99px; } &:not(:has(> *)) { --w: 2rem; min-width: var(--w); min-height: var(--none, calc(1rem + 4px)); } }
         .b:empty { min-width: 12px; } .b:not(:has(*)) { min-width: 14px; }
-        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div>` });
+        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }
+        .e > .f:not(:has(*)) { min-height: 36px; } .e:where([data-x]) > .f:not(:has(*)) { min-height: 28px; } .e:where([data-x]):where([data-y]) > .f:not(:has(*)) { min-height: unset; }
+        @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div>` });
       const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
       ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
         JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
-      // 2026-12-11 (no guesses): two values, none taken: the last in sheet order (14px) is not the one the cascade picks
-      // (.b:empty is 0,2,0, .b:not(:has(*)) 0,1,0: 12px), and the reader does not weigh specificity
-      ok('…:empty and the house spelling both seen, two values said and neither read',
-        !b.sides.minWidth && b.said.some((x) => /^minWidth: 2 rules .*none is read/.test(x)), JSON.stringify(b));
+      // two values, the cascade's taken: the last in sheet order (14px) is not the one it picks (.b:empty is 0,2,0,
+      // .b:not(:has(*)) 0,1,0, as :has(*) counts its argument, *: 12px)
+      // covers from-code: min-height
+      ok('…:empty and the house spelling both seen, and of two values the more specific read',
+        b.sides.minWidth?.raw === '12px' && b.sides.minWidth.resolved === '12px', JSON.stringify(b));
+      // 2026-12-21 (S2): a sheet that states a combination's empty size in :where() rules, each as specific as the
+      // last, gives the last one the box matches; and one unset there gives none
+      const f = await read('f'), f2 = await read('f2'), g = await read('g'), h = await read('h');
+      ok('…rules :where() leaves equally specific: the last the box matches read, and one unset there leaves none',
+        f.sides.minHeight?.resolved === '28px' && !f2.sides.minHeight && !f2.said.some((x) => /^minHeight/.test(x)), JSON.stringify([f, f2]));
+      ok('…and values across layers or with !important not weighed, said, none read',
+        !g.sides.minWidth && g.said.some((x) => /^minWidth: 2 rules .*across layers/.test(x)) && !h.sides.minWidth && h.said.some((x) => /^minWidth: 2 rules .*across layers/.test(x)), JSON.stringify([g, h]));
       ok('…and a rule inside a container query is not read, and said', !c.sides.minWidth && all.said.some((x) => /^@container/.test(x)), JSON.stringify([c, all.said]));
       // :empty on a box holding text beside its elements never holds once they go: seen, said, not read
       const d = await read('d');
