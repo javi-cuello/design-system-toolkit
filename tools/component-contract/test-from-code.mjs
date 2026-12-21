@@ -5312,7 +5312,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
       // two values, the cascade's taken: the last in sheet order (14px) is not the one it picks (.b:empty is 0,2,0,
       // .b:not(:has(*)) 0,1,0, as :has(*) counts its argument, *: 12px)
-      // covers from-code: min-height
+      // covers from-code: min-width
       ok('…:empty and the house spelling both seen, and of two values the more specific read',
         b.sides.minWidth?.raw === '12px' && b.sides.minWidth.resolved === '12px', JSON.stringify(b));
       // 2026-12-21 (S2): a sheet that states a combination's empty size in :where() rules, each as specific as the
