@@ -30,6 +30,9 @@ export const prefixedIn = (dtcgDir) => new Set(dtcgDir && existsSync(dtcgDir) ? 
  *  collectionSlugs). Another library's copy the build left out (from-snapshot `deduped`) is keyed
  *  `<collection>\0<name>` to `{ slug, name }`, the collection that holds it and the name it holds it under (`a - b/c`
  *  copying `a/b/c`), so a binding recorded to the copy names the property written. `renamed` keeps only those a reader would not find from the name, for a library's settings. */
+/** A collection's slug as the build wrote it: the one `slugs` (slugsOf) numbered, else, absent there (a library's settings
+ *  keep only the renamed), its name slugged as written. */
+export const collectionSlug = (collection, slugs) => (slugs && slugs[collection]) || DTCG.slug(collection);
 export const slugsOf = (snapshot, renamed = false) => {
   const t = snapshot || {}, all = DTCG.slugsOf(Object.entries(t.collections || {}));
   const out = { ...all };
@@ -54,7 +57,7 @@ export function tokenProperty(name, collection, kept, slugs = null) {
   if (!perCollection(name, kept)) return { css: cssName('', name) };
   if (typeof collection !== 'string') return { missing: Array.isArray(collection) ? `bound from ${collection.join(' and ')}` : 'no collection recorded' };
   // (only a collection the build writes it from: one it does not is said, never given the bare name)
-  const slug = copy ? copy.slug : (slugs && slugs[collection]) || DTCG.slug(collection);
+  const slug = copy ? copy.slug : collectionSlug(collection, slugs);
   if (!kept.has(`${slug}\0${rest}`)) return { missing: `${collection}, which the build does not write it from` };
   return { css: cssName(slug, name, kept) };
 }

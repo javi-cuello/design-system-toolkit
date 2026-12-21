@@ -55,7 +55,7 @@ import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap, ownIconOf } from './to-markup.mjs';
 import { angularRingRead, lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, maskOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
-import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
+import { cssName, perCollection, tokenProperty, collectionSlug } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
 const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inline-end', 'inset-block-start', 'inset-block-end', 'left', 'right', 'top', 'bottom', 'translate', 'transform', 'width', 'height', 'inline-size', 'block-size',
   // (the margins, for statedCentre: auto on both sides of an axis between two insets centres the box)
@@ -1598,7 +1598,7 @@ export function namedBy(kind, value, table, vars, { kept = null, slugs = null } 
 // (rows namedBy found for one var that the build writes as one token: another library's copy `slugs` links to its
 // holder (names.mjs slugsOf: the holder's name and its collection's slug, so a same-named row in another collection is no link), or every row's every mode one value)
 function oneToken(ts, slugs, colour) {
-  const linked = ts.every((r) => ts.some((o) => o !== r && [[r, o], [o, r]].some(([x, y]) => { const at = slugs && slugs[`${x[3]}\0${x[0]}`]; return !!at && typeof at === 'object' && at.name === y[0] && (y[3] == null || slugs[y[3]] === at.slug); })));
+  const linked = ts.every((r) => ts.some((o) => o !== r && [[r, o], [o, r]].some(([x, y]) => { const at = slugs && slugs[`${x[3]}\0${x[0]}`]; return !!at && typeof at === 'object' && at.name === y[0] && (y[3] == null || collectionSlug(y[3], slugs) === at.slug); })));
   const vs = ts.flatMap((r) => r[4] && r[4].length ? r[4] : [r[1]]);
   const same = vs.length > 0 && vs.every((v) => v !== undefined && (colour ? sameColour(v, vs[0]) : sameAsRead(v, +vs[0])));
   return linked || same;
