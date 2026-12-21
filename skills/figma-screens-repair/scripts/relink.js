@@ -4,6 +4,7 @@
 // the collection's default mode is the same and whose scopes allow that field. None, or more than one, is never
 // guessed: the value is offered with its candidates, for step 3. A dry run unless `write`.
 //   relinkScreen(screen, candidates, { write, ids }) → { id, screen, bound: [row], offered: [row], left? }
+// Each row, and `left` ({ key, why }), carries the audit's own key for it, "screen-unbound|" + the screen's id.
 // `candidates`: the library's variables, from its stored snapshot (session.mjs variablesOf): { name, key, collection,
 // type: "FLOAT" | "COLOR", value (a number, or a colour as #rrggbb or #rrggbbaa), scopes }, none hidden from publishing. `ids`: each variable key
 // the file already binds anywhere → its id there (session.mjs variableIdsOf), so no import is needed for it.
@@ -83,14 +84,14 @@ function boundTo(node, val, prop) {
 }
 
 async function relinkScreen(screen, candidates, opts) {
-  const write = !!(opts && opts.write);
+  const write = !!(opts && opts.write), key = "screen-unbound|" + screen.id;
   const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "unbound");
   const bound = [], offered = [], plan = [];
   for (const f of found) {
     const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
     if (!node) continue;
     const { v, scope, matches } = matchesOf(node, f.prop, candidates);
-    const row = { layer: f.path, id: f.id, field: f.prop, value: v ? v.value : null };
+    const row = { key, layer: f.path, id: f.id, field: f.prop, value: v ? v.value : null };
     if (matches.length === 1) plan.push({ row: { ...row, to: matches[0].name, collection: matches[0].collection }, node, v, key: matches[0].key, prop: f.prop });
     else offered.push({ ...row, why: !v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", candidates: matches.map((c) => c.name) });
   }
@@ -118,7 +119,7 @@ async function relinkScreen(screen, candidates, opts) {
     for (const p of done.reverse()) { try { if (p.v.paints) p.node[p.v.paints] = p.was; else { p.node.setBoundVariable(p.prop, null); p.node[p.prop] = p.was; } } catch (err) { /* read below */ } }
     const back = done.every((p) => { const now = valueOf(p.node, p.prop); return !boundTo(p.node, p.v, p.prop) && now && String(now.value) === String(p.v.value); });
     const why = /timed out/.test(String(e.message)) ? "the library's variable could not be imported: enable the library in this file (Assets → Libraries), then run again" : String(e.message || e);
-    return { id: screen.id, screen: screen.name, bound: [], offered, left: why, restored: back, ...(back ? {} : { stop: true }) };
+    return { id: screen.id, screen: screen.name, bound: [], offered, left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };
   }
   return { id: screen.id, screen: screen.name, bound, offered, written: true };
 }

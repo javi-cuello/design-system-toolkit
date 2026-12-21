@@ -2,12 +2,13 @@
 // finder (figma-components-audit's probes): each unbound value bound to its one variable, never a guess.
 //   node skills/figma-screens-repair/tests/test-relink.mjs
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
-import { variablesOf, relinkScript, variableIdsOf } from '../scripts/session.mjs';
+import { variablesOf, relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -57,7 +58,7 @@ const load = (fig, { hangs = false } = {}) => {
   // (the copy, 2026-12-14: an import by key hung past 120 s where the file had not enabled the library)
   const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig, { hangs: true });
   const t0 = Date.now(), w = await L.relinkScreen(screen, candidates, { write: true, importMs: 50 });
-  ok('an import that hangs leaves the screen as it was, with the step by hand, never a wait without end', /enable the library/.test(w.left || '') && w.restored && !w.stop && !(box.boundVariables || {}).paddingTop && Date.now() - t0 < 5000, JSON.stringify(w));
+  ok('an import that hangs leaves the screen as it was, with the step by hand, never a wait without end', /enable the library/.test((w.left || {}).why || '') && w.left.key === 'screen-unbound|' + screen.id && w.restored && !w.stop && !(box.boundVariables || {}).paddingTop && Date.now() - t0 < 5000, JSON.stringify(w));
 }
 {
   // (…and where the file binds the variable elsewhere, it is taken by the id the REST file gives, with no import)
@@ -102,5 +103,36 @@ const load = (fig, { hangs = false } = {}) => {
   const w = await L.relinkScreen(screen, tie, { write: true });
   ok('…so a tie with a hidden one binds the published one, never offered', w.written && box.boundVariables.paddingTop.id === 'V:k40' && !w.offered.some((o) => o.field === 'paddingTop'), JSON.stringify(w));
 }
-ok('the session prints one script for the screens, holding the candidates', /L\.relinkScreen/.test(relinkScript({ only: ['1:1'], candidates })) && /"Spacing\/40"/.test(relinkScript({ only: ['1:1'], candidates })));
+{
+  // the printed script, run whole on the stand-in: each screen runs the steps its audit rows name, foreign first
+  const run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
+  const world = () => {
+    const { box, screen } = screenOf(), text = F('TEXT', 'Note', '1:9', { characters: 'Hi', textStyleId: '', fontName: { family: 'Inter', style: 'Bold' }, fontSize: 16, fills: [] });
+    screen.children.push(text); text.parent = screen;
+    const fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]); load(fig);
+    fig.importStyleByKeyAsync = async (key) => ({ id: 'S:' + key, key }); fig.loadFontAsync = async () => {};
+    return { box, screen, fig };
+  };
+  const styles = [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Bold', size: 16 }];
+  const audit = (rules) => ({ audited: [{ id: '1:1', candidates: rules.map((rule) => ({ rule, key: rule + '|1:1' })) }] });
+  const { screen, fig } = world(), id = screen.id, find = (rules) => ({ audited: [{ id, candidates: audit(rules).audited[0].candidates }] });
+  const rules = relinkRules(find(['screen-text', 'screen-override', 'screen-unbound', 'screen-foreign']));
+  ok('the steps a screen needs come from its audit rows, no other rule', rules[id].join() === 'screen-text,screen-unbound,screen-foreign', JSON.stringify(rules));
+  const dry = await run(fig, relinkScript({ only: [id], given: { candidates, styles }, rules }));
+  const row = (r) => dry.rows.find((x) => x.rule === r) || {};
+  ok('dry: the values bound to be, the text judged, each under its own key', row('screen-unbound').bound.length === 2 && row('screen-text').offered.every((o) => o.key === 'screen-text|' + id) && row('screen-text').offered.length === 1 && dry.rows.every((r) => !r.error), JSON.stringify(dry));
+  ok('a step whose library was not given is a row that says so, never silence', /not given/.test(row('screen-foreign').left.why) && row('screen-foreign').left.key === 'screen-foreign|' + id, JSON.stringify(dry));
+  const official = await run(world().fig, relinkScript({ only: [id], given: { candidates, styles, official: [], sources: { components: [] } }, rules }));
+  ok('…given it, the step runs first, its published keys a set as the finder takes them', official.rows[0].rule === 'screen-foreign' && !official.rows[0].error && Array.isArray(official.rows[0].swapped), JSON.stringify(official));
+  const one = await run(world().fig, relinkScript({ only: [id], given: { candidates, styles }, rules: { [id]: ['screen-text'] } }));
+  ok('a screen with one rule runs that step alone', one.rows.map((r) => r.rule).join() === 'screen-text', JSON.stringify(one));
+  const gone = await run(world().fig, relinkScript({ only: ['9:9'], given: { candidates }, rules: { '9:9': ['screen-unbound'] } }));
+  ok('a screen no longer in the file is left, saying so', gone.rows[0].left.why === 'no longer in the file' && !gone.rows[0].error, JSON.stringify(gone));
+  // a screen that could not be put back ends the run there, its rows kept
+  const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'relink-')), 's.json'); let calls = 0;
+  const exec = async () => { calls++; return { write: true, rows: [{ id: 'a', stop: true, left: { key: 'k', why: 'moved' } }], stopped: 'moved' }; };
+  const err = await relinkBatches({ svc: {}, fileKey: 'f', screens: ['a', 'b'], state, given: { candidates }, exec }).then(() => null, (e) => e);
+  ok('a screen not put back stops the run, its rows beside the state file', err && /stopped: moved/.test(String(err.message) + String(err.cause && err.cause.message)) && fs.existsSync(state + '.stopped.json'), String(err) + calls);
+  fs.rmSync(path.dirname(state), { recursive: true });
+}
 console.log(`pass — ${n} of ${n} assertions`);

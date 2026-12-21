@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
-**Walked: 2026-12-14 for 1.14.0** — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
+**Walked: 2026-12-21 for 1.15.0** — P28 to P30 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 
@@ -274,3 +274,27 @@ Assert:
 - A bind that moves the value puts the screen back, its value too. A see-through colour matches its rgb(… / a) variable; a grid gap needs the gap scope; a layer showing another mode is offered (the review of 47a1815b, each failing first on it).
 
 Runs: node tests/test-relink.mjs — 15 of 15; live on the copy: 39 exact, 4 offered; written 38, 1 left for the library, 0 errors; the audit after it: 43 unbound values to 5 (the 4 offered and the 1 left), no change introduced.
+
+## P28 · Exact relinks: an unstyled text given its one text style
+
+A screen holds a text with no style whose family, weight, size, line height, spacing and case are one library style's, a text one point off, and a text two styles match.
+
+Pass: the first takes the style and reads back unchanged in look; the other two are offered with why, never styled. A look that moves puts the screen back.
+
+Runs: node tests/test-relink-text.mjs. Not run on a real file.
+
+## P29 · Exact relinks: a part from another library swapped for the official one
+
+A screen holds a button from another library. The official library publishes a button of the same name and set.
+
+Pass: it is swapped only when a clone shows the same after Figma's swap, its words, props and slot content kept. A different look, a second match or no match is offered with what differs. Without `--library`, the row says the step did not run.
+
+Runs: node tests/test-relink-foreign.mjs, node tests/test-relink.mjs. Not run on a real file.
+
+## P30 · One run, three steps
+
+An audit names a text row on one screen and an unbound value on another.
+
+Pass: each screen runs only the steps its rows name, a part's swap before the values and texts under it; each row carries the audit's key; a screen that cannot be put back stops the run.
+
+Runs: node tests/test-relink.mjs.

@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.15.0 (2026-12-21): `--relink` also gives an unstyled text its one text style and swaps a part from another library for the official one a clone shows equal (`--library`); one row a screen and step, keyed as the audit's; a case file to prove them on.
 - 1.14.1 (2026-12-14): a variable the library hides from publishing (its collection's `hidden` list in the stored tokens) is no relink candidate: a tie with one binds the published one, and none is imported by key (report 486f8ca3).
 - 1.14.0 (2026-12-14): step 2 begins: `--relink` binds each unbound value to its one library variable by value, scope and default mode; others offered; a failed screen put back as it was.
 - 1.13.15 (2026-12-14): a place held where the write resizes the parent moves by the layer's constraint, as Figma's resize does (a rotated one at SCALE put back as it was); a restore whose swap back is refused is tested.
