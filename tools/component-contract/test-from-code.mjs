@@ -505,6 +505,11 @@ ok('a property that ends in two tokens\' words names neither; only a token\'s ow
   const gapAt = designedNames({ kind: 'container', layout: { gap: 'Space 1' } }, 'gap');
   ok('…two unrelated tokens equal in one mode alone take no tie-break; equal in every mode, the design\'s',
     namedBy('space', 2, apart, ['--space-1'], {}, gapAt) === 'Space/1' && namedBy('space', 2, alike, ['--space-1'], {}, gapAt) === 'Space 1', JSON.stringify([namedBy('space', 2, apart, ['--space-1'], {}, gapAt), namedBy('space', 2, alike, ['--space-1'], {}, gapAt)]));
+  // (review: a copy's slugs link names its holder's collection by slug: a same-named row in another collection is no link)
+  const linkS = { Base: 'base', Third: 'third', Other: 'other', 'Other\0Space 1': { slug: 'base', name: 'Space/1' } };
+  const inBase = [['Space/1', 2, null, 'Base', [2, 4]], ['Space 1', 2, null, 'Other', [2, 6]]], inThird = [['Space/1', 2, null, 'Third', [2, 4]], ['Space 1', 2, null, 'Other', [2, 6]]];
+  ok('…a copy linked to its holder in the holder\'s collection takes the design\'s name; a same-named row elsewhere is no link',
+    namedBy('space', 2, inBase, ['--space-1'], { slugs: linkS }, gapAt) === 'Space 1' && namedBy('space', 2, inThird, ['--space-1'], { slugs: linkS }, gapAt) === 'Space/1');
 }
 ok('a part\'s box in the flow is its host\'s control where the host draws none (display: contents), else the host', boxSelector('end', 'contents') === '[data-contract-id="end"] > :first-child' && boxSelector('end', 'flex') === '[data-contract-id="end"]');
 ok('a field nothing is known of (no scopes, never set by the library) names no token rather than guess among every token of that number',

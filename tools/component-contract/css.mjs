@@ -230,7 +230,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // (figma-fact:fixed-size-clamped-to-padding: an overflow frame 0.001 tall in 4 of padding), takes up only its size
     // in its parent's flow: CSS's box cannot be smaller than its padding, so its far margin gives the excess back
     const pad = l && l.padding, ends = k === 'width' ? [pad?.start, pad?.end] : [pad?.top, pad?.bottom];
-    const over = typeof v === 'number' && ends.every((p) => p === undefined || typeof p === 'number') ? ends.reduce((a, p) => a + Math.max(0, p || 0), 0) - v : 0; // (a padding below 0 renders as 0, as the reader reads it)
+    const zero = (p) => p === undefined || belowZero(p, below); // (a side below 0, a number or a token, is written 0 and read 0)
+    const over = typeof v === 'number' && ends.every((p) => zero(p) || typeof p === 'number') ? ends.reduce((a, p) => a + (zero(p) ? 0 : Math.max(0, p)), 0) - v : 0;
     // (where its parent's padding below 0 falls on the same margin, `inset`, the two add up: calc(-(over) + inset))
     const far = k === 'width' ? 'margin-inline-end' : 'margin-block-end', iv = inset && inset[far];
     if (over > 0 && !root && e.position !== 'absolute' && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, iv ? literal(iv) : undefined);
