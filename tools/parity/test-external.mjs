@@ -528,6 +528,15 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
   const levels = [[{ selector: '.part', cssProperties: [{ name: 'background', value: 'var(--x__part__bg, red)' }] }], [{ selector: '.mid', cssProperties: [{ name: '--x__part__bg', value: 'inherit' }] }], [{ selector: '.host', cssProperties: [{ name: '--x__part__bg', value: 'blue' }] }]];
   const p = hooksThrough({ levels }).levels[0][0].cssProperties[0];
   ok('a hook set to inherit is followed up: its value and the rule that set it are the parent\'s', p.value === 'blue' && p.hookFrom === '.host'); }
+// the rule a declaration won from, with where it starts in its sheet; through a hook, the rule that set the hook
+{ const { authoredRule, authoredSelector } = await import('./external.mjs');
+  const set = new Map([['.a', [[{ selector: '.a', at: [3, 2], cssProperties: [{ name: 'opacity', value: '1' }] }, { selector: '.b .a', at: [9, 0], cssProperties: [{ name: 'opacity', value: '0.5' }] }, { cssProperties: [{ name: 'gap', value: '1px' }] }]]]]);
+  const by = async (p) => JSON.stringify(await authoredRule(null, '.a', p, set));
+  ok('authoredRule: the winning rule and its place in its sheet; none for an inline or unset value; authoredSelector its selector',
+    await by('opacity') === '{"selector":".b .a","at":[9,0]}' && await by('gap') === 'null' && await by('color') === 'null' && await authoredSelector(null, '.a', 'opacity', set) === '.b .a', await by('opacity'));
+  const { hooksThrough } = await import('./external.mjs');
+  const levels = [[{ selector: '.part', at: [1, 0], cssProperties: [{ name: 'background', value: 'var(--x__part__bg, red)' }] }], [{ selector: '.host', at: [7, 4], cssProperties: [{ name: '--x__part__bg', value: 'blue' }] }]];
+  ok('…through a hook, the rule that set the hook, and its place', JSON.stringify(await authoredRule(null, '.p', 'background', new Map([['.p', hooksThrough({ levels }).levels]]))) === '{"selector":".host","at":[7,4]}'); }
 // unset and revert on an inherited property (a custom property, color) take the parent's, as inherit does; on one that
 // does not inherit, unset is the word as written
 { const { hooksThrough, authoredValue } = await import('./external.mjs');

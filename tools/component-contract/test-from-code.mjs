@@ -3093,7 +3093,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const deep = node(inner, '.menu', '.menu__sub', '.menu .menu', '.menu > .menu__sub'), control = node(inner, 'button', '.menu > button', '.menu > label ~ button', '.menu > .menu__sub > button', '.page .menu > button');
     const was5 = globalThis.document; globalThis.document = { querySelector: (q) => ({ inner, deep, '[data-contract-id="menu"] > button': control, root: top })[q] || null };
     inner.matches = ((m) => (q) => q === '[data-contract-id="menu"]' || m(q))(inner.matches);
-    const on = (el, sel) => writtenByHolder(selectorParts(sel), el, 'root'), ctl = (sel) => writtenByHolder(selectorParts(sel), '[data-contract-id="menu"] > button', 'root', '[data-contract-id="menu"]');
+    const on = (el, sel) => writtenByHolder(selectorParts(sel), el, 'root', el, '.menu__sub'), ctl = (sel) => writtenByHolder(selectorParts(sel), '[data-contract-id="menu"] > button', 'root', '[data-contract-id="menu"]', '.menu__sub');
     ok('a component nested in an instance of itself: its own sheet\'s rule, which both match, is no override; the outer one\'s on its part is',
       !ctl('.menu > button') && !ctl('.menu > label ~ button') && ctl('.menu > .menu__sub > button') && ctl('.page .menu > button')
       && !on('inner', '.menu .menu') && !on('inner', '.menu .menu:where([data-open])') && on('inner', '.menu > .menu__sub') && on('inner', '.page .menu')
@@ -3128,6 +3128,54 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('…the ring knob being the toolkit\'s own name, read on its own page alone; a project\'s outline is a ring by its focused render, whatever its custom property',
     outlineIsRing(true, false, ['var(--ds-ring, 2px solid blue)']) && !outlineIsRing(true, true, ['2px solid blue'])
     && outlineIsRing(false, true, ['var(--focus-outline, 2px solid blue)']) && !outlineIsRing(false, false, ['var(--ds-ring, 2px solid blue)']));
+}
+// whose rule a declaration won from, where the selector cannot say: `.card .card` matches a Card inside a Card and may be
+// a holder's or Card's own, whatever its states are written as; the sheet its rule stands in says it. The generated page
+// is one sheet, so by the place in it the rule starts at
+{ const { sheetOwner, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), fs = await import('node:fs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a rule\'s sheet in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await tab.send('DOM.enable'); await tab.send('CSS.enable');
+      const card = '/* one banner */\n@layer components {\n  .card { opacity: 1; }\n  .card .card { overflow: clip; }\n  .card .card.is-open { opacity: 0.9; }\n  [data-card] [data-card][data-open] { box-shadow: 0 0 1px red; }\n}\n';
+      const deck = '/* one banner */\n@layer components {\n  .deck > .card { gap: 3px; }\n  .card .card { border-top-width: 2px; }\n  .card > .card__sub { padding-top: 5px; }\n  @media all { .card .card.is-open,\n  .none { padding-left: 4px; } }\n}\n';
+      const css = `:root { --z: 1px }\n${card}${deck}.card .card { padding-right: 6px; }\n`, owner = sheetOwner(css, { card, deck });
+      const div = (id, cls, inner = '', more = '') => `<div data-contract-id="${id}" class="${cls}" ${more}>${inner}</div>`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style>${div('root', 'deck', div('outer', 'card', div('in', 'card card__sub is-open', '', 'data-card data-open'), 'data-card'))}` });
+      const at = '[data-contract-id="in"]', whose = async (prop, o = owner, hook = null) => holderOf(tab, call, await authoredRule(tab, at, prop), at, at, { slug: 'card', owner: o, hook });
+      const got = {}; for (const p of ['overflow', 'opacity', 'box-shadow', 'border-top-width', 'padding-left', 'padding-right']) got[p] = await whose(p);
+      ok('a rule a placed component and its holder both match is the component\'s own where it stands in its sheet, a class or attribute state on it or not, and the holder\'s where it stands in another\'s',
+        got.overflow === false && got.opacity === false && got['box-shadow'] === false && got['border-top-width'] === true && got['padding-left'] === true, JSON.stringify(got));
+      ok('…and where no component\'s sheet holds it, or the sheets are not known, whose it is is untold, never one of them',
+        got['padding-right'] === null && await whose('border-top-width', null) === null && await whose('overflow', null) === null, JSON.stringify(got));
+      ok('…and one naming the part the holder places it as is the holder\'s, its sheet asked or not', await whose('padding-top', null, '.card > .card__sub') === true && await whose('padding-top') === true);
+      // a real generated page: every component rule on a placed part is found in the sheet of the component that wrote it
+      const { siteFiles, drawnAll } = await import('./site.mjs');
+      const btn = { component: 'Btn', folder: 'btn', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' }, opacity: 0.5 }, label: { kind: 'text', parent: 'root', content: 'Go', order: 0 } } };
+      const page = { component: 'Page', folder: 'page', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, go: { kind: 'instance', parent: 'root', component: 'Btn', order: 0, opacity: 0.9 } } };
+      const lib = { Btn: btn, Page: page }, files = siteFiles(lib, {}), sheets = Object.fromEntries(Object.entries(drawnAll(lib, {})).map(([f, d]) => [f, d.sheet])), real = sheetOwner(files['all.css'], sheets);
+      const { serveSite } = await import('./served.mjs'), site = await serveSite(files);
+      try {
+        await navigate(tab, site.url);
+        await tab.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((d) => { const t = () => (window.ready ? d() : setTimeout(t, 10)); t(); }).then(() => { const r = window.R.page({}), at = document.getElementById('stage'); if (typeof r === 'string') at.innerHTML = r; else at.append(r); })` });
+        const { nodeId: doc } = (await tab.send('DOM.getDocument', { depth: 0 })).root, { nodeId } = await tab.send('DOM.querySelector', { nodeId: doc, selector: 'ds-btn' });
+        const rules = nodeId ? (await tab.send('CSS.getMatchedStylesForNode', { nodeId })).matchedCSSRules.map((x) => x.rule).filter((r) => r.origin === 'regular') : [];
+        const ids = new Set(rules.map((r) => r.styleSheetId)), owners = rules.map((r) => { const s = r.selectorList.selectors[0].range; return `${r.selectorList.text} ${real({ selector: r.selectorList.text, at: s && [s.startLine, s.startColumn] })}`; });
+        ok('the generated page serves every component\'s rules in one sheet, and each rule is found in its component\'s by its place there',
+          ids.size === 1 && owners.some((x) => x.endsWith(' btn')) && owners.some((x) => x.endsWith(' page')) && owners.every((x) => !/ds-page.* btn$/.test(x)), JSON.stringify([ids.size, owners]));
+      } finally { await site.close(); }
+    } finally { await browser.close(); }
+  }
+}
+// a second leg whose first reading was refused is refused for that, a finding about its component; one with none taken is
+// a wrong call
+{ const { noFirstReading } = await import('./from-code.mjs');
+  const refused = noFirstReading('badge', { self: { badge: { hash: 'x', failed: 'badge: text the faces do not draw [refused: fonts]' } } }), broke = noFirstReading('badge', { self: { badge: { failed: 'Error: no browser' } } }), none = noFirstReading('badge', {});
+  ok('no first reading: a refusal of its own kind where the first was refused, said with why; a usage error where it broke or was never taken',
+    refused.refusal === true && refused.kind === 'first-refused' && !refused.usage && /do not draw/.test(refused.message) && broke.usage === true && !broke.refusal && none.usage === true && !none.refusal, refused.message);
 }
 // a part placed in a parent whose stroke is a border (inside, in the layout): the sheet writes its insets from inside that
 // border (CSS 2.2 §10.1) less the border, so read back each far edge as the inset and the border, Figma's from the outer
@@ -6022,6 +6070,31 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && both2([else1, at('y', 'b'), at('z', 'c')], ['menu'], []) === '{"slot <Foot>":"End","slot <Body>":"Mid"}'
     && both2([at('x', 'a')], ['menu', 'bell'], [['sFoot', ['bell']]]) === '{"slot <Foot>":"bell"}'
     && both2([], ['menu'], []) === '{"slot <Foot>":"menu","slot <Head>":"menu","slot <Body>":"menu"}', both2([at('x', 'a')], ['menu'], []));
+}
+{ // a slot is doubtful only where its boolean reads off or is not read; what cannot be told is said, and a glyph inside it
+  // is no slot's value
+  const L = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order }), part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } });
+  const lib = { slot: { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, a: part('Top'), b: part('Mid') }, by = (nm) => Object.values(lib).find((y) => y.component === nm);
+  const swap = (f, l) => ({ type: 'instance', figma: f, swaps: [l] }), shows = (f, l) => ({ type: 'boolean', default: false, figma: f, shows: [l] });
+  const all3 = (fc, raw, w, glyphs = [], layerGlyphs = []) => { const untold = new Set(), said = [], passed = passedSwaps(fc, 'p', raw, (sl) => lib[sl], by, w, () => false, untold, (f) => said.push(f)); return JSON.stringify([swapsRead(fc, w, { glyphs, layerGlyphs }, passed, (g) => g, untold).w, said]); };
+  const bar = { component: 'Bar', props: { icon: swap('icon', 'sIcon'), content: swap('content', 'sContent'), tail: swap('tail', 'sTail'), showIcon: shows('Show icon', 'sIcon'), showTail: shows('Show tail', 'sTail') },
+    anatomy: { root: { kind: 'container' }, sContent: L(1) }, variants: [{ when: { showIcon: true }, add: { sIcon: L(0) } }, { when: { showTail: true }, add: { sTail: L(2) } }] };
+  const bell = { id: 'p/bell', kind: 'graphic', parent: 'p', asset: 'bell' }, top = { id: 'p/x', kind: 'instance', parent: 'p', slug: 'a' };
+  const on = all3(bar, [bell, top], { 'Show icon': true, 'Show tail': false }, ['bell']);
+  ok('passedSwaps: a slot whose boolean reads on is drawn, so an icon mark and a component beside a slot read off are each read, and nothing is untold',
+    on === '[{"icon":"bell","content":"Top"},[]]', on);
+  const off = all3(bar, [bell, top], { 'Show icon': false, 'Show tail': false }, ['bell']), unread = all3(bar, [bell, top], {}, ['bell']);
+  ok('passedSwaps: two slots whose booleans read off, or are not read, and one drawn: which is untold, and said by its name',
+    off === '[{},["icon","content","tail"]]' && unread === off, `${off} ${unread}`);
+  // (a slot alone in its box: another library's content in it is told to be no value the library holds)
+  const one = { component: 'One', props: { slot: swap('slot', 'sOne') }, anatomy: { root: { kind: 'container' }, sOne: L(0) } }, other = { id: 'p/q', kind: 'container', parent: 'p', foreign: 'Else/Thing' };
+  const lone = all3(one, [other], {}, ['menu']);
+  ok('passedSwaps: another library\'s content in a slot alone in its box is untold and said, never read as a glyph drawn inside it; an icon there is still read',
+    lone === '[{},["slot"]]' && all3(one, [{ ...bell }], {}, ['bell']) === '[{"slot":"bell"},[]]' && all3(one, [top], {}) === '[{"slot":"Top"},[]]', lone);
+  // (a slot left empty whose own layer the page shows holds its place, whatever that layer is drawn as; it is told, so not said)
+  const trio = { component: 'Trio', props: { head: swap('head', 'sHead'), body: swap('body', 'sBody'), foot: swap('foot', 'sFoot'), showBody: shows('Show body', 'sBody') }, anatomy: { root: { kind: 'container' }, sHead: L(0), sFoot: L(2) }, variants: [{ when: { showBody: true }, add: { sBody: L(1) } }] };
+  const empty = all3(trio, [{ id: 'p/sHead', kind: 'container', parent: 'p' }, top, { ...top, id: 'p/y', slug: 'b' }], { 'Show body': false });
+  ok('passedSwaps: an empty slot whose own layer the page shows is given nothing, and the content after it is its own slots\'', empty === '[{"body":"Top","foot":"Mid"},[]]', empty);
 }
 { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is

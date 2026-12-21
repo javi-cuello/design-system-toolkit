@@ -1083,9 +1083,10 @@ const dirsOf = (levels) => {
 const rtlOf = (levels) => !!(levels && levels.length && dirsOf(levels)[0]);
 const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : dirsOf(levels)[i]);
 
-/* The selector of the rule a property's winning declaration on the element came from (null: inline, or none): which
-   condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
-export async function authoredSelector(tab, selector, property, cache = null) {
+/* The rule a property's winning declaration on the element came from, { selector, at } (null: inline, or none): `at`, the
+   line and column its selector starts at in its sheet's text, both from 0 (null where Chrome gives none), which tells
+   whose sheet it stands in where one sheet holds every component's (from-code's sheetOwner). */
+export async function authoredRule(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   if (!levels) return null;
   let normal = null, important = null;
@@ -1096,8 +1097,11 @@ export async function authoredSelector(tab, selector, property, cache = null) {
   const st = important || normal;
   // (a value a placed component's hook gave: the rule that set the hook, hooksThrough's `hookFrom`)
   const hooked = st && (st.cssProperties || []).filter((p) => p.name === property && p.hookFrom).pop();
-  return (hooked && hooked.hookFrom) || (st && st.selector) || null;
+  return hooked ? { selector: hooked.hookFrom, at: hooked.hookAt || null } : ruleOf(st);
 }
+const ruleOf = (st) => (st && st.selector ? { selector: st.selector, at: st.at || null } : null);
+/* That rule's selector alone: which condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
+export const authoredSelector = async (tab, selector, property, cache = null) => ((await authoredRule(tab, selector, property, cache)) || {}).selector || null;
 
 /* Every one of `selectors` fetched into `cache` at once, before the reads that use them: Chrome answers one at a time,
    but its serialising (the inherited :root rule, a design system's every token, ~1 MB) overlaps node's parse and the
@@ -1137,12 +1141,14 @@ export async function fetchLevels(tab, selector) {
   await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
   if (!nodeId) return null;
   const r = await tab.send('CSS.getMatchedStylesForNode', { nodeId });
-  // (of each style only what winning and authoredSelector read: each declaration's name, value and flags, and the rule's
-  // selector, `selector`: which rule a declaration won from)
-  const keep = (st, selector) => ({ cssProperties: (st.cssProperties || []).map(({ name, value, important, disabled, parsedOk }) => ({ name, value, ...(important && { important }), ...(disabled && { disabled }), ...(parsedOk === false && { parsedOk }) })), ...(selector && { selector }) });
-  const own = [...(r.matchedCSSRules || []).map((x) => keep(x.rule.style, x.rule.selectorList && x.rule.selectorList.text)), ...(r.inlineStyle ? [keep(r.inlineStyle)] : [])];
+  // (of each style only what winning and authoredRule read: each declaration's name, value and flags, and the rule's
+  // selector, `selector`, with where it starts in its sheet, `at`: which rule a declaration won from. Never the sheet's id,
+  // which Chrome gives anew at each load, so a kept answer would name no sheet)
+  const placeOf = (list) => { const r = list && ((list.selectors || [])[0] || {}).range; return r ? [r.startLine, r.startColumn] : null; };
+  const keep = (st, list, selector = list && list.text, at = placeOf(list)) => ({ cssProperties: (st.cssProperties || []).map(({ name, value, important, disabled, parsedOk }) => ({ name, value, ...(important && { important }), ...(disabled && { disabled }), ...(parsedOk === false && { parsedOk }) })), ...(selector && { selector }), ...(selector && at && { at }) });
+  const own = [...(r.matchedCSSRules || []).map((x) => keep(x.rule.style, x.rule.selectorList)), ...(r.inlineStyle ? [keep(r.inlineStyle)] : [])];
   // (an ancestor's rule with its selector too: where a placed component's hook was set, hooksThrough's `hookFrom`)
-  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => keep(m.rule.style, m.rule.selectorList && m.rule.selectorList.text)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
+  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => keep(m.rule.style, m.rule.selectorList)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
   // the element's ::after, as a level of its own before the element's (it inherits the element's custom properties):
   // read as `<selector>::after` (a focus ring to-code draws on a box of its own over the element)
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
@@ -1185,11 +1191,11 @@ export async function fetchLevels(tab, selector) {
 export function hooksThrough(got) {
   const lift = (levels) => {
     const valueOf = (name) => throughInherit(levels, name, undefined, { unwritten: true }).value;
-    // (and the rule that set it, by its selector: the declaration that wins it at the nearest level that sets it)
+    // (and the rule that set it, by its selector and its place: the declaration that wins it at the nearest level that sets it)
     // (as winning picks it: !important over the rest, a declaration Chrome could not parse left out)
     const fromOf = (name) => { const { value, at } = throughInherit(levels, name, undefined, { unwritten: true }); return at < 0 ? null : { value, from: winning(levels[at] || [], name, { from: true }) }; };
     return levels.map((level) => (level || []).map((st) => (!(st.cssProperties || []).some((p) => p.value && p.value.includes('__')) ? st
-      : { ...st, cssProperties: st.cssProperties.flatMap((p) => { if (!p.value || p.name.startsWith('--') || !p.value.includes('__')) return [p]; const v = throughHooks(p.value, valueOf), from = hookFrom(p.value, fromOf); return v == null ? [] : [{ ...p, value: v, ...(from && { hookFrom: from }) }]; }) })));
+      : { ...st, cssProperties: st.cssProperties.flatMap((p) => { if (!p.value || p.name.startsWith('--') || !p.value.includes('__')) return [p]; const v = throughHooks(p.value, valueOf), from = hookFrom(p.value, fromOf); return v == null ? [] : [{ ...p, value: v, ...(from && { hookFrom: from.selector, ...(from.at && { hookAt: from.at }) }) }]; }) })));
   };
   return { ...got, levels: lift(got.levels), ...(got.after && { after: lift(got.after) }), ...(got.placeholder && { placeholder: lift(got.placeholder) }) };
 }
@@ -1420,11 +1426,11 @@ export function winning(styles, property, { raw = false, from = false } = {}) {
   const names = Array.isArray(property) ? property : [property];
   for (const st of styles || []) for (const p of st.cssProperties || []) {
     if (!names.includes(p.name) || p.disabled || p.parsedOk === false || p.value == null || (names.length > 1 && !String(p.value).trim())) continue;
-    const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null };
+    const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: ruleOf(st) };
     if (p.important || /!important/.test(p.value)) important = got; else normal = got;
   }
   const won = important ?? normal;
-  // (`from`: the selector of the rule it won from, null inline or none)
+  // (`from`: the rule it won from, { selector, at }, null inline or none)
   if (from) return won ? won.from : null;
   const v = won ? won.value : null;
   if (raw) return v;

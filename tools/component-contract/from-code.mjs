@@ -2735,10 +2735,12 @@ export function selectorParts(list) {
    (a host's main places the part, its overrides kept through a swap). `instSel`, the instance's own element, where the
    element asked of is one inside it (the control of a host that draws no box, styledAt): the holders stand above it, so
    its host's rule on its control is its own sheet's. Each compound is taken as the nearest element above the last that
-   matches it, so a component nested in an instance of itself keeps its own sheet's `.menu > button`; and a rule both
-   match, `.menu .menu` (the outer matches what it says of the inner, its state aside), is its own too, where
-   `.menu > .menu__sub`, which the outermost one is not, is the holder's. `parts` is selectorParts of the list, worked out beside the page. */
-export function writtenByHolder(parts, elSel, rootSel, instSel = elSel) {
+   matches it, so a component nested in an instance of itself keeps its own sheet's `.menu > button`. Null where the
+   selector cannot say: the instance matches the holder's compound too (`.menu .menu`, a Menu in a Menu), so the rule may
+   be its own, whatever classes or attributes the rest names; only one naming what the holder's mapping finds the part by
+   (`hook`, that selector's last compound: `.menu__sub`), which a holder is not, is the holder's still. Whose it is then,
+   the sheet it stands in says (holderOf). `parts` is selectorParts of the list, worked out beside the page. */
+export function writtenByHolder(parts, elSel, rootSel, instSel = elSel, hook = null) {
   const el = document.querySelector(elSel), root = document.querySelector(rootSel);
   if (!el || !root) return false;
   const ok = (q, n) => { try { return n.matches(q); } catch { return false; } };
@@ -2748,20 +2750,44 @@ export function writtenByHolder(parts, elSel, rootSel, instSel = elSel) {
   if (!up.includes(root)) up.push(root);
   // (the holders: the root and every element between it and the instance, the instance and what it holds never)
   const inst = instSel === elSel ? 0 : up.findIndex((n) => ok(instSel, n)), from = inst < 0 ? up.length - 1 : inst + 1, holders = up.slice(from);
-  // (a rule the instance and its holder share: the instance matches the holder's compound, and each holder that does
-  // matches the inner one too, its attributes and states aside)
-  const bare = (c) => c.replace(/[:[].*$/s, '') || c;
-  const shared = (c, inner) => inst >= 0 && ok(c, up[inst]) && holders.every((h) => !ok(c, h) || ok(bare(inner), h));
+  const names = (c) => c.match(/[.#][\w-]+|\[[^\]]*\]/g) || [], placed = hook ? names(hook) : [];
+  const placing = (c, inner) => names(inner).some((q) => placed.includes(q) && holders.some((h) => ok(c, h) && !ok(q, h)));
+  let untold = false;
   const held = (cs, i) => {
     for (let k = cs.length - 2, at = i, inner = cs[cs.length - 1]; k >= 0; k--) {
       const j = up.findIndex((h, x) => x > at && ok(cs[k], h));
       if (j < 0) continue;
-      if (j >= from && !shared(cs[k], inner)) return true;
+      if (j >= from) { if (inst < 0 || !ok(cs[k], up[inst]) || placing(cs[k], inner)) return true; untold = true; }
       at = j; inner = cs[k];
     }
     return false;
   };
-  return parts.some((p) => up.some((n, i) => ok(p.text, n) && held(p.compounds, i)));
+  return parts.some((p) => up.some((n, i) => ok(p.text, n) && held(p.compounds, i))) || (untold ? null : false);
+}
+/* Whose sheet a rule stands in, by its place in the one the page serves (`css`): the folder of the component whose own
+   text (`sheets`, by folder) holds the line and column its selector starts at, or null where none does, or where the
+   text there is not that selector (another sheet's rule). Tested by test-from-code.mjs. */
+export function sheetOwner(css, sheets) {
+  const starts = [0]; for (let i = css.indexOf('\n'); i >= 0; i = css.indexOf('\n', i + 1)) starts.push(i + 1);
+  const spans = Object.entries(sheets).map(([f, t]) => { const i = t ? css.indexOf(t) : -1; return [f, i, i + (t || '').length]; }).filter(([, i]) => i >= 0);
+  return ({ selector, at }) => {
+    if (!at || starts[at[0]] === undefined) return null;
+    const i = starts[at[0]] + at[1], first = (selectorParts(selector)[0] || {}).text;
+    if (!first || !css.startsWith(first, i)) return null;
+    return (spans.find(([, a, b]) => i >= a && i < b) || [null])[0];
+  };
+}
+/* Whether the rule a declaration on a placed instance won from (`rule`, authoredRule's) was written by a component that
+   holds it: true, false (its own, or no rule), or null where nobody can tell. By the selector's reach (writtenByHolder),
+   and where that cannot say, by the sheet the rule stands in (`owner`, sheetOwner's; none on a page whose sheets are not
+   known by component): the instance's own component's (`slug`) or another's. Tested by test-from-code.mjs. */
+export async function holderOf(tab, call, rule, at, inst, { slug: own = null, owner = null, hook = null } = {}) {
+  if (!rule) return false;
+  const last = hook && (selectorParts(hook)[0] || { compounds: [] }).compounds.at(-1);
+  const by = await call(tab, writtenByHolder, selectorParts(rule.selector), at, '[data-contract-id="root"]', inst, last || null);
+  if (by !== null) return by;
+  const sheet = own && owner ? owner(rule) : null;
+  return sheet ? sheet !== own : null;
 }
 
 /* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not
@@ -3577,7 +3603,7 @@ export function wholeShadowStyle(layers, named, effects, key, coloursOf = (l) =>
 }
 
 /* Whether a placed instance's field is this component's own drawing: a rule of this component's, or of a host
-   placed in it, reaching the instance (`byHolder`, writtenByHolder over the winning rule's `selector`), or an
+   placed in it, reaching the instance (`byHolder`, holderOf over the winning rule, its `selector`), or an
    opacity written inline on it (`inline`, the winning declaration's value where no rule's selector won), which no placed component's own sheet writes. */
 export function instanceWrites(field, selector, byHolder, inline = null) {
   return !!(selector && byHolder) || (field === 'opacity' && !selector && inline != null);
@@ -4861,7 +4887,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
-  const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
+  const { selfSiteFiles, selfMapping, closureOf, drawnAll, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
   const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
   // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
   // below); live() keeps its text, which the read cache keys by
@@ -4884,7 +4910,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   if (second) {
     let first = null;
     try { first = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'self', 'from-code', `${name}.json`), 'utf8')).asFigma; } catch { /* below */ }
-    if (!first) throw Object.assign(new Error(`${name}: no first self reading to go round again from (eval.mjs --self)`), { usage: true });
+    if (!first) { let taken = {}; try { taken = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'taken.json'), 'utf8')); } catch { /* none taken */ } throw noFirstReading(name, taken); }
     // (a string with no default draws its layer's words in the design: the reading binds the layer to it, so the words
     // are the design's, kept as its default)
     const props = Object.fromEntries(Object.entries(c.props || {}).map(([k, p]) => { const t = p.type === 'string' && p.default == null && (c.anatomy[(p.sets || [])[0]] || {}).content; return [k, typeof t === 'string' && !/^\{.+\}$/.test(t) ? { ...p, default: t } : p]; }));
@@ -4932,14 +4958,14 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
   // (each text at Auto line height drawn at the px Figma draws it at, by the served face's own file, line-box.mjs: as
   // eval's self compare holds the reading to it)
-  const faces = facesOf(where), files = selfSiteFiles(autoLinedLibrary(library, faces), name, { tokensCss, settingsOf, faces });
+  const faces = facesOf(where), lined = autoLinedLibrary(library, faces), files = selfSiteFiles(lined, name, { tokensCss, settingsOf, faces });
   // (the components that page serves, by folder: partsOf and swapPartsOf answer for these alone)
   const served = closureOf(library, [name]), servedAt = (slug) => (served.has(slug) ? Object.values(library).find((y) => y.folder === slug) : undefined);
   // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
   const env = (await import('../parity/session.mjs')).envOf(project);
   // the page served and Chrome launched when a read first needs them: with the read cache, a reading whose every
   // answer is kept needs neither (read-cache.mjs)
-  let site = null, browser = null, tab = null;
+  let site = null, browser = null, tab = null, owns = null;
   const forks = [];
   const live = async () => {
     if (tab) return tab;
@@ -4977,6 +5003,9 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
+    // whose sheet a rule of the page stands in: one sheet holds every component's (siteFiles' all.css), so by the text of
+    // each, drawn as it was served
+    sheetOwner: () => (owns ||= sheetOwner(files['all.css'], Object.fromEntries(Object.entries(drawnAll(lined, { settingsOf, only: served })).map(([f, d]) => [f, d.sheet])))),
     // what each served module says it draws (to-markup's export): the code's own word for the component
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `${ELEMENT.prefix}${slug}`,
@@ -5420,11 +5449,13 @@ export function swapLayerOf(design, at, k, fc, prop, under) {
 }
 /** Which of the read layers (`raw`, in the page's order) stands in the place of the layer `sp` a swap of `fc`'s swaps, in
  * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose place needs no telling;
- * null where the place cannot be told, or its own layer still stands there. Several in one box (a navigation's header,
+ * null where the place cannot be told, false where nothing passed stands there: its own layer does, or it is not drawn at
+ * these props. Several in one box (a navigation's header,
  * content and footer slots) are matched by their order, what is left at its default holding its place: a layer found by
  * its own id parts the box, and between two such the rest are matched by how many are drawn. Counted are the slots drawn
- * at these props (`here`), not another size's; one a boolean shows may be drawn or not whatever the boolean reads (a
- * placeholder replaced by what it is passed is found nowhere, so its boolean reads off, shownState), so a slot is given
+ * at these props (`here`), not another size's; one whose boolean reads on is drawn, and one whose boolean reads off, or
+ * is not read, may be either (a placeholder replaced by what it is passed is found nowhere, so its boolean reads off,
+ * shownState), so a slot is given
  * the place that is one in every way as many can be drawn, and null where two ways differ. A slot holds one component, a
  * swap's value. `all`:
  * the component's layers at any variant. Tested by test-from-code.mjs (passedSwaps). */
@@ -5436,20 +5467,21 @@ function slotPlace(fc, all, id, sp, raw, w0, here) {
   const shows = props.filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).some((l) => slots.has(l)));
   const on = shows.length ? atProps(fc, { ...w0, ...Object.fromEntries(shows.map((p) => [p.figma, true])) }) : here;
   const drawn = [...slots].filter((l) => on[l]);
-  if (!drawn.includes(sp)) return null;
+  if (!drawn.includes(sp)) return false;
   if (drawn.length === 1) return undefined;
   // (what stands in a slot: an instance, another library's, an icon's mark, or a slot's own layer however it is drawn; the
   // component's own parts are none, kept only to part the box where they are drawn by their own id)
   const layer = (e) => (e.id.startsWith(`${id}/`) ? e.id.slice(id.length + 1) : null);
   const page = raw.filter((e) => e.parent === under && (e.kind === 'instance' || e.foreign || e.asset || slots.has(layer(e)))), at = (l) => page.findIndex((e) => layer(e) === l);
-  if (at(sp) >= 0) return null;
+  if (at(sp) >= 0) return false;
   const line = Object.keys(on).filter((l) => drawn.includes(l) || at(l) >= 0).sort((a, b) => (on[a].order ?? 0) - (on[b].order ?? 0)), i = line.indexOf(sp);
   const before = line.slice(0, i).findLast((l) => at(l) >= 0), after = line.slice(i).find((l) => at(l) >= 0);
   const between = (xs, a, b) => xs.slice(a + 1, b < 0 ? undefined : b);
   const open = between(line, line.indexOf(before), line.indexOf(after));
   const there = between(page, at(before), at(after)).filter((e) => !all[layer(e)] || slots.has(layer(e)));
-  // (`free`: how many of the slots a boolean shows are drawn; none or all of them is one way, any other several)
-  const maybe = (l) => shows.some((p) => (p.shows || []).includes(l)), some = open.filter(maybe), free = there.length - (open.length - some.length);
+  // (`free`: how many of the slots a boolean does not say are drawn; none or all of them is one way, any other several)
+  const maybe = (l) => shows.some((p) => (p.shows || []).includes(l) && String((w0 || {})[p.figma]) !== 'true'), some = open.filter(maybe), free = there.length - (open.length - some.length);
+  if (maybe(sp) && free === 0) return false;
   if (free < 0 || free > some.length || (maybe(sp) && free < some.length)) return null;
   const ahead = open.slice(0, open.indexOf(sp)), first = ahead.filter(maybe).length;
   if (free > 0 && free < some.length && first > 0 && first < some.length) return null;
@@ -5463,11 +5495,13 @@ function slotPlace(fc, all, id, sp, raw, w0, here) {
  * else its last name. None where it is the drawing the layer places at the instance's props (`w`, by Figma's names: a
  * variant's own, else the base's). `bySlug` and `byName` find a contract. `untold`
  * collects the swaps whose box holds a component passed that is not known to be theirs, or is no component the library
- * holds: a glyph inside it is not their value (swapsRead). Tested by test-from-code.mjs. */
-export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false, untold = new Set()) {
+ * holds: a glyph inside it is not their value (swapsRead); `say` is given each of them that may hold it, so the reading
+ * says what it leaves out (never one whose own layer stands there, or that is not drawn). Tested by test-from-code.mjs. */
+export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false, untold = new Set(), say = () => {}) {
   const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) }, here = atProps(fc, w0 || {});
   for (const q of Object.values(fc.props || {})) {
     if (q.type !== 'instance' || !q.figma) continue;
+    let doubt = false;
     for (const sp of q.swaps || []) {
       const layer = here[sp] || all[sp];
       if (!layer || layer.kind !== 'instance') continue;
@@ -5489,8 +5523,11 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
       // (content: a library component that is no drawing, or another library's; an icon's mark is a glyph's own)
       const content = (e) => fit.some(([f]) => f === e) || (e.foreign && e.kind !== 'graphic' && !own.has(e.id));
-      if (!m && (place === null ? raw.some((e) => e.parent === under && content(e)) : place && content(place))) untold.add(q.figma);
+      // (a slot alone in its box, `undefined`: whatever content stands there is its, unless its own layer does)
+      const alone = place === undefined && !raw.some((e) => e.id === `${id}/${sp}`);
+      if (!m && (place ? content(place) : (place !== undefined || alone) && raw.some((e) => e.parent === under && content(e)))) { untold.add(q.figma); if (place !== false) doubt = true; }
     }
+    if (doubt && w[q.figma] === undefined) say(q.figma);
   }
   return w;
 }
@@ -5542,7 +5579,7 @@ async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -6247,6 +6284,15 @@ async function main() {
       const boxAt = new Map(raw.filter((e) => e.boxAt).map((e) => [e.id, e.boxAt])), flowBoxAt = new Map(raw.filter((e) => e.flowAt).map((e) => [e.id, e.flowAt]));
       for (const e of raw) { if (e.rootUnread) notes.push(`${e.id}: its component's root (${e.rootUnread}) is no selector the browser parses, so its styling is read off its host`); delete e.boxAt; delete e.flowAt; delete e.rootUnread; }
       const styledAt = (id) => (boxAt.has(id) ? `[data-contract-id="${id}"] ${boxAt.get(id)}` : boxSelector(id, null));
+      // whether this component's own rule (or a host's it places) writes `prop` on the placed one, holderOf: untold, no
+      // rule is called its own, and the reading says so
+      const slugs = new Map(raw.map((e) => [e.id, e.slug]));
+      const hookOf = (id) => { const e = (m.elements || {})[id]; if (e) return typeof e === 'string' ? e : e.selector || null; const up = id.split('/'); for (let i = up.length - 1; i > 0; i--) { const ps = partsBySlug.get(slugs.get(up.slice(0, i).join('/'))); if (ps) return ps[up.slice(i).join('/')] || null; } return null; };
+      const ruledAt = async (id, at, prop, slugOf = slugs.get(id)) => {
+        const rule = await authoredRule(L.tab, at, prop, styles), by = await holderOf(L.tab, call, rule, at, boxSelector(id, null), { slug: slugOf, owner: L.sheetOwner ? L.sheetOwner() : null, hook: hookOf(id) });
+        if (by === null) { const why = `${id}: whose rule writes its ${prop} cannot be told (${rule.selector}); not read as this component's`; if (!notes.includes(why)) notes.push(why); }
+        return [rule && rule.selector, by === true];
+      };
       const flowAt = (id) => (flowBoxAt.has(id) ? `[data-contract-id="${id}"] ${flowBoxAt.get(id)}` : boxSelector(id, null));
       // a whole computed border may be a floored one (1.5px reads 1px): the cascade's, as the code audit reads it
       for (const e of raw) if (e.border && Number.isInteger(e.border.width)) { const w = await authoredWidth(L.tab, styledAt(e.id), 'border-top-width', { cache: styles }); if (w != null && Math.floor(w) === e.border.width) e.border.width = w; }
@@ -6416,8 +6462,9 @@ async function main() {
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
         Object.assign(w, shownRead(fc, w, x.shown));
         // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
-        const untold = new Set(), given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold), swapSpelling, untold) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+        const untold = new Set(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f)), swapSpelling, untold) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
         Object.assign(w, given.w);
+        for (const f of doubts) if (w[f] === undefined) { const why = `${id}: what its slot "${f}" holds cannot be told from the page; not read`; if (!notes.includes(why)) notes.push(why); }
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
         // hidden layer. S2 I9)
@@ -6702,12 +6749,12 @@ async function main() {
         // as `visible`), stops its component's clip, `clipless` as one drawn past it is; a rule of the placed component's
         // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
         // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
-        if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]', boxSelector(id, null)))) x.clipless = true; }
+        if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { if (instanceWrites('overflow', ...await ruledAt(id, styledAt(id), 'overflow'))) x.clipless = true; }
         // (an icon mark, a placed component drawn as one box, likewise: a clip this component's own rule stops there is
         // said, UNCLIPPED, as the design states it on the instance; unsaid it reads as its component's own clip, and the
         // part as the component's own. S2: a swipe row's list item's trailing icon, more_vert's clip stopped. Asked only
         // where the component its mark names (data-key, else its name) clips at the props it says, as for an instance)
-        if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]', boxSelector(id, null)))) x.overflow = UNCLIPPED; }
+        if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { if (instanceWrites('overflow', ...await ruledAt(id, styledAt(id), 'overflow', ([...official].find(([, y]) => y === mainOf(x.asset, x.markKey)) || [])[0]))) x.overflow = UNCLIPPED; }
         delete x.slug; delete x.attrs; delete x.statedWith; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
@@ -6715,7 +6762,7 @@ async function main() {
           if (x[f] === undefined) continue;
           let mine = false;
           // (its opacity compounds its host's and its root's, placedBoxOf: written on either is its own)
-          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]', boxSelector(id, null)), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
+          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const [sel, by] = await ruledAt(id, at, p); if (instanceWrites(f, sel, by, sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
           // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
           // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;
@@ -7800,6 +7847,14 @@ async function pairUp(L, m, read, call, defaults) {
    about how long it takes, and a few seconds' jitter writes nothing. A run that never went to Chrome (`cold` false: the
    read cache answered it whole) is never stale: its seconds time the cache, not the reading. Tested by test-from-code.mjs. */
 export const secondsStale = (was, now, cold = true) => cold && (typeof was !== 'number' || (Math.abs(was - now) > 5 && Math.max(was, now) > 2 * Math.min(was, now)));
+
+/* Why a second trip has no first reading to go round from: the first was refused (its taken.json entry, `taken.self`, says
+   so), a refusal of its own kind, a finding about the component; or it broke or was never taken, a wrong call. Tested by
+   test-from-code.mjs. */
+export function noFirstReading(name, taken) {
+  const failed = String((((taken || {}).self || {})[name] || {}).failed || ''), refused = /\[refused: [^\]]+\]\s*$/.test(failed);
+  return Object.assign(new Error(refused ? `${name}: its first self reading was refused (${failed.trim()}), so there is none to go round again from` : `${name}: no first self reading to go round again from (eval.mjs --self)`), refused ? { refusal: true, kind: 'first-refused' } : { usage: true });
+}
 
 /* A refusal as from-code prints it, its kind last in brackets, where eval readSelf reads it: a finding about one component,
    exit 3. A refusal with no kind is a defect in the code that threw it, said as one. Tested by test-eval.mjs. */
