@@ -1154,7 +1154,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     });
   }
   // the one spelling first, so an instance and its component are compared alike
-  for (const f of flat) normalForm(f.anatomy);
+  for (const f of flat) normalForm(asHolders(f.anatomy));
   // the layers a boolean shows in each variant: those a tree flipped from it adds or takes away (and what they hold);
   // code draws one only while its boolean is on. Per variant: a layer a boolean shows in one may be a plain layer of another
   const shownBy = new Map(), byBoolean = (i) => shownBy.get(i) || new Set();
@@ -1309,8 +1309,29 @@ const sorted = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' &&
 // prefixedIn): set for one derive, which is synchronous, so one library's never reaches another's; null where no build is
 // known, every name then one token
 let WRITTEN = null;
-// (fn run under a build's names, `prefixed`: derive's and selfCheck's, each a whole synchronous run)
-const underBuild = (prefixed, fn) => { const was = WRITTEN; WRITTEN = writtenOf(prefixed); try { return fn(); } finally { WRITTEN = was; } };
+// (and the build's renamed copies, options.tokenCopies (names.mjs renamedCopiesOf), for asHolders: null where none known)
+let COPIES = null;
+// (fn run under a build's names, `prefixedTokens` and `tokenCopies`: derive's and selfCheck's, each a whole synchronous run)
+const underBuild = ({ prefixedTokens, tokenCopies } = {}, fn) => { const was = [WRITTEN, COPIES]; WRITTEN = writtenOf(prefixedTokens); COPIES = tokenCopies || null; try { return fn(); } finally { [WRITTEN, COPIES] = was; } };
+/* A binding to another library's copy of a token under a name of its own (`⚠️ Space025`, the same in every mode as the
+   `Space025` it copies), said as the token the build writes once for both (code-standard rule 52): the holder's name,
+   bound from the holder's collection. Only where the layer records the copy's collection for the name (`collections`, a
+   single one): a name bound from several, or with none recorded, says no copy. Tested by test-contract.mjs. */
+const NOT_BOUND = new Set(['kind', 'parent', 'component', 'key', 'name', 'content', 'with', 'withKeys', 'collections', 'order', 'swappedBy']);
+function asHolders(anatomy, copies = COPIES) {
+  if (!copies) return anatomy;
+  for (const e of Object.values(anatomy)) {
+    const cs = e && e.collections;
+    if (!cs || typeof cs !== 'object') continue;
+    const to = new Map();
+    for (const [n, c] of Object.entries(cs)) { const h = typeof c === 'string' && copies[`${c}\0${n}`]; if (h) to.set(n, h); }
+    if (!to.size) continue;
+    const swap = (v) => (typeof v === 'string' ? (to.has(v) ? to.get(v)[1] : v) : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, swap(w)])) : v);
+    for (const k of Object.keys(e)) if (!NOT_BOUND.has(k)) e[k] = swap(e[k]);
+    e.collections = Object.fromEntries(Object.entries(cs).map(([n, c]) => (to.has(n) ? [to.get(n)[1], to.get(n)[0]] : [n, c])));
+  }
+  return anatomy;
+}
 const writtenOf = (prefixed) => { if (!prefixed || !prefixed.length) return null; const { perCollection } = require('../tokens/names.mjs'), kept = new Set(prefixed); return (n) => perCollection(n, kept); };
 // the names a field's value says: a string, or every string inside an object (a border's colour)
 const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
@@ -2217,7 +2238,7 @@ function derive(stored, known = [], options = {}) {
   // rule for the contract, the code and the drawing): found on the contract said without the swap, then said again
   // (each read under its library's settings, where deriveOptions gives them: projects.cjs recordSettings)
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
-  return underBuild(options.prefixedTokens, () => {
+  return underBuild(options, () => {
     // (a contract's layer ids, PART_OF_ID, kept on the one recordSettings hands back)
     const kept = (c) => { const r = recorded(c); if (r !== c) for (const W of [PART_OF_ID, OVERRIDDEN]) if (W.has(c)) W.set(r, W.get(c)); return r; };
     const first = kept(deriveWith(stored, known, options, null));
@@ -2589,7 +2610,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
 /* Every stored variant, rebuilt from the contract and compared with the
    anatomy the snapshot draws: [] when the contract carries all of it. */
 function selfCheck(stored, contract, known = [], options = {}) {
-  return underBuild(options.prefixedTokens, () => selfChecked(stored, contract, known, options));
+  return underBuild(options, () => selfChecked(stored, contract, known, options));
 }
 function selfChecked(stored, contract, known, options) {
   contract = contract || derive(stored, known, options);
@@ -2745,4 +2766,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
+module.exports = { sameParts, writtenOf, asHolders, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };

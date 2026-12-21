@@ -38,6 +38,14 @@ export const slugsOf = (snapshot, renamed = false) => {
   return renamed ? Object.fromEntries(Object.entries(out).filter(([n, s]) => n.includes('\0') || s !== DTCG.slug(n))) : out;
 };
 
+/** Another library's copy the build left out under a name of its own (from-snapshot `deduped`, `⚠️ Space025` copying
+ *  `Space025`, the same in every mode): `<collection>\0<name>` to `[holder collection, holder name]`, sorted, so a
+ *  binding to the copy is said as the one token it is (code-standard rule 52). A copy of the very name is left out:
+ *  its name already says the token. */
+export const renamedCopiesOf = (snapshot) => Object.fromEntries(toDtcgSnapshot(snapshot || {}).deduped
+  .filter((d) => d.variable !== d.holderName).map((d) => [`${d.collection}\0${d.variable}`, [d.holder, d.holderName]])
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
 /** Whether the build writes a variable name once per collection that holds it (`kept`, prefixedIn): only then is another
  *  collection's variable of the name another custom property; one held at the same values everywhere is one token. */
 export const perCollection = (name, kept) => { const rest = DTCG.pathFor('', name).slice(1).join('.'); return !!kept && [...kept].some((k) => k.slice(k.indexOf('\0') + 1) === rest); };

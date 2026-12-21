@@ -1150,6 +1150,8 @@ const houseSaid = (what) => saidOnce(`settings: ${what}, so the house's settings
 const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.tokens), 'dtcg') : null);
 /** The names the token build writes per collection, from a layout's stored DTCG files (`dtcg`, dtcgOf): the build's own
  *  keys (tools/tokens/names.mjs prefixedIn), sorted; empty with no files. Read here alone, for every reader. */
+/** The snapshot's renamed copies (names.mjs renamedCopiesOf) for derive's `tokenCopies`, or undefined where none. */
+const copiesOf = (tokens) => { const c = tokens ? require('../tokens/names.mjs').renamedCopiesOf(tokens) : {}; return Object.keys(c).length ? c : undefined; };
 const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
@@ -1162,7 +1164,10 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   // (and the names the token build writes per collection, `prefixedTokens` (tools/tokens/names.mjs prefixedIn): only
   // there is a placed instance's binding from another collection than its component's an override code carries)
   const prefixed = prefixedOf(dtcg);
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined]].filter(([, v]) => v !== undefined));
+  // (and another library's copies the build writes as their holder under its name, `tokenCopies` (names.mjs
+  // renamedCopiesOf): a binding to one is said as its holder's)
+  const copies = copiesOf(tokens);
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['tokenCopies', copies]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1185,7 +1190,7 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     try { tokens = JSON.parse(fs.readFileSync(path.join(componentsDir, '..', 'tokens.json'), 'utf8')); } catch { /* none */ }
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
     const prefixed = prefixedOf(dtcgOf({ tokens: path.join(componentsDir, '..', 'tokens.json') }));
-    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }) };
+    const copies = copiesOf(tokens), base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }), ...(copies && { tokenCopies: copies }) };
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
   }
@@ -1217,10 +1222,10 @@ function storeMains(componentsDir, { fresh = {}, freshOptions = {}, known = [], 
     try { const sp = JSON.parse(fs.readFileSync(path.join(componentsDir, d, 'figma.json'), 'utf8')); if (sp && sp.name) specs[d] = sp; } catch { /* no spec */ }
   }
   const stored = Object.keys(specs).length ? deriveOptionsFor(componentsDir) : () => ({});
-  const build = Object.fromEntries(['modeAxes', 'prefixedTokens'].map((k) => [k, freshOptions[k]]));
+  const build = Object.fromEntries(['modeAxes', 'prefixedTokens', 'tokenCopies'].map((k) => [k, freshOptions[k]]));
   const optionsOf = (d) => {
     if (d in fresh) return freshOptions;
-    const { mains: _, modeAxes: _a, prefixedTokens: _p, ...o } = stored(d);
+    const { mains: _, modeAxes: _a, prefixedTokens: _p, tokenCopies: _c, ...o } = stored(d);
     return Object.fromEntries(Object.entries({ ...o, ...build }).filter(([, v]) => v !== undefined));
   };
   const { mainsFrom } = require('../component-contract/derive.cjs');
@@ -1508,7 +1513,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { copiesOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
