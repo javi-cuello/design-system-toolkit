@@ -1410,14 +1410,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 
-// a size bound to a token while the layer hugs keeps the word and says the token beside it (an instance hugging at its minimum's variable)
+// a size bound to a token on an axis an instance hugs draws nothing (figma-fact:hug-ignores-bound-size): hug is said, the
+// binding not, its minimum's own token kept; on an axis it fills the token is said beside the word
 {
-  const kid = { name: 'End', type: 'INSTANCE', instanceOf: 'Slot', w: 300, h: 32, sizing: 'HUG/HUG', bindings: { w: 'Min width' }, children: [] };
-  const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [kid] };
+  const kid = { name: 'End', type: 'INSTANCE', instanceOf: 'Slot', w: 300, h: 32, sizing: 'HUG/HUG', minWidth: 300, bindings: { w: 'Min width', minWidth: 'Min width' }, children: [] };
+  const filler = { name: 'Middle', type: 'INSTANCE', instanceOf: 'Well', w: 100, h: 40, sizing: 'HUG/FILL', bindings: { w: 'Well width', h: 'Well height' }, children: [] };
+  const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [filler, kid] };
   const a = derive({ name: 'Bar', id: '9:0', props: {}, variants: [v] }).anatomy;
-  const e = Object.values(a).find((x) => x.component === 'Slot');
+  const e = Object.values(a).find((x) => x.component === 'Slot'), f = Object.values(a).find((x) => x.component === 'Well');
   // covers derive: size-hug var-float
-  ok('a hugging layer whose width is bound to a token says hug and the token beside it', e && e.width === 'hug' && JSON.stringify(e.bound) === JSON.stringify({ width: 'Min width' }), e);
+  ok('a hugging instance whose width is bound to a token says hug and no binding, its minimum by its token; a filling axis says its token beside fill, a hugging one none',
+    e && e.width === 'hug' && e.bound === undefined && e.minWidth === 'Min width' && f && f.height === 'fill' && JSON.stringify(f.bound) === JSON.stringify({ height: 'Well height' }), [e, f]);
 }
 
 
