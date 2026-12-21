@@ -439,7 +439,7 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     assert.match(r.out, /stopped for a land, not started again: the measure of stage S7 \(worktree-rd\); the main checkout is holding uncommitted changes\. next: .*bin\/train measure --stopped/, r.out);
     git(main, 'checkout', '-q', '--', 'tools/a/m9.txt');
     // a land holding the lock with the queue emptied by a withdrawal: not started under it
-    { const { hold, release } = await import('./lock.mjs'); await hold('bin/land x', { first: true, say: () => {} });
+    { const { hold, release } = await import('./lock.mjs'); await hold('bin/land x', { first: true, say: () => {} }); // not-shared: TOOLKIT_LOCK_DIR is set to tmp above, in process.env
       try { r = train(main, 'measure', '--stopped'); } finally { release(); }
       assert.match(r.out, /no measure started: a land holds the measuring lock/, r.out); assert.equal(starts(), n); }
     // stopped under one plan, the lander on another naming the same command, due there by its land: one start
@@ -451,7 +451,7 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     await stopNow(); n = starts();
     { const kr = wt('kr'); edit(kr, 'tools/b/kr.txt', 'kr\n'); reviewed(kr); assert.equal(train(kr, 'ready').code, 0);
       const lander = path.join(tmp, 'land-restarts.mjs');
-      fs.writeFileSync(lander, `#!/usr/bin/env node\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(path.join(tmp, 'land.mjs'))}, ...process.argv.slice(2)], { stdio: 'inherit' });\nspawnSync(process.execPath, [${JSON.stringify(TRAIN)}, 'measure', '--stopped'], { stdio: 'inherit' });\nprocess.exit(r.status);\n`, { mode: 0o755 });
+      fs.writeFileSync(lander, `#!/usr/bin/env node\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(path.join(tmp, 'land.mjs'))}, ...process.argv.slice(2)], { stdio: 'inherit' });\nspawnSync(process.execPath, [${JSON.stringify(TRAIN)}, 'measure', '--stopped'], { stdio: 'inherit' });\nprocess.exit(r.status);\n`, { mode: 0o755 }); // not-shared: it runs the stand-in lander, under the lock folder set to tmp above
       process.env.TOOLKIT_TRAIN_LAND = env.TOOLKIT_TRAIN_LAND = lander;
       try { r = train(main, 'run', '--now', '--plan', plan); } finally { process.env.TOOLKIT_TRAIN_LAND = env.TOOLKIT_TRAIN_LAND = path.join(tmp, 'land.mjs'); }
       assert.match(r.out, /landed 1 of 1/, r.out); assert.equal(starts(), n + 1, r.out); }
