@@ -1537,6 +1537,9 @@ const require = createRequire(import.meta.url);
   const hid = chip(lay(), { a: k(0), b: k(1, { visible: 'Show/End' }) });
   ok('…where its last is shown per mode by a variable, said, the margin still on it where it shows', /per mode/.test(said(hid) || '') && has(toCss(hid, 'chip'), /\.chip > \.chip__b$/, { 'margin-inline-end': '-0.25rem' }));
   ok('…a middle child shown per mode, nothing said: the first and last still carry it', !said(chip(lay(), { a: k(0), m: k(1, { visible: 'Show/Mid' }), b: k(2) })));
+  ok('…where its last is sized below its own padding along the flow, said: that child\'s far margin gives its size back',
+    /below its own padding/.test(said(chip(lay(), { a: k(0), b: k(1, { width: 0.001, layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 8 } }) }) })) || '')
+    && !said(chip(lay(), { a: k(0, { width: 0.001, layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 8 } }) }), b: k(1) })));
   const main = { contract: 1, component: 'Btn', props: {}, anatomy: { root: { kind: 'container', layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 0 } }) } } };
   const inst = { root: { kind: 'container', layout: lay() }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', layout: lay() } };
   ok('…an instance overriding its component\'s padding to below 0, said; one whose component has it too, not',

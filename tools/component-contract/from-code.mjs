@@ -3443,11 +3443,16 @@ export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, na
    the start along the flow, the last at the end, or that every child renders alike across it; only in the shape
    to-code writes it (insetOf), so a child's own margin is never taken for it: along, the end on the last alone (every
    other child's 0) and the start on the first, the others' alike (0, or a gap's pull back). `from` names, per side
-   taken, the child it was read on (its token is there: INSET_PROPS). Null where no side is taken. Tested by
-   test-from-code.mjs. */
+   taken, the child it was read on (its token is there: INSET_PROPS). A child's far margin that gives back its own size
+   below its padding (css.mjs, figma-fact:fixed-size-clamped-to-padding; each margin's `size`, its authored width and
+   height in px or null, and `pad`, its own padding on each axis) is its own, never the box's padding: that margin is
+   read as 0. Null where no side is taken. Tested by test-from-code.mjs. */
 export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
 export function insetPadding(padding, direction, margins) {
   if (!margins.length) return null;
+  // (the far end on each axis, where css.mjs writes a size below its padding back: the inline end, the block end)
+  const own = (m, ax) => !!(m && m.size && m.pad && typeof m.size[ax] === 'number' && m.pad[ax] - m.size[ax] > 1e-6);
+  margins = margins.map((m) => m && { ...m, ...(own(m, 'width') && { end: 0 }), ...(own(m, 'height') && { bottom: 0 }) });
   const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
   let out = null; const from = {};
   for (const k of ['top', 'end', 'bottom', 'start']) {
@@ -6467,7 +6472,9 @@ async function main() {
           const flow = lay.direction !== 'grid' && !lay.wrap && raw.filter((x) => x.parent === e.id && x.id in shown && shown[x.id][0] !== 'none' && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
           if (flow && flow.length) {
             const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
-            const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl'; return { top: parseFloat(st.marginTop), bottom: parseFloat(st.marginBottom), start: parseFloat(r ? st.marginRight : st.marginLeft), end: parseFloat(r ? st.marginLeft : st.marginRight) }; }), sels);
+            const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl', f = parseFloat; return { top: f(st.marginTop), bottom: f(st.marginBottom), start: f(r ? st.marginRight : st.marginLeft), end: f(r ? st.marginLeft : st.marginRight), pad: { width: f(st.paddingLeft) + f(st.paddingRight), height: f(st.paddingTop) + f(st.paddingBottom) } }; }), sels);
+            // (each child's own size as written, so a far margin that gives back a size below its padding stays its own)
+            for (const [i, m] of ms.entries()) if (m) m.size = { width: lengthOf(await authoredWidth(L.tab, sels[i], 'inline-size', { raw: true, cache: styles }) ?? await authoredWidth(L.tab, sels[i], 'width', { raw: true, cache: styles })), height: lengthOf(await authoredWidth(L.tab, sels[i], 'block-size', { raw: true, cache: styles }) ?? await authoredWidth(L.tab, sels[i], 'height', { raw: true, cache: styles })) };
             const got = insetPadding(e.layout.padding, lay.direction, ms);
             if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
           }

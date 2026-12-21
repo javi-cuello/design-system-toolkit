@@ -1712,7 +1712,14 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     insetPadding(null, 'row', [m(0, -4, 0, 0), m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, 0, 0, 0)]) === null
     && insetPadding(null, 'column', [m(0, 0, -4, 0), m(0, 0, -4, 0)]) === null);
   ok('…and the writer\'s own, the others\' starts a pull back alike, still is',
-    JSON.stringify(insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, -4, 0, -2)]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: -8 })); }
+    JSON.stringify(insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, -4, 0, -2)]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: -8 }));
+  // (a child sized below its own padding gives the excess back on its far margin, css.mjs: its own, a column's last
+  // 0.001 tall in 8 of padding at bottom -7.999, a row's last 0.001 wide in 4 at end -3.999)
+  const own = (mm, size, pad) => ({ ...mm, size, pad });
+  ok('a child\'s own far margin giving back its size below its padding is no padding; a child at or above its padding\'s still is',
+    insetPadding(null, 'column', [m(0, 0, 0, 0), own(m(0, 0, -7.999, 0), { width: null, height: 0.001 }, { width: 0, height: 8 })]) === null
+    && insetPadding(null, 'row', [own(m(0, -3.999, 0, 0), { width: 0.001, height: null }, { width: 4, height: 0 })]) === null
+    && JSON.stringify(insetPadding(null, 'row', [own(m(0, -4, 0, 0), { width: 16, height: 16 }, { width: 4, height: 0 })]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 })); }
 
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's

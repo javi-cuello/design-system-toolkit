@@ -1606,6 +1606,10 @@ export function insetLost(c, a, id, below, mains = NO_MAINS) {
   const row = l.direction !== 'column', ends = [[flow[0], row ? 'start' : 'top'], [flow[flow.length - 1], row ? 'end' : 'bottom']].filter(([, k]) => lows.includes(k));
   const copied = (k) => !!copyOf(c, k) || flow.some(([j]) => j !== k && copyOf(c, j) === k);
   if (ends.some(([[k]]) => copied(k))) return { why: 'its first or last in the flow one of several copies of a part, which share one rule', skip: true };
+  // (a child sized below its own padding, whose far margin gives that back, css.mjs: that margin is its own, over the inset)
+  const clamped = (x, ax) => { const lp = (x.layout && x.layout.padding) || {}, ends = ax === 'width' ? [lp.start, lp.end] : [lp.top, lp.bottom]; return typeof x[ax] === 'number' && ends.every((v) => v === undefined || typeof v === 'number') && ends.reduce((t, v) => t + (v || 0), 0) - x[ax] > 0; };
+  const bearers = (k) => ((row ? k === 'end' : k === 'bottom') ? flow.slice(-1) : flow);
+  if ([['end', 'width'], ['bottom', 'height']].some(([k, ax]) => lows.includes(k) && bearers(k).some(([, x]) => clamped(x, ax)))) return { why: 'a child in its flow sized below its own padding, whose far margin gives that back', skip: false };
   // (a part a mode variable hides, css.mjs `visible`: in that mode the next one is first, and carries no margin)
   if (ends.some(([[, x]]) => typeof x.visible === 'string')) return { why: 'its first or last in the flow shown per mode by a variable, so in a mode that hides it the margin goes with it', skip: false };
   return null;
