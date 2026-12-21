@@ -21,8 +21,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // layoutSizing says in the parent's terms, so they are left to it)
 const PLACED = [...OWN.filter((f) => !/AxisSizingMode$/.test(f)), "explicitVariableModes"];
 const ownOf = (frame) => ({ fields: PLACED.filter((f) => frame[f] !== undefined), bound: [] });
+// (one answer of Figma's, waited for within the call's time: one that never comes ends that frame's judging, never the
+// run, so a write made before it is told)
+let wait = 15000;
+const held = (ask) => RELINK.within(ask, wait).catch((e) => { throw e && e.late ? new Error(RELINK.over() ? RELINK.LATE : "Figma did not answer in time") : e; });
 // (what each side is read with: `mains`, its components; `names`, the name a swapped layer is compared by)
-const sideOf = async (root, names) => ({ mains: await mainsIn(root), names: names || new Map() });
+const sideOf = async (root, names) => ({ mains: await held(() => mainsIn(root)), names: names || new Map() });
 // (the frame's own type differs by nature)
 function lookWith(parent, node, own, side) {
   const look = lookNow(parent, node, own, side.mains);
@@ -122,7 +126,7 @@ async function valuesFrom(frame, instance) {
     if (!REFS[ref] || !props[key] || props[key].type !== REFS[ref] || !at || at.type !== l.node.type) continue;
     let v = at[ref];
     if (ref === "mainComponent") {
-      const m = await at.getMainComponentAsync(); if (!m) continue; v = m.id;
+      const m = await held(() => at.getMainComponentAsync()); if (!m) continue; v = m.id;
       // (the editor names a swapped layer as its component, a write does not, figma-fact:editor-swap-name-unlisted: that
       // name is no one's own, so it is not a difference)
       if ([m.name, m.parent && m.parent.type === "COMPONENT_SET" ? m.parent.name : m.name].includes(at.name)) swapped.push({ spot: l.spot, name: at.name });
@@ -138,10 +142,10 @@ async function valuesFrom(frame, instance) {
 // components read. → { instance, side, lost }
 async function made(page, frame, component) {
   const i = component.createInstance(); page.appendChild(i);
-  const { want, swapped } = await valuesFrom(frame, i), lost = await setProps(i, want);
+  const { want, swapped } = await valuesFrom(frame, i), lost = await held(() => setProps(i, want));
   if (!same(i.name, frame.name)) i.name = frame.name;
   if (i.visible === false) i.visible = true;
-  if (frame.explicitVariableModes !== undefined) await W.setValue(i, "explicitVariableModes", frame.explicitVariableModes);
+  if (frame.explicitVariableModes !== undefined) await held(() => W.setValue(i, "explicitVariableModes", frame.explicitVariableModes));
   const spots = new Map(layersOf(i, false).map((l) => [l.spot, l.node.id]));
   return { instance: i, side: await sideOf(i, new Map(swapped.map((s) => [spots.get(s.spot), s.name]))), lost };
 }
@@ -186,7 +190,7 @@ const plain = (all) => all.slice(0, MAX_DIFFS).map(({ layer, field, from, to }) 
 
 // One component tried on a clone of the frame's parent → { same: true } | { differs, why? } | { unjudged: why }
 async function trial(page, node, component, was) {
-  const parent = node.parent, clone = await cloneOn(page, parent);
+  const parent = node.parent, clone = await held(() => cloneOn(page, parent));
   let now = null;
   try {
     const twin = W.at(clone, W.pathOf(parent, node));
@@ -204,28 +208,37 @@ async function trial(page, node, component, was) {
 
 // ---- what is offered before any trial
 const linksOf = (x) => (x.reactions && x.reactions.length ? x.reactions : null);
-// (every layer a text of the file links to, as a layer or by its address: a text links across pages)
-function linkedIn(pages) {
-  const linked = new Set();
-  for (const x of pages.flatMap((p) => p.findAllWithCriteria({ types: TEXTS }))) {
-    const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
-    for (const h of links) {
-      const at = h && (h.type === "NODE" ? h.value : (/[?&]node-id=([^&#]+)/.exec(h.value || "") || [])[1]);
-      if (at) linked.add(at.replace(/%3A|-/gi, ":").replace(/%3B/gi, ";"));
+// (every value of the objects a layer's prototype links are made of, nested ones too, by its key)
+function eachIn(v, on) { if (Array.isArray(v)) v.forEach((x) => eachIn(x, on)); else if (v && typeof v === "object") for (const [k, y] of Object.entries(v)) { on(k, y); eachIn(y, on); } }
+// (the layer an address of a Figma file names, or null)
+function addressed(url) {
+  const id = (/[?&]node-id=([^&#]+)/.exec(url || "") || [])[1]; if (!id) return null;
+  let plain; try { plain = decodeURIComponent(id); } catch (e) { plain = id; }
+  return plain.replace(/-/g, ":");
+}
+// (every layer of the file a text links to, or a text or a prototype link names by its address: { id → which }. Read
+// once a run: a frame replaced since held no link and was named by none)
+let named = null;
+function linked() {
+  if (named) return named;
+  const all = new Map(), add = (id, by) => { if (id && !all.has(id)) all.set(id, by); };
+  for (const p of figma.root.children) {
+    if (RELINK.over()) throw new Error(RELINK.LATE);
+    for (const x of p.findAllWithCriteria({ types: TEXTS })) {
+      const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
+      for (const h of links) if (h) add(h.type === "NODE" ? h.value : addressed(h.value), "a text's link");
     }
+    for (const x of p.findAll(linksOf)) eachIn(x.reactions, (k, v) => { if (k === "url") add(addressed(v), "a prototype link's address"); });
   }
-  return linked;
+  return (named = all);
 }
 // (every layer of a page something on it names: a prototype link's target, a measurement's two ends)
 function targetsOf(page) {
   const out = new Set(), measured = new Set(page.getMeasurements().flatMap((m) => [m.start.node.id, m.end.node.id]));
-  const go = (v) => { if (Array.isArray(v)) v.forEach(go); else if (v && typeof v === "object") for (const [k, y] of Object.entries(v)) { if (k === "destinationId" && y) out.add(y); else go(y); } };
-  for (const x of page.findAll(() => true)) {
-    const r = linksOf(x); if (r) go(r);
-  }
+  for (const x of page.findAll(linksOf)) eachIn(x.reactions, (k, v) => { if (k === "destinationId" && v) out.add(v); });
   return { out, measured };
 }
-function refusedBy(node, found, targets, textLinks, pinned) {
+function refusedBy(node, found, targets, pinned) {
   let page = null, box = null;
   for (let x = node.parent; x; x = x.parent) { if (!box && ["SLOT", "INSTANCE", "COMPONENT", "COMPONENT_SET"].includes(x.type)) box = x; if (x.type === "PAGE") page = x; }
   if (box && /^COMPONENT/.test(box.type)) return "inside the component " + box.name + ", drawn on this screen, whose properties may set its layers";
@@ -239,12 +252,12 @@ function refusedBy(node, found, targets, textLinks, pinned) {
   if (inner) return "holds another detached frame (" + inner.name + "): replace that one first";
   const odd = all.find((x) => !KNOWN.includes(x.type));
   if (odd) return "holds a layer of a kind this step does not compare (" + odd.type + ", " + odd.name + ")";
-  const linked = all.find(linksOf);
-  if (linked) return "a prototype link starts at " + on(linked) + ", which the replacement may lose";
+  const starts = all.find(linksOf);
+  if (starts) return "a prototype link starts at " + on(starts) + ", which the replacement may lose";
   const aimed = targets(page), hit = all.find((x) => aimed.out.has(x.id));
   if (hit) return "a prototype link elsewhere on the page points at " + hit.name + ", whose id would go";
-  const read = all.find((x) => textLinks().has(x.id)), sized = all.find((x) => aimed.measured.has(x.id));
-  if (read) return "a text's link points at " + on(read) + ", whose id would go";
+  const read = all.find((x) => linked().has(x.id)), sized = all.find((x) => aimed.measured.has(x.id));
+  if (read) return linked().get(read.id) + " points at " + on(read) + ", whose id would go";
   if (sized) return "a measurement is drawn on " + on(sized) + ", which would lose it";
   const noted = all.find((x) => pinned.has(x.id));
   return noted ? "a comment is pinned to " + on(noted) + ", which would lose its place" : null;
@@ -271,11 +284,12 @@ async function relinkDetached(screen, official, opts) {
   const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "detached" && f.by === "figma" && !f.root);
   const notes = (opts && opts.comments) || { why: "not given" }, pinned = new Set(notes.ids || []), end = {}, aims = new Map();
   if (!notes.ids && found.length) end.unchecked = "comments pinned to a detached frame: " + notes.why;
-  let named = null; const textLinks = () => named || (named = linkedIn(figma.root.children)), resources = {};
+  const resources = {};
+  wait = ms;
   const targets = (p) => { if (!aims.has(p.id)) aims.set(p.id, targetsOf(p)); return aims.get(p.id); };
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "replaced", found, async (book) => {
-  if (found.length) await figma.loadAllPagesAsync();
+  if (found.length) await held(() => figma.loadAllPagesAsync());
   const imported = RELINK.importer((k) => figma.importComponentByKeyAsync(k), ms, "component");
   // (the one component a clone proves, every other the mark names proved to look otherwise) → { component, before } | { why, differs? }
   const proven = async (node, candidates, row) => {
@@ -309,12 +323,12 @@ async function relinkDetached(screen, official, opts) {
       if (halted) { offer(halted); continue; }
       let node = null, j = null;
       try {
-        node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
+        node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
         if (!node) { offer("not judged: the layer can no longer be found"); continue; }
         row.from = node.name;
         const { candidates, why } = namedBy(node.detachedInfo, official);
         if (candidates) row.to = candidates.length === 1 ? nameOf(candidates[0], candidates[0].set) : candidates[0].set.name;
-        let refused = why || refusedBy(node, found, targets, textLinks, pinned);
+        let refused = why || refusedBy(node, found, targets, pinned);
         if (!refused && write && !notes.ids) refused = "whether a comment is pinned to it is not known: comments " + notes.why;
         if (!refused) refused = await resourceOn(node, ms, resources);
         if (refused) { offer(refused); continue; }

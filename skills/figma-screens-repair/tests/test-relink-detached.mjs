@@ -279,10 +279,11 @@ const btn = () => component('btn');
   // The list is kept beside the test, so it is held to the table where the typings are not installed, as on CI)
   const src = script('relink-detached.js'), list = (name) => new Function('return ' + new RegExp('const ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(src)[1])();
   const file = path.join(HERE, 'layer-properties.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const compared = new Set([...list('TABLE'), ...list('TYPE'), ...OVERRIDES.TEXT_RANGES]);
-  const loose = kept.properties.filter((k) => !compared.has(k) && !kept.left[k] && !(/^get/.test(k) && kept.reads[k]));
+  const table = new Set(list('TABLE')), compared = new Set([...table, ...list('TYPE'), ...OVERRIDES.TEXT_RANGES]);
+  // (a text's own lists settle only what no other kind has: a fill style is compared by the table on every shape)
+  const loose = [...kept.properties.filter((k) => !table.has(k)), ...kept.texts.filter((k) => !compared.has(k))].filter((k) => !kept.left[k] && !(/^get/.test(k) && kept.reads[k]));
   ok('every property of a layer is compared or left out with why', !loose.length && !Object.keys(kept.left).some((k) => compared.has(k)), loose.join(', '));
-  const idle = Object.keys({ ...kept.left, ...kept.reads }).filter((k) => !kept.properties.includes(k));
+  const idle = Object.keys({ ...kept.left, ...kept.reads }).filter((k) => !kept.properties.includes(k) && !kept.texts.includes(k));
   ok('…and nothing is named that no layer has', !idle.length, idle.join(', '));
   const at = path.join(ROOT, 'plugins/design-system-snapshot/node_modules/@figma/plugin-typings');
   if (!fs.existsSync(at)) console.log('the typings are not installed: the kept list was not compared with them');
@@ -295,8 +296,10 @@ const btn = () => component('btn');
     }
     const of = (name) => { const e = known.get(name); assert.ok(e, 'the typings have no ' + name); return [...e.own, ...e.from.flatMap(of)]; };
     const node = (k) => k.split('_').map((w) => w[0] + w.slice(1).toLowerCase()).join('') + 'Node';
-    const now = [...new Set([...list('KNOWN').map(node), 'StyledTextSegment'].flatMap(of))].filter((k) => !/^getRange/.test(k)).sort();
-    ok('…and the kept list is the typings\' (the red names what to add and drop)', JSON.stringify(now) === JSON.stringify(kept.properties), JSON.stringify({ more: now.filter((k) => !kept.properties.includes(k)), gone: kept.properties.filter((k) => !now.includes(k)) }));
+    const allOf = (names) => [...new Set(names.flatMap(of))].filter((k) => !/^getRange/.test(k)).sort(), isText = (k) => list('TEXTS').includes(k);
+    const properties = allOf(list('KNOWN').filter((k) => !isText(k)).map(node)), texts = allOf([...list('TEXTS').map(node), 'StyledTextSegment']).filter((k) => !properties.includes(k));
+    const now = [...properties, ...texts], was = [...kept.properties, ...kept.texts];
+    ok('…and the kept list is the typings\' (the red names what to add and drop)', JSON.stringify([properties, texts]) === JSON.stringify([kept.properties, kept.texts]), JSON.stringify({ more: now.filter((k) => !was.includes(k)), gone: was.filter((k) => !now.includes(k)), properties, texts }));
   }
 }
 {
@@ -311,6 +314,9 @@ const btn = () => component('btn');
   const url = (id) => ({ type: 'URL', value: 'https://www.figma.com/design/K/File?node-id=' + id + '&t=x' });
   ok('a text on another page that links to it: offered', /text's link points at Button,/.test(first(await go({ type: 'NODE', value: '1:2' }, true)).why || ''));
   ok('…one by its address, written either way: offered', /points at Button,/.test(first(await go(url('1-2'))).why || '') && /points at Button,/.test(first(await go(url('1%3A2'), true)).why || ''));
+  ok('…one with its dash encoded: offered', /points at Button,/.test(first(await go(url('1%2D2'))).why || ''));
+  const act = (extra, far) => { const card = F('FRAME', 'Card', '3:9', { reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'URL', url: url(extra).value }] }] }] }] }), t = setUp([detached('1:2')], [btn()]); const p = far ? t.fig.createPage() : t.P; if (far) p.name = 'Notes'; p.appendChild(card); return t.run({ write: true }); };
+  ok('a prototype link that opens its address, on this page or another: offered', /prototype link's address points at Button,/.test(first(await act('1-2')).why || '') && /points at Button,/.test(first(await act('1-2', true)).why || '') && (await act('9-9')).written === true);
   ok('…one to another layer: replaced', (await go(url('9-9'))).written === true);
 }
 {
@@ -320,6 +326,11 @@ const btn = () => component('btn');
   for (const f of t.screen.children) if (f.waits) f.getDevResourcesAsync = () => { asked++; return new Promise(() => {}); };
   const r = await t.run({ write: true, importMs: 60 });
   ok('dev resources never answered: offered after one wait, the write before it told', r.written === true && r.replaced.length === 1 && r.offered.length === 2 && r.offered.every((o) => /did not say whether a dev resource/.test(o.why)) && asked === 1, JSON.stringify([asked, r]));
+  const nested = F('INSTANCE', 'Icon', '1:8', { comp: { id: 'x' } });
+  const two = setUp([detached('1:2'), F('FRAME', 'Row', '1:7', { children: [detached('1:3'), nested] })], [btn()]); nested.getMainComponentAsync = () => (two.screen.children[0].type === 'INSTANCE' ? new Promise(() => {}) : Promise.resolve(nested.comp)); // (answers until the first is written)
+  const b = await two.run({ write: true, importMs: 60 });
+  // (asked only of the frame's own parent, so the first is written)
+  ok('a component never answered beside another frame: that one offered, the write told', b.written === true && b.offered.length === 1 && b.replaced.length === 1 && /did not answer in time/.test(first(b).why) && two.fig.root.children.length === 1, JSON.stringify(b));
   const late = setUp([detached('1:2')], [btn()]); late.screen.children[0].getDevResourcesAsync = () => new Promise(() => {});
   globalThis.__toolkitDeadline = Date.now() + 10000 + 150; const from = Date.now(), l = await late.run({ write: true, importMs: 4000 }); delete globalThis.__toolkitDeadline;
   ok('…never waited for past the call\'s time', Date.now() - from < 3000 && /run again/.test(first(l).why), JSON.stringify(l));

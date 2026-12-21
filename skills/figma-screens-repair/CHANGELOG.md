@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.16.3 (2026-12-22): `--relink` also offers a detached frame whose address a prototype link opens. An answer Figma never gives ends that frame's judging, so a write made before it is told. The file's links are read once a run.
 - 1.16.2 (2026-12-22): `--relink` also offers a detached frame inside a component drawn on the screen, or one a text on any page links to. Dev resources that never answer are waited for once, within the call's time. A write is told even when its frame is gone.
 - 1.16.1 (2026-12-22): `--relink` also offers a detached frame that a text link, a measurement, a dev resource or a fixed position holds on to, or with an unknown kind of layer. With comments unread a write replaces none. Only pages the walk itself made are swept.
 - 1.16.0 (2026-12-21): `--relink --library` replaces a detached frame by an instance of the component Figma's own key names, when a clone shows the same and every property of every layer is equal; any other is offered with why. Looks are compared in `relink-look.js`.
