@@ -246,6 +246,23 @@ try {
     for (const s of held) s.destroy(); fake.close();
   }
 
+  { // the wait for a target has one ceiling, not one a try (the review of aa1e3809: 30 tries of 90 s each)
+    const mute = createServer(() => {}); await new Promise((r) => mute.listen(0, '127.0.0.1', r));
+    const e = await failure(within(3000, pageTarget(`http://127.0.0.1:${mute.address().port}`, 30, 400), 'pageTarget hung'));
+    ok('pageTarget gives up once, on a browser that never answers', e instanceof Error && /no page target settled/.test(e.message));
+    mute.closeAllConnections(); mute.close();
+    const half = createServer((q, s) => { if (q.url === '/json/version') s.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${half.address().port}/x` })); });
+    const socks = new Set(); half.on('upgrade', (q, sock) => {
+      socks.add(sock); sock.on('error', () => {});
+      sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`);
+      const body = Buffer.from(JSON.stringify({ id: 1, result: { targetId: 't' } })); sock.once('data', () => sock.write(Buffer.concat([Buffer.from([0x81, body.length]), body])));
+    });
+    await new Promise((r) => half.listen(0, '127.0.0.1', r));
+    const e2 = await failure(within(3000, newPage(`http://127.0.0.1:${half.address().port}`, { timeout: 400 }), 'newPage hung'));
+    ok('newPage gives up once, on a window never listed', e2 instanceof Error && /the window t never appeared/.test(e2.message));
+    for (const s of socks) s.destroy(); half.closeAllConnections(); half.close();
+  }
+
   const tabs = pool(CDP);
   const a = await within(10_000, tabs.acquire(), 'acquire');
   const b = await within(10_000, tabs.acquire(), 'acquire a second');

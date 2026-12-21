@@ -39,8 +39,10 @@
  *                                              runs follow each other until nothing is ready or queued, each said, at
  *                                              most WATCH_RUNS runs or WATCH_HOURS hours; a land in flight is waited for.
  *                                              Each run is a line of <state>/train/<repo>/runs.jsonl.
- *   bin/train measure [--plan <file>]          the measure alone: each library due, not running, started (measureNow_);
- *                                              bin/land calls it after a green land that empties its queue
+ *   bin/train measure [--stopped] [--plan <file>]
+ *                                              the measure alone: what `stop` ended, then each library due, not running,
+ *                                              started (measureNow_); bin/land calls it after a green land that empties
+ *                                              its queue, with --stopped (only what `stop` ended) where none landed
  *   bin/train stop <branch>                    bin/land's, as it queues the branch: where it changes a file the reading
  *                                              gate reads, the train's own running measures stopped (by recorded pid,
  *                                              its command still theirs), said, and started again once the queue empties
@@ -199,7 +201,9 @@ function readMeasure(rec) {
 export function replanDue(main, all = runs(main)) {
   const since = +(readJSON(T('replanned.json'))?.at || 0);
   // (a full measure only: a run of the Exit command alone is an exit checked, which makes no re-plan due)
-  const ended = all.filter((r) => r.measure?.log && r.measure.measure).map((r) => readMeasure(r.measure)).filter((m) => m.state !== 'running' && m.state !== 'waiting');
+  // (one `stop` ended for a land read nothing: it is started again)
+  const cut = new Set(all.flatMap((r) => (r.stopped || []).map((x) => x.log)));
+  const ended = all.filter((r) => r.measure?.log && r.measure.measure && !cut.has(r.measure.log)).map((r) => readMeasure(r.measure)).filter((m) => m.state !== 'running' && m.state !== 'waiting');
   const m = ended[ended.length - 1];
   if (!m || m.started <= since) return null;
   // (the run before it of the same library: two libraries' readings never compare)
@@ -208,30 +212,43 @@ export function replanDue(main, all = runs(main)) {
     return `flat: the full measure of ${hhmm(m.started)} read as the one of ${hhmm(prev.started)}, with fronts landed between them`;
   return `the full measure of ${hhmm(m.started)} ${m.state}`;
 }
+const PROJECTS = /--projects[ =]([^\s;&|()<>]+)/g; // (a list ends at the shell's own marks: `--projects a,b; n`)
+const listsOf = (cmd) => new Set([...(cmd || '').matchAll(PROJECTS)].map((m) => m[1]));
 /* The libraries a command measures: its --projects list, or [null] (the command whole). A command whose --projects name
    different lists (libraries & products) runs whole: split by its first list, each copy would run the other parts
    again, the products measured once per library at the same time (2026-12-21, three alike in parallel). */
-export const libsOf = (cmd) => { const lists = new Set([...(cmd || '').matchAll(/--projects[ =](\S+)/g)].map((m) => m[1])); return lists.size === 1 ? [...lists][0].split(',').filter(Boolean) : [null]; };
+export const libsOf = (cmd) => { const lists = [...listsOf(cmd)]; return lists.length === 1 ? lists[0].split(',').filter(Boolean) : [null]; };
 /* The command rewritten to measure one library: each --projects narrowed to <lib> where they all name one list,
    appended where it names none; the command whole where its --projects name different lists (a cell of several
    commands, each its own libraries: narrowing only the first ran the rest once per library, report 3c25c1d5); null
    where it would be appended to a command that is not simple (`a && b`, `x | tee`: it would reach the wrong command). */
 export const forLib = (cmd, lib) => {
   if (lib === null) return cmd;
-  const lists = new Set([...cmd.matchAll(/--projects[ =](\S+)/g)].map((m) => m[1]));
-  if (lists.size) return lists.size === 1 ? cmd.replace(/--projects[ =]\S+/g, `--projects ${lib}`) : cmd;
+  const lists = listsOf(cmd);
+  if (lists.size) return lists.size === 1 ? cmd.replace(PROJECTS, `--projects ${lib}`) : cmd;
   return /[;&|<>`$()]/.test(cmd) ? null : `${cmd} --projects ${lib}`;
 };
 /* The last measure started for this library (a run of the command whole counts for each library it names; the command
    whole, null, only its own runs), read. */
 export const lastOf = (all, lib) => { const r = [...all].reverse().find((x) => x.measure?.log && (lib === null ? (x.measure.lib ?? null) === null : (x.measure.lib ?? null) === null || x.measure.lib === lib)); return r ? readMeasure(r.measure) : null; };
+/* The measures `stop` ended that nothing has started since (the same plan and library), each as it was started, with the
+   branch it was stopped for; one whose plan has moved to another stage is let go. */
+export function unrestarted(all) {
+  const out = new Map();
+  for (const r of all) {
+    if (r.measure?.log) out.delete(`${r.measure.plan}|${r.measure.lib ?? null}`);
+    for (const x of r.stopped || []) {
+      const rec = all.find((y) => y.measure?.log === x.log)?.measure;
+      if (rec && stageOf(rec.plan).id === rec.stage) out.set(`${rec.plan}|${rec.lib ?? null}`, { ...rec, for: r.for });
+    }
+  }
+  return [...out.values()];
+}
 /* Why this library's measure is due now, or null, never while one runs for it: a reader land since its last start
    (a train batch marked reader, or main's commits since its sha touching a file the reading gate reads: land.mjs
    readsOf; any commit where the tree has no gate), or none started within a day. */
 function measureDue(main, all, last, head) {
   if (last?.state === 'running') return null;
-  const stop = last?.state === 'stopped' && all.find((r) => r.stopped?.some((x) => x.pid === last.pid) && r.at >= last.started);
-  if (stop) return `stopped for ${stop.for}'s land: started again`;
   if (all.some((r) => r.reader && r.landed?.length && r.at >= (last?.started || 0))) return 'a reader batch landed';
   if (!last) return 'the daily one';
   if (last.sha && head && last.sha !== head) {
@@ -461,58 +478,69 @@ async function runOnce(main, { max, min, now, plan }) {
    records started; `all` holds runOnce's own line too. One decider at a time (measure.pid, waited for, a stale one
    replaced: takePid), since two callers at once, two runs ending together or bin/train run beside the measure its
    lands start, would both start the same library. */
-async function measureNow_(main, plan, all) {
+async function measureNow_(main, plan, all, only = false) {
   const own = W('measure.pid');
   for (let i = 0; takePid(own) !== true; i++) {
     if (i > 600) { say('another bin/train measure kept deciding for a minute: nothing started. next: bin/train measure'); return []; }
     await sleep(100);
   }
-  try { return decide(main, plan, all || runs(main)); } finally { dropPid(own); }
+  try { return decide(main, plan, all || runs(main), only); } finally { dropPid(own); }
 }
-function decide(main, plan, all) {
-  const st = stageOf(plan || undefined);
-  if (st.why) { say(`no measure started: ${st.why}`); return []; }
+function decide(main, plan, all, only) {
+  // (first what a land stopped, by the plan and command it was started with, whoever calls; `only`: nothing else)
+  const again = unrestarted(all), st = only ? { why: 'nothing else asked' } : stageOf(plan || undefined);
+  if (only && !again.length) return [];
+  if (st.why && !again.length) { say(`no measure started: ${st.why}`); return []; }
   tryGit(main, 'fetch', '-q', 'origin');
   const head = tryGit(main, 'rev-parse', 'HEAD').out, om = tryGit(main, 'rev-parse', 'origin/main').out, on = tryGit(main, 'branch', '--show-current').out;
   const dirty = tryGit(main, 'status', '--porcelain', '--untracked-files=no').out;
-  const libs = st.measure ? libsOf(st.measure) : [null], whole = st.measure ? readMeasure([...all].reverse().find((x) => x.measure?.log && x.measure.measure === st.measure)?.measure || {}) : null;
+  const libs = st.why ? [] : st.measure ? libsOf(st.measure) : [null], whole = st.measure ? readMeasure([...all].reverse().find((x) => x.measure?.log && x.measure.measure === st.measure)?.measure || {}) : null;
   // (a whole-stage run refused by measure.mjs's waitLine: each project it named gets its own one-project run)
   const waits = whole?.state === 'waiting' ? whole.waits.split(/,\s*/) : [];
   // (the command whole stays due beside them: the libraries it names are measured by it, never only those it waits on)
   const due = [...new Set([...libs, ...waits])].map((lib) => {
-    const last = lastOf(all, lib), waited = waits.includes(lib) && !(last && last.started > whole.started);
+    const last = lastOf(all, lib);
+    // (only where the command narrows to it: the whole again would be refused again, without end)
+    const waited = waits.includes(lib) && forLib(st.measure, lib) !== st.measure && !(last && last.started > whole.started);
     return { lib, why: waited ? `${lib} reads under the bar: its one-project run` : measureDue(main, all, last, head) };
-  }).filter((x) => x.why);
-  if (!due.length) return [];
-  if (!st.measure && !st.exit) { say(`no measure started (${due[0].why}): stage ${st.id}'s Measure and Exit cells name no command in backticks`); return []; }
+  }).filter((x) => x.why && !again.some((r) => r.plan === st.plan && ((r.lib ?? null) === null || r.lib === x.lib)));
+  const first = due[0]?.why || (again.length && `stopped for ${again[0].for}'s land`);
+  if (!first) return [];
+  if (due.length && !st.measure && !st.exit && !again.length) { say(`no measure started (${due[0].why}): stage ${st.id}'s Measure and Exit cells name no command in backticks`); return []; }
   // (the debounce: a land still queued would move main under it; the last land of the queue starts it)
   const q = queued(main);
-  if (q.length) { say(`no measure started (${due[0].why}): on bin/land's queue still: ${q.map((x) => `${x.branch} ${short(x.sha)}`).join(', ')}; a land would move main under it`); return []; }
-  if (on !== 'main' || head !== om || dirty) { say(`no measure started (${due[0].why}): the main checkout ${main} is ${on !== 'main' ? `on ${on || 'a detached HEAD'}` : dirty ? 'holding uncommitted changes' : `at ${short(head)}, origin/main at ${short(om)}`}: the measure reads main as landed. next: git -C ${main} pull --ff-only, then bin/train measure`); return []; }
+  if (q.length) { say(`no measure started (${first}): on bin/land's queue still: ${q.map((x) => `${x.branch} ${short(x.sha)}`).join(', ')}; a land would move main under it`); return []; }
+  if (on !== 'main' || head !== om || dirty) { say(`no measure started (${first}): the main checkout ${main} is ${on !== 'main' ? `on ${on || 'a detached HEAD'}` : dirty ? 'holding uncommitted changes' : `at ${short(head)}, origin/main at ${short(om)}`}: the measure reads main as landed. next: git -C ${main} pull --ff-only, then bin/train measure`); return []; }
+  const begin = (stage, lib, plan, why) => {
+    const rec = startMeasure(main, stage, head, lib, plan);
+    fs.appendFileSync(W('runs.jsonl'), `${JSON.stringify({ at: rec.started, measure: rec })}\n`);
+    say(`${stage.measure ? 'full measure' : 'exit check (the stage names no measure command)'} of stage ${stage.id}${lib ? ` for ${lib}` : ''} started (${why}) in the main checkout at ${short(head)}: ${rec.log}. next: bin/train status`);
+    return rec;
+  };
+  const resumed = again.map((r) => begin({ ...r, id: r.stage }, r.lib ?? null, r.plan, `stopped for ${r.for}'s land: started again`));
+  if (!st.measure && !st.exit) return resumed;
   // (one run per command it starts: libraries whose command cannot be narrowed share the command whole, recorded as it)
   const started = new Set();
-  return due.flatMap(({ lib: asked, why }) => {
+  return resumed.concat(due.flatMap(({ lib: asked, why }) => {
     const cmd = st.measure && forLib(st.measure, asked);
     if (st.measure && cmd === null) { say(`no measure started for ${asked} (${why}): \`${st.measure}\` is not a simple command, so --projects ${asked} cannot be appended to it. next: name --projects in the stage's Measure cell`); return []; }
     if (started.has(cmd)) return [];
     started.add(cmd);
-    const lib = st.measure && cmd === st.measure ? null : asked;
-    const rec = startMeasure(main, { ...st, measure: cmd }, head, lib, plan);
-    fs.appendFileSync(W('runs.jsonl'), `${JSON.stringify({ at: rec.started, measure: rec })}\n`);
-    say(`${st.measure ? 'full measure' : 'exit check (the stage names no measure command)'} of stage ${st.id}${lib ? ` for ${lib}` : ''} started (${why}) in the main checkout at ${short(head)}: ${rec.log}. next: bin/train status`);
-    return [rec];
-  });
+    // (the command whole, null: never one whose only library is the one asked)
+    const lib = st.measure && cmd === st.measure && listsOf(cmd).size !== 1 ? null : asked;
+    return [begin({ ...st, measure: cmd }, lib, plan, why)];
+  }));
 }
-/* `bin/train measure`: measureNow_ alone. */
-export async function measure(from, { plan } = {}) {
-  await measureNow_(use(mainOf(from)), plan);
+/* `bin/train measure`: measureNow_ alone; `stopped`: only what a land stopped and nothing started since. */
+export async function measure(from, { plan, stopped = false } = {}) {
+  await measureNow_(use(mainOf(from)), plan, undefined, stopped);
   return 0;
 }
 /* `bin/train stop <branch>`, bin/land's as it queues the branch: the train's own measures still running stopped where the
    branch changes a file the reading gate reads (land.mjs readsOf at origin/main and its tip; every file where the tree
    has no gate), each by the pid it recorded and only while that pid's command is still the one it started (a reused
-   pid is left alone), its process group with it; a `stopped` line kept, so measureDue starts them again once the queue
-   empties (bin/land's measure after a land). A measure left running read main as it was and held the lock slots the
+   pid is left alone), its process group with it; a `stopped` line kept, so unrestarted starts them again once the queue
+   empties (bin/land's measure after a land, or `measure --stopped` where none landed). A measure left running read main as it was and held the lock slots the
    land waited on, 80 minutes (report ef6a1d15). */
 export function stop(from, branch) {
   const main = use(mainOf(from));
@@ -632,12 +660,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const bare = rest.filter((a, i) => !a.startsWith('--') && !valued.includes(rest[i - 1])), cwd = process.cwd(), plan = opt('--plan') && path.resolve(opt('--plan'));
   if (cmd === 'ready') process.exitCode = ready(cwd, bare[0]);
   else if (cmd === 'run') process.exitCode = await run(cwd, { max: opt('--max'), min: opt('--min'), now: rest.includes('--now'), watch: rest.includes('--watch'), plan });
-  else if (cmd === 'measure') process.exitCode = await measure(cwd, { plan });
+  else if (cmd === 'measure') process.exitCode = await measure(cwd, { plan, stopped: rest.includes('--stopped') });
   else if (cmd === 'stop') process.exitCode = stop(cwd, bare[0]);
   else if (cmd === 'status') process.exitCode = status(cwd, { plan });
   else if (cmd === 'next') process.exitCode = next(cwd, { rank: opt('--rank'), plan });
   else if (cmd === 'claim') process.exitCode = claim(cwd, bare[0], bare[1]);
   else if (cmd === 'unclaim') process.exitCode = unclaim(cwd, bare[0]);
   else if (cmd === 'replanned') { use(mainOf(cwd)); writeJSON(W('replanned.json'), { at: Date.now() }); say('re-plan recorded. next: bin/train next'); }
-  else { console.error('usage: bin/train ready [<branch>] | run [--max N] [--min N] [--now] [--watch] [--plan <file>] | measure [--plan <file>] | stop <branch> | status [--plan <file>] | next [--rank <cmd>] [--plan <file>] | claim <cause key> [<branch>] | unclaim <cause key> | replanned'); process.exitCode = 2; }
+  else { console.error('usage: bin/train ready [<branch>] | run [--max N] [--min N] [--now] [--watch] [--plan <file>] | measure [--stopped] [--plan <file>] | stop <branch> | status [--plan <file>] | next [--rank <cmd>] [--plan <file>] | claim <cause key> [<branch>] | unclaim <cause key> | replanned'); process.exitCode = 2; }
 }

@@ -397,11 +397,19 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     await new Promise((res) => setTimeout(res, 1500));
     assert.equal(fs.readFileSync(dup, 'utf8'), '--projects a,b\n--projects c,d\n', 'the command whole, once');
     assert.equal(runsLog().filter((x) => x.measure?.log).pop().measure.lib, null, 'recorded as the command whole');
+    // (its review) such a cell refused on lib-b under the bar is not started again whole for it, without end
+    const loop = path.join(tmp, 'loop');
+    fs.writeFileSync(path.join(tmp, 'loop.sh'), `#!/bin/sh\necho "$*" >> "${loop}"\necho ${JSON.stringify(`${waitLine(['b'])}, under the S2 bar`)}\nexit 2\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/loop.sh --projects a,b; sh ${tmp}/loop.sh --projects c,d\``, 'prose')); land('tools/a/m8b.txt');
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    await until(() => fs.existsSync(loop)); await new Promise((res) => setTimeout(res, 3000));
+    assert.equal(fs.readFileSync(loop, 'utf8'), '--projects a,b\n--projects c,d\n', 'the refused cell ran once');
     // report ef6a1d15: a branch queued that changes what the reading gate reads stops the train's own running measure (its
     // recorded pid, its group), said; a branch that does not leaves it; the next bin/train measure starts it again
     const gate2 = path.join(tmp, 'gate2'), held = path.join(tmp, 'held');
     fs.writeFileSync(path.join(tmp, 'held.sh'), `#!/bin/sh\necho start >> "${held}"\nwhile [ ! -e "${gate2}" ]; do sleep 0.1; done\n`, { mode: 0o755 });
     fs.writeFileSync(plan, table(`\`sh ${tmp}/held.sh\``, 'prose')); land('tools/a/m9.txt');
+    r = train(main, 'replanned'); assert.equal(r.code, 0, r.out); // (the measures that ended before it are read: what is due after is its own)
     r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
     await until(() => fs.existsSync(held));
     const pid = runsLog().filter((x) => x.measure?.log).pop().measure.pid, up = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
@@ -414,9 +422,13 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     assert.match(r.out, new RegExp(`train: stopped the measure \\(pid ${pid}\\): worktree-rd changes what the reading gate reads`), r.out);
     assert.ok(await until(() => !up(pid)), 'the measure is stopped');
     assert.match(train(main, 'status', '--plan', plan).out, /: stopped; measure `sh .*held\.sh`/);
-    r = train(main, 'measure', '--plan', plan);
+    assert.doesNotMatch(train(main, 'status', '--plan', plan).out, /re-plan due/, 'a measure a land stopped read nothing');
+    // (whoever lands: the lander's own plan is another, or none, and the plan it was started with is the one resumed)
+    r = train(main, 'measure', '--stopped', '--plan', path.join(tmp, 'no-such-plan.md'));
     assert.match(r.out, /full measure of stage S7 started \(stopped for worktree-rd's land: started again\)/, r.out);
     await until(() => fs.readFileSync(held, 'utf8') === 'start\nstart\n');
+    assert.equal(runsLog().filter((x) => x.measure?.log).pop().measure.plan, plan);
+    r = train(main, 'measure', '--stopped'); assert.equal(r.out.trim(), '', 'started again once: nothing left to start, nothing said');
     fs.writeFileSync(gate2, ''); fs.rmSync(sg); await new Promise((res) => setTimeout(res, 1500));
     fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
 
@@ -440,6 +452,7 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   // (report 3c25c1d5: every --projects narrowed where they name one list; the command whole where they differ)
   assert.equal(T.forLib('sh m.sh --projects a,b && sh n.sh --projects=a,b', 'b'), 'sh m.sh --projects b && sh n.sh --projects b');
   assert.equal(T.forLib('sh m.sh --projects a,b && sh n.sh --projects c', 'a'), 'sh m.sh --projects a,b && sh n.sh --projects c');
+  assert.equal(T.forLib('sh m.sh --projects a,b; sh n.sh', 'a'), 'sh m.sh --projects a; sh n.sh', 'the list ends at the shell\'s mark');
   const pf = path.join(tmp, 'u.pid');
   assert.equal(T.takePid(pf), true); assert.equal(fs.readFileSync(pf, 'utf8'), String(process.pid));
   const live = spawn('sleep', ['30']); fs.writeFileSync(pf, String(live.pid));

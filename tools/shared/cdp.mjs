@@ -146,13 +146,14 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
  * intermittent because it is a race — the same run passed on a retry, which is
  * what kept it looking like flakiness rather than a bug.
  */
-export async function pageTarget(cdp, tries = 30) {
+export async function pageTarget(cdp, tries = 30, timeout = 90_000) {
   let last = null;
-  for (let i = 0; i < tries; i++) {
+  // (one ceiling for the whole loop: a browser that never answers took 90 s a try, 45 minutes)
+  for (let i = 0, end = Date.now() + timeout; i < tries && Date.now() < end; i++) {
     /* The whole fetch, not only the parse: a browser that is not up yet
        rejects the fetch, and a catch on `.json()` alone let that reject the
        run with a stack instead of the message below. */
-    const list = await ask(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
+    const list = await ask(`${cdp}/json/list`, Math.max(1, end - Date.now())).then((r) => r.json()).catch(() => []);
     const page = list.find((t) => t.type === 'page');
     if (page && last && page.id === last) return page;
     last = page ? page.id : null;
@@ -189,8 +190,8 @@ export async function newPage(cdp, { timeout = 90_000 } = {}) {
   ws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }));
   const { targetId } = await orClosed(ws, reply, 'opened a window', timeout);
   ws.close();
-  for (let i = 0; i < 50; i++) {
-    const list = await ask(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
+  for (let i = 0, end = Date.now() + timeout; i < 50 && Date.now() < end; i++) {
+    const list = await ask(`${cdp}/json/list`, Math.max(1, end - Date.now())).then((r) => r.json()).catch(() => []);
     const page = list.find((t) => t.id === targetId);
     if (page) return page;
     await new Promise((r) => setTimeout(r, 100));

@@ -28,7 +28,8 @@ process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE
 const trainCalls = path.join(tmp, 'train-calls');
 fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n');\n`);
 process.env.TOOLKIT_TRAIN_MJS = path.join(tmp, 'train-stub.mjs');
-const trainCalled = () => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+const trainCalled = (how) => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter((l) => l === (how || 'measure')).length; } catch { return 0; } };
+const calledTo = async (n, how) => { for (const t0 = Date.now(); trainCalled(how) < n && Date.now() - t0 < 5000;) await new Promise((res) => setTimeout(res, 50)); return trainCalled(how); };
 const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const { land, queued, judgeInForTest } = await import('./land.mjs');
 
@@ -181,8 +182,7 @@ assert.match(r.out, /landed worktree-e \(1 commit\)/, 'only the new commit');
 assert.equal(remoteHas('e.txt'), 'e2');
 { const t0 = Date.now(), n0 = trainCalled(); while (trainCalled() === n0 && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50));
   assert.match(r.out, /the queue is empty: bin\/train measure started/, r.out);
-  assert.ok(trainCalled() >= 1, 'a green land that empties the queue calls bin/train measure');
-  assert.equal(fs.readFileSync(trainCalls, 'utf8').split('\n').filter(Boolean).pop(), 'measure'); }
+  assert.ok(trainCalled() >= 1, 'a green land that empties the queue calls bin/train measure'); }
 
 // (f) a landed tree is recorded: pushing it again checks nothing
 const n = runs();
@@ -1032,7 +1032,24 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(JSON.parse(fs.readFileSync(path.join(main, '.git', 'land-queue', '.outcomes', `${encodeURIComponent('worktree-ov-p')}@${pSha}`), 'utf8')).outcome, 'withdrawn');
   assert.throws(() => remoteHas('ov.txt'), 'not landed');
   const ow = await quiet(() => withdraw(P)); assert.equal(ow.code, 0, ow.out);
-  assert.match(ow.out, /worktree-ov-p is not queued: nothing to withdraw/, ow.out); }
+  assert.match(ow.out, /worktree-ov-p is not queued: nothing to withdraw/, ow.out);
+  // (report ef6a1d15, its review) what a queued branch stopped is started again when the queue ends empty with nothing
+  // landed: at the last withdrawal, never while a branch is queued, and at a red end
+  const rest = queued(main), n = trainCalled('measure --stopped');
+  assert.ok(rest.length > 1, 'more than one queued');
+  for (const q of rest.slice(1)) await quiet(() => withdraw(main, q.branch));
+  await new Promise((res) => setTimeout(res, 500));
+  assert.equal(trainCalled('measure --stopped'), n, 'one is queued still: its land starts them');
+  await quiet(() => withdraw(main, rest[0].branch)); assert.equal(await calledTo(n + 1, 'measure --stopped'), n + 1, 'the queue emptied by a withdrawal');
+  const B = wt('st-b'); fs.writeFileSync(path.join(B, 'st-b.txt'), 'BAD STEP=s_suite:tools/st/test-st.mjs STEPRED=s_suite:tools/st/test-st.mjs\n'); git(B, 'add', 'st-b.txt'); git(B, 'commit', '-qm', 'st b'); const stops = trainCalled('stop worktree-st-b');
+  o = await quiet(() => land(B)); assert.equal(o.code, 1, o.out);
+  assert.equal(trainCalled('stop worktree-st-b'), stops + 1, 'the measures it changes the reading of stopped as it queued');
+  assert.equal(await calledTo(n + 2, 'measure --stopped'), n + 2, 'started again at its red end');
+  // a messages scan ended by a signal is said as that, never "null"
+  const { messagesIn } = await import('./land.mjs'), was = process.env.PATH;
+  const sbin = path.join(tmp, 'sbin');
+  fs.mkdirSync(sbin); fs.writeFileSync(path.join(sbin, 'sh'), '#!/bin/bash\nkill -9 $$\n', { mode: 0o755 });
+  process.env.PATH = `${sbin}:${was}`; try { assert.match(messagesIn(main, 'HEAD~1..HEAD'), /could not be read: the scan was ended by SIGKILL$/); } finally { process.env.PATH = was; } }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

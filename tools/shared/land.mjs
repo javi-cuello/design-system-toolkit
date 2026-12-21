@@ -46,7 +46,7 @@ const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; 
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
 // (and the main checkout whose train measures this run stopped as it queued: stopTrain)
-let lastSaid = '', endedRed = false, queuedOn = false, stoppedTrain = null;
+let lastSaid = '', endedRed = false, queuedOn = false;
 const say = (l) => { lastSaid = String(l).split('\n').pop().trim() || lastSaid; console.log(`land: ${l}`); };
 const PAUSE = +process.env.TOOLKIT_LAND_PAUSE || 2500; // ms between steps, so a waiter gets the lock
 
@@ -498,20 +498,20 @@ async function step(main, me, state) {
   if (!queued(main).length) trainMeasure(main);
   return null;
 }
-function trainMeasure(main) {
+/* (`stopped`: only the measures a queued branch stopped and nothing started since, said by none where there is none) */
+function trainMeasure(main, stopped = false) {
   const train = trainOf(main), env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
-  try { spawn(process.execPath, [train, 'measure'], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
+  try { spawn(process.execPath, [train, 'measure', ...(stopped ? ['--stopped'] : [])], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); if (!stopped) say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
 }
 /* bin/train stop <branch>, as the branch queues: the train's own measures still running are stopped where it changes a
    file the reading gate reads (they would read main as it was, holding the lock slots this land waits on: report
-   ef6a1d15), said here; true where it stopped one, so a land that ends unlanded starts them again. */
+   ef6a1d15), said here; train keeps which, and an end of the queue starts them again. */
 function stopTrain(main, branch) {
   const train = trainOf(main);
-  if (!fs.existsSync(train)) return false;
+  if (!fs.existsSync(train)) return;
   const r = spawnSync(process.execPath, [train, 'stop', branch], { cwd: main, encoding: 'utf8', timeout: 180000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trimEnd();
   if (out) console.log(out);
-  return /^train: stopped /m.test(out);
 }
 
 /* bin/check --quick --no-fix on a commit merged with origin/main (a step fixed on main since it branched does not refuse
@@ -881,18 +881,20 @@ export function withdraw(from, target) {
   if (!q) { say(`${branch} is not queued: nothing to withdraw`); return 0; }
   unqueue(main, q, 'withdrawn'); // (its outcome kept, so a run still waiting on it says so rather than "run bin/land again")
   say(`${branch} withdrawn from the queue: a batch already replaying it under the lock still lands it`);
+  if (!queued(main).length) trainMeasure(main, true);
   return 0;
 }
 
 /* A land, and on a refusal or a red one JSON line in the state dir's events file (events.mjs), so the Stop hook reads
    the outcome from the program, never from a shell's text: every exit but 0, red where a check said so. */
 export async function land(from, target, opts = {}) {
-  lastSaid = ''; endedRed = false; queuedOn = false; stoppedTrain = null;
+  lastSaid = ''; endedRed = false; queuedOn = false;
   let code;
   // (a warm the run never settled at the lock (queued again, landed by another, short of the lock): stopped, its tree removed)
   try { code = await landRun(from, target, opts); } finally { const q = pendingWarm; pendingWarm = null; if (q?.warm) { try { await q.warm.stop(); } finally { q.remove(); } } }
-  // (measures stopped for this branch, and it ended unlanded with the queue empty: no green land starts them, so this does)
-  if (stoppedTrain && code !== 0 && !queuedOn && !queued(stoppedTrain).length) trainMeasure(stoppedTrain);
+  // (measures a queued branch stopped, this one or another, and the queue ends empty with nothing landed: no green land
+  // starts them, so this does)
+  if (code !== 0 && !queuedOn && !queued(mainOf(from)).length) trainMeasure(mainOf(from), true);
   // (a run that leaves the branch queued, held back or short of the lock, has not failed: a later run lands it)
   if (code !== 0 && !queuedOn) logFailure('land', endedRed ? 'red' : 'refused', lastSaid);
   return code;
@@ -948,7 +950,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   const at = Date.now();
   writeJSON(qfile(main, branch), { branch, sha, at, pid: process.pid, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
-  if (stopTrain(main, branch)) stoppedTrain = main;
+  stopTrain(main, branch);
   // (said, never a refusal: a git error here leaves the queue as it is)
   try { for (const o of overlaps(main, { branch, sha, after }, queued(main))) say(o); } catch { /* nothing said */ }
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
