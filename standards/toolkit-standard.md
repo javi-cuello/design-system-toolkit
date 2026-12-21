@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.113.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.114.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -711,11 +711,13 @@ The code side keeps the same store for the browser: what Chrome does that the tr
 
 ### 15 · An uncertain value is flagged, never guessed
 
-A token or name a run could not confirm in the source is written with `[check-token]` beside it, never filled in from the pattern it seems to follow.
+A tool or skill that turns a design, a contract or code into another form writes only what its source states. A fact it cannot read there is a gap it names, or a value it marks as taken from elsewhere; both are counted in its output and kept out of any done or strict number. Nothing is filled from a default, a pattern, a first match or a position. A default the platform itself documents is a stated fact, its source named.
 
-*Why:* a name matching the project's formula is evidence about the *formula*, not about the token's existence, and the two are indistinguishable in output. Unmarked, a plausible invented name gets pasted into code, where it fails as a missing variable long after the run that produced it. The flag costs nothing when wrong and prevents the one failure that is expensive to trace back.
+A token or name a run could not confirm in the source is written with `[check-token]` beside it, never filled in from the pattern it seems to follow; the mark is how such a value is flagged, whatever wrote it.
 
-*Evidence:* in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded.
+*Why:* a name matching the project's formula is evidence about the *formula*, not about the token's existence, and the two are indistinguishable in output. Unmarked, a plausible invented name gets pasted into code, where it fails as a missing variable long after the run that produced it. The flag costs nothing when wrong and prevents the one failure that is expensive to trace back. Any other guessed fact (an alignment, a default, which copy of a component is meant) reads the same way: as something the source said, and a count that includes it calls done what nobody read.
+
+*Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. Whether every translator meets it is owed until each is checked.
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the closing pass, question 10 of §D 0.
 

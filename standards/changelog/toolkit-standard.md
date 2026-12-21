@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.114.0 (2026-12-21): §D 15 widened from a token or name to every fact a translator writes: a gap named or a value marked, both counted and kept out of done.
 - 2.113.0 (2026-12-20): §D 28 the phase computed on the self leg (report a2495206), the untouched-unit condition said as judged at review, stale readings not computed; `bin/train next` prints it.
 - 2.112.0 (2026-12-20): §D 28: a front verifies on its own units' real read in its trial copy, looping fix and read until its cause's rows are gone, before it reports; the coordinator re-reads once before the merge (report 53bbf13d).
 - 2.111.0 (2026-12-20): Precedence: a session's instruction outranks a standard for the work it asks for, never the toolkit's own process; a clash is said and the best process built.
