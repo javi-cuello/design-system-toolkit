@@ -1767,11 +1767,14 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (an instance this component puts there in place of the recorded one: what a sheet really draws on it, never the whole
   // record of the one it replaces, whose component's sheet is not there. Its own component's root; and, where it takes the
   // recorded one's name, where the holder places that and what it overrides on it. One passed for a placeholder drawing
-  // takes this component's name (passedAsContent), so no rule of the holder's reaches it, its place among them)
+  // takes this component's name (passedAsContent), so no rule of the holder's reaches it, its place among them. Replaced
+  // is told by folder, as hookFrom does, since two components may share a name; and the collections this component's layer
+  // binds from are its own override, never that root's)
   const there = e && e.kind === 'instance' && own.kind === 'instance' && mains(e.component, e.key ?? null);
   const passed = !!there && !(mid && mid.e.component === e.component) && passedAsContent(m, (back || {})[mk] || mk, e, mains.library);
-  if (passed || (there && own.component !== e.component && mains(own.component, own.key ?? null))) {
-    const whole = new Map(placedDecls({ ...e, ...Object.fromEntries(OWN.map((f) => [f, undefined])) }, ctx(e, ownPar), mains, e, placedSettings(m, mains, t)).filter(([p]) => !PLACED.test(p)));
+  const ownMain = there && mains(own.component, own.key ?? null);
+  if (passed || (ownMain && folderOfC(ownMain) !== folderOfC(there))) {
+    const whole = new Map(placedDecls({ ...e, ...Object.fromEntries([...OWN, 'collections'].map((f) => [f, undefined])) }, ctx(e, ownPar), mains, e, placedSettings(m, mains, t)).filter(([p]) => !PLACED.test(p)));
     if (!passed) for (const [p, v] of [...[...theirs].filter(([q]) => PLACED.test(q)), ...ownOverride(own, ctx(own, ownPar), mains, t).changed]) whole.set(p, v);
     theirs = whole;
   }
@@ -2102,10 +2105,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (!m || (hostOf(a, host, true) && !hostIn(c, host, mains, false, true))) continue;
       const rel = id.slice(host.length + 1);
       // the selector names the part by what the contract records placing it (chain): where this combination places a box
-      // up its chain otherwise, a variant swapping the instance for another component or detaching one around it, the
-      // part is keyed by this combination's placing (placingAt), so its hooks are the ones the element drawn here reads;
+      // up its chain otherwise, a variant swapping the instance for another component or detaching one around it, or swaps
+      // the part itself, the part is keyed by this combination's placing (placingAt), so its hooks are the ones the element drawn here reads;
       // one that placing cannot reach is said, not written under the recorded one's names
-      const placing = placingAt(c, a, id);
+      const placing = placingAt(c, a, id, mains);
       if (placing && !placingReaches(c, `${id}${placing}`, mains)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside ${a[host].component}, placed here otherwise than the contract records it`] }; continue; }
       // a numbered copy takes its first's class and place (nth-child), and its first's rule styles every copy: an
       // override on one of them is said, not written on all
@@ -2150,7 +2153,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
       // (each keyed by this combination's placing, as the glyph is below: the icon's colour set through the hooks of the
       // component drawn here, never the recorded one's; review)
-      const iconKey = og ? `${e.parent}${placingAt(c, a, e.parent)}` : null;
+      const iconKey = og ? `${e.parent}${placingAt(c, a, e.parent, mains)}` : null;
       if (og) glyphPairs.set(iconKey, { glyph: `${id}${placing}`, icon: OA[OA[mk].parent], own: OA[mk] });
       else if (gk) glyphPairs.set(`${id}${placing}`, { glyph: `${id}/${placedKey(gk).slice(pk.length + 1)}${placing}`, icon: OA[mk], own: OA[gk] });
       const up = og ? decls.filter(([p]) => p === 'background') : [];
@@ -2420,7 +2423,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const now = overrideOf(at, host, id.slice(host.length + 1), m, mains, ALL, c, t);
     // (keyed by this combination's placing, as the rule that overrode it keys it (placingAt): a part inside a component a
     // variant swaps in, whose override another combination writes there, goes back to that component's own)
-    const k = `${id}${placingAt(c, { ...at, [id]: ALL[id] }, id)}`;
+    const k = `${id}${placingAt(c, { ...at, [id]: ALL[id] }, id, mains)}`;
     if (now) out[k] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
     // (an icon's colour too: back to the one the placed component draws it in, not unset, which would inherit)
     const own = now && ALL[id].kind === 'instance' && placedGlyph({ ...ALL, [host]: at[host] || ALL[host] }, host, id.slice(host.length + 1), m, mains);
@@ -2536,7 +2539,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const own = placedSettings(m, mains, t), own0 = ownPointerOf(m, a[id].with), skip = own0 ? own0.q.figma : null;
     const w = Object.fromEntries(Object.entries(a[id].with || {}).filter(([k]) => k !== skip)), rw = { ...(r.with || {}), ...(skip && a[id].with && { [skip]: a[id].with[skip] }) };
     const P = drawnAt(m, { ...rw, ...w }, mains, own), R = drawnAt(m, rw, mains, own);
-    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q))); // (a write that is only the placed component's own value, `given`, leaves the property to the restyle)
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((y) => { const x = y.split(AT)[0]; return !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k); }).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q))); // (a write that is only the placed component's own value, `given`, leaves the property to the restyle)
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), q0 = (R[k] || {}).decls || new Map(), taken = mine(k);
@@ -2560,7 +2563,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const restOf = statesOf(c);
   for (const { id, m, w, rest } of drawnAsOf(c, when, mains, t, a)) {
     const own = placedSettings(m, mains, t), P = drawnAt(m, w, mains, own), R = drawnAt(m, rest, mains, own);
-    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q)));
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((y) => { const x = y.split(AT)[0]; return !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k); }).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q)));
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), r = (R[k] || {}).decls || new Map(), taken = mine(k);
@@ -2757,7 +2760,7 @@ function pointerGone(c, full, dflt, mains, t = HOUSE, draw = drawn) {
   // (one keyed by its placing, AT, said there too where this combination places its boxes alike: hidden through the hooks
   // of the component that placing draws)
   const own = (id) => (id.includes(AT) ? id.slice(0, id.indexOf(AT)) : id.replace(EDGE, ''));
-  const placedAlike = (id) => id.includes(AT) && placingAt(c, { ...nowA, [own(id)]: restA[own(id)] }, own(id)) === id.slice(id.indexOf(AT));
+  const placedAlike = (id) => id.includes(AT) && placingAt(c, { ...nowA, [own(id)]: restA[own(id)] }, own(id), mains) === id.slice(id.indexOf(AT));
   return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[own(id)] && !nowA[own(id)] && (!id.includes('::') || id.endsWith(EDGE) || placedAlike(id)) && (!restA[own(id)].parent || restA[own(id)].parent === 'root' || nowA[restA[own(id)].parent]));
 }
 
@@ -3094,17 +3097,19 @@ const passedAsContent = (m, k, x, library) => {
 export const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 /* Where a combination places a part's boxes otherwise than the contract records them (chain reads each box's record,
    the anatomy's or the variant's that adds it): a variant that swaps a placed instance for another component, or
-   detaches one around the part (layers.mjs expand). The part is then keyed by that placing, `::at=` and each such box
+   detaches one around the part (layers.mjs expand), or swaps the part itself, an instance a placed component draws
+   (but one passed in as content, its own element whatever stands there, which no such hook reaches). The part is then keyed by that placing, `::at=` and each such box
    as this combination draws it, so its hooks are named as the element drawn there reads them (edgeOf); '' where every
    box is placed as recorded. */
 export const AT = '::at=';
-function placingAt(c, a, id) {
-  const moved = [];
-  for (let p = a[id] && a[id].parent; p && p !== 'root' && a[p]; p = a[p].parent) {
+function placingAt(c, a, id, mains) {
+  const moved = [], key = () => (moved.length ? `${AT}${JSON.stringify(moved)}` : '');
+  for (let p = a[id] && a[id].kind === 'instance' ? id : a[id] && a[id].parent; p && p !== 'root' && a[p]; p = a[p].parent) {
     const x = a[p], r = c.anatomy[p] || findAdded(c, p);
     if (r && (x.kind !== r.kind || (x.kind === 'instance' && (x.component !== r.component || (x.key ?? null) !== (r.key ?? null))))) moved.push([p, x.kind, x.kind === 'instance' ? x.component : null, x.kind === 'instance' ? x.key ?? null : null]);
+    if (p === id && moved.length && !placingReaches(c, `${id}${key()}`, mains)) moved.pop();
   }
-  return moved.length ? `${AT}${JSON.stringify(moved)}` : '';
+  return key();
 }
 /* The contract with each such box recorded as that placing draws it, once per contract and placing. */
 const PLACED_AT = new WeakMap();
@@ -3509,7 +3514,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     for (const [id, decls] of Object.entries(r.parts)) {
       const E = edgeOf(c, n, id, rootCond, mains, library);
       if (E) {
-        const put = (kind, [sel, line]) => (edges.get(sel) || edges.set(sel, { own: [], forced: [] }).get(sel))[kind].push(line);
+        // (one hook once in a rule: a part a variant swaps keeps the holder's hook for it, given back for the component
+        // recorded there and set for the one that stands there, the later line's value the one that holds)
+        const put = (kind, [sel, line]) => { const e = edges.get(sel) || edges.set(sel, { own: [], forced: [] }).get(sel), hook = line.trim().split(':')[0]; e[kind] = [...e[kind].filter((x) => x.trim().split(':')[0] !== hook), line]; };
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
