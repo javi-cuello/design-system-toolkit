@@ -539,4 +539,13 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
   ok('…and a width set to unset is the word, width not inheriting', await authoredValue(null, '.a', 'width', new Map([['.a', [[D('width', 'unset')], [D('width', '4px')]]]])) === 'unset');
   ok('varChain follows a custom property set to unset to the parent\'s', varChain([[D('color', 'var(--x)'), D('--x', 'unset')], [D('--x', 'var(--up)')]], 'color').join() === '--x,--up'); }
 ok('a px length with a leading plus sign is read, as CSS writes a number', winning([P('+4px')], 'border-top-width') === 4);
+// the token table the drift report names values from (external.mjs tokenTable): a row with no value at the mode, a copy
+// another library holds only in a mode of its own (from-code tokenTable, b45c0812a), names nothing by value and moves no
+// pick: the same as the table without it, for a single match, a tie and no match
+{ const { tokenTable, designTokenFor } = await import('../component-contract/from-code.mjs');
+  const snap = { collections: { Theme: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { Brand: '#ff0000', Edge: '#00ff00', Line: '#00ff00' }, Dark: { Brand: '#880000', Edge: '#003300', Line: '#003300', 'Brand copy': '#ff0000', 'Ink copy': '#0000ff' } } } } };
+  const full = tokenTable(snap, 'Light'), valued = full.filter((r) => r[1] !== undefined);
+  const same = (v) => JSON.stringify(designTokenFor('background', v, full)) === JSON.stringify(designTokenFor('background', v, valued));
+  ok('a token row with no value at the mode leaves designTokenFor\'s pick by value as it was: one match, a tie, none',
+    full.length > valued.length && same('#ff0000') && designTokenFor('background', '#ff0000', full).token === 'Brand' && same('#00ff00') && same('#0000ff') && !designTokenFor('background', '#0000ff', full).token); }
 console.log(`${n}/${n} passed`);
