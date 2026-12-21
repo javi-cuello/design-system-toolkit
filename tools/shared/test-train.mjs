@@ -397,6 +397,27 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     await new Promise((res) => setTimeout(res, 1500));
     assert.equal(fs.readFileSync(dup, 'utf8'), '--projects a,b\n--projects c,d\n', 'the command whole, once');
     assert.equal(runsLog().filter((x) => x.measure?.log).pop().measure.lib, null, 'recorded as the command whole');
+    // report ef6a1d15: a branch queued that changes what the reading gate reads stops the train's own running measure (its
+    // recorded pid, its group), said; a branch that does not leaves it; the next bin/train measure starts it again
+    const gate2 = path.join(tmp, 'gate2'), held = path.join(tmp, 'held');
+    fs.writeFileSync(path.join(tmp, 'held.sh'), `#!/bin/sh\necho start >> "${held}"\nwhile [ ! -e "${gate2}" ]; do sleep 0.1; done\n`, { mode: 0o755 });
+    fs.writeFileSync(plan, table(`\`sh ${tmp}/held.sh\``, 'prose')); land('tools/a/m9.txt');
+    r = train(main, 'measure', '--plan', plan); assert.match(r.out, /full measure of stage S7 started/, r.out);
+    await until(() => fs.existsSync(held));
+    const pid = runsLog().filter((x) => x.measure?.log).pop().measure.pid, up = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+    const sg = path.join(main, 'tools', 'component-contract', 'reading-gate.mjs'); // (untracked: the stand-in gate reads tools/a/r.txt only)
+    fs.mkdirSync(path.dirname(sg), { recursive: true }); fs.writeFileSync(sg, "if (process.argv[2] === '--reads') console.log('tools/a/r.txt');\n");
+    const nr = wt('nr'), rd = wt('rd'); edit(nr, 'tools/b/nr.txt', 'nr\n'); edit(rd, 'tools/a/r.txt', 'r\n');
+    r = train(main, 'stop', 'worktree-nr'); assert.equal(r.code, 0, r.out); assert.doesNotMatch(r.out, /stopped/, r.out);
+    assert.ok(up(pid), 'a branch the gate does not read leaves the measure running');
+    r = train(main, 'stop', 'worktree-rd'); assert.equal(r.code, 0, r.out);
+    assert.match(r.out, new RegExp(`train: stopped the measure \\(pid ${pid}\\): worktree-rd changes what the reading gate reads`), r.out);
+    assert.ok(await until(() => !up(pid)), 'the measure is stopped');
+    assert.match(train(main, 'status', '--plan', plan).out, /: stopped; measure `sh .*held\.sh`/);
+    r = train(main, 'measure', '--plan', plan);
+    assert.match(r.out, /full measure of stage S7 started \(stopped for worktree-rd's land: started again\)/, r.out);
+    await until(() => fs.readFileSync(held, 'utf8') === 'start\nstart\n');
+    fs.writeFileSync(gate2, ''); fs.rmSync(sg); await new Promise((res) => setTimeout(res, 1500));
     fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
 
 // review of 9e82d86a: the command whole's last run is only its own; flat compares runs of one library; a compound

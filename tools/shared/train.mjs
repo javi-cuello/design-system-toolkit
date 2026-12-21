@@ -41,6 +41,9 @@
  *                                              Each run is a line of <state>/train/<repo>/runs.jsonl.
  *   bin/train measure [--plan <file>]          the measure alone: each library due, not running, started (measureNow_);
  *                                              bin/land calls it after a green land that empties its queue
+ *   bin/train stop <branch>                    bin/land's, as it queues the branch: where it changes a file the reading
+ *                                              gate reads, the train's own running measures stopped (by recorded pid,
+ *                                              its command still theirs), said, and started again once the queue empties
  *   bin/train status [--plan <file>]           the stage's commands, the ready fronts, the last runs, the measure, WIP,
  *                                              and the next action
  *   bin/train next [--rank <cmd>] [--plan <file>]
@@ -227,6 +230,8 @@ export const lastOf = (all, lib) => { const r = [...all].reverse().find((x) => x
    readsOf; any commit where the tree has no gate), or none started within a day. */
 function measureDue(main, all, last, head) {
   if (last?.state === 'running') return null;
+  const stop = last?.state === 'stopped' && all.find((r) => r.stopped?.some((x) => x.pid === last.pid) && r.at >= last.started);
+  if (stop) return `stopped for ${stop.for}'s land: started again`;
   if (all.some((r) => r.reader && r.landed?.length && r.at >= (last?.started || 0))) return 'a reader batch landed';
   if (!last) return 'the daily one';
   if (last.sha && head && last.sha !== head) {
@@ -503,6 +508,33 @@ export async function measure(from, { plan } = {}) {
   await measureNow_(use(mainOf(from)), plan);
   return 0;
 }
+/* `bin/train stop <branch>`, bin/land's as it queues the branch: the train's own measures still running stopped where the
+   branch changes a file the reading gate reads (land.mjs readsOf at origin/main and its tip; every file where the tree
+   has no gate), each by the pid it recorded and only while that pid's command is still the one it started (a reused
+   pid is left alone), its process group with it; a `stopped` line kept, so measureDue starts them again once the queue
+   empties (bin/land's measure after a land). A measure left running read main as it was and held the lock slots the
+   land waited on, 80 minutes (report ef6a1d15). */
+export function stop(from, branch) {
+  const main = use(mainOf(from));
+  const live = [...new Map(runs(main).filter((r) => r.measure?.log && r.measure.pid).map((r) => [r.measure.pid, readMeasure(r.measure)])).values()].filter((m) => m.state === 'running');
+  if (!live.length) return 0;
+  const sha = branch && tipOf(main, branch);
+  if (!sha) { say(`no branch ${branch}: no measure stopped`); return 2; }
+  const base = tryGit(main, 'rev-parse', 'origin/main').out, reads = readsOf(main, base, sha);
+  const files = tryGit(main, 'diff', '--name-only', `${base}...${sha}`).out.split('\n').filter(Boolean);
+  if (reads !== null && !files.some((f) => reads.has(f))) return 0;
+  const ps = (pid) => spawnSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout || '';
+  const stopped = live.filter((m) => {
+    const args = ps(m.pid), first = m.measure ? 'measure' : 'exit';
+    if (!args.includes(`train: ${first} begins`) || !args.includes(m[first])) return false;
+    try { process.kill(-m.pid, 'SIGTERM'); } catch { try { process.kill(m.pid, 'SIGTERM'); } catch { return false; } }
+    return true;
+  });
+  if (!stopped.length) return 0;
+  fs.appendFileSync(W('runs.jsonl'), `${JSON.stringify({ at: Date.now(), for: branch, stopped: stopped.map(({ pid, lib, log }) => ({ pid, lib, log })) })}\n`);
+  for (const m of stopped) say(`stopped the ${m.measure ? 'measure' : 'exit check'}${m.lib ? ` of ${m.lib}` : ''} (pid ${m.pid}): ${branch} changes what the reading gate reads, so it read main as it was; started again once the queue empties`);
+  return 0;
+}
 /* The stage's measure then its exit, in the background in the main checkout, each command's start and end in its log. */
 function startMeasure(main, st, sha, lib = null, plan = null) {
   const cmds = [['measure', st.measure], ['exit', st.exit]].filter(([, c]) => c);
@@ -601,10 +633,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (cmd === 'ready') process.exitCode = ready(cwd, bare[0]);
   else if (cmd === 'run') process.exitCode = await run(cwd, { max: opt('--max'), min: opt('--min'), now: rest.includes('--now'), watch: rest.includes('--watch'), plan });
   else if (cmd === 'measure') process.exitCode = await measure(cwd, { plan });
+  else if (cmd === 'stop') process.exitCode = stop(cwd, bare[0]);
   else if (cmd === 'status') process.exitCode = status(cwd, { plan });
   else if (cmd === 'next') process.exitCode = next(cwd, { rank: opt('--rank'), plan });
   else if (cmd === 'claim') process.exitCode = claim(cwd, bare[0], bare[1]);
   else if (cmd === 'unclaim') process.exitCode = unclaim(cwd, bare[0]);
   else if (cmd === 'replanned') { use(mainOf(cwd)); writeJSON(W('replanned.json'), { at: Date.now() }); say('re-plan recorded. next: bin/train next'); }
-  else { console.error('usage: bin/train ready [<branch>] | run [--max N] [--min N] [--now] [--watch] [--plan <file>] | measure [--plan <file>] | status [--plan <file>] | next [--rank <cmd>] [--plan <file>] | claim <cause key> [<branch>] | unclaim <cause key> | replanned'); process.exitCode = 2; }
+  else { console.error('usage: bin/train ready [<branch>] | run [--max N] [--min N] [--now] [--watch] [--plan <file>] | measure [--plan <file>] | stop <branch> | status [--plan <file>] | next [--rank <cmd>] [--plan <file>] | claim <cause key> [<branch>] | unclaim <cause key> | replanned'); process.exitCode = 2; }
 }
