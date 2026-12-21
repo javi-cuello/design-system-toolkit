@@ -725,12 +725,16 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
     const ended = !call && !result && !reply && mayEnd(line);
     if (!call && !result && !ended && !reply) continue;
     if (ended) {
-      for (const e of backgroundEnds(line)) running.delete(e.task);
+      // (the transcript writes an end several times, some copies after the agent was started again: an agent's is read
+      // where it arrives, its enqueue record; a shell job never starts again, so any copy ends it)
+      const arrives = /"operation":"enqueue"/.test(line);
+      for (const e of backgroundEnds(line)) if (arrives || !agents.has(e.task)) running.delete(e.task);
       continue;
     }
     let rec;
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
     if (rec.sessionId && session && rec.sessionId !== session) continue;
+    if (rec.type !== 'assistant' && rec.type !== 'user') continue; // (a request's copy of the messages, with no time of its own)
     for (const c of rec.message?.content || []) {
       if (c.type === 'text' && rec.type === 'assistant' && !rec.isSidechain) {
         // (the latest Open: section replaces what an earlier one named: an item dropped, or "Open: nothing", is owed again)
@@ -743,8 +747,8 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
         pending.delete(c.tool_use_id);
         for (const w of what) {
           if (w.kind === 'background') { const id = backgroundId(w.type === 'task' ? 'Bash' : 'Agent', text); if (id) running.set(id, w); if (id && w.type === 'agent') agents.set(id, { ...w, since: Date.parse(rec.timestamp) || 0 }); if (agents.has(id)) running.set(id, agents.get(id)); }
-          // (a message to an agent that had ended starts it again, with its brief and what it left running)
-          if (w.kind === 'resume') { const id = (text.match(/"resumedAgentId":"([^"]+)"/) || [])[1]; if (agents.has(id)) running.set(id, agents.get(id)); }
+          // (a message to an agent that had ended, or ends before it reads it, starts it again, with its brief and what it left running)
+          if (w.kind === 'resume') { const id = (text.match(/"resumedAgentId":"([^"]+)"/) || text.match(/Message queued for delivery to ([\w-]+)/) || [])[1]; if (agents.has(id)) running.set(id, agents.get(id)); }
           if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
           if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
           if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }

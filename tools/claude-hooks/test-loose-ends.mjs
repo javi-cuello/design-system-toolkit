@@ -600,7 +600,7 @@ test('sessionState reads what this session made from its own calls, and checks i
     lines.push({ type: 'user', message: { content: '<task-notification>\n<task-id>bdone</task-id>\n<tool-use-id>c9</tool-use-id>\n<status>completed</status>\n</task-notification>' } });
     call('c10', 'Agent', { description: 'review the diff', prompt: 'p' }); result('c10', [{ type: 'text', text: 'Async agent launched successfully.\nagentId: arev (internal ID)' }]);
     call('c11', 'Agent', { description: 'done one', prompt: 'p' }); result('c11', 'Async agent launched successfully.\nagentId: adone');
-    lines.push({ type: 'queue-operation', content: '<agent-message from="adone">\n[Subagent hand-back] the report' });
+    lines.push({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="adone">\n[Subagent hand-back] the report' });
     call('c16', 'Agent', { description: 'ran in the foreground', prompt: 'p' }); result('c16', 'The report.\nagentId: afore (use SendMessage with to: \'afore\')');
     call('c12', 'Bash', { command: 'sleep 5', run_in_background: true }); result('c12', 'Command running in background with ID: bstop.');
     call('c13', 'TaskStop', { task_id: 'bstop' });
@@ -669,7 +669,7 @@ test('a process group under a worktree of this session that no running agent hol
       call(`a${i}`, 'Agent', { description: 'run the suites', prompt: brief }); result(`a${i}`, `Async agent launched successfully.\nagentId: ${id}`);
       write();
       assert.deepEqual(await read(), [], `briefed as "${brief}": its processes are its own`);
-      lines.push({ type: 'queue-operation', content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
+      lines.push({ type: 'queue-operation', operation: 'enqueue', content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
     }
     write();
     // every agent has handed back; the session's own folder is never reported
@@ -1270,7 +1270,19 @@ test('what runs under a live background command of the session itself outlives n
     assert.deepEqual(await read(), [41, 70, 71], 'C was launched after all of it');
     call('m1', 'SendMessage', { to: 'agA', message: 'x' }); result('m1', [{ type: 'text', text: '{"success":true,"message":"Resuming agent agA","resumedAgentId":"agA"}' }]);
     assert.deepEqual(await read(), [], 'A resumed: it runs on it again');
+    lines.push({ ...lines.findLast((l) => l.operation === 'enqueue' && l.content.includes('agA')), operation: 'remove' });
+    assert.deepEqual(await read(), [], 'a later copy of its first end does not end it again');
+    end('agA');
+    call('m2', 'SendMessage', { to: 'agA', message: 'x' }); result('m2', [{ type: 'text', text: '{"success":true,"message":"Message queued for delivery to agA at its next tool round."}' }]);
+    assert.deepEqual(await read(), [], 'a message queued as it ended starts it again');
     end('agA'); end('agC');
     assert.deepEqual(await read(), [41, 70, 71], 'no agent runs');
+    agent('agD', 'Work only in worktree fourth.', 10 * MIN);
+    for (const l of lines.slice(-2)) lines.push({ type: 'api-request-blob', message: l.message });
+    assert.deepEqual(await read(), [41, 70, 71], 'a request\'s copy of a launch, with no time, hides no leftover');
+    end('agD'); agent('agE', 'Work only in worktree fifth.', 2 * MIN); agent('agF', 'Work only in worktree sixth.', 10 * MIN);
+    assert.deepEqual(await read(), [41], 'two run: the earliest launch counts');
+    end('agE'); end('agF'); agent('agG', 'Work only in worktree seventh.', 3 * MIN + 1000);
+    assert.deepEqual(await read(), [41], 'a start read in whole seconds, just before the launch, may be the agent\'s');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
