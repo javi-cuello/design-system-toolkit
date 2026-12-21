@@ -78,8 +78,8 @@ const IS = {
   const { fig, home } = stand(), before = JSON.stringify(fig.root.children[0], (k, v) => (k === 'parent' ? undefined : v));
   const r = await play(fig, {});
   const got = r.drawn.map((d) => d.rule + '/' + d.kind).sort();
-  const want = ['screen-detached', 'screen-text', 'screen-unbound'].flatMap((x) => ['exact', 'near', 'none'].map((k) => x + '/' + k)).concat(['screen-foreign/exact', 'screen-override/exact', 'move/exact']).sort();
-  ok('every rule drawn in its kinds, none missing', JSON.stringify(got) === JSON.stringify(want) && !r.missing.length && r.page === PAGE, JSON.stringify(r));
+  const want = ['screen-detached', 'screen-text', 'screen-unbound'].flatMap((x) => ['exact', 'near', 'none'].map((k) => x + '/' + k)).concat(['screen-foreign/exact', 'screen-foreign/near', 'screen-override/exact', 'move/exact']).sort();
+  ok('every rule drawn in its kinds, the foreign one with a match but none without said missing', JSON.stringify(got) === JSON.stringify(want) && r.missing.map((m) => m.rule + '/' + m.kind).join() === 'screen-foreign/none' && r.page === PAGE, JSON.stringify(r));
   ok('each drawn screen carries its expected outcome in shared plugin data (fca / case)', r.drawn.every((d) => { const s = cases(fig).find((x) => x.id === d.id), v = JSON.parse(s.getSharedPluginData('fca', 'case')); return v.rule === d.rule && v.kind === d.kind && v.expect === d.expect && (d.kind === 'exact' ? d.expect === 'fixed' : d.expect === 'offered'); }));
   for (const d of r.drawn) {
     const s = cases(fig).find((x) => x.id === d.id), f = await defects(s);
@@ -101,15 +101,15 @@ const IS = {
 }
 {
   const { fig } = stand(), r = await play(fig, { foreign: null, foreignMatch: null });
-  ok('no --foreign: the foreign cases are reported missing, never faked', r.missing.filter((m) => m.rule === 'screen-foreign').length === 2 && !r.drawn.some((d) => d.rule === 'screen-foreign') && cases(fig).every((s) => !/foreign/.test(s.name)), JSON.stringify(r.missing));
+  ok('no --foreign: the foreign cases are reported missing, never faked', r.missing.filter((m) => m.rule === 'screen-foreign').length === 3 && !r.drawn.some((d) => d.rule === 'screen-foreign') && cases(fig).every((s) => !/foreign/.test(s.name)), JSON.stringify(r.missing));
 }
 {
   const { fig } = stand(), r = await play(fig, { foreignMatch: null });
-  ok('--foreign without a match: drawn as "none", the exact case reported missing', r.drawn.some((d) => d.rule === 'screen-foreign' && d.kind === 'none') && r.missing.some((m) => m.rule === 'screen-foreign' && m.kind === 'exact'), JSON.stringify(r));
+  ok('--foreign without a match: drawn as "none", the exact and near cases reported missing', r.drawn.some((d) => d.rule === 'screen-foreign' && d.kind === 'none') && r.missing.some((m) => m.rule === 'screen-foreign' && m.kind === 'exact') && r.missing.some((m) => m.rule === 'screen-foreign' && m.kind === 'near'), JSON.stringify(r));
 }
 {
   const { fig } = stand(['far-key']), t0 = Date.now(), r = await play(fig, { importMs: 60 });
-  ok('an import that hangs is reported, the rest still drawn', r.missing.length === 1 && r.missing[0].rule === 'screen-foreign' && /did not answer/.test(r.missing[0].why) && r.drawn.length === 11 && Date.now() - t0 < 5000, JSON.stringify(r.missing));
+  ok('an import that hangs is reported, the rest still drawn', r.missing.length === 3 && r.missing.every((m) => m.rule === 'screen-foreign') && r.missing.filter((m) => /did not answer/.test(m.why)).length === 2 && r.drawn.length === 11 && Date.now() - t0 < 5000, JSON.stringify(r.missing));
   ok('…and the screen of the failed case is not left behind', cases(fig).length === 11 && !cases(fig).some((s) => /foreign/.test(s.name)));
 }
 {

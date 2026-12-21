@@ -7,11 +7,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
+import { TEXT_BINDABLE } from '../../../tools/shared/overrides.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-text.js'), 'utf8');
+const RELINK = new Function(fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-book.js'), 'utf8'))();
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
 const F = FAKE.L;
@@ -26,7 +28,12 @@ const textOf = (id = '1:2', o = {}) => {
   const t = F('TEXT', 'Title', id, { characters: 'Hello', width: 80, height: 24, textStyleId: '', fills: [{ type: 'SOLID', visible: true, color: { r: 0, g: 0, b: 0 } }], ...live('x', { id: undefined, key: undefined }), ...o });
   delete t.key; delete t.id2;
   t.id = id;
-  t.setTextStyleIdAsync = async (sid) => { t.textStyleId = sid; };
+  // (as Figma: a style drops the bindings of the type fields it sets, and a write to a text whose font is not loaded throws)
+  t.setTextStyleIdAsync = async (sid) => {
+    if (!globalThis.figma.loaded.includes(t.fontName.family + ' ' + t.fontName.style)) throw new Error('in set_textStyleId: unloaded font ' + t.fontName.family);
+    t.textStyleId = sid;
+    if (sid) t.boundVariables = Object.fromEntries(Object.entries(t.boundVariables || {}).filter(([k]) => !TEXT_BINDABLE.includes(k)));
+  };
   return t;
 };
 const setup = (texts, lives, { hangs = false, wrote } = {}) => {
@@ -34,7 +41,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]);
   fig.importStyleByKeyAsync = (key) => (hangs ? new Promise(() => {}) : lives[key] ? Promise.resolve(lives[key]) : Promise.reject(new Error('no style ' + key)));
   globalThis.figma = fig;
-  return { screen, fig, L: new Function('FCA', 'figma', src)(FCA, fig) };
+  return { screen, fig, L: new Function('FCA', 'figma', 'RELINK', src)(FCA, fig, RELINK) };
 };
 
 {
@@ -94,5 +101,42 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const t = textOf('1:2', { textStyleId: 'S:other' }), { screen, L } = setup([t], { k1: live('k1') });
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a text already styled is untouched and not listed', w.applied.length === 0 && w.offered.length === 0 && t.textStyleId === 'S:other', JSON.stringify(w));
+}
+// ---- the review of 1.15.0
+{
+  // (finding 4: a style takes a bound size's place, and the put back said restored)
+  const t = textOf('1:2', { boundVariables: { fontSize: [{ type: 'VARIABLE_ALIAS', id: 'V1' }] } }), { screen, L } = setup([t], { k1: live('k1') });
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a text whose size is bound to a variable: offered, its binding kept', w.applied.length === 0 && w.offered.length === 1 && /bound to a variable \(fontSize\)/.test(w.offered[0].why) && t.boundVariables.fontSize && t.textStyleId === '', JSON.stringify(w));
+}
+{
+  // (finding 5)
+  const a = textOf('1:2'), b = textOf('1:3'), { screen, L } = setup([a, b], { k1: live('k1') }), set = b.setTextStyleIdAsync;
+  b.setTextStyleIdAsync = async (sid) => { await set(sid); b.height = sid ? 30 : 24; };
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a write that misses: both texts offered with why, both put back', w.restored && w.applied.length === 0 && w.offered.length === 2 && w.offered.every((o) => o.key && /put back/.test(o.why)) && a.textStyleId === '', JSON.stringify(w));
+}
+{
+  // (finding 6: one missing font undid the screen)
+  const far = { family: 'Gone', style: 'Bold' }, a = textOf('1:2'), b = textOf('1:3', { fontName: far }), { screen, fig, L } = setup([a, b], { k1: live('k1'), k2: live('k2', { fontName: far }) });
+  const load = fig.loadFontAsync; fig.loadFontAsync = async (f) => { if (f.family === 'Gone') throw new Error('The font "Gone Bold" could not be loaded'); return load(f); };
+  const list = [snap('Body/Strong', 'k1'), { ...snap('Far', 'k2'), family: 'Gone', weight: 'Bold' }];
+  const w = await L.relinkTexts(screen, list, { write: true });
+  ok('a missing font leaves its own text, named, and the other styled', w.applied.length === 1 && a.textStyleId === 'S:k1' && w.offered.length === 1 && w.offered[0].id === '1:3' && /Gone Bold could not be loaded/.test(w.offered[0].why) && b.textStyleId === '', JSON.stringify(w));
+}
+{
+  // (finding 8: each hung import was waited for)
+  const { screen, fig, L } = setup([textOf('1:2'), textOf('1:3', { fontSize: 20 })], {}, { hangs: true }); let calls = 0;
+  const was = fig.importStyleByKeyAsync; fig.importStyleByKeyAsync = (k) => { calls++; return was(k); };
+  const w = await L.relinkTexts(screen, [snap('A', 'k1'), snap('B', 'k2'), { ...snap('C', 'k3'), size: 20 }], { write: true, importMs: 50 });
+  ok('an import that hangs is waited for once, every text offered with the step', calls === 1 && w.offered.length === 2 && w.offered.every((o) => /enable the library/.test(o.why)) && /enable the library/.test((w.left || {}).why), calls + JSON.stringify(w));
+  globalThis.__toolkitDeadline = Date.now() + 5000; const late = await L.relinkTexts(screen, [snap('A', 'k1')], { importMs: 50 }); delete globalThis.__toolkitDeadline;
+  ok('…and past the call\'s time none is, each text to run again', late.offered.length === 2 && late.offered.every((o) => /run again/.test(o.why)), JSON.stringify(late));
+}
+{
+  // (finding 9)
+  const { screen, fig, L } = setup([textOf('1:2')], { k1: live('k1') }); fig.getNodeByIdAsync = async () => null; screen.findOne = () => null;
+  const d = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], {});
+  ok('a text that can no longer be found is offered, saying so', d.offered.length === 1 && /no longer be found/.test(d.offered[0].why), JSON.stringify(d));
 }
 console.log(`pass — ${n} of ${n} assertions`);

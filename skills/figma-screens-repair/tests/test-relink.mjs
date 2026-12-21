@@ -14,6 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink.js'), 'utf8');
+const RELINK = new Function(fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-book.js'), 'utf8'))();
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
 const F = FAKE.L;
@@ -42,7 +43,7 @@ const load = (fig, { hangs = false } = {}) => {
     getVariableByIdAsync: async (id) => [...vars.values()].find((v) => v.id === id) || null,
     setBoundVariableForPaint: (p, f, v) => { const q = { ...p, boundVariables: { ...(p.boundVariables || {}) } }; if (v) q.boundVariables[f] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete q.boundVariables[f]; return q; } };
   globalThis.figma = fig;
-  return new Function('FCA', 'figma', src)(FCA, fig);
+  return new Function('FCA', 'figma', 'RELINK', src)(FCA, fig, RELINK);
 };
 
 {
@@ -58,7 +59,7 @@ const load = (fig, { hangs = false } = {}) => {
   // (the copy, 2026-12-14: an import by key hung past 120 s where the file had not enabled the library)
   const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig, { hangs: true });
   const t0 = Date.now(), w = await L.relinkScreen(screen, candidates, { write: true, importMs: 50 });
-  ok('an import that hangs leaves the screen as it was, with the step by hand, never a wait without end', /enable the library/.test((w.left || {}).why || '') && w.left.key === 'screen-unbound|' + screen.id && w.restored && !w.stop && !(box.boundVariables || {}).paddingTop && Date.now() - t0 < 5000, JSON.stringify(w));
+  ok('an import that hangs leaves the screen as it was, with the step by hand, never a wait without end', /enable the library/.test((w.left || {}).why || '') && w.left.key === 'screen-unbound|' + screen.id && !w.written && !w.stop && !(box.boundVariables || {}).paddingTop && Date.now() - t0 < 5000, JSON.stringify(w));
 }
 {
   // (…and where the file binds the variable elsewhere, it is taken by the id the REST file gives, with no import)
@@ -92,7 +93,7 @@ const load = (fig, { hangs = false } = {}) => {
   const get = fig.variables.importVariableByKeyAsync; fig.variables.importVariableByKeyAsync = async (k) => ({ ...(await get(k)), variableCollectionId: 'C1' });
   fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: 'Semantic', defaultModeId: 'light' });
   const w = await L2.relinkScreen(screen, candidates, { write: true });
-  ok('…a layer showing another mode of the collection is offered, never bound', w.written && w.bound.length === 0 && w.offered.some((o) => /another mode/.test(o.why)) && !(b2.boundVariables || {}).paddingTop, JSON.stringify(w));
+  ok('…a layer showing another mode of the collection is offered, never bound', !w.written && w.bound.length === 0 && w.offered.some((o) => /another mode/.test(o.why)) && !(b2.boundVariables || {}).paddingTop, JSON.stringify(w));
 }
 {
   // (report 486f8ca3: a variable the library hides from publishing, in its collection's `hidden` list, is no candidate:
@@ -134,5 +135,68 @@ const load = (fig, { hangs = false } = {}) => {
   const err = await relinkBatches({ svc: {}, fileKey: 'f', screens: ['a', 'b'], state, given: { candidates }, exec }).then(() => null, (e) => e);
   ok('a screen not put back stops the run, its rows beside the state file', err && /stopped: moved/.test(String(err.message) + String(err.cause && err.cause.message)) && fs.existsSync(state + '.stopped.json'), String(err) + calls);
   fs.rmSync(path.dirname(state), { recursive: true });
+}
+// ---- the review of 1.15.0: every layer the finder names comes back as a row, with why
+const home = (box, o) => { const screen = F('FRAME', 'Home', '1:1', { fills: [], strokes: [], children: [].concat(box) }), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]); return { screen, fig, L: load(fig, o) }; };
+const pad = (id, v = 40, o = {}) => F('FRAME', 'Box ' + id, id, { layoutMode: 'VERTICAL', paddingTop: v, fills: [], strokes: [], ...o });
+{
+  // (finding 7: dry planned 2 bound where the write bound none)
+  const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig);
+  box.resolvedVariableModes = { C1: 'dark' };
+  const get = fig.variables.importVariableByKeyAsync; fig.variables.importVariableByKeyAsync = async (k) => ({ ...(await get(k)), variableCollectionId: 'C1' });
+  fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: 'Semantic', defaultModeId: 'light' });
+  const d = await L.relinkScreen(screen, candidates, {}), w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('dry plans what the write does: a layer showing another mode is offered in both', d.bound.length === 0 && w.bound.length === 0 && d.offered.length === w.offered.length && d.offered.filter((o) => /another mode/.test(o.why)).length === 2, JSON.stringify(d));
+}
+{
+  // (finding 5: after a miss the planned rows vanished)
+  const a = pad('1:2'), b = pad('1:3'), c = pad('1:4'), { screen, L } = home([a, b, c]);
+  const set = b.setBoundVariable.bind(b); b.setBoundVariable = (k, v) => { set(k, v); if (v) b[k] = 41; };
+  const w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('a write that misses: every planned value offered with why, the one written first said put back', w.restored && w.bound.length === 0 && w.offered.map((o) => o.id).sort().join() === '1:2,1:3,1:4' && w.offered.every((o) => o.key && o.why) && /put back/.test(w.offered.find((o) => o.id === '1:2').why) && /not reached/.test(w.offered.find((o) => o.id === '1:4').why) && a.paddingTop === 40 && !(a.boundVariables || {}).paddingTop, JSON.stringify(w));
+}
+{
+  // (one variable that cannot be imported leaves its own value alone)
+  const { screen, fig, L } = home([pad('1:2'), F('FRAME', 'Line', '1:3', { fills: [], strokes: [solid] })]), get = fig.variables.importVariableByKeyAsync;
+  fig.variables.importVariableByKeyAsync = (k) => (k === 'k40' ? Promise.reject(new Error('not published')) : get(k));
+  const w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('one variable that cannot be imported: its value offered, the others bound', w.bound.length === 1 && w.offered.length === 1 && /not published/.test(w.offered[0].why), JSON.stringify(w));
+}
+{
+  // (finding 9: a layer not found had no row; 0.9345 is not #eeeeee, 0.9333)
+  const { screen, fig, L } = home([pad('1:2'), pad('1:3')]), get = fig.getNodeByIdAsync, find = screen.findOne;
+  fig.getNodeByIdAsync = async (id) => (id === '1:3' ? null : get(id)); screen.findOne = function (p) { const x = find.call(this, p); return x && x.id === '1:3' ? null : x; };
+  const d = await L.relinkScreen(screen, candidates, {});
+  ok('a layer that can no longer be found is offered, saying so', d.bound.length === 1 && d.offered.length === 1 && d.offered[0].id === '1:3' && /no longer be found/.test(d.offered[0].why), JSON.stringify(d));
+  const near = home(F('FRAME', 'Line', '1:2', { fills: [], strokes: [{ ...solid, color: { r: 0.9345, g: 0.9345, b: 0.9345 } }] })), n1 = await near.L.relinkScreen(near.screen, candidates, { write: true });
+  const noise = home(F('FRAME', 'Line', '1:2', { fills: [], strokes: [{ ...solid, color: { r: 0.93333, g: 0.93334, b: 0.93333 } }] })), n2 = await noise.L.relinkScreen(noise.screen, candidates, { write: true });
+  ok('a colour a fraction of a step away is another colour; float noise is not', n1.bound.length === 0 && n1.offered.length === 1 && n2.bound.length === 1, JSON.stringify([n1, n2]));
+}
+{
+  // (the call's deadline: what is not reached says so)
+  const { screen, L } = home([pad('1:2'), pad('1:3')]); globalThis.__toolkitDeadline = Date.now() + 5000;
+  const d = await L.relinkScreen(screen, candidates, { write: true }); delete globalThis.__toolkitDeadline;
+  ok('past the call\'s time: each value offered, to run again, nothing written', d.bound.length === 0 && d.offered.length === 2 && d.offered.every((o) => /run again/.test(o.why)), JSON.stringify(d));
+}
+const SESSION = await import('../scripts/session.mjs');
+const runs = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
+{
+  // (finding 1: a foreign variable or text style vanished, the audit's 2 a relink's 0)
+  ok('the finder is given each kind of published key that was read, an unread one left out', typeof SESSION.foreignGiven === 'function' && Object.keys(SESSION.foreignGiven({ named: [], components: ['c'], variables: [], styles: ['s'], unread: [{ kind: 'variables', why: '403' }] }).sources).join() === 'components,styles');
+}
+{
+  const text = F('TEXT', 'Note', '1:9', { characters: 'Hi', textStyleId: 'S:far', fontName: { family: 'Inter', style: 'Bold' }, fontSize: 16, fills: [] }), { screen, fig } = home(text);
+  fig.getStyleByIdAsync = async (id) => ({ id, key: 'far', name: 'Their body', remote: true, type: 'TEXT' });
+  const r = await runs(fig, relinkScript({ only: [screen.id], given: { official: [], sources: { components: [], styles: ['ours'] } }, rules: { [screen.id]: ['screen-foreign'] } }));
+  ok('…a text style of another library comes back as a row, counted', r.rows[0].offered.length === 1 && /text style/.test(r.rows[0].offered[0].why) && r.rows[0].found === 1 && !r.short, JSON.stringify(r));
+}
+{
+  // (a step that loses a layer is caught by the script's own count; finding 10: a thrown step's row has its key)
+  const twist = (code, to) => { const at = code.indexOf('return { relinkScreen'); assert.ok(at > 0); return code.slice(0, at) + `return { relinkScreen: async (s) => { ${to} } };\n` + code.slice(at); };
+  const make = () => { const h = home([pad('1:2'), pad('1:3')]); return { ...h, code: relinkScript({ only: ['1:1'], given: { candidates }, rules: { '1:1': ['screen-unbound'] } }) }; };
+  const a = make(), lost = await runs(a.fig, twist(a.code, 'await FCA.composedFrame(s, [], {}); return { id: s.id, bound: [], offered: [] };'));
+  ok('fewer rows back than the finder named: said, with the count', lost.short && lost.short.length === 1 && lost.short[0].rule === 'screen-unbound' && /^2 of the 2 layers/.test(lost.short[0].why), JSON.stringify(lost));
+  const b = make(), threw = await runs(b.fig, twist(b.code, 'throw new Error("no");'));
+  ok('a step that throws: its row has the audit\'s key and why', threw.rows[0].left && threw.rows[0].left.key === 'screen-unbound|1:1' && threw.rows[0].left.why === 'no', JSON.stringify(threw));
 }
 console.log(`pass — ${n} of ${n} assertions`);

@@ -1,0 +1,53 @@
+// figma-screens-repair — scripts/relink-book.js (step 2, exact relinks: what the three steps share)
+// Runs inside the Figma plugin context after the screens prelude, as RELINK, before relink.js, relink-text.js and
+// relink-foreign.js. Every layer the finder names for a step ends as one row, done or offered with a why, whatever
+// happens on the way: a miss, a hang, the call's deadline, a throw.
+//   account(screen, key, name, named, work) → { id, screen, [name]: [row], offered: [row], ...what `work` returns }
+//     `named` the finder's findings; `work(book)` settles each with book.done(finding, row) or book.offer(finding, row),
+//     the last word standing; one it never settled is offered, with why
+//   importer(load, ms, what) → get(key) → { value } | { why, hung? }: each key loaded once, held to `ms` and the call's
+//     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
+//   within(load, ms), over(), said(error), LATE
+
+const SPARE_MS = 10000;
+const LATE = "not reached in the call's time: run again";
+const said = (e) => String((e && e.message) || e).slice(0, 160);
+// (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
+const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - SPARE_MS - Date.now() : Infinity);
+const over = () => timeLeft() <= 0;
+
+async function within(load, ms) {
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timed out"), { late: true })), ms); });
+  try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
+}
+
+function importer(load, ms, what) {
+  const kept = new Map(), HUNG = "the library's " + what + " could not be imported: enable the library in this file (Assets → Libraries), then run again";
+  let hung = false;
+  return async (key) => {
+    if (kept.has(key)) return kept.get(key);
+    if (hung) return { why: HUNG, hung: true };
+    const wait = Math.min(ms, timeLeft());
+    if (wait <= 0) return { why: LATE };
+    let got;
+    try { const value = await within(() => load(key), wait); got = value ? { value } : { why: "could not be imported: nothing came back" }; }
+    catch (e) {
+      // (cut short by the call's own time, nothing is known of the library)
+      if (e && e.late) { if (wait < ms) return { why: LATE }; hung = true; return { why: HUNG, hung: true }; }
+      got = { why: "could not be imported: " + said(e) };
+    }
+    kept.set(key, got);
+    return got;
+  };
+}
+
+async function account(screen, key, name, named, work) {
+  const settled = new Map();
+  const book = { done: (f, row) => settled.set(f, { done: true, row }), offer: (f, row) => settled.set(f, { done: false, row }) };
+  let end, why = "not reached: the step ended before it";
+  try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
+  const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), why } });
+  return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
+}
+
+return { account, importer, within, over, said, LATE };

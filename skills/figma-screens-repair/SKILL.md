@@ -71,10 +71,15 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 ```
 
 - **Exact or offered.** What nothing matches, or several things match, is never relinked. It is offered with its candidates, for step 3. So is a value on a layer showing another mode of the variable's collection: the match is made in the default mode.
+- **Offered, so nothing is undone.** A text with a type field bound to a variable is offered, since a style would replace the binding. So is a part the screen changed where the comparison cannot see. A hidden layer's words and a prototype link are two such changes.
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
-- **Dry first.** Without `--write` it lists each relink and each offer. With it, the run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
+- **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
+- **The write.** With `--write`, the run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
 - **One row a screen and step.** Each carries the audit's own key, so the audit after it can be read against it. A step whose library was not given is a row that says so.
-- **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library). It is held to 15 s, and past that the screen is left with its step: enable the library in the file, then run again.
+- **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, a hang, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer.
+- **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A foreign variable or text style is offered, never swapped.
+- **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
+- **A hung import.** Each is held to 15 s, and the first that hangs is the last waited for on that step of the screen. What needed it is offered with the step by hand. Enable the library in the file, then run again.
 
 ## What it leaves
 
@@ -116,6 +121,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 ## Limits
 
 - Detached frames are not relinked yet.
+- A part the screen resized is offered, not swapped: Figma lists its sizing mode and bindings as changed, which the comparison does not cover (figma-fact:instance-resize-lists-root-only).
 - The text and part relinks are tested on a stand-in for Figma, and have met no real file yet. Show the person their dry run on a copy before any other file.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
@@ -126,6 +132,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 |---|---|
 | `scripts/repair.js` | `repairScreen` (dry unless `{ write: true }`), the snapshot, its restore, and `distinct` |
 | `scripts/session.mjs` | Prints the script a session runs through `figma_execute`: the shared walk and its judge (`tools/shared/screens-walk.js`), then the repair |
+| `scripts/relink-book.js` | What the three relink steps share: one row for every layer the finder named, each import held to a time |
 | `scripts/relink.js` | `relinkScreen`: each unbound value bound to its one variable, read back |
 | `scripts/relink-text.js` | `relinkTexts`: each unstyled text given its one text style, read back |
 | `scripts/relink-foreign.js` | `relinkForeign`: each part from another library swapped for the official one its clone shows equal |

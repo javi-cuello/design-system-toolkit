@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
-**Walked: 2026-12-21 for 1.15.0** — P28 to P30 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
+**Walked: 2026-12-21 for 1.15.0** — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 
@@ -298,3 +298,11 @@ An audit names a text row on one screen and an unbound value on another.
 Pass: each screen runs only the steps its rows name, a part's swap before the values and texts under it; each row carries the audit's key; a screen that cannot be put back stops the run.
 
 Runs: node tests/test-relink.mjs.
+
+## P31 · Every layer the finder names comes back with a row
+
+Three values, texts or parts on a screen, and one of: a write that misses, an import that hangs, a call out of time, a missing font, a layer gone, a step that throws. Source: the review of 1.15.0, 2026-12-21.
+
+Pass: each layer is relinked or offered with why, in the dry run as in the write. The script's own count finds a step that returns fewer. What the screen set and the look does not show (a hidden layer's words, a prototype link) is offered.
+
+Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Not run on a real file.

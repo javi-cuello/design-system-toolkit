@@ -14,6 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-foreign.js'), 'utf8');
+const RELINK = new Function(fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-book.js'), 'utf8'))();
 const walkSrc = fs.readFileSync(path.join(ROOT, 'tools/shared/screens-walk.js'), 'utf8');
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
@@ -63,7 +64,7 @@ const setUp = (children, officials, { hangs = false } = {}) => {
   fig.importComponentByKeyAsync = (key) => { fig.imports++; return hangs ? new Promise(() => {}) : Promise.resolve(officials.find((c) => c.key === key)); };
   globalThis.figma = fig;
   const W = new Function('FCA', 'figma', 'OVERRIDES', walkSrc)(FCA, fig, OVERRIDES);
-  const L = new Function('FCA', 'figma', 'W', src)(FCA, fig, W);
+  const L = new Function('FCA', 'figma', 'W', 'RELINK', src)(FCA, fig, W, RELINK);
   const sources = { components: new Set(officials.flatMap((c) => [c.key, ...(c.parent ? [c.parent.key] : [])])) };
   const run = (opts = {}) => L.relinkForeign(screen, officials.map(listed), { sources, ...opts });
   // (only the file's own page is left)
@@ -157,5 +158,28 @@ const first = (r) => r.offered[0] || {};
   FCA.composedFrame = async () => ({ findings: [{ kind: 'foreign', what: 'text style', name: 'Body', path: 'Home / Note', id: '9' }] });
   const r = await t.run(); FCA.composedFrame = was;
   ok('a foreign text style: offered, not this step\'s, no page made', first(r).why === 'a foreign variable or text style: not swapped by this step' && t.fig.made === 0, JSON.stringify(r));
+}
+// ---- the review of 1.15.0
+{
+  // (finding 2: an icon property nobody touched carried the old library's icon into the official button)
+  const props = (key, icon) => ({ ['Label#' + key]: { type: 'TEXT', value: 'Label' }, ['Icon#' + key]: { type: 'INSTANCE_SWAP', value: icon } });
+  const go = async (set) => { const i = instance('1:2', component('old', { props: props('old', 'old-icon') }), { props: set ? { 'Icon#old': set } : {} }); await setUp([i], [component('new', { props: props('new', 'new-icon') })]).run({ write: true }); return i; };
+  const plain = await go(), chosen = await go('star');
+  ok('a property at its default takes the official one\'s own; one the screen set is carried', plain.comp.key === 'new' && plain.componentProperties['Icon#new'].value === 'new-icon' && plain.componentProperties['Label#new'].value === 'Save' && chosen.componentProperties['Icon#new'].value === 'star', JSON.stringify([plain.componentProperties, chosen.componentProperties]));
+}
+{
+  // (finding 3: what the screen set and the look does not show was lost, and said swapped)
+  const go = async (change) => { const i = instance('1:2', component('old')); change(i); return setUp([i], [component('new')]).run(); };
+  const hidden = (i) => { i.children.push(F('TEXT', 'Hint', 'I1:2;h', { visible: false, characters: 'Mine', fontName: { family: 'Inter', style: 'Bold' } })); i.overrides = [{ id: 'I1:2;h', overriddenFields: ['characters'] }]; };
+  const link = await go((i) => { i.children[0].ranges[0].hyperlink = { type: 'URL', value: 'https://example.com' }; });
+  ok('a link on its words: offered', !link.swapped.length && link.offered.length === 1, JSON.stringify(link));
+  const h = await go(hidden);
+  ok('a hidden layer\'s words: offered, naming the layer', !h.swapped.length && /characters on Button \/ Hint, hidden/.test(first(h).why), JSON.stringify(h));
+  const proto = await go((i) => { i.reactions = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]; });
+  ok('a prototype link: offered', !proto.swapped.length && /prototype link/.test(first(proto).why), JSON.stringify(proto));
+  const field = await go((i) => { i.overrides = [{ id: '1:2', overriddenFields: ['exportSettings'] }]; });
+  ok('any listed field the look does not compare: offered with it', !field.swapped.length && /exportSettings on Button/.test(first(field).why), JSON.stringify(field));
+  const seen = await go((i) => { i.overrides = [{ id: i.children[0].id, overriddenFields: ['characters'] }]; });
+  ok('…one it does compare is judged by the look', seen.swapped.length === 1, JSON.stringify(seen));
 }
 console.log(`pass — ${n} of ${n} assertions`);

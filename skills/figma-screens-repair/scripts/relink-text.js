@@ -1,5 +1,5 @@
 // figma-screens-repair — scripts/relink-text.js (step 2, exact relinks: a text given the one library text style it already matches)
-// Runs inside the Figma plugin context after the screens prelude (FCA, figma): the audit's own finder (FCA.composedFrame)
+// Runs inside the Figma plugin context after the screens prelude (FCA, figma) and relink-book.js (RELINK): the audit's own finder (FCA.composedFrame)
 // names each text that carries no text style; each is given the ONE library text style whose every property is the text's
 // own. None, or more than one, or a match that could not be judged in full, is never applied: the text is offered, for
 // step 3. A dry run unless `write`.
@@ -12,7 +12,8 @@
 
 const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "listSpacing",
   "hangingPunctuation", "hangingList", "leadingTrim", "textCase", "textDecoration"];
-const STEP = "enable the library in this file (Assets → Libraries), then run again";
+// (the type fields a variable can bind on a text, OVERRIDES.TEXT_BINDABLE: a text style takes the binding's place)
+const BINDABLE = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "paragraphSpacing", "paragraphIndent"];
 const isMixed = (v) => typeof v === "symbol" || (figma.mixed !== undefined && v === figma.mixed);
 const num = (x) => (typeof x === "number" ? String(Math.fround(x)) : null);
 // (a property as one string; null where it is not there to judge)
@@ -44,20 +45,6 @@ function judge(node, style) {
   return unjudged ? "unjudged" : "same";
 }
 
-// (a style by key, imported once, held to a time: an import can hang where the file has not enabled the library; a
-// failure is kept, so the wait is not paid for each text)
-function importOnce(cache, key, ms) {
-  if (!cache.has(key)) {
-    cache.set(key, (async () => {
-      let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("timed out")), ms); });
-      try { return { style: await Promise.race([figma.importStyleByKeyAsync(key), late]) }; }
-      catch (e) { return { failed: String((e && e.message) || e) }; }
-      finally { clearTimeout(timer); }
-    })());
-  }
-  return cache.get(key);
-}
-
 async function loadFonts(node, extra) {
   const fonts = [];
   if (!isMixed(node.fontName) && node.fontName) fonts.push(node.fontName);
@@ -75,46 +62,58 @@ const same = (node, was) => { const now = stateOf(node); return now.raw === was.
 async function relinkTexts(screen, styles, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-text|" + screen.id;
   const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "raw" && f.type === "TEXT" && f.styled === false);
-  const applied = [], offered = [], plan = [], cache = new Map();
-  for (const f of found) {
-    const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
-    if (!node) continue;
-    const row = { key, layer: f.path, id: f.id };
-    const parts = PROPS.filter((p) => isMixed(node[p]));
-    if (parts.length) { offered.push({ ...row, to: null, why: "styled in parts (" + parts.join(", ") + ")", candidates: [] }); continue; }
-    // (the snapshot narrows: exact family, weight and size, as a number to float noise)
-    const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));
-    const exact = [], unjudged = []; let failed = null;
-    for (const s of near) {
-      const got = await importOnce(cache, s.key, ms);
-      if (got.failed) { failed = got.failed; continue; }
-      const v = judge(node, got.style);
-      if (v === "same") exact.push({ s, style: got.style }); else if (v === "unjudged") unjudged.push({ s, style: got.style });
+  return RELINK.account(screen, key, "applied", found, async (book) => {
+    const plan = [], end = {}, imported = RELINK.importer((k) => figma.importStyleByKeyAsync(k), ms, "text style");
+    for (const f of found) {
+      const row = { key, layer: f.path, id: f.id }, offer = (why, candidates = []) => book.offer(f, { ...row, to: null, why, candidates });
+      if (RELINK.over()) { offer(RELINK.LATE); continue; }
+      const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
+      if (!node) { offer("its layer can no longer be found"); continue; }
+      const parts = PROPS.filter((p) => isMixed(node[p]));
+      if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
+      const tied = BINDABLE.filter((p) => [].concat((node.boundVariables || {})[p] || []).length);
+      if (tied.length) { offer("bound to a variable (" + tied.join(", ") + "), which a text style would replace"); continue; }
+      // (the snapshot narrows: exact family, weight and size, as a number to float noise)
+      const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));
+      const exact = [], unjudged = []; let failed = null;
+      for (const s of near) {
+        const got = await imported(s.key);
+        if (got.hung) end.left = { key, why: got.why };
+        if (!got.value) { failed = got.why; continue; }
+        const v = judge(node, got.value);
+        if (v === "same") exact.push({ s, style: got.value }); else if (v === "unjudged") unjudged.push({ s, style: got.value });
+      }
+      const names = exact.concat(unjudged).map((x) => x.s.name);
+      if (failed) { offer(failed, near.map((s) => s.name)); continue; }
+      if (exact.length !== 1 || unjudged.length) { offer(!names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", names); continue; }
+      // (its fonts now, so a missing one leaves this text alone and no other)
+      try { await RELINK.within(() => loadFonts(node, exact[0].style), ms); }
+      catch (e) { offer("its font " + node.fontName.family + " " + node.fontName.style + " could not be loaded: " + RELINK.said(e), names); continue; }
+      const p = { f, node, style: exact[0].style, row: { ...row, to: exact[0].s.name }, offer: (why) => offer(why, names) };
+      plan.push(p); if (!write) book.done(f, p.row);
     }
-    const names = exact.concat(unjudged).map((x) => x.s.name);
-    if (failed) offered.push({ ...row, to: null, why: "the library's text style could not be imported: " + STEP, candidates: near.map((s) => s.name) });
-    else if (exact.length === 1 && !unjudged.length) plan.push({ row: { ...row, to: exact[0].s.name }, node, style: exact[0].style });
-    else offered.push({ ...row, to: null, why: !names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", candidates: names });
-  }
-  if (!write || !plan.length) return { id: screen.id, screen: screen.name, applied: plan.map((p) => p.row), offered, dry: !write };
-  // (the write: each styled, then read back: the style set, the text, its size and its fills as they were. Any miss puts
-  // every text this screen changed back, and that is read back too)
-  const done = [];
-  try {
-    for (const p of plan) {
-      p.was = stateOf(p.node);
-      done.push(p);
-      await loadFonts(p.node, p.style);
-      await p.node.setTextStyleIdAsync(p.style.id);
-      if (p.node.textStyleId !== p.style.id || !same(p.node, p.was)) throw new Error(p.row.layer + ": not styled as planned");
-      applied.push(p.row);
+    if (!write) return { ...end, dry: true };
+    // (the write: each styled, then read back: the style set, the text, its size and its fills as they were. Any miss puts
+    // every text this screen changed back, and that is read back too)
+    const done = [];
+    try {
+      for (const p of plan) {
+        if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
+        p.was = stateOf(p.node);
+        done.push(p);
+        await p.node.setTextStyleIdAsync(p.style.id);
+        if (p.node.textStyleId !== p.style.id || !same(p.node, p.was)) throw new Error(p.row.layer + ": not styled as planned");
+        book.done(p.f, p.row);
+      }
+    } catch (e) {
+      for (const p of done.slice().reverse()) { try { await putBack(p.node, p.was); } catch (err) { /* read below */ } }
+      const held = (p) => { try { return p.node.textStyleId === p.was.styleId && same(p.node, p.was); } catch (err) { return false; } };
+      const back = done.every(held), why = RELINK.said(e);
+      for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"));
+      return { left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };
     }
-  } catch (e) {
-    for (const p of done.reverse()) { try { await putBack(p.node, p.was); } catch (err) { /* read below */ } }
-    const back = done.every((p) => p.node.textStyleId === p.was.styleId && same(p.node, p.was));
-    return { id: screen.id, screen: screen.name, applied: [], offered, left: { key, why: String((e && e.message) || e) }, restored: back, ...(back ? {} : { stop: true }) };
-  }
-  return { id: screen.id, screen: screen.name, applied, offered, written: true };
+    return { ...end, written: done.length > 0 };
+  });
 }
 
 return { relinkTexts, judge, canon };

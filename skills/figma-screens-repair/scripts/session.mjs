@@ -103,32 +103,49 @@ export async function fileVariableIds(fileKey) {
 /* The exact relinks, one step a rule the audit names: its script, what it needs (`given`), and the call. A screen runs
    only the steps its audit rows name (`rules`, screen id → [rule]); without them, every step whose need is given.
    A swap comes first: it replaces the layers the other two would have changed. */
+// (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
-  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
-  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {} })' },
-  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', call: 'relinkTexts(s, given.styles, { write })' },
+  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
+  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {} })' },
+  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write })' },
 ];
 export const RELINK_RULES = RELINKS.map((r) => r.rule);
-export const relinkSource = () => ({ prelude: screensPrelude(), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
+export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
-   sources } its published components (relink-foreign.js). → { write, rows }, a row per screen and rule */
+   sources } its published components, and every kind of published key the finder judges by (relink-foreign.js,
+   foreignGiven). → { write, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
+   finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
-  const steps = source.steps.filter(wanted), without = source.steps.filter((r) => rules && !given[r.given]).map((r) => r.rule);
+  const steps = source.steps.filter(wanted), without = source.steps.filter((r) => !given[r.given]).map((r) => r.rule);
   return [
     ...source.prelude,
     `const write = ${write ? 'true' : 'false'}, ids = ${JSON.stringify(only)}, rules = ${JSON.stringify(rules && Object.fromEntries(only.map((id) => [id, rules[id] || []])))}, given = ${JSON.stringify(given)}, rows = [];`,
-    // (the finder takes the library's published keys as a set)
-    'if (given.sources) given.sources = { components: new Set(given.sources.components) };',
+    // (every layer read, hidden ones too, as the audit and the repair read them)
+    'figma.skipInvisibleInstanceChildren = false;',
+    `const RELINK = (function () {\n${source.book}\n})();`,
+    // (the finder takes each kind of the library's published keys as a set)
+    'if (given.sources) given.sources = Object.fromEntries(Object.entries(given.sources).map(([k, v]) => [k, new Set(v)]));',
+    // (what the finder gives each step, seen here, so a step cannot vouch for its own count)
+    'const finder = FCA.composedFrame; let named = null; FCA.composedFrame = async (...a) => { const r = await finder(...a); if (!named) named = r.findings; return r; };',
     `const steps = [], without = ${JSON.stringify(without)};`,
-    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, run: ((L) => (s) => L.${r.call})((function () {\n${r.source}\n})()) });`),
-    // (a step that throws is that step's row, said; a screen not put back ends the run)
-    'run: for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (rules) for (const rule of rules[id]) if (without.includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
-    'const key = step.rule + "|" + id; let r; if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { r = { id, screen: s.name, error: String((e && e.message) || e) }; }',
-    'rows.push({ rule: step.rule, ...r }); if (r.stop) break run; } }',
-    'return { write, rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).left.why }) };',
+    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: ((L) => (s) => L.${r.call})((function () {\n${r.source}\n})()) });`),
+    // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
+    'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
+    'const key = step.rule + "|" + id; let r; named = null; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
+    'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
+    'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
+    'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
+    'return { write, rows, ...(short.length && { short }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
+}
+/* What the part relink is given, from the official library's published keys (screens-session.mjs publishedKeys): its
+   components, and as `sources` every kind that could be read, as the audit judges by them; an unread kind is left out,
+   since an empty list would name every part foreign. */
+export function foreignGiven(got) {
+  const read = ['components', 'variables', 'styles'].filter((k) => !got.unread.some((u) => u.kind === k));
+  return { official: got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set } : null })), sources: Object.fromEntries(read.map((k) => [k, got[k]])) };
 }
 /* The steps each screen of the audit's findings needs → { screen id: [rule] } */
 export function relinkRules(findings) {
@@ -202,14 +219,20 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
-      given.official = got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set } : null })); given.sources = { components: got.components };
+      for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
+      Object.assign(given, foreignGiven(got));
     } else { const n = rules ? ids.filter((id) => (rules[id] || []).includes('screen-foreign')).length : 0; if (n) console.error(`${n} screen(s) hold parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { process.stdout.write(relinkScript({ only: ids, given, rules: screen ? null : rules, write }) + '\n'); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
     const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
-    if (write) given.ids = await fileVariableIds(fileKey);
-    try { process.stdout.write(JSON.stringify(await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules }), null, 1) + '\n'); } finally { await got.stop(); }
+    try {
+      // (read for the dry run too, so it plans what the write does)
+      given.ids = await fileVariableIds(fileKey);
+      const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
+      for (const x of out.flatMap((b) => b.short || [])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
+      process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+    } finally { await got.stop(); }
     process.exit(0);
   }
   // (a write is one screen a call: a script for one screen (--screen), or every screen through the file's service (--file))

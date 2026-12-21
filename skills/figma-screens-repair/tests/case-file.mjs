@@ -45,8 +45,9 @@ function padPlan(tokens) {
 export function caseScript({ tokens, component, foreign = null, foreignMatch = null, importMs = 15000 } = {}) {
   if (!component) throw new Error('--component <published component key> is needed');
   const text = textPlan(tokens), pad = padPlan(tokens), miss = [...text.miss, ...pad.miss];
-  if (!foreign) for (const k of ['exact', 'none']) miss.push({ rule: 'screen-foreign', kind: k, why: 'no --foreign component key given' });
-  else if (!foreignMatch) miss.push({ rule: 'screen-foreign', kind: 'exact', why: 'no --foreign-match key given' });
+  if (!foreign) for (const k of ['exact', 'near', 'none']) miss.push({ rule: 'screen-foreign', kind: k, why: 'no --foreign component key given' });
+  else if (!foreignMatch) for (const k of ['exact', 'near']) miss.push({ rule: 'screen-foreign', kind: k, why: 'no --foreign-match key given' });
+  else miss.push({ rule: 'screen-foreign', kind: 'none', why: 'the --foreign component has a match: run without --foreign-match on one that has none' });
   const plan = { component, foreign, foreignMatch, text, pad, miss };
   return `const PLAN = ${JSON.stringify(plan)}, PAGE = ${JSON.stringify(PAGE)}, NS = "fca", KEY = "case", MS = ${Number(importMs)};
 const result = { page: PAGE, drawn: [], missing: [...PLAN.miss] };
@@ -96,17 +97,16 @@ for (const k of ["exact", "near", "none"]) {
   if (PLAN.text[k] && todo("screen-text", k)) await run("screen-text", k, k === "exact" ? "fixed" : "offered", "screen-text (" + k + ")", texted(PLAN.text[k]));
   if (PLAN.pad[k] != null && todo("screen-unbound", k)) await run("screen-unbound", k, k === "exact" ? "fixed" : "offered", "screen-unbound (" + k + ")", padded(PLAN.pad[k]));
 }
-if (PLAN.foreign) {
-  const k = PLAN.foreignMatch ? "exact" : "none";
-  await run("screen-foreign", k, k === "exact" ? "fixed" : "offered", "screen-foreign (" + k + ")", async (f) => { await place(f, PLAN.foreign); });
-}
-// override: a change by hand on a layer inside a placed instance that no property sets
-await run("screen-override", "exact", "fixed", "screen-override (exact)", async (f) => {
-  const i = await place(f, PLAN.component);
+// (near: the library's match by name, but a layer inside changed by hand, which the swap would lose)
+const faded = (i) => {
   const layer = i.findAll((n) => n.id !== i.id && "opacity" in n && n.opacity === 1)[0];
   if (!layer) throw new Error("the component has no layer to change inside");
   layer.opacity = 0.4;
-});
+};
+if (PLAN.foreign) for (const k of ["exact", "near", "none"]) if (todo("screen-foreign", k))
+  await run("screen-foreign", k, k === "exact" ? "fixed" : "offered", "screen-foreign (" + k + ")", async (f) => { const i = await place(f, PLAN.foreign); if (k === "near") faded(i); });
+// override: a change by hand on a layer inside a placed instance that no property sets
+await run("screen-override", "exact", "fixed", "screen-override (exact)", async (f) => { faded(await place(f, PLAN.component)); });
 await run("move", "exact", "fixed", "to move", async (f) => { for (let n = 0; n < 3; n++) await place(f, PLAN.component); });
 return result;`;
 }
