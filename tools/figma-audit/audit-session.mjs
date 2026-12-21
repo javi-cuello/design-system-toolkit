@@ -4,6 +4,8 @@
  * the same scanners and then asks the Claude judge; here the session judges.
  *
  *   bin/audit <project> [fileKey]          scan through the project's service, write the payload
+ *   bin/audit <project> [fileKey] --target <component>   the same, for the components named (one flag each): the
+ *                                          components stage alone, filed as a partial run, which closes no row
  *   bin/audit --file <payload> [--write]   show what filing it would add, update and close; --write files it
  *
  * Step one runs the stages the audit's one list gives a session
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureServiceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
 import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
+import { registryFor, targetsOf, unreached } from './targets.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
 import { kbConstant } from '../shared/kb-facts.mjs';
@@ -92,8 +95,8 @@ if (args[0] === '--file') {
   process.exit(0);
 }
 
-const [project, keyArg] = args;
-if (!project) die('usage: bin/audit <project> [fileKey]   |   bin/audit --file <payload> [--write]');
+const { rest: [project, keyArg], targets } = targetsOf(args);
+if (!project) die('usage: bin/audit <project> [fileKey] [--target <component>]…   |   bin/audit --file <payload> [--write]');
 const where = contract.layout(null, project);
 if (!where || !where.doc) die(contract.notFound(project));
 const ctx = contract.auditContext(where.doc);
@@ -180,8 +183,10 @@ const HANDLERS = {
   components: async (stage) => {
     // the knowledge base's component pages ahead of the scanner, as the dashboard's service sends them: without them
     // its kind checks (form-control borders, the Accessibility section) skip (2026-12-09)
-    scan = await exec(port, fileKey, kbConstant(TOOLKIT) + gatherCode(stage, read(stage.gather.script), { TARGETS: [], SCALES: lib.optionOrder, TOKENS: lib.tokens }), gatherTimeout(stage));
+    scan = await exec(port, fileKey, kbConstant(TOOLKIT) + gatherCode(stage, read(stage.gather.script), { TARGETS: targets, SCALES: lib.optionOrder, TOKENS: lib.tokens }), gatherTimeout(stage));
     if (!scan || !scan.audited) throw new Error('the components scanner answered, but not with a scan');
+    const missed = unreached(targets, scan);
+    if (missed.length) throw new Error(`no component of ${lib.name} is named ${missed.map((t) => `"${t}"`).join(', ')}: name it as its page does`);
     file(stage, { scope: scan.audited.map((e) => e.set), ran: scan.ran, findings: findings(scan, stage, JSON.parse(read(stage.buckets.from))),
       ...(!scan.measures && { full: false, exhaustive: false }) });
   },
@@ -194,7 +199,7 @@ async function libraryStage(stage) {
   if (!out || !out.ran.length) return 'empty';
   file(stage, { target: stage.target, scope: out.scope, ran: out.ran, findings: out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) })) });
 }
-const ran = await runStages(JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), 'session', HANDLERS, { facts: factsFor, settings: lib });
+const ran = await runStages(registryFor(JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), targets), 'session', HANDLERS, { facts: factsFor, settings: lib });
 const out = path.join(os.tmpdir(), `audit-${project}-${fileKey}.json`);
 // The run's measures: the components scan's where it ran, and what the tokens and icons stages read, so a tokens or
 // icons file (no component set) records a run of its own. None where a stage stopped or the scan was partial: the run
@@ -205,7 +210,7 @@ const measures = stopped.length || (scan && !scan.measures) || !(scan || libMeas
 fs.writeFileSync(out, JSON.stringify({ project, fileKey, at: new Date().toISOString(), measures, stages }, null, 2));
 const WHY = { 'n/a': 'does not apply to this file', empty: 'nothing here to check' };
 const notRun = ran.filter((r) => r.status !== 'ran');
-console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target || p.owner}`).join(', ') || 'no stage filed'} candidates → ${out}${notRun.length ? ` (${notRun.map((r) => `${r.label}: ${WHY[r.status] || r.status + (r.why ? ' — ' + r.why : '')}`).join('; ')})` : ''}`);
+console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target || p.owner}`).join(', ') || 'no stage filed'} candidates${targets.length ? ` on ${targets.join(', ')} alone, a partial run that closes no row` : ''} → ${out}${notRun.length ? ` (${notRun.map((r) => `${r.label}: ${WHY[r.status] || r.status + (r.why ? ' — ' + r.why : '')}`).join('; ')})` : ''}`);
 // a setting the scanner ignored as invalid: its on/off-scale verdict did not run, which no finding shows
 if (scan && Array.isArray(scan.settings) && scan.settings.length) console.log(`settings the scanner ignored: ${scan.settings.join('; ')} — fix them in the context document`);
 console.log('judge them: move a finding the project has ruled on, or that is wrong, into that stage\'s `dismissed` with a `why`; then bin/audit --file ' + out);

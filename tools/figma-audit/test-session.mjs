@@ -12,6 +12,8 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isOpen } from "./rows.mjs";
+import { runStages } from "./stages.mjs";
+import { registryFor, targetsOf, unreached } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -59,6 +61,20 @@ const payload = (at = new Date().toISOString()) => {
   return f;
 };
 const record = () => JSON.parse(fs.readFileSync(recordFile, "utf8"));
+
+// a run on the components named (report 73db974e): their names out of the arguments, one stage, no fact read for another
+{ const got = targetsOf(["project-a", "--target", "_Calendar - Horizontal", KEY, "--target", "Button", "--target", "Button"]);
+  ok("--target is taken out of the arguments, once per component, wherever it stands", JSON.stringify(got) === JSON.stringify({ rest: ["project-a", KEY], targets: ["_Calendar - Horizontal", "Button"] }), JSON.stringify(got));
+  for (const bad of [["project-a", "--target"], ["project-a", "--target", "--target", "Button"]]) assert.throws(() => targetsOf(bad), /--target takes a component's name/);
+  const registry = JSON.parse(fs.readFileSync(path.join(HERE, "../../skills/figma-project-audit/scripts/stages.json"), "utf8"));
+  const asked = [], handlers = Object.fromEntries(registry.stages.map((s) => [s.id, async () => undefined]));
+  const facts = async (s) => { asked.push(s.id); return { componentSets: true, tokens: true, icons: true }; };
+  const ran = await runStages(registryFor(registry, ["Button"]), "session", handlers, { facts, settings: {} });
+  ok("a run on named components runs the components stage alone and reads no other stage's facts", ran.length === 1 && ran[0].id === "components" && ran[0].status === "ran" && asked.join() === "components", JSON.stringify({ ran, asked }));
+  ok("without a name every stage is walked", registryFor(registry, []) === registry);
+  ok("a name the scan did not reach is told apart from a clean component", JSON.stringify(unreached(["Button", "Buton"], { audited: [{ set: "Button", candidates: [] }] })) === JSON.stringify(["Buton"])); }
+const noName = session("project-a", "--target");
+ok("bin/audit says what --target takes, not a stack", noName.status === 2 && /--target takes a component's name/.test(noName.stderr) && !/at .*\.mjs:\d+/.test(noName.stderr), noName.stderr);
 
 const missing = session("--file", path.join(dir, "nope.json"));
 ok("a payload that is not there is the usage line, not a stack", missing.status === 2 && /usage: bin\/audit --file <payload>/.test(missing.stderr) && !/at .*\.mjs:\d+/.test(missing.stderr), missing.stderr);
