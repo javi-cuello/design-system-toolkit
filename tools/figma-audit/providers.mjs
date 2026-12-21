@@ -24,7 +24,7 @@ export const PROVIDERS = {
     path: "/v1/messages",
     model: "claude-sonnet-5",
     // USD per million tokens, input and output, from Anthropic's price list
-    price: { "claude-sonnet-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25] },
+    price: { "claude-sonnet-5": [2, 10], "claude-sonnet-5-6": [2, 10], "claude-opus-5-6": [4, 20], "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25] },
     headers: (key) => ({ "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }),
     // No sampling parameters: Sonnet 5 rejects temperature, top_p and top_k with a 400 (server.mjs says how that was found)
     // A call with no effort of its own (Fix this, Ask) runs at low, as OpenAI's does: at Sonnet 5's default (high) one

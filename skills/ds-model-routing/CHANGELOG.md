@@ -1,5 +1,6 @@
 # Changelog — ds-model-routing
 
+- 1.4.3 (2026-12-21): the default effort levels follow Anthropic's effort page: medium on Opus 5.6, Opus 5.5, Sonnet 5.6 and Haiku 5.5, high on the rest.
 - 1.4.2 (2026-12-02): its Host line names Claude in Claude Code and claude.ai, not Claude Code alone.
 - 1.4.1 (2026-12-02): marked host-bound to Claude Code (skill-standard §A clause L): it advises on Claude models only.
 - 1.4.0 (2026-11-21): SKILL.md meets skill-standard §A clause I: one lead paragraph, eight one-action steps, effort naming, table fields and mode-dependent skills as tables, *In a workflow* as steps. Step 8 states outright the never-claim-a-switch rule case A3 already held.

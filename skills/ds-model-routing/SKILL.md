@@ -5,7 +5,7 @@ description: Advise on the right Claude model and Effort setting before starting
 
 # Design systems model routing
 
-**Version 1.4.2** — history in CHANGELOG.md.
+**Version 1.4.3** — history in CHANGELOG.md.
 
 **Host:** Claude (Claude Code, claude.ai) — it advises on Claude models and effort; other vendors' models are not researched yet.
 
@@ -29,7 +29,7 @@ Two example recommendations:
 
 ### Naming effort
 
-- Name the effort level, never "default". The default is medium on Opus 5.5 and Haiku 5.5. It is high on Sonnet 5.5 and Fable 5.2 (Anthropic's model docs, as cached in November 2026).
+- Name the effort level, never "default". The default is medium on Opus 5.6, Opus 5.5, Sonnet 5.6 and Haiku 5.5, and high on every other Claude model that takes effort (Anthropic's effort page, read 2026-12-21).
 - If the effort level is not visible, mention effort only when it clearly matters.
 - Effort clearly matters at the top: the highest level for plugin design and deep research. Low is fine for pure math tasks.
 
