@@ -18,7 +18,8 @@
 //                    judge of its overrides: { verdicts, dropped, reset }
 //   planOf(s, verdicts) the value each listed field must hold after a write of that reset: { entries, unread }
 //   readValue, setValue, read  the one reader and setter of a listed field, and its rounded value as compared
-//   throwaway()      makes a throwaway page; sweep() removes those a stopped run left
+//   throwaway()      makes a throwaway page; sweep() removes those a stopped run left;
+//                    unmarked() counts pages of that name with no mark (an older version's): never screens, never removed
 //   walk(exempt, only, sources, go) every screen on those pages (only those ids, when given), walked, what comes from outside
 //                    the source library judged against `sources` (its published keys, { components, variables, styles }
 //                    as arrays; none: only what is the file's own): { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
@@ -30,7 +31,7 @@ async function pages(exempt) {
   await figma.loadAllPagesAsync();
   const all = figma.root.children;
   if (all.some((p) => holdsComponents(p.children))) return [];
-  return all.filter((p) => !(exempt || []).includes(p.name));
+  return all.filter((p) => !(exempt || []).includes(p.name) && p.name !== THROWAWAY);
 }
 
 async function hasScreens(exempt) {
@@ -104,6 +105,7 @@ async function walk(exempt, only, sources, go) {
 // stopped, and never a page of the person's that only has its name.
 const THROWAWAY = "Screens audit (throwaway, removed)", MARK = "screens-throwaway";
 function throwaway() { const p = figma.createPage(); p.setPluginData(MARK, "1"); p.name = THROWAWAY; return p; }
+const unmarked = () => figma.root.children.filter((p) => p.name === THROWAWAY && !p.getPluginData(MARK)).length;
 async function sweep() {
   let n = 0;
   for (const p of [...figma.root.children]) if (p.name === THROWAWAY && p.getPluginData(MARK)) { try { p.remove(); n++; } catch (e) { /* said by the next sweep */ } }
@@ -588,4 +590,4 @@ async function planOf(screen, verdicts) {
 }
 
 
-return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, throwaway };
+return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, unmarked, throwaway };

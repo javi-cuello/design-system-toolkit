@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
-**Walked: 2026-12-22 for 1.16.1** — P32 added, run on its stand-in (65 of 65), live run pending; before it, for 1.15.0 — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
+**Walked: 2026-12-22 for 1.16.2** — P32 run again on its stand-in (76 of 76), each new assertion failing first on 1.16.1's scripts, live run pending; before it, for 1.15.0 — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 

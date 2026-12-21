@@ -180,9 +180,10 @@ async function run(exempt, only, sources, go, part) {
   const { walked, failed, swept, stopped } = await W.walk(exempt, only, sources, go);
   // (the file as a whole: one entry for what its screens take from a missing library)
   const libs = part ? null : await missingLibraries(exempt, only, sources, walked), missing = part ? [] : missingRows(libs);
+  const older = W.unmarked();
   const audited = walked.map(candidatesOf).filter((s) => s.candidates.length);
   if (missing.length) audited.push({ set: "Missing libraries", id: "", page: "", candidates: missing });
-  return { audited, screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, ...(part && { pageIds: [...new Set(walked.map((s) => s.pageId))], foreign: foreignOf(walked) }), failed, distinct: distinctOf(walked), overrides: stopped ? { stopped } : go ? { judged: true, swept } : { notRun: "the override check writes a throwaway clone of each screen, so it runs only with the person's go for this file" }, libraries: libs ? librariesSaid(libs) : null };
+  return { audited, screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, ...(part && { pageIds: [...new Set(walked.map((s) => s.pageId))], foreign: foreignOf(walked) }), failed, ...(older && { olderPages: older }), distinct: distinctOf(walked), overrides: stopped ? { stopped } : go ? { judged: true, swept } : { notRun: "the override check writes a throwaway clone of each screen, so it runs only with the person's go for this file" }, libraries: libs ? librariesSaid(libs) : null };
 }
 
 // what a run says of the libraries it read: one that could not be, and whether components were judged against sources

@@ -321,7 +321,7 @@ const screenFile = (opts = {}) => {
   const clones = [];
   screen.cloneHook = (c) => { clones.push(c); if (opts.drop) c.children[0].overrides = []; };
   const pages = [F('PAGE', 'Flows', 'P1', { children: [screen] })];
-  if (opts.leftover) pages.push(F('PAGE', 'Screens audit (throwaway, removed)', 'P9', { pluginData: { 'screens-throwaway': '1' } }));
+  if (opts.leftover) pages.push(F('PAGE', 'Screens audit (throwaway, removed)', 'P9', { pluginData: opts.unmarked ? {} : { 'screens-throwaway': '1' }, ...(opts.unmarked && { children: [F('FRAME', 'Copy', '90:1')] }) }));
   const fig = FAKE.figmaWith(pages);
   return { fig, screen, placed, clones };
 };
@@ -352,6 +352,8 @@ const screenFile = (opts = {}) => {
   const lone = await runOf({ noChip: true }, true);
   ok('…the nested swap by hand is told on its screen, never a failure (Figma hands an instance\'s list back frozen)', lone.r.failed.length === 0 && /mainComponent/.test((rule(lone.r, 'screen-override') || {}).text || ''), JSON.stringify({ failed: lone.r.failed, row: (rule(lone.r, 'screen-override') || {}).text }));
   ok('with it: a throwaway page a stopped run left is swept first, and the rows come from Figma\'s reset', on.r.overrides.judged === true && on.r.overrides.swept === 1 && on.fig.root.children.length === 1 && /Title: fills/.test(rule(on.r, 'screen-override').text) && rule(on.r, 'screen-stale-override').nodes[0] === '60:1', JSON.stringify({ o: on.r.overrides, rows: on.r.audited }));
+  const older = await runOf({ leftover: true, unmarked: true }, true);
+  ok('…one an older version left, with no mark: said, never removed, never read as screens', older.r.olderPages === 1 && older.fig.root.children.length === 2 && !older.r.names.includes('Copy') && !('olderPages' in on.r), JSON.stringify({ n: older.r.names, o: older.r.olderPages }));
   const stopped = await runOf({ drop: true }, true);
   ok('…a first screen whose clone lists otherwise stops the run, said', /lists other overrides/.test(stopped.r.overrides.stopped || '') && stopped.r.screens === 0, JSON.stringify(stopped.r.overrides));
   // (a reset that drops what the screen placed in a slot: a finding on the screen, as the repair leaves it, never a failure)

@@ -7,7 +7,7 @@
 //     the last word standing; one it never settled is offered, with why
 //   importer(load, ms, what) → get(key) → { value } | { why, hung? }: each key loaded once, held to `ms` and the call's
 //     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
-//   within(load, ms), over(), said(error), LATE
+//   within(load, ms), held to the call's time too, over(), said(error), LATE
 
 const SPARE_MS = 10000;
 const LATE = "not reached in the call's time: run again";
@@ -17,7 +17,7 @@ const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadl
 const over = () => timeLeft() <= 0;
 
 async function within(load, ms) {
-  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timed out"), { late: true })), ms); });
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timed out"), { late: true })), Math.max(0, Math.min(ms, timeLeft()))); });
   try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
 }
 

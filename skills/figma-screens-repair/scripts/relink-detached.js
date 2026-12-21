@@ -33,11 +33,8 @@ function lookWith(parent, node, own, side) {
 // ---- all a layer holds
 // Every property a designer can set on a layer (Figma's typings of the nodes a component can hold), seen or not: the
 // frame and the instance must hold the same in each, on every layer, hidden ones too. A property missing from this
-// table passes unseen, so what is left out is named here, with why:
-//   a mirror of one listed: backgrounds, backgroundStyleId, horizontalPadding, verticalPadding, constrainProportions,
-//     absoluteTransform and the other boxes; handleMirroring, in vectorNetwork; a text's own type, in its ranges
-//   the component's to say: componentPropertyReferences, isExposedInstance, overrides
-//   the layers panel's state: expanded
+// table passes unseen, so every other one the typings give is named with why in tests/layer-properties.json, and a
+// test fails on one in neither.
 const TABLE = ["name", "visible", "locked", "opacity", "blendMode", "isMask", "maskType", "effects", "effectStyleId", "fills", "fillStyleId", "strokes", "strokeStyleId",
   "strokeWeight", "strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight", "strokeAlign", "strokeCap", "strokeJoin", "strokeMiterLimit", "dashPattern", "variableWidthStrokeProperties", "complexStrokeProperties",
   "cornerRadius", "cornerSmoothing", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius",
@@ -207,21 +204,31 @@ async function trial(page, node, component, was) {
 
 // ---- what is offered before any trial
 const linksOf = (x) => (x.reactions && x.reactions.length ? x.reactions : null);
-// (every layer of a page something on it names: a prototype link's target, a text link's, a measurement's two ends)
+// (every layer a text of the file links to, as a layer or by its address: a text links across pages)
+function linkedIn(pages) {
+  const linked = new Set();
+  for (const x of pages.flatMap((p) => p.findAllWithCriteria({ types: TEXTS }))) {
+    const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
+    for (const h of links) {
+      const at = h && (h.type === "NODE" ? h.value : (/[?&]node-id=([^&#]+)/.exec(h.value || "") || [])[1]);
+      if (at) linked.add(at.replace(/%3A|-/gi, ":").replace(/%3B/gi, ";"));
+    }
+  }
+  return linked;
+}
+// (every layer of a page something on it names: a prototype link's target, a measurement's two ends)
 function targetsOf(page) {
-  const out = new Set(), linked = new Set(), measured = new Set(page.getMeasurements().flatMap((m) => [m.start.node.id, m.end.node.id]));
+  const out = new Set(), measured = new Set(page.getMeasurements().flatMap((m) => [m.start.node.id, m.end.node.id]));
   const go = (v) => { if (Array.isArray(v)) v.forEach(go); else if (v && typeof v === "object") for (const [k, y] of Object.entries(v)) { if (k === "destinationId" && y) out.add(y); else go(y); } };
   for (const x of page.findAll(() => true)) {
     const r = linksOf(x); if (r) go(r);
-    if (!TEXTS.includes(x.type)) continue;
-    const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
-    for (const h of links) if (h && h.type === "NODE") linked.add(h.value);
   }
-  return { out, linked, measured };
+  return { out, measured };
 }
-function refusedBy(node, found, targets, pinned) {
+function refusedBy(node, found, targets, textLinks, pinned) {
   let page = null, box = null;
-  for (let x = node.parent; x; x = x.parent) { if (!box && (x.type === "SLOT" || x.type === "INSTANCE")) box = x; if (x.type === "PAGE") page = x; }
+  for (let x = node.parent; x; x = x.parent) { if (!box && ["SLOT", "INSTANCE", "COMPONENT", "COMPONENT_SET"].includes(x.type)) box = x; if (x.type === "PAGE") page = x; }
+  if (box && /^COMPONENT/.test(box.type)) return "inside the component " + box.name + ", drawn on this screen, whose properties may set its layers";
   if (box) return box.type === "SLOT" ? "in a slot of a placed component (" + box.name + "): the screen's own content, which this step does not replace there" : "inside the instance " + box.name + ", whose layers are its component's";
   if (node.parent.layoutMode === "GRID") return "in a grid, whose cells this step does not set";
   const beside = node.parent.children, fixed = node.parent.numberOfFixedChildren || 0;
@@ -236,15 +243,19 @@ function refusedBy(node, found, targets, pinned) {
   if (linked) return "a prototype link starts at " + on(linked) + ", which the replacement may lose";
   const aimed = targets(page), hit = all.find((x) => aimed.out.has(x.id));
   if (hit) return "a prototype link elsewhere on the page points at " + hit.name + ", whose id would go";
-  const read = all.find((x) => aimed.linked.has(x.id)), sized = all.find((x) => aimed.measured.has(x.id));
-  if (read) return "a text's link on the page points at " + on(read) + ", whose id would go";
+  const read = all.find((x) => textLinks().has(x.id)), sized = all.find((x) => aimed.measured.has(x.id));
+  if (read) return "a text's link points at " + on(read) + ", whose id would go";
   if (sized) return "a measurement is drawn on " + on(sized) + ", which would lose it";
   const noted = all.find((x) => pinned.has(x.id));
   return noted ? "a comment is pinned to " + on(noted) + ", which would lose its place" : null;
 }
-// (dev resources set on its layers; one inherited from a nested instance's component comes with it)
-async function resourceOn(node, ms) {
-  const own = (await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms)).find((r) => !r.inheritedNodeId);
+// (dev resources set on its layers; one inherited from a nested instance's component comes with it. The first that
+// hangs is the last waited for: `state.hung`)
+async function resourceOn(node, ms, state) {
+  const HUNG = "not judged: Figma did not say whether a dev resource is attached in it";
+  if (state.hung) return HUNG;
+  let all; try { all = await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms); } catch (e) { if (!e || !e.late) throw e; if (RELINK.over()) return RELINK.LATE; state.hung = true; return HUNG; }
+  const own = all.find((r) => !r.inheritedNodeId);
   return own ? "a dev resource is attached in it (" + (own.name || own.url) + "), which would be lost" : null;
 }
 // Which components Figma's mark names → { candidates } | { why }. A component's own key names one, a set's its variants.
@@ -260,9 +271,11 @@ async function relinkDetached(screen, official, opts) {
   const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "detached" && f.by === "figma" && !f.root);
   const notes = (opts && opts.comments) || { why: "not given" }, pinned = new Set(notes.ids || []), end = {}, aims = new Map();
   if (!notes.ids && found.length) end.unchecked = "comments pinned to a detached frame: " + notes.why;
+  let named = null; const textLinks = () => named || (named = linkedIn(figma.root.children)), resources = {};
   const targets = (p) => { if (!aims.has(p.id)) aims.set(p.id, targetsOf(p)); return aims.get(p.id); };
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "replaced", found, async (book) => {
+  if (found.length) await figma.loadAllPagesAsync();
   const imported = RELINK.importer((k) => figma.importComponentByKeyAsync(k), ms, "component");
   // (the one component a clone proves, every other the mark names proved to look otherwise) → { component, before } | { why, differs? }
   const proven = async (node, candidates, row) => {
@@ -301,9 +314,9 @@ async function relinkDetached(screen, official, opts) {
         row.from = node.name;
         const { candidates, why } = namedBy(node.detachedInfo, official);
         if (candidates) row.to = candidates.length === 1 ? nameOf(candidates[0], candidates[0].set) : candidates[0].set.name;
-        let refused = why || refusedBy(node, found, targets, pinned);
+        let refused = why || refusedBy(node, found, targets, textLinks, pinned);
         if (!refused && write && !notes.ids) refused = "whether a comment is pinned to it is not known: comments " + notes.why;
-        if (!refused) refused = await resourceOn(node, ms);
+        if (!refused) refused = await resourceOn(node, ms, resources);
         if (refused) { offer(refused); continue; }
         j = await proven(node, candidates, row);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
@@ -330,6 +343,8 @@ async function relinkDetached(screen, official, opts) {
         const look = lookWith(parent, node, j.was.own, j.was.side);
         back = !look.unread.length && !differencesOf(j.was.look, look, true).length && !lossesOf(j.was.whole, wholeOf(node, j.was.side)).length && parent.children.map((c) => c.id).join() === order && parent.numberOfFixedChildren === fixed;
       } catch (e) { back = false; }
+      // (not put back: the screen holds a change, and the run says so)
+      if (!back) any = true;
       const why = row.layer + ": not the same once " + (miss.gone ? "the frame was gone" : "replaced") + " (" + (miss.why || miss.differs[0].layer + " " + miss.differs[0].field) + ")" + (back ? ", the frame left as it was" : ", and not back as it was");
       end.left = { key, why }; end.restored = back; if (!back) end.stop = true;
       offer(why); halted = "not reached: the write of another frame on this screen missed";

@@ -16,6 +16,7 @@ export function tree(n, parent = null) {
   // (an instance's override list read back frozen, as Figma's is: "object is not extensible" on a push, met live)
   if (n.type === 'INSTANCE') { let ov = n.overrides; delete n.overrides; Object.defineProperty(n, 'overrides', { configurable: true, enumerable: true, get() { return ov === undefined ? undefined : Object.freeze([...ov]); }, set(v) { ov = v; } }); }
   n.findAll = function (pred = () => true) { return all(this).filter(pred); };
+  n.findAllWithCriteria = function ({ types }) { return all(this).filter((x) => types.includes(x.type)); };
   n.findOne = function (pred) { return all(this).find(pred) || null; };
   n.getPluginData = function (k) { return (this.pluginData || {})[k] || ''; };
   n.setPluginData = function (k, v) { const d = { ...(this.pluginData || {}) }; if (v) d[k] = v; else delete d[k]; this.pluginData = d; };

@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.9.21** — history in CHANGELOG.md.
+**Version 0.9.22** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -83,7 +83,7 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
   node skills/figma-screens-audit/scripts/session.mjs --exempt "Cover" [--selection] [--library <fileKey>] [--go]
   ```
 
-  It runs the probes and `screens.js` unchanged, as Audit lite embeds them. Pass the script as `code` with a timeout of 20000–30000, as the components scan does. On a timeout, run it again with `--selection`, a page at a time. A retry is safe: the only write is the throwaway clone, which the next run sweeps.
+  It runs the probes and `screens.js` unchanged, as Audit lite embeds them. Pass the script as `code` with a timeout of 20000–30000, as the components scan does. On a timeout, run it again with `--selection`, a page at a time. A retry is safe: the only write is the throwaway clone, which the next run sweeps. A throwaway page an older version left carries no mark, so it is never removed: `olderPages` counts those, for the person to delete.
 
   A whole file with `--go` runs past the bridge's two-minute budget in one call. Give `--file <fileKey>` instead: the session runs every screen one call each through the file's service. It keeps each part in the temp folder as it lands, so a stopped run resumes with the same command. It prints the merged result, the same as one call over the file. With no service of this checkout holding the file, it starts one, as the draws do, and waits for the Desktop Bridge to find it.
 

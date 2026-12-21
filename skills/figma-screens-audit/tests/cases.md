@@ -1,5 +1,7 @@
 # Eval cases — figma-screens-audit (v0.9.17)
 
+**Walked: 2026-12-22 for 0.9.22** — an unmarked throwaway page counted, not read and not removed: `node tests/test-screens.mjs` passes 91 of 91.
+
 **Walked: 2026-12-14 for 0.9.21** — a shape drawn wholly in tokens is not drawn by hand: the probes' new assertion failing first on the previous walk; `node tests/test-screens.mjs` passes 90 of 90; the probes' new assertion holds the rule.
 
 **Walked: 2026-12-14 for 0.9.17** — a binding whose moved keys are the screen's own (bindingOwn) and each listing judged by the reset of the instance that lists it: `node tests/test-screens.mjs` passes 90 of 90, the suite's state folders removed at its end.

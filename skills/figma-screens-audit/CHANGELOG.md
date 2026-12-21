@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.22 (2026-12-22): a throwaway page an older version left, with no mark, is never read as screens and never removed; `olderPages` counts them.
 - 0.9.21 (2026-12-14): screen-raw passes a shape drawn wholly in tokens (a divider whose stroke and weight are bound), the person's point on the copy.
 - 0.9.20 (2026-12-14): a binding read with its keys sorted; the reset set pruned from the lister up, its cap counted on rebuilds; a template's listing judged by the set instance holding the layer.
 - 0.9.19 (2026-12-14): a judge over its call's time stops the walk there, said; the dashboard nudge finds its project by real path.

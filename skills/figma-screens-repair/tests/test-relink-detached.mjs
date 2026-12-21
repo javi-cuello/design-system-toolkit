@@ -113,7 +113,7 @@ const btn = () => component('btn');
   ok('a variable of its own, looking the same: offered', /holds other boundVariables than the component/.test(bound.why), JSON.stringify(bound));
   // (what no property of a layer shows)
   const beside = (words, extra) => text('See', '1:9', words, extra), aim = { type: 'NODE', value: '1:2' };
-  ok('a text\'s link to it, on the whole text or a part of it: offered', /text's link on the page points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See', { hyperlink: aim })])).why) && /points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See it', { hyperlink: Symbol('mixed'), ranges: [{ start: 0, end: 3 }, { start: 3, end: 6, hyperlink: aim }] })])).why));
+  ok('a text\'s link to it, on the whole text or a part of it: offered', /text's link points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See', { hyperlink: aim })])).why) && /points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See it', { hyperlink: Symbol('mixed'), ranges: [{ start: 0, end: 3 }, { start: 3, end: 6, hyperlink: aim }] })])).why));
   await odd('a layer of a kind the table does not cover', (f) => { f.children[1].type = 'MEDIA'; }, /a kind this step does not compare \(MEDIA, Dot\)/);
   await odd('a dev resource on a layer', (f) => { f.children[1].devResources = [{ name: 'Ticket', url: 'u' }]; }, /a dev resource is attached in it \(Ticket\)/);
   await odd('dev resources that cannot be read', (f) => { f.children[1].findAll = () => []; Object.defineProperty(f.children[1], 'devResources', { get() { throw new Error('no access'); } }); }, /^not judged: no access/);
@@ -195,6 +195,7 @@ const btn = () => component('btn');
   // (a page left by a stopped run goes; the person's own of the same name stays)
   const t = setUp([detached('1:2')], [btn()]), W = new Function('FCA', 'figma', 'OVERRIDES', walkSrc)(FCA, t.fig, OVERRIDES), left = W.throwaway(), mine = t.fig.createPage(); mine.name = left.name;
   ok('a sweep removes only the pages it made', await W.sweep() === 1 && left.removed && !mine.removed);
+  ok('…one of its name and no mark: counted, never a screen page', W.unmarked() === 1 && (await W.pages([])).every((p) => p !== mine));
 }
 {
   // (time runs out in the trial)
@@ -272,5 +273,63 @@ const btn = () => component('btn');
   const meta = { components: { components: [{ key: 'b', name: 'Size=md', containing_frame: { containingComponentSet: { name: 'Button', nodeId: '5:5' } } }, { key: 'c', name: 'Card' }] }, component_sets: { component_sets: [{ key: 'set', node_id: '5:5' }] } };
   const got = await publishedKeys(['L'], { token: 't', fetch: async (u) => ({ ok: true, json: async () => ({ meta: meta[u.split('/').pop()] || {} }) }) });
   ok('each published variant carries its set\'s key', JSON.stringify(foreignGiven(got).official) === JSON.stringify([{ key: 'b', name: 'Size=md', set: { name: 'Button', key: 'set' } }, { key: 'c', name: 'Card', set: null }]), JSON.stringify(got));
+}
+{
+  // (every property the typings give a layer the table covers: compared, or named with why in layer-properties.json.
+  // The list is kept beside the test, so it is held to the table where the typings are not installed, as on CI)
+  const src = script('relink-detached.js'), list = (name) => new Function('return ' + new RegExp('const ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(src)[1])();
+  const file = path.join(HERE, 'layer-properties.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const compared = new Set([...list('TABLE'), ...list('TYPE'), ...OVERRIDES.TEXT_RANGES]);
+  const loose = kept.properties.filter((k) => !compared.has(k) && !kept.left[k] && !(/^get/.test(k) && kept.reads[k]));
+  ok('every property of a layer is compared or left out with why', !loose.length && !Object.keys(kept.left).some((k) => compared.has(k)), loose.join(', '));
+  const idle = Object.keys({ ...kept.left, ...kept.reads }).filter((k) => !kept.properties.includes(k));
+  ok('…and nothing is named that no layer has', !idle.length, idle.join(', '));
+  const at = path.join(ROOT, 'plugins/design-system-snapshot/node_modules/@figma/plugin-typings');
+  if (!fs.existsSync(at)) console.log('the typings are not installed: the kept list was not compared with them');
+  else {
+    const dts = fs.readFileSync(path.join(at, 'plugin-api.d.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), known = new Map();
+    for (const m of dts.matchAll(/^interface (\w+)(?:\s+extends\s+([\w\s,]+?))?\s*\{(\}|[\s\S]*?^\})/gm)) {
+      const e = known.get(m[1]) || { from: [], own: [] }; known.set(m[1], e);
+      e.from.push(...(m[2] || '').split(',').map((x) => x.trim()).filter(Boolean));
+      for (const q of m[3].matchAll(/^  (?:readonly )?(\w+)\??(\(|:|<)/gm)) if (q[2] === ':' || /^get/.test(q[1])) e.own.push(q[1]);
+    }
+    const of = (name) => { const e = known.get(name); assert.ok(e, 'the typings have no ' + name); return [...e.own, ...e.from.flatMap(of)]; };
+    const node = (k) => k.split('_').map((w) => w[0] + w.slice(1).toLowerCase()).join('') + 'Node';
+    const now = [...new Set([...list('KNOWN').map(node), 'StyledTextSegment'].flatMap(of))].filter((k) => !/^getRange/.test(k)).sort();
+    if (process.argv.includes('--write')) { kept.properties = now; fs.writeFileSync(file, JSON.stringify(kept, null, 1) + '\n'); }
+    ok('…and the kept list is the typings\' (--write rewrites it)', JSON.stringify(now) === JSON.stringify(kept.properties), JSON.stringify({ more: now.filter((k) => !kept.properties.includes(k)), gone: kept.properties.filter((k) => !now.includes(k)) }));
+  }
+}
+{
+  // (a component drawn on the screen: its property sets a layer the frame would take with it)
+  const at = async (type) => { const f = detached('1:5', 'btn', { componentPropertyReferences: { visible: 'Show#1' } }), t = setUp([F(type, 'Card', '1:4', { children: [f] })], [btn()]); return { r: await t.run({ write: true }), f, t }; };
+  const a = await at('COMPONENT');
+  ok('inside a component drawn on the screen: offered', a.r.offered.length === 1 && /inside the component Card/.test(first(a.r).why) && !a.f.removed && a.t.fig.imports === 0, JSON.stringify(a.r));
+}
+{
+  // (a text elsewhere in the file, or one that names the frame by its address)
+  const go = async (hyperlink, far) => { const t = setUp(far ? [detached('1:2')] : [detached('1:2'), text('See', '1:9', 'See', { hyperlink })], [btn()]); if (far) { const p = t.fig.createPage(); p.name = 'Notes'; p.appendChild(text('See', '2:9', 'See', { hyperlink })); } return t.run({ write: true }); };
+  const url = (id) => ({ type: 'URL', value: 'https://www.figma.com/design/K/File?node-id=' + id + '&t=x' });
+  ok('a text on another page that links to it: offered', /text's link points at Button,/.test(first(await go({ type: 'NODE', value: '1:2' }, true)).why || ''));
+  ok('…one by its address, written either way: offered', /points at Button,/.test(first(await go(url('1-2'))).why || '') && /points at Button,/.test(first(await go(url('1%3A2'), true)).why || ''));
+  ok('…one to another layer: replaced', (await go(url('9-9'))).written === true);
+}
+{
+  // (Figma never answers for the dev resources of the second frame: the first one's write is told, one wait paid)
+  const hangs = (id) => { const f = detached(id); f.waits = true; return f; };
+  const t = setUp([detached('1:2'), hangs('1:3'), hangs('1:4')], [btn()]); let asked = 0;
+  for (const f of t.screen.children) if (f.waits) f.getDevResourcesAsync = () => { asked++; return new Promise(() => {}); };
+  const r = await t.run({ write: true, importMs: 60 });
+  ok('dev resources never answered: offered after one wait, the write before it told', r.written === true && r.replaced.length === 1 && r.offered.length === 2 && r.offered.every((o) => /did not say whether a dev resource/.test(o.why)) && asked === 1, JSON.stringify([asked, r]));
+  const late = setUp([detached('1:2')], [btn()]); late.screen.children[0].getDevResourcesAsync = () => new Promise(() => {});
+  globalThis.__toolkitDeadline = Date.now() + 10000 + 150; const from = Date.now(), l = await late.run({ write: true, importMs: 4000 }); delete globalThis.__toolkitDeadline;
+  ok('…never waited for past the call\'s time', Date.now() - from < 3000 && /run again/.test(first(l).why), JSON.stringify(l));
+}
+{
+  // (the frame is gone when the two are found to differ: the instance is there, and the run says it wrote)
+  const f = detached('1:2'), t = setUp([f], [btn()]), go = f.remove;
+  f.remove = function () { go.call(this); const i = t.screen.children[0]; if (i) i.opacity = 0.5; };
+  const r = await t.run({ write: true });
+  ok('a difference found once the frame is gone: said as written, the run stopped', f.removed && r.written === true && r.stop === true && r.restored === false, JSON.stringify(r));
 }
 console.log(`pass — ${n} of ${n} assertions`);

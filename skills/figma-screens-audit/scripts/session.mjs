@@ -74,6 +74,7 @@ export function mergeParts(parts) {
   return {
     audited: ok.flatMap((p) => p.audited || []), screens: ok.reduce((n, p) => n + (p.screens || 0), 0), names: ok.flatMap((p) => p.names || []), pages: pageIds.size,
     failed: ok.flatMap((p) => p.failed || []),
+    ...(ok.some((p) => p.olderPages) && { olderPages: Math.max(...ok.map((p) => p.olderPages || 0)) }),
     distinct: { changes, stale, counts: { changes: changes.length, changeInstances: total(changes), stale: stale.length, staleInstances: total(stale) } },
     overrides: stopped ? { stopped: stopped.overrides.stopped } : notRun ? notRun.overrides : { judged: true, swept: ok.reduce((n, p) => n + ((p.overrides && p.overrides.swept) || 0), 0) },
     scope: { whole: true, dropped: [] }, foreign,
