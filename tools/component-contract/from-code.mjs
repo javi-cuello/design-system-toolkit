@@ -4272,6 +4272,20 @@ async function comparedSource(label, name, rebuild) {
   return src;
 }
 
+/* The args a mapping's axes (`axes`, by Figma prop name) give a design's (`design`) defaults: each axis's option at its
+   prop's default (axisDefault), its args merged, a pointer state's and the mapping's own keys (pseudo, on, layers) left
+   out; an axis with no default said gives none. What a combination is diffed against where no variant is drawn there
+   (governedReading's joins). Tested by test-from-code.mjs. */
+export function argsAtDefaults(axes, design) {
+  const out = {};
+  for (const [ax, vals] of Object.entries(axes || {})) {
+    const w = vals && typeof vals === 'object' ? axisDefault(design, ax, vals) : null, o = w != null ? vals[w] : null;
+    if (!o || typeof o !== 'object' || 'pseudo' in o) continue;
+    for (const [k, v] of Object.entries(o.args || o)) if (!['pseudo', 'on', 'layers', 'args'].includes(k)) out[k] = v;
+  }
+  return out;
+}
+
 /*
  * A governed mapping as from-code reads it, with nothing opened: `t` is the
  * engine's target (tools/parity/project.mjs: its mapping, and each Figma
@@ -4298,7 +4312,9 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
     pseudoOf,
     argsOf(all) { const v = t.variants.get(variantFor(all)); return v ? { ...(t.mapping.sample || {}), ...v.args } : null; },
     joins(figma, defaults) {
-      const base = t.variants.get(variantFor(defaults)) || { args: {} };
+      // (no variant drawn at the defaults: the args the mapping gives each axis's default, argsAtDefaults, never none, as
+      // a default value asks for its arg too (to-markup toParity) and every other variant then carries it)
+      const base = t.variants.get(variantFor(defaults)) || { args: argsAtDefaults(t.mapping.axes, figma) };
       const map = { props: {}, twice: {} };
       for (const [k, p] of Object.entries(figma.props)) {
         if (p.role === 'interaction') continue;
