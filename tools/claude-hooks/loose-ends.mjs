@@ -572,9 +572,9 @@ export const crossing = (age, ms) => { const k = Math.floor(age / ms); return k 
 /* What says this session is slow, from data no prose resets (§D 28, report 2eef2e4e; values in loose-ends.json slow):
    each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, its age from the
    earlier of its folder's creation (land-history.jsonl's born) and its first unlanded commit's author time, keyed by
-   the crossing reached (crossing), so each is asked once; and each span of overlapping lock waits of `session` (lock.mjs
-   lockWaits, or `waits`) with one longer than the default in it, ended or live, keyed by the span's start: commands
-   queued at once wait on one cause, so they are asked about once (report fb42dd51). → [{ key, what }]; the Stop hook asks for a
+   the crossing reached (crossing), so each is asked once; and the lock waits of `session` (lock.mjs lockWaits, or
+   `waits`) longer than the default, ended or live, those begun during one wait asked about with it, keyed by its start:
+   commands queued at once wait on one cause (report fb42dd51). → [{ key, what }]; the Stop hook asks for a
    lesson on each as on a failure (stopCheck). `plan` defaults to the session's plan file. It runs at every Stop: its
    git calls share one budget (`budgetMs`), each capped at 3 s, and a pass over it says nothing that Stop. */
 export async function slowness(session, { repos = [], plan, now = Date.now(), waits, budgetMs = SLOW.budgetMs } = {}) {
@@ -595,13 +595,14 @@ export async function slowness(session, { repos = [], plan, now = Date.now(), wa
   }
   if (Date.now() > deadline) return [];
   if (!waits) { try { waits = (await import('../shared/lock.mjs')).lockWaits(); } catch { waits = []; } }
-  const spans = [];
-  for (const w of waits.filter((x) => x.session === session).sort((a, b) => a.at - b.at)) {
-    const end = w.end ?? now, last = spans.at(-1), long = end - w.at;
-    if (last && w.at <= last.end) { last.end = Math.max(last.end, end); last.n++; last.live ||= !w.end; last.longest = Math.max(last.longest, long); }
-    else spans.push({ at: w.at, end, n: 1, live: !w.end, longest: long });
+  const spans = [], long = waits.filter((x) => x.session === session).map((w) => ({ at: w.at, end: w.end ?? now, live: !w.end })).filter((w) => w.end - w.at > SLOW.waitMin * MIN);
+  for (const w of long.sort((a, b) => a.at - b.at)) {
+    const s = spans.at(-1), ms = w.end - w.at;
+    // (joined to the span's first wait only: joined one to the next, a day of waits would be one, asked once)
+    if (!s || w.at > s.end) spans.push({ at: w.at, end: w.end, n: 1, live: w.live, longest: ms });
+    else { s.n++; if (ms > s.longest) { s.longest = ms; s.live = w.live; } }
   }
-  for (const s of spans) if (s.longest > SLOW.waitMin * MIN) out.push({ key: `lesson|slow|wait|${s.at}`, what: `a lock wait of ${Math.round(s.longest / MIN)} min, over ${SLOW.waitMin} min${s.n > 1 ? `, the longest of ${s.n} at once` : ''}${s.live ? ' (still waiting)' : ''}` });
+  for (const s of spans) out.push({ key: `lesson|slow|wait|${s.at}`, what: `a lock wait of ${Math.round(s.longest / MIN)} min, over ${SLOW.waitMin} min${s.n > 1 ? `, the longest of ${s.n} at once` : ''}${s.live ? ' (still waiting)' : ''}` });
   return out;
 }
 
@@ -704,7 +705,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set();
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), monitors = [];
   let named = [];
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
@@ -759,6 +760,8 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       const wait = [];
       if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '', prompt: String(input.prompt || '') });
       if (c.name === 'Bash') wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '', lazy: true });
+      // (a Monitor's end is not told apart from its events: its shell still alive is what says it runs, outlivers)
+      if (c.name === 'Monitor' && input.command) monitors.push(input.command);
       if (['TaskStop', 'KillShell'].includes(c.name)) running.delete(input.task_id || input.shell_id);
       if (c.name === 'Bash') {
         for (const part of shellParts(input.command, cwd)) {
@@ -807,7 +810,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   const briefs = [...running.values()].filter((r) => r.type === 'agent' && r.prompt).map((r) => r.prompt);
   const idle = [...worktrees.values()].map((w) => real(w.path)).filter((p) => p && !(here && inside(here, [p])) && !briefs.some((b) => briefedOn(b, p, real)));
   let outliving = [], note = '';
-  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, live: run.filter((r) => r.kind === 'task').map((r) => r.command) }); }
+  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, live: [...run.filter((r) => r.kind === 'task').map((r) => r.command), ...monitors] }); }
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
@@ -853,7 +856,8 @@ export function briefedOn(brief, wt, real = (f) => { try { return fs.realpathSyn
 // (one probe command, killed at the budget's end so a hung lsof cannot overrun it: → { out, why })
 const probeRun = (cmd, args, ms) => {
   if (ms < 20) return { out: '', why: `${cmd}: no time left in the budget` };
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'ignore'] });
+  // (a UTF-8 locale: in C, ps writes é as M-CM-), and a command's text is matched)
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'en_US.UTF-8' } });
   if (r.error) return { out: '', why: `${cmd}: ${r.error.code === 'ETIMEDOUT' ? `past ${ms} ms` : r.error.message}` };
   if (!r.stdout) return { out: '', why: `${cmd}: no output (exit ${r.status})` };
   return { out: r.stdout, why: '' };
@@ -908,13 +912,13 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
    check owns it), and so are this hook and its ancestors. One per group, named by its leader, stopped by the group
    (a group the hook's ancestors share is stopped by pid). What runs under a background command of the session's own
    that is still live (`live`: their command texts) is that command's, no agent's: the harness runs each as
-   `zsh -c … eval '<command>' …`, found by its text (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
+   `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, found by its whole text (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
 const bare = (s) => String(s).replace(/\\[0-7]{3}|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012; the shell's quoting goes too
 export function outlivers(idle, { procs = [], self = new Set(), root = null, live = [] } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));
-  const texts = live.map(bare).filter(Boolean).map((c) => `eval${c}`);
-  const shells = new Set(texts.length ? procs.filter((p) => p.command.includes('eval ') && texts.some((t) => bare(p.command).includes(t))).map((p) => p.pid) : []);
+  const texts = live.map(bare).filter(Boolean).map((c) => `eval${c}`), whole = (c) => texts.some((t) => ['</dev/null', ''].some((i) => c.includes(`${t}${i}&&pwd-P>|`)));
+  const shells = new Set(texts.length ? procs.filter((p) => p.command.includes('eval ') && whole(bare(p.command))).map((p) => p.pid) : []);
   const own = new Set([...self].map((p) => by.get(p)?.pgid).filter(Boolean));
   const up = (pid, hit) => { for (let p = by.get(pid)?.ppid ?? 0, n = 0; p > 1 && n < 64; p = by.get(p)?.ppid ?? 0, n++) { const h = hit(p); if (h === 'stop') return false; if (h) return true; } return false; };
   const groups = new Map();

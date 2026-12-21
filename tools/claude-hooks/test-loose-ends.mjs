@@ -1009,12 +1009,16 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     const waits = [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now - 60e3 }, { session: 'me', pid: 2, at: now - 5 * 60e3, end: null },
       { session: 'other', pid: 3, at: now - 3 * H, end: now }, { session: 'me', pid: 4, at: now - 45 * 60e3, end: null }];
     const waited = (ws) => slow('appetite (old-front): 12 h\n', ws);
-    assert.deepEqual((await waited(waits)).map((s) => s.what), ['a lock wait of 89 min, over 30 min, the longest of 3 at once (still waiting)'], 'waits that overlap are one cause: asked once');
+    assert.deepEqual((await waited(waits)).map((s) => s.what), ['a lock wait of 89 min, over 30 min, the longest of 2 at once'], 'waits that overlap are one cause: asked once, the longest of them named as it is (ended)');
     // (report fb42dd51: four commands queued at once asked four times) the key holds as another joins the span or one ends
     const joined = [...waits, { session: 'me', pid: 5, at: now - 40 * 60e3, end: null }];
     assert.equal((await waited(joined))[0].key, (await waited(waits))[0].key);
     const apart = [{ session: 'me', pid: 1, at: now - 5 * H, end: now - 4 * H }, { session: 'me', pid: 1, at: now - 3 * H, end: now - 2 * H }];
     assert.deepEqual((await waited(apart)).map((s) => s.what), ['a lock wait of 60 min, over 30 min', 'a lock wait of 60 min, over 30 min'], 'waits apart are each asked');
+    const W = (from, to) => ({ session: 'me', pid: from, at: now - from * 60e3, end: to === null ? null : now - to * 60e3 });
+    assert.deepEqual((await waited([W(400, 300), W(301, 140), W(100, null)])).map((s) => s.what), ['a lock wait of 161 min, over 30 min, the longest of 2 at once', 'a lock wait of 100 min, over 30 min (still waiting)']);
+    assert.equal((await waited([W(400, 300), W(301, 140), W(141, 20)])).length, 2, 'a wait begun after the first ended is its own, whatever ran between');
+    assert.equal((await waited([W(210, 190), W(200, 100)]))[0].key, (await waited([W(200, 100)]))[0].key, 'a short wait recorded late moves no key');
     const short = [0, 20, 40].map((m, i) => ({ session: 'me', pid: i, at: now - (70 - m) * 60e3, end: now - (45 - m) * 60e3 }));
     assert.deepEqual(await waited(short), [], 'short waits in a row are no long wait');
     // the ask is the failure's own: once per key, met by a lesson line in the reply or the plan
@@ -1204,6 +1208,13 @@ test('what runs under a live background command of the session itself outlives n
     ];
     const read = async () => { fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n'); return (await sessionState(t, { repos: [repo], cwd: repo, probe: () => ({ procs, self: new Set(), root: 20, note: '' }) })).outliving.map((p) => p.pgid); };
     assert.deepEqual(await read(), [40], 'the session\'s own live command is its own; a shell no live command names is an agent\'s');
+    // (the review of eebf2778: a live `npm run dev` hid an agent's leftover `npm run dev -- --port 4000`)
+    procs.push({ pid: 50, ppid: 20, pgid: 50, command: shell(`${command} -- --port 4000`), cwd: wtp });
+    procs.push({ pid: 60, ppid: 20, pgid: 60, command: shell('tail -f log').replace(' < /dev/null', ''), cwd: wtp });
+    assert.deepEqual(await read(), [40, 50, 60], 'a longer command than the live one is not it');
+    call('c4', 'Monitor', { description: 'log', timeout_ms: 1000, command: 'tail -f log' }); result('c4', 'Monitor started (task b5qvoxaww, expires in 30m unless the source ends first)');
+    assert.deepEqual(await read(), [40, 50], 'a Monitor\'s shell is the session\'s own');
+    procs.splice(-2);
     call('c3', 'TaskStop', { task_id: 'bg1' }); result('c3', 'stopped');
     assert.deepEqual(await read(), [30, 31, 40], 'once the command ended, what it left is named');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
