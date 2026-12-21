@@ -48,7 +48,7 @@ const setUp = (children, comps, { hangs = false, screenIs = {} } = {}) => {
   const LOOK = new Function('figma', 'W', script('relink-look.js'))(fig, W);
   const L = new Function('FCA', 'figma', 'W', 'RELINK', 'LOOK', script('relink-detached.js'))(FCA, fig, W, RELINK, LOOK);
   // (only the file's own page is left, and on it only the screen: no instance forgotten on the open page)
-  return { screen, fig, P, run: (o = {}) => L.relinkDetached(screen, comps.map(listed), o), clean: () => fig.root.children.length === 1 && P.children.length === 1 && P.children[0] === screen };
+  return { screen, fig, P, run: (o = {}) => L.relinkDetached(screen, comps.map(listed), { comments: { ids: [] }, ...o }), clean: () => fig.root.children.length === 1 && P.children.length === 1 && P.children[0] === screen };
 };
 const first = (r) => r.offered[0] || {};
 const btn = () => component('btn');
@@ -111,6 +111,23 @@ const btn = () => component('btn');
   ok('…one the component lacks: offered', /Button \/ Old, hidden is not in the component/.test((await why(extra)).why));
   const bound = await why(detached('1:2', 'btn', { boundVariables: { opacity: { type: 'VARIABLE_ALIAS', id: 'V1' } } }));
   ok('a variable of its own, looking the same: offered', /holds other boundVariables than the component/.test(bound.why), JSON.stringify(bound));
+  // (what no property of a layer shows)
+  const beside = (words, extra) => text('See', '1:9', words, extra), aim = { type: 'NODE', value: '1:2' };
+  ok('a text\'s link to it, on the whole text or a part of it: offered', /text's link on the page points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See', { hyperlink: aim })])).why) && /points at Button,/.test((await why(detached('1:2'), [btn()], [beside('See it', { hyperlink: Symbol('mixed'), ranges: [{ start: 0, end: 3 }, { start: 3, end: 6, hyperlink: aim }] })])).why));
+  await odd('a layer of a kind the table does not cover', (f) => { f.children[1].type = 'MEDIA'; }, /a kind this step does not compare \(MEDIA, Dot\)/);
+  await odd('a dev resource on a layer', (f) => { f.children[1].devResources = [{ name: 'Ticket', url: 'u' }]; }, /a dev resource is attached in it \(Ticket\)/);
+  await odd('dev resources that cannot be read', (f) => { f.children[1].findAll = () => []; Object.defineProperty(f.children[1], 'devResources', { get() { throw new Error('no access'); } }); }, /^not judged: no access/);
+  const onPath = (words) => (id) => [F('TEXT_PATH', 'Arc', id + ';p', { characters: words, getStyledTextSegments: () => [{ start: 0, end: words.length, fontSize: 14 }] })], arc = detached('1:2'); arc.children = onPath('Mine')('1:2');
+  ok('text on a path with other words: offered', /Arc holds other words/.test((await why(arc, [component('btn', { kids: onPath('Label') })])).why || ''));
+  const ruled = detached('1:2'), mt = setUp([ruled], [btn()]); mt.P.measurements = [{ start: { node: ruled.children[0] }, end: { node: mt.screen } }];
+  ok('a measurement drawn on a layer of it: offered', /measurement is drawn on Button \/ Label/.test(first(await mt.run({ write: true })).why) && mt.screen.children[0] === ruled);
+  const bar = detached('1:2'), scrolls = setUp([F('RECTANGLE', 'Body', '1:9'), bar], [btn()], { screenIs: { numberOfFixedChildren: 1 } });
+  ok('fixed while its parent scrolls: offered', /fixed while Home scrolls/.test(first(await scrolls.run({ write: true })).why) && scrolls.screen.children[1] === bar);
+  const low = setUp([detached('1:2'), F('RECTANGLE', 'Bar', '1:9')], [btn()], { screenIs: { numberOfFixedChildren: 1 } }), lowR = await low.run({ write: true });
+  ok('…one that scrolls beside a fixed layer: replaced', lowR.written && low.screen.numberOfFixedChildren === 1, JSON.stringify(lowR));
+  const moves = setUp([detached('1:2'), F('RECTANGLE', 'Bar', '1:9')], [btn()], { screenIs: { numberOfFixedChildren: 1 } });
+  const drift = (s) => { const put = s.insertChild; s.insertChild = function (k, c) { put.call(this, k, c); this.numberOfFixedChildren = 2; }; s.cloneHook = drift; }; drift(moves.screen);
+  ok('…offered where the replacement would move what is fixed', /keeps fixed when scrolling changes/.test(first(await moves.run({ write: true })).why) && moves.screen.numberOfFixedChildren === 1);
   const threw = detached('1:2'); Object.defineProperty(threw.children[0], 'opacity', { configurable: true, get() { throw new Error('no'); } });
   ok('a look that cannot be read: not judged', /^not judged: .*opacity cannot be read/.test((await why(threw)).why));
 }
@@ -168,6 +185,18 @@ const btn = () => component('btn');
   ok('changed while it was judged: not written', !r.written && !r.stop && /changed while it was being judged/.test(first(r).why) && t.screen.children[0] === f && f.visible && t.clean(), JSON.stringify(r));
 }
 {
+  // (a second frame deleted while it is judged: the first one's write is still told)
+  const g = detached('1:3'), c = btn(), t = setUp([detached('1:2'), g], [c]), make = c.createInstance; let n = 0;
+  c.createInstance = function () { if (++n === 3) { g.remove(); g.parent = null; } return make.call(this); };
+  const r = await t.run({ write: true });
+  ok('a frame deleted while judged: offered, what was written before it still said', r.written === true && r.replaced.length === 1 && r.offered.length === 1, JSON.stringify(r));
+}
+{
+  // (a page left by a stopped run goes; the person's own of the same name stays)
+  const t = setUp([detached('1:2')], [btn()]), W = new Function('FCA', 'figma', 'OVERRIDES', walkSrc)(FCA, t.fig, OVERRIDES), left = W.throwaway(), mine = t.fig.createPage(); mine.name = left.name;
+  ok('a sweep removes only the pages it made', await W.sweep() === 1 && left.removed && !mine.removed);
+}
+{
   // (time runs out in the trial)
   const f = detached('1:2'), t = setUp([f], [btn()]), make = t.fig.createPage; t.fig.createPage = function () { globalThis.__toolkitDeadline = Date.now() + 5000; return make.call(this); };
   globalThis.__toolkitDeadline = Date.now() + 60000; const r = await t.run({ write: true }); delete globalThis.__toolkitDeadline;
@@ -183,7 +212,9 @@ const btn = () => component('btn');
 {
   const f = detached('1:2'), t = setUp([f], [btn()]), on = await t.run({ write: true, comments: { ids: ['1:2;l'] } });
   ok('a comment pinned in it: offered', /a comment is pinned to Button \/ Label/.test(first(on).why) && !on.unchecked && t.screen.children[0] === f, JSON.stringify(on));
-  ok('comments not read: said, on every row', /not read, Figma answered 403/.test((await t.run({ comments: { why: 'not read, Figma answered 403' } })).unchecked) && /not given/.test((await t.run()).unchecked) && !(await t.run({ comments: { ids: [] } })).unchecked);
+  ok('comments not read: said, on every row', /not read, Figma answered 403/.test((await t.run({ comments: { why: 'not read, Figma answered 403' } })).unchecked) && /not given/.test((await t.run({ comments: null })).unchecked) && !(await t.run({ comments: { ids: [] } })).unchecked);
+  const blind = await t.run({ write: true, comments: { why: 'not read, Figma answered 403' } });
+  ok('…a write then replaces nothing', !blind.written && /comment is pinned to it is not known.*403/.test(first(blind).why) && t.screen.children[0] === f, JSON.stringify(blind));
   const send = (status, comments) => async () => ({ ok: status === 200, status, json: async () => ({ comments }) });
   const ids = await commentedNodes('K', { token: 't', fetch: send(200, [{ client_meta: { node_id: '1:2', node_offset: { x: 0, y: 0 } } }, { client_meta: { x: 1, y: 2 } }]) });
   ok('…read over REST by the node each names, a refusal said', JSON.stringify(ids) === '{"ids":["1:2"]}' && /403/.test((await commentedNodes('K', { token: 't', fetch: send(403) })).why), JSON.stringify(ids));
@@ -233,7 +264,7 @@ const btn = () => component('btn');
   // the printed script, whole: this step first, its findings counted
   const c = btn(), t = setUp([detached('1:2'), detached('1:3', 'gone')], [c]), run = (code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(t.fig);
   const rules = relinkRules({ audited: [{ id: '1:1', candidates: [{ rule: 'screen-text' }, { rule: 'screen-foreign' }, { rule: 'screen-detached' }] }] });
-  const r = await run(relinkScript({ only: ['1:1'], given: { official: [listed(c)], sources: {}, styles: [] }, rules }));
+  const r = await run(relinkScript({ only: ['1:1'], given: { comments: { ids: [] }, official: [listed(c)], sources: {}, styles: [] }, rules }));
   ok('the script runs it first and counts it', r.rows.map((x) => x.rule).join() === 'screen-detached,screen-foreign,screen-text' && r.rows[0].found === 2 && r.rows[0].replaced.length === 1 && r.rows[0].offered.length === 1 && !r.short && r.rows.every((x) => !x.error), JSON.stringify(r));
 }
 {

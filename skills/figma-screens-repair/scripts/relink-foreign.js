@@ -137,7 +137,7 @@ async function relinkForeign(screen, official, opts) {
       let j, props, own;
       try {
         props = propsOf(node, main); own = ownOf(node, main);
-        if (!page) { page = figma.createPage(); page.name = W.THROWAWAY; }
+        if (!page) { page = W.throwaway(); }
         j = await judge(page, host, node, component, props, own);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
       if (!j.before) { offer(j.why, j.differs && { differs: j.differs }); continue; }

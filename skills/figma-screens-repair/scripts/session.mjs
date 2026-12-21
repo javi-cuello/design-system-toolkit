@@ -248,7 +248,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     try {
       // (read for the dry run too, so it plans what the write does)
       given.ids = await fileVariableIds(fileKey);
-      if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so none pinned to a detached frame is seen`); }
+      if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => b.short || [])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
       process.stdout.write(JSON.stringify(out, null, 1) + '\n');

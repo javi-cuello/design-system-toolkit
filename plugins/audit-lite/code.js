@@ -5277,7 +5277,7 @@ const W = (function (/** @type {any} */ FCA) {
 //                    judge of its overrides: { verdicts, dropped, reset }
 //   planOf(s, verdicts) the value each listed field must hold after a write of that reset: { entries, unread }
 //   readValue, setValue, read  the one reader and setter of a listed field, and its rounded value as compared
-//   sweep()          removes throwaway pages a stopped run left
+//   throwaway()      makes a throwaway page; sweep() removes those a stopped run left
 //   walk(exempt, only, sources, go) every screen on those pages (only those ids, when given), walked, what comes from outside
 //                    the source library judged against `sources` (its published keys, { components, variables, styles }
 //                    as arrays; none: only what is the file's own): { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
@@ -5359,11 +5359,13 @@ async function walk(exempt, only, sources, go) {
   return { walked, failed, swept };
 }
 
-// The throwaway page the judge clones a screen onto, by its name: a run sweeps any left by one that stopped.
-const THROWAWAY = "Screens audit (throwaway, removed)";
+// The throwaway page the judge clones a screen onto, marked in its plugin data: a run sweeps any left by one that
+// stopped, and never a page of the person's that only has its name.
+const THROWAWAY = "Screens audit (throwaway, removed)", MARK = "screens-throwaway";
+function throwaway() { const p = figma.createPage(); p.setPluginData(MARK, "1"); p.name = THROWAWAY; return p; }
 async function sweep() {
   let n = 0;
-  for (const p of [...figma.root.children]) if (p.name === THROWAWAY) { try { p.remove(); n++; } catch (e) { /* said by the next sweep */ } }
+  for (const p of [...figma.root.children]) if (p.name === THROWAWAY && p.getPluginData(MARK)) { try { p.remove(); n++; } catch (e) { /* said by the next sweep */ } }
   return n;
 }
 
@@ -5627,7 +5629,7 @@ async function judgeScreen(screen, opts) {
   let page = null; const clones = [];
   try {
     const { all, placedBy, templates, up } = await instancesOf(screen), want = (opts && opts.want) || await wantOf(screen);
-    page = figma.createPage(); page.name = THROWAWAY;
+    page = throwaway();
     // (each clone in the screen's mode context: each mode its ancestors set, nearest first, that it does not set itself)
     const modes = {};
     for (let x = screen; x && x.type !== "DOCUMENT"; x = x.parent) for (const [c, m] of Object.entries((x && x.explicitVariableModes) || {})) if (!(c in modes)) modes[c] = m;
@@ -5845,7 +5847,7 @@ async function planOf(screen, verdicts) {
 }
 
 
-return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, THROWAWAY };
+return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, throwaway };
 
 })(FCA);
 // figma-screens-audit — scripts/screens.js

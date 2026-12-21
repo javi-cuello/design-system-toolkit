@@ -321,7 +321,7 @@ const screenFile = (opts = {}) => {
   const clones = [];
   screen.cloneHook = (c) => { clones.push(c); if (opts.drop) c.children[0].overrides = []; };
   const pages = [F('PAGE', 'Flows', 'P1', { children: [screen] })];
-  if (opts.leftover) pages.push(F('PAGE', 'Screens audit (throwaway, removed)', 'P9'));
+  if (opts.leftover) pages.push(F('PAGE', 'Screens audit (throwaway, removed)', 'P9', { pluginData: { 'screens-throwaway': '1' } }));
   const fig = FAKE.figmaWith(pages);
   return { fig, screen, placed, clones };
 };

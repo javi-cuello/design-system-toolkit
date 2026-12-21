@@ -20,6 +20,9 @@ export function tree(n, parent = null) {
   n.getPluginData = function (k) { return (this.pluginData || {})[k] || ''; };
   n.setPluginData = function (k, v) { const d = { ...(this.pluginData || {}) }; if (v) d[k] = v; else delete d[k]; this.pluginData = d; };
   n.getPluginDataKeys = function () { return Object.keys(this.pluginData || {}); };
+  // (a layer's dev resources, its layers' too when asked; a page's measurements)
+  n.getDevResourcesAsync = async function (o) { return [this, ...(o && o.includeChildren ? this.findAll() : [])].flatMap((x) => x.devResources || []); };
+  n.getMeasurements = function () { return this.measurements || []; };
   // (a field bound to a variable, or unbound with null, as Figma's setBoundVariable does)
   n.setBoundVariable = function (k, v) { if (!OV.bindableOn(this, k)) throw new Error(`in setBoundVariable: invalid variable field for ${this.type === 'TEXT' ? 'text' : 'non-text'} node: '${k}'`); const b = { ...(this.boundVariables || {}) }; if (v) b[k] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete b[k]; this.boundVariables = b; };
   n.setExplicitVariableModeForCollection = function (c, m) { this.explicitVariableModes = { ...(this.explicitVariableModes || {}), [c.id]: m }; };

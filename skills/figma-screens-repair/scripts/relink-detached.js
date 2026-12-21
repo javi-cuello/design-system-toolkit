@@ -6,8 +6,8 @@
 // offered with why. A dry run unless `write`.
 //   relinkDetached(screen, official, { write, importMs, comments }) →
 //     { id, screen, replaced: [row], offered: [row], left?: { key, why }, unchecked?, dry | written, restored?, stop? }
-// `comments`: { ids: [the node each comment of the file is pinned to] }, or { why } where they could not be read, which
-// `unchecked` then says.
+// `comments`: { ids: [the node each comment of the file is pinned to] }, or { why } where they could not be read: a dry
+// run then says so in `unchecked`, and a write offers the frame.
 // `official`: the official library's published components, [{ key, name, set: { key, name } | null }].
 // row: { key, layer, id, from, to, why?, differs?: [{ layer, field, from, to }] }, at most eight differences.
 // `written`: whether any was replaced. `left`: an import that hung, or a write that missed; `restored` whether that
@@ -49,6 +49,9 @@ const TABLE = ["name", "visible", "locked", "opacity", "blendMode", "isMask", "m
   "layoutGrids", "gridStyleId", "guides", "exportSettings", "annotations", "devStatus", "boundVariables", "explicitVariableModes", "pluginData",
   "textAlignHorizontal", "textAlignVertical", "textAutoResize", "textTruncation", "maxLines", "leadingTrim", "hangingPunctuation", "hangingList", "autoRename", "textRanges", "openTypeFeatures",
   "vectorNetwork", "vectorPaths", "fillGeometry", "arcData", "pointCount", "innerRadius", "booleanOperation", "textPathStartData", "transformModifiers", "scaleFactor", "componentProperties", "component"];
+// (the kinds of layer the table covers whole: any other holds what is not in it, so its frame is offered)
+const KNOWN = ["FRAME", "GROUP", "INSTANCE", "SLOT", "RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "LINE", "VECTOR", "BOOLEAN_OPERATION", "TRANSFORM_GROUP", "SLICE", "TEXT", "TEXT_PATH"];
+const TEXTS = ["TEXT", "TEXT_PATH"];
 // (what the instance carries in another field: a frame's axis modes are its layoutSizing, listed too, in its own terms)
 const CARRIED = ["primaryAxisSizingMode", "counterAxisSizingMode"];
 const TYPE = ["fontName", "fontSize", "textCase", "textDecoration", "textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk", "letterSpacing", "lineHeight", "listOptions", "listSpacing",
@@ -63,7 +66,7 @@ function heldIn(x, f, root, side) {
   if (f === "componentProperties" || f === "scaleFactor") return root || x.type !== "INSTANCE" ? null : f === "scaleFactor" ? x[f] : Object.fromEntries(Object.entries(x[f] || {}).map(([k, p]) => [k, { value: p.value, boundVariables: p.boundVariables }]));
   if (f === "pluginData") return W.readValue(x, f);
   if (f === "name" && side.names.has(x.id)) return side.names.get(x.id);
-  if (x.type === "TEXT") {
+  if (TEXTS.includes(x.type)) {
     if (TYPE.includes(f)) return null;
     if (f === "openTypeFeatures") return x.getStyledTextSegments([f]).map((s) => [s.start, s.end, s[f]]);
     if (f === "textRanges") {
@@ -167,11 +170,12 @@ function place(frame, i) {
 // (`was`, what the parent showed and the frame held before; `now`, the instance as `made` gives it. → null once the
 // frame is gone and all is the same, else { differs } or { why }, `gone` whether the frame already is)
 function swap(node, now, was, placed) {
-  const parent = node.parent, i = now.instance, side = { mains: new Map([...was.side.mains, ...now.side.mains]), names: now.side.names };
+  const parent = node.parent, i = now.instance, fixed = parent.numberOfFixedChildren, side = { mains: new Map([...was.side.mains, ...now.side.mains]), names: now.side.names };
   const check = () => {
     const look = lookWith(parent, i, was.own, side), all = look.unread.length ? [] : differencesOf(was.look, look, placed);
     if (look.unread.length) return { why: look.unread[0] + " cannot be read on the instance" };
     if (all.length) return { differs: all };
+    if (parent.numberOfFixedChildren !== fixed) return { why: "the number of layers " + parent.name + " keeps fixed when scrolling changes" };
     const lost = lossesOf(was.whole, wholeOf(i, side));
     return lost.length ? { why: saidOf(lost[0]) + ", which the replacement would lose", differs: lost } : null;
   };
@@ -203,27 +207,45 @@ async function trial(page, node, component, was) {
 
 // ---- what is offered before any trial
 const linksOf = (x) => (x.reactions && x.reactions.length ? x.reactions : null);
+// (every layer of a page something on it names: a prototype link's target, a text link's, a measurement's two ends)
 function targetsOf(page) {
-  const out = new Set();
+  const out = new Set(), linked = new Set(), measured = new Set(page.getMeasurements().flatMap((m) => [m.start.node.id, m.end.node.id]));
   const go = (v) => { if (Array.isArray(v)) v.forEach(go); else if (v && typeof v === "object") for (const [k, y] of Object.entries(v)) { if (k === "destinationId" && y) out.add(y); else go(y); } };
-  for (const x of page.findAll(() => true)) { const r = linksOf(x); if (r) go(r); }
-  return out;
+  for (const x of page.findAll(() => true)) {
+    const r = linksOf(x); if (r) go(r);
+    if (!TEXTS.includes(x.type)) continue;
+    const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
+    for (const h of links) if (h && h.type === "NODE") linked.add(h.value);
+  }
+  return { out, linked, measured };
 }
 function refusedBy(node, found, targets, pinned) {
   let page = null, box = null;
   for (let x = node.parent; x; x = x.parent) { if (!box && (x.type === "SLOT" || x.type === "INSTANCE")) box = x; if (x.type === "PAGE") page = x; }
   if (box) return box.type === "SLOT" ? "in a slot of a placed component (" + box.name + "): the screen's own content, which this step does not replace there" : "inside the instance " + box.name + ", whose layers are its component's";
   if (node.parent.layoutMode === "GRID") return "in a grid, whose cells this step does not set";
+  const beside = node.parent.children, fixed = node.parent.numberOfFixedChildren || 0;
+  if (fixed && beside.findIndex((c) => c.id === node.id) >= beside.length - fixed) return "fixed while " + node.parent.name + " scrolls, which this step does not set";
   const all = [node, ...node.findAll(() => true)], on = (x) => (x === node ? node.name : node.name + " / " + x.name);
   // (only one this step lists: a hidden one is judged as any other layer)
   const inner = all.find((x) => x !== node && found.some((f) => f.id === x.id));
   if (inner) return "holds another detached frame (" + inner.name + "): replace that one first";
+  const odd = all.find((x) => !KNOWN.includes(x.type));
+  if (odd) return "holds a layer of a kind this step does not compare (" + odd.type + ", " + odd.name + ")";
   const linked = all.find(linksOf);
   if (linked) return "a prototype link starts at " + on(linked) + ", which the replacement may lose";
-  const aimed = targets(page), hit = all.find((x) => aimed.has(x.id));
+  const aimed = targets(page), hit = all.find((x) => aimed.out.has(x.id));
   if (hit) return "a prototype link elsewhere on the page points at " + hit.name + ", whose id would go";
+  const read = all.find((x) => aimed.linked.has(x.id)), sized = all.find((x) => aimed.measured.has(x.id));
+  if (read) return "a text's link on the page points at " + on(read) + ", whose id would go";
+  if (sized) return "a measurement is drawn on " + on(sized) + ", which would lose it";
   const noted = all.find((x) => pinned.has(x.id));
   return noted ? "a comment is pinned to " + on(noted) + ", which would lose its place" : null;
+}
+// (dev resources set on its layers; one inherited from a nested instance's component comes with it)
+async function resourceOn(node, ms) {
+  const own = (await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms)).find((r) => !r.inheritedNodeId);
+  return own ? "a dev resource is attached in it (" + (own.name || own.url) + "), which would be lost" : null;
 }
 // Which components Figma's mark names → { candidates } | { why }. A component's own key names one, a set's its variants.
 function namedBy(info, official) {
@@ -254,7 +276,7 @@ async function relinkDetached(screen, official, opts) {
       const got = await imported(c.key);
       if (got.hung) end.left = { key, why: got.why };
       if (!got.value) return { why: at + got.why };
-      if (!page) { page = figma.createPage(); page.name = W.THROWAWAY; }
+      if (!page) { page = W.throwaway(); }
       // (a variant that throws leaves the set unproven, and is named)
       let t; try { t = await trial(page, node, got.value, was); } catch (e) { t = { unjudged: said(e) }; }
       if (t.unjudged) return { why: "not judged: " + at + t.unjudged };
@@ -279,18 +301,20 @@ async function relinkDetached(screen, official, opts) {
         row.from = node.name;
         const { candidates, why } = namedBy(node.detachedInfo, official);
         if (candidates) row.to = candidates.length === 1 ? nameOf(candidates[0], candidates[0].set) : candidates[0].set.name;
-        const refused = why || refusedBy(node, found, targets, pinned);
+        let refused = why || refusedBy(node, found, targets, pinned);
+        if (!refused && write && !notes.ids) refused = "whether a comment is pinned to it is not known: comments " + notes.why;
+        if (!refused) refused = await resourceOn(node, ms);
         if (refused) { offer(refused); continue; }
         j = await proven(node, candidates, row);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
       if (!j.component) { offer(j.why, j.differs && { differs: j.differs }); continue; }
       if (!write) { book.done(f, row); continue; }
       // (the write: the instance made aside, then the same swap, read back against what was read before the trial)
-      const parent = node.parent, order = parent.children.map((c) => c.id).join();
-      let now = null, miss = null;
+      let now = null, miss = null, parent = null, order = "", fixed;
       // (`changed`: someone may have edited the frame while it was judged; its components are asked again for it)
       let changed = false;
       try {
+        parent = node.parent; order = parent.children.map((c) => c.id).join(); fixed = parent.numberOfFixedChildren;
         now = await made(page, node, j.component);
         changed = lossesOf(j.was.whole, wholeOf(node, await sideOf(parent))).length > 0;
       } catch (e) { offer("not judged: " + said(e)); continue; }
@@ -304,7 +328,7 @@ async function relinkDetached(screen, official, opts) {
         node.visible = true;
         now.instance.remove();
         const look = lookWith(parent, node, j.was.own, j.was.side);
-        back = !look.unread.length && !differencesOf(j.was.look, look, true).length && !lossesOf(j.was.whole, wholeOf(node, j.was.side)).length && parent.children.map((c) => c.id).join() === order;
+        back = !look.unread.length && !differencesOf(j.was.look, look, true).length && !lossesOf(j.was.whole, wholeOf(node, j.was.side)).length && parent.children.map((c) => c.id).join() === order && parent.numberOfFixedChildren === fixed;
       } catch (e) { back = false; }
       const why = row.layer + ": not the same once " + (miss.gone ? "the frame was gone" : "replaced") + " (" + (miss.why || miss.differs[0].layer + " " + miss.differs[0].field) + ")" + (back ? ", the frame left as it was" : ", and not back as it was");
       end.left = { key, why }; end.restored = back; if (!back) end.stop = true;

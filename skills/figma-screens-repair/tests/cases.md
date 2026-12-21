@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
-**Walked: 2026-12-21 for 1.16.0** — P32 added, run on its stand-in (53 of 53), live run pending; before it, for 1.15.0 — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
+**Walked: 2026-12-22 for 1.16.1** — P32 added, run on its stand-in (65 of 65), live run pending; before it, for 1.15.0 — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 
@@ -311,6 +311,6 @@ Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/te
 
 A screen holds a button detached from the official library's component, with its own words. Another holds one with a changed colour, a hidden layer's own words, or a prototype link.
 
-Pass: the first is replaced only when a clone shows the same, its place, words and sizing kept, and the frame goes last. The others are offered with why, the frame untouched. A key the library lacks, or a set's key with two equal variants, is offered, never matched by name. A read back that misses leaves the frame as it was. Any property of any layer that differs or cannot be read, hidden layers too, offers it, as does a comment pinned to it. No wait falls while the frame is hidden.
+Pass: the first is replaced only when a clone shows the same, its place, words and sizing kept, and the frame goes last. The others are offered with why, the frame untouched. A key the library lacks, or a set's key with two equal variants, is offered, never matched by name. A read back that misses leaves the frame as it was. Any property of any layer that differs or cannot be read, hidden layers too, offers it. So does a comment, a text's link, a measurement or a dev resource on it, a layer of an unknown kind, or being fixed while its parent scrolls. A write with the comments unread replaces nothing. No wait falls while the frame is hidden.
 
 Runs: node tests/test-relink-detached.mjs. Not run on a real file.
