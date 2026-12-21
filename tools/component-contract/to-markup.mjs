@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, stepOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract, wordsOf as sheetWords } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, stepOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, boundRoleOf, checkedKey, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, copyPlace, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings, settingsOfContract, wordsOf as sheetWords } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, contractLibrary, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -2305,7 +2305,7 @@ export function partSelector(c, n, id, part = partsOf(c).get(id), library = {}) 
   if (entry && (id === entry.value || id === entry.placeholder)) return selectorOf(c, n, entry.input, mains, library);
   if (!first) return selectorOf(c, n, id, mains, library);
   const s = selectorOf(c, n, first, mains, library), seg = n.part(partSeg(c, first)), i = s.lastIndexOf(seg) + seg.length;
-  return `${s.slice(0, i)}:nth-child(${Number(/_(\d+)$/.exec(id)[1])} of ${seg})${s.slice(i)}`;
+  return `${s.slice(0, i)}:nth-child(${copyPlace(c, id)} of ${seg})${s.slice(i)}`;
 }
 
 /* The parity mapping (tools/parity/REFERENCE.md, The mapping format), keyed by Figma's own names: every axis and its every

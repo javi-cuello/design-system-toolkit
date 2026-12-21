@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -1720,6 +1720,16 @@ const require = createRequire(import.meta.url);
   ok('a part inside a placed component\'s own numbered copy is named once, counted by that component\'s hook',
     sel === '.cal > .cal__week > .week__day:nth-child(2 of .week__day) > .day__label', sel);
 }
+// a numbered copy counted among the elements that share its first's hook, never by its id's number: a sibling numbered
+// between them that is drawn otherwise (selected, wider) has its own hook (S2, 2026-12-21: a library's tabs, the selected second
+// tab its own part, mapped its third to the fourth element and its eighth to none, so the reading named them by order)
+{
+  const tab = (order, sel) => ({ kind: 'instance', parent: 'root', order, component: 'Tab', with: { selected: sel } });
+  const tabs = { contract: 1, component: 'Tabs', props: {}, anatomy: { root: { kind: 'container' }, tab: tab(0, 'false'), tab_2: { ...tab(1, 'true'), width: 80 }, tab_3: tab(2, 'false'), tab_4: tab(3, 'false') }, variants: [] };
+  const { partSelector } = await import('./to-markup.mjs');
+  ok('a numbered copy is counted among its first\'s copies in the order drawn, a sibling drawn otherwise between them left out',
+    copyPlace(tabs, 'tab') === 1 && copyPlace(tabs, 'tab_3') === 2 && copyPlace(tabs, 'tab_4') === 3 && partSelector(tabs, namer('tabs'), 'tab_4') === '.tabs > .tabs__tab:nth-child(3 of .tabs__tab)', partSelector(tabs, namer('tabs'), 'tab_4'));
+}
 // a part two deep inside a numbered copy (a page's copied cell, the icon tile it places, the tile's box): counted under
 // the copied cell, never left unread because the tile between has no copies of its own (2026-12-20: a column page's
 // first five cells' icon glyphs written by the markup and never read)
@@ -2715,6 +2725,15 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const at = (w) => (drawnOf(btn, w).root || { decls: new Map() }).decls.get('outline');
     ok('…a box whose ring is drawn as a layer of its own turns its own focus outline off where the ring shows, never elsewhere',
       ringCovered(btn).has('focusRing') && (at({ state: 'focus' }) || {}).v === '0' && !at({ state: 'rest' })); }
+  // (S2, 2026-12-21: a library's remove button keys its ring as a placed focus ring component, which is never an outline;
+  // the box kept the browser's focus outline beside it, a second ring the design does not draw, which the reading could
+  // key to no part. A placed component at `<box>/focusRing` at a focus is that box's ring: its outline off there alone)
+  { const btn = { component: 'Btn', props: { state }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 2, end: 2, bottom: 2, start: 2 } }, width: 'hug', height: 'hug' } },
+    variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'instance', component: 'Focus ring', parent: 'root', order: 0, position: 'absolute', absolute: { x: 2, y: 2, end: 2, bottom: 2 }, constraints: { horizontal: 'center', vertical: 'center' }, width: 16, height: 16 } } }] };
+    const at = (x, w) => (drawnOf(x, w).root || { decls: new Map() }).decls.get('outline');
+    const other = JSON.parse(JSON.stringify(btn)); other.variants[0].add = { badge: other.variants[0].add.focusRing };
+    ok('…a placed component keyed as its box\'s focus ring turns the box\'s own focus outline off where it is drawn; one under another key leaves it',
+      (at(btn, { state: 'focus' }) || {}).v === '0' && !at(btn, { state: 'rest' }) && !at(other, { state: 'focus' })); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
   const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
   ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',

@@ -1124,10 +1124,16 @@ export function ringOf(c, when, id, e, a, t = HOUSE) {
   // can reach its band: elsewhere the ring is a layer of its own at its place, read back from the code: ringCovered)
   return r && !ringCovered(c, t).has(id) ? r : null;
 }
+// the focus state is the one the settings draw with :focus-visible
+const focusedAt = (c, when, t) => { const ps = pseudoClasses(t); return Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[when[k]] === ':focus-visible'); };
+/* Whether part `id` is a placed component the design keys as its box's focus ring (`<box>/focusRing`, the key from-code's
+   ringKeyOf gives a box's own ring) at a focus combination: the ring the design draws there, never an outline (ringShape
+   takes no placed component), so the box's own outline is off. Tested by test-to-code.mjs. */
+export function placedRing(c, when, id, e, t = HOUSE) {
+  return !!(e && e.kind === 'instance' && e.parent && id === `${e.parent === 'root' ? '' : `${e.parent}/`}focusRing` && focusedAt(c, when, t));
+}
 function ringShape(c, when, id, e, a, t) {
-  // the focus state is the one the settings draw with :focus-visible
-  const ps = pseudoClasses(t);
-  const focus = Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[when[k]] === ':focus-visible');
+  const focus = focusedAt(c, when, t);
   const b = e.border, x = e.absolute;
   // (a placed component is never a ring: its look is its own sheet's, and an outline in its place loses which component
   // the design draws there, a focus ring instance given a stroke at one variant read back as a bare frame)
@@ -2160,6 +2166,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (a ring drawn as a layer of its own, its place painting something, ringCovered: its box's own outline off there, as
     // for an ::after ring (code-standard rule 40), or the browser's focus outline shows beside it and is read as the ring)
     if (!ring && e.position === 'absolute' && e.parent && ringCovered(c, t).has(id) && ringShape(c, when, id, e, a, t) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
+    // (and a placed component the design keys as its box's ring, `<box>/focusRing` drawn at a focus, is that box's ring:
+    // the box's own outline off there too, or the browser's focus outline draws a second ring the design does not)
+    if (placedRing(c, when, id, e, t) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
     // (a layer the markup draws as an element of its own, a box at another combination, draws nothing where its outline
     // rings: a rule of that combination would otherwise reach here and draw the layer twice, the box and the outline)
     if (ring && boxedSomewhere(c, id, t)) out[id] = { decls: new Map([['display', { v: 'none' }]]), unread: [] };
@@ -2955,6 +2964,18 @@ const copyOfOnce = (m, k) => { if (!COPIES.has(m)) COPIES.set(m, new Map()); con
 // (the first of a placed component's numbered copies, which shares its hook with them: a rule for it alone counts it the
 // first among those, or it holds for every copy, a calendar's first week's disabled day drawn so in every week)
 const FIRSTS = new WeakMap();
+/* A numbered copy's place among the elements that share its first's hook, `:nth-child(<place> of …)`: its rank among the
+   first and the first's every copy in the order the markup draws them, never the number its id ends with, which counts
+   a sibling drawn otherwise between them (`tab_2` selected, its own hook: `tab_3` is the second `tab`). The first is 1.
+   Tested by test-to-code.mjs. */
+export const copyPlace = (m, k) => {
+  const first = /_\d+$/.test(k) ? copyOfOnce(m, k) : null, a = m.anatomy || {};
+  if (!first) return 1;
+  const all = [first, ...Object.keys(a).filter((x) => /_\d+$/.test(x) && copyOfOnce(m, x) === first)];
+  const n = (x) => Number((/_(\d+)$/.exec(x) || [0, 1])[1]);
+  all.sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0) || n(x) - n(y));
+  return all.indexOf(k) + 1;
+};
 const hasCopies = (m, k) => { if (!FIRSTS.has(m)) FIRSTS.set(m, new Set(Object.keys(m.anatomy || {}).map((x) => /_\d+$/.test(x) && copyOfOnce(m, x)).filter(Boolean))); return FIRSTS.get(m).has(k); };
 function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   const mains = given || (() => null);
@@ -3024,7 +3045,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       // (a numbered copy of the placed component's, which shares its first's hook, counted among those: partSelector's)
       // (and one the placed component draws in its turn's wrapper, turnedParts, reached through that wrapper, as its own
       // sheet reaches it)
-      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return w + (first ? `${p}:nth-child(${Number(/_(\d+)$/.exec(k)[1])} of ${p})` : hasCopies(hm, k) ? `${p}:nth-child(1 of ${p})` : p); };
+      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return w + (first ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : hasCopies(hm, k) ? `${p}:nth-child(1 of ${p})` : p); };
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => { const X = hm.anatomy[own(s)] || findAdded(hm, own(s)), mx = X && X.kind === 'instance' && heldBy(library || {}, X), ms = all[s] && heldBy(library || {}, all[s]); return !!(X && X.kind === 'instance' && Object.values(hm.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(own(s))) && X.component !== all[s].component && (!mx || isDrawing(mx)) && ms && !isDrawing(ms)); };
@@ -3101,7 +3122,7 @@ export const copySelector = (c, n, id, mains, library = {}) => {
   // (chain's ownSeg: a copy of a held host's): that is the selector. Spliced at no index, it was no selector at all
   // (2026-12-18: a table's second cell of a held column, every reading of the table refused by the page))
   if (i < 0) return s;
-  return `${s.slice(0, i)}${seg}:nth-child(${Number((/_(\d+)$/.exec(h) || [0, 1])[1])} of ${seg})${s.slice(i + own.length)}`;
+  return `${s.slice(0, i)}${seg}:nth-child(${copyPlace(c, h)} of ${seg})${s.slice(i + own.length)}`;
 };
 export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
 // (the library kept on it, `library`, for what a placed component draws open: layers.mjs foreignOpened)
@@ -3184,7 +3205,7 @@ function edgeOf(c, n, id, rootCond, mains, library) {
    instance of the same component nested further in, or put in a slot there, still inherits it: REFERENCE says so), and
    its own value gives way there as a crossing rule's did. */
 const folderOfC = (X) => X.folder || folderOf(X.component);
-const copyAt = (X, p) => { const first = /_\d+$/.test(p) && copyOfOnce(X, p); return first ? { first, at: Number(/_(\d+)$/.exec(p)[1]) } : p !== 'root' && hasCopies(X, p) ? { first: p, at: 1 } : null; };
+const copyAt = (X, p) => { const first = /_\d+$/.test(p) && copyOfOnce(X, p); return first ? { first, at: copyPlace(X, p) } : p !== 'root' && hasCopies(X, p) ? { first: p, at: 1 } : null; };
 const segOf = (X, p) => { const cp = copyAt(X, p); return p === 'root' ? 'root' : cp ? `${partSeg(X, cp.first)}-${cp.at}` : partSeg(X, p); };
 const partHook = (prefix, X, p, q) => hookName(prefix, folderOfC(X), segOf(X, p), q);
 const forwardHook = (prefix, X, p, rest, q) => hookName(prefix, folderOfC(X), [segOf(X, p), ...rest.map((x) => segOf(x.m, x.key))].join('-'), q);
