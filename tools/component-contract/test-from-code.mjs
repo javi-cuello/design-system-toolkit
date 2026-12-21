@@ -3132,7 +3132,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // whose rule a declaration won from, where the selector cannot say: `.card .card` matches a Card inside a Card and may be
 // a holder's or Card's own, whatever its states are written as; the sheet its rule stands in says it. The generated page
 // is one sheet, so by the place in it the rule starts at
-{ const { sheetOwner, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
+{ const { sheetOwner, sheetsOf, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), fs = await import('node:fs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a rule\'s sheet in (none found: install Chrome, the one browser these tests use)', false);
   else {
@@ -3145,18 +3145,30 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const css = `:root { --z: 1px }\n${card}${deck}.card .card { padding-right: 6px; }\n`, owner = sheetOwner(css, { card, deck });
       const div = (id, cls, inner = '', more = '') => `<div data-contract-id="${id}" class="${cls}" ${more}>${inner}</div>`;
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style>${div('root', 'deck', div('outer', 'card', div('in', 'card card__sub is-open', '', 'data-card data-open'), 'data-card'))}` });
-      const at = '[data-contract-id="in"]', whose = async (prop, o = owner, hook = null) => holderOf(tab, call, await authoredRule(tab, at, prop), at, at, { slug: 'card', owner: o, hook });
+      const at = '[data-contract-id="in"]', whose = async (prop, o = owner, hook = null, more = {}) => holderOf(tab, call, await authoredRule(tab, at, prop), at, at, { slug: 'card', owner: o, hook, holders: ['deck'], ...more });
       const got = {}; for (const p of ['overflow', 'opacity', 'box-shadow', 'border-top-width', 'padding-left', 'padding-right']) got[p] = await whose(p);
       ok('a rule a placed component and its holder both match is the component\'s own where it stands in its sheet, a class or attribute state on it or not, and the holder\'s where it stands in another\'s',
         got.overflow === false && got.opacity === false && got['box-shadow'] === false && got['border-top-width'] === true && got['padding-left'] === true, JSON.stringify(got));
       ok('…and where no component\'s sheet holds it, or the sheets are not known, whose it is is untold, never one of them',
         got['padding-right'] === null && await whose('border-top-width', null) === null && await whose('overflow', null) === null, JSON.stringify(got));
       ok('…and one naming the part the holder places it as is the holder\'s, its sheet asked or not', await whose('padding-top', null, '.card > .card__sub') === true && await whose('padding-top') === true);
+      // the sheet is asked before the selector: a holder's rule that names no holder, the component's own under another's
+      // word, a sheet that holds nothing here; and a component in itself, one sheet for both, only as its selector proves
+      { const own2 = '/* b */\n.deck .card { gap: 1px; }\n.card { opacity: 1; }\n.card > .card__sub { padding-top: 5px; }\n.card__sub { padding-left: 5px; }\n.card .card { overflow: clip; }\n.card.is-open { box-shadow: 0 0 1px red; }\n';
+        const deck2 = '/* b */\n.deck__card { border-top-width: 2px; }\n.deck { & > .card { padding-bottom: 3px; } }\n', third = '/* b */\n.card.deck__card { padding-right: 3px; }\n', base = 'div { margin-top: 1px; }\n';
+        const css2 = `${base}${own2}${deck2}${third}`, know = sheetOwner(css2, { '': base, card: own2, deck: deck2, third });
+        const page = (mid) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css2}</style>${div('root', 'deck', mid(div('in', 'card card__sub deck__card is-open')))}` });
+        await page((x) => x); const a = {}; for (const p of ['border-top-width', 'padding-bottom', 'gap', 'padding-right', 'margin-top', 'display']) a[p] = await whose(p, know);
+        ok('a known sheet alone says whose a rule is: the holder\'s with no holder named or nested, the component\'s own under a holder\'s word, no component\'s for the page\'s text and the browser\'s, untold for a sheet that holds nothing here',
+          a['border-top-width'] === true && a['padding-bottom'] === true && a.gap === false && a['padding-right'] === null && a['margin-top'] === false && a.display === false, JSON.stringify(a));
+        await page((x) => div('outer', 'card', x)); const nest = { holders: ['deck', 'card'], outer: ['[data-contract-id="outer"]'] }, n = {}; for (const p of ['opacity', 'padding-top', 'padding-left', 'overflow', 'box-shadow']) n[p] = await whose(p, know, '.card > .card__sub', nest);
+        ok('a component placed in itself, one sheet for both: its own rule on any of it, the outer\'s naming the part it places, and what the selector does not prove untold',
+          n.opacity === false && n['padding-top'] === true && n['padding-left'] === true && n.overflow === null && n['box-shadow'] === null, JSON.stringify(n)); }
       // a real generated page: every component rule on a placed part is found in the sheet of the component that wrote it
       const { siteFiles, drawnAll } = await import('./site.mjs');
       const btn = { component: 'Btn', folder: 'btn', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' }, opacity: 0.5 }, label: { kind: 'text', parent: 'root', content: 'Go', order: 0 } } };
       const page = { component: 'Page', folder: 'page', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, go: { kind: 'instance', parent: 'root', component: 'Btn', order: 0, opacity: 0.9 } } };
-      const lib = { Btn: btn, Page: page }, files = siteFiles(lib, {}), sheets = Object.fromEntries(Object.entries(drawnAll(lib, {})).map(([f, d]) => [f, d.sheet])), real = sheetOwner(files['all.css'], sheets);
+      const lib = { Btn: btn, Page: page }, files = siteFiles(lib, {}), sheets = sheetsOf(files['all.css'], drawnAll(lib, {})), real = sheetOwner(files['all.css'], sheets);
       const { serveSite } = await import('./served.mjs'), site = await serveSite(files);
       try {
         await navigate(tab, site.url);
@@ -3165,7 +3177,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         const rules = nodeId ? (await tab.send('CSS.getMatchedStylesForNode', { nodeId })).matchedCSSRules.map((x) => x.rule).filter((r) => r.origin === 'regular') : [];
         const ids = new Set(rules.map((r) => r.styleSheetId)), owners = rules.map((r) => { const s = r.selectorList.selectors[0].range; return `${r.selectorList.text} ${real({ selector: r.selectorList.text, at: s && [s.startLine, s.startColumn] })}`; });
         ok('the generated page serves every component\'s rules in one sheet, and each rule is found in its component\'s by its place there',
-          ids.size === 1 && owners.some((x) => x.endsWith(' btn')) && owners.some((x) => x.endsWith(' page')) && owners.every((x) => !/ds-page.* btn$/.test(x)), JSON.stringify([ids.size, owners]));
+          ids.size === 1 && owners.some((x) => x.endsWith(' btn')) && owners.some((x) => x.endsWith(' page')) && owners.every((x) => !/ds-page.* btn$/.test(x) && !/ null$/.test(x)) && owners.includes('*, ::before, ::after '), JSON.stringify([ids.size, owners]));
       } finally { await site.close(); }
     } finally { await browser.close(); }
   }
@@ -3173,7 +3185,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // a second leg whose first reading was refused is refused for that, a finding about its component; one with none taken is
 // a wrong call
 { const { noFirstReading } = await import('./from-code.mjs');
-  const refused = noFirstReading('badge', { self: { badge: { hash: 'x', failed: 'badge: text the faces do not draw [refused: fonts]' } } }), broke = noFirstReading('badge', { self: { badge: { failed: 'Error: no browser' } } }), none = noFirstReading('badge', {});
+  const refused = noFirstReading('badge', { self: { badge: { hash: 'x', failed: 'badge: text the faces do not draw, said at a length its entry cuts before the ki', refused: 'fonts' } } }), broke = noFirstReading('badge', { self: { badge: { failed: 'Error: no browser' } } }), none = noFirstReading('badge', {});
   ok('no first reading: a refusal of its own kind where the first was refused, said with why; a usage error where it broke or was never taken',
     refused.refusal === true && refused.kind === 'first-refused' && !refused.usage && /do not draw/.test(refused.message) && broke.usage === true && !broke.refusal && none.usage === true && !none.refusal, refused.message);
 }
@@ -3319,6 +3331,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const at = `args${i % 4}`; if (!C.a11y.has(at)) C.a11y.set(at, { i });
     C.undrawn.add(`slot${i % 2}`);
   };
+  { const { sayUntold } = await import('./from-code.mjs'), whole = { ...run(), untold: new Set() }, C = scratchOf(whole, null);
+    sayUntold(C, 'a: untold'); sayUntold(C, 'a: untold'); C.merge(); const D = scratchOf(whole, null); sayUntold(D, 'a: untold'); D.merge();
+    ok('what a read could not tell is a note and carried by the run, once however many reads say it', whole.notes.join() === 'a: untold' && [...whole.untold].join() === 'a: untold', whole.notes.join()); }
   const items = [...Array(9).keys()], serial = run();
   for (const i of items) effects(serial, i);
   const wide = run(), applied = [];
@@ -4708,6 +4723,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(comps, 'page', 'contract.json'), { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, banner: { kind: 'instance', parent: 'root', component: 'Banner', order: 0, with: { slot: 'Slot' } },
       'banner/slot': { kind: 'instance', parent: 'banner', component: 'Slot', order: 0, width: 60, height: 20, border: { color: '#ff00ff', dash: [1, 2], width: 1 } } }, variants: [] });
     put(path.join(comps, 'page', 'figma.json'), spec('Page', '3:3', 'kp', [{ name: 'Banner', type: 'INSTANCE', component: 'Banner', children: [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }] }]));
+    const slotAt = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order, width: 60, height: 20 });
+    put(path.join(comps, 'pane', 'contract.json'), { contract: 1, component: 'Pane', props: { showHead: { type: 'boolean', default: false, figma: 'Show head', shows: ['head'] }, showFoot: { type: 'boolean', default: false, figma: 'Show foot', shows: ['foot'] }, headSlot: { type: 'instance', swaps: ['head'], figma: 'Head' }, footSlot: { type: 'instance', swaps: ['foot'], figma: 'Foot' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 200, height: 40 } }, variants: [{ when: { showHead: true }, add: { head: slotAt(0) } }, { when: { showFoot: true }, add: { foot: slotAt(1) } }] });
+    put(path.join(comps, 'pane', 'figma.json'), spec('Pane', '3:4', 'kn', [{ name: 'Head', type: 'INSTANCE', component: 'Slot' }, { name: 'Foot', type: 'INSTANCE', component: 'Slot' }]));
+    put(path.join(comps, 'shelf', 'contract.json'), { contract: 1, component: 'Shelf', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, pane: { kind: 'instance', parent: 'root', component: 'Pane', order: 0, with: {} },
+      'pane/ind': { kind: 'instance', parent: 'pane', component: 'Ind', order: 0, with: {} } }, variants: [] });
+    put(path.join(comps, 'shelf', 'figma.json'), spec('Shelf', '3:5', 'kf', [{ name: 'Pane', type: 'INSTANCE', component: 'Pane', children: [{ name: 'Ind', type: 'INSTANCE', component: 'Ind', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }] }]));
     // (a text prop the placed component binds to no layer: carried on its element, read back from there)
     // (and a drawing's swap its own boolean shows, given where that boolean hides it: carried on its element, read back
     // from there, S2 I9's divider type)
@@ -4723,11 +4745,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const read = (folder) => {
         const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', folder, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
         const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${folder}.json`);
-        return { r, j: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null };
+        const whole = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+        return { r, whole, j: whole && whole.contract };
       };
       const row = read('row'), still = read('still'), page = read('page');
       ok('the self leg reads a clip the instance stops where nothing draws past it from the rule that wins its overflow, this component\'s own; one it writes nothing of reads nothing',
         row.r.status === 0 && row.j.anatomy.card.overflow === 'visible' && still.r.status === 0 && still.j.anatomy.card.overflow === undefined, JSON.stringify([row.j && row.j.anatomy.card, still.j && still.j.anatomy.card, row.r.stderr.slice(-300)]));
+      // (whose rule each is, told by the sheet it stands in: on a generated page nothing is left untold)
+      ok('…and the owner of every rule read there is told by its sheet, so neither reading carries anything untold',
+        [row, still, page].every((x) => x.whole && !('untold' in x.whole) && !(x.whole.notes || []).some((n) => /cannot be told/.test(n))), JSON.stringify([row, still, page].map((x) => x.whole && [x.whole.untold, x.whole.notes])));
+      // (one component in a pane of two slots, both of whose booleans read off: which holds it is untold, and carried)
+      const shelf = read('shelf'), lost = (shelf.whole || {}).untold || [];
+      ok('…and what a slot holds that the page cannot tell is carried by the reading as untold, beside its note',
+        shelf.r.status === 0 && lost.length === 2 && lost.every((u) => shelf.whole.notes.includes(u)), JSON.stringify([shelf.whole && [shelf.whole.untold, shelf.whole.notes, shelf.j.anatomy], shelf.r.stderr.slice(-300)]));
       const sb = page.j && page.j.anatomy['banner/slot'];
       ok('…and a stroke on a swapped placeholder drawing inside a placed component, set through that component\'s own part\'s hook, reads back',
         page.r.status === 0 && !!sb && !!sb.border && sb.border.dash === 'dashed' && sb.border.width === 1, JSON.stringify([sb, page.r.stderr.slice(-400)]));
@@ -6063,7 +6093,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && read(two, [at('x', 'a'), at('z', 'c')], off) === '{"slot <Head>":"Top","slot <Foot>":"End"}', read(two, three, { 'Show tail': false }));
   // (and a glyph inside content whose slot is untold names none of those slots, by both functions together, as the
   // reading calls them; a slot whose own layer is drawn takes its glyph still)
-  const both2 = (raw, glyphs, layerGlyphs) => { const untold = new Set(), passed = passedSwaps(panel, 'p', raw, (sl) => lib[sl], by, {}, () => false, untold); return JSON.stringify(swapsRead(panel, {}, { glyphs, layerGlyphs }, passed, (g) => g, untold).w); };
+  const both2 = (raw, glyphs, layerGlyphs) => { const untold = new Map(), passed = passedSwaps(panel, 'p', raw, (sl) => lib[sl], by, {}, () => false, untold); return JSON.stringify(swapsRead(panel, {}, { glyphs, layerGlyphs }, passed, (g) => g, untold).w); };
   const else1 = { id: 'p/q', kind: 'container', parent: 'p', foreign: 'Else/Thing' };
   ok('swapsRead: a glyph drawn inside content whose slot cannot be told names no slot; a drawn layer\'s glyph is still read',
     both2([at('x', 'a')], ['menu'], []) === '{}' && both2([else1], ['menu'], []) === '{}'
@@ -6076,7 +6106,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const L = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order }), part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } });
   const lib = { slot: { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, a: part('Top'), b: part('Mid') }, by = (nm) => Object.values(lib).find((y) => y.component === nm);
   const swap = (f, l) => ({ type: 'instance', figma: f, swaps: [l] }), shows = (f, l) => ({ type: 'boolean', default: false, figma: f, shows: [l] });
-  const all3 = (fc, raw, w, glyphs = [], layerGlyphs = []) => { const untold = new Set(), said = [], passed = passedSwaps(fc, 'p', raw, (sl) => lib[sl], by, w, () => false, untold, (f) => said.push(f)); return JSON.stringify([swapsRead(fc, w, { glyphs, layerGlyphs }, passed, (g) => g, untold).w, said]); };
+  const all3 = (fc, raw, w, glyphs = [], layerGlyphs = [], emptyDrawn = true) => { const untold = new Map(), said = [], passed = passedSwaps(fc, 'p', raw, (sl) => lib[sl], by, w, () => false, untold, (f) => said.push(f), emptyDrawn); return JSON.stringify([swapsRead(fc, w, { glyphs, layerGlyphs }, passed, (g) => g, untold).w, said]); };
   const bar = { component: 'Bar', props: { icon: swap('icon', 'sIcon'), content: swap('content', 'sContent'), tail: swap('tail', 'sTail'), showIcon: shows('Show icon', 'sIcon'), showTail: shows('Show tail', 'sTail') },
     anatomy: { root: { kind: 'container' }, sContent: L(1) }, variants: [{ when: { showIcon: true }, add: { sIcon: L(0) } }, { when: { showTail: true }, add: { sTail: L(2) } }] };
   const bell = { id: 'p/bell', kind: 'graphic', parent: 'p', asset: 'bell' }, top = { id: 'p/x', kind: 'instance', parent: 'p', slug: 'a' };
@@ -6091,10 +6121,19 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const lone = all3(one, [other], {}, ['menu']);
   ok('passedSwaps: another library\'s content in a slot alone in its box is untold and said, never read as a glyph drawn inside it; an icon there is still read',
     lone === '[{},["slot"]]' && all3(one, [{ ...bell }], {}, ['bell']) === '[{"slot":"bell"},[]]' && all3(one, [top], {}) === '[{"slot":"Top"},[]]', lone);
+  // (an icon's mark beside it stands in the box, not in that content: the slot's, whatever glyph the content draws first)
+  const beside = all3(one, [other, { ...bell }], {}, ['menu', 'bell']), inside = all3(one, [other, { ...bell }], {}, ['menu']);
+  ok('passedSwaps: an icon beside another library\'s box in a slot alone in its box is read; one drawn only inside that box never is', beside.startsWith('[{"slot":"bell"}') && inside === '[{},["slot"]]', `${beside} ${inside}`);
   // (a slot left empty whose own layer the page shows holds its place, whatever that layer is drawn as; it is told, so not said)
   const trio = { component: 'Trio', props: { head: swap('head', 'sHead'), body: swap('body', 'sBody'), foot: swap('foot', 'sFoot'), showBody: shows('Show body', 'sBody') }, anatomy: { root: { kind: 'container' }, sHead: L(0), sFoot: L(2) }, variants: [{ when: { showBody: true }, add: { sBody: L(1) } }] };
   const empty = all3(trio, [{ id: 'p/sHead', kind: 'container', parent: 'p' }, top, { ...top, id: 'p/y', slug: 'b' }], { 'Show body': false });
   ok('passedSwaps: an empty slot whose own layer the page shows is given nothing, and the content after it is its own slots\'', empty === '[{"body":"Top","foot":"Mid"},[]]', empty);
+  // (a page that may draw an empty slot nowhere, a project's own: Head empty and Body filled reads as Head filled and Body
+  // off, so which is untold; as many placed as there are slots is one way, and so is each on a page that draws them)
+  const two = [top, { ...top, id: 'p/y', slug: 'b' }], hid = all3(trio, two, { 'Show body': false }, [], [], false);
+  ok('passedSwaps: on a page that may draw an empty slot nowhere, content that may be either slot\'s is untold and said by each; one for every slot is read, and where empty slots are drawn both are',
+    hid === '[{},["head","body","foot"]]' && all3(trio, [...two, { ...top, id: 'p/z' }], { 'Show body': false }, [], [], false) === '[{"head":"Top","body":"Mid","foot":"Top"},[]]'
+    && all3(trio, two, { 'Show body': false }) === '[{"head":"Top","foot":"Mid"},[]]', hid);
 }
 { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is

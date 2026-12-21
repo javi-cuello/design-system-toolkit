@@ -393,9 +393,10 @@ export function unboundProps(spec) {
   return new Set(Object.entries(spec.props || {}).filter(([p, t]) => ['TEXT', 'BOOLEAN', 'INSTANCE_SWAP'].includes(t) && !Object.hasOwn(links, p)).map(([p]) => p));
 }
 /* A code leg's fields not compared: roundTrip's, and each outline its reading says no part of the design keys
-   (from-code UNKEYED_RING, among its notes), never a row, never silent. */
+   (from-code UNKEYED_RING, among its notes) and each thing it could not tell from the page (its own field, `untold`,
+   from-code's sayUntold), never a row, never silent. */
 // (and, with them, what roundTrip restated at the library's size of a parent, both sizes said: said, never short of strict)
-export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && x.includes(UNKEYED_RING))]; return { ...(xs.length && { notCompared: xs }), ...(r.restated && { restated: r.restated }) }; };
+export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && x.includes(UNKEYED_RING)), ...((reading && reading.untold) || [])]; return { ...(xs.length && { notCompared: xs }), ...(r.restated && { restated: r.restated }) }; };
 /* A browser reading's rows inside a placed instance of a component the library holds, split off where that component's
    own reading already has the same row (the same field inside it, the same values either side: a placed Button's
    content width, which the Button's own reading counts): counted there, once, never again in each component that places
@@ -2622,8 +2623,9 @@ export async function readSelf(where, label, only, second = false, { changed = f
         else { const f = firstOf(folder); if (f) noteTaken(where.projectDir, 'second', folder, JSON.parse(f).asFigma, false, seen(folder)); }
       } else {
         process.exitCode = 1;
-        // (said in taken, so measure reports it rather than an older reading's file as current)
-        noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
+        // (said in taken, so measure reports it rather than an older reading's file as current; a refusal's kind as its own
+        // field, `refused`, since a long message is cut before the kind it ends in: from-code's noFirstReading reads it)
+        noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output', refused: kind });
         // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 3, is a finding
         // said beside it, never a broken run: no story named for it, a story that draws none of it)
         // (on any leg: the self leg's text in faces the project does not serve is one too)

@@ -1617,7 +1617,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const said = `root: ${UNKEYED_RING} (focusRing)`;
   ok('a code reading\'s unkeyed outline is a field not compared, beside roundTrip\'s; another note is none',
     JSON.stringify(notComparedOf({ notCompared: ['a'] }, { notes: [said, 'other'] })) === JSON.stringify({ notCompared: ['a', said] })
-    && JSON.stringify(notComparedOf({}, { notes: ['other'] })) === '{}' && JSON.stringify(notComparedOf({}, null)) === '{}' && !isSame({ rows: [], combinations: 1, ...notComparedOf({}, { notes: [said] }) })); }
+    && JSON.stringify(notComparedOf({}, { notes: ['other'] })) === '{}' && JSON.stringify(notComparedOf({}, null)) === '{}' && !isSame({ rows: [], combinations: 1, ...notComparedOf({}, { notes: [said] }) }));
+  // (what the reading says it could not tell from the page, by the field it carries, never by its note's words)
+  const told = 'in: whose rule writes its gap cannot be told';
+  ok('what a code reading could not tell is a field not compared, so its component is never strict; the same words as a note alone are none',
+    JSON.stringify(notComparedOf({}, { notes: [told], untold: [told] })) === JSON.stringify({ notCompared: [told] }) && !isStrict({ rows: [], combinations: 1, ...notComparedOf({}, { notes: [told], untold: [told] }) })
+    && JSON.stringify(notComparedOf({}, { notes: [told] })) === '{}'); }
 
 // combinations of five props or more left unread are predicted, never measured: the reading says how many (`unread`;
 // one taken before it said so, its self-check's words), and the leg holds them apart and counts them

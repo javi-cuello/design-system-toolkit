@@ -1085,7 +1085,8 @@ const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : dirsOf(levels)[i]);
 
 /* The rule a property's winning declaration on the element came from, { selector, at } (null: inline, or none): `at`, the
    line and column its selector starts at in its sheet's text, both from 0 (null where Chrome gives none), which tells
-   whose sheet it stands in where one sheet holds every component's (from-code's sheetOwner). */
+   whose sheet it stands in where one sheet holds every component's (from-code's sheetOwner); `ua` where the rule is the
+   browser's own. */
 export async function authoredRule(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   if (!levels) return null;
@@ -1099,7 +1100,7 @@ export async function authoredRule(tab, selector, property, cache = null) {
   const hooked = st && (st.cssProperties || []).filter((p) => p.name === property && p.hookFrom).pop();
   return hooked ? { selector: hooked.hookFrom, at: hooked.hookAt || null } : ruleOf(st);
 }
-const ruleOf = (st) => (st && st.selector ? { selector: st.selector, at: st.at || null } : null);
+const ruleOf = (st) => (st && st.selector ? { selector: st.selector, at: st.at || null, ...(st.ua && { ua: true }) } : null);
 /* That rule's selector alone: which condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
 export const authoredSelector = async (tab, selector, property, cache = null) => ((await authoredRule(tab, selector, property, cache)) || {}).selector || null;
 
@@ -1146,9 +1147,11 @@ export async function fetchLevels(tab, selector) {
   // which Chrome gives anew at each load, so a kept answer would name no sheet)
   const placeOf = (list) => { const r = list && ((list.selectors || [])[0] || {}).range; return r ? [r.startLine, r.startColumn] : null; };
   const keep = (st, list, selector = list && list.text, at = placeOf(list)) => ({ cssProperties: (st.cssProperties || []).map(({ name, value, important, disabled, parsedOk }) => ({ name, value, ...(important && { important }), ...(disabled && { disabled }), ...(parsedOk === false && { parsedOk }) })), ...(selector && { selector }), ...(selector && at && { at }) });
-  const own = [...(r.matchedCSSRules || []).map((x) => keep(x.rule.style, x.rule.selectorList)), ...(r.inlineStyle ? [keep(r.inlineStyle)] : [])];
+  // (the browser's own sheet, said: no author's rule)
+  const ofRule = (rule) => ({ ...keep(rule.style, rule.selectorList), ...(rule.origin === 'user-agent' && { ua: true }) });
+  const own = [...(r.matchedCSSRules || []).map((x) => ofRule(x.rule)), ...(r.inlineStyle ? [keep(r.inlineStyle)] : [])];
   // (an ancestor's rule with its selector too: where a placed component's hook was set, hooksThrough's `hookFrom`)
-  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => keep(m.rule.style, m.rule.selectorList)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
+  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => ofRule(m.rule)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
   // the element's ::after, as a level of its own before the element's (it inherits the element's custom properties):
   // read as `<selector>::after` (a focus ring to-code draws on a box of its own over the element)
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
