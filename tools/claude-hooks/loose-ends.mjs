@@ -409,7 +409,7 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   if (failed && !failed.lesson && !LESSON_SAID.test(String(message))) {
     if (failed.failures.length) found.push({ key: `lesson|${turn}`, say: `this turn shows a failure (${failed.failures.join('; ').slice(0, 300)}) and no lesson was written: ${ASK}` });
     // (slowness without a failure asks the same, once per front and crossing or per wait: its key is the crossing's)
-    for (const s of failed.slow || []) found.push({ key: s.key, say: `this session runs slow (${s.what}) and no lesson was written: ${ASK}` });
+    for (const s of failed.slow || []) if (!(s.keys || []).some((k) => seen?.has(k))) found.push({ key: s.key, say: `this session runs slow (${s.what}) and no lesson was written: ${ASK}` });
   }
   if (wrote) {
     for (const h of scanMessage(message, ctx)) {
@@ -573,7 +573,8 @@ export const crossing = (age, ms) => { const k = Math.floor(age / ms); return k 
    each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, its age from the
    earlier of its folder's creation (land-history.jsonl's born) and its first unlanded commit's author time, keyed by
    the crossing reached (crossing), so each is asked once; and the lock waits of `session` (lock.mjs lockWaits, or
-   `waits`) longer than the default, ended or live, those begun during one wait asked about with it, keyed by its start:
+   `waits`) longer than the default, ended or live, those begun during one wait asked about with it, keyed by its start,
+   every member's key kept (`keys`): a wait asked about once is not asked again when an earlier one comes to light:
    commands queued at once wait on one cause (report fb42dd51). → [{ key, what }]; the Stop hook asks for a
    lesson on each as on a failure (stopCheck). `plan` defaults to the session's plan file. It runs at every Stop: its
    git calls share one budget (`budgetMs`), each capped at 3 s, and a pass over it says nothing that Stop. */
@@ -599,10 +600,10 @@ export async function slowness(session, { repos = [], plan, now = Date.now(), wa
   for (const w of long.sort((a, b) => a.at - b.at)) {
     const s = spans.at(-1), ms = w.end - w.at;
     // (joined to the span's first wait only: joined one to the next, a day of waits would be one, asked once)
-    if (!s || w.at > s.end) spans.push({ at: w.at, end: w.end, n: 1, live: w.live, longest: ms });
-    else { s.n++; if (ms > s.longest) { s.longest = ms; s.live = w.live; } }
+    if (!s || w.at > s.end) spans.push({ at: w.at, end: w.end, n: 1, all: [w.at], live: w.live, longest: ms });
+    else { s.n++; s.all.push(w.at); if (ms > s.longest) { s.longest = ms; s.live = w.live; } }
   }
-  for (const s of spans) out.push({ key: `lesson|slow|wait|${s.at}`, what: `a lock wait of ${Math.round(s.longest / MIN)} min, over ${SLOW.waitMin} min${s.n > 1 ? `, the longest of ${s.n} at once` : ''}${s.live ? ' (still waiting)' : ''}` });
+  for (const s of spans) out.push({ key: `lesson|slow|wait|${s.at}`, keys: s.all.map((at) => `lesson|slow|wait|${at}`), what: `a lock wait of ${Math.round(s.longest / MIN)} min, over ${SLOW.waitMin} min${s.n > 1 ? `, the longest of ${s.n} at once` : ''}${s.live ? ' (still waiting)' : ''}` });
   return out;
 }
 
@@ -875,7 +876,7 @@ export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = nul
   if (ps.why) return { procs: [], self: new Set(), root, note: `orphan probe did not run: ${ps.why}` };
   const procs = new Map();
   for (const l of ps.out.split('\n')) {
-    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);
+    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\s\S]*)$/); // (a U+2028 in a command ends no line)
     if (m) procs.set(+m[1], { pid: +m[1], ppid: +m[2], pgid: +m[3], command: m[4], cwd: null });
   }
   const self = new Set();
@@ -912,8 +913,9 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
    check owns it), and so are this hook and its ancestors. One per group, named by its leader, stopped by the group
    (a group the hook's ancestors share is stopped by pid). What runs under a background command of the session's own
    that is still live (`live`: their command texts) is that command's, no agent's: the harness runs each as
-   `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, found by its whole text (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
-const bare = (s) => String(s).replace(/\\[0-7]{3}|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012; the shell's quoting goes too
+   `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, found by its whole text, so another shell of the same text is
+   taken for it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
+const bare = (s) => String(s).replace(/\\[0-7]{3}|M-\^?[!-\[\]-~]|\^[@-\[\]-_?]|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012, a carriage return as ^M; the shell's quoting goes too
 export function outlivers(idle, { procs = [], self = new Set(), root = null, live = [] } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));

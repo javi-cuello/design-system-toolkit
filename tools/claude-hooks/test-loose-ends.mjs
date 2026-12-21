@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-state-')); // nor the real state dir, its events file included
@@ -1019,6 +1019,10 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     assert.deepEqual((await waited([W(400, 300), W(301, 140), W(100, null)])).map((s) => s.what), ['a lock wait of 161 min, over 30 min, the longest of 2 at once', 'a lock wait of 100 min, over 30 min (still waiting)']);
     assert.equal((await waited([W(400, 300), W(301, 140), W(141, 20)])).length, 2, 'a wait begun after the first ended is its own, whatever ran between');
     assert.equal((await waited([W(210, 190), W(200, 100)]))[0].key, (await waited([W(200, 100)]))[0].key, 'a short wait recorded late moves no key');
+    // (its review) a wait asked about, then an earlier one of the same span comes to light: the span's key moves, the ask does not return
+    const late = await waited([W(100, null)]), both = await waited([W(120, 60), W(100, null)]);
+    assert.notEqual(both[0].key, late[0].key);
+    assert.equal(stopCheck('Done.', { wrote: false, turn: 't3', ctx, failed: { failures: [], lesson: false, slow: both }, seen: new Set(late[0].keys) }), null, 'asked once');
     const short = [0, 20, 40].map((m, i) => ({ session: 'me', pid: i, at: now - (70 - m) * 60e3, end: now - (45 - m) * 60e3 }));
     assert.deepEqual(await waited(short), [], 'short waits in a row are no long wait');
     // the ask is the failure's own: once per key, met by a lesson line in the reply or the plan
@@ -1182,6 +1186,20 @@ test('a land above the session root (the hook run inside bin/land) leaves its or
   ];
   assert.deepEqual(ol([w], { procs: procs('above'), root: 20 }).map((p) => p.pgid).sort(), [30, 40]);
   assert.deepEqual(ol([w], { procs: procs('below'), root: 20 }), []);
+});
+
+test('a live command is known by its text as the real ps prints it: accents, a carriage return, an emoji, a line separator', async () => {
+  const command = "sleep 20; echo 'é \r 👩‍💻 \u2028 end'";
+  const child = spawn('/bin/zsh', ['-c', `true && eval '${command.replace(/'/g, "'\\''")}' < /dev/null && pwd -P >| /dev/null`], { stdio: 'ignore' });
+  try {
+    let seen;
+    for (let i = 0; i < 50 && !seen?.some((p) => p.pid === child.pid && p.command.includes('eval')); i++) {
+      if (i) await new Promise((res) => setTimeout(res, 100));
+      seen = liveProcesses(5000, { root: process.pid }).procs.map((p) => ({ ...p, cwd: p.pid === child.pid ? '/w/a' : null }));
+    }
+    const pids = (live) => outlivers(['/w'], { procs: seen, root: process.pid, live }).map((p) => p.pgid);
+    assert.equal(pids([]).length, 1); assert.deepEqual(pids([command]), []);
+  } finally { child.kill(); }
 });
 
 test('what runs under a live background command of the session itself outlives no agent; once it ends, or under an agent\'s, it does', async () => {

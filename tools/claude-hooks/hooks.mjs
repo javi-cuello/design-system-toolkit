@@ -523,7 +523,7 @@ async function looseEnds() {
     found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made; a slowness crossing is kept
     // asked or met (a lesson already in the reply), so it is said once, never again on a later turn
-    const keep = [...new Set([...(found ? found.keys : []), ...failed.slow.map((s) => s.key).filter((k) => !seen.has(k))])];
+    const keep = [...new Set([...(found ? found.keys : []), ...failed.slow.flatMap((s) => s.keys || [s.key]).filter((k) => !seen.has(k))])];
     if (keep.length) fs.appendFileSync(seenFile, keep.join('\n') + '\n');
   } catch (e) {
     found = payload.stop_hook_active ? null : { reason: `The loose-ends stop check (${SHOWN}/tools/claude-hooks/loose-ends.mjs) failed and did not read this turn's last message: ${String(e?.message ?? e).split('\n')[0]}. Fix it, then end again.` };
