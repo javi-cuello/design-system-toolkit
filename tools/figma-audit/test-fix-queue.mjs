@@ -138,6 +138,9 @@ expect("the order rows sit in the record does not move a line", renderQueue(shuf
   file("Data \u203a Days");   // a stored snapshot names the layer and knows no ids
   const kept = Object.values(rec.rows)[0];
   expect("a run without ids keeps the same layer's node, and the component's", [kept.layerNode, kept.node], ["1:9", "1:1"]);
+  applyRows(rec, { owner: "figma-components-audit", fileKey: "K1", full: false, findings: [{ where: "Calendar", layer: "Data \u203a Days", node: "1:1", check: "B=2 / Days has a raw gap of 0", key: "tokens|itemSpacing|/Data/Days", rule: "tokens", sev: "error", bucket: 1, rec: ["Bind it"] }] });
+  expect("said of another variant's layer without ids, the first variant's node is dropped, never linked", "layerNode" in Object.values(rec.rows)[0], false);
+  file("Data \u203a Days", "1:9");
   file("Data \u203a Weeks");
   expect("another layer drops it", "layerNode" in Object.values(rec.rows)[0], false);
 }

@@ -417,7 +417,7 @@ A private part's text is skipped: its parent places it. With no `pageSurfaces` n
 These run where two things hold. The description carries the `## Accessibility` section that `figma-component-descriptions` writes. The knowledge base has a page for the set's kind.
 
 - `accessibility|section-state|<state>`: the set draws a state as a prop or an option, and the States line does not name it. The state is one the kind's `kb-facts` part takes, such as `:checked` or `aria-invalid`.
-- `accessibility|section-name`: the Name line points at a text property the set does not have.
+- `accessibility|section-name`: the Name line points at a text property the set does not have; `accessibility|section-name-part`, at a nested part it does not have.
 
 Both `review`. No section, or no page for the kind, is skipped quietly.
 

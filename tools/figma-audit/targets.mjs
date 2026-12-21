@@ -17,3 +17,5 @@ export function targetsOf(args) {
 export const registryFor = (registry, targets) => (targets.length ? { ...registry, stages: registry.stages.filter((s) => s.id === 'components') } : registry);
 /** The targets a scan did not reach: a name no component has, which would otherwise read as a clean one. */
 export const unreached = (targets, scan) => targets.filter((t) => !scan.audited.some((e) => e.set === t));
+/** What a components scan may close by its silence: nothing where it was partial, and nothing on named targets even where they are every component the file has. */
+export const reachOf = (targets, scan) => (targets.length || !scan.measures ? { full: false, exhaustive: false } : {});

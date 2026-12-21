@@ -344,8 +344,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       const next = Object.assign({}, r, { updatedAt: now });
       if (f.node) next.node = f.node;
       // where in the component, as this run places it: beside `where`, which is what the row is matched on
-      // (`layerNode` is that layer's id; a stored snapshot knows no ids, so a run that names the same layer without one keeps it)
-      const layer = norm(f.layer), sameLayer = !!layer && layer === norm(r.layer);
+      // (`layerNode` is that layer's id; a stored snapshot knows no ids, so a run that says the same of the same layer without one keeps it: said of another variant, it is another node)
+      const layer = norm(f.layer), sameLayer = !!layer && layer === norm(r.layer) && check === r.check;
       if (layer) next.layer = layer; else delete next.layer;
       if (layer && f.layerNode) next.layerNode = f.layerNode; else if (!sameLayer) delete next.layerNode;
       if (key) next.key = key;

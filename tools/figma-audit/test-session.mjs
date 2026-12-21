@@ -13,7 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isOpen } from "./rows.mjs";
 import { runStages } from "./stages.mjs";
-import { registryFor, targetsOf, unreached } from "./targets.mjs";
+import { reachOf, registryFor, targetsOf, unreached } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -72,7 +72,8 @@ const record = () => JSON.parse(fs.readFileSync(recordFile, "utf8"));
   const ran = await runStages(registryFor(registry, ["Button"]), "session", handlers, { facts, settings: {} });
   ok("a run on named components runs the components stage alone and reads no other stage's facts", ran.length === 1 && ran[0].id === "components" && ran[0].status === "ran" && asked.join() === "components", JSON.stringify({ ran, asked }));
   ok("without a name every stage is walked", registryFor(registry, []) === registry);
-  ok("a name the scan did not reach is told apart from a clean component", JSON.stringify(unreached(["Button", "Buton"], { audited: [{ set: "Button", candidates: [] }] })) === JSON.stringify(["Buton"])); }
+  ok("a name the scan did not reach is told apart from a clean component", JSON.stringify(unreached(["Button", "Buton"], { audited: [{ set: "Button", candidates: [] }] })) === JSON.stringify(["Buton"]));
+  ok("a run on named components closes nothing by its silence, even where they are every component the file has", reachOf(["Button"], { measures: { sets: 1 } }).full === false && reachOf(["Button"], { measures: { sets: 1 } }).exhaustive === false && reachOf([], { measures: null }).full === false && !("full" in reachOf([], { measures: { sets: 1 } }))); }
 const noName = session("project-a", "--target");
 ok("bin/audit says what --target takes, not a stack", noName.status === 2 && /--target takes a component's name/.test(noName.stderr) && !/at .*\.mjs:\d+/.test(noName.stderr), noName.stderr);
 

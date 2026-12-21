@@ -618,6 +618,8 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a Name line naming a nested part the set contains is not raised", await partName("_Label / Default"), []);
   expect("and one naming a part the set no longer contains is", await partName("_Caption / Default"), ["The Accessibility section's Name line points at the `_Label "]);
   expect("and a set with no nested part at all is raised too", await partName(null), ["The Accessibility section's Name line points at the `_Label "]);
+  const both = field(null); for (const p of both.pages) for (const s of p.sets) if (s.name === "Text input") s.description = s.description.replace("a `label` holding", "the `Caption` text property, or");
+  expect("a Name line wrong about a property and a part is two findings, each with its key", (await go(both)).audited.find((e) => e.set === "Text input").candidates.map((x) => x.key).filter((k) => /section-name/.test(k)).sort(), ["accessibility|section-name", "accessibility|section-name-part"]);
   // ---- review round 1 (each failed on the scanner before its fix)
   // opacity: a paint's own and every layer's above it count, never an icon at 38% read as opaque
   const faded = (glyphExtra) => mini([aSet("Tag", [variant("Size=Small", [leaf("VECTOR", "Glyph", Object.assign({ width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: bound("V:ic2") }, glyphExtra)), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })], { boundVariables: bound("V:bg") })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })], { vars });

@@ -182,6 +182,14 @@ ok('recheck runs each owner\'s check once over its rows\' components', JSON.stri
   ok('…a row filed before keys is still read by its words', k.c.still === true, JSON.stringify(k.c));
   raisedOnButton = ['Button padding is raw']; runs.length = ran;
 }
+// the validator's own re-run hands the key on (second review of 2.71.0): one of a finding's two particulars fixed, the wording moves and the row is not cleared
+{
+  const V = run(queue, ['OWNER_CHECK'], 'queue.js', { Object, Array, Error, JSON, String, Set, ctx: {}, gatherTimeout: () => 1000, stageById: () => null, candidatesBySet: () => ({}),
+    bridge: { exec: async () => ({ components: [] }) },
+    api: { scripts: async () => ({ snapshot: 'x' }), validate: async () => ({ ok: true, findings: [{ component: 'Chip', class: 'WC2', layer: 'Icon', key: 'WC2|Icon', detail: 'inside stroke of 2' }] }) } });
+  const raised = await V.OWNER_CHECK['component-validator'](['Chip'], { codeTarget: 'web' });
+  ok('the validator\'s re-run gives each finding its key beside its words', raised.Chip[0].key === 'WC2|Icon' && raised.Chip[0].text === 'WC2 \u00b7 Icon \u00b7 inside stroke of 2', JSON.stringify(raised));
+}
 // a dashboard audit files the layer, its node and the component's own id, and dismisses by key: two layers can share their words
 {
   const filed = [], days = (at, node) => ({ key: 'tokens|itemSpacing|' + at + '/Days', rule: 'tokens', sev: 'error', text: 'Days has a raw gap of 7', advice: 'Bind it.', layer: at.slice(1) + ' \u203a Days', node });

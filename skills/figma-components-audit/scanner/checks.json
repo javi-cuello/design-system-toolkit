@@ -415,7 +415,7 @@
      "who": "scanner",
      "text": "A description's Accessibility section names every state its kind takes and the set draws, and a text property the set has (WCAG 4.1.2)",
      "status": "scanner",
-     "note": "audit.js accessibility|section-state| and accessibility|section-name, against the KB kind's kb-facts block (file.kb: the stored scan always, a live one with KBLOCKS prepended); no section, or no KB page for the kind, is skipped (figma-standard rule 62)."
+     "note": "audit.js accessibility|section-state|, accessibility|section-name and accessibility|section-name-part, against the KB kind's kb-facts block (file.kb: the stored scan always, a live one with KBLOCKS prepended); no section, or no KB page for the kind, is skipped (figma-standard rule 62)."
     }
    ]
   },

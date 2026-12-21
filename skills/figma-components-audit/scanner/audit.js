@@ -992,7 +992,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           text:"The Accessibility section's Name line points at the `"+nm[1]+"` text property, which the set does not have, so code built from it names the component from nothing (WCAG 4.1.2)",
           advice:"Point the Name line at the text property that holds the label"+(texts.length?" ("+texts.join(", ")+")":"")+", or add that property."});
         const np=(sec.lines.Name||"").match(/`([^`]+)` part's text/);
-        if(np&&(nestedMains||!nested.size)&&!nested.has(np[1])) F.push({sev:"review",rule:"accessibility",key:"accessibility|section-name",
+        if(np&&(nestedMains||!nested.size)&&!nested.has(np[1])) F.push({sev:"review",rule:"accessibility",key:"accessibility|section-name-part",
           text:"The Accessibility section's Name line points at the `"+np[1]+"` part, which the set no longer contains, so code built from it names the component from nothing (WCAG 4.1.2)",
           advice:"Point the Name line at the part or text property that holds the label, or put the part back."});
       }

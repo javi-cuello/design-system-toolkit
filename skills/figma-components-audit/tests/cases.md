@@ -2159,7 +2159,7 @@ Runs: node tests/test-audit.mjs — "the scanner's slugOf, kindRow and kindOf…
 
 ## A153 · A Name line naming a nested part the set no longer has is raised — WALKED 2026-12-08
 Fixture: `Text input` whose Accessibility section's Name line is "a `label` holding the `_Label / Default` part's text", drawn with that part as a nested instance, with `_Caption / Default` instead, and with no instance.
-Assert: the first raises nothing; the second and third raise `accessibility|section-name` naming the part.
+Assert: the first raises nothing; the second and third raise `accessibility|section-name-part` naming the part.
 Negative: where an instance's main cannot be read (no main resolves and instances exist), nothing is judged.
 Runs: node tests/test-audit.mjs — the three "nested part" assertions; control: with the check planted out, two fail.
 

@@ -1482,7 +1482,7 @@ const OWNER_CHECK = {
     const v = await api.validate(rulesV.codeTarget, null, rulesV.framework || null, rulesV.frameworkComponents || null, live.components);
     if (!v || !v.ok) throw new Error("The validator service did not answer" + (v && v.error ? ": " + v.error : "") + ".");
     const by = {};
-    for (const f of v.findings) (by[f.component] = by[f.component] || []).push(f.class + " · " + f.layer + " · " + f.detail);
+    for (const f of v.findings) (by[f.component] = by[f.component] || []).push({ key: f.key, text: f.class + " · " + f.layer + " · " + f.detail });
     return by;
   },
   "figma-variable-audit": async (targets, rulesV) => {

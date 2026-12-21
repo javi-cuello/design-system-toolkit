@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureServiceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
 import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
-import { registryFor, targetsOf, unreached } from './targets.mjs';
+import { registryFor, targetsOf, reachOf, unreached } from './targets.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
 import { kbConstant } from '../shared/kb-facts.mjs';
@@ -188,7 +188,7 @@ const HANDLERS = {
     const missed = unreached(targets, scan);
     if (missed.length) throw new Error(`no component of ${lib.name} is named ${missed.map((t) => `"${t}"`).join(', ')}: name it as its page does`);
     file(stage, { scope: scan.audited.map((e) => e.set), ran: scan.ran, findings: findings(scan, stage, JSON.parse(read(stage.buckets.from))),
-      ...(!scan.measures && { full: false, exhaustive: false }) });
+      ...reachOf(targets, scan) });
   },
   tokens: (stage) => libraryStage(stage),
   icons: (stage) => libraryStage(stage),
@@ -200,19 +200,21 @@ async function libraryStage(stage) {
   file(stage, { target: stage.target, scope: out.scope, ran: out.ran, findings: out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) })) });
 }
 const ran = await runStages(registryFor(JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), targets), 'session', HANDLERS, { facts: factsFor, settings: lib });
-const out = path.join(os.tmpdir(), `audit-${project}-${fileKey}.json`);
+// (a targeted run's payload has its own name, so a whole run not filed yet is never overwritten)
+const out = path.join(os.tmpdir(), `audit-${project}-${fileKey}${targets.length ? '-targets' : ''}.json`);
 // The run's measures: the components scan's where it ran, and what the tokens and icons stages read, so a tokens or
 // icons file (no component set) records a run of its own. None where a stage stopped or the scan was partial: the run
 // would not be whole, so --file files the rows and records no run.
 const stopped = stoppedLines(ran);
 const libMeasures = library ? (await library.catch(() => null) || {}).measures : null;
-const measures = stopped.length || (scan && !scan.measures) || !(scan || libMeasures) ? null : Object.assign({}, libMeasures, scan && scan.measures);
+const measures = targets.length || stopped.length || (scan && !scan.measures) || !(scan || libMeasures) ? null : Object.assign({}, libMeasures, scan && scan.measures);
 fs.writeFileSync(out, JSON.stringify({ project, fileKey, at: new Date().toISOString(), measures, stages }, null, 2));
 const WHY = { 'n/a': 'does not apply to this file', empty: 'nothing here to check' };
 const notRun = ran.filter((r) => r.status !== 'ran');
-console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target || p.owner}`).join(', ') || 'no stage filed'} candidates${targets.length ? ` on ${targets.join(', ')} alone, a partial run that closes no row` : ''} → ${out}${notRun.length ? ` (${notRun.map((r) => `${r.label}: ${WHY[r.status] || r.status + (r.why ? ' — ' + r.why : '')}`).join('; ')})` : ''}`);
+console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target || p.owner}`).join(', ') || 'no stage filed'} candidates${targets.length ? ` on ${targets.join(', ')} alone, a partial run whose silence closes no row` : ''} → ${out}${notRun.length ? ` (${notRun.map((r) => `${r.label}: ${WHY[r.status] || r.status + (r.why ? ' — ' + r.why : '')}`).join('; ')})` : ''}`);
 // a setting the scanner ignored as invalid: its on/off-scale verdict did not run, which no finding shows
 if (scan && Array.isArray(scan.settings) && scan.settings.length) console.log(`settings the scanner ignored: ${scan.settings.join('; ')} — fix them in the context document`);
 console.log('judge them: move a finding the project has ruled on, or that is wrong, into that stage\'s `dismissed` with a `why`; then bin/audit --file ' + out);
 // a stage that stopped: the payload above holds the rest, but the run is not whole, so a scripted caller is told (exit 1)
+if (targets.length && !stages.length && !stopped.length) { console.error(`${lib.name} has no component, so no --target was checked`); process.exitCode = 1; }
 if (stopped.length) { for (const l of stopped) console.error(l); process.exitCode = 1; }
