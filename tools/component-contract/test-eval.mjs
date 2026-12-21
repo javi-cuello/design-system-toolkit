@@ -1012,6 +1012,8 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     ok('reportView: with --held-out the report, its diff scope and its accessibility scope are the panel alone; without, unchanged',
       JSON.stringify(Object.keys(v.m.legs.self)) === '["a"]' && JSON.stringify(v.scope) === '["a"]' && JSON.stringify(v.only) === '["a"]' && v.m.home === home
       && JSON.stringify(Object.keys(v0.m.legs.self)) === '["a","h"]' && v0.only === null, JSON.stringify({ v, v0 }));
+    const rs = { ...r(), restated: ['box.width: 40 → 200, by dot'] }, vr = reportView({ home, legs: { self: { a: rs, h: rs, k: rs }, second: { a: r(), h: r() } } }, ['a', 'h', 'k'], null, ['h', 'k']);
+    ok('reportView: a held-out unit restated is said by count per leg, never named', JSON.stringify(vr.said) === '["self held-out: 2 units restated at the library\'s size of a parent (a held-out unit is never named)"]' && !(v.said || ['none']).length && !(v0.said || ['none']).length, JSON.stringify(vr.said));
     fs.rmSync(home, { recursive: true, force: true }); }
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
@@ -2332,6 +2334,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     ok('restated: a parent whose parts were compared by their share of it is said under the count with both sizes, and keeps nothing out of strict', isStrict(x) && out.some((l) => l === '  s: restated: box.width: 40 → 200, by dot'), JSON.stringify(out)); }
   const lines2 = reportRoundLines('lib', { legs: { self: { ...legs.self, un: { skipped: 'its read failed' } } } }, { commit: 'c', date: 'd' }, [{ set: 'held-out', names: ['s', 'u', 'p', 'n', 'un'], whole: true }]);
   ok('strictSet: a line, a held-out one too, keeps which units were strict beside sameSet, so a later one is held to it by set', lines2.length === 1 && Array.isArray(lines2[0].strictSet) && lines2[0].strictSet.length === lines2[0].strictly && !lines2[0].strictSet.includes('un'), JSON.stringify(lines2));
+  { const s = { rows: [], assisted: {} }, at = { commit: 'c', date: 'd', unchecked: { self: 'no build' } }, set = (cs) => reportRoundLines('l', { legs: { self: cs } }, at, [{ set: 'held-out', names: ['h1', 'h2', 'h3'], whole: true }])[0];
+    const x = set({ h1: s, h2: { ...s, stale: 'its inputs changed' }, h3: { ...s, predicted: 3 } });
+    ok('staleSet: a line, a held-out one too, keeps which readings were stale, so none is taken for one known not strict', JSON.stringify([x.set, x.strictSet, x.staleSet, x.stale]) === '["held-out",["h1"],["h2"],1]', JSON.stringify(x)); }
   ok('notStrict: a held-out line names no component, so keeps none; the panel\'s line keeps it',
     !('notStrict' in reportRoundLines('lib', { legs }, { commit: 'c', date: 'd' }, [{ set: 'held-out', names: ['s', 'u', 'p', 'n'], whole: true }])[0]) && roundLines('lib', { legs }, { commit: 'c', date: 'd' })[0].notStrict.length === 4); }
 // S2's tier (the person's ruling, 2026-12-15, the round trip's plan, Rulings "S2's tier"): the same apart from named
@@ -3054,6 +3059,15 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       const o = JSON.parse(fs.readFileSync(file, 'utf8')); fs.rmSync(file);
       ok('--outcomes writes each refused component as { kind, message }, one record of the run', Object.keys(o).length === 4 && Object.values(o).every((r) => r.kind === 'story-not-found' && /not found|no story title|more than one title/.test(r.message)), JSON.stringify(o));
     }
+    // the second leg alone, from-code stubbed (a `node` first on PATH, which readSelf runs it by): one refused for a first
+    // reading its own refusal left unwritten is a finding (exit 3), however many; a usage error (exit 2) still stops the leg
+    { const bin = path.join(root, 'bin'), PATH = process.env.PATH; fs.mkdirSync(bin);
+      const stub = async (kind, rc) => { fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\necho "$4: no first self reading, its first was refused${kind}" >&2\nexit ${rc}\n`, { mode: 0o755 });
+        said.length = 0; console.log = (l) => said.push(l); process.env.PATH = `${bin}${path.delimiter}${PATH}`;
+        try { return { ...(await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], true)), un: unreadOf(said.join('\n')), said: [...said] }; } finally { console.log = log; process.env.PATH = PATH; } };
+      const { unreadOf } = await import('./measure.mjs'), three = await stub(' [refused: no-first-reading]', 3), two = await stub('', 2);
+      ok('--second alone: units refused for want of a first reading (exit 3) are refusals, never failures that stop the leg, and measure counts them so; exit 2 stops it',
+        three.stopped === false && three.un.refused.length === 4 && !three.un.broken.length && three.said.at(-1) === '4 of 4 refused as findings (exit 3): no-first-reading 4' && two.stopped === true && two.un.broken.length === 3, JSON.stringify({ three, two })); }
   } finally {
     console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock], ['CHROME', was.chrome]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     // (what this block made in the temp folder, removed: each run left three folders behind)

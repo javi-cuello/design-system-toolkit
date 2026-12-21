@@ -150,10 +150,11 @@ export function readingKeysNow(home) {
   return out;
 }
 /* What a report shows and diffs with --held-out given: the panel alone (the held-out set is the round's lines only, never
-   the headline, a diff or the accessibility line). → { m, scope, only } */
-export const reportView = (m, scope, only, held) => (!held || !held.length ? { m, scope, only }
+   the headline, a diff or the accessibility line; its units restated said by count, `said`). → { m, scope, only, said } */
+export const reportView = (m, scope, only, held) => (!held || !held.length ? { m, scope, only, said: [] }
   : { m: { ...m, legs: Object.fromEntries(Object.entries(m.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => !held.includes(c)))])) },
-    scope: scope.filter((c) => !held.includes(c)), only: only && only.filter((c) => !held.includes(c)) });
+    scope: scope.filter((c) => !held.includes(c)), only: only && only.filter((c) => !held.includes(c)),
+    said: Object.entries(m.legs).flatMap(([leg, cs]) => { const k = held.filter((c) => (cs[c]?.restated || []).length).length; return k ? [`${leg} held-out: ${k} unit${k > 1 ? 's' : ''} restated at the library's size of a parent (a held-out unit is never named)`] : []; }) });
 const readTaken = (home) => { try { return JSON.parse(fs.readFileSync(takenFile(home), 'utf8')); } catch { return {}; } };
 function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   const t = readTaken(home);
@@ -2739,7 +2740,7 @@ async function readTwice(where, label, only, opts) {
    reading is tagged), apartFromGaps and gapsByKind (S2's tier, isSameApartFromGaps, and its gaps by kind; null and none
    where strictly is), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
    mechanisms (the top five by roundMechanisms: key, strict, same, components), sameSet and setAsideSet (the components
-   counted in same and setAside, by folder), strictSet (those counted in strictly; none where no reading is tagged) }. Pure: lines from a measure. */
+   counted in same and setAside, by folder), strictSet (those counted in strictly) and staleSet (those stale, so not known either way; neither where no reading is tagged) }. Pure: lines from a measure. */
 export const roundsFile = (projectDir) => path.join(projectDir, 'round-trip', 'rounds.jsonl');
 /* The legs today's inputs could not be checked for, with why: { leg: why }. A line for such a leg says so (`unchecked`). */
 export const uncheckedLegs = (today = {}) => ({ ...(today.selfUnchecked && { self: today.selfUnchecked, second: today.selfUnchecked }), ...(today.browserUnchecked && { browser: today.browserUnchecked }), ...(today.figmaUnchecked && { figma: today.figmaUnchecked }) });
@@ -2767,9 +2768,9 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }),
       // (a self or second line names each reading it counted by its own key: --meets holds the readings judged today to them)
-      // (and those counted strictly, by folder as sameSet is, on a held-out line too: measure.mjs holds the next line to
-      // them by set, a unit not read told from one fallen; and each short of it, by name and why: notStrictOf)
-      ...(tagged && { strictSet: named(isStrict), notStrict: notStrictOf(Object.entries(cs)) }),
+      // (and those counted strictly, by folder as sameSet is, and those stale, on a held-out line too: measure.mjs holds each unit
+      // to the last line that knew it, one stale or not read told from one fallen; and each short of it, by name and why: notStrictOf)
+      ...(tagged && { strictSet: named(isStrict), staleSet: named((x) => x.stale), notStrict: notStrictOf(Object.entries(cs)) }),
       ...((leg === 'self' || leg === 'second') && { read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
   });
 }
@@ -3660,8 +3661,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (the readings' keys just before the measure, so the round binds only readings this measure read: withReadings)
   const before = readingKeysNow(where.projectDir), mAll = measure(where, scopeAll, today, { pinned });
   // (with --held-out, the panel alone is reported and diffed; the held-out set is the round's own lines: reportView)
-  const { m, scope, only } = reportView(mAll, scopeAll, onlyAll, held);
+  const { m, scope, only, said } = reportView(mAll, scopeAll, onlyAll, held);
   report(label, m, fields, byCause);
+  for (const l of said) console.log(`${label} ${l}`);
   { const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
     // (the parity mappings' a11y: waivers, a variant's own keyed under its variant's name, so they scope as the run scopes them)
     let waivers = new Map();
