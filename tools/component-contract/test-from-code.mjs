@@ -5932,6 +5932,16 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg).values.join() === 'default,focus,hover,press,rest'
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg, { state: { default: {}, hover: { pseudo: 'hover' } } }).values.join() === 'default,focus,hover,press,rest');
 }
+{ // several slots side by side in one box (a panel's head, body and foot slots), as many components placed there: each
+  // slot is given the one at its own place, in the order its layer stands, never the first for all
+  const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } }), a = part('Top'), b = part('Mid'), c = part('End');
+  const panel = { component: 'Panel', props: { foot: { type: 'instance', figma: 'slot <Foot>', swaps: ['sFoot'] }, head: { type: 'instance', figma: 'slot <Head>', swaps: ['sHead'] }, body: { type: 'instance', figma: 'slot <Body>', swaps: ['sBody'] } },
+    anatomy: { root: { kind: 'container' }, sHead: { kind: 'instance', parent: 'root', component: 'Slot', order: 0 }, sBody: { kind: 'instance', parent: 'root', component: 'Slot', order: 1 }, sFoot: { kind: 'instance', parent: 'root', component: 'Slot', order: 2 } } };
+  const lib = { slot, a, b, c };
+  const got = (raw) => JSON.stringify(passedSwaps(panel, 'p', raw, (sl) => lib[sl], (nm) => Object.values(lib).find((y) => y.component === nm)));
+  ok('passedSwaps: several slots in one box, as many components placed there: each slot the one at its own place',
+    got([{ id: 'p/x', kind: 'instance', parent: 'p', slug: 'a' }, { id: 'p/y', kind: 'instance', parent: 'p', slug: 'b' }, { id: 'p/z', kind: 'instance', parent: 'p', slug: 'c' }]) === '{"slot <Foot>":"End","slot <Head>":"Top","slot <Body>":"Mid"}');
+}
 { // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
   // component's name; a placeholder left in place, or a drawing there, gives nothing
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, grid = { component: 'Cal/Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root' } } };

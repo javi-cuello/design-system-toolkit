@@ -5412,7 +5412,12 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       // there (`swapped(id, figma, parent)`, swapLayerOf: Figma names a swapped layer after the component swapped in, an icon's
       // iconIcon given Search walked as its search), never another drawing in its box
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
-      const m = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).find(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)))?.[1];
+      const fit = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).filter(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)));
+      // (several swaps' layers in one box, a navigation's header, content and footer slots, as many components placed
+      // there: each slot is given the one at its own place, in the order the layers stand, never the first for all)
+      const sibs = Object.values(fc.props || {}).filter((r) => r.type === 'instance' && r.figma).flatMap((r) => r.swaps || []).filter((l, i, a) => a.indexOf(l) === i && (here[l] || all[l]) && (here[l] || all[l]).kind === 'instance' && (l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : '') === dir)
+        .sort((a, b) => ((here[a] || all[a]).order ?? 0) - ((here[b] || all[b]).order ?? 0));
+      const m = (sibs.length > 1 && fit.length === sibs.length ? fit[sibs.indexOf(sp)] : fit[0])?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
     }
   }
@@ -6342,9 +6347,12 @@ async function main() {
         const glyphOf = [];
         // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
         // size, never both; a prop no drawn layer of which it drives is left its default
-        if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, swapSpelling)) { w[f] = g; glyphOf.push(f); }
-        // and content it is passed into a placeholder swap (passedSwaps)
-        if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)))) if (w[f] === undefined) w[f] = g;
+        // and content it is passed into a placeholder swap (passedSwaps); a swap none of whose layers the page draws (a
+        // slot whose placeholder the content passed took the place of) is that content, never a glyph drawn elsewhere in it
+        const passed = fc ? passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)) : {};
+        const unfound = (f) => Object.values(fc.props).some((p) => p.figma === f && (p.swaps || []).length && !(x.layerGlyphs || []).some(([l]) => p.swaps.includes(l)));
+        if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, swapSpelling)) if (passed[f] === undefined || !unfound(f)) { w[f] = g; glyphOf.push(f); }
+        for (const [f, g] of Object.entries(passed)) if (w[f] === undefined) w[f] = g;
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
         // hidden layer. S2 I9)
