@@ -2,10 +2,12 @@
 // Runs inside the Figma plugin context after the screens prelude (figma, W: tools/shared/screens-walk.js), as LOOK,
 // before relink-foreign.js and relink-detached.js.
 //   lookOf(root, target, own) → { layers: [{ id, path, depth, type, name, inSlot, fields }], unread }: all that shows
+//   lookNow(root, target, own, mains) → the same with no await, the components (mainsIn) read before
+//   mainsIn(root, which) → Map: each instance's id under a root → its component's id, null where it cannot be read
 //   differencesOf(a, b, placed) → [{ layer, field, from, to, inSlot }] between two looks, empty when they are the same
 //   cloneOn(page, host) → a clone of `host` on the throwaway page, in the screen's mode context
 //   setProps(node, want) → the properties set on an instance; what did not take, as differences
-//   fieldsOf, shown, setOf, nameOf, baseOf, OWN, COMPARED, MAX_DIFFS
+//   shown, setOf, nameOf, baseOf, OWN, COMPARED, MAX_DIFFS
 
 const MAX_DIFFS = 8;
 const setOf = (c) => (c && c.parent && c.parent.type === "COMPONENT_SET" ? c.parent : null);
@@ -88,14 +90,21 @@ function fieldsOf(x, unread) {
 // listed too and an instance's component is compared: the slot's own default put in its place is not the content kept.
 // `target`, the instance being swapped, is the one whose component is meant to change; `own`, what the screen set on it,
 // as ownOf names it)
-async function lookOf(root, target, own) {
+async function mainsIn(root, which = () => true) {
+  const all = root.findAll((x) => x.type === "INSTANCE" && which(x));
+  const ids = await Promise.all(all.map((x) => x.getMainComponentAsync().then((m) => (m ? m.id : null), () => null)));
+  return new Map(all.map((x, k) => [x.id, ids[k]]));
+}
+const underSlot = (x) => { for (let p = x.parent; p; p = p.parent) { if (p.type === "SLOT") return true; if (p.type === "INSTANCE") return false; } return false; };
+const lookOf = async (root, target, own) => lookNow(root, target, own, await mainsIn(root, underSlot));
+function lookNow(root, target, own, mains) {
   const layers = [], unread = [];
-  const go = async (x, trail, depth, inSlot) => {
+  const go = (x, trail, depth, inSlot) => {
     const hidden = x.visible === false;
     if (hidden && !inSlot) return;
     const t = [...trail, x.name], path = t.join(" / "), miss = [];
     const fields = hidden ? { visible: false } : fieldsOf(x, miss);
-    if (inSlot && x.type === "INSTANCE" && x.id !== target.id) { const m = await x.getMainComponentAsync().catch(() => null); if (m) fields.component = m.id; else miss.push("component"); }
+    if (inSlot && x.type === "INSTANCE" && x.id !== target.id) { const m = mains.get(x.id); if (m) fields.component = m; else miss.push("component"); }
     if (own && x.id === target.id) {
       for (const f of own.fields) { let v; try { v = x[f]; } catch (e) { v = undefined; } if (v === undefined) miss.push(f); else fields[f] = shown(v); }
       for (const f of own.bound) fields["binding of " + f] = (x.boundVariables || {})[f] || null;
@@ -104,9 +113,9 @@ async function lookOf(root, target, own) {
     layers.push({ id: x.id, path, depth, type: x.type, name: x.name, inSlot, fields });
     if (inSlot && !hidden && x.reactions && x.reactions.length) fields.reactions = x.reactions;
     if (hidden) return;
-    for (const c of x.children || []) await go(c, t, depth + 1, x.type === "SLOT" || (inSlot && x.type !== "INSTANCE"));
+    for (const c of x.children || []) go(c, t, depth + 1, x.type === "SLOT" || (inSlot && x.type !== "INSTANCE"));
   };
-  await go(root, [], 0, false);
+  go(root, [], 0, false);
   return { layers, unread };
 }
 const short = (v) => (v === undefined ? null : v && typeof v === "object" ? JSON.stringify(v).slice(0, 300) : v);
@@ -144,4 +153,4 @@ async function cloneOn(page, host) {
   return clone;
 }
 
-return { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, fieldsOf, lookOf, differencesOf, setProps, cloneOn };
+return { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, lookNow, mainsIn, differencesOf, setProps, cloneOn };

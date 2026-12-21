@@ -126,7 +126,7 @@ export function placeable(c, open) {
   c.createInstance = function () {
     const id = `n${++made}:${this.id}`, i = tree(L('INSTANCE', (this.parent || this).name, id, { ...copy(this.look), comp: this, componentProperties: copy(this.props || {}), children: this.kids ? this.kids(id) : [], overrides: [] }));
     const set = i.setProperties;
-    i.setProperties = function (p) { for (const k of Object.keys(p)) if (!(k in this.componentProperties)) throw new Error('in setProperties: Could not find a component property with name: ' + k); set.call(this, p); for (const x of this.findAll()) for (const [f, k] of Object.entries(x.componentPropertyReferences || {})) if (k in p) { if (f === 'mainComponent') x.comp = { ...x.comp, id: p[k] }; else x[f] = p[k]; } };
+    i.setProperties = function (p) { for (const k of Object.keys(p)) if (!(k in this.componentProperties)) throw new Error('in setProperties: Could not find a component property with name: ' + k); set.call(this, p); for (const x of this.findAll()) for (const [f, k] of Object.entries(x.componentPropertyReferences || {})) if (k in p) { if (f === 'mainComponent') x.comp = { ...x.comp, ...(this.comp.swaps || {})[p[k]], id: p[k] }; else x[f] = p[k]; } };
     i.resize = function (w, h) { this.width = w; this.height = h; };
     for (const f of ['layoutSizingHorizontal', 'layoutSizingVertical']) { let v = i[f]; Object.defineProperty(i, f, { configurable: true, enumerable: true, get() { return v; }, set(to) { if (to === 'FILL' && !(this.parent && ['HORIZONTAL', 'VERTICAL'].includes(this.parent.layoutMode))) throw new Error('in set_' + f + ': FILL can only be set on children of auto-layout frames'); v = to; } }); }
     open().appendChild(i);
@@ -149,7 +149,7 @@ export function figmaWith(pages, extra = {}) {
     createPage() {
       fig.made++;
       const p = tree({ type: 'PAGE', name: 'Page', id: 'pg' + fig.made, children: [] });
-      p.appendChild = function (c) { c.parent = this; this.children.push(c); };
+      p.appendChild = function (c) { if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = this; this.children.push(c); };
       root.children.push(onRoot(p));
       return p;
     },

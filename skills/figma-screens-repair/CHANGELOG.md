@@ -1,6 +1,6 @@
 # Changelog — figma-screens-repair
 
-- 1.16.0 (2026-12-21): `--relink --library` replaces a detached frame by an instance of the component Figma's own key names, when a clone shows the same and nothing it holds is lost; any other is offered with why. How two looks are compared moves to `relink-look.js`.
+- 1.16.0 (2026-12-21): `--relink --library` replaces a detached frame by an instance of the component Figma's own key names, when a clone shows the same and every property of every layer is equal; any other is offered with why. Looks are compared in `relink-look.js`.
 - 1.15.0 (2026-12-21): `--relink` also gives an unstyled text its one text style and swaps a part from another library for the official one a clone shows equal (`--library`); one row a screen and step, keyed as the audit's; a case file to prove them on.
 - 1.14.1 (2026-12-14): a variable the library hides from publishing (its collection's `hidden` list in the stored tokens) is no relink candidate: a tie with one binds the published one, and none is imported by key (report 486f8ca3).
 - 1.14.0 (2026-12-14): step 2 begins: `--relink` binds each unbound value to its one library variable by value, scope and default mode; others offered; a failed screen put back as it was.

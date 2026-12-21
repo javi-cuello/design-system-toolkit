@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
-import { foreignGiven, relinkRules, relinkScript } from '../scripts/session.mjs';
+import { commentedNodes, foreignGiven, relinkRules, relinkScript } from '../scripts/session.mjs';
 import { publishedKeys } from '../../../tools/shared/screens-session.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -92,12 +92,106 @@ const btn = () => component('btn');
   ok('a prototype link on it, in it, or pointing at it: offered before any import', /starts at Button,/.test(on.why) && /starts at Button \/ Label/.test((await why(child)).why) && /points at Button/.test(at.why) && at.imports === 0, JSON.stringify([on, at]));
   const h = await why(detached('1:2', 'btn', { hint: 'Mine' }));
   ok('a hidden layer with other words: offered, naming it', /^Button \/ Hint, hidden holds other words/.test(h.why), JSON.stringify(h));
+  // (the class: every property in the table, on every layer, never a list of the cases met)
+  const odd = async (name, change, said) => { const f = detached('1:2'); change(f); const r = await why(f); ok('offered: ' + name, said.test(r.why || ''), JSON.stringify(r)); };
+  await odd('its own scrolling', (f) => { f.overflowDirection = 'VERTICAL'; }, /Button holds other overflowDirection/);
+  await odd('its own padding', (f) => { f.paddingLeft = 12; }, /holds other paddingLeft/);
+  await odd('an invisible paint', (f) => { f.fills = [...f.fills, { type: 'SOLID', visible: false, opacity: 1, color: { r: 1, g: 0, b: 0 } }]; }, /holds other fills/);
+  await odd('a layer\'s constraints', (f) => { f.children[1].constraints = { horizontal: 'STRETCH', vertical: 'MIN' }; }, /Button \/ Dot holds other constraints/);
+  await odd('a layer\'s least width', (f) => { f.children[0].minWidth = 80; }, /Button \/ Label holds other minWidth/);
+  await odd('a hidden layer resized', (f) => { f.children[2].width = 55; }, /Button \/ Hint, hidden holds other width/);
+  await odd('plugin data on a layer', (f) => { f.children[1].pluginData = { k: 'v' }; }, /Button \/ Dot holds other pluginData/);
+  await odd('a property that cannot be read, on a hidden layer', (f) => { Object.defineProperty(f.children[2], 'exportSettings', { configurable: true, enumerable: true, get() { throw new Error('no'); } }); }, /^not judged: .*Hint, hidden exportSettings cannot be read/);
+  await odd('a layer whose visibility is bound', (f) => { f.boundVariables = { visible: { type: 'VARIABLE_ALIAS', id: 'V1' } }; }, /holds other boundVariables/);
+  const clicks = btn(); clicks.kids = (id) => { const k = layers({ refs: true })(id); k[1].reactions = link('9:9'); return k; };
+  ok('a prototype link the component would bring: offered', /Button \/ Dot holds other reactions/.test((await why(detached('1:2'), [clicks])).why || ''));
+  const grid = setUp([detached('1:2')], [btn()], { screenIs: { layoutMode: 'GRID' } });
+  ok('in a grid: offered', /in a grid/.test(first(await grid.run({ write: true })).why) && grid.clean());
   const extra = detached('1:2'); extra.children.push(text('Old', '1:2;o', 'Old', { visible: false }));
   ok('…one the component lacks: offered', /Button \/ Old, hidden is not in the component/.test((await why(extra)).why));
   const bound = await why(detached('1:2', 'btn', { boundVariables: { opacity: { type: 'VARIABLE_ALIAS', id: 'V1' } } }));
-  ok('a variable of its own, looking the same: offered', /its own variable on opacity/.test(bound.why), JSON.stringify(bound));
+  ok('a variable of its own, looking the same: offered', /holds other boundVariables than the component/.test(bound.why), JSON.stringify(bound));
   const threw = detached('1:2'); Object.defineProperty(threw.children[0], 'opacity', { configurable: true, get() { throw new Error('no'); } });
   ok('a look that cannot be read: not judged', /^not judged: .*opacity cannot be read/.test((await why(threw)).why));
+}
+{
+  // (inside an instance, and in its slot: each said for what it is; neither can take a new layer here)
+  const at = async (box) => { const f = detached('1:5'), t = setUp([box(f)], [btn()]), FC = FCA.composedFrame; FCA.composedFrame = async () => ({ findings: [{ kind: 'detached', by: 'figma', id: '1:5', path: 'Home / Card / Button' }] }); try { return { r: await t.run({ write: true }), f, t }; } finally { FCA.composedFrame = FC; } };
+  const own = await at((f) => F('INSTANCE', 'Card', '1:4', { comp: btn(), overrides: [], children: [f] }));
+  ok('inside an instance: offered, its layers its component\'s', /inside the instance Card, whose layers are its component's/.test(first(own.r).why) && own.f.visible && !own.r.written && own.t.fig.imports === 0, JSON.stringify(own.r));
+  const slot = await at((f) => F('INSTANCE', 'Card', '1:4', { comp: btn(), overrides: [], children: [F('SLOT', 'Content', '1:4;s', { children: [f] })] }));
+  ok('…in its slot: offered as the screen\'s own content', /in a slot of a placed component \(Content\)/.test(first(slot.r).why) && !/its component's/.test(first(slot.r).why), JSON.stringify(slot.r));
+}
+{
+  // (a button with an icon its Icon property swaps, the frame's swapped and renamed in the editor)
+  const heart = { id: 'heart', name: 'heart', parent: null }, star = { id: 'star', name: 'star', parent: null };
+  const icon = (id, comp, extra = {}) => F('INSTANCE', 'Icon', id, { comp, componentProperties: {}, overrides: [], ...extra });
+  const C = () => { const c = component('btn', { kids: (id) => [icon(id + ';i', heart, { componentPropertyReferences: { mainComponent: 'Icon#1' } })] }); c.props = { 'Icon#1': { type: 'INSTANCE_SWAP', value: 'heart' } }; c.swaps = { star, heart }; return c; };
+  const go = async (kid, c = C()) => { const f = detached('1:2'); f.children = [kid]; const t = setUp([f], [c]), w = await t.run({ write: true }); return { w, t, i: t.screen.children[0] }; };
+  const a = await go(icon('1:2;i', star, { name: 'star' }));
+  ok('a swapped icon, renamed with its component: carried', a.w.written && a.i.componentProperties['Icon#1'].value === 'star' && a.i.children[0].comp.id === 'star' && a.t.clean(), JSON.stringify(a.w));
+  const b = await go(icon('1:2;i', star, { name: 'My icon' }));
+  ok('…renamed by hand: offered', !b.w.replaced.length && b.t.screen.children[0].type === 'FRAME', JSON.stringify(b.w));
+  const fixed = C(); fixed.kids = (id) => [icon(id + ';i', heart)]; fixed.props = {};
+  const c = await go(icon('1:2;i', star), fixed);
+  ok('a nested instance swapped with no property for it: offered', /Icon holds other component than/.test(first(c.w).why), JSON.stringify(c.w));
+  const d = await go(icon('1:2;i', heart, { componentProperties: { On: { type: 'BOOLEAN', value: true } } }));
+  ok('…its own properties: offered', /Icon holds other componentProperties/.test(first(d.w).why), JSON.stringify(d.w));
+}
+{
+  // (two layers show one property)
+  const twice = (a, b, refs) => (id) => [text('A', id + ';a', a, refs ? { componentPropertyReferences: { characters: 'Label#1' } } : {}), text('B', id + ';b', b, refs ? { componentPropertyReferences: { characters: 'Label#1' } } : {})];
+  const go = async (a, b) => { const f = detached('1:2'); f.children = twice(a, b)('1:2'); const t = setUp([f], [component('btn', { kids: twice('Label', 'Label', true) })]); return t.run({ write: true }); };
+  const no = await go('Save', 'Send'), yes = await go('Save', 'Save');
+  ok('one property shown with two values: offered, naming it', /property Label two values/.test(first(no).why), JSON.stringify(no));
+  ok('…with one: carried', yes.written && yes.replaced.length === 1, JSON.stringify(yes));
+}
+{
+  const f = detached('1:2', 'btn', { explicitVariableModes: { c1: 'dark' } }), c = btn(); c.look.explicitVariableModes = {};
+  const t = setUp([f], [c]), w = await t.run({ write: true });
+  ok('its own mode: carried', w.written && JSON.stringify(t.screen.children[0].explicitVariableModes) === '{"c1":"dark"}', JSON.stringify(w));
+  const g = detached('1:2'); g.children[1].explicitVariableModes = { c1: 'dark' };
+  const r = await setUp([g], [btn()]).run({ write: true });
+  ok('…on a layer inside it: offered', /Dot holds other explicitVariableModes/.test(first(r).why), JSON.stringify(r));
+}
+{
+  // (the plugin closed at any await: none falls while the frame is hidden, so none is left hidden)
+  const f = detached('1:2'), t = setUp([f], [btn()]); let v = true, hid = 0, left = 0;
+  Object.defineProperty(f, 'visible', { configurable: true, enumerable: true, get() { return v; }, set(to) { v = to; if (!to) { hid++; Promise.resolve().then(() => { if (!v && !f.removed) left++; }); } } });
+  const w = await t.run({ write: true });
+  ok('no await between hiding the frame and its removal', w.written && hid === 1 && left === 0, JSON.stringify([hid, left, w]));
+}
+{
+  // (someone edits the frame while it is judged)
+  const f = detached('1:2'), c = btn(), t = setUp([f], [c]), make = c.createInstance; let n = 0; c.createInstance = function () { if (++n === 2) f.children[1].opacity = 0.3; return make.call(this); };
+  const r = await t.run({ write: true });
+  ok('changed while it was judged: not written', !r.written && !r.stop && /changed while it was being judged/.test(first(r).why) && t.screen.children[0] === f && f.visible && t.clean(), JSON.stringify(r));
+}
+{
+  // (time runs out in the trial)
+  const f = detached('1:2'), t = setUp([f], [btn()]), make = t.fig.createPage; t.fig.createPage = function () { globalThis.__toolkitDeadline = Date.now() + 5000; return make.call(this); };
+  globalThis.__toolkitDeadline = Date.now() + 60000; const r = await t.run({ write: true }); delete globalThis.__toolkitDeadline;
+  ok('the time gone in the trial: not written, to run again', !r.written && /run again/.test(first(r).why) && t.screen.children[0] === f && t.clean(), JSON.stringify(r));
+}
+{
+  // (the instance cannot be removed: the frame is shown all the same)
+  const f = detached('1:2'), t = setUp([f], [btn()]), put = t.screen.insertChild;
+  t.screen.insertChild = function (k, c) { put.call(this, k, c); if (this === t.screen) { c.opacity = 0.5; c.remove = () => { throw new Error('refused'); }; } };
+  const r = await t.run({ write: true });
+  ok('an instance that will not go: the frame shown, the run stopped', f.visible === true && !f.removed && r.stop === true && r.restored === false, JSON.stringify(r));
+}
+{
+  const f = detached('1:2'), t = setUp([f], [btn()]), on = await t.run({ write: true, comments: { ids: ['1:2;l'] } });
+  ok('a comment pinned in it: offered', /a comment is pinned to Button \/ Label/.test(first(on).why) && !on.unchecked && t.screen.children[0] === f, JSON.stringify(on));
+  ok('comments not read: said, on every row', /not read, Figma answered 403/.test((await t.run({ comments: { why: 'not read, Figma answered 403' } })).unchecked) && /not given/.test((await t.run()).unchecked) && !(await t.run({ comments: { ids: [] } })).unchecked);
+  const send = (status, comments) => async () => ({ ok: status === 200, status, json: async () => ({ comments }) });
+  const ids = await commentedNodes('K', { token: 't', fetch: send(200, [{ client_meta: { node_id: '1:2', node_offset: { x: 0, y: 0 } } }, { client_meta: { x: 1, y: 2 } }]) });
+  ok('…read over REST by the node each names, a refusal said', JSON.stringify(ids) === '{"ids":["1:2"]}' && /403/.test((await commentedNodes('K', { token: 't', fetch: send(403) })).why), JSON.stringify(ids));
+}
+{
+  const inner = detached('1:3', 'btn', { visible: false }), outer = detached('1:2'); outer.children.push(inner);
+  const r = await setUp([outer], [btn()]).run({ write: true });
+  ok('a hidden detached frame in it, on no row: never told to replace it first', r.offered.length === 1 && !/replace that one first/.test(first(r).why) && /Button \/ Button, hidden is not in the component/.test(first(r).why), JSON.stringify(r));
 }
 {
   const inner = detached('1:3'), outer = detached('1:2'); outer.children.push(inner);
@@ -110,6 +204,9 @@ const btn = () => component('btn');
   ok('a set\'s key: the one variant that looks the same', w.replaced.length === 1 && w.replaced[0].to === 'Button / Size=md' && t.screen.children[0].comp.key === 'b' && t.clean(), JSON.stringify(w));
   const two = await setUp([detached('1:2', 'set')], [v('a', 'Size=sm', 0.5), v('b', 'Size=md', 0.5)]).run({ write: true });
   ok('…two: offered, naming both', !two.replaced.length && /Button \/ Size=sm, Button \/ Size=md/.test(first(two).why), JSON.stringify(two));
+  const bad = v('a', 'Size=sm', 0.1); const good = v('b', 'Size=md', 0.5), t3 = setUp([detached('1:2', 'set')], [bad, good]); bad.createInstance = () => { throw new Error('broken'); };
+  const threw = await t3.run({ write: true });
+  ok('…one that throws: offered, naming it', !threw.replaced.length && /Button \/ Size=sm: .*broken/.test(first(threw).why), JSON.stringify(threw));
   const none = await setUp([detached('1:2', 'set')], [v('a', 'Size=sm', 0.1), v('b', 'Size=md', 0.2)]).run();
   ok('…none: offered with how each differs', !none.replaced.length && first(none).differs.map((d) => d.variant + ' ' + d.field).join() === 'Button / Size=sm fills,Button / Size=md fills', JSON.stringify(none));
 }

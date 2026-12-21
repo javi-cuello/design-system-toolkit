@@ -93,9 +93,24 @@ export function variableIdsOf(doc) {
   walk(doc);
   return ids;
 }
-export async function fileVariableIds(fileKey) {
+async function machineToken() {
   const V = (await import('node:module')).createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
   const token = V.tokenFor(null, null); if (!token) throw new Error('no Figma token: set one with bin/set-key');
+  return token;
+}
+/* The layer each comment of the file is pinned to, over REST (a comment on the bare canvas names none): a detached
+   frame that holds one is offered. → { ids } | { why } where they could not be read */
+export async function commentedNodes(fileKey, { token = null, fetch: send = globalThis.fetch } = {}) {
+  try {
+    const r = await send(`https://api.figma.com/v1/files/${fileKey}/comments`, { headers: { 'X-Figma-Token': token || await machineToken() } });
+    if (!r.ok) return { why: `not read, Figma answered ${r.status}` };
+    const { comments } = await r.json();
+    if (!Array.isArray(comments)) return { why: 'not read, Figma gave no list' };
+    return { ids: [...new Set(comments.flatMap((c) => [].concat(c.client_meta || []).map((m) => m.node_id).filter(Boolean)))] };
+  } catch (e) { return { why: `not read, ${String((e && e.message) || e).slice(0, 120)}` }; }
+}
+export async function fileVariableIds(fileKey) {
+  const token = await machineToken();
   const r = await fetch(`https://api.figma.com/v1/files/${fileKey}`, { headers: { 'X-Figma-Token': token } });
   if (!r.ok) throw new Error(`Figma answered ${r.status} for the file`);
   return variableIdsOf((await r.json()).document);
@@ -105,7 +120,7 @@ export async function fileVariableIds(fileKey) {
    A detached frame comes first, then a swap: each brings layers the steps after it read. */
 // (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
-  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write })' },
+  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments })' },
   { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
   { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {} })' },
   { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write })' },
@@ -115,7 +130,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
-   relink-foreign.js, foreignGiven). → { write, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
+   relink-foreign.js, foreignGiven). → { write, swept?, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
@@ -130,6 +145,8 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (the finder takes each kind of the library's published keys as a set)
     'if (given.sources) given.sources = Object.fromEntries(Object.entries(given.sources).map(([k, v]) => [k, new Set(v)]));',
     // (what the finder gives each step, seen here, so a step cannot vouch for its own count)
+    // (a run the plugin was closed on leaves its throwaway page: gone before the next one reads)
+    'const swept = await W.sweep();',
     'const finder = FCA.composedFrame; let named = null; FCA.composedFrame = async (...a) => { const r = await finder(...a); if (!named) named = r.findings; return r; };',
     `const steps = [], without = ${JSON.stringify(without)};`,
     ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: ((L) => (s) => L.${r.call})((function () {\n${r.source}\n})()) });`),
@@ -139,7 +156,7 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
     'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
-    'return { write, rows, ...(short.length && { short }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
+    'return { write, ...(swept && { swept }), rows, ...(short.length && { short }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
@@ -231,6 +248,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     try {
       // (read for the dry run too, so it plans what the write does)
       given.ids = await fileVariableIds(fileKey);
+      if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so none pinned to a detached frame is seen`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => b.short || [])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
       process.stdout.write(JSON.stringify(out, null, 1) + '\n');

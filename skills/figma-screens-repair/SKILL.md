@@ -75,8 +75,9 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **Offered, so nothing is undone.** A text with a type field bound to a variable is offered, since a style would replace the binding. So is a part the screen changed where the comparison cannot see. A hidden layer's words and a prototype link are two such changes.
 - **A detached frame.** Its component comes from the key Figma keeps on the frame, never from its name. When that key is a set's, every variant is tried, and exactly one must look the same.
 - **What it carries.** The instance takes the frame's place, name, sizing and modes. Each text, boolean and swap property takes what the frame's own layer at the same place shows.
-- **A detached frame that is offered.** One with a prototype link on it, in it or to it. One inside an instance or a grid, or holding another detached frame. One holding what the instance would lose: a hidden layer's words, a variable, a style, a note.
-- **The frame goes last.** It is hidden while its instance is read back in its place, and removed only once the two are equal.
+- **A detached frame that is offered.** One with a prototype link on it, in it or to it. One inside an instance or a grid, or holding another detached frame. One a comment is pinned to.
+- **What the instance would lose.** Every property of every layer is compared, hidden layers too, from one table (`TABLE` in `relink-detached.js`). Any difference, or a property that cannot be read, offers the frame and names it.
+- **The frame goes last.** It is hidden while its instance is read back in its place, and removed only once the two are equal. That is one step with no wait in it, so a closed plugin should leave no hidden frame (unproven in Figma). On a miss the frame is shown first, then the instance goes.
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
 - **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
 - **The write.** With `--write`, the run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
@@ -123,7 +124,9 @@ Landed in three steps, each proven on a copy of a screens file first:
 
 - Whether the key Figma keeps on a detached frame is the variant's or the set's is unprobed. Both are handled, and any other key is offered.
 - A set's key reaches a variant through the node ids Figma's REST lists give. Where they do not join, the frame is offered.
-- Comments and links to a detached frame, and data a plugin kept on it, are not checked and do not carry over.
+- Comments are read over Figma's REST when a run names its file. Where they cannot be read, `unchecked` says so on the screen's row. A comment on the bare canvas names no layer, so one beside a detached frame is not seen.
+- Data another plugin keeps on a detached frame cannot be listed, so it is not checked and does not carry over. Prototype links are looked for on the frame's own page only.
+- The part relink (`relink-foreign.js`) keeps its own narrower comparison: what the instance lists as changed, and what shows.
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
 - A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Whether a library swap keeps them in Figma is unprobed.
 - The text, part and detached frame relinks are tested on a stand-in for Figma, and have met no real file yet. Show the person the dry run on a copy before any other file.
