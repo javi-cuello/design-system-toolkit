@@ -5018,6 +5018,16 @@ export function statedIn(anatomy, hid, id, m, mainOf) {
   return at.some((w) => !!placedMatch(placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M, inner)[rel]);
 }
 
+/* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its
+   main's root at the props it is drawn at (`withOf`, by id, else its own `with`), as derive lays its insides out there,
+   so a component whose root lays out a row at one value and places its parts absolutely at another is read at the one
+   drawn; any other part's its own. Tested by test-from-code.mjs. */
+export const placedLayoutOf = (mainOf, withOf = new Map()) => (u) => {
+  if (u.kind !== 'instance') return u.layout;
+  const m = mainOf(u.component, u.key);
+  return m ? (atProps(m, withOf.get(u.id) || u.with || {}).root || {}).layout : undefined;
+};
+
 /* A part inside a placed component, in a box with no auto layout, sits where its component puts it: the design writes
    no place for it (derive.cjs, inInstance) and an instance cannot move it (Figma's help, "Apply changes to
    instances"), so none is read. A box with auto layout places its children by flow, as the design says it, and one
@@ -6243,9 +6253,51 @@ async function main() {
       // where each part sits in its parent, all four edges measured from the parent's box (as Figma measures x and y),
       // for an offset written as a token and for a point placed() never measured
       const insets = await call(L.tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), `[${laidOutOf.toString()}, ${laidOutRect.toString()}]`]);
+      // (another component's instance at the props its markup shows, by Figma's names (`w`), with the axes it would take
+      // were it not disabled (`enabledAs`) and the swaps naming the glyph it draws (`glyphOf`): read once the walk is done,
+      // for where its insides sit (layoutOf, unplacedIn) and for its `with` below)
+      const placedProps = (id, x) => {
+        const axes = L.axesOf ? L.axesOf(x.slug) : null;
+        const fc = official.get(x.slug);
+        const w = {};
+        // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
+        // variant); a flag by its presence. Never class, style or the walk's own marks
+        // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
+        // whole combinations read the same way; the value that asks for no args only where the markup states every other
+        // off, an enum at its contract's own default: placedAxes, restStated)
+        // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
+        // forced pointer state beats it)
+        // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
+        const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
+        const taken = mappingArgs([...Object.values(axes || {}), combos]);
+        const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals) });
+        Object.assign(w, pa.w);
+        if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
+        // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
+        // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
+        if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+        Object.assign(w, shownRead(fc, w, x.shown));
+        const glyphOf = [];
+        // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
+        // size, never both; a prop no drawn layer of which it drives is left its default
+        if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, swapSpelling)) { w[f] = g; glyphOf.push(f); }
+        // and content it is passed into a placeholder swap (passedSwaps)
+        if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)))) if (w[f] === undefined) w[f] = g;
+        // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
+        // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
+        // hidden layer. S2 I9)
+        if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+        // (the props the sheet states at the forced state, by Figma's names, over the markup's: withStated)
+        withStated(w, x.statedWith);
+        return { w, enabledAs: pa.enabledAs, glyphOf };
+      };
       // (a part with no place of its own inside a placed component, unplacedIn: the walk's place for it is left out too)
-      const layoutOf = (u) => (u.kind === 'instance' ? (((mainOf(u.component, u.key) || {}).anatomy || {}).root || {}).layout : u.layout);
-      for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
+      // (a placed instance's main's root at the props it is drawn at, `with`, as derive lays its insides out there: an
+      // avatar whose root lays out a row but at one appearance places its parts absolutely)
+      const withOf = new Map(raw.filter((e) => e.kind === 'instance' && e.attrs).map((e) => [e.id, placedProps(e.id, e).w]));
+      const rawWith = raw.map((e) => (withOf.has(e.id) ? { ...e, with: withOf.get(e.id) } : e));
+      const layoutOf = placedLayoutOf(mainOf, withOf);
+      for (const e of raw) if (e.parent != null && unplacedIn(rawWith, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
       // (the parent's length a share of it resolves against, as its sheet writes it, px or rem, at every decimal written:
       // its reading's two decimals would move a share of it past the half hundredth sameAsRead allows; else as read)
       // (`written`: the sheet's length only, null where it writes none, never the reading's own: stretchedLength)
@@ -6296,7 +6348,7 @@ async function main() {
             const up = raw.find((r) => r.id === e.parent);
             // (inside a placed component, a part in a box with no auto layout sits where its component puts it: the
             // design writes no place for it (derive.cjs, inInstance) and an instance cannot move it, so none is read)
-            const unplaced = unplacedIn(raw, e, layoutOf, mainOf);
+            const unplaced = unplacedIn(rawWith, e, layoutOf, mainOf);
             if (!unplaced && outOfFlowIn(up, layoutOf, (u) => mainOf(u.component, u.key))) e.position = 'absolute';
             // where the declarations centre the box in a way the table does not read (a transform that is one translate, auto
             // margins between two insets: statedCentre) and the walk measured it at the middle, centred; never a box that
@@ -6491,39 +6543,8 @@ async function main() {
         // whose args the markup carries (an attribute with that value, or one named for a true flag), else the value
         // that sets nothing; a swap at the icon it draws
         if (x.kind === 'instance' && x.attrs) {
-          const axes = L.axesOf ? L.axesOf(x.slug) : null;
-          const fc = official.get(x.slug);
-          const w = {};
-          // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
-          // variant); a flag by its presence. Never class, style or the walk's own marks
-          // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
-          // whole combinations read the same way; the value that asks for no args only where the markup states every other
-          // off, an enum at its contract's own default: placedAxes, restStated)
-          // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
-          // forced pointer state beats it)
-          // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
-          const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
-          const taken = mappingArgs([...Object.values(axes || {}), combos]);
-          const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals) });
-          Object.assign(w, pa.w);
-          if (Object.keys(pa.enabledAs).length) x.enabledAs = { ...(x.enabledAs || {}), ...pa.enabledAs };
-          if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
-          // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
-          // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
-          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
-          Object.assign(w, shownRead(fc, w, x.shown));
-          const glyphOf = [];
-          // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
-          // size, never both; a prop no drawn layer of which it drives is left its default
-          if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, swapSpelling)) { w[f] = g; glyphOf.push(f); }
-          // and content it is passed into a placeholder swap (passedSwaps)
-          if (fc) for (const [f, g] of Object.entries(passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)))) if (w[f] === undefined) w[f] = g;
-          // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
-          // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
-          // hidden layer. S2 I9)
-          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
-          // (the props the sheet states at the forced state, by Figma's names, over the markup's: withStated)
-          withStated(w, x.statedWith);
+          const { w, enabledAs, glyphOf } = placedProps(id, x);
+          if (Object.keys(enabledAs).length) x.enabledAs = { ...(x.enabledAs || {}), ...enabledAs };
           if (Object.keys(w).length) x.with = w;
           // which of them name the glyph it draws: content, which the swap test below sets aside
           if (glyphOf.length) Object.defineProperty(x, 'glyphOf', { value: glyphOf });
