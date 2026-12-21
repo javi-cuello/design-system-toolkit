@@ -37,7 +37,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const second = await readKept(outsideParts(base), read);
   ok('outside cache: a hit, every input the same, is reused unread', reads === 1 && second.kept && JSON.stringify(second.now) === JSON.stringify(first.now), [reads, second]);
   await readKept(outsideParts(base), async () => { reads++; return { error: 'broke' }; });
-  const moved = { side: 'base', label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', env: { jobs: 1, readCache: '' } };
+  const moved = { side: 'base', label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', system: 'other 1', env: { jobs: 1, readCache: '' } };
   for (const [k, v] of Object.entries(moved)) ok(`outside cache: a moved ${k} moves the key`, outsideKey(outsideParts({ ...base, [k]: v })) !== outsideKey(outsideParts(base)));
   ok('outside cache: a failed reading is never kept', reads === 1);
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
@@ -46,17 +46,41 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('outside cache: the Chrome major is in the key, as the counts\' is', outsideParts(base).chrome === chrome && outsideKey(outsideParts({ ...base, chrome: chrome + 1 })) !== outsideKey(outsideParts(base)));
   const after = await readKept(outsideParts({ ...base, copy: 'c9' }), read);
   ok('outside cache: a moved input reads again', reads === 4 && !after.kept, [reads]);
-  { // (a knowledge page is a reading's input too: changed in the tree, its key moves; added on one side, the other holds null)
-    const { kbKeys } = await import('./reading-gate.mjs');
-    const kr = path.join(R, 'kb-repo'), dir = path.join(kr, 'knowledge', 'ui', 'components'); fs.mkdirSync(dir, { recursive: true });
+  let edited = 0;
+  const midway = async () => { edited++; return { now: { panel: { sameSet: ['x'] } }, whole: true }; };
+  for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'midway' }), midway, () => false);
+  ok('outside cache: a reading whose inputs moved while it was read is never kept', edited === 2, [edited]);
+  { // (the data files a reading opens by path are its inputs too: a page, a tool's json, a standard's)
+    const { sideCodes } = await import('./reading-gate.mjs');
+    const kr = path.join(R, 'data-repo'), page = 'knowledge/ui/components/button.md', roles = 'tools/ui-check/vendor/roles.json', other = 'tools/unread/facts.json';
+    const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(kr, f)), { recursive: true }); fs.writeFileSync(path.join(kr, f), s); };
     const g = (...a) => execFileSync('git', ['-C', kr, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
-    g('init', '-q'); fs.writeFileSync(path.join(dir, 'button.md'), 'a\n'); g('add', '.'); g('commit', '-q', '-m', 'b');
-    const same = kbKeys(kr, 'HEAD');
-    ok('outside cache: knowledge pages as at the base key alike', JSON.stringify(same.head) === JSON.stringify(same.base), same);
-    fs.writeFileSync(path.join(dir, 'button.md'), 'b\n'); fs.writeFileSync(path.join(dir, 'tabs.md'), 't\n');
-    const now = kbKeys(kr, 'HEAD');
-    ok('outside cache: a changed knowledge page moves the head key', now.head['knowledge/ui/components/button.md'] !== now.base['knowledge/ui/components/button.md'], now);
-    ok('outside cache: a page only one side has is null on the other', now.base['knowledge/ui/components/tabs.md'] === null && now.head['knowledge/ui/components/tabs.md'], now);
+    for (const [f, s] of [[page, 'a\n'], [roles, '{}\n'], [other, '{}\n'], ['standards/settings.json', '{}\n'], ['tools/ui-check/README.md', 'r\n']]) put(f, s);
+    g('init', '-q'); g('add', '.'); g('commit', '-q', '-m', 'b');
+    const code = () => ({ 'tools/ui-check/reader.mjs': 'c1' }), sides = (o = {}) => sideCodes(kr, 'HEAD', { head: code, base: code, ...o });
+    const keyOf = (c) => outsideKey(outsideParts({ ...base, code: c }));
+    const was = sides();
+    ok('outside cache: a tool folder\'s data, the standards\' and the pages are in the key, on both sides alike', [page, roles, 'standards/settings.json'].every((f) => was.head[f]) && keyOf(was.head) === keyOf(was.base), was);
+    ok('…prose, and a folder no reader code runs from, are not', !was.head['tools/ui-check/README.md'] && !was.head[other], was);
+    for (const f of [page, roles, 'standards/settings.json']) {
+      const old = fs.readFileSync(path.join(kr, f), 'utf8');
+      put(f, 'moved\n');
+      const now = sides();
+      ok(`outside cache: ${f} changed moves the change's key, never the base's`, keyOf(now.head) !== keyOf(was.head) && keyOf(now.base) === keyOf(was.base), now);
+      fs.rmSync(path.join(kr, f));
+      ok(`outside cache: ${f} deleted moves the change's key`, keyOf(sides().head) !== keyOf(was.head));
+      put(f, old);
+    }
+    let read = 0;
+    const count = async () => { read++; return { now: { panel: { sameSet: ['x'] } }, whole: true }; };
+    await readKept(outsideParts({ ...base, code: sides().head }), count); await readKept(outsideParts({ ...base, code: sides().head }), count);
+    put('knowledge/ui/components/tabs.md', 't\n');
+    await readKept(outsideParts({ ...base, code: sides().head }), count);
+    ok('outside cache: a page added is read again, and the base\'s key stays', read === 2 && keyOf(sides().base) === keyOf(was.base), [read]);
+    const noBase = sides({ base: () => { throw new Error('git'); } });
+    ok('outside cache: a side whose code cannot be read is unkept, the other keeps its data files', noBase.base === null && noBase.head[page], noBase);
+    const noRev = sideCodes(kr, 'no-such-rev', { head: code, base: code });
+    ok('outside cache: data git cannot name leaves both sides unkept', noRev.head === null && noRev.base === null, noRev);
   }
   // (derive.cjs is in the gate's code, so a batch touching it always misses)
   const gateFiles = codeFiles(HERE, GATE).map((f) => path.relative(path.join(HERE, '..', '..'), f));

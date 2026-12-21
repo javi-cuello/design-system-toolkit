@@ -81,7 +81,7 @@ export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.ski
    `Reading:` trailer, which excuses, never reddens). land.mjs blames a red s_reading_gate only on a branch that touches
    one (`--reads`), never on its folder's neighbours, and never halves a batch for a culprit outside
    tools/component-contract/ (report cc0e6ef0). */
-export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../../plugins/design-system-snapshot/code.js'] };
+export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../ui-check/vendor/aria-roles.json', '../../plugins/design-system-snapshot/code.js'] };
 /* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. */
 export function readsAt(repo, revs) {
   const all = new Set();
@@ -339,11 +339,11 @@ export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.labe
    one side's new self lines ({ now }), kept by every input of that reading, byte for byte: the side's toolkit code
    (GATE's closure, path → blob id: the reader, the gate's own and the re-derive's, derive.cjs within it), the copy as
    re-derived by that side's own write.cjs, every file of it, round-trip/ too (copyOf), the ledger's base lines it is
-   held to, the held-out set, the runner, the Chrome major (the self leg reads through Chrome), node's version and the
+   held to, the held-out set, the runner, the Chrome major and the system (the self leg reads through Chrome), node's version and the
    environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
    reused, a miss read in full. Only a whole reading is kept: every eval exit 0, every component read (readOutside's
    `whole`), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept ages out only what no land used. */
-export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = chromeMajor(), node = process.version, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, env });
+export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = chromeMajor(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
 export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
 export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
 export function keptOutside(parts) {
@@ -351,12 +351,13 @@ export function keptOutside(parts) {
   try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(JSON.stringify(k.parts) === JSON.stringify(parts) && k.now)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { now: k.now }; } catch { return null; }
 }
 export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
-/* One side's reading, kept or read: `read` runs only on a miss. */
-export async function readKept(parts, read) {
+/* One side's reading, kept or read: `read` runs only on a miss, and is kept only where `still` says its inputs are the
+   ones the key names (a file edited while it was read would be kept under the old key). */
+export async function readKept(parts, read, still = () => true) {
   const k = keptOutside(parts);
   if (k) return { ...k, kept: true };
   const r = await read();
-  keepOutside(parts, r);
+  if (still()) keepOutside(parts, r);
   return r;
 }
 /* The stored browser readings a browser read of `acc` does not rewrite (parity/from-code/, whose files inputsOf leaves out,
@@ -763,23 +764,30 @@ export function takeBase(repo, base, to) {
   execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
   return path.join(to, 'tools');
 }
-/* The knowledge pages a reader reads (knowledge/ui/components), keyed as codeKey keys code: path → blob id in the working
-   tree (head) and at `base`, over the union of both sides' pages, null where a side has none. Tested by test-reading-gate.mjs. */
-export function kbKeys(repo, base, dir = 'knowledge/ui/components') {
-  const atBase = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '--name-only', base, '--', dir], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const here = fs.existsSync(path.join(repo, dir)) ? fs.readdirSync(path.join(repo, dir), { recursive: true }).map((f) => path.join(dir, String(f))).filter((f) => fs.statSync(path.join(repo, f)).isFile()) : [];
-  const rels = [...new Set([...atBase, ...here])].sort();
-  const there = new Set(here), ids = here.length ? execFileSync('git', ['-C', repo, 'hash-object', '--', ...here], { encoding: 'utf8' }).trim().split('\n') : [];
-  const byRel = new Map(here.map((r, i) => [r, ids[i]]));
-  return { head: Object.fromEntries(rels.map((r) => [r, there.has(r) ? byRel.get(r) : null])), base: keyAt(repo, base, rels) };
+/* The data files a reading can open by path, which no import names: under every tool folder `code` runs from, all but code
+   and prose; the standards' the same; every component page of the knowledge base. Found by folder, never listed by hand: a
+   listed set missed the pages, then aria-roles.json (2026-12-21). → { head, base }: path → blob id in the working tree
+   and at `base`, each side holding its own files alone. Throws where git cannot say. Tested by test-reading-gate.mjs. */
+const PAGES = 'knowledge/ui/components', NOT_DATA = /\.(mjs|cjs|js|md|sh)$/;
+export function dataKeys(repo, base, code) {
+  const dirs = [...new Set(Object.keys(code).map((f) => /^tools\/[^/]+(?=\/)/.exec(f)?.[0]).filter(Boolean)), 'standards', PAGES];
+  const git = (args, input) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', input, maxBuffer: 1 << 26 }).split('\n').filter(Boolean);
+  const data = (f) => f.startsWith(`${PAGES}/`) || !NOT_DATA.test(f);
+  const here = [...new Set(git(['ls-files', '-co', '--exclude-standard', '--', ...dirs]))].filter((f) => data(f) && fs.existsSync(path.join(repo, f))).sort();
+  const ids = here.length ? git(['hash-object', '--stdin-paths'], here.join('\n')) : [];
+  const there = git(['ls-tree', '-r', base, '--', ...dirs]).map((l) => l.split('\t')).filter(([, f]) => data(f));
+  return { head: Object.fromEntries(here.map((f, i) => [f, ids[i]])), base: Object.fromEntries(there.map(([meta, f]) => [f, meta.split(' ')[2]])) };
 }
-export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, headCode = undefined, baseCode = undefined } = {}) {
-  // (the code that keeps each side's reading: none where it cannot be read, and that side read in full, unkept)
+/* What keeps each side's reading: its code (GATE's closure) and its data files (dataKeys). A side whose code or data
+   cannot be read is null: read in full, never kept. */
+export function sideCodes(repo, base, codeOf = { head: () => codeKey(repo, codeFiles(HERE, GATE)), base: () => closureAt(repo, base, GATE) }) {
   const tried = (f) => { try { return f() || null; } catch { return null; } };
-  if (headCode === undefined) headCode = tried(() => codeKey(repo, codeFiles(HERE, GATE)));
-  if (baseCode === undefined) baseCode = tried(() => closureAt(repo, base, GATE));
-  // (the knowledge pages a reading judges a component's kind by are its inputs too: a page changed misses the cache)
-  if (headCode && baseCode) { const kb = tried(() => kbKeys(repo, base)); if (kb) { headCode = { ...headCode, ...kb.head }; baseCode = { ...baseCode, ...kb.base }; } else headCode = baseCode = null; }
+  const head = tried(codeOf.head), at = tried(codeOf.base), data = tried(() => dataKeys(repo, base, { ...head, ...at }));
+  return { head: head && data && { ...head, ...data.head }, base: at && data && { ...at, ...data.base } };
+}
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null } = {}) {
+  const { head: headCode, base: baseCode } = sideCodes(repo, base);
+  const headStill = () => sameKey(sideCodes(repo, base).head, headCode);
   const projects = req('../snapshot/projects.cjs');
   const onBaseOf = new Map(), onBase = (c) => (onBaseOf.has(c) ? onBaseOf.get(c) : onBaseOf.set(c, spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0).get(c));
   const lines = [`outside: the ${OUTSIDE_LEG} leg alone (second leg not read at land), every library at once`];
@@ -787,7 +795,7 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
   for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
     let homes;
     try { homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home))); } catch (e) { jobs.push(Promise.resolve({ lines: [`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`], skipped: 1 })); continue; }
-    for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, baseCode }));
+    for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, headStill, baseCode }));
   }
   let failed = false, skipped = 0, judged = 0;
   for (const r of await Promise.all(jobs)) { lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
@@ -813,7 +821,7 @@ async function readOutside(evalFile, root, label, ledger, { left, budget, whole 
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
    (outsideFalls `onBase`). */
-async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, baseCode }) {
+async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, headStill, baseCode }) {
   const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
   // (the copies are made one after another, synchronously: yield first, so the private readings start before them)
   await null;
@@ -839,7 +847,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
     const keyOf = (side, code, copy) => outsideParts({ side, label: h.name, code, copy, last, held });
     const readHead = () => readOutside(evalFile, c.root, h.name, ledger, { left, budget });
-    const head = headCode ? await readKept(keyOf('head', headCode, copyOf(c.root, into)), readHead) : await readHead();
+    const head = headCode ? await readKept(keyOf('head', headCode, copyOf(c.root, into)), readHead, headStill) : await readHead();
     if (head.error) return skip(head.error);
     // (a fall against the ledger's line is held to the base read again, on a second copy: the line may be older than
     // main's reader commits or the library's retaken data, and a move already on main is never the change's. The base
