@@ -26,10 +26,10 @@ import { reapChromes } from './chromes.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* No wait on the browser is without a ceiling: a request to its DevTools endpoint fails after 90 s, as a command does. */
 const ask = (url, timeout = 90_000) => fetch(url, { signal: AbortSignal.timeout(timeout) });
-/* `p`, or a refusal when the socket closes or 90 s pass first. */
-const orClosed = (ws, p, what, timeout = 90_000) => { let timer; return Promise.race([p, new Promise((_, rej) => {
+/* `p`, or a refusal when the socket closes or 90 s pass first (`end`: the caller's own, shared by its waits). */
+const orClosed = (ws, p, what, timeout = 90_000, end = Date.now() + timeout) => { let timer; return Promise.race([p, new Promise((_, rej) => {
   ws.addEventListener('close', () => rej(new Error(`the browser closed the DevTools connection before it had ${what}`)));
-  timer = setTimeout(() => { rej(new Error(`the browser has not ${what} in ${timeout / 1000}s: it has stopped answering`)); ws.close(); }, timeout);
+  timer = setTimeout(() => { rej(new Error(`the browser has not ${what} in ${timeout / 1000}s: it has stopped answering`)); ws.close(); }, Math.max(1, end - Date.now()));
 })]).finally(() => clearTimeout(timer)); };
 
 /*
@@ -127,7 +127,7 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
     if (!at) continue;
     const endpoint = `http://127.0.0.1:${at}`;
     // (`profile` is the folder it runs in: a caller's own, or the temporary one close() removes)
-    if (await ask(`${endpoint}/json/version`).then((r) => r.ok, () => false)) return { endpoint, close, profile: dir };
+    if (await ask(`${endpoint}/json/version`, Math.max(1, end - Date.now())).then((r) => r.ok, () => false)) return { endpoint, close, profile: dir };
   }
   const why = failed || `DevTools did not open in ${timeout / 1000}s`, timedOut = !failed; // (read before close(), whose kill sets failed)
   await close();
@@ -177,9 +177,10 @@ export async function pageTarget(cdp, tries = 30, timeout = 90_000) {
 /* A browser that goes away while the window is asked for fails the call: nothing listened for the close here, the one wait
    with no ceiling found on the path of a reader that sat 48 minutes on a measuring slot after its Chrome was killed (report aa1e3809). */
 export async function newPage(cdp, { timeout = 90_000 } = {}) {
+  const end = Date.now() + timeout; // one for every wait below: each its own took a slow browser past three times it
   const { webSocketDebuggerUrl } = await (await ask(`${cdp}/json/version`, timeout)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
-  await orClosed(ws, new Promise((res) => ws.addEventListener('open', res)), 'opened it', timeout);
+  await orClosed(ws, new Promise((res) => ws.addEventListener('open', res)), 'opened it', timeout, end);
   const reply = new Promise((res, rej) => {
     ws.addEventListener('message', (e) => {
       const m = JSON.parse(e.data);
@@ -188,9 +189,9 @@ export async function newPage(cdp, { timeout = 90_000 } = {}) {
     });
   });
   ws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }));
-  const { targetId } = await orClosed(ws, reply, 'opened a window', timeout);
+  const { targetId } = await orClosed(ws, reply, 'opened a window', timeout, end);
   ws.close();
-  for (let i = 0, end = Date.now() + timeout; i < 50 && Date.now() < end; i++) {
+  for (let i = 0; i < 50 && Date.now() < end; i++) {
     const list = await ask(`${cdp}/json/list`, Math.max(1, end - Date.now())).then((r) => r.json()).catch(() => []);
     const page = list.find((t) => t.id === targetId);
     if (page) return page;

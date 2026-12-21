@@ -45,7 +45,6 @@ const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'u
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
-// (and the main checkout whose train measures this run stopped as it queued: stopTrain)
 let lastSaid = '', endedRed = false, queuedOn = false;
 const say = (l) => { lastSaid = String(l).split('\n').pop().trim() || lastSaid; console.log(`land: ${l}`); };
 const PAUSE = +process.env.TOOLKIT_LAND_PAUSE || 2500; // ms between steps, so a waiter gets the lock
@@ -362,6 +361,7 @@ async function step(main, me, state) {
   const batch = g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : holdsIn(main, q, all.filter((x) => !q.includes(x)));
   // (this run's own branch held back, its commit neither on main nor in this batch: left queued, said by land())
   if (!batch.some((y) => y.branch === me.branch) && !q.some((y) => y.branch === me.branch) && readJSON(qfile(main, me.branch))) return 'held';
+  for (const x of batch) if (x.after) stopTrain(main, x.branch); // (held till now, its own run perhaps gone)
   const rest = g.slice(1);
   const base = tryGit(dir, 'rev-parse', 'origin/main').out;
   const { applied, conflicted } = replay(dir, 'origin/main', batch);
@@ -503,7 +503,7 @@ function trainMeasure(main, stopped = false) {
   const train = trainOf(main), env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
   try { spawn(process.execPath, [train, 'measure', ...(stopped ? ['--stopped'] : [])], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); if (!stopped) say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
 }
-/* bin/train stop <branch>, as the branch queues: the train's own measures still running are stopped where it changes a
+/* bin/train stop <branch>, as the branch queues, or once its --after is met: the train's own measures still running are stopped where it changes a
    file the reading gate reads (they would read main as it was, holding the lock slots this land waits on: report
    ef6a1d15), said here; train keeps which, and an end of the queue starts them again. */
 function stopTrain(main, branch) {
@@ -950,7 +950,6 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   const at = Date.now();
   writeJSON(qfile(main, branch), { branch, sha, at, pid: process.pid, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
-  stopTrain(main, branch);
   // (said, never a refusal: a git error here leaves the queue as it is)
   try { for (const o of overlaps(main, { branch, sha, after }, queued(main))) say(o); } catch { /* nothing said */ }
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
@@ -967,6 +966,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
     }
     tryGit(main, 'fetch', '-q', 'origin');
   }
+  stopTrain(main, branch); // (its hold met: a branch held back stops nothing while it waits)
   // a run inside a holder (a test, a nested call) holds nothing new
   // inside a holder (a test, a nested call) the lock is the holder's: never let go of it here
   const outer = !!process.env.TOOLKIT_LOCK_HELD;

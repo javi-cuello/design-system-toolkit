@@ -263,6 +263,26 @@ try {
     for (const s of socks) s.destroy(); half.closeAllConnections(); half.close();
   }
 
+  { // newPage's waits share one ceiling: a browser 300 ms slow at each step is refused at 400 ms, never opened at 1.2 s
+    const slow = createServer((q, s) => setTimeout(() => s.end(q.url === '/json/version' ? JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${slow.address().port}/x` }) : '[{"id":"t"}]'), 300));
+    const socks = new Set(); slow.on('upgrade', (q, sock) => {
+      socks.add(sock); sock.on('error', () => {});
+      setTimeout(() => sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`), 300);
+      const body = Buffer.from(JSON.stringify({ id: 1, result: { targetId: 't' } })); sock.once('data', () => setTimeout(() => sock.write(Buffer.concat([Buffer.from([0x81, body.length]), body])), 300));
+    });
+    await new Promise((r) => slow.listen(0, '127.0.0.1', r));
+    const e = await failure(within(5000, newPage(`http://127.0.0.1:${slow.address().port}`, { timeout: 400 }), 'newPage hung'));
+    ok('newPage gives its waits one ceiling, not one each', e instanceof Error && !/newPage hung/.test(e.message));
+    for (const s of socks) s.destroy(); slow.closeAllConnections(); slow.close();
+    // launch's probe of a DevTools that never answers ends with the launch's own limit
+    const deaf = createServer(() => {}); await new Promise((r) => deaf.listen(0, '127.0.0.1', r));
+    const dir = mkdtempSync(join(tmpdir(), 'test-cdp-')), own = join(dir, 'own'), sh = join(dir, 'chrome');
+    writeFileSync(sh, `#!/bin/sh\nmkdir -p "${own}"\necho ${deaf.address().port} > "${own}/DevToolsActivePort"\nexec sleep 30\n`, { mode: 0o755 });
+    const e2 = await failure(within(8000, launch({ chrome: sh, profile: own, timeout: 1000 }), 'launch hung'));
+    ok('launch gives its probe the time left, not 90 s', e2 instanceof Error && /did not open in 1s/.test(e2.message));
+    deaf.closeAllConnections(); deaf.close(); rmSync(dir, { recursive: true, force: true });
+  }
+
   const tabs = pool(CDP);
   const a = await within(10_000, tabs.acquire(), 'acquire');
   const b = await within(10_000, tabs.acquire(), 'acquire a second');

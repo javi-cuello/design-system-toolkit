@@ -429,6 +429,42 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
     await until(() => fs.readFileSync(held, 'utf8') === 'start\nstart\n');
     assert.equal(runsLog().filter((x) => x.measure?.log).pop().measure.plan, plan);
     r = train(main, 'measure', '--stopped'); assert.equal(r.out.trim(), '', 'started again once: nothing left to start, nothing said');
+    // each decision reads its state again (review of 6e4b06f5)
+    const starts = () => runsLog().filter((x) => x.measure?.log).length, lastPid = () => runsLog().filter((x) => x.measure?.log).pop().measure.pid;
+    const stopNow = async () => { const p = lastPid(), x = train(main, 'stop', 'worktree-rd'); assert.match(x.out, /stopped the measure/, x.out); assert.ok(await until(() => !up(p))); };
+    // stopped, and the main checkout dirty as the queue empties: refused, and status says it waits, why, and the next step
+    await stopNow(); const rp = path.join(main, 'tools/a/m9.txt'); fs.writeFileSync(rp, 'dirty\n');
+    let n = starts(); train(main, 'measure', '--stopped'); assert.equal(starts(), n);
+    r = train(main, 'status', '--plan', plan);
+    assert.match(r.out, /stopped for a land, not started again: the measure of stage S7 \(worktree-rd\); the main checkout is holding uncommitted changes\. next: .*bin\/train measure --stopped/, r.out);
+    git(main, 'checkout', '-q', '--', 'tools/a/m9.txt');
+    // a land holding the lock with the queue emptied by a withdrawal: not started under it
+    { const { hold, release } = await import('./lock.mjs'); await hold('bin/land x', { first: true, say: () => {} });
+      try { r = train(main, 'measure', '--stopped'); } finally { release(); }
+      assert.match(r.out, /no measure started: a land holds the measuring lock/, r.out); assert.equal(starts(), n); }
+    // stopped under one plan, the lander on another naming the same command, due there by its land: one start
+    land('tools/a/r.txt');
+    const plan2 = path.join(tmp, 'plan2.md'); fs.copyFileSync(plan, plan2);
+    r = train(main, 'measure', '--plan', plan2); assert.equal(starts(), n + 1, r.out);
+    assert.doesNotMatch(train(main, 'status', '--plan', plan).out, /not started again/);
+    // stopped as a front's land queues, and restarted by that land before bin/train run decides: not a second time
+    await stopNow(); n = starts();
+    { const kr = wt('kr'); edit(kr, 'tools/b/kr.txt', 'kr\n'); reviewed(kr); assert.equal(train(kr, 'ready').code, 0);
+      const lander = path.join(tmp, 'land-restarts.mjs');
+      fs.writeFileSync(lander, `#!/usr/bin/env node\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(path.join(tmp, 'land.mjs'))}, ...process.argv.slice(2)], { stdio: 'inherit' });\nspawnSync(process.execPath, [${JSON.stringify(TRAIN)}, 'measure', '--stopped'], { stdio: 'inherit' });\nprocess.exit(r.status);\n`, { mode: 0o755 });
+      process.env.TOOLKIT_TRAIN_LAND = env.TOOLKIT_TRAIN_LAND = lander;
+      try { r = train(main, 'run', '--now', '--plan', plan); } finally { process.env.TOOLKIT_TRAIN_LAND = env.TOOLKIT_TRAIN_LAND = path.join(tmp, 'land.mjs'); }
+      assert.match(r.out, /landed 1 of 1/, r.out); assert.equal(starts(), n + 1, r.out); }
+    // a branch queued while a decider holds measure.pid: stop waits for it, then takes what it started
+    { const pf = path.join(state, 'measure.pid'), busy = spawn('sleep', ['30']); fs.writeFileSync(pf, String(busy.pid));
+      const c = spawn(process.execPath, [TRAIN, 'stop', 'worktree-rd'], { cwd: main, env }), p = lastPid(); const done = new Promise((res) => c.on('close', res));
+      await new Promise((res) => setTimeout(res, 1500)); assert.ok(up(p), 'stop waits for the decider');
+      busy.kill(); await done; assert.ok(await until(() => !up(p)), 'then stops'); }
+    // a measure gone, its pid another process's now: neither running nor killed
+    { const other = spawn('sleep', ['30']), log = path.join(tmp, 'reused.log'); fs.writeFileSync(log, 'train: measure begins\n');
+      fs.appendFileSync(path.join(state, 'runs.jsonl'), `${JSON.stringify({ at: Date.now(), measure: { ...runsLog().filter((x) => x.measure?.log).pop().measure, log, pid: other.pid, started: Date.now() } })}\n`);
+      assert.match(train(main, 'status', '--plan', plan).out, /: stopped; measure `sh .*held\.sh`/, 'a reused pid is no running measure');
+      r = train(main, 'stop', 'worktree-rd'); assert.doesNotMatch(r.out, /stopped/, r.out); assert.ok(up(other.pid)); other.kill(); }
     fs.writeFileSync(gate2, ''); fs.rmSync(sg); await new Promise((res) => setTimeout(res, 1500));
     fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
 

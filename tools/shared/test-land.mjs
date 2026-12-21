@@ -955,12 +955,14 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(o.code, 1, o.out);
   assert.match(o.out, /held back until af gate commit/, o.out);
   assert.ok(queued(main).some((q) => q.branch === 'worktree-af-z' && q.after === 'af gate commit'), 'Z stays queued with its after');
+  assert.equal(trainCalled('stop worktree-af-z'), 0, 'held back, it stops no measure');
   add(W, 'w-after.txt', 'w: lands alone');
   o = await quiet(() => land(W)); assert.equal(o.code, 0, o.out);
   assert.throws(() => remoteHas('z-after.txt'), 'Z is not landed with W: its commit is not on main');
   add(G, 'g-after.txt', 'af gate commit');
   o = await quiet(() => land(G)); assert.equal(o.code, 0, o.out);
   assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z rides in the batch that carries its commit, its own run gone');
+  assert.equal(trainCalled('stop worktree-af-z'), 1, 'and stops the measures then');
   assert.match(o.out, /worktree-af-z: rides with worktree-af-g, which carries af gate commit/, o.out);
   assert.doesNotMatch(o.out, /hold is dropped/, o.out);
   assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue');
