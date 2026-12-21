@@ -986,6 +986,7 @@ tools/toolkit-check/test-restated.mjs                            -
 tools/toolkit-check/test-review-run.mjs                          home:toolkit  # reads the project names on this machine, through projects.cjs, to hold unnamed to them
 tools/toolkit-check/test-separation.mjs                          tree,lockdir  # a worktree of this commit for the gates that read projects only where their code moved; the reading gate names the lock
 tools/toolkit-check/test-sandbox-paste.mjs                       -
+tools/toolkit-check/test-translators.mjs                         -
 tools/toolkit-check/test-twins.mjs                               -
 tools/ui-check/test-axe.mjs                                      chrome
 tools/ui-check/test-check.mjs                                    chrome

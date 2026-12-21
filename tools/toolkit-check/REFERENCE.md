@@ -34,6 +34,10 @@ Every assertion a skill's `tests/cases.md` says it runs still exists in the test
 
 `owned.json` lists the jobs the toolkit owns (token build, parity, lint…); the check fails a repo that writes one again instead of calling the toolkit.
 
+## `translators.mjs` + `translators.json`
+
+`translators.json` lists each translator: what it turns, its sources, where its output counts what it could not read, the test per source that removes a fact and sees it said, and in `owed` what is missing. `not` holds the candidates that translate nothing, by reason. Candidates are tracked scripts named `to-*`, `from-*` or `derive*`, and scripts a `SKILL.md` names; a translator neither finds is added by hand. The check reads that a named test exists, never what it proves. `--strict` exits 1 while anything is owed.
+
 ## `leftovers.mjs`
 
 Worktrees, branches and stashes left behind. `sweep` (the closing pass, so the Stop hook) parks each piece of work's worktree (`.claude/worktrees/<work>`) unlanded and a week untouched — loose files committed on its branch first; its folder goes, its branch stays, `bin/worktree <work>` reopens it; never one a running session made, reopened or works in, one mid-merge, cherry-pick or rebase, or one holding an ignored file of its own (a `.env`) — and removes each worktree and its branch, and each other branch, that is clean, over a day old and merged into main (nothing past main, or merging it into main changes nothing: `git merge-tree` gives main's own tree, which holds for a rebase, a cherry-pick or a squash and not for a same-subject commit main lacks, or every commit's patch is on main, `git cherry` printing no `+` line, which holds for a branch landed as a rebased copy whose lines main has edited since; a worktree holding main never), and names each tip so a removal can be undone, and says so in a line; `leftovers` (bin/check, a warning) lists the rest over a day old (unmerged, dirty, every stash) with the session that left each when known. Nothing dirty, unmerged or stashed is ever removed.

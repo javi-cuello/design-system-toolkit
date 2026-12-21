@@ -1,0 +1,432 @@
+{
+  "_note": "Every file that turns a design, a contract or code into another form (toolkit-standard §D 15), and every candidate that does not, with why. `count` is where its output counts what it could not read; `gapTests` names, per source, the test that removes a fact and sees it said; `owed` says what is missing. Checked by translators.mjs.",
+  "translators": [
+    {
+      "path": "tools/component-contract/derive.cjs",
+      "turns": "design → contract",
+      "sources": [
+        "design"
+      ],
+      "count": "the contract's `unstated`: { gaps, assisted }",
+      "gapTests": {
+        "design": "tools/component-contract/test-contract.mjs#default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant"
+      },
+      "owed": "the `flip-pairing` kind still assists: a gap, or a fact the design states"
+    },
+    {
+      "path": "tools/component-contract/from-code.mjs",
+      "turns": "code → contract",
+      "sources": [
+        "code",
+        "design"
+      ],
+      "count": "the reading's `assisted` list, by rule, and its `notes`",
+      "gapTests": {
+        "code": "tools/component-contract/test-from-code.mjs#the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so"
+      },
+      "owed": "the count in the one shape (`unstated`); a test that a fact missing from the design is a gap (today a name decides and the guess is said)"
+    },
+    {
+      "path": "tools/component-contract/to-figma.mjs",
+      "turns": "contract → Figma",
+      "sources": [
+        "contract",
+        "library"
+      ],
+      "count": "the drawing's `missing` rows",
+      "gapTests": {
+        "contract": "tools/component-contract/test-to-figma.mjs#makeProps: a text, boolean or swap whose default the contract does not state is not made, said",
+        "library": "tools/component-contract/test-to-figma.mjs#its fills, dash and corners left as Figma makes them and said"
+      },
+      "owed": "the count in the one shape (`unstated`) on the drawn frame; the screens leg's guessed places (the plan's audit)"
+    },
+    {
+      "path": "tools/component-contract/to-markup.mjs",
+      "turns": "contract → markup",
+      "sources": [
+        "contract",
+        "library"
+      ],
+      "count": "the file's own list of what it leaves unsaid (`unsaidOf`)",
+      "gapTests": {
+        "contract": "tools/component-contract/test-to-markup.mjs#a string with no default nor words, a number with no default",
+        "library": "tools/component-contract/test-to-markup.mjs#unsaidOf: a placed component no library holds"
+      },
+      "owed": "the count in the one shape (`unstated`) in the banner"
+    },
+    {
+      "path": "tools/component-contract/to-code.mjs",
+      "turns": "contract → CSS",
+      "sources": [
+        "contract",
+        "library"
+      ],
+      "count": null,
+      "gapTests": {
+        "library": "tools/component-contract/test-to-code.mjs#are never taken by their names: each drawn without, its setting named"
+      },
+      "owed": "a count in the stylesheet's banner; a test that a fact missing from the contract is a gap"
+    },
+    {
+      "path": "tools/component-contract/css.mjs",
+      "turns": "a contract part's fields → CSS declarations",
+      "sources": [
+        "contract"
+      ],
+      "count": "the `unread` list it returns",
+      "gapTests": {},
+      "owed": "the count in the one shape (`unstated`) in its callers; a test that a missing field is a gap"
+    },
+    {
+      "path": "tools/component-contract/contract-rows.mjs",
+      "turns": "contract → table rows",
+      "sources": [
+        "contract"
+      ],
+      "count": null,
+      "gapTests": {},
+      "owed": "a count of facts a row leaves out; a test that a missing one is a gap (a component with no contract is named already)"
+    },
+    {
+      "path": "tools/component-contract/rest-walk.mjs",
+      "turns": "Figma's REST answer → snapshot",
+      "sources": [
+        "design"
+      ],
+      "count": "the reading's `unmeasured` list",
+      "gapTests": {
+        "design": "tools/component-contract/test-rest-walk.mjs#a component placed from another file by key is no node here: it throws, and the reading says it"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "plugins/design-system-snapshot/code.js",
+      "turns": "design → snapshot",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {
+        "design": "plugins/design-system-snapshot/tests/test-walk.mjs#an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed"
+      },
+      "owed": "a count of the facts left unrecorded, in the snapshot"
+    },
+    {
+      "path": "tools/tokens/from-snapshot.mjs",
+      "turns": "design snapshot → DTCG tokens",
+      "sources": [
+        "design"
+      ],
+      "count": "the report's `warnings` and `skipped`",
+      "gapTests": {
+        "design": "tools/tokens/test-from-snapshot.mjs#a snapshot without text-style bindings is refused, never guessed at"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "tools/tokens/dtcg.js",
+      "turns": "a snapshot's plain data → DTCG tokens",
+      "sources": [
+        "design"
+      ],
+      "count": "the warnings it returns to from-snapshot.mjs",
+      "gapTests": {
+        "design": "tools/tokens/test-dtcg.js#an AUTO the collector could not measure is omitted and says so"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "tools/tokens/build-tokens.mjs",
+      "turns": "DTCG tokens → CSS",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {
+        "design": "tools/tokens/test-build-tokens.mjs#with no resolver, the build says so, naming the collection and the base it took"
+      },
+      "owed": "a count: the base mode and the colour scheme it takes by name are said on the console only"
+    },
+    {
+      "path": "tools/tokens/generate-ts.mjs",
+      "turns": "DTCG tokens → TypeScript",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {},
+      "owed": "a count, and a test that a missing fact is a gap"
+    },
+    {
+      "path": "tools/snapshot/recipes.cjs",
+      "turns": "stored screens → screen recipes",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {
+        "design": "tools/snapshot/test-recipes.mjs#an unbound value is its raw number, marked, so it shows as what to fix"
+      },
+      "owed": "a count of the values it marks"
+    },
+    {
+      "path": "tools/docs-site/build.mjs",
+      "turns": "snapshot → docs site",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {},
+      "owed": "a count shown on the page as a data field, and a test that a missing fact is a gap"
+    },
+    {
+      "path": "tools/parity/propose.mjs",
+      "turns": "design and code → screens map",
+      "sources": [
+        "design",
+        "code"
+      ],
+      "count": null,
+      "gapTests": {},
+      "owed": "a count of pairs proposed by place and shape, marked as taken from there; a gap test for each source"
+    },
+    {
+      "path": "skills/figma-component-descriptions/scripts/composition.js",
+      "turns": "design → each component's composition",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {},
+      "owed": "a count, and a test that a part it cannot read is a gap"
+    },
+    {
+      "path": "skills/figma-component-descriptions/scripts/sections.mjs",
+      "turns": "composition → description lists",
+      "sources": [
+        "design"
+      ],
+      "count": "each row's `gaps`",
+      "gapTests": {
+        "design": "skills/figma-component-descriptions/tests/test-sections.mjs#sections: with no settings the state line is not guessed, and the gap says so"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "skills/figma-components-audit/scripts/from-snapshot.mjs",
+      "turns": "snapshot → the scanner's facts",
+      "sources": [
+        "design"
+      ],
+      "count": "the families named in `UNSEEN`",
+      "gapTests": {
+        "design": "skills/figma-components-audit/tests/test-from-snapshot.mjs#and names the families it cannot see"
+      },
+      "owed": "the count in the one shape (`unstated`), per fact rather than per family"
+    },
+    {
+      "path": "skills/figma-foundations-audit/scripts/from-snapshot.mjs",
+      "turns": "snapshot → the scanner's facts",
+      "sources": [
+        "design"
+      ],
+      "count": "`pagesWithNoComponent` and `namesNotSettled`",
+      "gapTests": {
+        "design": "skills/figma-foundations-audit/tests/test-foundations.mjs#a page no component reaches is named, not silently clean"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "skills/figma-properties-table/scripts/properties-table.js",
+      "turns": "design → properties table",
+      "sources": [
+        "design"
+      ],
+      "count": "the `unreadable` count it returns",
+      "gapTests": {
+        "design": "skills/figma-properties-table/tests/test-properties-table.js#the skipped layer is counted as unreadable"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "skills/figma-tokens-examples/scripts/tokens-mapping.js",
+      "turns": "a library's variables → tokens table",
+      "sources": [
+        "library"
+      ],
+      "count": "the `issues` it returns",
+      "gapTests": {
+        "library": "skills/figma-tokens-examples/tests/test-tokens-mapping.mjs#rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
+      },
+      "owed": "the count in the one shape (`unstated`)"
+    },
+    {
+      "path": "skills/figma-doc-generator/scripts/docgen.js",
+      "turns": "design → a documentation page's rows",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {
+        "design": "skills/figma-doc-generator/tests/test-docgen.js#stylesFromSnapshot: a snapshot without authored units is refused, not guessed"
+      },
+      "owed": "a count of what the page leaves out"
+    },
+    {
+      "path": "skills/figma-doc-generator/scripts/recipes.js",
+      "turns": "rows → documentation page",
+      "sources": [
+        "design"
+      ],
+      "count": null,
+      "gapTests": {
+        "design": "skills/figma-doc-generator/tests/test-recipes.js#metric tables: an unanswered unit is refused, never defaulted"
+      },
+      "owed": "a count of what the page leaves out"
+    },
+    {
+      "path": "skills/figma-screens-repair/scripts/relink.js",
+      "turns": "a screen's raw values → the library's variables",
+      "sources": [
+        "design",
+        "library"
+      ],
+      "count": "the `offered` rows",
+      "gapTests": {
+        "library": "skills/figma-screens-repair/tests/test-relink.mjs#offered with its two candidates, never bound to a guess"
+      },
+      "owed": "the count in the one shape (`unstated`); a test that a value missing from the design is a gap"
+    },
+    {
+      "path": "skills/figma-screens-repair/scripts/repair.js",
+      "turns": "a screen's overrides → the library's values",
+      "sources": [
+        "design",
+        "library"
+      ],
+      "count": "each screen's `left`, with why",
+      "gapTests": {
+        "design": "skills/figma-screens-repair/tests/test-repair.mjs#a revert on a text styled in parts is left to a step by hand, nothing written"
+      },
+      "owed": "the count in the one shape (`unstated`); a test that a value missing from the library is a gap"
+    }
+  ],
+  "not": [
+    {
+      "reason": "audits or verifies: reports what it finds, turns nothing into another form",
+      "paths": [
+        "skills/figma-component-descriptions/scripts/consumer-usage.js",
+        "skills/figma-component-descriptions/scripts/enumerate.js",
+        "skills/figma-component-descriptions/scripts/sweep-diff.mjs",
+        "skills/figma-component-descriptions/scripts/verify.js",
+        "skills/figma-components-audit/scanner/audit.js",
+        "skills/figma-components-audit/scanner/sweep.js",
+        "skills/figma-components-audit/scripts/probes.js",
+        "skills/figma-doc-generator/scripts/describe-coverage.mjs",
+        "skills/figma-doc-generator/scripts/verify.js",
+        "skills/figma-foundations-audit/scripts/foundations.js",
+        "skills/figma-plugin-creator/scripts/conformance.mjs",
+        "skills/figma-screens-audit/scripts/screens.js",
+        "skills/figma-variable-audit/scripts/descriptions.js",
+        "skills/figma-variable-audit/scripts/extensions.js",
+        "skills/figma-variable-audit/scripts/links.js",
+        "skills/figma-variable-audit/scripts/report.mjs",
+        "skills/humanizer/scripts/scan-tells.py",
+        "tools/component-validator/validate.mjs",
+        "tools/parity/gates.mjs",
+        "tools/parity/run.mjs",
+        "tools/ui-check/axe.mjs",
+        "tools/ui-check/check.mjs",
+        "tools/shared/screens-diff.mjs",
+        "tools/shared/screens-walk.js",
+        "tools/memory-check/check.mjs",
+        "tools/memory-check/sessions.mjs"
+      ]
+    },
+    {
+      "reason": "reads a file to compare it with another: hashes and dumps, no new form",
+      "paths": [
+        "skills/figma-file-diff/scripts/coverage-body.mjs",
+        "skills/figma-file-diff/scripts/coverage-test.js",
+        "skills/figma-file-diff/scripts/dump-node.js",
+        "skills/figma-file-diff/scripts/inventory.js",
+        "skills/figma-file-diff/scripts/manifest.js",
+        "skills/figma-file-diff/scripts/report.mjs",
+        "skills/figma-file-diff/scripts/serialise.js"
+      ]
+    },
+    {
+      "reason": "writes text or a setting it was handed, or that a project recorded",
+      "paths": [
+        "skills/figma-component-descriptions/scripts/apply.js",
+        "skills/figma-component-descriptions/scripts/sync-header.js",
+        "skills/figma-doc-generator/scripts/describe-write.js",
+        "skills/figma-prose-spacing/scripts/prose-spacing.js"
+      ]
+    },
+    {
+      "reason": "fills or finds a contrast grid from colours and ids it was given; an id or a value it cannot read stops the run",
+      "paths": [
+        "skills/figma-contrast-matrix/scripts/build-matrix-script.py",
+        "skills/figma-contrast-matrix/scripts/discover-node-map.js",
+        "skills/figma-contrast-matrix/scripts/find-grid-instances.js",
+        "skills/figma-contrast-matrix/scripts/read-ramp-hexes.js"
+      ]
+    },
+    {
+      "reason": "generates from the person's answers or a given colour, not from a design, contract or code",
+      "paths": [
+        "skills/oklch-color-scale-system/scripts/generate.js",
+        "skills/oklch-color-scale-system/scripts/recover.js",
+        "skills/type-scale/scripts/generate.mjs"
+      ]
+    },
+    {
+      "reason": "copies a scaffold, a shared block or a folder list; its source is the toolkit or the folder names",
+      "paths": [
+        "skills/figma-plugin-creator/scripts/scaffold.mjs",
+        "skills/figma-plugin-creator/assets/fetch-queue.js",
+        "skills/figma-plugin-creator/assets/figui3.js",
+        "skills/frontend-build/scripts/sass-entry.mjs",
+        "skills/frontend-build/scripts/scaffold-design-system.mjs",
+        "plugins/_shared/sync.mjs",
+        "tools/project-check/split-decisions.mjs"
+      ]
+    },
+    {
+      "reason": "forwards to tools/tokens/build-tokens.mjs, which is listed",
+      "paths": [
+        "skills/frontend-build/scripts/build-tokens.mjs"
+      ]
+    },
+    {
+      "reason": "primitives a listed translator draws with (docgen.js, recipes.js)",
+      "paths": [
+        "skills/figma-doc-generator/scripts/figma-helpers.js"
+      ]
+    },
+    {
+      "reason": "prints or carries a script that is judged where it lives (repair.js, screens.js)",
+      "paths": [
+        "skills/figma-screens-audit/scripts/session.mjs",
+        "skills/figma-screens-repair/scripts/session.mjs",
+        "tools/shared/screens-session.mjs"
+      ]
+    },
+    {
+      "reason": "the toolkit's own machinery: hashes, locks, browsers, routing, records, paths, test stand-ins",
+      "paths": [
+        "skills/figma-properties-table/scripts/hash.js",
+        "tools/figma-audit/rows.mjs",
+        "tools/figma-audit/scores.mjs",
+        "tools/figma-audit/stages.mjs",
+        "tools/shared/cdp.mjs",
+        "tools/shared/fake-clone.mjs",
+        "tools/shared/lock.mjs",
+        "tools/shared/model-routing.mjs",
+        "tools/shared/overrides.mjs",
+        "tools/snapshot/projects.cjs"
+      ]
+    }
+  ]
+}

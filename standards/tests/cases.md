@@ -503,4 +503,5 @@ Runs: `node tools/claude-hooks/test-facts-read.mjs`, `node tools/toolkit-check/t
 ## S42 · A translator writes what its source states, and says what it could not read — NOT WALKED
 Fixture: the toolkit's files that turn a design, a contract or code into another form, each with a fact removed from its source.
 Assert: the output names the fact as a gap, or marks its value as taken from elsewhere, counts both, and no done or strict number includes it; no default, pattern, first match or position stands in for it.
-Not walked. No registry says which files these are, nor which hold a test of a removed fact.
+Not walked whole. `translators.json` lists 26 translators, each owing something: some a test of a removed fact, most the count in one shape. Walked 2026-12-21, the list only: test-translators 17 passed, each wrong registry seen red in a fixture; the outputs themselves were not read.
+Runs: `node tools/toolkit-check/test-translators.mjs`.

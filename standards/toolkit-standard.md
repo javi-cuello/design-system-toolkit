@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.114.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.114.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -717,9 +717,11 @@ A token or name a run could not confirm in the source is written with `[check-to
 
 *Why:* a name matching the project's formula is evidence about the *formula*, not about the token's existence, and the two are indistinguishable in output. Unmarked, a plausible invented name gets pasted into code, where it fails as a missing variable long after the run that produced it. The flag costs nothing when wrong and prevents the one failure that is expensive to trace back. Any other guessed fact (an alignment, a default, which copy of a component is meant) reads the same way: as something the source said, and a count that includes it calls done what nobody read.
 
-*Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. Whether every translator meets it is owed until each is checked.
+*Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. What each translator still owes is in `tools/toolkit-check/translators.json`.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the closing pass, question 10 of §D 0.
+*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist" — the list only: every script found by its name or named by a skill is declared, with what it owes.
+
+*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — what each one writes, at the closing pass, question 10 of §D 0.
 
 ### 16 · A documentation run refills; it never invents anatomy
 
