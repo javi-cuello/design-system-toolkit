@@ -29,7 +29,7 @@ Two example recommendations:
 
 ### Naming effort
 
-- Name the effort level, never "default". The default is medium on Opus 5.6, Opus 5.5, Sonnet 5.6 and Haiku 5.5, and high on every other Claude model that takes effort (Anthropic's effort page, read 2026-12-21).
+- Name the effort level, never "default". The default is medium on Opus 5.6, Opus 5.5, Sonnet 5.6 and Haiku 5.5. It is high on every other model that takes effort (Anthropic's effort page, as read in December 2026).
 - If the effort level is not visible, mention effort only when it clearly matters.
 - Effort clearly matters at the top: the highest level for plugin design and deep research. Low is fine for pure math tasks.
 

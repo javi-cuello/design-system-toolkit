@@ -1,4 +1,6 @@
-# Eval cases — ds-model-routing (v1.4.2)
+# Eval cases — ds-model-routing (v1.4.3)
+
+**Walked: 2026-12-21 for 1.4.3** — one line changed, which models default to medium effort; no case asserts a default level, so each still holds.
 
 **Walked: 2026-12-02 for 1.4.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 
