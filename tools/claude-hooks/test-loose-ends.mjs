@@ -179,14 +179,15 @@ test('the branch check refuses what a branch adds after the gate, warns what it 
     g({}, 'checkout', '-q', '-b', 'work');
     const old = { GIT_AUTHOR_DATE: '2026-12-01T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-01T10:00:00Z' };
     fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n'); g(old, 'commit', '-q', '-am', 'older: a silent catch');
-    const clean = checkBranch(dir, { base: 'main', ctx });
+    const within = Date.parse('2026-12-20T12:00:00Z'); // inside the warning window, whatever today is (2026-12-21: the real clock passed warnUntil and main went red)
+    const clean = checkBranch(dir, { base: 'main', ctx, now: within });
     assert.equal(clean.refused.length, 0, 'a commit authored before the gate is warned only');
     assert.deepEqual(clean.warned.map((h) => h.kind), ['empty-catch']);
     fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n// TODO wire it\n'); g({ GIT_AUTHOR_DATE: '2026-12-20T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-20T10:00:00Z' }, 'commit', '-q', '-am', 'newer: wired, the rest for now');
-    const now = checkBranch(dir, { base: 'main', ctx });
+    const now = checkBranch(dir, { base: 'main', ctx, now: within });
     assert.deepEqual(now.refused.map((h) => h.kind).sort(), ['deferral', 'todo'], 'a newer commit is held, its message too');
     fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n// TODO wire it\ntry { h(); } catch {}\n');
-    const tree = checkBranch(dir, { base: 'main', ctx });
+    const tree = checkBranch(dir, { base: 'main', ctx, now: within });
     assert.ok(tree.refused.some((h) => h.commit === 'uncommitted' && h.kind === 'empty-catch'), 'a line not yet committed is held');
     assert.equal(tree.commits, 2);
     // (the review of LE2: the warning window closes, an untracked file is read, and the messages alone are checked)
