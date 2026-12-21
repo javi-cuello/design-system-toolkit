@@ -1683,6 +1683,16 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     flowSelector('track', new Set(['track']), 'block') === '[data-contract-turn="track"]' && flowSelector('icon', new Set(['track']), 'block') === '[data-contract-id="icon"]'
     && flowSelector('end', new Set(), 'contents') === '[data-contract-id="end"] > :first-child'); }
 
+// a padding below 0 is read back from the margins to-code writes on the children in the flow (css.mjs `inset`)
+{ const { insetPadding } = await import('./from-code.mjs');
+  const m = (top, end, bottom, start) => ({ top, end, bottom, start });
+  const row = insetPadding(null, 'row', [m(-2, 0, 0, 0), m(-2, -4, 0, 0)]);
+  ok('a row: the last child\'s end margin below 0 is the end padding, every child\'s top alike the top, read on the child it is on',
+    JSON.stringify(row) === JSON.stringify({ padding: { top: -2, end: -4, bottom: 0, start: 0 }, from: { top: 0, end: 1 } }), JSON.stringify(row));
+  ok('…a column takes the first\'s top and the last\'s bottom; a side read above 0, a margin at or above 0, or children apart across it, nothing',
+    JSON.stringify(insetPadding(null, 'column', [m(-3, 0, 0, 0), m(0, 0, -1, 0)]).padding) === JSON.stringify({ top: -3, end: 0, bottom: -1, start: 0 })
+    && insetPadding({ top: 0, end: 4, bottom: 0, start: 0 }, 'row', [m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(-2, 0, 0, 0), m(0, 0, 0, 0)]) === null && insetPadding(null, 'row', []) === null); }
+
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's
 // <SelectClearIcon>; read under Select's name, the second trip's mapping named a layer the design has not)

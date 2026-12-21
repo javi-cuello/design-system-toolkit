@@ -1547,13 +1547,17 @@ function ownable(c, id, t = HOUSE) {
 const paints = (v) => !!v && v !== CLEARED && v !== UNCLIPPED;
 export const paintsAny = (c, id) => PAINTS.some((k) => [c.anatomy[id], ...(c.variants || []).map((v) => (v.add || {})[id])].some((e) => e && paints(e[k])) || (c.variants || []).some((v) => v.set && paints(v.set[`${id}.${k}`])));
 
-// the boxes whose gap is below 0 in the base or any variant (rules.mjs: CSS says it as pull-backs)
-const PULLS = new WeakMap();
-function everPulls(c, below) {
-  const known = PULLS.get(c);
+// the boxes whose gap is below 0 in the base or any variant (rules.mjs: CSS says it as pull-backs); with `test` and
+// `memo`, the boxes whose layout meets that test instead (insetting: a padding below 0)
+const PULLS = new WeakMap(), INSETS = new WeakMap();
+const gapBelow = (l, below) => l.gap != null && belowZero(l.gap, below);
+// a flex layout with a side of padding below 0 (css.mjs says it as its children's margins: insetOf)
+const padBelow = (l, below) => !!(l.padding && l.direction && l.direction !== 'grid' && SIDES4.some((k) => belowZero(l.padding[k], below)));
+function everPulls(c, below, test = gapBelow, memo = PULLS) {
+  const known = memo.get(c);
   if (known && known.below === below) return known.ids;
   const ids = new Set();
-  const look = (id, l) => { if (l && l.gap != null && belowZero(l.gap, below)) ids.add(id); };
+  const look = (id, l) => { if (l && test(l, below)) ids.add(id); };
   const kind = (id) => ((c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
   for (const [id, e] of Object.entries(c.anatomy || {})) look(id, e.layout);
   for (const v of c.variants || []) {
@@ -1563,8 +1567,20 @@ function everPulls(c, below) {
   }
   // an instance's insides are its own sheet's
   for (const id of [...ids]) if (kind(id) === 'instance') ids.delete(id);
-  PULLS.set(c, { below, ids });
+  memo.set(c, { below, ids });
   return ids;
+}
+/* The margins a child in the flow of box `p` says for p's padding below 0 (CSS has none: css.mjs `inset`): across the
+   flow, both sides on every child; along it, the start on the first and the end on the last. Each side the box's padding
+   where it is below 0, else 0, so a combination back to 0 or more unsets the base's. Tested by test-to-code.mjs. */
+export function insetOf(p, first, last, below) {
+  const l = p.layout || {}, pad = l.padding || {}, row = l.direction !== 'column';
+  const at = (k) => (belowZero(pad[k], below) ? pad[k] : 0);
+  const [crossA, crossB, mainA, mainB] = row ? [['margin-block-start', 'top'], ['margin-block-end', 'bottom'], ['margin-inline-start', 'start'], ['margin-inline-end', 'end']] : [['margin-inline-start', 'start'], ['margin-inline-end', 'end'], ['margin-block-start', 'top'], ['margin-block-end', 'bottom']];
+  const out = { [crossA[0]]: at(crossA[1]), [crossB[0]]: at(crossB[1]) };
+  if (first) out[mainA[0]] = at(mainA[1]);
+  if (last) out[mainB[0]] = at(mainB[1]);
+  return out;
 }
 
 /* The nearest placed instance a part is inside, where none above it sits in a slot: the component whose own part it is
@@ -1991,7 +2007,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // gap of 0 or more unsets it rather than keeping the base's
   const pulling = everPulls(c, t.belowZero);
   const turned = turnedParts(c);
-  const firstInFlow = (pid) => Object.entries(a).filter(([, x]) => x.parent === pid && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0))[0]?.[0];
+  const inFlow = (pid) => Object.entries(a).filter(([, x]) => x.parent === pid && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
+  const firstInFlow = (pid) => inFlow(pid)[0]?.[0];
+  // a box whose padding is below 0 in any combination: its children in the flow say it as margins in every one (insetOf)
+  const insetting = everPulls(c, t.belowZero, padBelow, INSETS);
   // a placed component's insides are its own stylesheet's (code-standard rule 5): this one stops at the instance
   // (a slot's sample is this one's own drawing, its fallback: to-markup draws it while the caller passes nothing)
   const inside = (id) => { for (let p = a[id].parent; p; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') return true; return false; };
@@ -2181,6 +2200,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // the first in the flow, 0 for the first and for a placed part, 0 where the gap is not below 0 (a variant's own
     // value, never an unset that would leave the base's)
     const pull = e.parent && pulling.has(e.parent) ? (e.position === 'absolute' || e.absolute || firstInFlow(e.parent) === id || !pulls(parent) ? 0 : parent.layout.gap) : null;
+    const flowOf = e.parent && insetting.has(e.parent) && !(e.position === 'absolute' || e.absolute) ? inFlow(e.parent) : null;
+    const inset = flowOf && flowOf.length ? insetOf(parent, flowOf[0][0] === id, flowOf[flowOf.length - 1][0] === id, t.belowZero) : null;
     // a size Figma keeps only while the part is empty (derive's whileEmpty): written under `::empty` (chain: while it holds
     // no element), never as a minimum the filled part keeps
     // (a slot's sample frame says nothing of what a caller puts there: its empty size is the sample's, written on its own
@@ -2199,7 +2220,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread, rooms, before, after } = declarations(e, { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, rooms, before, after } = declarations(e, { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -2285,7 +2306,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v, ...(SIZE.test(p) && { hook: '' }) });
       } else if (turnBoxed(e, parent)) {
-        const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, words: null };
+        const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
         const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell]].filter(([, v]) => v !== undefined));

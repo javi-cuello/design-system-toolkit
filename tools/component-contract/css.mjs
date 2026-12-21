@@ -113,7 +113,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility;
@@ -126,14 +126,21 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const done = new Set();
   const take = (k) => { done.add(k); return e[k]; };
 
-  if (pull != null) put(pullProp(!row), len(pull), literal(pull));
+  // a parent's padding below 0, which no CSS padding says (css-box-4 §3: negative values are invalid), said on its
+  // children in the flow as the margin on that side (`inset`, to-code insetOf): an item's negative margin shrinks the
+  // room it takes in its flex line by as much (css-flexbox-1 §9.2, the margin box), so the parent hugs that much less
+  // and the child stands out past its edge, as Figma lays a negative padding out. Where it says the side a pull back
+  // says, it is that side's (the first in the flow pulls back by 0)
+  if (inset) for (const [prop, v] of Object.entries(inset)) put(prop, len(v), literal(v));
+  if (pull != null && !(inset && pullProp(!row) in inset)) put(pullProp(!row), len(pull), literal(pull));
   const l = take('layout');
   // a layout's padding, top, end, bottom, start (the sheet writer says four that differ logically, to-code's sheetOf
   // paddingLines)
   const padding = (lay) => {
     const pad = lay.padding || {};
     if (!SIDES.some((s) => pad[s] !== undefined)) return;
-    const four = SIDES.map((s) => len(pad[s] ?? 0));
+    // (a side below 0 is written 0: its children say it, `inset`)
+    const four = SIDES.map((s) => len(belowZero(pad[s], below) ? 0 : pad[s] ?? 0));
     put('padding', four[0] === four[2] && four[1] === four[3] ? (four[0] === four[1] ? four[0] : `${four[0]} ${four[1]}`) : four.join(' '), SIDES.some((s) => literal(pad[s])) ? NOTE : undefined);
   };
   if (l && holds && l.direction === 'grid') {

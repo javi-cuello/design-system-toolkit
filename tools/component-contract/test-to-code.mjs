@@ -1505,6 +1505,20 @@ const require = createRequire(import.meta.url);
   ok('a variant back to a gap of 0 or more says 0 for the pull, never unset, and replays the same', has(sheet, /data-loose[^{]*> \.stack__b$/, { 'margin-inline-start': '0' }) && !sets(sheet, 'unset') && selfCheck(c).length === 0);
 }
 
+// a padding below 0 (Figma lays it out as a negative inset: the box hugs that much less, its layers stand out past it;
+// CSS has none): written 0, its children in the flow say it as margins, the first at the start along the flow, the last
+// at the end, every one across it; a variant whose padding is not below 0 says 0 for each, never keeps the base's
+{
+  const box = { kind: 'container', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: -2, end: -4, bottom: 0, start: 0 } } };
+  const c = { contract: 1, component: 'Chip', props: { flat: { type: 'boolean', default: false } }, anatomy: { root: box, dot: { kind: 'container', parent: 'root', order: 0, position: 'absolute', absolute: { x: 0, y: 0 }, width: 4, height: 4 }, a: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8 }, b: { kind: 'container', parent: 'root', order: 2, width: 8, height: 8 } }, variants: [{ when: { flat: true }, set: { 'root.layout': { ...box.layout, padding: { top: 0, end: 0, bottom: 0, start: 0 } } } }] };
+  const sheet = toCss(c, 'chip');
+  ok('a padding below 0 is written 0, never below it', !holds(sheet, 'padding', /-/));
+  ok('its children say it: the last in the flow its end, every one its top, the first its start of 0, a placed part nothing',
+    has(sheet, /\.chip > \.chip__b$/, { 'margin-inline-end': '-0.25rem', 'margin-block-start': '-0.125rem' }) && has(sheet, /\.chip > \.chip__a$/, { 'margin-block-start': '-0.125rem', 'margin-inline-start': '0' })
+    && !has(sheet, /\.chip > \.chip__a$/, { 'margin-inline-end': '-0.25rem' }) && !has(sheet, /\.chip > \.chip__dot$/, { 'margin-block-start': '-0.125rem' }));
+  ok('a variant back to a padding of 0 says 0 for each margin, never unset, and replays the same', has(sheet, /data-flat[^{]*> \.chip__b$/, { 'margin-inline-end': '0', 'margin-block-start': '0' }) && !sets(sheet, 'unset') && selfCheck(c).length === 0);
+}
+
 // a placed icon whose insides are its component's (derive drops them) takes its glyph's colour from that component
 // at the instance's props, per variant, as an opened one's recorded glyph gives it
 {

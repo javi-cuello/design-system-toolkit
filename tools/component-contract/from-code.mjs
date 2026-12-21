@@ -3437,6 +3437,26 @@ export function foreignAsInstance(fromCode) {
    (expand keeps a field no variant sets, so the swapped glyph would carry the base icon's key), else none (undefined). */
 export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, name) || (baseKey ? null : undefined);
 
+/* A flex box's padding below 0, as css.mjs says it (`inset`: CSS has none), from `padding` as read (null where all 0), its
+   `direction` and its children in the flow's margins as rendered (`margins`, in order, each { top, end, bottom, start } in
+   px, the start by the child's direction): a side read at 0 takes the margin below 0 that the first child renders at
+   the start along the flow, the last at the end, or that every child renders alike across it. `from` names, per side
+   taken, the child it was read on (its token is there: INSET_PROPS). Null where no side is taken. Tested by
+   test-from-code.mjs. */
+export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
+export function insetPadding(padding, direction, margins) {
+  if (!margins.length) return null;
+  const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
+  let out = null; const from = {};
+  for (const k of ['top', 'end', 'bottom', 'start']) {
+    if (((padding || {})[k] || 0) !== 0) continue;
+    const i = along[k], v = i != null ? margins[i] && margins[i][k] : margins.every((m) => m && m[k] === margins[0][k]) ? margins[0][k] : null;
+    if (!(v < 0)) continue;
+    out = { top: 0, end: 0, bottom: 0, start: 0, ...(out || padding || {}), [k]: v };
+    from[k] = i ?? 0;
+  }
+  return out && { padding: out, from };
+}
 /* A box's padding as the contract's sides, from its computed style: start and end by its direction (right to left, the
    start is the right edge), as the design's start is the reading edge; `px` reads a length. Self-contained: run in the
    page (from-code's walk). With paddingCss, the property each side's token is read from. Tested by test-from-code.mjs. */
@@ -6213,7 +6233,7 @@ async function main() {
       // A fixed size keeps the length it renders at, which is the length written; a placed part is phase 5's.
       // where no rule sets display, the box's own (a span is inline, a div block): the computed value, which for
       // display is what was written or the element's default, never a measurement
-      const unsized = [], pulledBy = {};
+      const unsized = [], pulledBy = {}, insetBy = {};
       const shown = await call(L.tab, (src) => { const turnOf = new Function(`return ${src}`)(); return Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => { const P = turnOf(n, getComputedStyle).up; return [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, P ? getComputedStyle(P).display : 'block']]; })); }, turnOf.toString());
       // where each part sits in its parent, all four edges measured from the parent's box (as Figma measures x and y),
       // for an offset written as a token and for a point placed() never measured
@@ -6383,6 +6403,16 @@ async function main() {
             e.layout.gap = lengthOf(lay.gap) ?? at;
             pulledBy[e.id] = { from: nextSel, props: ['margin-inline-start', 'margin-block-start', 'margin-left', 'margin-top'] };
           }
+          // a padding below 0, said as its children's margins (css.mjs `inset`: CSS has no padding below 0): a side the box
+          // renders at 0 takes the margin below 0 its first child in the flow renders at the start along it, its last at
+          // the end, and every one alike across it
+          const flow = lay.direction !== 'grid' && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
+          if (flow && flow.length) {
+            const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
+            const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl'; return { top: parseFloat(st.marginTop), bottom: parseFloat(st.marginBottom), start: parseFloat(r ? st.marginRight : st.marginLeft), end: parseFloat(r ? st.marginLeft : st.marginRight) }; }), sels);
+            const got = insetPadding(e.layout.padding, lay.direction, ms);
+            if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
+          }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
           const v = sizeFromCss(axis, own, up, { root: e.parent == null }).value;
@@ -6531,7 +6561,9 @@ async function main() {
         if (x.layout) {
           // a 0 padding the code writes is said, as it writes it (paddingSaid)
           // (its padding as written, each side's token: paddingRead)
-          await paddingRead(x.layout, x.rtl, (p) => authoredSide(L.tab, styledAt(id), p, !!x.rtl, styles), (v, p) => tok('space', v, `${id}.padding`, [p]));
+          // (a side below 0 its children say: its token on the child's margin, insetBy)
+          const insetSide = (p) => { const k = Object.entries(paddingCss(x.rtl)).find(([, q]) => q === p)?.[0]; return insetBy[id] && insetBy[id][k]; };
+          await paddingRead(x.layout, x.rtl, (p) => authoredSide(L.tab, styledAt(id), p, !!x.rtl, styles), (v, p) => (insetSide(p) ? tok('space', v, `${id}.padding`, insetSide(p).props, insetSide(p).from) : tok('space', v, `${id}.padding`, [p])));
           // a gap below 0 was written as the second child's pull back: its token is there
           const pulled = pulledBy[id];
           if ('gap' in x.layout) x.layout.gap = pulled ? await tok('space', x.layout.gap, `${id}.gap`, pulled.props, pulled.from) : await tok('space', x.layout.gap, `${id}.gap`, [x.layout.direction === 'column' ? 'row-gap' : 'column-gap', 'gap']);
