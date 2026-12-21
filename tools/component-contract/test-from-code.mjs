@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
+import { swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -3075,6 +3075,17 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const at = (sel) => writtenByHolder(selectorParts(sel), 'tip', 'root');
     ok('a host\'s rule on its own part, a placed instance nested in the component read, is that placement\'s override; the instance\'s own sheet is not', at('.host > .host__tip') && !at('.tip') && !at('.tip > .tip'));
     globalThis.document = was3; }
+  // (an instance whose host draws no box is read off the control inside it, styledAt's `[data-contract-id="card/btn"] > button`:
+  // its own host is no holder, so its own sheet's `ds-btn > button` is its own; the rule of the component read, or of a
+  // host around it, on that control is an override, and so is one that set its hook on its host)
+  { const node = (parentElement, ...qs) => ({ parentElement, matches: (q) => qs.includes(q) });
+    const top = node(null, '.page', '[data-contract-id="root"]'), card = node(top, '.card', '.page > .card', '[data-contract-id="card"]');
+    const inst = node(card, 'ds-btn', '.card__btn', '.card > .card__btn', '[data-contract-id="card/btn"]'), control = node(inst, 'button', 'ds-btn > button', 'ds-btn:where([data-size="s"]) > button', '.card > .card__btn > button', '.page .card__btn > button');
+    const at = '[data-contract-id="card/btn"] > button', was4 = globalThis.document; globalThis.document = { querySelector: (q) => (q === at ? control : q === '[data-contract-id="root"]' ? top : null) };
+    const by2 = (sel) => writtenByHolder(selectorParts(sel), at, '[data-contract-id="root"]', '[data-contract-id="card/btn"]');
+    ok('a placed instance read off the control inside it: its own host\'s rule on that control is its own sheet\'s, a holder\'s around it an override',
+      !by2('ds-btn > button') && !by2('ds-btn:where([data-size="s"]) > button') && by2('.card > .card__btn > button') && by2('.page .card__btn > button') && by2('.card > .card__btn'));
+    globalThis.document = was4; }
   globalThis.document = was;
   // (a colour keyed to the mark it colours, to-code's rule of a swapped drawing's own colour, is that drawing's: one on
   // the part's own rule, or keyed to another mark, is this component's)
@@ -5941,6 +5952,56 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const got = (raw) => JSON.stringify(passedSwaps(panel, 'p', raw, (sl) => lib[sl], (nm) => Object.values(lib).find((y) => y.component === nm)));
   ok('passedSwaps: several slots in one box, as many components placed there: each slot the one at its own place',
     got([{ id: 'p/x', kind: 'instance', parent: 'p', slug: 'a' }, { id: 'p/y', kind: 'instance', parent: 'p', slug: 'b' }, { id: 'p/z', kind: 'instance', parent: 'p', slug: 'c' }]) === '{"slot <Foot>":"End","slot <Head>":"Top","slot <Body>":"Mid"}');
+  // (a slot left its placeholder is drawn there still, under its own id, to-markup's data-figma-id, or one named for its
+  // component where the markup says none: it holds its place)
+  const at = (n, slug) => ({ id: `p/${n}`, kind: 'instance', parent: 'p', slug }), own = (n) => at(n, 'slot');
+  ok('passedSwaps: a slot left at its default holds its place, and is given nothing',
+    got([own('sHead'), at('y', 'b'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Body>":"Mid"}'
+    && got([at('x', 'a'), own('sBody'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Head>":"Top"}'
+    && got([at('x', 'a'), own('sBody'), own('sFoot')]) === '{"slot <Head>":"Top"}'
+    && got([own('slot'), at('y', 'b'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Body>":"Mid"}', got([own('sHead'), at('y', 'b'), at('z', 'c')]));
+  // (a layer hidden on the instance itself, no prop saying so, leaves fewer drawn than there are slots: placed only
+  // between those known by their ids, else unread)
+  ok('passedSwaps: a slot whose place among those drawn cannot be told is left unread, never the first for all',
+    got([at('y', 'b'), at('z', 'c')]) === '{}' && got([at('x', 'a')]) === '{}'
+    && got([at('x', 'a'), own('sBody')]) === '{"slot <Head>":"Top"}', got([at('y', 'b'), at('z', 'c')]));
+  // (what stands in a slot's place of no contract the library holds, another library's instance, counts too)
+  ok('passedSwaps: another library\'s component in one slot holds its place',
+    got([{ id: 'p/q', kind: 'container', parent: 'p', foreign: 'Else/Thing' }, at('y', 'b'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Body>":"Mid"}');
+  // (nor is an icon drawn as a mark in a slot, or the component's own part between two slots, any slot's content)
+  const mid = { ...panel, anatomy: { ...panel.anatomy, title: { kind: 'instance', parent: 'root', component: 'Kit/Mid', order: 0.5 } } };
+  ok('passedSwaps: a slot\'s icon mark holds its place, and the component\'s own part between two slots takes none',
+    got([{ id: 'p/sHead', kind: 'graphic', parent: 'p', asset: 'star' }, at('y', 'b'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Body>":"Mid"}'
+    && got([{ id: 'p/star', kind: 'graphic', parent: 'p', asset: 'star' }, at('y', 'b'), at('z', 'c')]) === '{"slot <Foot>":"End","slot <Body>":"Mid"}'
+    && JSON.stringify(passedSwaps(mid, 'p', [at('x', 'a'), at('title', 'b'), at('y', 'b'), at('z', 'c')], (sl) => lib[sl], () => null)) === '{"slot <Foot>":"End","slot <Head>":"Top","slot <Body>":"Mid"}');
+  // (each slot's layer at another size is another layer, sHeadL, one prop driving both: only those drawn at the props count)
+  const L = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order }), by = (nm) => Object.values(lib).find((y) => y.component === nm), read = (fc, raw, w) => JSON.stringify(passedSwaps(fc, 'p', raw, (sl) => lib[sl], by, w));
+  const sized = { ...panel, props: { size: { type: 'enum', values: ['s', 'l'], default: 's', figma: 'Size' }, head: { ...panel.props.head, swaps: ['sHead', 'sHeadL'] }, body: { ...panel.props.body, swaps: ['sBody', 'sBodyL'] } },
+    anatomy: { root: { kind: 'container' } }, variants: [{ when: { size: 's' }, add: { sHead: L(0), sBody: L(1) } }, { when: { size: 'l' }, add: { sHeadL: L(0), sBodyL: L(1) } }] };
+  const both = [at('x', 'a'), at('y', 'b')];
+  ok('passedSwaps: only the slots\' layers drawn at the instance\'s props are counted, not another size\'s',
+    ['s', 'l'].every((v) => read(sized, both, { Size: v }) === '{"slot <Head>":"Top","slot <Body>":"Mid"}'), read(sized, both, { Size: 's' }));
+  // (a slot a boolean shows, its placeholder replaced by what it is passed: its layer is found nowhere, so the boolean
+  // reads off (shownState) and the layer is in none drawn at the props read; as many placed as there are slots with it on
+  // says it is there, as many as without it says it is not)
+  const shown = { ...panel, props: { head: panel.props.head, body: panel.props.body, foot: panel.props.foot, showBody: { type: 'boolean', default: true, figma: 'Show body', shows: ['sBody'] } },
+    anatomy: { root: { kind: 'container' }, sHead: L(0), sFoot: L(2) }, variants: [{ when: { showBody: true }, add: { sBody: L(1) } }] };
+  const off = { 'Show body': shownState([], false) }, three = [at('x', 'a'), at('y', 'b'), at('z', 'c')];
+  ok('passedSwaps: a slot whose boolean reads off as its placeholder is replaced is counted where the page draws one more',
+    read(shown, three, off) === '{"slot <Head>":"Top","slot <Body>":"Mid","slot <Foot>":"End"}'
+    && read(shown, [three[0], three[2]], off) === '{"slot <Head>":"Top","slot <Foot>":"End"}', read(shown, three, off));
+}
+{ // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
+  // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is
+  // drawn takes the glyph drawn there; content no glyph contends is taken as passed; one already read stands
+  const fc = { component: 'Panel', props: { head: { type: 'instance', figma: '<Head>', swaps: ['sHead'] }, mark: { type: 'instance', figma: '<Mark>', swaps: ['mark'] } },
+    anatomy: { root: { kind: 'container' }, sHead: { kind: 'instance', parent: 'root', component: 'Slot', order: 0 }, mark: { kind: 'instance', parent: 'root', component: 'Star', order: 1 } } };
+  const got = (glyphs, layerGlyphs, passed, w = {}) => JSON.stringify(swapsRead(fc, w, { glyphs, layerGlyphs }, passed, (g) => g));
+  ok('swapsRead: content passed where the page draws none of the swap\'s layers beats a glyph inside it; a glyph in a drawn layer beats content',
+    got(['menu', 'bell'], [['mark', ['bell']]], { '<Head>': 'Top' }) === '{"w":{"<Mark>":"bell","<Head>":"Top"},"glyphOf":["<Mark>"]}'
+    && got(['menu'], [['sHead', ['menu']], ['mark', []]], { '<Head>': 'Top' }) === '{"w":{"<Head>":"menu"},"glyphOf":["<Head>"]}'
+    && got(['menu'], [], {}) === '{"w":{"<Head>":"menu","<Mark>":"menu"},"glyphOf":["<Head>","<Mark>"]}'
+    && got([], [], { '<Head>': 'Top' }, { '<Head>': 'Said' }) === '{"w":{},"glyphOf":[]}', got(['menu', 'bell'], [['mark', ['bell']]], { '<Head>': 'Top' }));
 }
 { // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
   // component's name; a placeholder left in place, or a drawing there, gives nothing

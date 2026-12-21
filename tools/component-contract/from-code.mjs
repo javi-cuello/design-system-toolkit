@@ -1075,9 +1075,9 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
    code key, else of the same Figma name (a snackbar's two-line layers held at no combination drawn, S2 I9).
    Tested by test-from-code.mjs. */
 /* The second trip's contract in derive's convention: a nested instance (one inside another placed one) whose look field
-   the first reading leaves unsaid, as the placed component's own there (said only where this component writes it), says
-   it as the placed component places it, since a contract's unsaid field is the nested one's component's own (derive keeps
-   one that differs from it; to-code draws it so). Fields it says stand, and one the nested one's component gives at the
+   the first reading leaves unsaid, as the placed component's own there (said only where a rule of this component's, or of
+   a host the nested one sits in, writes it: writtenByHolder), says it as the placed component places it, since a
+   contract's unsaid field is the nested one's component's own (derive keeps one that differs from it; to-code draws it so). Fields it says stand, and one the nested one's component gives at the
    props the reading places it at is its own, left unsaid. `scope`: an anatomy or a variant's add, beside the whole
    (`all`) it sits in; `set`: that variant's set, whose host props (`<host>.with`) and swap (`<host>.component`,
    `<host>.key`) place it there, not the base's. Known limit: a base anatomy's nested instance is said as the base host
@@ -2588,6 +2588,19 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = () => 
   return out;
 }
 
+/* What a placed instance's swaps are read as, by Figma name, beside the props read (`w`), and which of them name a glyph it
+   draws (`glyphOf`): a glyph goes to the swap that drives a layer drawn at these props (glyphSwaps); content it is passed
+   (`passed`, passedSwaps) to its own, where neither the props nor a glyph give it. A swap none of whose layers the page
+   draws (`x.layerGlyphs`: a slot whose placeholder the content took the place of) is that content, never a glyph drawn
+   elsewhere in it. Tested by test-from-code.mjs. */
+export function swapsRead(fc, w, x, passed, figmaName) {
+  const out = {}, glyphOf = [];
+  const unfound = (f) => Object.values(fc.props).some((p) => p.figma === f && (p.swaps || []).length && !(x.layerGlyphs || []).some(([l]) => p.swaps.includes(l)));
+  for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaName)) if (passed[f] === undefined || !unfound(f)) { out[f] = g; glyphOf.push(f); }
+  for (const [f, g] of Object.entries(passed)) if (w[f] === undefined && out[f] === undefined) out[f] = g;
+  return { w: out, glyphOf };
+}
+
 /* A box read back as the shape the design draws there, changed in place: a full-round empty box where the design has
    an ellipse; an empty box with no auto layout where it has another shape, not an icon (a divider, a swatch:
    to-markup writes a shape as an empty element, which draws as a box). Tested by test-from-code.mjs. */
@@ -2719,17 +2732,19 @@ export function selectorParts(list) {
 /* In the page: whether a rule's selector list reaches the element through the component read (its root, or an element
    between it and the element, a placed host the instance sits in, matches a compound before the last of a selector the
    element matches): this component's rule on a placed instance, or a host's on its own part, never the instance's own
-   (a host's main places the part, its overrides kept through a swap). `parts` is selectorParts of the list, worked out
-   beside the page. */
-export function writtenByHolder(parts, elSel, rootSel) {
+   (a host's main places the part, its overrides kept through a swap). `instSel`, the instance's own element, where the
+   element asked of is one inside it (the control of a host that draws no box, styledAt): the holders stand above it, so
+   its host's rule on its control is its own sheet's. `parts` is selectorParts of the list, worked out beside the page. */
+export function writtenByHolder(parts, elSel, rootSel, instSel = elSel) {
   const el = document.querySelector(elSel), root = document.querySelector(rootSel);
   if (!el || !root) return false;
   const ok = (q, n) => { try { return n.matches(q); } catch { return false; } };
   // (or an element it sits in, where the rule set a placed component's hook there, read through on this one: hookFrom)
   // (up to the component read's root, no further)
   const up = []; for (let n = el; n; n = n === root ? null : n.parentElement) up.push(n);
-  // (the holders: the root and every element between it and the element, the element itself never)
-  const holders = [root, ...up.slice(1).filter((n) => n !== root)];
+  // (the holders: the root and every element between it and the instance, the instance and what it holds never)
+  const inst = instSel === elSel ? 0 : up.findIndex((n) => ok(instSel, n));
+  const holders = [root, ...(inst < 0 ? [] : up.slice(inst + 1).filter((n) => n !== root))];
   return parts.some((p) => up.some((n) => ok(p.text, n)) && p.compounds.slice(0, -1).some((c) => holders.some((h) => ok(c, h))));
 }
 
@@ -3545,9 +3560,9 @@ export function wholeShadowStyle(layers, named, effects, key, coloursOf = (l) =>
   return effects.find((fx) => key(of(fx)) === key(layers));
 }
 
-/* Whether a placed instance's field is this component's own drawing: a rule of this component's reaching the instance
-   (`byHolder`, writtenByHolder over the winning rule's `selector`), or an opacity written inline on it (`inline`, the
-   winning declaration's value where no rule's selector won), which no placed component's own sheet writes. */
+/* Whether a placed instance's field is this component's own drawing: a rule of this component's, or of a host
+   placed in it, reaching the instance (`byHolder`, writtenByHolder over the winning rule's `selector`), or an
+   opacity written inline on it (`inline`, the winning declaration's value where no rule's selector won), which no placed component's own sheet writes. */
 export function instanceWrites(field, selector, byHolder, inline = null) {
   return !!(selector && byHolder) || (field === 'opacity' && !selector && inline != null);
 }
@@ -5387,6 +5402,37 @@ export function swapLayerOf(design, at, k, fc, prop, under) {
   });
   return hits.some((h) => h && h.mine) && !hits.some((h) => h && h.other);
 }
+/** Which of the read layers (`raw`, in the page's order) stands in the place of the layer `sp` a swap of `fc`'s swaps, in
+ * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose place needs no telling;
+ * null where the place cannot be told, or its own layer still stands there. Several in one box (a navigation's header,
+ * content and footer slots) are matched by their order, what is left at its default holding its place: a layer found by
+ * its own id parts the box, and between two such the rest are matched where as many are drawn as there are slots. Counted
+ * are the slots drawn at these props (`here`), not another size's; and, where the page draws that many, one a boolean read
+ * off shows: a placeholder replaced by what it is passed is found nowhere, so its boolean reads off (shownState). `all`:
+ * the component's layers at any variant. Tested by test-from-code.mjs (passedSwaps). */
+function slotPlace(fc, all, id, sp, raw, w0, here) {
+  const boxOf = (l) => (l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : ''), dir = boxOf(sp), under = dir ? `${id}/${dir}` : id, props = Object.values(fc.props || {});
+  const slotsOf = (p) => (p.type === 'instance' && p.figma ? p.swaps || [] : []).filter((l) => boxOf(l) === dir && all[l] && all[l].kind === 'instance');
+  const slots = new Set(props.flatMap(slotsOf));
+  if (props.filter((p) => slotsOf(p).length).length === 1) return undefined;
+  const shows = props.filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).some((l) => slots.has(l)));
+  const on = shows.length ? atProps(fc, { ...w0, ...Object.fromEntries(shows.map((p) => [p.figma, true])) }) : here;
+  const drawn = [...slots].filter((l) => on[l]);
+  if (!drawn.includes(sp)) return null;
+  if (drawn.length === 1) return undefined;
+  // (what stands in a slot: an instance, another library's, an icon's mark, or a slot's own layer however it is drawn; the
+  // component's own parts are none, kept only to part the box where they are drawn by their own id)
+  const layer = (e) => (e.id.startsWith(`${id}/`) ? e.id.slice(id.length + 1) : null);
+  const page = raw.filter((e) => e.parent === under && (e.kind === 'instance' || e.foreign || e.asset || slots.has(layer(e)))), at = (l) => page.findIndex((e) => layer(e) === l);
+  if (at(sp) >= 0) return null;
+  const line = Object.keys(on).filter((l) => drawn.includes(l) || at(l) >= 0).sort((a, b) => (on[a].order ?? 0) - (on[b].order ?? 0)), i = line.indexOf(sp);
+  const before = line.slice(0, i).findLast((l) => at(l) >= 0), after = line.slice(i).find((l) => at(l) >= 0);
+  const between = (xs, a, b) => xs.slice(a + 1, b < 0 ? undefined : b);
+  const open = between(line, line.indexOf(before), line.indexOf(after));
+  const there = between(page, at(before), at(after)).filter((e) => !all[layer(e)] || slots.has(layer(e)));
+  const match = [open, open.filter((l) => here[l])].find((ls) => ls.length === there.length) || [];
+  return there[match.indexOf(sp)] || null;
+}
 /** What a placed component's swap of a drawing (a placeholder in its layer, a picker's options slot, a list item's
  * divider) is given, read from what the page draws there: a component of the library's under the swapped layer's parent
  * in place of the placeholder, or a drawing as the swapped layer itself (its own id, never a sibling drawing in that box,
@@ -5413,11 +5459,9 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       // iconIcon given Search walked as its search), never another drawing in its box
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
       const fit = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).filter(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)));
-      // (several swaps' layers in one box, a navigation's header, content and footer slots, as many components placed
-      // there: each slot is given the one at its own place, in the order the layers stand, never the first for all)
-      const sibs = Object.values(fc.props || {}).filter((r) => r.type === 'instance' && r.figma).flatMap((r) => r.swaps || []).filter((l, i, a) => a.indexOf(l) === i && (here[l] || all[l]) && (here[l] || all[l]).kind === 'instance' && (l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : '') === dir)
-        .sort((a, b) => ((here[a] || all[a]).order ?? 0) - ((here[b] || all[b]).order ?? 0));
-      const m = (sibs.length > 1 && fit.length === sibs.length ? fit[sibs.indexOf(sp)] : fit[0])?.[1];
+      // (the one known by its own layer, its id or, a drawing's, what the design says swaps there; else by its place)
+      const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x)), place = known || !fit.length ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here);
+      const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
     }
   }
@@ -6344,15 +6388,9 @@ async function main() {
         // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
         Object.assign(w, shownRead(fc, w, x.shown));
-        const glyphOf = [];
-        // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
-        // size, never both; a prop no drawn layer of which it drives is left its default
-        // and content it is passed into a placeholder swap (passedSwaps); a swap none of whose layers the page draws (a
-        // slot whose placeholder the content passed took the place of) is that content, never a glyph drawn elsewhere in it
-        const passed = fc ? passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)) : {};
-        const unfound = (f) => Object.values(fc.props).some((p) => p.figma === f && (p.swaps || []).length && !(x.layerGlyphs || []).some(([l]) => p.swaps.includes(l)));
-        if (fc) for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, swapSpelling)) if (passed[f] === undefined || !unfound(f)) { w[f] = g; glyphOf.push(f); }
-        for (const [f, g] of Object.entries(passed)) if (w[f] === undefined) w[f] = g;
+        // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
+        const given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)), swapSpelling) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+        Object.assign(w, given.w);
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
         // hidden layer. S2 I9)
@@ -6637,12 +6675,12 @@ async function main() {
         // as `visible`), stops its component's clip, `clipless` as one drawn past it is; a rule of the placed component's
         // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
         // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
-        if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.clipless = true; }
+        if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]', boxSelector(id, null)))) x.clipless = true; }
         // (an icon mark, a placed component drawn as one box, likewise: a clip this component's own rule stops there is
         // said, UNCLIPPED, as the design states it on the instance; unsaid it reads as its component's own clip, and the
         // part as the component's own. S2: a swipe row's list item's trailing icon, more_vert's clip stopped. Asked only
         // where the component its mark names (data-key, else its name) clips at the props it says, as for an instance)
-        if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.overflow = UNCLIPPED; }
+        if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]', boxSelector(id, null)))) x.overflow = UNCLIPPED; }
         delete x.slug; delete x.attrs; delete x.statedWith; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
@@ -6650,7 +6688,7 @@ async function main() {
           if (x[f] === undefined) continue;
           let mine = false;
           // (its opacity compounds its host's and its root's, placedBoxOf: written on either is its own)
-          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
+          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]', boxSelector(id, null)), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
           // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
           // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;
