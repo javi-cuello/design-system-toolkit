@@ -730,9 +730,9 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
 export function takeBase(repo, base, to) {
   const has = (d) => { try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${base}:${d}`], { stdio: 'ignore' }); return true; } catch { return false; } };
   const tar = `${to}.tar`;
-  execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' });
-  fs.mkdirSync(to);
-  execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' }); // not-shared: into `to`, the caller's temp folder
+  fs.mkdirSync(to); // not-shared: the caller's temp folder
+  execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
   return path.join(to, 'tools');
 }
 export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null } = {}) {
