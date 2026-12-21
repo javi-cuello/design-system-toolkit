@@ -873,11 +873,14 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   }
   // (by its real path: the store a copy registers is matched by it, and macOS's temp folder is a link)
   const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-')));
-  // (the base's tools and standards taken out once, when a project first needs them)
+  // (the base's tools, standards and knowledge taken out once, when a project first needs them: a reader that reads the
+  // knowledge pages (knowledge/ui/components) broke on a base without them, and the outside library fell back to its
+  // ledger line, a fall already on the base refused as this change's, 2026-12-21)
   let taken = null;
   const baseTools = () => (taken ||= (async () => {
     const tar = path.join(work, 'base.tar'), to = path.join(work, 'base-code');
-    execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards'], { stdio: 'ignore' });
+    const has = (d) => { try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${base}:${d}`], { stdio: 'ignore' }); return true; } catch { return false; } };
+    execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' });
     fs.mkdirSync(to);
     execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
     return path.join(to, 'tools');
