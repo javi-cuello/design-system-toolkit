@@ -1150,8 +1150,10 @@ const houseSaid = (what) => saidOnce(`settings: ${what}, so the house's settings
 const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.tokens), 'dtcg') : null);
 /** The names the token build writes per collection, from a layout's stored DTCG files (`dtcg`, dtcgOf): the build's own
  *  keys (tools/tokens/names.mjs prefixedIn), sorted; empty with no files. Read here alone, for every reader. */
-/** The snapshot's renamed copies (names.mjs renamedCopiesOf) for derive's `tokenCopies`, or undefined where none. */
-const copiesOf = (tokens) => { const c = tokens ? require('../tokens/names.mjs').renamedCopiesOf(tokens) : {}; return Object.keys(c).length ? c : undefined; };
+/** The snapshot's renamed copies (names.mjs renamedCopiesOf) for derive's `tokenCopies`, or undefined where none. Only a
+ *  variables snapshot holds copies: a tokens file of another shape (a collection with no modes list) has none. */
+const snapshotShaped = (t) => !!t && !!t.collections && Object.values(t.collections).every((c) => c && Array.isArray(c.modes));
+const copiesOf = (tokens) => { const c = snapshotShaped(tokens) ? require('../tokens/names.mjs').renamedCopiesOf(tokens) : {}; return Object.keys(c).length ? c : undefined; };
 const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
