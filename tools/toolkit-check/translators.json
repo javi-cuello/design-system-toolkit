@@ -374,6 +374,38 @@
       }
     },
     {
+      "path": "skills/figma-screens-repair/scripts/relink-text.js",
+      "turns": "a text with no style → the library's text style",
+      "sources": [
+        "design",
+        "library"
+      ],
+      "count": "the `offered` rows, with why",
+      "gapTests": {
+        "library": "skills/figma-screens-repair/tests/test-relink-text.mjs#same family, weight and size but another line height unit: unmatched and offered",
+        "design": "skills/figma-screens-repair/tests/test-relink-text.mjs#a property not there to judge: offered with the style, never exact"
+      },
+      "owed": {
+        "shape": "the count in the one shape (`unstated`)"
+      }
+    },
+    {
+      "path": "skills/figma-screens-repair/scripts/relink-foreign.js",
+      "turns": "another library's instance → the library's own component",
+      "sources": [
+        "design",
+        "library"
+      ],
+      "count": "the `offered` rows, with why",
+      "gapTests": {
+        "library": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#no counterpart: another variant and a near name are none",
+        "design": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#a look that cannot be read: not judged, never taken as equal"
+      },
+      "owed": {
+        "shape": "the count in the one shape (`unstated`)"
+      }
+    },
+    {
       "path": "skills/figma-screens-repair/scripts/repair.js",
       "turns": "a screen's overrides → the library's values",
       "sources": [
@@ -548,9 +580,10 @@
       ]
     },
     {
-      "reason": "primitives a listed translator draws with (docgen.js, recipes.js)",
+      "reason": "primitives a listed translator uses (docgen.js, recipes.js, the relink steps)",
       "paths": [
-        "skills/figma-doc-generator/scripts/figma-helpers.js"
+        "skills/figma-doc-generator/scripts/figma-helpers.js",
+        "skills/figma-screens-repair/scripts/relink-book.js"
       ]
     },
     {
