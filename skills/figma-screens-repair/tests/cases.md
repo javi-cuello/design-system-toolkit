@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
-**Walked: 2026-12-21 for 1.15.0** — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
+**Walked: 2026-12-21 for 1.16.0** — P32 added, run on its stand-in (23 of 23), live run pending; before it, for 1.15.0 — P28 to P31 added, run on their stand-ins, live run pending; before it, 2026-12-14 for 1.14.0 — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 13 of 13; test-repair 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 
@@ -291,7 +291,7 @@ Pass: it is swapped only when a clone shows the same after Figma's swap, its wor
 
 Runs: node tests/test-relink-foreign.mjs, node tests/test-relink.mjs. Not run on a real file.
 
-## P30 · One run, three steps
+## P30 · One run, every step
 
 An audit names a text row on one screen and an unbound value on another.
 
@@ -306,3 +306,11 @@ Three values, texts or parts on a screen, and one of: a write that misses, an im
 Pass: each layer is relinked or offered with why, in the dry run as in the write. The script's own count finds a step that returns fewer. What the screen set and the look does not show (a hidden layer's words, a prototype link) is offered.
 
 Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Not run on a real file.
+
+## P32 · Exact relinks: a detached frame replaced by its component's instance
+
+A screen holds a button detached from the official library's component, with its own words. Another holds one with a changed colour, a hidden layer's own words, or a prototype link.
+
+Pass: the first is replaced only when a clone shows the same, its place, words and sizing kept, and the frame goes last. The others are offered with why, the frame untouched. A key the library lacks, or a set's key with two equal variants, is offered, never matched by name. A read back that misses leaves the frame as it was.
+
+Runs: node tests/test-relink-detached.mjs. Not run on a real file.

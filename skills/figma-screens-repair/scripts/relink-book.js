@@ -1,6 +1,6 @@
-// figma-screens-repair — scripts/relink-book.js (step 2, exact relinks: what the three steps share)
-// Runs inside the Figma plugin context after the screens prelude, as RELINK, before relink.js, relink-text.js and
-// relink-foreign.js. Every layer the finder names for a step ends as one row, done or offered with a why, whatever
+// figma-screens-repair — scripts/relink-book.js (step 2, exact relinks: what the relink steps share)
+// Runs inside the Figma plugin context after the screens prelude, as RELINK, before relink.js, relink-text.js,
+// relink-foreign.js and relink-detached.js. Every layer the finder names for a step ends as one row, done or offered with a why, whatever
 // happens on the way: a miss, a hang, the call's deadline, a throw.
 //   account(screen, key, name, named, work) → { id, screen, [name]: [row], offered: [row], ...what `work` returns }
 //     `named` the finder's findings; `work(book)` settles each with book.done(finding, row) or book.offer(finding, row),

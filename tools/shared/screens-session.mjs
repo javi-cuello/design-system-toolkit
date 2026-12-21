@@ -30,15 +30,17 @@ export function screensPrelude() {
 export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'standards/audit-settings.json'), 'utf8'))['audit-defaults'].pages.exemptPages;
 
 /* A source library's published keys over REST: { components, variables, styles, unread: [{ kind, why }] }, and
-   `named`, each published component as { key, name, set } (`set` its component set's name, or null), for
-   figma-screens-repair's swap to that library. */
+   `named`, each published component as { key, name, set, setKey } (`set` its component set's name, or null, `setKey`
+   that set's published key, joined by its node id, where it has one), for figma-screens-repair's relinks. */
 export async function publishedKeys(fileKeys, { token, fetch: send = globalThis.fetch } = {}) {
   const out = { components: [], variables: [], styles: [], unread: [], named: [] };
   const get = async (u) => { const r = await send(`https://api.figma.com/v1/${u}`, { headers: { 'X-Figma-Token': token } }); if (!r.ok) throw new Error(`${r.status}`); return (await r.json()).meta || {}; };
   for (const k of fileKeys) {
+    const from = out.named.length, setAt = new Map();
     const read = async (kind, u, list) => { try { out[kind].push(...list(await get(u)).map((x) => x.key)); } catch (e) { out.unread.push({ kind, why: `${k} ${u.split('/').pop()} (${e.message})` }); } };
-    await read('components', `files/${k}/components`, (m) => { const cs = m.components || []; for (const c of cs) out.named.push({ key: c.key, name: c.name, set: (c.containing_frame && c.containing_frame.containingComponentSet && c.containing_frame.containingComponentSet.name) || null }); return cs; });
-    await read('components', `files/${k}/component_sets`, (m) => m.component_sets || []);
+    await read('components', `files/${k}/components`, (m) => { const cs = m.components || []; for (const c of cs) out.named.push({ key: c.key, name: c.name, set: (c.containing_frame && c.containing_frame.containingComponentSet && c.containing_frame.containingComponentSet.name) || null, at: (c.containing_frame && c.containing_frame.containingComponentSet && c.containing_frame.containingComponentSet.nodeId) || null }); return cs; });
+    await read('components', `files/${k}/component_sets`, (m) => { for (const s of m.component_sets || []) setAt.set(s.node_id, s.key); return m.component_sets || []; });
+    for (const c of out.named.slice(from)) { if (setAt.has(c.at)) c.setKey = setAt.get(c.at); delete c.at; }
     await read('styles', `files/${k}/styles`, (m) => m.styles || []);
     await read('variables', `files/${k}/variables/published`, (m) => Object.values(m.variables || {}));
   }

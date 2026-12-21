@@ -28,7 +28,7 @@ The skills follow the Agent Skills format. Claude Code, GitHub Copilot (VS Code 
 | [figma-components-audit](figma-components-audit/SKILL.md) | Audits components in a library file: tokens, naming, auto-layout, variants, states, accessibility, descriptions, and right-to-left readiness where the project ships Arabic. |
 | [figma-foundations-audit](figma-foundations-audit/SKILL.md) | Audits a library file as a whole: page order, names that collide, separators, part naming. |
 | [figma-screens-audit](figma-screens-audit/SKILL.md) | Audits a product file's screens: detaches, hand-drawn layers, unbound values, changes no property allows, and component use against descriptions. |
-| [figma-screens-repair](figma-screens-repair/SKILL.md) | Repairs a product file's screens in place from the audit's findings. It reverts every change no property allows and reports it, or moves the screens to another library (`--to-library`). With `--relink`, a value, text or part off the library gets its one exact match. |
+| [figma-screens-repair](figma-screens-repair/SKILL.md) | Repairs a product file's screens in place from the audit's findings. It reverts every change no property allows and reports it, or moves the screens to another library (`--to-library`). With `--relink`, a value, text, part or detached frame off the library gets its one exact match. |
 | [figma-variable-audit](figma-variable-audit/SKILL.md) | Checks that the variables and styles a file uses still exist in its source library. |
 | [component-validator](component-validator/SKILL.md) | Says what a target platform (web, iOS, Android) cannot build as drawn, before anyone builds it. |
 | [figma-file-diff](figma-file-diff/SKILL.md) | Compares two Figma files: variables, styles, component API and layer trees. |

@@ -26,6 +26,8 @@ export function tree(n, parent = null) {
   n.clearExplicitVariableModeForCollection = function (c) { const o = { ...(this.explicitVariableModes || {}) }; delete o[c.id]; this.explicitVariableModes = o; };
   n.remove = function () { this.removed = true; if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); };
   if (!n.appendChild) n.appendChild = function (c) { if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = this; this.children = [...(this.children || []), c]; };
+  // (as Figma's: at an index of its children, counted before the move; refused where the parent is inside an instance)
+  if (!n.insertChild) n.insertChild = function (k, c) { for (let x = this; x; x = x.parent) if (x.type === 'INSTANCE') throw new Error('in insertChild: Cannot move node. New parent is an instance or is inside of an instance'); if (k > this.children.length) throw new Error('in insertChild: Index out of bounds'); const next = this.children[k]; if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); const at = next && next !== c ? this.children.indexOf(next) : k; c.parent = this; this.children = [...this.children.slice(0, at), c, ...this.children.slice(at)]; };
   n.clone = function () {
     const ids = new Map();
     const dup = (x) => { const y = { ...x, id: 'k' + x.id, children: (x.children || []).map(dup) }; ids.set(x.id, y.id); for (const k of ['base', 'defaults', 'componentProperties', 'fills', 'strokes', 'ranges', 'baseProps']) if (k in x) y[k] = copy(x[k]); delete y.resets; delete y._held; delete y.setCalls; return y; };
@@ -114,6 +116,23 @@ export function tree(n, parent = null) {
     };
   }
   return n;
+}
+
+// A component that can be placed: createInstance puts a new instance on the open page, as Figma's does, with the
+// component's own layers (`kids(id)`), look (`look`) and property defaults (`props`). Setting a property writes every
+// layer whose componentPropertyReferences name it; FILL is refused outside auto layout.
+export function placeable(c, open) {
+  let made = 0;
+  c.createInstance = function () {
+    const id = `n${++made}:${this.id}`, i = tree(L('INSTANCE', (this.parent || this).name, id, { ...copy(this.look), comp: this, componentProperties: copy(this.props || {}), children: this.kids ? this.kids(id) : [], overrides: [] }));
+    const set = i.setProperties;
+    i.setProperties = function (p) { for (const k of Object.keys(p)) if (!(k in this.componentProperties)) throw new Error('in setProperties: Could not find a component property with name: ' + k); set.call(this, p); for (const x of this.findAll()) for (const [f, k] of Object.entries(x.componentPropertyReferences || {})) if (k in p) { if (f === 'mainComponent') x.comp = { ...x.comp, id: p[k] }; else x[f] = p[k]; } };
+    i.resize = function (w, h) { this.width = w; this.height = h; };
+    for (const f of ['layoutSizingHorizontal', 'layoutSizingVertical']) { let v = i[f]; Object.defineProperty(i, f, { configurable: true, enumerable: true, get() { return v; }, set(to) { if (to === 'FILL' && !(this.parent && ['HORIZONTAL', 'VERTICAL'].includes(this.parent.layoutMode))) throw new Error('in set_' + f + ': FILL can only be set on children of auto-layout frames'); v = to; } }); }
+    open().appendChild(i);
+    return i;
+  };
+  return c;
 }
 
 export function figmaWith(pages, extra = {}) {

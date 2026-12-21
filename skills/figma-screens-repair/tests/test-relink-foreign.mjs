@@ -15,6 +15,7 @@ const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-foreign.js'), 'utf8');
 const RELINK = new Function(fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-book.js'), 'utf8'))();
+const lookSrc = fs.readFileSync(path.join(HERE, '..', 'scripts', 'relink-look.js'), 'utf8');
 const walkSrc = fs.readFileSync(path.join(ROOT, 'tools/shared/screens-walk.js'), 'utf8');
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
@@ -64,7 +65,8 @@ const setUp = (children, officials, { hangs = false } = {}) => {
   fig.importComponentByKeyAsync = (key) => { fig.imports++; return hangs ? new Promise(() => {}) : Promise.resolve(officials.find((c) => c.key === key)); };
   globalThis.figma = fig;
   const W = new Function('FCA', 'figma', 'OVERRIDES', walkSrc)(FCA, fig, OVERRIDES);
-  const L = new Function('FCA', 'figma', 'W', 'RELINK', src)(FCA, fig, W, RELINK);
+  const LOOK = new Function('figma', 'W', lookSrc)(fig, W);
+  const L = new Function('FCA', 'figma', 'W', 'RELINK', 'LOOK', src)(FCA, fig, W, RELINK, LOOK);
   const sources = { components: new Set(officials.flatMap((c) => [c.key, ...(c.parent ? [c.parent.key] : [])])) };
   const run = (opts = {}) => L.relinkForeign(screen, officials.map(listed), { sources, ...opts });
   // (only the file's own page is left)

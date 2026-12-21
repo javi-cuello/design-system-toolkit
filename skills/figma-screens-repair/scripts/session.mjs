@@ -102,19 +102,20 @@ export async function fileVariableIds(fileKey) {
 }
 /* The exact relinks, one step a rule the audit names: its script, what it needs (`given`), and the call. A screen runs
    only the steps its audit rows name (`rules`, screen id → [rule]); without them, every step whose need is given.
-   A swap comes first: it replaces the layers the other two would have changed. */
+   A detached frame comes first, then a swap: each brings layers the steps after it read. */
 // (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
+  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write })' },
   { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
   { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {} })' },
   { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write })' },
 ];
 export const RELINK_RULES = RELINKS.map((r) => r.rule);
-export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
+export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), look: fs.readFileSync(path.join(HERE, 'relink-look.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
-   sources } its published components, and every kind of published key the finder judges by (relink-foreign.js,
-   foreignGiven). → { write, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
+   sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
+   relink-foreign.js, foreignGiven). → { write, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
@@ -125,6 +126,7 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (every layer read, hidden ones too, as the audit and the repair read them)
     'figma.skipInvisibleInstanceChildren = false;',
     `const RELINK = (function () {\n${source.book}\n})();`,
+    `const LOOK = (function () {\n${source.look}\n})();`,
     // (the finder takes each kind of the library's published keys as a set)
     'if (given.sources) given.sources = Object.fromEntries(Object.entries(given.sources).map(([k, v]) => [k, new Set(v)]));',
     // (what the finder gives each step, seen here, so a step cannot vouch for its own count)
@@ -140,12 +142,12 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     'return { write, rows, ...(short.length && { short }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
-/* What the part relink is given, from the official library's published keys (screens-session.mjs publishedKeys): its
+/* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
    components, and as `sources` every kind that could be read, as the audit judges by them; an unread kind is left out,
    since an empty list would name every part foreign. */
 export function foreignGiven(got) {
   const read = ['components', 'variables', 'styles'].filter((k) => !got.unread.some((u) => u.kind === k));
-  return { official: got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set } : null })), sources: Object.fromEntries(read.map((k) => [k, got[k]])) };
+  return { official: got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set, key: c.setKey || null } : null })), sources: Object.fromEntries(read.map((k) => [k, got[k]])) };
 }
 /* The steps each screen of the audit's findings needs → { screen id: [rule] } */
 export function relinkRules(findings) {
@@ -201,7 +203,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else if (a === '--file') { fileKey = args[++i]; if (!fileKey || fileKey.startsWith('--')) fail('--file needs the file key'); }
     else if (a === '--screen') { screen = args[++i]; if (!screen || screen.startsWith('--')) fail('--screen needs a screen id'); }
     else if (a === '--write') write = true;
-    // (step 2: each unbound value, unstyled text and part from another library given its one exact match)
+    // (step 2: each detached frame, unbound value, unstyled text and part from another library given its one exact match)
     else if (a === '--library') { const k = args[++i]; if (!k || k.startsWith('--')) fail('--library needs a file key'); libraries.push(k); }
     else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = JSON.parse(fs.readFileSync(f, 'utf8')); }
     // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
@@ -221,7 +223,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
       for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
       Object.assign(given, foreignGiven(got));
-    } else { const n = rules ? ids.filter((id) => (rules[id] || []).includes('screen-foreign')).length : 0; if (n) console.error(`${n} screen(s) hold parts from another library, not relinked: give --library <the official library's file key>`); }
+    } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { process.stdout.write(relinkScript({ only: ids, given, rules: screen ? null : rules, write }) + '\n'); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
