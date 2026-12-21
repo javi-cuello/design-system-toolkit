@@ -34,18 +34,20 @@
  * before any step, on a usage error, an unknown label, a project this checkout may not write (trial.cjs labelRefusal,
  * the guard eval's writing modes run), or a project under the bar in a run of several.
  * The share, the bar and the verdict go to the terminal and done.log; a share that cannot be read is said, and fails nothing.
- * Falls (report 57317848): before a project's first step its rounds ledger is read (strictState), and after each round the
- * lines it appended are held to it by one rule (strictDiff): each unit's state now against its state at the last line of the
- * same `definition` that knew it. `fall: <library> <leg>: <unit> left strict (<why>)` for a unit known strict then and known
- * not strict now, `rise: … now strict (was <why>)` for the converse; a unit strict then and not known now (stale, refused,
- * renamed, removed) is counted on one `not read now:` line, never a fall, and held to that same line once it is read again;
- * a held-out unit is counted, never named. A line that does not say which units were strict is one `not told apart:` line, a fall
- * only by what its count proves; a leg with any unit not read, or that eval stopped after three failures is a failed step, its project's
- * share not read (it would count the units left unread as not strict: 20% said of a leg read 2 of 10, 2026-12-21) and its
- * round not taken; a leg with no new strict
- * line, or none before under its definition, one `not compared:` line; a project found in several ledgers is said, its falls not read; to the terminal and
- * done.log; any fall makes the run exit 1, its last line naming each. A carbon panel moved 100% to 96.6% between two
- * measures of one day (2026-12-20) and nothing said so. The ledger is the one record: no file of measure's own.
+ * Falls (report 57317848): before a project's first step its rounds ledger is read (strictState), and after each round
+ * the lines appended since are held to it by one rule (strictDiff): each unit's state at the last new line that knew it
+ * against its state at the last line before of the same `definition` that knew it. `fall: <library> <leg>: <unit> left
+ * strict (<why>)` for a unit known strict then and known not strict now, `rise: … now strict (was <why>)` for the
+ * converse; a unit strict then and known by no new line (stale, refused, renamed, removed) is counted, not named (it may
+ * have moved to the held-out set), on one `not read now:` line, never a fall, and held to that same line once it is read
+ * again; a held-out unit is counted, never named. A line that does not say which units were strict is one `not told
+ * apart:` line, a fall only by what its count proves; a leg with any unit not read, or that eval stopped after three
+ * failures is a failed step, its project's share not read (it would count the units left unread as not strict: 20% said
+ * of a leg read 2 of 10, 2026-12-21) and its round not taken; a leg with no new strict line, or none before under its
+ * definition, one `not compared:` line; a project found in several ledgers is said, its falls not read; to the terminal
+ * and done.log; a fall still standing after a project's last round (one of the first round strict again in the second is
+ * none) makes the run exit 1, its last line naming each. A carbon panel moved 100% to 96.6% between two measures of one
+ * day (2026-12-20) and nothing said so. The ledger is the one record: no file of measure's own.
  * The base (report 57317848): before the tree is pinned, bin/land's queue (land.mjs queued) is waited on, polled every
  * 30 s for an hour at most, then gone on from, said, an entry whose bin/land is gone skipped (its pid, worktree.mjs
  * pidAlive); before each step, the pinned tree's own trial.cjs labelRefusal is
@@ -63,7 +65,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { legArgs, roundArgs, stepFailed, notStrictWhy, roundsFile } from './eval.mjs';
+import { legArgs, roundArgs, stepFailed, notStrictWhy } from './eval.mjs';
 import { MEASURES } from '../shared/status.mjs';
 import { temp, pidAlive } from '../shared/worktree.mjs';
 
@@ -78,9 +80,8 @@ export const waitLine = (ps) => `measure: waits on ${ps.join(', ')}: a whole-sta
 const hhmm = (d) => d.toTimeString().slice(0, 5);
 
 /* What a project's ledger lines say of each unit, per stage leg (the panel's lines and the held-out set's, each leg's one or
-   a list, oldest first): { [leg | '<leg> held-out']: the last line's { at, strictly, of, definition, names (strict; null: a
-   held-out set's, never printed, or not told), strict (the units strict; null: the line does not say which), not (those
-   known not strict), notStrict: { unit: why }, stale (null: not told which), read }, and `lines`, all of them so }. A unit a
+   a list, oldest first): { [leg | '<leg> held-out']: the last line's { at, strictly, of, definition, strict (the
+   units strict; null: the line does not say which), not (those known not strict), notStrict: { unit: why }, stale (null: not told which), read }, and `lines`, all of them so }. A unit a
    line neither holds strict nor knows not strict (stale, refused, missing) is not known by it. An untagged line (strictly
    null) knows nothing. Pure. */
 export function strictState(panel = {}, held = {}) {
@@ -92,44 +93,60 @@ export function strictState(panel = {}, held = {}) {
       // staleSet: by notStrict's own `held`, else none where its stale count is none, else not told)
       const units = read.filter((c) => !(c in notStrict)).sort(), strict = x.strictSet || (units.length === x.strictly ? units : null);
       const stale = x.staleSet || (x.notStrict ? x.notStrict.filter((e) => (e.held || []).some((h) => /^stale\b/.test(h))).map((e) => e.name) : x.stale ? null : []);
-      return { at: `${x.date} ${x.commit}`, strictly: x.strictly, of: x.of, definition: Number(x.definition) || 0, names: set ? null : strict, strict, not: strict && stale ? read.filter((c) => !strict.includes(c) && !stale.includes(c)) : [], notStrict, stale, read };
+      return { at: `${x.date} ${x.commit}`, strictly: x.strictly, of: x.of, definition: Number(x.definition) || 0, strict, not: strict && stale ? read.filter((c) => !strict.includes(c) && !stale.includes(c)) : [], notStrict, stale, read };
     });
     if (lines.length) out[set ? `${leg} ${set}` : leg] = { ...lines.at(-1), lines };
   }
   return out;
 }
-/* What moved between two strictStates: { lines, falls: ['<library> <leg> <unit>'] }. One rule: each unit's state now is held
-   to its state at the last earlier line of the same `definition` that knew it. Known strict then and known not strict now
-   is a fall, the converse a rise; one strict then and not known now is said by count, never a fall. Where the last line
-   that does not say which units were strict read units no later line knew, that is said, and a fall is only what its count
-   proves: its strict units beyond those that may still be. A leg with no new line, or none under its definition before, is
-   said, never compared. Pure. */
+/* Each unit's state at the last of these lines that knew it: Map unit → { strict } or { why }. A line that does not say
+   which units were strict takes back what was known of those it read: any of them may have moved in it. Pure. */
+const knownBy = (lines) => {
+  const m = new Map();
+  for (const x of lines) {
+    if (!x.strict) { for (const u of x.read) m.delete(u); continue; }
+    for (const u of x.strict) m.set(u, { strict: true });
+    for (const u of x.not) m.set(u, { why: x.notStrict[u] || 'not strict' });
+  }
+  return m;
+};
+/* What moved between two strictStates: { lines, falls: ['<library> <leg> <unit>'] }. One rule, both sides (knownBy): each
+   unit's state at the last line written since `before` that knew it, held to its state at the last line up to `before`
+   that did, all of the last line's `definition`. Known strict then and known not strict now is a fall, the converse a
+   rise; one strict then and known by no new line is said by count alone, never a fall. So a unit one round read not strict
+   and the next left stale is a fall of this run, and the next run holds it to that round, its last known state: the fall
+   is said by the run that saw it, once. Where the last line that does not say which units were strict read units no later
+   line knew, that is said, and a fall is only what its count proves: its strict units beyond those that may still be. A
+   leg with no new line, or none before under its definition, is said, never compared. Pure. */
 export function strictDiff(label, before, now) {
   const lines = [], falls = [], units = (k) => `${k} unit${k > 1 ? 's' : ''}`;
-  for (const [leg, b] of Object.entries(before || {})) {
-    const n = (now || {})[leg], at = `${label} ${leg}`, heldOut = leg.endsWith(' held-out'), never = heldOut ? ' (a held-out unit is never named)' : '';
+  for (const leg of new Set([...Object.keys(before || {}), ...Object.keys(now || {})])) {
+    const b = (before || {})[leg], n = (now || {})[leg], at = `${label} ${leg}`, heldOut = leg.endsWith(' held-out'), never = heldOut ? ' (a held-out unit is never named)' : '';
+    if (!b) { lines.push(`not compared: ${at}: no strict reading before (now strictly ${n.strictly} of ${n.of})`); continue; }
     if (!n || n.at === b.at) { lines.push(`not compared: ${at}: no strict reading now (last ${b.at}: strictly ${b.strictly} of ${b.of})`); continue; }
-    const base = b.lines.filter((x) => x.definition === n.definition), was = new Map();
+    const ours = (x) => x.definition === n.definition, base = b.lines.filter(ours);
     if (!base.length) { lines.push(`not compared: ${at}: read under definition ${n.definition}, last under ${b.definition}: two definitions never compare (strictly ${b.strictly} of ${b.of} → ${n.strictly} of ${n.of})`); continue; }
     if (!n.strict) { lines.push(`not told apart: ${at}: strictly ${b.strictly} of ${b.of} → ${n.strictly} of ${n.of}, and the line now does not say which units were strict`); continue; }
-    base.forEach((x, i) => { for (const u of x.strict || []) was.set(u, { strict: true, i }); for (const u of x.not) was.set(u, { why: x.notStrict[u] || 'not strict', i }); });
-    const strict = [...was].filter(([, w]) => w.strict).map(([u]) => u), fell = strict.filter((u) => n.not.includes(u)), unread = strict.filter((u) => !n.not.includes(u) && !n.strict.includes(u));
+    const was = knownBy(base), is = knownBy(n.lines.slice(n.lines.findLastIndex((x) => x.at === b.at) + 1).filter(ours));
+    const strictIn = (m) => [...m.keys()].filter((u) => m.get(u).strict), left = (u) => is.has(u) && !is.get(u).strict;
+    const strict = strictIn(was), fell = strict.filter(left), unread = strict.filter((u) => !is.has(u));
     // (the last line that does not say which: what it read that no later line knew)
-    const k = base.findLastIndex((x) => !x.strict), old = base[k], later = (u) => was.has(u) && was.get(u).i > k, untold = old ? old.read.filter((u) => !later(u)) : [];
-    const rose = n.strict.filter((u) => (was.has(u) ? !was.get(u).strict : !untold.includes(u)));
+    const k = base.findLastIndex((x) => !x.strict), old = base[k], untold = old ? old.read.filter((u) => !was.has(u)) : [];
+    const rose = strictIn(is).filter((u) => (was.has(u) ? !was.get(u).strict : !untold.includes(u)));
     if (heldOut) {
-      const moved = `strictly ${strict.length - unread.length} → ${n.strictly} of ${n.of}`;
+      const moved = `strictly ${strict.length - unread.length} → ${strictIn(is).length} of ${n.of}`;
       if (fell.length) { lines.push(`fall: ${at}: ${moved}${rose.length ? `, ${fell.length} left strict` : ''}${never}`); falls.push(`${at} ${fell.length}`); }
       if (rose.length) lines.push(`rise: ${at}: ${moved}${fell.length ? `, ${rose.length} now strict` : ''}${never}`);
     } else {
-      for (const u of fell) { lines.push(`fall: ${at}: ${u} left strict (${n.notStrict[u] || 'not strict'})`); falls.push(`${at} ${u}`); }
+      for (const u of fell) { lines.push(`fall: ${at}: ${u} left strict (${is.get(u).why})`); falls.push(`${at} ${u}`); }
       for (const u of rose) lines.push(`rise: ${at}: ${u} now strict (${was.has(u) ? `was ${was.get(u).why}` : 'not read last time'})`);
     }
-    if (unread.length) { const st = unread.filter((u) => (n.stale || []).includes(u)).length; lines.push(`not read now: ${at}: ${units(unread.length)} strict last time${st ? `, ${st} stale` : ''}${heldOut ? never : `: ${unread.join(', ')}`}`); }
-    if (old && (old.read.length ? untold.some((u) => !n.strict.includes(u)) : k === base.length - 1)) {
-      // (each unit it read may have been a strict one: those a later line knew, those not known fallen now, and those said fallen above, left out)
-      const least = old.read.length ? old.strictly - (old.read.length - untold.length) - untold.filter((u) => !n.not.includes(u) || fell.includes(u)).length : 0;
-      if (least > 0) { lines.push(`fall: ${at}: at least ${units(least)}${untold.some((u) => fell.includes(u)) ? ' more' : ''} left strict${never}`); falls.push(`${at} at least ${least}`); }
+    // (never named, on the panel either: one gone from it may be the held-out set's now)
+    if (unread.length) { const st = unread.filter((u) => (n.stale || []).includes(u)).length; lines.push(`not read now: ${at}: ${units(unread.length)} strict last time${st ? `, ${st} stale` : ''}${never}`); }
+    if (old && (old.read.length ? untold.some((u) => !(is.get(u) || {}).strict) : k === base.length - 1)) {
+      // (each unit it read may have been a strict one: those a later line knew and those not known fallen now, left out)
+      const least = old.read.length ? old.strictly - (old.read.length - untold.length) - untold.filter((u) => !left(u)).length : 0;
+      if (least > 0) { lines.push(`fall: ${at}: at least ${units(least)} left strict${never}`); falls.push(`${at} at least ${least}`); }
       lines.push(`not told apart: ${at}: strictly ${old.strictly} of ${old.of} → ${n.strictly} of ${n.of}, and the line of ${old.at} does not say which units were strict: one fallen and one not read cannot be told apart`);
     }
   }
@@ -226,18 +243,13 @@ export function unreadOf(log) {
   for (const [, c, why] of log.matchAll(/^(\S.*?): not read — (.*)$/gm)) of[/\[refused: [^\]]+\]\s*$/.test(why) ? 'refused' : 'broken'].add(c);
   return { broken: [...of.broken], refused: [...of.refused] };
 }
-/* A project's strictState from its ledger found under the root (status.mjs foundIn), every line of it, a `partial` one (no
-   set's reading) left out. A project found in several roots cannot be held to one ledger: thrown, so measureAll says it
-   (falls not read), never skipped unsaid. */
-export function strictOfLedgers(p, at) {
-  if (!at.length) return null;
-  if (at.length > 1) throw new Error(`found in ${at.length} ledgers (${at.map((x) => x.home || x.root).join(', ')}), so no one last measure to hold it to`);
-  const panel = {}, held = {};
-  for (const l of fs.readFileSync(roundsFile(at[0].home), 'utf8').split('\n').filter(Boolean)) {
-    let x; try { x = JSON.parse(l); } catch { continue; }
-    if (x && !x.partial && (!x.set || x.set === 'held-out')) ((x.set ? held : panel)[x.leg] ||= []).push(x);
-  }
-  return strictState(panel, held);
+/* A project's strictState from its ledger as status.mjs ledgers() reads it, panel and held-out (foundIn each): which lines
+   are a set's reading is decided there alone. No ledger: no state. A project found in several roots cannot be held to one
+   ledger: thrown, so measureAll says it (falls not read), never skipped unsaid. */
+export function strictOfLedgers(p, panel, held = []) {
+  if (panel.length > 1) throw new Error(`found in ${panel.length} ledgers (${panel.map((x) => x.home || x.root).join(', ')}), so no one last measure to hold it to`);
+  const byLeg = (at) => Object.groupBy(at[0]?.lines || [], (x) => x.leg);
+  return strictState(byLeg(panel), byLeg(held));
 }
 /* Every project measured, side by side. layout(label) → its layout or { error }; refusal(label) → why this checkout may
    not write it, or nothing; run(args, log) → a promise of its exit code; stale(label, layout) → its stale contracts (none:
@@ -349,7 +361,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     return S.meets(STAGE, [p], panel, held, o.root, { staleNow: (x) => today.get(x) });
   };
   // (one project's ledger, read afresh: a round just appended)
-  const strictOf = async (p) => strictOfLedgers(p, S.foundIn(S.ledgers({ registered: true }), p, o.root));
+  const strictOf = async (p) => strictOfLedgers(p, ...[undefined, 'held-out'].map((set) => S.foundIn(S.ledgers({ set, registered: true }), p, o.root)));
   // (the pinned tree's own guard, in a process as each step's is: main moved past the pin refuses there, so here first)
   const baseRefusal = baseRefusalIn(pin.dir, o.root);
   const run = runStep(o.root, pin.dir, kids);

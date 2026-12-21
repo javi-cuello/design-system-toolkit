@@ -91,7 +91,8 @@ export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); con
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
    under an older definition than the leg's newest left out (two definitions never compare), and a draw's line
    (`at: 'draw'`) over fewer components than the leg's last round line left out (a few named components redrawn are not
-   the library's reading); `prev` holds, per leg, the line before `last` by the same rules (what it moved from). `{ set: 'held-out' }` reads the held-out set's lines instead, by the same rules; `{ registered: true }`
+   the library's reading); `prev` holds, per leg, the line before `last` by the same rules (what it moved from); `lines` every line
+   that is the set's reading, oldest first, older definitions and draws included (measure.mjs strictOfLedgers). `{ set: 'held-out' }` reads the held-out set's lines instead, by the same rules; `{ registered: true }`
    adds the roots registered in round-trip-roots (the outside libraries), not read for the tables. */
 export function ledgers({ set, registered } = {}) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -108,18 +109,17 @@ export function ledgers({ set, registered } = {}) {
     // components any of its lines measured; a later redraw of a few is never the set's reading
     let floor = 0;
     if (set) { try { floor = JSON.parse(fs.readFileSync(path.join(h.home, 'round-trip', 'held-out.json'), 'utf8')).components.length; } catch { floor = Math.max(0, ...lines.map((x) => Number(x.of) || 0)); } }
-    const newest = {}, last = {}, prev = {}, round = {};
+    const kept = set ? lines.filter((x) => !(x.of < floor)) : lines, newest = {}, last = {}, prev = {}, round = {};
     for (const x of lines) newest[x.leg] = Math.max(newest[x.leg] ?? -Infinity, Number(x.definition) || 0);
-    for (const x of lines) {
+    for (const x of kept) {
       if ((Number(x.definition) || 0) < newest[x.leg]) continue;
-      if (set && x.of < floor) continue;
       if (x.at === 'draw' && round[x.leg] && x.of < round[x.leg].of) continue;
       if (!x.at) round[x.leg] = x;
       // (the reading before the last, by the same rules: what the last one moved from)
       if (last[x.leg]) prev[x.leg] = last[x.leg];
       last[x.leg] = x;
     }
-    out.push({ label: h.name, last, prev, home: h.home, root: at });
+    out.push({ label: h.name, last, prev, lines: kept, home: h.home, root: at });
   }
   return out;
 }

@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep, strictState, strictDiff, waitQueue, baseRefusalIn, pinAfterQueue, strictOfLedgers } from './measure.mjs';
 import { legArgs, roundArgs, stepFailed } from './eval.mjs';
+import { ledgers } from '../shared/status.mjs';
 
 let failed = 0;
 const ok = (name, cond, detail = '') => { if (!cond) { failed++; console.log(`FAIL ${name}${detail ? `\n  ${detail}` : ''}`); } };
@@ -154,8 +155,8 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
   const line = (date, strictly, read, notStrict, more = {}) => ({ date, commit: 'c', library: 'lib-a', strictly, of: Object.keys(read).length, read, notStrict, ...more });
   const st = strictState({ self: line('d1', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]), figma: line('d1', 1, { a: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6, set: 'held-out' } });
   ok('strictState: per stage leg, the strict units its ledger line read (read less notStrict); the held-out set by count, never named; other legs left out',
-    JSON.stringify(st.self.names) === '["a","b","c"]' && /rows 2 .*unsaid text-width 1/.test(st.self.notStrict.d) && st['self held-out'].names === null && st['self held-out'].strictly === 5 && !st.figma, JSON.stringify(st));
-  ok('strictState: a line whose read less notStrict is not its strict count is held by count alone', strictState({ self: line('d1', 2, { a: 1, b: 1, c: 1 }, []) }).self.names === null);
+    JSON.stringify(st.self.strict) === '["a","b","c"]' && /rows 2 .*unsaid text-width 1/.test(st.self.notStrict.d) && st['self held-out'].strict === null && st['self held-out'].strictly === 5 && !st.figma, JSON.stringify(st));
+  ok('strictState: a line whose read less notStrict is not its strict count is held by count alone', strictState({ self: line('d1', 2, { a: 1, b: 1, c: 1 }, []) }).self.strict === null);
   ok('strictState: an untagged line (strictly null) gives nothing', !strictState({ self: line('d1', null, { a: 1 }, []) }).self);
   const heldRead = Object.fromEntries(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((c) => [c, 1]));
   const before = strictState({ self: line('d1', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6, read: heldRead, strictSet: ['h1', 'h2', 'h3', 'h4', 'h5'] } });
@@ -165,17 +166,22 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
     d.lines.includes('fall: lib-a self: b left strict (rows 2 · left 0 · assisted 0 · unsaid text-width 1)') && d.lines.includes('rise: lib-a self: d now strict (was rows 2 · left 0 · assisted 0 · unsaid text-width 1)')
     && d.lines.includes('fall: lib-a self held-out: strictly 5 → 4 of 6 (a held-out unit is never named)') && JSON.stringify(d.falls) === '["lib-a self b","lib-a self held-out 1"]' && d.lines.length === 4, JSON.stringify(d));
   const same = strictDiff('lib-a', before, before);
-  ok('strictDiff: a leg whose line is the same one (no new line written) says so on one line, never a fall; one with no last measure says nothing', same.lines.length === 3 && !same.falls.length
-    && same.lines.includes('not compared: lib-a self: no strict reading now (last d1 c: strictly 3 of 4)') && !strictDiff('lib-a', null, now).lines.length && !strictDiff('lib-a', {}, now).lines.length);
-  // (1) a unit renamed or removed is not read now: said by count on its own line, never a fall; one read and not strict stays a fall
+  ok('strictDiff: a leg whose line is the same one (no new line written) says so on one line, never a fall', same.lines.length === 3 && !same.falls.length
+    && same.lines.includes('not compared: lib-a self: no strict reading now (last d1 c: strictly 3 of 4)'));
+  // (4) a leg with no line before it is said, never compared nor skipped
+  { const none = strictDiff('lib-a', {}, now), one = strictDiff('lib-a', strictState({ self: line('d1', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]) }), strictState({ self: line('d2', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]), second: line('d2', 2, { a: 1, b: 1 }, []) }));
+    ok('strictDiff (4): a leg with no line before is one not compared line, no fall', none.lines.length === 3 && none.lines.every((l) => l.startsWith('not compared: ')) && !none.falls.length && !none.lines.some((l) => /h\d/.test(l)) && one.lines.join() === 'not compared: lib-a second: no strict reading before (now strictly 2 of 2)', JSON.stringify([none, one])); }
+  { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? now : strictOfLedgers('lib-a', [])) });
+    ok('measureAll (4): a project with no ledger before its first round has each leg said as not compared, rc 0', t.rc === 0 && t.said.filter((l) => l.startsWith('not compared: lib-a ')).length === 3, t.said.join('\n')); }
+  // (1) a unit renamed or removed is not read now: said by count alone (it may be the held-out set's now), never a fall; one read and not strict stays a fall
   const gone = strictDiff('lib-a', before, strictState({ self: line('d2', 1, { a: 1 }, []), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }));
   ok('strictDiff (1): units strict last time and not read now are one line by count, never a fall',
-    gone.lines.includes('not read now: lib-a self: 2 units strict last time: b, c') && !gone.falls.length && !gone.lines.some((l) => l.startsWith('fall:')), JSON.stringify(gone));
+    gone.lines.includes('not read now: lib-a self: 2 units strict last time') && !gone.falls.length && !gone.lines.some((l) => l.startsWith('fall:')), JSON.stringify(gone));
   const mixed = strictDiff('lib-a', before, strictState({ self: line('d2', 1, { a: 1, b: 1 }, [{ ...nsd, name: 'b' }]) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }));
   ok('strictDiff (1): beside one not read, a unit read and no longer strict stays a fall',
-    mixed.lines.includes('not read now: lib-a self: 1 unit strict last time: c') && JSON.stringify(mixed.falls) === '["lib-a self b"]', JSON.stringify(mixed));
+    mixed.lines.includes('not read now: lib-a self: 1 unit strict last time') && JSON.stringify(mixed.falls) === '["lib-a self b"]', JSON.stringify(mixed));
   { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? strictState({ self: line('d2', 1, { a: 1 }, []), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }) : before) });
-    ok('measureAll (1): a renamed or removed unit is said, and the run exits 0', t.rc === 0 && t.said.includes('not read now: lib-a self: 2 units strict last time: b, c') && /^measure: no step failed: /.test(t.said.at(-1)), t.said.join('\n')); }
+    ok('measureAll (1): a renamed or removed unit is said, and the run exits 0', t.rc === 0 && t.said.includes('not read now: lib-a self: 2 units strict last time') && /^measure: no step failed: /.test(t.said.at(-1)), t.said.join('\n')); }
   // (report 5c5e4b06) a held-out unit not read now is no fall either, said by count, never named; one read and not strict stays one
   { const held = (date, strictly, read, notStrict) => strictState({}, { second: line(date, strictly, read, notStrict) }), all = held('d1', 3, { u1: 1, u2: 1, u3: 1 }, []);
     const cut = strictDiff('lib-a', all, held('d2', 1, { u1: 1 }, [])), both = strictDiff('lib-a', all, held('d2', 1, { u1: 1, u2: 1 }, [{ ...nsd, name: 'u2' }]));
@@ -211,6 +217,14 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
       ok(`strictDiff (${set || 'panel'}): lines of two definitions are not compared, and that is said`, !def.falls.length && def.lines.length === 1 && def.lines[0].startsWith(`not compared: ${at}: read under definition 3, last under 2`) && hid(def), JSON.stringify(def));
       const past = diff(set, [L('d1', ['u1'], [], []), L('d2', [], [], ['u1'], { definition: 1 })], L('d3', [], [], ['u1']));
       ok(`strictDiff (${set || 'panel'}): the last line of the same definition is the base, past one of another`, past.falls.length === 1, JSON.stringify(past)); }
+    // (1) a unit's state now is the last new line's that knew it: a round that left it stale takes back no fall, one that read it strict does
+    for (const set of [null, 'held-out']) { const at = `lib-a self${set ? ' held-out' : ''}`, st = (l) => (set ? strictState({}, { self: l }) : strictState({ self: l })), d1 = L('d1', ['u1', 'u2'], [], []), d2 = L('d2', ['u2'], [], ['u1']);
+      const twice = async (d3) => { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], meetsOf: meetsFake(() => true), strictOf: async () => st([d1, d2, d3].slice(0, ++n)) }); return { ...t, n }; };
+      for (const [how, d3] of [['stale', L('d3', ['u2'], ['u1'], [])], ['refused', L('d3', ['u2'], [], [])]]) { const t = await twice(d3);
+        ok(`measureAll (1, ${set || 'panel'}): fallen in the first round, ${how} in the second is a fall, exit 1`, t.n === 3 && t.rc === 1 && t.said.filter((l) => l.startsWith(`fall: ${at}: `)).length === 1 && /; 1 fell from strict: /.test(t.said.at(-1)) && (!set || !t.said.some((l) => /\bu\d/.test(l))), t.said.join('\n'));
+        ok(`strictDiff (1, ${set || 'panel'}): the next run holds it to the round that read it not strict, so says no second fall`, !strictDiff('lib-a', st([d1, d2, d3]), st([d1, d2, d3, L('d4', ['u2'], [], ['u1'])])).lines.length); }
+      const back = await twice(L('d3', ['u1', 'u2'], [], []));
+      ok(`measureAll (1, ${set || 'panel'}): fallen in the first round, strict again in the second is no fall`, back.n === 3 && back.rc === 0 && !/fell from strict/.test(back.said.at(-1)), back.said.join('\n')); }
     // a line written before strictSet: counted only over the units it read, so new strict units hide no fall
     const old = (date, strictly, read) => ({ date, commit: 'c', strictly, of: 6, definition: 2, stale: 0, read: Object.fromEntries(read.map((c) => [c, 1])) }), four = ['u1', 'u2', 'u3', 'u4'];
     const grew = diff('held-out', [old('d1', 3, four)], L('d2', ['u1', 'u5', 'u6'], [], ['u2', 'u3', 'u4']));
@@ -219,11 +233,17 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
     ok('strictDiff (held-out): and is still held to for the units a later, shorter line did not read', JSON.stringify(since.falls) === '["lib-a self held-out at least 2"]', JSON.stringify(since));
     const told = diff('held-out', [old('d1', 3, four), L('d2', ['u1'], [], ['u2', 'u3', 'u4'])], L('d3', ['u1'], [], ['u2', 'u3', 'u4']));
     ok('strictDiff (held-out): a fall a later line knew is not said again', !told.lines.length, JSON.stringify(told));
-    // the base read from the ledger itself: every line, a partial one left out
-    const home = path.join(tmp, 'ledger-home'); fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), [{ leg: 'self', ...L('d1', ['u1'], [], []) }, { leg: 'self', set: 'held-out', ...L('d1', ['u9'], [], []) }, { leg: 'self', partial: true, ...L('d2', [], [], ['u1']) }].map((x) => JSON.stringify(x)).join('\n') + '\ntorn\n');
-    const st = strictOfLedgers('lib-a', [{ home }]);
-    ok('strictOfLedgers: every whole line of the ledger, panel and held-out apart', !!st.self && st.self.at === 'd1 c' && st.self.lines.length === 1 && st['self held-out'].strictly === 1 && !st['self held-out'].names, JSON.stringify(st)); }
+    // (2) such a line takes back what was known of the units it read: which of them were strict in it is not known
+    const back = diff('held-out', [L('d1', ['u1', 'u2', 'u3'], [], []), old('d2', 2, ['u1', 'u2', 'u3'])], L('d3', ['u1', 'u2'], [], ['u3']));
+    ok('strictDiff (2, held-out): a fall that line may already hold is not said as a new one', !back.falls.length && back.lines.length === 1 && back.lines[0].startsWith('not told apart: '), JSON.stringify(back));
+    const more = diff('held-out', [L('d1', ['u1', 'u2', 'u3'], [], []), old('d2', 2, ['u1', 'u2', 'u3'])], L('d3', ['u1'], [], ['u2', 'u3']));
+    ok('strictDiff (2, held-out): and one its count proves still is', JSON.stringify(more.falls) === '["lib-a self held-out at least 1"]', JSON.stringify(more));
+    // the base read from the ledger itself, by status.mjs ledgers(): every line, older definitions too, a partial one left out
+    const lroot = path.join(tmp, 'ledgers'), home = path.join(lroot, 'lib-a', 'figma-design-system'); fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'design-system-context.md'), '# context\n');
+    fs.writeFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), [{ leg: 'self', ...L('d0', ['u1'], [], [], { definition: 1 }) }, { leg: 'self', ...L('d1', ['u1'], [], []) }, { leg: 'self', set: 'held-out', ...L('d1', ['u9'], [], []) }, { leg: 'self', partial: true, ...L('d2', [], [], ['u1']) }].map((x) => JSON.stringify(x)).join('\n') + '\ntorn\n');
+    const wasRoot = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = lroot;
+    const st = strictOfLedgers('lib-a', ledgers(), ledgers({ set: 'held-out' })); if (wasRoot === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = wasRoot;
+    ok('strictOfLedgers: every whole line of the ledger, an older definition\'s too, panel and held-out apart', !!st.self && st.self.at === 'd1 c' && st.self.lines.length === 2 && st.self.lines[0].definition === 1 && st['self held-out'].strictly === 1 && st['self held-out'].lines.length === 1, JSON.stringify(st)); }
   // (2026-12-21) one or two units not read, never three in a row: the leg is said with the count, its round and share left out
   { const legs = { legs: ['self', 'second'] }, unread = (n) => (log) => (log.endsWith('lib-a-self.log') ? n : 'x: 0 differing\n');
     const t = await go(['lib-a', 'lib-b'], () => 0, { ...legs, logOf: unread('hid-1: not read — Error: no browser\nok: 3 read\nhid-2: not read — Error: no browser\n') });
@@ -242,7 +262,7 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
   ok('strictDiff (6): a leg in the last line and missing now is said, never skipped unsaid', legGone.lines.includes('not compared: lib-a second: no strict reading now (last d1 c: strictly 2 of 2)') && !legGone.falls.length, JSON.stringify(legGone));
   // (5) a project found in several ledgers under the root: said, never null with falls skipped unsaid
   { let thrown = ''; try { strictOfLedgers('lib-a', [{ home: '/x/a', last: {} }, { home: '/y/a', last: {} }]); } catch (e) { thrown = e.message; }
-    ok('strictOfLedgers (5): found in several ledgers throws, naming them', /found in 2 ledgers \(\/x\/a, \/y\/a\)/.test(thrown) && strictOfLedgers('lib-a', []) === null, thrown);
+    ok('strictOfLedgers (5): found in several ledgers throws, naming them', /found in 2 ledgers \(\/x\/a, \/y\/a\)/.test(thrown) && !Object.keys(strictOfLedgers('lib-a', [])).length, thrown);
     const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => strictOfLedgers('lib-a', [{ home: '/x/a', last: {} }, { home: '/y/a', last: {} }]) });
     ok('measureAll (5): a project in several ledgers is said, falls not read', t.said.some((l) => /^measure: lib-a strict units not read: found in 2 ledgers/.test(l)), t.said.join('\n')); }
   // the run: the ledger read before the first step and after each round; a fall said, in done.log, and the run fails
