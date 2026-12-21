@@ -31,7 +31,7 @@
 //            "/Content/Label"), and "<path>|fills" where a fill was read. A row whose key names a layer path the
 //            reading lacks is not closed by it (a layer hidden by default, which a stored snapshot drops), nor a
 //            fill row whose layer was read with no fill (a paint that paints nothing, dropped the same way)
-//   findings [{ where, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
+//   findings [{ where, layer?, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
 //            `check` is the scanner's own wording; `fix`/`rec` short claims;
 //            `key` is what the finding is ABOUT — rule, subject, layer path,
 //            as the scanner names it — and never its wording. A row is found
@@ -343,6 +343,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       raised.add(id); ids.push(id);
       const next = Object.assign({}, r, { updatedAt: now });
       if (f.node) next.node = f.node;
+      // where in the component, as this run places it: beside `where`, which is what the row is matched on
+      if (norm(f.layer)) next.layer = norm(f.layer); else delete next.layer;
       if (key) next.key = key;
       /*
        * A row the run raises AGAIN takes this run's ACCOUNT of it — its
@@ -449,7 +451,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     raised.add(id); ids.push(id);
     const doc = {
       rule: f.rule || null, check, ...(key ? { key } : {}), bucket: bucketOf(f.bucket), sev: sevOf(f.sev),
-      where, node: f.node || null, visible: !!f.visible, fix, rec,
+      where, ...(norm(f.layer) ? { layer: norm(f.layer) } : {}), node: f.node || null, visible: !!f.visible, fix, rec,
       origin: norm(payload.origin) || owner, owner, done: false, note: "", updatedAt: now
     };
     if (target) doc.target = target;

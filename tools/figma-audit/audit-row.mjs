@@ -6,6 +6,11 @@
 export const componentOf = (where) =>
   String(where || "").split(" — ")[0].split(" › ")[0].replace(/\s+/g, " ").trim();
 
+// Where a row points, for a person: its component and the layer in it. `where`
+// alone is what a row is matched on, so the layer is a field beside it, and a
+// layer renamed in the file never mints a second row.
+export const placeOf = (r) => String((r && r.where) || "") + (r && r.layer ? " › " + r.layer : "");
+
 // Is an audit row still in the queue? One definition, for the row writer
 // (node) and the dashboard (browser) alike: a row is settled when a pass has
 // read the file and said so — `verified === true`. Not `!done`: a row the

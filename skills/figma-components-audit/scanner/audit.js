@@ -382,12 +382,15 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // The variant being walked and whether it is disabled (its disabled axis
       // True, from the settings): disabled text is exempt from the contrast
       // floor (WCAG 1.4.3, figma-standard rule 32).
-      let curV=null, curDisabled=false; const contrast={};
+      let curV=null, curNode=null, curDisabled=false; const contrast={};
       const overlay={};
       const nested=new Set(); let nestedMains=0; // every nested instance's layer and main names, for the Accessibility section's Name line
       const fixedText={}, offPaint={}, orphan={}, rawSize={}, smallText={}, deadSpread={};
+      // Which variant and which node a finding of the walk was raised on, for placed() below.
+      const raisedOn=new Map();
       const walk=async(n,path,par)=>{
         if(n.type==="SLOT") return;
+        const from=F.length;
         M.nodes++;
         if(n.type==="INSTANCE"){ nested.add(n.name); const m=await mainOf(n); if(m){ nestedMains++; nested.add(m.name); if(m.parent&&m.parent.type==="COMPONENT_SET") nested.add(m.parent.name); } }
         // NOT on an instance. Every check that can raise an "unbound" finding
@@ -583,6 +586,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             if(off.length){ const e=(overlay[nm]=overlay[nm]||{n:0,how:new Set(),first:curV+" \u203a "+(path||"/")}); e.n++; off.forEach(x=>e.how.add(x)); }
           }
         }
+        for(const f of F.slice(from)) raisedOn.set(f,{v:curNode,n});
         if("children" in n&&n.type!=="INSTANCE") for(const c of n.children) await walk(c,path+"/"+c.name,n);
       };
       // figma-standard rule 32: text against the nearest opaque surface in the
@@ -618,7 +622,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       if(set.type==="COMPONENT_SET"&&set.layoutMode==="NONE"&&vs.filter(v=>v.visible!==false).length>1)
         F.push({sev:"review",rule:"structure",key:"structure|no-autolayout|set",text:"The component set has no auto layout, so its variants sit where they were placed by hand and a new variant lands wherever it is dropped",
           advice:"Give the set a grid layout, one variant axis per dimension, or auto layout with wrap. A grid placed by hand can reorder the variant options; FCA.fix.gridLayout keeps their order and the default."});
-      for(const v of vs){ curV=v.name;
+      for(const v of vs){ curV=v.name; curNode=v;
         // Its disabled axis True, in any case ("true" happens), from the settings.
         curDisabled=!!(TOK.disabledAxis&&(v.name||"").split(",").some(x=>x.trim().toLowerCase()===(TOK.disabledAxis+"=true").toLowerCase()));
         await walk(v,"");
@@ -1416,7 +1420,32 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const hs=vs.filter(v=>(v.name||"").split(", ").some(x=>x===SZA+"="+o)).map(v=>Math.round(v.height||0));
           if(hs.length){ const h=hs.sort((a,b)=>a-b)[Math.floor(hs.length/2)]; (sizeSeen[o]=sizeSeen[o]||[]).push({set:set.name,h}); } }
       }
-      const seen={}; const uniq=F.filter(f=>seen[f.text]?false:(seen[f.text]=1));
+      const seen={}; const said=F.filter(f=>seen[f.text]?false:(seen[f.text]=1));
+      // ONE KEY, ONE CANDIDATE. The row writer finds a row by its key, so two under one key overwrite each other and
+      // the record keeps the last (report 17562997: the frame of every variant is the path "/", worded by its own
+      // name). The first stands, and names the other variants it was raised in; a finding worded otherwise there (another
+      // value on the same layer) says so in its own words.
+      const byKey=new Map(), uniq=[];
+      for(const f of said){ const e=byKey.get(f.key);
+        if(e) e.more.push(f); else { const x={f,more:[]}; byKey.set(f.key,x); uniq.push(x); } }
+      // The layer a finding is about, for the queue's Where cell (report a1baaaad): its names from the variant down, and
+      // its node. A finding gathered over the variants is placed by the path in its key, in a variant its text names.
+      const down=(n,p,want)=>{ if(p===want) return [n];
+        for(const c of n.children||[]){ const q=p+"/"+c.name; if(want!==q&&!want.startsWith(q+"/")) continue; const r=down(c,q,want); if(r) return [n,...r]; }
+        return null; };
+      const placed=f=>{ const on=raisedOn.get(f), at=String(f.key).split("|").find(x=>x.startsWith("/")); if(!at) return {};
+        const want=at==="/"?"":at; let line=null, v=on&&on.v;
+        if(on) line=down(on.v,"",want);
+        else for(const w of vs.filter(x=>f.text.includes(x.name)).concat(vs)){ line=down(w,"",want); if(line){ v=w; break; } }
+        if(!line) return {};
+        const names=line.slice(1).map(x=>x.name), node=(on?on.n:line[line.length-1]).id;
+        const layer=names.length?names.join(" \u203a "):v!==set?v.name:null;
+        return Object.assign({},layer?{layer}:{},node?{node}:{}); };
+      const merged=uniq.map(({f,more})=>{ const p=placed(f); if(!more.length) return Object.assign({},f,p);
+        const first=raisedOn.get(f), same=[], other=[], bare=(m,on)=>m.text.split(on.v.name).join("\u0000");
+        for(const m of more){ const on=raisedOn.get(m);
+          if(on&&first&&bare(m,on)===bare(f,first)) same.push(on.v.name); else other.push((on?on.v.name+": ":"")+m.text); }
+        return Object.assign({},f,p,{text:f.text+(same.length?" \u2014 also "+same.join("; "):"")+other.map(x=>" \u2014 also "+x).join("")}); });
       M.sets++; M.variants+=vs.length; walked.push(set.name);
       if((set.description||"").trim()) M.described++;
       // The token checks for a value that could have carried a variable and
@@ -1431,7 +1460,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         axes:Object.keys(defs).filter(k=>defs[k].type==="VARIANT"),
         described:!!(set.description||"").trim(),
         page:p.name,
-        candidates:uniq});
+        candidates:merged});
     }
   }
   // A component with nothing of its own to mirror is covered when a component

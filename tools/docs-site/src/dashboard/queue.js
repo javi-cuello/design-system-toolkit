@@ -6,7 +6,7 @@ import { DASH, ctx } from './context.js';
 import { api, askClaude, bridge, claudeReady } from './api.js';
 import { pullRecord, store } from './record.js';
 import { contextRules, loadContext, ownerChipLabel as ownerLabel } from './owners.js';
-import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, slugOf } from './labels.js';
+import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, placeOf, slugOf } from './labels.js';
 import { OWNER, OWNER_LABEL } from './labels.js';
 import { fileOpen, renderQueuePane } from './measures.js';
 import { askInput, openAsk } from './ask.js';
@@ -661,7 +661,7 @@ export function build() {
       // Re-render when the FINDING changes, not only when the row is new. A
       // run that corrects a finding's wording used to leave the old text on
       // screen until a reload, because innerHTML was written once.
-      const sig = JSON.stringify([r.sev, r.where, r.node, r.visible, r.fix, r.rec, bucket, r.owner, r.failedWhy, r.check, r.contrast, r.target, r.lands]);
+      const sig = JSON.stringify([r.sev, r.where, r.layer, r.node, r.visible, r.fix, r.rec, bucket, r.owner, r.failedWhy, r.check, r.contrast, r.target, r.lands]);
       let old = null, focusKey = null;
       if (row && row.dataset.sig !== sig) {
         old = row; row = null;
@@ -700,7 +700,7 @@ export function build() {
               '<span class="rid" id="rid-' + esc(id) + '"></span>' +
               (r.visible ? '<span class="visible-flag">User-visible</span>' : '') +
               (LANDS[r.lands] ? '<span class="lands-tag" data-lands="' + esc(r.lands) + '" title="' + esc(LANDS[r.lands].why) + '">' + esc(LANDS[r.lands].label) + '</span>' : '') +
-              '<a class="where" id="where-' + esc(id) + '" target="_blank" rel="noopener">' + esc(r.where || id) + '<span class="visually-hidden"> (opens in new tab)</span></a>' +
+              '<a class="where" id="where-' + esc(id) + '" target="_blank" rel="noopener">' + esc(placeOf(r) || id) + '<span class="visually-hidden"> (opens in new tab)</span></a>' +
               '<span class="sev ' + esc(r.sev || "rule") + '">' + esc(SEV_LABEL[r.sev] || "Review") + '</span>' +
             '</div>' +
             '<ul class="verify-note" id="vnote-' + esc(id) + '"></ul>' +
@@ -1089,7 +1089,7 @@ async function planFix(id, sharedNote, rules, fixTemplate) {
   const values = {
     FINDING: JSON.stringify((r.fix || []).join(" ")),
     REC: JSON.stringify((r.rec || []).join(" ")),
-    WHERE: JSON.stringify((r.where || "") + (r.node ? " (node id " + r.node + ")" : "")),
+    WHERE: JSON.stringify(placeOf(r) + (r.node ? " (node id " + r.node + ")" : "")),
     // A batch carries the instruction from the row the maintainer pressed.
     // A sibling with its own note keeps it — theirs is more specific.
     NOTE: (r.note || "").trim() || sharedNote || "(none)",

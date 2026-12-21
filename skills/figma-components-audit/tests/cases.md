@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-21 for 2.71.0** — A161 and A162 added (reports 17562997, a1baaaad); `node tests/test-audit.mjs` 220 of 220 (216 of 220 before the change), `node tests/test-from-snapshot.mjs` 31 of 31, `tools/figma-audit/test-fix-queue.mjs` 34 of 34 (32 of 34 before).
+
 **Walked: 2026-12-17 for 2.70.0** — A117 and A146 changed (S2 H1, figma-standard 2.41.0 rule 40): an icon-only component's name is its caller's in code, so `accessibility|name` is gone; no text, no property and no annotation raise nothing, live or stored; `node tests/test-audit.mjs` 216 of 216 (215 of 216 before the change), `node tests/test-from-snapshot.mjs` 31 of 31 (30 of 31 before).
 
 **Walked: 2026-12-17 for 2.69.1** — A146 changed: `accessibility|name` leaves `UNSEEN`; a stored icon button with no visible text and no Label TEXT property is raised, one with Label is not, nor is a Caption accepted; `node tests/test-from-snapshot.mjs` 33 of 33 (31 of 33 before the change), `test-stored-components.mjs` 18 of 18.
@@ -2202,3 +2204,15 @@ Fixture: a `Tile` set of Size (sm, md, lg) by Colour (Black, Yellow, Amber), its
 Assert: `FCA.fix.gridLayout` ends with options as recorded, the default top-left, a 3 by 3 grid, and no throw; `FCA.gridPlan` refuses a first row missing Colour=Yellow, two variants in one cell, and a default off the first options, and a refused plan writes nothing.
 Negative: a grid placed by hand came back with Colour and Size sorted, which the API cannot undo (report da8c7a09). Unprobed live: how Figma derives the order; the result's `kept` is the live check.
 Runs: node tests/test-probes.mjs — "the grid fix keeps the recorded option order and the default, and places nothing on an occupied cell"; control: on 2.67.0 it throws (no `FCA.gridPlan`).
+
+## A161 · A finding raised in several variants is one candidate naming them all — WALKED 2026-12-21
+Fixture: the library slice with a raw stroke weight on the frames of two `Chip` variants.
+Assert: one candidate holds `tokens|strokeWeight|/` and its text names every variant; no set returns two candidates under one key.
+Negative: before, each variant's frame gave its own candidate under the one key, and the row writer kept the last, so the queue named one variant of several (report 17562997).
+Runs: node tests/test-audit.mjs; control: on 2.70.0 it fails.
+
+## A162 · A candidate carries the layer it is on, and its node — WALKED 2026-12-21
+Fixture: the same slice with a raw gap on a nested layer, and a stored row filed with no layer.
+Assert: the candidate has `layer` "Header › Days" and that layer's `node`; the stored row is found again by its key, takes the layer, and the queue's Where cell reads component › layer, linked to the layer.
+Negative: before, a row named and linked only the set, so whoever fixed it searched for the layer (report a1baaaad). The layer is never part of what a row is matched on: a renamed layer would mint a second row.
+Runs: node tests/test-audit.mjs and tools/figma-audit/test-fix-queue.mjs; control: on 2.70.0 both fail.

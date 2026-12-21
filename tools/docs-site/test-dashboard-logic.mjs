@@ -91,13 +91,14 @@ const from = b.indexOf("const row_ = "), to = b.indexOf("'</div>';", b.indexOf('
 ok('build() still writes a row\'s markup in one innerHTML assignment', from > 0 && to > from);
 const sevLabel = vm.runInNewContext(`(${queue.match(/export const SEV_LABEL = (\{[^\n]*\});/)[1]})`);
 const rowHtml = (id, r, bucket = 'b1') => {
-  const c = vm.createContext({ ...Q, esc: F.esc, SEV_LABEL: sevLabel, OWNER: labels.OWNER, LANDS: labels.LANDS, ownerLabel: (o, t) => labels.ownerLabel(o, 'web', t), id, r, bucket, n: '1.1', row: {} });
+  const c = vm.createContext({ ...Q, esc: F.esc, SEV_LABEL: sevLabel, OWNER: labels.OWNER, LANDS: labels.LANDS, placeOf: labels.placeOf, ownerLabel: (o, t) => labels.ownerLabel(o, 'web', t), id, r, bucket, n: '1.1', row: {} });
   vm.runInContext(b.slice(from, to), c);
   return c.row.innerHTML;
 };
 const NAME = '<img src=x onerror=alert(1)>';
-const html = rowHtml(`n1-"${NAME}`, { where: `Button ${NAME} — panel`, sev: `warn"><script>1</script>`, owner: `x"${NAME}`, lands: 'figma', fix: ['&lt;b&gt;escaped by rows.mjs&lt;/b&gt;'], rec: ['Use `token`'], failedWhy: `Figma said ${NAME}` });
-ok('a hostile name in the row\'s where, id, severity, owner and last failure never becomes an element', !/<img|<script/i.test(html), html);
+const html = rowHtml(`n1-"${NAME}`, { where: `Button ${NAME} — panel`, layer: `Label ${NAME}`, sev: `warn"><script>1</script>`, owner: `x"${NAME}`, lands: 'figma', fix: ['&lt;b&gt;escaped by rows.mjs&lt;/b&gt;'], rec: ['Use `token`'], failedWhy: `Figma said ${NAME}` });
+ok('the row says the layer beside its component', /Button [^<]* — panel › Label /.test(html), html);
+ok('a hostile name in the row\'s where, layer, id, severity, owner and last failure never becomes an element', !/<img|<script/i.test(html), html);
 // a value that ended its attribute early would leave an attribute of its own (onerror=) in the tag
 const attrs = new Set([...html.matchAll(/<\w+((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>/g)].flatMap((m) => m[1].replace(/="[^"]*"/g, '').trim().split(/\s+/).filter(Boolean)));
 const tags = new Set([...html.matchAll(/<(\w+)/g)].map((m) => m[1]));

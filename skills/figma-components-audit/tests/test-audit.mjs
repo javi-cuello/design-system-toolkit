@@ -1241,5 +1241,24 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a library whose imports keep arriving is slow, not hung: none is skipped", ((r && r.settings) || []).filter((x) => /^library /.test(x)), []);
 }
 
+// One key is one row (reports 17562997, a1baaaad): four variants with one unbound stroke shared the key of the
+// variant frame, and the record kept the last. Every candidate also says which layer it is about, and its node.
+{
+  const f = fresh(), chipSet = find(f, "Chip"), vs = chipSet.children.slice(0, 2);
+  vs.forEach((v, i) => { v.id = "77:" + i; v.strokes = paint(0, 0, 0); v.boundVariables = {};
+    for (const k of ["strokeTopWeight", "strokeBottomWeight", "strokeLeftWeight", "strokeRightWeight"]) v[k] = 1; });
+  const deep = leaf("FRAME", "Days", { id: "77:9", layoutMode: "HORIZONTAL", itemSpacing: 7, children: [leaf("TEXT", "A", { characters: "a" }), leaf("TEXT", "B", { characters: "b" })] });
+  vs[1].children.push(leaf("FRAME", "Header", { id: "77:8", layoutMode: "VERTICAL", children: [deep] }));
+  const out = (await run(f)).audited.find((e) => e.set === "Chip").candidates;
+  const stroke = out.filter((c) => c.key === "tokens|strokeWeight|/");
+  expect("variants sharing a key are one candidate", stroke.length, 1);
+  expect("which names every variant", vs.map((v) => stroke[0].text.includes(v.name)), [true, true]);
+  expect("and carries the first one's layer and node", [stroke[0].layer, stroke[0].node], [vs[0].name, "77:0"]);
+  const gap = out.find((c) => c.key === "tokens|itemSpacing|/Header/Days");
+  expect("a layer's candidate carries its path and its own node", gap && [gap.layer, gap.node], ["Header \u203a Days", "77:9"]);
+  const all = (await run(fresh())).audited;
+  expect("no set returns two candidates under one key", all.filter((e) => new Set(e.candidates.map((c) => c.key)).size !== e.candidates.length).map((e) => e.set), []);
+}
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

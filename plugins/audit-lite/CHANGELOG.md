@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.125] - 2026-12-21
+### Changed
+- The components scan (2.71.0) is regenerated: a finding raised in several variants is one row naming them all, and each row carries its layer and that layer's node.
+
 ## [0.25.124] - 2026-12-20
 ### Changed
 - The code it shares with the snapshot plugin (0.142.1) is regenerated: an instance's swap reads off only where its bound layer's component differs, by key, from its own variant's.

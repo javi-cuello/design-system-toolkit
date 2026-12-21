@@ -101,7 +101,7 @@ export const isBreaking = (r) => !!r && r.owner === BREAKING;
  * the writer's copy used to live in `rows.mjs`, which this cannot import (it
  * pulls in `node:crypto` and `node:fs`), so the two agreed only by comment.
  */
-export { componentOf } from "../../../figma-audit/audit-row.mjs";
+export { componentOf, placeOf } from "../../../figma-audit/audit-row.mjs";
 
 // A library's platform as every page names it: "web" reads "Web", and a
 // library with no platform is the web one.

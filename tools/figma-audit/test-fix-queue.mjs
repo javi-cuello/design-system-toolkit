@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyRows } from "./rows.mjs";
 import { renderQueue, text, pageData, renderPage } from "./fix-queue.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -120,6 +121,20 @@ expect("the order rows sit in the record does not move a line", renderQueue(shuf
   expect("the page is Audit lite's, its data filled and its labels the dashboard's", [html.includes("const DATA = null;"), /const DATA = \{"file"/.test(html), !html.includes("const DASH = {};")], [false, true, true]);
   const cliPage = execFileSync("node", [join(HERE, "fix-queue.mjs"), "--data", FIX("queue-record.json"), "--page"], { encoding: "utf8" });
   expect("the CLI prints the same page", cliPage, html);
+}
+
+// The layer a finding is about reaches the Where cell, with that layer's own link (report a1baaaad)
+{
+  const rec = { libraries: { K1: { name: "Lib", figmaUrl: "https://www.figma.com/design/K1", metrics: {} } }, rows: {} };
+  const file = (layer, node) => applyRows(rec, { owner: "figma-components-audit", fileKey: "K1", full: false, findings: [
+    { where: "Calendar", layer, node, check: "Days has a raw gap of 0", key: "tokens|itemSpacing|/Data/Days", rule: "tokens", sev: "error", bucket: 1, rec: ["Bind it"] }] });
+  file(undefined, "1:1");
+  const again = file("Data \u203a Days", "1:9");
+  expect("a row filed without a layer is found again and takes it", [again.added, again.updated, Object.keys(rec.rows).length], [0, 1, 1]);
+  expect("the Where cell is the set, the layer and the layer's link",
+    renderQueue(rec).markdown.includes("[`Calendar \u203a Data \u203a Days`](https://www.figma.com/design/K1?node-id=1-9)"), true);
+  const row = pageData(rec).rows[0];
+  expect("the results page has the layer too", [row.set, row.layer, row.setId], ["Calendar", "Data \u203a Days", "1:9"]);
 }
 
 console.log(passed + " passed, " + failed + " failed");
