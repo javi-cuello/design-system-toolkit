@@ -1693,6 +1693,16 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     JSON.stringify(insetPadding(null, 'column', [m(-3, 0, 0, 0), m(0, 0, -1, 0)]).padding) === JSON.stringify({ top: -3, end: 0, bottom: -1, start: 0 })
     && insetPadding({ top: 0, end: 4, bottom: 0, start: 0 }, 'row', [m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(-2, 0, 0, 0), m(0, 0, 0, 0)]) === null && insetPadding(null, 'row', []) === null); }
 
+// …only in the shape to-code writes (insetOf), so a child's own margin is never taken for a padding: the end on the last
+// alone, the start on the first with the others alike (0, or a gap's pull back), across alike on every child
+{ const { insetPadding } = await import('./from-code.mjs');
+  const m = (top, end, bottom, start) => ({ top, end, bottom, start });
+  ok('a margin below 0 on the last\'s end that another child has too, or on the first\'s start with the others apart, is no padding',
+    insetPadding(null, 'row', [m(0, -4, 0, 0), m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, 0, 0, 0)]) === null
+    && insetPadding(null, 'column', [m(0, 0, -4, 0), m(0, 0, -4, 0)]) === null);
+  ok('…and the writer\'s own, the others\' starts a pull back alike, still is',
+    JSON.stringify(insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, -4, 0, -2)]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: -8 })); }
+
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's
 // <SelectClearIcon>; read under Select's name, the second trip's mapping named a layer the design has not)

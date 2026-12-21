@@ -1573,14 +1573,42 @@ function everPulls(c, below, test = gapBelow, memo = PULLS) {
 /* The margins a child in the flow of box `p` says for p's padding below 0 (CSS has none: css.mjs `inset`): across the
    flow, both sides on every child; along it, the start on the first and the end on the last. Each side the box's padding
    where it is below 0, else 0, so a combination back to 0 or more unsets the base's. Tested by test-to-code.mjs. */
-export function insetOf(p, first, last, below) {
+export function insetOf(p, first, last, below, lost = false) {
   const l = p.layout || {}, pad = l.padding || {}, row = l.direction !== 'column';
-  const at = (k) => (belowZero(pad[k], below) ? pad[k] : 0);
+  // (`lost`: a combination whose padding no margin says, insetLost: 0 for each, so the base's is unset there too)
+  const at = (k) => (!lost && belowZero(pad[k], below) ? pad[k] : 0);
   const [crossA, crossB, mainA, mainB] = row ? [['margin-block-start', 'top'], ['margin-block-end', 'bottom'], ['margin-inline-start', 'start'], ['margin-inline-end', 'end']] : [['margin-inline-start', 'start'], ['margin-inline-end', 'end'], ['margin-block-start', 'top'], ['margin-block-end', 'bottom']];
   const out = { [crossA[0]]: at(crossA[1]), [crossB[0]]: at(crossB[1]) };
   if (first) out[mainA[0]] = at(mainA[1]);
   if (last) out[mainB[0]] = at(mainB[1]);
   return out;
+}
+
+/* Why part `id`'s padding below 0, in the anatomy `a` one combination of `c` draws, is not said by its children's margins
+   (insetOf), or null where it is, or none is below 0: CSS has no padding below 0 (css-box-4 §3), so a box it cannot be
+   moved onto its children for is drawn at 0 and said unread. { why, skip }: `skip`, the margins are not written there
+   (they would be wrong: a wrapping flow's later lines, a rule several children share); else written, right where the
+   child they stand on is shown. Tested by test-to-code.mjs. */
+export function insetLost(c, a, id, below, mains = NO_MAINS) {
+  const p = a[id], l = p && p.layout, pad = (l && l.padding) || {};
+  const lows = SIDES4.filter((k) => belowZero(pad[k], below));
+  if (!lows.length || !l.direction) return null;
+  if (p.kind === 'instance') {
+    // (an override of the placed component's own padding: its children are its own sheet's to lay out)
+    const m = p.component && mains(p.component, p.key), R = m && (atProps(m, p.with) || {}).root, own = (R && R.layout && R.layout.padding) || {};
+    return lows.some((k) => own[k] !== pad[k]) ? { why: 'on a placed component, whose children its own sheet lays out', skip: true } : null;
+  }
+  if (l.direction === 'grid') return { why: 'a grid, whose cells no child\'s margin moves', skip: true };
+  if (l.wrap) return { why: 'a wrapping flow, where a first or last child\'s margin reaches its own line only', skip: true };
+  if (p.kind === 'slot') return { why: 'a slot, whose children share one rule', skip: true };
+  const flow = Object.entries(a).filter(([, x]) => x && x.parent === id && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
+  if (!flow.length) return { why: 'no child in its flow to stand it as a margin', skip: true };
+  const row = l.direction !== 'column', ends = [[flow[0], row ? 'start' : 'top'], [flow[flow.length - 1], row ? 'end' : 'bottom']].filter(([, k]) => lows.includes(k));
+  const copied = (k) => !!copyOf(c, k) || flow.some(([j]) => j !== k && copyOf(c, j) === k);
+  if (ends.some(([[k]]) => copied(k))) return { why: 'its first or last in the flow one of several copies of a part, which share one rule', skip: true };
+  // (a part a mode variable hides, css.mjs `visible`: in that mode the next one is first, and carries no margin)
+  if (ends.some(([[, x]]) => typeof x.visible === 'string')) return { why: 'its first or last in the flow shown per mode by a variable, so in a mode that hides it the margin goes with it', skip: false };
+  return null;
 }
 
 /* The nearest placed instance a part is inside, where none above it sits in a slot: the component whose own part it is
@@ -2201,7 +2229,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // value, never an unset that would leave the base's)
     const pull = e.parent && pulling.has(e.parent) ? (e.position === 'absolute' || e.absolute || firstInFlow(e.parent) === id || !pulls(parent) ? 0 : parent.layout.gap) : null;
     const flowOf = e.parent && insetting.has(e.parent) && !(e.position === 'absolute' || e.absolute) ? inFlow(e.parent) : null;
-    const inset = flowOf && flowOf.length ? insetOf(parent, flowOf[0][0] === id, flowOf[flowOf.length - 1][0] === id, t.belowZero) : null;
+    const inset = flowOf && flowOf.length ? insetOf(parent, flowOf[0][0] === id, flowOf[flowOf.length - 1][0] === id, t.belowZero, !!(insetLost(c, a, e.parent, t.belowZero, mains) || {}).skip) : null;
     // a size Figma keeps only while the part is empty (derive's whileEmpty): written under `::empty` (chain: while it holds
     // no element), never as a minimum the filled part keeps
     // (a slot's sample frame says nothing of what a caller puts there: its empty size is the sample's, written on its own
@@ -2379,6 +2407,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // copies of one part and a slot's children share one rule, so one pull back cannot be said for all but the first
   for (const id of pulling) if (out[id] && pulls(a[id]) && Object.keys(a).some((k) => a[k].parent === id && (copyOf(c, k) || a[id].kind === 'slot'))) out[id].unread.push('layout.gap below 0 between copies of one part or a slot\'s children (each pulls back on its own rule; theirs is shared)');
+  // a padding below 0 no child's margin says (insetLost): drawn at 0, said (one inside a placed component, its own sheet's)
+  for (const id of Object.keys(a)) { const lost = !inside(id) && insetLost(c, a, id, t.belowZero, mains); if (lost) (out[id] ||= { decls: new Map(), unread: [] }).unread.push(`layout.padding below 0 (${lost.why})`); }
   // an inside ring a child covers (strokesCovered): repeated over the children by the box's ::after, which takes the box's
   // own box-shadow, so an instance's override of the ring reaches it too; the box positioned, the ::after's containing
   // block. Where a focus ring already draws that ::after, the ring is left under the children, said

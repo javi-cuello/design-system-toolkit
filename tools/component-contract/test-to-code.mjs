@@ -1519,6 +1519,31 @@ const require = createRequire(import.meta.url);
   ok('a variant back to a padding of 0 says 0 for each margin, never unset, and replays the same', has(sheet, /data-flat[^{]*> \.chip__b$/, { 'margin-inline-end': '0', 'margin-block-start': '0' }) && !sets(sheet, 'unset') && selfCheck(c).length === 0);
 }
 
+// a padding below 0 no child's margin can say is drawn 0 and said in the sheet's unread line, never dropped quietly:
+// no child in the flow (childless, or placed parts only), a grid, a wrapping flow (a first or last child's margin
+// reaches its own line only: no margin written), a first or last a mode variable hides (its margin goes with it), an
+// override of a placed component's own padding (its children its own sheet's)
+{
+  const { insetLost } = await import('./to-code.mjs');
+  const pad = { top: 0, end: -4, bottom: 0, start: 0 }, lay = (x = {}) => ({ direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: pad, ...x });
+  const said = (c) => (/Not written, as CSS cannot say it: [^*]*layout\.padding below 0 \(([^)]*)\) on root/.exec(toCss(c, 'chip')) || [])[1];
+  const chip = (layout, kids = {}) => ({ contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', layout }, ...kids } });
+  const k = (order, x = {}) => ({ kind: 'container', parent: 'root', order, width: 8, height: 8, ...x });
+  ok('childless, or with placed parts only, a padding below 0 is said: no child in its flow',
+    /no child in its flow/.test(said(chip(lay())) || '') && /no child in its flow/.test(said(chip(lay(), { dot: k(0, { position: 'absolute', absolute: { x: 0, y: 0 } }) })) || ''));
+  ok('…on a grid, said', /a grid/.test(said(chip({ direction: 'grid', padding: pad, grid: { rows: 1, columns: 1, rowSizes: [{ type: 'FIXED', value: 8 }], columnSizes: [{ type: 'FIXED', value: 8 }] } }, { a: k(0) })) || ''));
+  const wrap = chip(lay({ wrap: true }), { a: k(0), b: k(1) });
+  ok('…in a wrapping flow, said, and no margin below 0 written on its last', /wrapping flow/.test(said(wrap) || '') && !holds(toCss(wrap, 'chip'), 'margin-inline-end', /-/));
+  const hid = chip(lay(), { a: k(0), b: k(1, { visible: 'Show/End' }) });
+  ok('…where its last is shown per mode by a variable, said, the margin still on it where it shows', /per mode/.test(said(hid) || '') && has(toCss(hid, 'chip'), /\.chip > \.chip__b$/, { 'margin-inline-end': '-0.25rem' }));
+  ok('…a middle child shown per mode, nothing said: the first and last still carry it', !said(chip(lay(), { a: k(0), m: k(1, { visible: 'Show/Mid' }), b: k(2) })));
+  const main = { contract: 1, component: 'Btn', props: {}, anatomy: { root: { kind: 'container', layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 0 } }) } } };
+  const inst = { root: { kind: 'container', layout: lay() }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', layout: lay() } };
+  ok('…an instance overriding its component\'s padding to below 0, said; one whose component has it too, not',
+    /placed component/.test((insetLost({ anatomy: inst }, inst, 'btn', [], () => main) || {}).why || '') && insetLost({ anatomy: inst }, inst, 'btn', [], () => ({ ...main, anatomy: { root: { ...main.anatomy.root, layout: lay() } } })) === null
+    && insetLost({ anatomy: { ...inst, a: k(0) } }, { ...inst, a: k(0) }, 'root', []) === null);
+}
+
 // a placed icon whose insides are its component's (derive drops them) takes its glyph's colour from that component
 // at the instance's props, per variant, as an opened one's recorded glyph gives it
 {

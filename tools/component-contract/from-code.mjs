@@ -3440,7 +3440,9 @@ export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, na
 /* A flex box's padding below 0, as css.mjs says it (`inset`: CSS has none), from `padding` as read (null where all 0), its
    `direction` and its children in the flow's margins as rendered (`margins`, in order, each { top, end, bottom, start } in
    px, the start by the child's direction): a side read at 0 takes the margin below 0 that the first child renders at
-   the start along the flow, the last at the end, or that every child renders alike across it. `from` names, per side
+   the start along the flow, the last at the end, or that every child renders alike across it; only in the shape
+   to-code writes it (insetOf), so a child's own margin is never taken for it: along, the end on the last alone (every
+   other child's 0) and the start on the first, the others' alike (0, or a gap's pull back). `from` names, per side
    taken, the child it was read on (its token is there: INSET_PROPS). Null where no side is taken. Tested by
    test-from-code.mjs. */
 export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
@@ -3452,6 +3454,9 @@ export function insetPadding(padding, direction, margins) {
     if (((padding || {})[k] || 0) !== 0) continue;
     const i = along[k], v = i != null ? margins[i] && margins[i][k] : margins.every((m) => m && m[k] === margins[0][k]) ? margins[0][k] : null;
     if (!(v < 0)) continue;
+    // (the rest along: none at the end, alike at the start)
+    const rest = margins.filter((m, j) => j !== i);
+    if (i != null && !rest.every((m) => m && (i === 0 ? m[k] === rest[0][k] : m[k] === 0))) continue;
     out = { top: 0, end: 0, bottom: 0, start: 0, ...(out || padding || {}), [k]: v };
     from[k] = i ?? 0;
   }
@@ -6405,8 +6410,9 @@ async function main() {
           }
           // a padding below 0, said as its children's margins (css.mjs `inset`: CSS has no padding below 0): a side the box
           // renders at 0 takes the margin below 0 its first child in the flow renders at the start along it, its last at
-          // the end, and every one alike across it
-          const flow = lay.direction !== 'grid' && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
+          // the end, and every one alike across it; never in a grid or a wrapping flow, where to-code says it unread
+          // (insetLost), nor from a child not shown (display none: a part a mode hides), which is in no flow
+          const flow = lay.direction !== 'grid' && !lay.wrap && raw.filter((x) => x.parent === e.id && x.id in shown && shown[x.id][0] !== 'none' && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
           if (flow && flow.length) {
             const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
             const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl'; return { top: parseFloat(st.marginTop), bottom: parseFloat(st.marginBottom), start: parseFloat(r ? st.marginRight : st.marginLeft), end: parseFloat(r ? st.marginLeft : st.marginRight) }; }), sels);
