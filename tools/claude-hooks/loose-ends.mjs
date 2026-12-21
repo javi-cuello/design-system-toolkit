@@ -918,7 +918,7 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
    Monitor's writes to a socket, so it is known by its text (`monitors`): the harness runs it as
    `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, matched whole, so another shell of the same text is taken for
    it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss. → [{ pid, pgid, command, worktree, kill }] */
-const bare = (s) => String(s).replace(/\\[0-7]{3}|M-\^?[!-\[\]-~]|\^[@-\[\]-_?]|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012, a carriage return as ^M; the shell's quoting goes too
+const bare = (s) => String(s).replace(/\\[0-7]{3}|M-\^?[!-\[\]-~]|\^[@-\[\]-_?]|[^\x21-\x7e]|['"\\?]/g, ''); // macOS's ps writes a newline as \012, a carriage return as ^M, Linux's either as ?; the shell's quoting goes too
 export function outlivers(idle, { procs = [], self = new Set(), root = null, tasks = [], monitors = [] } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));

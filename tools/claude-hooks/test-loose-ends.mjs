@@ -1199,7 +1199,7 @@ test('a land above the session root (the hook run inside bin/land) leaves its or
 
 test('a live Monitor\'s command is known by its text as the real ps prints it: accents, a carriage return, an emoji, a line separator', async () => {
   const command = "sleep 20; echo 'é \r 👩‍💻 \u2028 end'";
-  const child = spawn('/bin/zsh', ['-c', `true && eval '${command.replace(/'/g, "'\\''")}' < /dev/null && pwd -P >| /dev/null`], { stdio: 'ignore' });
+  const child = spawn('/bin/bash', ['-c', `true && eval '${command.replace(/'/g, "'\\''")}' < /dev/null && pwd -P >| /dev/null`], { stdio: 'ignore' });
   try {
     let seen;
     for (let i = 0; i < 50 && !seen?.some((p) => p.pid === child.pid && p.command.includes('eval')); i++) {
@@ -1208,6 +1208,9 @@ test('a live Monitor\'s command is known by its text as the real ps prints it: a
     }
     const pids = (monitors) => outlivers(['/w'], { procs: seen, root: process.pid, monitors }).map((p) => p.pgid);
     assert.equal(pids([]).length, 1); assert.deepEqual(pids([command]), []);
+    // (Linux's ps writes what does not print as ?: CI, where /bin/zsh is missing too, 2026-12-21)
+    seen = seen.map((p) => (p.pid === child.pid ? { ...p, command: `/bin/bash -c true && eval '${command.replace(/'/g, "'\\''").replace(/[\r\u2028]/g, '?')}' < /dev/null && pwd -P >| /dev/null` } : p));
+    assert.deepEqual(pids([command]), []);
   } finally { child.kill(); }
 });
 
