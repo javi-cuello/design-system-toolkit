@@ -18,6 +18,10 @@ try {
   put('lib/test-b.mjs', "import './b.mjs';\n");
   put('one/util.mjs', ''); put('two/util.mjs', ''); put('two/c.mjs', "run(path.join(X, 'util.mjs'));\n"); // resolves in its own folder
   put('three/d.mjs', "run(path.join(X, 'util.mjs'));\n"); // two of that name, neither beside it: not guessed
+  put('p/scan/audit.js', ''); put('q/scan2/audit.js', ''); put('q/e.mjs', "read(join(P, 'scan', 'audit.js'));\n"); // joined from parts
+  put('r/figma.json', ''); put('s/f.mjs', "read(join(X, 'design/figma.json')); read(join(X, 'figma.json'));\n"); // a path of another tree: its last part alone names nothing
+  put('bin/check', ''); put('r/g.mjs', "run('sh', join(ROOT, 'bin', 'check'));\n"); // no extension
+  put('r/h.mjs', "import '../lib/gone.mjs';\n"); // names a file that was moved away
   put('lib/note.md', "'./a.cjs'\n");
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore' });
   git('init', '-q'); git('add', '.');
@@ -25,6 +29,11 @@ try {
   assert.deepEqual(of('lib/a.cjs'), { 'lib/b.mjs': 1, 'lib/test-b.mjs': 2, 'plug/sync.mjs': 1, 'plug/tests/test-plug.mjs': 2 });
   assert.deepEqual(of('one/util.mjs'), {});
   assert.deepEqual(of('two/util.mjs'), { 'two/c.mjs': 1 });
+  assert.deepEqual(of('p/scan/audit.js'), { 'q/e.mjs': 1 });
+  assert.deepEqual(of('q/scan2/audit.js'), {});
+  assert.deepEqual(of('r/figma.json'), {});
+  assert.deepEqual(of('bin/check'), { 'r/g.mjs': 1 });
+  assert.deepEqual(of('lib/gone.mjs', 'lib/new.mjs'), { 'r/h.mjs': 1 });
   assert.equal(of('lib/b.mjs', 'lib/a.cjs')['lib/b.mjs'], undefined, 'a changed file is no dependent');
   assert.equal(dependents(path.join(dir, 'none'), ['lib/a.cjs']).size, 0, 'no repo: none');
 

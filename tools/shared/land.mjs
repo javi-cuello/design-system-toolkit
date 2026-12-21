@@ -302,13 +302,21 @@ export function blame(failed, applied, homes = {}) {
   if (!failed.length || !failed.every((s) => applied.some((a) => hit(a, s)))) return null;
   return applied.filter((a) => failed.some((s) => hit(a, s)));
 }
+const STEP_MS = +process.env.TOOLKIT_LAND_STEP_MS || 1800000; // one step's ceiling, the scheduler's own
 /* One recorded step run again alone, in `dir`: green or not, and what it said. */
 async function stepAgain(dir, line) {
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-'));
   try {
-    return await new Promise((resolve) => execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', timeout: 1800000, maxBuffer: 1 << 28,
-      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' } },
-    (err, stdout, stderr) => resolve({ ok: !err, out: `${stdout || ''}${stderr || ''}` })));
+    return await new Promise((resolve) => {
+      let late = false;
+      const c = execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28,
+        env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS) } },
+      (err, stdout, stderr) => { clearTimeout(timer); resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${late ? `\n(stopped with every process it started: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
+      // (no input: a step that reads it meets its end, as under the scheduler)
+      c.stdin.on('error', () => {}); c.stdin.end();
+      // (its whole tree, not its group: it shares the land's, so a stopped land takes its steps with it)
+      const timer = setTimeout(() => { late = true; for (const { pid } of treeOf(c.pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }, STEP_MS);
+    });
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
 const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
@@ -532,7 +540,8 @@ const DEPENDENT_MS = process.env.TOOLKIT_LAND_DEPENDENT_MS ? +process.env.TOOLKI
 const AT_ONCE = 4;
 const UNTIMED_MS = 10000; // (what a suite no check has timed yet counts for)
 async function ownSuites(dir, onto) {
-  const files = tryGit(dir, 'diff', '--name-only', onto, 'HEAD').out.split('\n').filter(Boolean);
+  // (a moved file by both its paths: a reader may still name the old one)
+  const files = tryGit(dir, 'diff', '--name-only', '--no-renames', onto, 'HEAD').out.split('\n').filter(Boolean);
   const listed = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
   if (listed.status !== 0) { say(`the branch's own suites were not run: bin/check --list failed (${String(listed.stderr || listed.status).trim().split('\n').pop()})`); return null; }
   // the suites it changes, then those named for a file it changes (test-land for land.mjs), then the rest of its folders
@@ -546,12 +555,14 @@ async function ownSuites(dir, onto) {
   const reading = all.filter((s) => at(s) && !mine.includes(s)).sort((a, b) => at(a) - at(b) || ms(a) - ms(b));
   let left = DEPENDENT_MS;
   const near = reading.filter((s) => ms(s) <= left && ((left -= ms(s)), true));
-  if (reading.length) say(`${near.length} of the ${reading.length} suites elsewhere that read a changed file run now, nearest first; the full check runs the rest`);
+  if (reading.length) say(`${near.length} of the ${reading.length} other suites that read a changed file run now, nearest first; the full check runs the rest`);
   // (a few at once: they share nothing; bin/check declares each untagged)
   const suites = [...mine, ...near], got = [];
   let next = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < suites.length) { const i = next++; got[i] = await stepAgain(dir, suites[i]); } }));
-  const red = suites.map((s, i) => ({ s, ...got[i] })).filter((r) => !r.ok);
+  // (a red one run once more alone: with others beside it, a tight wait can miss on load)
+  const red = [];
+  for (const [i, s] of suites.entries()) if (got[i].late) red.push({ s, ...got[i] }); else if (!got[i].ok) { const again = await stepAgain(dir, s); if (again.ok) say(`${stepName(s)} was red beside the others and green alone: taken as green`); else red.push({ s, ...again }); }
   if (!red.length) return null;
   return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => stepName(r.s)) };
 }
@@ -600,16 +611,18 @@ export function warmOutside(dir, onto) {
   })());
   return { done, stop };
 }
-/* The process groups of `pid` and every process under it, one ps read. */
-export function groupsUnder(pid) {
+/* `pid` and every process under it, each { pid, group }, one ps read. */
+function treeOf(pid) {
   let rows;
   try { rows = execFileSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
   const kids = new Map(), pgid = new Map();
   for (const [p, pp, g] of rows) { pgid.set(p, g); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
-  const out = new Set();
-  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.add(pgid.get(p)); todo.push(...(kids.get(p) || [])); }
-  return [...out];
+  const out = [];
+  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.push({ pid: p, group: pgid.get(p) }); todo.push(...(kids.get(p) || [])); }
+  return out;
 }
+/* The process groups of that tree. */
+export const groupsUnder = (pid) => [...new Set(treeOf(pid).map((p) => p.group))];
 const STOP_MS = 3000; // how long a stopped tree may take to end before SIGKILL: chosen 2026-12-21
 
 /* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
