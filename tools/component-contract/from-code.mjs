@@ -2592,11 +2592,11 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = () => 
    draws (`glyphOf`): a glyph goes to the swap that drives a layer drawn at these props (glyphSwaps); content it is passed
    (`passed`, passedSwaps) to its own, where neither the props nor a glyph give it. A swap none of whose layers the page
    draws (`x.layerGlyphs`: a slot whose placeholder the content took the place of) is that content, never a glyph drawn
-   elsewhere in it. Tested by test-from-code.mjs. */
-export function swapsRead(fc, w, x, passed, figmaName) {
+   elsewhere in it; where the content's slot cannot be told (`untold`, passedSwaps') it is left unread. Tested by test-from-code.mjs. */
+export function swapsRead(fc, w, x, passed, figmaName, untold = new Set()) {
   const out = {}, glyphOf = [];
   const unfound = (f) => Object.values(fc.props).some((p) => p.figma === f && (p.swaps || []).length && !(x.layerGlyphs || []).some(([l]) => p.swaps.includes(l)));
-  for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaName)) if (passed[f] === undefined || !unfound(f)) { out[f] = g; glyphOf.push(f); }
+  for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaName)) if ((passed[f] === undefined && !untold.has(f)) || !unfound(f)) { out[f] = g; glyphOf.push(f); }
   for (const [f, g] of Object.entries(passed)) if (w[f] === undefined && out[f] === undefined) out[f] = g;
   return { w: out, glyphOf };
 }
@@ -2734,7 +2734,10 @@ export function selectorParts(list) {
    element matches): this component's rule on a placed instance, or a host's on its own part, never the instance's own
    (a host's main places the part, its overrides kept through a swap). `instSel`, the instance's own element, where the
    element asked of is one inside it (the control of a host that draws no box, styledAt): the holders stand above it, so
-   its host's rule on its control is its own sheet's. `parts` is selectorParts of the list, worked out beside the page. */
+   its host's rule on its control is its own sheet's. Each compound is taken as the nearest element above the last that
+   matches it, so a component nested in an instance of itself keeps its own sheet's `.menu > button`; and a rule both
+   match, `.menu .menu` (the outer matches what it says of the inner, its state aside), is its own too, where
+   `.menu > .menu__sub`, which the outermost one is not, is the holder's. `parts` is selectorParts of the list, worked out beside the page. */
 export function writtenByHolder(parts, elSel, rootSel, instSel = elSel) {
   const el = document.querySelector(elSel), root = document.querySelector(rootSel);
   if (!el || !root) return false;
@@ -2742,10 +2745,23 @@ export function writtenByHolder(parts, elSel, rootSel, instSel = elSel) {
   // (or an element it sits in, where the rule set a placed component's hook there, read through on this one: hookFrom)
   // (up to the component read's root, no further)
   const up = []; for (let n = el; n; n = n === root ? null : n.parentElement) up.push(n);
+  if (!up.includes(root)) up.push(root);
   // (the holders: the root and every element between it and the instance, the instance and what it holds never)
-  const inst = instSel === elSel ? 0 : up.findIndex((n) => ok(instSel, n));
-  const holders = [root, ...(inst < 0 ? [] : up.slice(inst + 1).filter((n) => n !== root))];
-  return parts.some((p) => up.some((n) => ok(p.text, n)) && p.compounds.slice(0, -1).some((c) => holders.some((h) => ok(c, h))));
+  const inst = instSel === elSel ? 0 : up.findIndex((n) => ok(instSel, n)), from = inst < 0 ? up.length - 1 : inst + 1, holders = up.slice(from);
+  // (a rule the instance and its holder share: the instance matches the holder's compound, and each holder that does
+  // matches the inner one too, its attributes and states aside)
+  const bare = (c) => c.replace(/[:[].*$/s, '') || c;
+  const shared = (c, inner) => inst >= 0 && ok(c, up[inst]) && holders.every((h) => !ok(c, h) || ok(bare(inner), h));
+  const held = (cs, i) => {
+    for (let k = cs.length - 2, at = i, inner = cs[cs.length - 1]; k >= 0; k--) {
+      const j = up.findIndex((h, x) => x > at && ok(cs[k], h));
+      if (j < 0) continue;
+      if (j >= from && !shared(cs[k], inner)) return true;
+      at = j; inner = cs[k];
+    }
+    return false;
+  };
+  return parts.some((p) => up.some((n, i) => ok(p.text, n) && held(p.compounds, i)));
 }
 
 /* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not
@@ -5406,9 +5422,11 @@ export function swapLayerOf(design, at, k, fc, prop, under) {
  * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose place needs no telling;
  * null where the place cannot be told, or its own layer still stands there. Several in one box (a navigation's header,
  * content and footer slots) are matched by their order, what is left at its default holding its place: a layer found by
- * its own id parts the box, and between two such the rest are matched where as many are drawn as there are slots. Counted
- * are the slots drawn at these props (`here`), not another size's; and, where the page draws that many, one a boolean read
- * off shows: a placeholder replaced by what it is passed is found nowhere, so its boolean reads off (shownState). `all`:
+ * its own id parts the box, and between two such the rest are matched by how many are drawn. Counted are the slots drawn
+ * at these props (`here`), not another size's; one a boolean shows may be drawn or not whatever the boolean reads (a
+ * placeholder replaced by what it is passed is found nowhere, so its boolean reads off, shownState), so a slot is given
+ * the place that is one in every way as many can be drawn, and null where two ways differ. A slot holds one component, a
+ * swap's value. `all`:
  * the component's layers at any variant. Tested by test-from-code.mjs (passedSwaps). */
 function slotPlace(fc, all, id, sp, raw, w0, here) {
   const boxOf = (l) => (l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : ''), dir = boxOf(sp), under = dir ? `${id}/${dir}` : id, props = Object.values(fc.props || {});
@@ -5430,8 +5448,12 @@ function slotPlace(fc, all, id, sp, raw, w0, here) {
   const between = (xs, a, b) => xs.slice(a + 1, b < 0 ? undefined : b);
   const open = between(line, line.indexOf(before), line.indexOf(after));
   const there = between(page, at(before), at(after)).filter((e) => !all[layer(e)] || slots.has(layer(e)));
-  const match = [open, open.filter((l) => here[l])].find((ls) => ls.length === there.length) || [];
-  return there[match.indexOf(sp)] || null;
+  // (`free`: how many of the slots a boolean shows are drawn; none or all of them is one way, any other several)
+  const maybe = (l) => shows.some((p) => (p.shows || []).includes(l)), some = open.filter(maybe), free = there.length - (open.length - some.length);
+  if (free < 0 || free > some.length || (maybe(sp) && free < some.length)) return null;
+  const ahead = open.slice(0, open.indexOf(sp)), first = ahead.filter(maybe).length;
+  if (free > 0 && free < some.length && first > 0 && first < some.length) return null;
+  return there[ahead.length - first + (first === some.length ? free : first && free ? first : 0)] || null;
 }
 /** What a placed component's swap of a drawing (a placeholder in its layer, a picker's options slot, a list item's
  * divider) is given, read from what the page draws there: a component of the library's under the swapped layer's parent
@@ -5439,8 +5461,10 @@ function slotPlace(fc, all, id, sp, raw, w0, here) {
  * which may be drawn where the swap's layer is hidden; or the layer the design says the prop swaps there, `swapped`,
  * which Figma names after the component swapped in), by the name Figma's swap gives it (its contract's figma.name),
  * else its last name. None where it is the drawing the layer places at the instance's props (`w`, by Figma's names: a
- * variant's own, else the base's). `bySlug` and `byName` find a contract. Tested by test-from-code.mjs. */
-export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false) {
+ * variant's own, else the base's). `bySlug` and `byName` find a contract. `untold`
+ * collects the swaps whose box holds a component passed that is not known to be theirs, or is no component the library
+ * holds: a glyph inside it is not their value (swapsRead). Tested by test-from-code.mjs. */
+export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false, untold = new Set()) {
   const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) }, here = atProps(fc, w0 || {});
   for (const q of Object.values(fc.props || {})) {
     if (q.type !== 'instance' || !q.figma) continue;
@@ -5460,9 +5484,12 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
       const fit = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).filter(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)));
       // (the one known by its own layer, its id or, a drawing's, what the design says swaps there; else by its place)
-      const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x)), place = known || !fit.length ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here);
+      const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x)), place = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here);
       const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
+      // (content: a library component that is no drawing, or another library's; an icon's mark is a glyph's own)
+      const content = (e) => fit.some(([f]) => f === e) || (e.foreign && e.kind !== 'graphic' && !own.has(e.id));
+      if (!m && (place === null ? raw.some((e) => e.parent === under && content(e)) : place && content(place))) untold.add(q.figma);
     }
   }
   return w;
@@ -6389,7 +6416,7 @@ async function main() {
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
         Object.assign(w, shownRead(fc, w, x.shown));
         // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
-        const given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under)), swapSpelling) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+        const untold = new Set(), given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold), swapSpelling, untold) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
         Object.assign(w, given.w);
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the

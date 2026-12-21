@@ -3086,6 +3086,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     ok('a placed instance read off the control inside it: its own host\'s rule on that control is its own sheet\'s, a holder\'s around it an override',
       !by2('ds-btn > button') && !by2('ds-btn:where([data-size="s"]) > button') && by2('.card > .card__btn > button') && by2('.page .card__btn > button') && by2('.card > .card__btn'));
     globalThis.document = was4; }
+  // (a component nested in an instance of itself: its own sheet's rule matches the outer one too, and is its own still,
+  // on its control as on its root; the outer one's rule on its own part, which the outer is not, is the override)
+  { const node = (parentElement, ...qs) => ({ parentElement, matches: (q) => qs.includes(q) });
+    const top = node(null, '.page', '[data-contract-id="root"]'), outer = node(top, '.menu'), inner = node(outer, '.menu', '.menu__sub', '.menu .menu', '.menu .menu:where([data-open])', '.menu > .menu__sub', '.page .menu');
+    const deep = node(inner, '.menu', '.menu__sub', '.menu .menu', '.menu > .menu__sub'), control = node(inner, 'button', '.menu > button', '.menu > label ~ button', '.menu > .menu__sub > button', '.page .menu > button');
+    const was5 = globalThis.document; globalThis.document = { querySelector: (q) => ({ inner, deep, '[data-contract-id="menu"] > button': control, root: top })[q] || null };
+    inner.matches = ((m) => (q) => q === '[data-contract-id="menu"]' || m(q))(inner.matches);
+    const on = (el, sel) => writtenByHolder(selectorParts(sel), el, 'root'), ctl = (sel) => writtenByHolder(selectorParts(sel), '[data-contract-id="menu"] > button', 'root', '[data-contract-id="menu"]');
+    ok('a component nested in an instance of itself: its own sheet\'s rule, which both match, is no override; the outer one\'s on its part is',
+      !ctl('.menu > button') && !ctl('.menu > label ~ button') && ctl('.menu > .menu__sub > button') && ctl('.page .menu > button')
+      && !on('inner', '.menu .menu') && !on('inner', '.menu .menu:where([data-open])') && on('inner', '.menu > .menu__sub') && on('inner', '.page .menu')
+      && !on('deep', '.menu .menu') && on('deep', '.menu > .menu__sub'));
+    globalThis.document = was5; }
   globalThis.document = was;
   // (a colour keyed to the mark it colours, to-code's rule of a swapped drawing's own colour, is that drawing's: one on
   // the part's own rule, or keyed to another mark, is this component's)
@@ -5990,6 +6003,25 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a slot whose boolean reads off as its placeholder is replaced is counted where the page draws one more',
     read(shown, three, off) === '{"slot <Head>":"Top","slot <Body>":"Mid","slot <Foot>":"End"}'
     && read(shown, [three[0], three[2]], off) === '{"slot <Head>":"Top","slot <Foot>":"End"}', read(shown, three, off));
+  // (a swap's value is one component, so three in two slots and one a boolean reads off is that slot's too, one component
+  // given twice or not; with two such slots and one drawn, which of them is drawn cannot be told: only the slot whose
+  // place is one either way is read)
+  const two = { ...shown, props: { ...shown.props, tail: { type: 'instance', figma: 'slot <Tail>', swaps: ['sTail'] }, showTail: { type: 'boolean', default: false, figma: 'Show tail', shows: ['sTail'] } },
+    variants: [...shown.variants, { when: { showTail: true }, add: { sTail: L(3) } }] };
+  ok('passedSwaps: of several slots booleans show, as many drawn as fit more than one way: only a place that is one in all of them is read',
+    read(shown, [at('x', 'a'), at('x_2', 'a'), at('y', 'b')], off) === '{"slot <Head>":"Top","slot <Body>":"Top","slot <Foot>":"Mid"}'
+    && read(two, three, { 'Show tail': false }) === '{"slot <Head>":"Top"}'
+    && read(two, three, { ...off, 'Show tail': false }) === '{"slot <Head>":"Top"}'
+    && read(two, [at('x', 'a'), at('z', 'c')], off) === '{"slot <Head>":"Top","slot <Foot>":"End"}', read(two, three, { 'Show tail': false }));
+  // (and a glyph inside content whose slot is untold names none of those slots, by both functions together, as the
+  // reading calls them; a slot whose own layer is drawn takes its glyph still)
+  const both2 = (raw, glyphs, layerGlyphs) => { const untold = new Set(), passed = passedSwaps(panel, 'p', raw, (sl) => lib[sl], by, {}, () => false, untold); return JSON.stringify(swapsRead(panel, {}, { glyphs, layerGlyphs }, passed, (g) => g, untold).w); };
+  const else1 = { id: 'p/q', kind: 'container', parent: 'p', foreign: 'Else/Thing' };
+  ok('swapsRead: a glyph drawn inside content whose slot cannot be told names no slot; a drawn layer\'s glyph is still read',
+    both2([at('x', 'a')], ['menu'], []) === '{}' && both2([else1], ['menu'], []) === '{}'
+    && both2([else1, at('y', 'b'), at('z', 'c')], ['menu'], []) === '{"slot <Foot>":"End","slot <Body>":"Mid"}'
+    && both2([at('x', 'a')], ['menu', 'bell'], [['sFoot', ['bell']]]) === '{"slot <Foot>":"bell"}'
+    && both2([], ['menu'], []) === '{"slot <Foot>":"menu","slot <Head>":"menu","slot <Body>":"menu"}', both2([at('x', 'a')], ['menu'], []));
 }
 { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is
