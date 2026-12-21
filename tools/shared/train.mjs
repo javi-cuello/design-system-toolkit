@@ -210,8 +210,9 @@ export function replanDue(main, all = runs(main)) {
    again, the products measured once per library at the same time (2026-12-21, three alike in parallel). */
 export const libsOf = (cmd) => { const all = [...(cmd || '').matchAll(/--projects[ =](\S+)/g)]; return all.length === 1 ? all[0][1].split(',').filter(Boolean) : [null]; };
 /* The command rewritten to measure one library: --projects <lib> (appended where it names none), or null where it would
-   be appended to a command that is not simple (`a && b`, `x | tee`: it would reach the wrong command). */
-export const forLib = (cmd, lib) => (lib === null ? cmd : /--projects[ =]\S+/.test(cmd) ? cmd.replace(/--projects[ =]\S+/, `--projects ${lib}`) : /[;&|<>`$()]/.test(cmd) ? null : `${cmd} --projects ${lib}`);
+   be appended to a command that is not simple (`a && b`, `x | tee`: it would reach the wrong command), or where the
+   command names --projects twice (its other list would run again in each copy). */
+export const forLib = (cmd, lib) => (lib === null ? cmd : (cmd.match(/--projects[ =]\S+/g) || []).length > 1 ? null : /--projects[ =]\S+/.test(cmd) ? cmd.replace(/--projects[ =]\S+/, `--projects ${lib}`) : /[;&|<>`$()]/.test(cmd) ? null : `${cmd} --projects ${lib}`);
 /* The last measure started for this library (a run of the command whole counts for each library it names; the command
    whole, null, only its own runs), read. */
 export const lastOf = (all, lib) => { const r = [...all].reverse().find((x) => x.measure?.log && (lib === null ? (x.measure.lib ?? null) === null : (x.measure.lib ?? null) === null || x.measure.lib === lib)); return r ? readMeasure(r.measure) : null; };

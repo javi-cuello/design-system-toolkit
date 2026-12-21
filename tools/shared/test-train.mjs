@@ -402,6 +402,7 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   assert.equal(T.forLib('sh m.sh --projects a,b', 'b'), 'sh m.sh --projects b');
   assert.deepEqual(T.libsOf('sh m.sh --projects a,b'), ['a', 'b']); assert.deepEqual(T.libsOf('sh m.sh'), [null]);
   assert.deepEqual(T.libsOf('m --projects a,b & m --root p --projects c,d'), [null], 'two --projects lists: the command whole, never a copy per library that runs the second list again');
+  assert.equal(T.forLib('m --projects a,b & m --root p --projects c,d', 'a'), null, 'a waited project of a two-list command: no copy that runs the other list again');
   assert.equal(T.forLib('sh m.sh && sh n.sh', 'a'), null); assert.equal(T.forLib('sh m.sh | tee x', 'a'), null);
   const pf = path.join(tmp, 'u.pid');
   assert.equal(T.takePid(pf), true); assert.equal(fs.readFileSync(pf, 'utf8'), String(process.pid));
