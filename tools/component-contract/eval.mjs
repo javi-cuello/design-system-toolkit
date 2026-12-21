@@ -393,7 +393,8 @@ export function unboundProps(spec) {
 }
 /* A code leg's fields not compared: roundTrip's, and each outline its reading says no part of the design keys
    (from-code UNKEYED_RING, among its notes), never a row, never silent. */
-export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && x.includes(UNKEYED_RING))]; return xs.length ? { notCompared: xs } : {}; };
+// (and, with them, what roundTrip restated at the library's size of a parent, both sizes said: said, never short of strict)
+export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && x.includes(UNKEYED_RING))]; return { ...(xs.length && { notCompared: xs }), ...(r.restated && { restated: r.restated }) }; };
 /* A browser reading's rows inside a placed instance of a component the library holds, split off where that component's
    own reading already has the same row (the same field inside it, the same values either side: a placed Button's
    content width, which the Button's own reading counts): counted there, once, never again in each component that places
@@ -1863,6 +1864,8 @@ export function report(label, { legs }, fields, byCause) {
     // (and each field the compare left out by what one side does not state, roundTrip's `notCompared`: said, never a
     // skip no one reads)
     for (const [c, x] of m) for (const n of x.notCompared || []) console.log(`  ${c}: not compared: ${n}`);
+    // (and each parent whose parts were compared by their share of it: its own size on each side, hugging on both, is no row)
+    for (const [c, x] of m) for (const n of x.restated || []) console.log(`  ${c}: restated: ${n}`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);
     if (sk.length) console.log(`  ${m.filter(([, x]) => isSameApartFromSkipped(x)).length} the same apart from ${sk.reduce((a, [, x]) => a + x.skippedCombinations, 0)} combination(s) the mapping skips with why (${sk.length} component(s) skip some)`);
@@ -2736,7 +2739,7 @@ async function readTwice(where, label, only, opts) {
    reading is tagged), apartFromGaps and gapsByKind (S2's tier, isSameApartFromGaps, and its gaps by kind; null and none
    where strictly is), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
    mechanisms (the top five by roundMechanisms: key, strict, same, components), sameSet and setAsideSet (the components
-   counted in same and setAside, by folder) }. Pure: lines from a measure. */
+   counted in same and setAside, by folder), strictSet (those counted in strictly; none where no reading is tagged) }. Pure: lines from a measure. */
 export const roundsFile = (projectDir) => path.join(projectDir, 'round-trip', 'rounds.jsonl');
 /* The legs today's inputs could not be checked for, with why: { leg: why }. A line for such a leg says so (`unchecked`). */
 export const uncheckedLegs = (today = {}) => ({ ...(today.selfUnchecked && { self: today.selfUnchecked, second: today.selfUnchecked }), ...(today.browserUnchecked && { browser: today.browserUnchecked }), ...(today.figmaUnchecked && { figma: today.figmaUnchecked }) });
@@ -2764,8 +2767,9 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }),
       // (a self or second line names each reading it counted by its own key: --meets holds the readings judged today to them)
-      // (and each counted short of strictly, by name and why: notStrictOf)
-      ...(tagged && { notStrict: notStrictOf(Object.entries(cs)) }),
+      // (and those counted strictly, by folder as sameSet is, on a held-out line too: measure.mjs holds the next line to
+      // them by set, a unit not read told from one fallen; and each short of it, by name and why: notStrictOf)
+      ...(tagged && { strictSet: named(isStrict), notStrict: notStrictOf(Object.entries(cs)) }),
       ...((leg === 'self' || leg === 'second') && { read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
   });
 }

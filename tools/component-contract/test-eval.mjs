@@ -2327,6 +2327,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     JSON.stringify(e.s) === '["stale: its inputs changed since"]' && JSON.stringify(e.u) === '["predicted unknown"]'
     && JSON.stringify(e.p) === '["predicted 3","cut 2","no combination compared","lacks geometry","1 field not compared","1 combination skipped"]' && JSON.stringify(e.n) === '["not tagged"]'
     && ns.length === 4 && ns.includes('  not strict: s · rows 0 · left 0 · assisted 0 · unsaid none · stale: its inputs changed since') && ns.includes('  not strict: u · rows 0 · left 0 · assisted 0 · unsaid none · predicted unknown'), { e, ns });
+  { const { notComparedOf } = await import('./eval.mjs'), x = { rows: [], assisted: {}, ...notComparedOf({ restated: ['box.width: 40 → 200, by dot'] }) }, out = [], was = console.log; console.log = (...a) => out.push(a.join(' '));
+    try { report('lib', { legs: { self: { s: x } } }, null, false); } finally { console.log = was; }
+    ok('restated: a parent whose parts were compared by their share of it is said under the count with both sizes, and keeps nothing out of strict', isStrict(x) && out.some((l) => l === '  s: restated: box.width: 40 → 200, by dot'), JSON.stringify(out)); }
+  const lines2 = reportRoundLines('lib', { legs: { self: { ...legs.self, un: { skipped: 'its read failed' } } } }, { commit: 'c', date: 'd' }, [{ set: 'held-out', names: ['s', 'u', 'p', 'n', 'un'], whole: true }]);
+  ok('strictSet: a line, a held-out one too, keeps which units were strict beside sameSet, so a later one is held to it by set', lines2.length === 1 && Array.isArray(lines2[0].strictSet) && lines2[0].strictSet.length === lines2[0].strictly && !lines2[0].strictSet.includes('un'), JSON.stringify(lines2));
   ok('notStrict: a held-out line names no component, so keeps none; the panel\'s line keeps it',
     !('notStrict' in reportRoundLines('lib', { legs }, { commit: 'c', date: 'd' }, [{ set: 'held-out', names: ['s', 'u', 'p', 'n'], whole: true }])[0]) && roundLines('lib', { legs }, { commit: 'c', date: 'd' })[0].notStrict.length === 4); }
 // S2's tier (the person's ruling, 2026-12-15, the round trip's plan, Rulings "S2's tier"): the same apart from named

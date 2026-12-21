@@ -464,6 +464,11 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     ok('…a share that differs is a row, by less than a px too; so are its px where the parent is a number or fills one, where it is not scaled, and between Figma\'s own numbers',
       sr(own, [18.73, 56, -18.48]) === 'dot.absolute.end,dot.width' && sr(own, [18.98, 56.25, -18.98]) === 'dot.absolute.end,dot.absolute.x' && /dot\.width/.test(sr(own, read, { root: 56 })) && /dot\.width/.test(sr(own, read, { up: 56 }))
       && /dot\.width/.test(sr(own, read, { to: 'min' })) && /dot\.width/.test(sr(own, read, {}, {})), [sr(own, [18.73, 56, -18.48]), sr(own, [18.98, 56.25, -18.98]), sr(own, read, { root: 56 }), sr(own, read, { up: 56 }), sr(own, read, { to: 'min' }), sr(own, read, {}, {})]);
+    // (the parent hugs on both sides, so no other row says its size moved: each restatement is said, with both sizes)
+    const st = (a, b, how, o = { layoutUnit: true }) => roundTrip(scaled(a, how), scaled(b, how), o), five = st([10, 20, 10], [50, 100, 50]);
+    ok('…and what was restated is said beside the result, the parent\'s size on each side, never a row nor a field not compared; nothing where the two sizes are one, or nothing is restated',
+      !five.rows.length && !five.notCompared && JSON.stringify(five.restated) === '["layer.width: 40 → 200, by dot"]' && JSON.stringify(st(own, read).restated) === '["layer.width: 56 → 56.25, by dot"]'
+      && !('restated' in st(own, own)) && !('restated' in st(own, read, { to: 'min' })) && !('restated' in st(own, read, {}, {})), JSON.stringify([five, st(own, read)]));
     // 2026-12-11 (no guesses): a reading from code names a token only where the code's var names it; a value it wrote raw
     // stays raw, and the compare holds it to the design's token by that token's value in the mode in force there (the
     // nearest part that sets its axis, else the collection's recorded default mode): the same, counted in byValue; a

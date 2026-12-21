@@ -125,7 +125,8 @@ function atRead(x) {
 // (`oneSided`, a set the far edges a scaled part states on one side only are added to, as `<part>.absolute.<edge>`: counted
 // in notCompared by the caller, never dropped in silence)
 // (`wholeOf`, the drawn side's alone: the size of the parent each part scales with, on the library's side, scaledWhole)
-function pinned(x, other, oneSided = null, wholeOf = null) {
+// (`restated`, a map each such parent's two sizes are added to where they differ: said by the caller, never lost)
+function pinned(x, other, oneSided = null, wholeOf = null, restated = null) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || !e.absolute || !e.constraints) continue;
@@ -148,6 +149,7 @@ function pinned(x, other, oneSided = null, wholeOf = null) {
       }
       else if (to === 'scale' && wholeOf) {
         const mine = scaledWhole(x, id, near, far, size), whole = wholeOf(id, near, far, size);
+        if (mine && whole && mine !== whole && restated) { const k = `${e.parent}.${size}: ${r2(whole)} → ${r2(mine)}`; restated.set(k, (restated.get(k) || new Set()).add(id)); }
         if (mine && whole) for (const [o, k, v] of [[at, near, at[near]], [at, far, at[far]], [own, size, e[size]]]) o[k] = +(v * whole / mine).toFixed(6);
       }
       else if (to === 'center' && (up[size] === 'hug' || up[size] === undefined)) { delete at[near]; delete at[far]; }
@@ -179,8 +181,9 @@ function pinned(x, other, oneSided = null, wholeOf = null) {
    constraint keeps is each one's share of it (figma-fact:absolute-follows-constraints-in-instance: SCALE scales by the
    ratio), never its px: those move with the words, which a browser lays out at another width than Figma, and which the
    self story writes in another order (from-code standIn: a kerned pair is narrower one way round). So a browser's
-   reading is stated at the library's size of that parent, the ratio derive.cjs rebases one by, and a share that differs stays a row. Tested by
-   test-to-figma.mjs. */
+   reading is stated at the library's size of that parent, the ratio derive.cjs rebases one by, and a share that differs stays a row. The parent hugs on both sides,
+   so no row holds its own size: each restatement is said with both (roundTrip's `restated`), whatever the ratio, since no
+   side states the width of the words that made it. Tested by test-to-figma.mjs. */
 function scaledWhole(x, id, near, far, size) {
   const e = x[id], v = [e.absolute[near], e[size], e.absolute[far]];
   let up = x[e.parent];
@@ -880,7 +883,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), farOnce = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -1191,7 +1194,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (a centred offset is half its edges' difference on every side, rules.mjs centreOffset: no pixel grid assumed)
       // (a browser's reading of a part scaled in a parent its words size, stated at the library's size of it: scaledWhole)
       const wholeOf = layoutUnit ? (id, ...on) => (ra[id] && ra[id].absolute && ((ra[id].constraints || {})[on[0] === 'x' ? 'horizontal' : 'vertical'] === 'scale') ? scaledWhole(ra, id, ...on) : null) : null;
-      return [unswapped(pinned(ranked(ra, rb), rb, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, farOnce, wholeOf), ra)];
+      return [unswapped(pinned(ranked(ra, rb), rb, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, farOnce, wholeOf, probe ? null : restated), ra)];
     };
     diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }
@@ -1218,7 +1221,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
   }
   if (library.component !== drawn.component) add('name', library.component, drawn.component);
-  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), ...(byValue.size && { byValue: [...byValue].sort() }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
+  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), ...(byValue.size && { byValue: [...byValue].sort() }), ...(restated.size && { restated: [...restated].map(([k, ids]) => `${k}, by ${[...ids].sort().join(', ')}`).sort() }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
 }
 /* A value as a pointer row's `rest` holds it, to compare: keys sorted, an empty map or none null. Used by eval's gapOf. */
 export const restKey = (v) => JSON.stringify(v == null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) ? null : v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : w));
