@@ -1,6 +1,6 @@
 # Changelog — component-validator
 
-- 2.33.8 (2026-12-21): a finding's key names its question where one class asks several of one layer (a blend, a blur, the shadow count …): two shared a key and were filed as one row (report 9a457377). A loose effect keeps its bare key, so rows on record still match.
+- 2.33.8 (2026-12-21): a finding's key names its question where one class asks several of one layer (a blend, a blur, the shadow count …): two shared a key and were filed as one row (report 9a457377). A loose effect keeps its bare key, as on record. An icon in two tokens is caught (1b97b8ff).
 - 2.33.7 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 2.33.6 (2026-12-04): rulings are recorded in decisions.md beside the context document, not its §6 (report 76a11917).
 - 2.33.5 (2026-12-02): the live walk tags a shadow whose spread is bound `:spread` even when its stored value reads 0, which re-binding the effect's colour leaves (tested in Figma, December 2026); a ring lost its spread finding. Test in tests/test-walk-figma.mjs.

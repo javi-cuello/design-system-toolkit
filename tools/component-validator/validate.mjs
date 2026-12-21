@@ -52,7 +52,8 @@ const mainName = (n, known = []) => {
 };
 const { smoothingEffect } = spec; // a default import, so the docs site's bundle carries it (a createRequire path did not survive the bundle)
 const isIcon = n => n.type === 'INSTANCE' && /\bicons?\b/i.test(n.instanceOf || n.name) && !ICON_NOT.test(n.instanceOf || n.name);
-const distinctFills = n => { const s = new Set(); const go = m => { for (const f of m.fills || []) s.add(f); (m.children || []).forEach(go); }; go(n); return s.size; };
+// (counted as stored, not by kind: two tokens are two colours, and both are 'VAR' by kind, report 1b97b8ff)
+const distinctFills = n => { const s = new Set(); const go = m => { for (const f of m.paints || m.fills || []) s.add(typeof f === 'string' ? f : JSON.stringify(f)); (m.children || []).forEach(go); }; go(n); return s.size; };
 const ring = name => /focus|ring|selection/i.test(name);
 const stateBoolean = (props) => Object.entries(props).filter(([k, v]) => v === 'BOOLEAN' && STATE_WORDS.test(k)).map(([k]) => k);
 const interactive = (props, axis) => (!!axis && Array.isArray(props[axis])) || stateBoolean(props).length > 0;
@@ -695,7 +696,7 @@ const RATIO = { unit: (v) => {
 } };
 const normalise = (n, lineHeightOf, ratioOf) => {
   const o = { ...n };
-  if (Array.isArray(n.fills)) o.fills = n.fills.map(kind);
+  if (Array.isArray(n.fills)) { o.fills = n.fills.map(kind); o.paints = n.fills; }
   if (Array.isArray(n.strokes)) o.strokes = n.strokes.map(kind);
   if (n.effect && n.effect !== 'literal') o.effect = 'style';
   if (n.type === 'TEXT' && n.lineHeight) {

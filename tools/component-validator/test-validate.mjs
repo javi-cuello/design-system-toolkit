@@ -84,6 +84,9 @@ ok('A7 · a fixed-height row around text', has('android', 'A7', 'Toolbar', '$roo
 ok('A8 · inner shadow', R.android.some(x => x.class === 'A8' && /inner/.test(x.detail)));
 ok('A10 · a blend mode on a layer', R.android.some(x => x.class === 'A10' && /blend/.test(x.detail)));
 ok('A11 · an interactive root under 48 dp', has('android', 'A11', 'Toolbar', '$root') && !has('android', 'A11', 'Clean button'));
+// (report 1b97b8ff) two tokens are two colours, one token twice is one
+const duo = (a, b) => validate([{ name: 'Row', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', w: 24, h: 24, children: [{ name: 'Icon', type: 'INSTANCE', w: 24, h: 24, children: [a, b].map((f) => ({ name: 'v', type: 'VECTOR', w: 9, h: 9, fills: [f] })) }] }] }], 'android').filter((x) => x.class === 'A14');
+ok('A14 · an icon drawn in two tokens', duo('colors/a', 'colors/b').length === 1 && duo('colors/a', 'colors/a').length === 0);
 ok('A14 · an icon at 18 and with two fills', R.android.filter(x => x.class === 'A14' && x.layer === 'Brand icon').length === 2);
 ok('A15 · an absolute child', has('android', 'A15', 'Card', 'Badge'));
 ok('android · a clean component produces nothing', !R.android.some(x => x.component === 'Clean button'));
