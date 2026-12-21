@@ -374,6 +374,22 @@
       }
     },
     {
+      "path": "skills/figma-screens-repair/scripts/relink-detached.js",
+      "turns": "a detached frame → an instance of its component",
+      "sources": [
+        "design",
+        "library"
+      ],
+      "count": "the `offered` rows, with why",
+      "gapTests": {
+        "library": "skills/figma-screens-repair/tests/test-relink-detached.mjs#a key the library lacks: offered, never matched by its name",
+        "design": "skills/figma-screens-repair/tests/test-relink-detached.mjs#a look that cannot be read: not judged"
+      },
+      "owed": {
+        "shape": "the count in the one shape (`unstated`)"
+      }
+    },
+    {
       "path": "skills/figma-screens-repair/scripts/relink-text.js",
       "turns": "a text with no style → the library's text style",
       "sources": [
@@ -583,7 +599,8 @@
       "reason": "primitives a listed translator uses (docgen.js, recipes.js, the relink steps)",
       "paths": [
         "skills/figma-doc-generator/scripts/figma-helpers.js",
-        "skills/figma-screens-repair/scripts/relink-book.js"
+        "skills/figma-screens-repair/scripts/relink-book.js",
+        "skills/figma-screens-repair/scripts/relink-look.js"
       ]
     },
     {
