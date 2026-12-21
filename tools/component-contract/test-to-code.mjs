@@ -2227,6 +2227,40 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     rows.some((r) => JSON.stringify(r) === '["part","tip","root","padding-block"]') && !rows.some((r) => r[0] === 'forward' || r[1] === 'prim')
       && /--ds-tip__root__padding-block: var\(--ds-page__host-tip-root__padding-block, 0\.125rem\)/.test(css) && !/--ds-host__tip-root__|--ds-prim__/.test(css), `${JSON.stringify(rows)}\n${css}`);
 }
+// each swapped part takes its values on its own element: two of one host's parts the page swaps to one component, each
+// with its own padding, and a third the host itself places as that component, which keeps its own; and a value equal to
+// what the host records of the component swapped out is written too, as that component's sheet draws nothing there (a
+// page's app switcher tooltip, its padding the replaced primitive's: read back as the tooltip's own)
+{ const pad = (n) => ({ top: n, end: 6, bottom: n, start: 6 }), row = (n) => ({ direction: 'row', padding: pad(n) });
+  const one = (component, n) => ({ contract: 1, component, folder: component.toLowerCase(), props: {}, anatomy: { root: { kind: 'container', layout: row(n) } }, variants: [] });
+  const at = (parent, component, n) => ({ kind: 'instance', parent, component, with: {}, ...(n !== undefined && { layout: row(n) }) });
+  const tip = one('Tip', 4), prim = one('Prim', 2);
+  const bar = { contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, a: at('root', 'Prim', 2), b: at('root', 'Prim', 2), help: at('root', 'Tip') }, variants: [] };
+  const nav = { contract: 1, component: 'Nav', folder: 'nav', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, bar: at('root', 'Bar'), 'bar/a': at('bar', 'Prim', 2) }, variants: [] };
+  const page = (inner) => ({ contract: 1, component: 'Page', folder: 'page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ...inner }, variants: [] });
+  const css = (c) => toCss(c, 'page', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Prim: prim, Bar: bar, Nav: nav, Page: c } });
+  const two = css(page({ bar: at('root', 'Bar'), 'bar/a': at('bar', 'Tip', 1), 'bar/b': at('bar', 'Tip', 9) }));
+  const set = (s, sel) => ((new RegExp(`${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`).exec(s) || [])[1] || '').match(/--ds-tip__root__padding-block: var\([^,]+, ([\d.]+rem)\)/);
+  ok('a part a page swaps in its host is given its value on its own element, never on the host, where every such component would inherit it',
+    (set(two, '.ds-page__bar > .ds-bar__a') || [])[1] === '0.0625rem' && (set(two, '.ds-page__bar > .ds-bar__b') || [])[1] === '0.5625rem' && !set(two, '.ds-page > .ds-page__bar'), two);
+  const deep = css(page({ nav: at('root', 'Nav'), 'nav/bar': at('nav', 'Bar'), 'nav/bar/a': at('nav/bar', 'Tip', 2) }));
+  ok('…and a value equal to what the host records of the component swapped out is written, as no sheet draws it on the one swapped in',
+    (set(deep, '.ds-nav__bar > .ds-bar__a') || [])[1] === '0.125rem', deep);
+}
+// what a page passes where its host draws a placeholder drawing replaces it, under the page's own name (to-markup), so
+// no rule of the host's reaches it: its size there is written though equal to the placeholder's, and per combination (a
+// page's side navigation, its header, content and footer read back 240 and 293 wide where the design fills)
+{ const slot = { contract: 1, component: 'Slot', figma: { key: 'k-slot' }, folder: 'slot', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 204, height: 40 } }, variants: [] };
+  const menu = { contract: 1, component: 'Menu', figma: { key: 'k-menu' }, folder: 'menu', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, width: 240, height: 'hug' }, words: { kind: 'text', parent: 'root', content: 'Menu' } }, variants: [] };
+  const side = { contract: 1, component: 'Side', figma: { key: 'k-side' }, folder: 'side', props: { slot: { type: 'instance', figma: 'slot', default: 'Slot', swaps: ['slot'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, width: 300, height: 'hug' }, slot: { kind: 'instance', parent: 'root', component: 'Slot', key: 'k-slot', width: 'fill', height: 20 } }, variants: [] };
+  const page = { contract: 1, component: 'Page', folder: 'page', props: { fit: { type: 'enum', values: ['wide', 'snug'], default: 'wide' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, side: { kind: 'instance', parent: 'root', component: 'Side', key: 'k-side', with: { slot: 'Menu' }, withKeys: { slot: 'k-menu' } }, 'side/menu': { kind: 'instance', parent: 'side', component: 'Menu', key: 'k-menu', width: 'fill', height: 'hug' } },
+    variants: [{ when: { fit: 'snug' }, set: { 'side/menu.width': 'hug' } }] };
+  const css = toCss(page, 'page', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { slot, menu, side, page } });
+  const widths = [...css.matchAll(/([^{}\n]*__menu) \{[^}]*?inline-size: ([^;]+);/g)].map((m) => [/snug/.test(m[1]), m[2]]);
+  ok('content a page passes into its host takes the width the page states, though equal to the placeholder\'s, and each combination\'s own',
+    JSON.stringify(widths) === '[[false,"auto"],[true,"fit-content"]]', css);
+}
 // a holder that swaps a placed icon for another library's (an item's icon passed as a string, drawn as to-markup's mark,
 // data-icon) and colours it: the placed component's sheet reads its holder's hook on that mark, as no sheet of the icon's
 // draws the mark and the forward to its root lands nowhere (atlassian page layout, a side navigation item's icon read black)
@@ -3054,14 +3088,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const slot = { contract: 1, component: 'Slot', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'center', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 204, height: 40 }, background: { kind: 'graphic', parent: 'root', background: 'C/slot' } }, variants: [] };
   const lay = { direction: 'row', gap: 0, align: 'start', crossAlign: 'center', padding: { top: 6, end: 12, bottom: 6, start: 12 } };
   const host = { contract: 1, component: 'Banner', props: { slot: { type: 'instance', swaps: ['slot'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, slot: { kind: 'instance', parent: 'root', component: 'Slot', layout: lay, width: 'fill', height: 20 } }, variants: [] };
-  const all = drawn(host, {}, byComponentName([slot, host])), d = all['slot::empty'].decls, v = (p) => (d.get(p) || {}).v;
+  const d = drawn(host, {}, byComponentName([slot, host])).slot.decls, v = (p) => (d.get(p) || {}).v;
   ok('a slot\'s placeholder drawing, drawn as a mark, is laid out as its instance states', v('display') === 'flex' && v('flex-direction') === 'row' && v('justify-content') === 'flex-start' && v('align-items') === 'center', JSON.stringify([...d]));
-  // (only while it is that mark, empty: filled, what the caller passes stands in its place, a block box's child at the
-  // place's width where the place fills it, its height its own, never laid out in the placeholder's row at its own width;
-  // a page's side panel slots read back 240 and 293 wide where Figma fills, 2026-12-21)
-  ok('…only while empty: filled, the box lays out no row, and any child takes the place\'s fill across',
-    !all.slot.decls.has('display') && !all.slot.decls.has('flex-direction') && (all['slot/*'].decls.get('inline-size') || {}).v === 'auto'
-    && /> \.ds-banner__slot > \* \{\s*inline-size: auto;/.test(toCss(host, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, host]) })), JSON.stringify(Object.keys(all)));
   const placed = { ...host, props: {} };
   const d2 = drawn(placed, {}, byComponentName([slot, placed])).slot.decls;
   ok('a drawing placed by no swap is its own component, laid out by its own sheet: no layout written on the instance', !d2.has('display'), JSON.stringify([...d2]));

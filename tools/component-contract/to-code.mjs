@@ -1762,13 +1762,26 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const styled = (x, par) => (turnedSizes && x.kind !== 'instance'
     ? [...plain(x, par).filter(([p]) => !SIZE.test(p)), ...declarations(turnedBox(x), ctx(x, par), namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => SIZE.test(p))]
     : plain(x, par));
-  const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
+  const ownPar = mid ? ownUp[mid.e.parent] : M[own.parent];
+  let theirs = new Map(styled(own, ownPar).map(([p, v]) => [p, v]));
+  // (an instance this component puts there in place of the recorded one: what a sheet really draws on it, never the whole
+  // record of the one it replaces, whose component's sheet is not there. Its own component's root; and, where it takes the
+  // recorded one's name, where the holder places that and what it overrides on it. One passed for a placeholder drawing
+  // takes this component's name (passedAsContent), so no rule of the holder's reaches it, its place among them)
+  const there = e && e.kind === 'instance' && own.kind === 'instance' && mains(e.component, e.key ?? null);
+  const passed = !!there && !(mid && mid.e.component === e.component) && passedAsContent(m, (back || {})[mk] || mk, e, mains.library);
+  if (passed || (there && own.component !== e.component && mains(own.component, own.key ?? null))) {
+    const whole = new Map(placedDecls({ ...e, ...Object.fromEntries(OWN.map((f) => [f, undefined])) }, ctx(e, ownPar), mains, e, placedSettings(m, mains, t)).filter(([p]) => !PLACED.test(p)));
+    if (!passed) for (const [p, v] of [...[...theirs].filter(([q]) => PLACED.test(q)), ...ownOverride(own, ctx(own, ownPar), mains, t).changed]) whole.set(p, v);
+    theirs = whole;
+  }
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
   // where a layer sits inside a placed component is never the instance's to change (figma-fact:no-nested-position-override; Figma's help, "Apply changes to
   // instances": no override of the position of any layer within the component, its constraints or its order): neither
   // what a record says of it is written, nor what it leaves out (derive keeps no place for a layer two deep) unset
-  const fixed = (p) => /^(position|inset.*|top|right|bottom|left|translate|order|z-index)$/.test(p);
+  // (one passed in stands where no rule of that component's places it: its place is written with it)
+  const fixed = (p) => !passed && /^(position|inset.*|top|right|bottom|left|translate|order|z-index)$/.test(p);
   // (styled at the component's place too, which the instance cannot change: a glyph scaling both ways, drawn at the
   // instance's size, is then the same share of its box as the component's)
   placed = { ...e }; for (const f of ['position', 'absolute', 'constraints']) { if (own[f] !== undefined) placed[f] = own[f]; else delete placed[f]; }
@@ -2267,7 +2280,6 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
     // no longer holds, the component's own value, as an override inside one is
-    let placeholder = null;
     if (e.kind === 'instance' && !unheld && !slotted) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
@@ -2275,13 +2287,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // so the component's own sheet, its pointer states included, holds there)
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
-      // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole,
-      // while it is that mark, empty; filled, the box holds what the caller passes, which stands in the placeholder's
-      // place as Figma's swap does: a block box, its child its own height and the place's width where the place fills it)
-      if (e.layout && swappedDrawing(c, id, e, mains)) {
-        placeholder = declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls;
-        if (e.width === 'fill') out[`${id}/*`] = { decls: new Map([['inline-size', { v: 'auto' }]]), unread: [] };
-      }
+      // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
+      if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
     }
     if (fluid) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
@@ -2389,7 +2396,6 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const free = [['minWidth', 'width', 'min-inline-size'], ['minHeight', 'height', 'min-block-size']].filter(([f, k]) => [].concat((R || {}).whileEmpty || []).includes(f) && sized(k) && e[f] == null);
       if (free.length) out[`${id}::empty`] = { decls: new Map(free.map(([, , p]) => [p, { v: 'unset' }])), unread: [] };
     }
-    if (placeholder) { const at = (out[`${id}::empty`] ||= { decls: new Map(), unread: [] }); for (const [p, v, note] of placeholder) at.decls.set(p, { v, note }); }
   }
   // an override the defaults write on a layer this combination no longer records (derive dropped it, as it draws as its
   // component does): the component's own value here, so the base rule's override does not hold where it is gone
@@ -3024,9 +3030,8 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
     return (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
-  // (but any child of a placeholder a swap takes, `/*`, is what the caller passes there, this component's to place)
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
-  const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt + 1] !== '*' && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
+  const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
   // what this component puts in that placed component's slot (its fill: a list item's content) is this component's own,
   // under the slot as the placed component names it, by this component's own hooks, as the markup draws it (to-markup's
   // fillSelector)
@@ -3058,14 +3063,14 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
-      const passed = (s) => { const X = hm.anatomy[own(s)] || findAdded(hm, own(s)), mx = X && X.kind === 'instance' && heldBy(library || {}, X), ms = all[s] && heldBy(library || {}, all[s]); return !!(X && X.kind === 'instance' && Object.values(hm.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(own(s))) && X.component !== all[s].component && (!mx || isDrawing(mx)) && ms && !isDrawing(ms)); };
+      const passed = (s) => passedAsContent(hm, own(s), all[s], library);
       inner.push(...take.map((s, i) => ((i === next || i === take.length - 1) && passed(s) ? n.part(partSeg(c, s)) : ownSeg(own(s))) + (i === next ? through(n, all[s].component, heldIn(hm, own(s), mains), mains ? mains(all[s].component, all[s].key ?? null) : null) : '')));
       // (`info`: the instance this component places, and the component whose own part the last one is, by that one's key:
       // what edgeOf sets a hook for; `passed`, one this component passes in, its own)
       // (and `path`, each placed component down to it with the key of what it places next, or of the part: a middle one's
       // forward, edgeOf)
       // (`passed` at any level: a part of what this component passes in, or inside it, is its own)
-      if (info) { (info.path ||= []).push({ m: hm, key: own(take[take.length - 1]), e: all[take[take.length - 1]] }); info.passed ||= take.some((s, i) => (i === next || i === take.length - 1) && passed(s)); }
+      if (info) { (info.path ||= []).push({ m: hm, key: own(take[take.length - 1]), id: take[take.length - 1], e: all[take[take.length - 1]] }); info.passed ||= take.some((s, i) => (i === next || i === take.length - 1) && passed(s)); }
       if (info && take.length === rest.length) Object.assign(info, { host, m: hm, k: own(take[take.length - 1]) });
       rest = rest.slice(take.length);
       if (rest.length) { h = take[take.length - 1]; hm = mains(all[h].component, all[h].key); }
@@ -3074,6 +3079,13 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   }
   return [n.root + rootCond + through(n, c), ...segs.map(seg)].join(' > ') + tailSel;
 }
+/* Whether the instance `x`, put where component `m` records its part `k`, is passed to it as content: a component of the
+   library's in the place of a placeholder drawing an instance swap of `m`'s takes, drawn under the passing one's own
+   name (to-markup's placedItem). */
+const passedAsContent = (m, k, x, library) => {
+  const X = m.anatomy[k] || findAdded(m, k), mx = X && X.kind === 'instance' && heldBy(library || {}, X), mine = x && heldBy(library || {}, x);
+  return !!(X && X.kind === 'instance' && Object.values(m.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(k)) && X.component !== x.component && (!mx || isDrawing(mx)) && mine && !isDrawing(mine));
+};
 // the selector the sheet styles a part by, at no condition: what the markup's parity mapping names it by
 /* A part inside a placed component this library holds, by that component's own names under the instance; else null. */
 /* A component that is a drawing alone: no props, nothing but boxes and shapes (a placeholder slot, a mark). */
@@ -3159,7 +3171,8 @@ export const centresAcross = (c) => [c.anatomy, ...(c.variants || []).map((v) =>
    pointer state, `::as=…>part`): the instance it sets a hook on (`sel`, under `rootCond`; `host`, its key here), and
    `path`, each placed component down to the part with its key there, the last the component and part the hook is
    for: a part that is itself a placed instance, its component's root. Null for any other part, and for one this
-   component passes in (its own). */
+   component passes in (its own). `selOf`: the element a path's hook is set on, `sel` but for one this component swaps in
+   (hookFrom). */
 // (the instance's own element, never the control inside it a component wrapping one draws, `through`: that is its own)
 function hostSel(c, n, host, rootCond, mains, library) {
   const sel = chain(c, n, host, rootCond, mains, library), e = allOf(c)[host] || {};
@@ -3181,11 +3194,13 @@ const pathsOf = (path, mains) => {
 };
 /* Where a path's hooks start: at the last leg whose component its holder does not record there (one the page swaps it
    to), by folder, whose hooks these are: no holder's sheet forwards to a component it does not place, so the page sets
-   that one's own hooks. */
+   that one's own hooks, on that one's own element (edgeOf's `selOf`): on the holder's, every such component in it would
+   inherit them. */
 const hookFrom = (P, mains) => {
   for (let i = P.length - 1; i > 0; i--) { const r = allOf(P[i - 1].m)[P[i - 1].key], m = r && r.kind === 'instance' && mains(r.component, r.key ?? null); if (!m || folderOfC(m) !== folderOfC(P[i].m)) return i; }
   return 0;
 };
+const swappedSel = (sel, at, mains) => (P) => { const i = hookFrom(P, mains); return i ? at(P[i - 1].id) : sel; };
 function edgeOf(c, n, id, rootCond, mains, library) {
   // (a part keyed by its placing, placingAt: its hooks those of the components that placing draws, set on the instance's
   // element as the markup names it, by the records: a box detached around it keeps the names its component gave it)
@@ -3197,13 +3212,15 @@ function edgeOf(c, n, id, rootCond, mains, library) {
     if (!E) return null;
     const O = edgeOf(c, n, `${id.slice(0, at)}${EDGE}`, rootCond, mains, library);
     const named = (P) => { const o = O && O.paths[O.paths.length - E.paths.length + E.paths.findIndex(([x]) => x === P)]; return o ? [O.host, o[0]] : [E.host, P]; };
-    return { ...E, sel: hostSel(c, n, E.host, rootCond, mains, library), named };
+    const sel = hostSel(c, n, E.host, rootCond, mains, library);
+    return { ...E, sel, selOf: swappedSel(sel, (k) => chain(c, n, k, rootCond, mains, library), mains), named };
   }
   if (id.endsWith(EDGE)) {
     const info = {};
     chain(c, n, id.slice(0, -EDGE.length), '', mains, library, info);
     if (!info.m || info.passed) return null;
-    return { sel: hostSel(c, n, info.host, rootCond, mains, library), host: info.host, paths: pathsOf([...info.path], mains) };
+    const sel = hostSel(c, n, info.host, rootCond, mains, library);
+    return { sel, selOf: swappedSel(sel, (k) => chain(c, n, k, rootCond, mains, library), mains), host: info.host, paths: pathsOf([...info.path], mains) };
   }
   const as = /^([^:]+)::as=([^|>]*)\|?([^>]*)>(.+)$/.exec(id);
   if (!as || as[4] === 'root') return null;
@@ -3214,8 +3231,8 @@ function edgeOf(c, n, id, rootCond, mains, library) {
   const none = (list, within) => { const x = list.split(',').filter(Boolean).map((y) => `:not(:${y})${within || /^focus/.test(y) ? `:not(:has(:${y}))` : ''}`).join(''); return x ? `:where(${x})` : ''; };
   const sel = hostSel(c, n, as[1], rootCond + none(as[2]), mains, library) + none(as[3], true), info = {};
   chain(m0, namer(m0.folder || folderOf(m0.component), n.naming), as[4], '', mains, library, info);
-  const deep = info.m && !info.passed;
-  return { sel, host: as[1], paths: pathsOf(deep ? [{ m: m0, key: info.host }, ...info.path] : [{ m: m0, key: as[4] }], mains) };
+  const deep = info.m && !info.passed, inside = (k) => chain(c, n, `${as[1]}::as=${as[2]}|${as[3]}>${k}`, rootCond, mains, library);
+  return { sel, selOf: swappedSel(sel, inside, mains), host: as[1], paths: pathsOf(deep ? [{ m: m0, key: info.host, id: info.host }, ...info.path] : [{ m: m0, key: as[4] }], mains) };
 }
 /* The names of the hooks (rules.mjs hookName). A part's, by its component (`X`) and key there (`p`), a numbered copy (or
    the first where copies follow) by its place among them, so one copy is set alone, as a crossing rule's nth-child did;
@@ -3492,15 +3509,15 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     for (const [id, decls] of Object.entries(r.parts)) {
       const E = edgeOf(c, n, id, rootCond, mains, library);
       if (E) {
-        const at = edges.get(E.sel) || edges.set(E.sel, { own: [], forced: [] }).get(E.sel);
+        const put = (kind, [sel, line]) => (edges.get(sel) || edges.set(sel, { own: [], forced: [] }).get(sel))[kind].push(line);
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
         const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
-          return `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`; });
-        for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
+          return [E.selOf(P), `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`]; });
+        for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) for (const [sel, x] of set(q, text)) put('own', [sel, `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`]);
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
-        if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', FORCED_OUTLINE));
+        if (forcedOutline(c, r, decls)) for (const x of set('outline', FORCED_OUTLINE)) put('forced', x);
         continue;
       }
       // (a part keyed by its placing, AT, that no placed component reaches with this library: no selector names it, and
