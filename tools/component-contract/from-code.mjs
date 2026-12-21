@@ -2089,6 +2089,11 @@ export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = () => null, nameO
     const kept = Object.fromEntries(Object.entries(had || {}).filter(([f]) => on.some((e) => (e.with || {})[f] === w[f])));
     v.set[`${id}.withKeys`] = { ...kept, ...ks };
   }
+  // (and none told, where another variant that may hold with it states keys of its own: said, or that one's show through)
+  for (const v of vs) for (const k of Object.keys(v.set || {})) {
+    const keys = `${k}Keys`;
+    if (k.endsWith('.with') && !(keys in v.set) && vs.some((u) => u !== v && Object.keys((u.set || {})[keys] || {}).length && compatible(u, v))) v.set[keys] = {};
+  }
   return out;
 }
 
