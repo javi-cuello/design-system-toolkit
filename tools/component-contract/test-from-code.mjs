@@ -1914,6 +1914,17 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     glyphsDown(anatomy, [], mainOf, {});
     ok('…a main whose root states its own fill keeps the colour on the instance; a bare root still moves it to the glyph',
       anatomy.av.background === 'Overlay' && !('av/image' in anatomy) && anatomy.ic.background === undefined && !!anatomy['ic/vector'] && anatomy['ic/vector'].background === 'Ink', JSON.stringify(anatomy)); }
+  // (a component no library holds is an icon only where the caller says so (ownIcon): any other is drawn closed, a mark of
+  // its name, and its colour stays on the instance; moved down, the second trip drew it in currentColor on an empty glyph
+  // and read the fill so: 2026-12-21, a page layout's button, search field and selection indicator)
+  { const { glyphsDown } = await import('./from-code.mjs');
+    const anatomy = () => ({ btn: { kind: 'instance', parent: 'root', component: 'Unheld Button', background: 'Brand' }, ic: { kind: 'instance', parent: 'root', component: 'Unheld Icon', background: 'Ink' } });
+    const none = anatomy(); glyphsDown(none, [], () => null, {});
+    ok('…a component no library holds keeps its colour on the instance unless named an icon',
+      none.btn.background === 'Brand' && none.ic.background === 'Ink' && !('btn/icon' in none) && !('ic/icon' in none), JSON.stringify(none));
+    const some = anatomy(); glyphsDown(some, [], () => null, {}, undefined, (id) => id === 'ic');
+    ok('…one the caller names an icon has its colour moved to its glyph, the rest left as read',
+      some.btn.background === 'Brand' && some.ic.background === undefined && (some['ic/icon'] || {}).background === 'Ink', JSON.stringify(some)); }
   // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
   // paints and a glyph coloured of its own: the colour moves only where it is the glyph's own there and not the root's,
   // any other left as read; decided at each variant's own props where it sets them)

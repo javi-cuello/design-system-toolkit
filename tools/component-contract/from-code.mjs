@@ -4658,19 +4658,22 @@ export async function slotsDrawn(tab, args, wait) {
 /* The second trip's contract with an icon's colour, said on the instance as the first reading compares it, back on the
    one glyph inside, as the design says it and as the sheet writes it (to-figma's glyph, undone): `anatomy` and each
    variant's add and set, changed in place, beside `mainOf`, the library's mains. Tested by test-from-code.mjs. */
-export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () => undefined) {
+export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () => undefined, ownIcon = () => false) {
   // (a token's values, one per mode the page can be drawn in: `valueOf` may say one or a list; two tokens are one colour
   // only where they match in every mode, never in one by coincidence)
   const valuesOf = (x) => { const v = valueOf(x); return v === undefined ? undefined : [].concat(v); };
   const opened = variants.flatMap((v) => Object.keys(v.add || {}));
-  // (keyed as the main names its one glyph; an icon, which the library holds no contract for, as the snapshot names
-  // an icon's vector, `icon`: the sheet writes the colour whatever the key. A main that is anything but its root and
-  // that one glyph is left as read: a colour on its instance cannot be told from a fill of its own)
+  // (keyed as the main names its one glyph; an icon the library holds no contract for (`ownIcon` says which: the
+  // caller's, selfSource), as the snapshot names an icon's vector, `icon`: the sheet writes the colour whatever the key.
+  // Any other component no library holds is drawn closed, a mark of its name, never an icon (to-markup's
+  // unread-library), so a colour on it is its own: moved down, the mark drew it in currentColor on an empty glyph. A main
+  // that is anything but its root and that one glyph is left as read: a colour on its instance cannot be told from a
+  // fill of its own)
   const glyphOf = (id, e, scope) => {
     // (a part inside it, here or added by a variant: it is open, and its glyph is read as it is)
     if (!e || e.kind !== 'instance' || [...Object.keys(scope), ...opened].some((k) => k.startsWith(`${id}/`))) return null;
     const m = mainOf(e.component, e.key);
-    if (!m) return [`${id}/icon`, {}];
+    if (!m) return ownIcon(id, e) ? [`${id}/icon`, {}] : null;
     const rest = Object.entries(m.anatomy).filter(([k]) => k !== 'root');
     if (rest.length !== 1 || rest[0][1].kind !== 'graphic' || rest[0][1].parent !== 'root') return null;
     // (the main's glyph whole, its colour too where the instance says none, so the sheet finds nothing of it
@@ -4772,7 +4775,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const { expand } = await import('../parity/project.mjs');
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
-  const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
+  const { propsOf, withProjectIcons, ownIconOf } = await import('./to-markup.mjs');
   const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
   const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
   // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
@@ -4807,7 +4810,11 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
     // tokens alike in light and apart in dark are two colours)
     const modes = [...new Set([...project.parity.tiers, ...Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || [])].map((m) => String(m).toLowerCase()))];
-    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; });
+    // (a component no library holds is an icon where it is one of the project's own, or where the design draws one lone
+    // graphic in it, the glyph whose colour the first reading took up onto the instance: to-figma's glyph)
+    const lone = (A, id) => { const ks = Object.keys(A || {}).filter((k) => k.startsWith(`${id}/`)); return ks.length === 1 && A[ks[0]].parent === id && A[ks[0]].kind === 'graphic'; };
+    const ownIcon = (id, e) => ownIconOf({ anatomy: { [id]: e } }, id, library) != null || [c.anatomy, ...(c.variants || []).map((v) => v.add)].some((A) => lone(A, id));
+    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, ownIcon);
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);
