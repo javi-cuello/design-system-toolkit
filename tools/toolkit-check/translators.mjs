@@ -7,7 +7,8 @@
  *   … --root <dir>                                       another tree (the tests' fixtures)
  *
  * Candidates are the tracked scripts named to-*, from-* or derive*, and the scripts a SKILL.md names. Each is an
- * entry of translators.json or in its `not` list with a reason. A translator neither rule finds is declared by hand.
+ * entry of translators.json or in its `not` list with a reason. A translator neither rule finds is declared by hand,
+ * and says so (`byHand`). `owed` is an object: `count`, a source with no gap test, or a named untruth (`invents`).
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, posix } from 'node:path';
@@ -26,20 +27,24 @@ export function candidates(root, files) {
     const dir = posix.dirname(skill);
     for (const [name] of readFileSync(join(root, skill), 'utf8').matchAll(/[\w@./-]+\.(?:mjs|cjs|js|py)\b/g)) {
       const hits = [posix.join(dir, name), posix.normalize(name)].filter((x) => tracked.has(x)).slice(0, 1);
-      // a bare name is every file of the skill that has it
-      if (!hits.length && !name.includes('/')) hits.push(...files.filter((f) => f.startsWith(dir + '/') && posix.basename(f) === name));
+      // a bare name is every file of the skill that has it, else every file of tools/ that has it
+      const named = (under) => files.filter((f) => f.startsWith(under) && posix.basename(f) === name);
+      if (!hits.length && !name.includes('/')) { const own = named(dir + '/'); hits.push(...(own.length ? own : named('tools/'))); }
       for (const h of hits) found.add(h);
     }
   }
   return [...found].filter((f) => !skipped(f)).sort();
 }
 
-/* → { wrong: [text], owed: [{ path, owed }], translators, found } */
+/* Whether a test file holds the case's whole name as one quoted string (a quote inside it is escaped there). */
+const hasCase = (text, name) => ["'", '"', '`'].some((q) => text.replace(/\\(['"`])/g, '$1').includes(q + name + q));
+
+/* → { wrong: [text], owed: [{ path, owed: { key: text } }], translators, found } */
 export function check(root) {
   const files = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
   const tracked = new Set(files);
-  const { translators, not } = JSON.parse(readFileSync(join(root, REGISTRY), 'utf8'));
-  const wrong = [], owed = [], seen = new Set();
+  const { translators, not = [] } = JSON.parse(readFileSync(join(root, REGISTRY), 'utf8'));
+  const wrong = [], owed = [], seen = new Set(), found = candidates(root, files);
   const declare = (path) => {
     if (seen.has(path)) wrong.push(`${path}: declared twice`);
     seen.add(path);
@@ -48,24 +53,28 @@ export function check(root) {
   for (const e of translators) {
     declare(e.path);
     if (!e.turns || !e.sources?.length || e.sources.some((s) => !SOURCES.includes(s))) wrong.push(`${e.path}: needs \`turns\`, and \`sources\` from ${SOURCES.join(', ')}`);
-    if (!e.count && !e.owed) wrong.push(`${e.path}: neither a count nor what it owes`);
+    if (!!e.byHand === found.includes(e.path)) wrong.push(e.byHand ? `${e.path}: \`byHand\`, but discovery finds it` : `${e.path}: no discovery rule finds it; mark it \`byHand\``);
     const tests = e.gapTests || {};
-    for (const s of e.sources || []) if (!tests[s] && !e.owed) wrong.push(`${e.path}: no gap test for its ${s} source, and nothing owed`);
+    let debt = e.owed ?? {};
+    if (typeof debt !== 'object' || Array.isArray(debt) || Object.values(debt).some((v) => typeof v !== 'string' || !v)) wrong.push(`${e.path}: \`owed\` is an object, what is owed → what is missing`), debt = {};
+    if (!e.count && !debt.count) wrong.push(`${e.path}: neither a count nor \`owed.count\``);
+    if (e.count && debt.count) wrong.push(`${e.path}: owes a count it has`);
+    for (const s of e.sources || []) if (!tests[s] && !debt[s]) wrong.push(`${e.path}: no gap test for its ${s} source, and no \`owed.${s}\``);
+    for (const s of SOURCES) if (debt[s] && (tests[s] || !e.sources?.includes(s))) wrong.push(`${e.path}: owes a gap test for ${s}, which it ${tests[s] ? 'has' : 'does not read'}`);
     for (const [source, test] of Object.entries(tests)) {
       const cut = test.indexOf('#'), file = test.slice(0, cut), name = test.slice(cut + 1);
       if (!e.sources?.includes(source)) wrong.push(`${e.path}: a gap test for ${source}, which is not one of its sources`);
       if (cut < 1 || !name) wrong.push(`${e.path}: the gap test "${test}" is not <test file>#<case name>`);
       else if (!tracked.has(file)) wrong.push(`${e.path}: its gap test's file is gone: ${file}`);
-      // a quote inside the case's own string is escaped there
-      else if (!readFileSync(join(root, file), 'utf8').replace(/\\(['"`])/g, '$1').includes(name)) wrong.push(`${e.path}: ${file} has no case "${name}"`);
+      else if (!/^test-[^/]*\.(mjs|js|cjs)$/.test(posix.basename(file))) wrong.push(`${e.path}: its gap test's file is no test file: ${file}`);
+      else if (!hasCase(readFileSync(join(root, file), 'utf8'), name)) wrong.push(`${e.path}: ${file} has no case "${name}"`);
     }
-    if (e.owed) owed.push({ path: e.path, owed: e.owed });
+    if (Object.keys(debt).length) owed.push({ path: e.path, owed: debt });
   }
   for (const group of not) {
     if (!group.reason) wrong.push(`${(group.paths || []).join(', ')}: in \`not\` with no reason`);
     for (const path of group.paths) declare(path);
   }
-  const found = candidates(root, files);
   for (const f of found) if (!seen.has(f)) wrong.push(`${f}: looks like a translator; declare it in ${REGISTRY}, or put it in \`not\` with why`);
   return { wrong, owed, translators, found };
 }
@@ -74,7 +83,7 @@ const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathS
 if (isMain) {
   const at = process.argv.indexOf('--root');
   const { wrong, owed, translators } = check(at < 0 ? resolve(fileURLToPath(import.meta.url), '../../..') : resolve(process.argv[at + 1]));
-  for (const o of owed) console.log(`owed  ${o.path}: ${o.owed}`);
+  for (const o of owed) for (const [key, text] of Object.entries(o.owed)) console.log(`owed  ${o.path}: ${key}: ${text}`);
   for (const w of wrong) console.error(`wrong  ${w}`);
   const bad = new Set(wrong.map((w) => w.split(': ')[0]));
   console.log(`${translators.filter((t) => !bad.has(t.path)).length}/${new Set([...translators.map((t) => t.path), ...bad]).size} declared, ${owed.length} owed`);

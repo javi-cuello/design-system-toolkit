@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.114.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.114.2** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -719,7 +719,7 @@ A token or name a run could not confirm in the source is written with `[check-to
 
 *Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. What each translator still owes is in `tools/toolkit-check/translators.json`.
 
-*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist" — the list only: every script found by its name or named by a skill is declared, with what it owes.
+*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist" — the list only: every script named `to-*`, `from-*` or `derive*`, or named by a `SKILL.md`, is declared or excluded with a reason, and each translator says what it owes; one neither finds is listed only where a person added it (`byHand`).
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — what each one writes, at the closing pass, question 10 of §D 0.
 

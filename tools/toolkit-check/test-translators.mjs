@@ -19,7 +19,8 @@ const wrongs = (...reg) => { registry(...reg); return check(root).wrong.join('\n
 const run = (...flags) => spawnSync(process.execPath, [join(HERE, 'translators.mjs'), '--root', root, ...flags], { encoding: 'utf8' });
 
 try {
-  put('tools/a/to-css.mjs', ''); put('tools/a/test-to-css.mjs', "ok('a part\\'s missing size is a gap', true);");
+  put('tools/a/to-css.mjs', ''); put('tools/a/test-to-css.mjs', "ok('a part\\'s missing size is a gap', true); // said in a comment");
+  put('tools/a/shape.mjs', ''); put('tools/a/cases.mjs', "'a case'");
   put('tools/a/fixtures/from-old.mjs', ''); put('tools/a/tests/derive.cjs', '');
   put('skills/s/SKILL.md', 'Run `scripts/look.js`, then `test-look.js`.'); put('skills/s/scripts/look.js', ''); put('skills/s/scripts/test-look.js', '');
   registry([]);
@@ -36,11 +37,33 @@ try {
   ok('a gap test whose file is gone fails', /gap test's file is gone/.test(wrongs([entry({ gapTests: { contract: 'tools/a/test-no.mjs#x' } })])));
   ok('a gap test whose case does not exist fails', /has no case "another case"/.test(wrongs([entry({ gapTests: { contract: 'tools/a/test-to-css.mjs#another case' } })])));
   ok('a gap test for a source the file does not read fails', /not one of its sources/.test(wrongs([entry({ gapTests: { ...entry().gapTests, code: entry().gapTests.contract } })])));
-  ok('neither a count nor what is owed fails', /neither a count nor what it owes/.test(wrongs([entry({ count: null })])));
+  ok('neither a count nor `owed.count` fails', /neither a count nor `owed\.count`/.test(wrongs([entry({ count: null })])));
   ok('a source with no gap test and nothing owed fails', /no gap test for its contract source/.test(wrongs([entry({ gapTests: {} })])));
   ok('a wrong registry exits 1 without strict', run().status === 1);
-  ok('what is owed passes, counted and printed', wrongs([entry({ count: null, gapTests: {}, owed: 'a count' })]) === '' && run().status === 0 && /^owed {2}tools\/a\/to-css\.mjs: a count$/m.test(run().stdout) && /^1\/1 declared, 1 owed$/m.test(run().stdout));
+  ok('what is owed passes, counted and printed', wrongs([entry({ count: null, gapTests: {}, owed: { count: 'a count', contract: 'a test' } })]) === '' && run().status === 0 && /^owed {2}tools\/a\/to-css\.mjs: count: a count$/m.test(run().stdout) && /^1\/1 declared, 1 owed$/m.test(run().stdout));
   ok('…and fails strict', run('--strict').status === 1);
+
+  // what is owed is keyed: one debt waives one thing
+  ok('an owed count does not waive a missing gap test', /no gap test for its contract source/.test(wrongs([entry({ count: null, gapTests: {}, owed: { count: 'a count' } })])));
+  ok('an owed gap test does not waive a missing count', /neither a count/.test(wrongs([entry({ count: null, gapTests: {}, owed: { contract: 'a test' } })])));
+  ok('a debt already paid fails: a count, a gap test', /owes a count it has/.test(wrongs([entry({ owed: { count: 'a count' } })])) && /owes a gap test for contract, which it has/.test(wrongs([entry({ owed: { contract: 'a test' } })])));
+  ok('a debt in free text fails', /`owed` is an object/.test(wrongs([entry({ owed: 'a count' })])));
+  ok('a named untruth is owed beside a count and its tests', wrongs([entry({ owed: { invents: 'a default' } })]) === '' && check(root).owed.length === 1);
+
+  // a gap test is a case of a test file, by its whole name
+  ok('a gap test in a file that is no test fails', /is no test file/.test(wrongs([entry({ gapTests: { contract: 'tools/a/cases.mjs#a case' } })])));
+  ok('a gap test that is part of a name, or words of a comment, fails', /has no case "a gap"/.test(wrongs([entry({ gapTests: { contract: 'tools/a/test-to-css.mjs#a gap' } })])) && /has no case "said in a comment"/.test(wrongs([entry({ gapTests: { contract: 'tools/a/test-to-css.mjs#said in a comment' } })])));
+
+  ok('a registry with no `not` is read', (() => { put('tools/toolkit-check/translators.json', JSON.stringify({ translators: [entry()] })); return /look\.js: looks like a translator/.test(check(root).wrong.join()); })());
+
+  // byHand: exactly the entries discovery cannot find
+  const hand = (more) => entry({ path: 'tools/a/shape.mjs', ...more });
+  ok('an entry no rule finds must say byHand', /shape\.mjs: no discovery rule finds it/.test(wrongs([entry(), hand()])) && wrongs([entry(), hand({ byHand: true })]) === '');
+  ok('an entry discovery finds may not say byHand', /to-css\.mjs: `byHand`, but discovery finds it/.test(wrongs([entry({ byHand: true })])));
+
+  // a bare name in a SKILL.md: the skill's own file, else the tools' one
+  put('skills/s/SKILL.md', 'Run `look.js`, then `shape.mjs`.'); put('tools/a/look.js', ''); execFileSync('git', ['-C', root, 'add', '.']);
+  ok('a bare name the skill has no file for is found in tools/; one it has is its own', check(root).found.join() === 'skills/s/scripts/look.js,tools/a/shape.mjs,tools/a/to-css.mjs', check(root).found.join());
 } finally { rmSync(root, { recursive: true, force: true }); }
 
 const live = check(join(HERE, '..', '..'));
