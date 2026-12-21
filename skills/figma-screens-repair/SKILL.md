@@ -121,7 +121,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 ## Limits
 
 - Detached frames are not relinked yet.
-- A part the screen resized is offered, not swapped: Figma lists its sizing mode and bindings as changed, which the comparison does not cover (figma-fact:instance-resize-lists-root-only).
+- A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Whether a library swap keeps them in Figma is unprobed.
 - The text and part relinks are tested on a stand-in for Figma, and have met no real file yet. Show the person their dry run on a copy before any other file.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.

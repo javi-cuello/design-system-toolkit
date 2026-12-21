@@ -182,4 +182,18 @@ const first = (r) => r.offered[0] || {};
   const seen = await go((i) => { i.overrides = [{ id: i.children[0].id, overriddenFields: ['characters'] }]; });
   ok('…one it does compare is judged by the look', seen.swapped.length === 1, JSON.stringify(seen));
 }
+{
+  // (a part resized on the screen, as most are: figma-fact:instance-resize-lists-root-only)
+  const go = async (onSwap) => {
+    const i = instance('1:2', component('old', { more: { boundVariables: { width: { type: 'VARIABLE_ALIAS', id: 'Vw' } } } })), t = setUp([i], [component('new')]);
+    Object.assign(i, { width: 320, primaryAxisSizingMode: 'FIXED', boundVariables: {}, overrides: [{ id: '1:2', overriddenFields: ['boundVariables', 'height', 'primaryAxisSizingMode', 'width'] }], onSwap });
+    return { i, r: await t.run({ write: true }) };
+  };
+  const kept = await go();
+  ok('resized by the screen, and the swap keeps its size and sizing: swapped', kept.r.swapped.length === 1 && kept.i.comp.key === 'new', JSON.stringify(kept.r));
+  const hug = await go(function () { this.primaryAxisSizingMode = 'AUTO'; });
+  ok('…its sizing lost: offered with it', !hug.r.swapped.length && first(hug.r).differs[0].field === 'primaryAxisSizingMode' && hug.i.comp.key === 'old', JSON.stringify(hug.r));
+  const bound = await go(function () { this.boundVariables = { width: { type: 'VARIABLE_ALIAS', id: 'Vn' } }; });
+  ok('…a binding the screen had taken off back: offered with it', !bound.r.swapped.length && first(bound.r).differs[0].field === 'binding of width', JSON.stringify(bound.r));
+}
 console.log(`pass — ${n} of ${n} assertions`);
