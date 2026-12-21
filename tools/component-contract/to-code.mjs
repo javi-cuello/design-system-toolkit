@@ -3057,7 +3057,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       // (and `path`, each placed component down to it with the key of what it places next, or of the part: a middle one's
       // forward, edgeOf)
       // (`passed` at any level: a part of what this component passes in, or inside it, is its own)
-      if (info) { (info.path ||= []).push({ m: hm, key: own(take[take.length - 1]) }); info.passed ||= take.some((s, i) => (i === next || i === take.length - 1) && passed(s)); }
+      if (info) { (info.path ||= []).push({ m: hm, key: own(take[take.length - 1]), e: all[take[take.length - 1]] }); info.passed ||= take.some((s, i) => (i === next || i === take.length - 1) && passed(s)); }
       if (info && take.length === rest.length) Object.assign(info, { host, m: hm, k: own(take[take.length - 1]) });
       rest = rest.slice(take.length);
       if (rest.length) { h = take[take.length - 1]; hm = mains(all[h].component, all[h].key); }
@@ -3164,9 +3164,19 @@ function hostSel(c, n, host, rootCond, mains, library) {
 // (`part`); review and a project's option pills, 2026-12-11. `[path, kind]` pairs.)
 // (but a drawing alone a swap of that component takes, swappedDrawing: drawn as its own mark (to-markup swapOf), which no
 // sheet of the drawing's draws, so it is that component's own part, read there alone; S2 F45, a page's slot border)
+// (each leg as the page placing it draws it, `e`: an instance it swaps there to another component the library holds is
+// that one, never the one its host records; one it does not hold is the host's mark, its own part, read as recorded)
 const pathsOf = (path, mains) => {
-  const last = path[path.length - 1], e = last.key !== 'root' && allOf(last.m)[last.key], m = e && e.kind === 'instance' && mains && mains(e.component, e.key ?? null);
+  const last = path[path.length - 1], pe = last.e && last.e.kind === 'instance' && mains && mains(last.e.component, last.e.key ?? null) && last.e;
+  const e = last.key !== 'root' && (pe || allOf(last.m)[last.key]), m = e && e.kind === 'instance' && mains && mains(e.component, e.key ?? null);
   return m && !swappedDrawing(last.m, last.key, e, mains) ? [[path, 'place'], ...pathsOf([...path, { m, key: 'root' }], mains)] : [[path, 'part']];
+};
+/* Where a path's hooks start: at the last leg whose component its holder does not record there (one the page swaps it
+   to), by folder, whose hooks these are: no holder's sheet forwards to a component it does not place, so the page sets
+   that one's own hooks. */
+const hookFrom = (P, mains) => {
+  for (let i = P.length - 1; i > 0; i--) { const r = allOf(P[i - 1].m)[P[i - 1].key], m = r && r.kind === 'instance' && mains(r.component, r.key ?? null); if (!m || folderOfC(m) !== folderOfC(P[i].m)) return i; }
+  return 0;
 };
 function edgeOf(c, n, id, rootCond, mains, library) {
   // (a part keyed by its placing, placingAt: its hooks those of the components that placing draws, set on the instance's
@@ -3273,7 +3283,7 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
       // where the root draws on a control inside its host (through), another element)
       if (P.length > 1 && I.key === 'root' && !controlOf(I.m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf)) continue;
       put([kind, folderOfC(I.m), I.key, q]);
-      for (let i = 0; i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
+      for (let i = hookFrom(P, mains); i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
     }
   }
   return [...out.values()];
@@ -3479,7 +3489,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
         const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
-          return `${nextHook(prefix, P, q)}: ${v};`; });
+          return `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
         if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', FORCED_OUTLINE));

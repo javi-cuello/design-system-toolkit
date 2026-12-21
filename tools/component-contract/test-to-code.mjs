@@ -2212,6 +2212,21 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a placed root\'s hook its holder\'s base part rule always outweighs is not demanded, nor set; the holder\'s part hook is',
     JSON.stringify(rows) === '[["place","mid","av","inline-size"],["place","mid","av","block-size"]]' && !/av-root__/.test(css) && /--ds-mid__av__inline-size: var\(--ds-out__mid-av__inline-size, 2rem\)/.test(css) && !/--ds-leaf__root__/.test(midCss), `${JSON.stringify(rows)}\n${css}`);
 }
+// a part a host places that the page placing that host swaps to another component the library holds: the page sets the
+// swapped component's own hook, which it reads, never the host's forward to the one it records, which no sheet of the
+// swapped one reads (a page layout's app switcher, its tooltip's padding read as the tooltip's own)
+{ const { edgeDemandsOf } = await import('./to-code.mjs');
+  const pad = (n) => ({ top: n, end: 6, bottom: n, start: 6 });
+  const tip = { contract: 1, component: 'Tip', folder: 'tip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', padding: pad(4) } } }, variants: [] };
+  const prim = { contract: 1, component: 'Prim', folder: 'prim', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', padding: pad(2) } } }, variants: [] };
+  const host = { contract: 1, component: 'Host', folder: 'host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Prim', with: {}, layout: { direction: 'row', padding: pad(2) } } }, variants: [] };
+  const page = { contract: 1, component: 'Page', folder: 'page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, host: { kind: 'instance', parent: 'root', component: 'Host', with: {} }, 'host/tip': { kind: 'instance', parent: 'host', component: 'Tip', with: {}, layout: { direction: 'column', padding: pad(2) } } }, variants: [] };
+  const library = { Tip: tip, Prim: prim, Host: host, Page: page }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const rows = edgeDemandsOf(page, library), css = toCss(page, 'page', { naming, library });
+  ok('a host\'s part its page swaps to another held component is given that component\'s own hook, never the host\'s forward to the one it records',
+    rows.some((r) => JSON.stringify(r) === '["part","tip","root","padding-block"]') && !rows.some((r) => r[0] === 'forward' || r[1] === 'prim')
+      && /--ds-tip__root__padding-block: var\(--ds-page__host-tip-root__padding-block, 0\.125rem\)/.test(css) && !/--ds-host__tip-root__|--ds-prim__/.test(css), `${JSON.stringify(rows)}\n${css}`);
+}
 // a holder that swaps a placed icon for another library's (an item's icon passed as a string, drawn as to-markup's mark,
 // data-icon) and colours it: the placed component's sheet reads its holder's hook on that mark, as no sheet of the icon's
 // draws the mark and the forward to its root lands nowhere (atlassian page layout, a side navigation item's icon read black)
