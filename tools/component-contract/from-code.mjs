@@ -2716,9 +2716,11 @@ export function selectorParts(list) {
   return out;
 }
 
-/* In the page: whether a rule's selector list reaches the element through the component read (its root matches a
-   compound before the last of a selector the element matches): this component's rule on a placed instance, not the
-   instance's own. `parts` is selectorParts of the list, worked out beside the page. */
+/* In the page: whether a rule's selector list reaches the element through the component read (its root, or an element
+   between it and the element, a placed host the instance sits in, matches a compound before the last of a selector the
+   element matches): this component's rule on a placed instance, or a host's on its own part, never the instance's own
+   (a host's main places the part, its overrides kept through a swap). `parts` is selectorParts of the list, worked out
+   beside the page. */
 export function writtenByHolder(parts, elSel, rootSel) {
   const el = document.querySelector(elSel), root = document.querySelector(rootSel);
   if (!el || !root) return false;
@@ -2726,7 +2728,9 @@ export function writtenByHolder(parts, elSel, rootSel) {
   // (or an element it sits in, where the rule set a placed component's hook there, read through on this one: hookFrom)
   // (up to the component read's root, no further)
   const up = []; for (let n = el; n; n = n === root ? null : n.parentElement) up.push(n);
-  return parts.some((p) => up.some((n) => ok(p.text, n)) && p.compounds.slice(0, -1).some((c) => ok(c, root)));
+  // (the holders: the root and every element between it and the element, the element itself never)
+  const holders = [root, ...up.slice(1).filter((n) => n !== root)];
+  return parts.some((p) => up.some((n) => ok(p.text, n)) && p.compounds.slice(0, -1).some((c) => holders.some((h) => ok(c, h))));
 }
 
 /* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not

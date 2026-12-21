@@ -3066,6 +3066,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // instance sits in, hooksThrough's hookFrom: that rule's reach is read from there)
   el.parentElement = { matches: (q) => q === '.toggle > .toggle__group', parentElement: null };
   ok('…and a rule that set a placed component\'s hook on an element the instance sits in is its override too', by('.toggle > .toggle__group') && !by('.group > .group__x'));
+  // (a host placed in the component read, its own part the instance: the host's sheet places it, `.host > .host__tip`, its
+  // overrides kept through a swap to another component, so the reading says them as the design does; the instance itself
+  // is never its own holder)
+  { const host = { matches: (q) => q === '.host', parentElement: root };
+    const tip = { matches: (q) => ['.host > .host__tip', '.tip', '.tip > .tip'].includes(q), parentElement: host };
+    const was3 = globalThis.document; globalThis.document = { querySelector: (q) => (q === 'tip' ? tip : q === 'root' ? root : null) };
+    const at = (sel) => writtenByHolder(selectorParts(sel), 'tip', 'root');
+    ok('a host\'s rule on its own part, a placed instance nested in the component read, is that placement\'s override; the instance\'s own sheet is not', at('.host > .host__tip') && !at('.tip') && !at('.tip > .tip'));
+    globalThis.document = was3; }
   globalThis.document = was;
   // (a colour keyed to the mark it colours, to-code's rule of a swapped drawing's own colour, is that drawing's: one on
   // the part's own rule, or keyed to another mark, is this component's)
