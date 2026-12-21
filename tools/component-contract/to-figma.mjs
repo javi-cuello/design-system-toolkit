@@ -124,11 +124,12 @@ function atRead(x) {
    test-to-figma.mjs. */
 // (`oneSided`, a set the far edges a scaled part states on one side only are added to, as `<part>.absolute.<edge>`: counted
 // in notCompared by the caller, never dropped in silence)
-function pinned(x, other, oneSided = null) {
+// (`wholeOf`, the drawn side's alone: the size of the parent each part scales with, on the library's side, scaledWhole)
+function pinned(x, other, oneSided = null, wholeOf = null) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || !e.absolute || !e.constraints) continue;
-    const at = { ...e.absolute }, up = x[e.parent] || {}, theirs = ((other[id] || {}).constraints) || {};
+    const at = { ...e.absolute }, own = {}, up = x[e.parent] || {}, theirs = ((other[id] || {}).constraints) || {};
     for (const [to, near, far, size, ax] of [[e.constraints.horizontal, 'x', 'end', 'width', 'horizontal'], [e.constraints.vertical, 'y', 'bottom', 'height', 'vertical']]) {
       if (theirs[ax] !== to) { delete at[near]; delete at[far]; }
       else if (to === 'max') delete at[near];
@@ -144,6 +145,10 @@ function pinned(x, other, oneSided = null) {
         const given = [lackUp[size], lackAt[near], lackE[size]].every((v) => typeof v === 'number');
         if (oneSided && mineSaid !== (typeof theirsAt[far] === 'number') && !given) oneSided.add(`${id}.absolute.${far}`);
         delete at[far];
+      }
+      else if (to === 'scale' && wholeOf) {
+        const mine = scaledWhole(x, id, near, far, size), whole = wholeOf(id, near, far, size);
+        if (mine && whole) for (const [o, k, v] of [[at, near, at[near]], [at, far, at[far]], [own, size, e[size]]]) o[k] = +(v * whole / mine).toFixed(6);
       }
       else if (to === 'center' && (up[size] === 'hug' || up[size] === undefined)) { delete at[near]; delete at[far]; }
       // centred, what the constraint keeps is its centre's distance from the parent's, (near - far) / 2, where both sides
@@ -165,9 +170,23 @@ function pinned(x, other, oneSided = null) {
         delete at[far];
       }
     }
-    out[id] = { ...e, absolute: at };
+    out[id] = { ...e, ...own, absolute: at };
   }
   return out;
+}
+/* The size of the parent a part scales with, where what that parent holds makes it (it hugs, or fills a parent that
+   does): the part's point, size and far edge together (derive.cjs writes the far edge for it), else null. What the
+   constraint keeps is each one's share of it (figma-fact:absolute-follows-constraints-in-instance: SCALE scales by the
+   ratio), never its px: those move with the words, which a browser lays out at another width than Figma, and which the
+   self story writes in another order (from-code standIn: a kerned pair is narrower one way round). So a browser's
+   reading is stated at the library's size of that parent, the ratio derive.cjs rebases one by, and a share that differs stays a row. Tested by
+   test-to-figma.mjs. */
+function scaledWhole(x, id, near, far, size) {
+  const e = x[id], v = [e.absolute[near], e[size], e.absolute[far]];
+  let up = x[e.parent];
+  for (let i = 0; up && up[size] === 'fill' && i < 20; i++) up = x[up.parent];
+  const whole = v.every((n) => typeof n === 'number') ? +(v[0] + v[1] + v[2]).toFixed(6) : 0;
+  return up && up[size] === 'hug' && whole > 0 ? whole : null;
 }
 
 /* An icon's colour, said two ways: Figma colours the one glyph inside an instance (Icon/house's vector), code colours
@@ -1170,7 +1189,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // not against a browser's reading, whose own units the tolerances below hold the library's finer digits to)
       const ra = layoutUnit ? a : atRead(a), rb = layoutUnit ? b : atRead(b);
       // (a centred offset is half its edges' difference on every side, rules.mjs centreOffset: no pixel grid assumed)
-      return [unswapped(pinned(ranked(ra, rb), rb, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, farOnce), ra)];
+      // (a browser's reading of a part scaled in a parent its words size, stated at the library's size of it: scaledWhole)
+      const wholeOf = layoutUnit ? (id, ...on) => (ra[id] && ra[id].absolute && ((ra[id].constraints || {})[on[0] === 'x' ? 'horizontal' : 'vertical'] === 'scale') ? scaledWhole(ra, id, ...on) : null) : null;
+      return [unswapped(pinned(ranked(ra, rb), rb, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, farOnce, wholeOf), ra)];
     };
     diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }

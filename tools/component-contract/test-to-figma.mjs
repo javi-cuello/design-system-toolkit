@@ -454,6 +454,16 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const box = (w) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', width: w, height: 7.23 } }, variants: [] });
     const m = (a, b, o = { layoutUnit: true }) => roundTrip(box(a), box(b), o).rows.length;
     ok('a size within a browser\'s layout unit of the design\'s is the same size where a browser read it; one further is not, nor between Figma\'s own', m(8.65, 8.64) === 0 && m(8.65, 8.62) === 1 && m(8.65, 8.64, {}) === 1 && m('hug', 8.64) === 1);
+    // 2026-12-21: a ripple scaled in a box its label sizes, read off the label's words in another order (from-code standIn:
+    // "baT" is 24.25 wide where "Tab" is 23.34, a kerned pair), so its px move and its share of that box does not
+    const scaled = (px, { up = 'fill', root = 'hug', to = 'scale' } = {}) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, width: root }, layer: { kind: 'container', parent: 'root', layout: { direction: 'column' }, width: up, order: 0 },
+      dot: { kind: 'graphic', parent: 'layer', order: 0, position: 'absolute', width: px[1], height: 9, absolute: { x: px[0], y: 0, end: px[2], bottom: 0 }, constraints: { horizontal: to, vertical: 'min' } } }, variants: [] });
+    const own = [18.664063, 56, -18.664063], read = [18.73, 56.25, -18.73], sr = (a, b, how, o = { layoutUnit: true }) => roundTrip(scaled(a, how), scaled(b, how), o).rows.map((r) => r.at).sort().join();
+    ok('a part scaled with a parent its words size (hugging, or filling one that hugs) is held by its share of that parent, whatever width a browser lays the words out at',
+      sr(own, read) === '' && sr(own, read, { up: 'hug' }) === '' && sr([10, 20, 10], [11, 22, 11]) === '', [sr(own, read), sr(own, read, { up: 'hug' })]);
+    ok('…a share that differs is a row, by less than a px too; so are its px where the parent is a number or fills one, where it is not scaled, and between Figma\'s own numbers',
+      sr(own, [18.73, 56, -18.48]) === 'dot.absolute.end,dot.width' && sr(own, [18.98, 56.25, -18.98]) === 'dot.absolute.end,dot.absolute.x' && /dot\.width/.test(sr(own, read, { root: 56 })) && /dot\.width/.test(sr(own, read, { up: 56 }))
+      && /dot\.width/.test(sr(own, read, { to: 'min' })) && /dot\.width/.test(sr(own, read, {}, {})), [sr(own, [18.73, 56, -18.48]), sr(own, [18.98, 56.25, -18.98]), sr(own, read, { root: 56 }), sr(own, read, { up: 56 }), sr(own, read, { to: 'min' }), sr(own, read, {}, {})]);
     // 2026-12-11 (no guesses): a reading from code names a token only where the code's var names it; a value it wrote raw
     // stays raw, and the compare holds it to the design's token by that token's value in the mode in force there (the
     // nearest part that sets its axis, else the collection's recorded default mode): the same, counted in byValue; a
