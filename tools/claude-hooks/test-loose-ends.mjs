@@ -1001,6 +1001,15 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     assert.equal((await slow('appetite: 1 h\n')).length, 1, 'the piece\'s appetite is not a front\'s');
     assert.equal((await slow('appetite (old-front): 4 h\n'))[0].key === fronts[0].key, false, 'a new appetite is a new crossing');
     assert.equal((await slow('appetite (new-front): 10 min\n')).length, 2, 'a front past its own short appetite');
+    // a worktree made now to read another front's commits is dated by its own folder; its own later commit dates it, and the
+    // front it reads keeps its age (report d14b6029); a folder beside them on no branch of that name changes nothing
+    git(main, ['worktree', 'add', '-q', '--detach', path.join(main, '.claude', 'worktrees', 'by-hand'), 'origin/main']);
+    const reader = path.join(main, '.claude', 'worktrees', 'reader');
+    git(main, ['worktree', 'add', '-q', '-b', 'worktree-reader', reader, 'worktree-old-front']); remember(main, 'me', 'reader');
+    assert.deepEqual((await slow()).map((s) => s.what.split(' ')[1]), ['old-front'], 'a reader of an old front is new; the front it reads is still old');
+    git(reader, ['commit', '-q', '--allow-empty', '-m', 'own'], { GIT_AUTHOR_DATE: new Date(now - 3 * H).toISOString() });
+    assert.match((await slow()).map((s) => s.what).join('\n'), /front reader at 180 min/, 'its own commit dates it');
+    git(main, ['worktree', 'remove', '--force', reader]);
     // the way out is named with the ask: land, park or remove
     assert.match(fronts[0].what, /bin\/land[^]*parked[^]*git worktree remove/, 'the ask names the way out');
     // the pass shares one budget: over it, it asks nothing that Stop

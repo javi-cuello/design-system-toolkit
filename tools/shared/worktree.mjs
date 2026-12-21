@@ -166,13 +166,26 @@ const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(ma
 /* The fronts cap: at most two fronts run at once (ruled 2026-12-04, after four side fronts stalled the main one). A front
    is a worktree `session` made (the record above: the repo keeps no other owner) whose branch holds commits origin/main
    lacks by content, unless a line of the session's `plan` names it, then says "parked": parked work waits for a later stage. A
-   worktree with nothing committed yet, or all of it landed, is no front. */
+   worktree with nothing committed yet, or all of it landed, is no front. `first` is when its own work began: the author
+   time of its oldest such commit no older worktree also holds, or null, so a worktree made to read another front's code
+   is not that front's age (report d14b6029). */
 export function fronts(main, session, plan = '', { deadline } = {}) {
   // the name, then "parked" later on its line, not undone ("not", "no longer", "unparked")
   const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
   return (made(main)[session] || []).filter((name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git')) && !parked(name))
-    .map((name) => { const c = freshCommits(main, `refs/heads/worktree-${name}`, { deadline }) || []; return { name, ahead: c.length, first: c[0]?.at ?? null }; })
+    .map((name) => { const c = freshCommits(main, `refs/heads/worktree-${name}`, { deadline }) || []; return { name, ahead: c.length, first: ownFirst(main, name, c, { deadline }) }; })
     .filter((f) => f.ahead > 0);
+}
+function ownFirst(main, name, commits, { deadline } = {}) {
+  if (!commits.length) return null;
+  const root = path.join(main, '.claude', 'worktrees'), born = (n) => { try { return fs.statSync(path.join(root, n)).birthtimeMs; } catch { return Infinity; } };
+  const mine = born(name), older = fs.readdirSync(root).filter((n) => n !== name && born(n) < mine && fs.existsSync(path.join(root, n, '.git')));
+  if (!older.length) return commits[0].at;
+  const timeout = deadline === undefined ? 3000 : Math.min(3000, deadline - Date.now());
+  if (timeout < 1) return null;
+  // (a folder whose branch is named otherwise names no ref here: --ignore-missing passes it over)
+  let own; try { own = new Set(execFileSync('git', ['-C', main, 'rev-list', '--ignore-missing', `refs/heads/worktree-${name}`, '--not', 'origin/main', ...older.map((n) => `refs/heads/worktree-${n}`)], { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')); } catch { return null; }
+  return commits.find((c) => own.has(c.sha))?.at ?? null;
 }
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
    that day only, so one old line never lifts the cap for good. Reopening an open front is never refused. */
