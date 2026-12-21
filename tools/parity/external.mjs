@@ -1057,7 +1057,7 @@ export function throughInherit(levels, property, read = (l, n) => winning(l || [
   // (an ancestor's sides by its own direction: a parent's inset-inline-end is its right where it runs left to right,
   // whatever the element's; `read(level, name, i)` is told the level's index so)
   // (a logical name, too, by the level's own direction: a parent's inset-inline-end is its right where it runs left to right)
-  const at = (l, i) => { if (i === 0) return read(l, property, i); const dir = rtlAt(levels, i, rtl), side = physicalSide(property, dir); return read(l, property, i) ?? (other ? read(l, other, i) : shorthandOf(side) ? sideWinner(l || [], side, dir, (n) => firstSet(levels.slice(i), n)) : null); };
+  const at = (l, i) => { if (i === 0) return read(l, property, i); const dir = () => rtlAt(levels, i, rtl), side = () => physicalSide(property, dir()); return read(l, property, i) ?? (other ? read(l, other, i) : shorthandOf(side()) ? sideWinner(l || [], side(), dir(), (n) => firstSet(levels.slice(i), n)) : null); };
   for (let i = 0; i < (levels || []).length; i++) {
     const v = at(levels[i], i);
     if (v == null ? !(i === 0 ? unwritten : passes) : !takesParent(v, property)) return v == null ? { value: null, at: -1 } : { value: v, at: i };
@@ -1068,8 +1068,20 @@ export function throughInherit(levels, property, read = (l, n) => winning(l || [
 // Limit: an ancestor's direction is read from its matched styles only, no attributes being at hand in `levels`: a `dir`
 // attribute counts only as far as a rule Chrome lists for it says so (the user agent's `[dir=rtl]`), and `dir=auto`,
 // which the browser settles by the text, is not seen
-const rtlOf = (levels) => /^\s*rtl\s*$/i.test(throughInherit(levels, 'direction', undefined, { unwritten: true }).value || '');
-const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : rtlOf(levels.slice(i)));
+// (each level's direction found once per levels, from the root down, as throughInherit would find it at that level: a
+// level that writes none, or an inherit, takes its parent's; asked again per level per property, the walk was quadratic
+// and doubled a browser read, 2026-12-21)
+const DIRS = new WeakMap();
+const dirsOf = (levels) => {
+  let d = DIRS.get(levels);
+  if (d) return d;
+  d = [];
+  for (let i = levels.length - 1, below = false; i >= 0; i--) { const v = winning(levels[i] || [], 'direction', { raw: true }); if (v != null && !takesParent(v, 'direction')) below = /^\s*rtl\s*$/i.test(v); d[i] = below; }
+  DIRS.set(levels, d);
+  return d;
+};
+const rtlOf = (levels) => !!(levels && levels.length && dirsOf(levels)[0]);
+const rtlAt = (levels, i, rtl) => (i === 0 ? rtl : dirsOf(levels)[i]);
 
 /* The selector of the rule a property's winning declaration on the element came from (null: inline, or none): which
    condition the code wrote it under (to-code's empty-only size, `:not(:has(*))`). */
