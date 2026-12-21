@@ -1008,7 +1008,15 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     // a wait on the lock, from the lock's own ledger: this session's, over the default, ended or still waiting
     const waits = [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now - 60e3 }, { session: 'me', pid: 2, at: now - 5 * 60e3, end: null },
       { session: 'other', pid: 3, at: now - 3 * H, end: now }, { session: 'me', pid: 4, at: now - 45 * 60e3, end: null }];
-    assert.deepEqual((await slow('appetite (old-front): 12 h\n', waits)).map((s) => s.what), ['a lock wait of 89 min, over 30 min', 'a lock wait of 45 min, over 30 min (still waiting)']);
+    const waited = (ws) => slow('appetite (old-front): 12 h\n', ws);
+    assert.deepEqual((await waited(waits)).map((s) => s.what), ['a lock wait of 89 min, over 30 min, the longest of 3 at once (still waiting)'], 'waits that overlap are one cause: asked once');
+    // (report fb42dd51: four commands queued at once asked four times) the key holds as another joins the span or one ends
+    const joined = [...waits, { session: 'me', pid: 5, at: now - 40 * 60e3, end: null }];
+    assert.equal((await waited(joined))[0].key, (await waited(waits))[0].key);
+    const apart = [{ session: 'me', pid: 1, at: now - 5 * H, end: now - 4 * H }, { session: 'me', pid: 1, at: now - 3 * H, end: now - 2 * H }];
+    assert.deepEqual((await waited(apart)).map((s) => s.what), ['a lock wait of 60 min, over 30 min', 'a lock wait of 60 min, over 30 min'], 'waits apart are each asked');
+    const short = [0, 20, 40].map((m, i) => ({ session: 'me', pid: i, at: now - (70 - m) * 60e3, end: now - (45 - m) * 60e3 }));
+    assert.deepEqual(await waited(short), [], 'short waits in a row are no long wait');
     // the ask is the failure's own: once per key, met by a lesson line in the reply or the plan
     const failed = { failures: [], lesson: false, slow: fronts };
     const blocks = stopCheck('Done.', { wrote: false, turn: 't1', ctx, failed });
@@ -1170,4 +1178,33 @@ test('a land above the session root (the hook run inside bin/land) leaves its or
   ];
   assert.deepEqual(ol([w], { procs: procs('above'), root: 20 }).map((p) => p.pgid).sort(), [30, 40]);
   assert.deepEqual(ol([w], { procs: procs('below'), root: 20 }), []);
+});
+
+test('what runs under a live background command of the session itself outlives no agent; once it ends, or under an agent\'s, it does', async () => {
+  // (report eebf2778: a suite the session ran in the background in a worktree was named as an agent's leftover, with a kill line)
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-live-')));
+  try {
+    const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const repo = path.join(dir, 'repo'), wtp = path.join(dir, 'wt');
+    g(dir, 'init', '-q', '-b', 'main', repo);
+    fs.writeFileSync(path.join(repo, 'a'), 'a\n'); g(repo, 'add', 'a'); g(repo, 'commit', '-qm', 'one');
+    g(repo, 'worktree', 'add', '-q', wtp, '-b', 'feat');
+    const command = `cd ${wtp}\nfor i in 1 2; do node 'test-a b.mjs' "$i"; done # été`;
+    const lines = [], t = path.join(dir, 't.jsonl');
+    const call = (id, name, input) => lines.push({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id, content) => lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+    call('c1', 'Bash', { command: `git worktree add ${wtp} -b feat` }); result('c1', 'Preparing worktree');
+    call('c2', 'Bash', { command, run_in_background: true }); result('c2', 'Command running in background with ID: bg1. Output is being written to: /x');
+    // the harness's shell as ps printed it (2026-12-21): the command quoted for eval, its newline as \012
+    const shell = (c) => `/bin/zsh -c source /x/snapshot.sh 2>/dev/null || true && eval '${c.replace(/'/g, "'\\''").replace(/\n/g, '\\012').replace(/é/g, '\\303\\251')}' < /dev/null && pwd -P >| /x/cwd`;
+    const procs = [
+      { pid: 20, ppid: 1, pgid: 20, command: 'claude', cwd: null },
+      { pid: 30, ppid: 20, pgid: 30, command: shell(command), cwd: wtp }, { pid: 31, ppid: 30, pgid: 31, command: 'node test-a b.mjs 1', cwd: wtp },
+      { pid: 40, ppid: 20, pgid: 40, command: shell('node other.mjs'), cwd: wtp }, { pid: 41, ppid: 40, pgid: 40, command: 'node other.mjs', cwd: wtp },
+    ];
+    const read = async () => { fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n'); return (await sessionState(t, { repos: [repo], cwd: repo, probe: () => ({ procs, self: new Set(), root: 20, note: '' }) })).outliving.map((p) => p.pgid); };
+    assert.deepEqual(await read(), [40], 'the session\'s own live command is its own; a shell no live command names is an agent\'s');
+    call('c3', 'TaskStop', { task_id: 'bg1' }); result('c3', 'stopped');
+    assert.deepEqual(await read(), [30, 31, 40], 'once the command ended, what it left is named');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

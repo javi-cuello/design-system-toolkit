@@ -848,6 +848,11 @@ test('deadline: a new round sent with SendMessage to an agent still running rest
     { parentUuid: 'p1', isSidechain: true, agentId: 'a1', type: 'user', message: { role: 'user', content: 'The coordinator sent a message while you were working:\nround 2' },
       isMeta: true, uuid: 'u2', timestamp: ago(2), origin: { kind: 'coordinator' }, userType: 'external', entrypoint: 'cli' }];
   assert.equal(deadlineCase(0, { rows: round }).deny, '', 'two minutes into round 2');
+  // delivered between two of its calls, it is an attachment row, no user row (agent transcripts of 2026-12-21, report a17691cc)
+  const queued = (origin) => (ago) => [round(ago)[0], { parentUuid: 'p1', isSidechain: true, agentId: 'a1', type: 'attachment', uuid: 'u3', timestamp: ago(2),
+    attachment: { type: 'queued_command', prompt: 'report by 22:20', origin, isMeta: true }, userType: 'external', entrypoint: 'cli' }];
+  assert.equal(deadlineCase(0, { rows: queued({ kind: 'coordinator' }) }).deny, '', 'two minutes after a message delivered mid-run');
+  assert.match(deadlineCase(0, { rows: queued({ kind: 'task-notification' }) }).deny, /deadline passed/, 'a background job\'s notice restarts nothing');
 });
 
 test("deadline: time the agent's own calls spent waiting for the measuring lock does not count; the wall clock bounds the rest", async () => {

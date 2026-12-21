@@ -572,8 +572,9 @@ export const crossing = (age, ms) => { const k = Math.floor(age / ms); return k 
 /* What says this session is slow, from data no prose resets (§D 28, report 2eef2e4e; values in loose-ends.json slow):
    each front of `session` (worktree.mjs fronts, in each repo of `repos`) older than its appetite, its age from the
    earlier of its folder's creation (land-history.jsonl's born) and its first unlanded commit's author time, keyed by
-   the crossing reached (crossing), so each is asked once; and each lock wait of `session` (lock.mjs lockWaits, or
-   `waits`) longer than the default, ended or live, keyed by the wait. → [{ key, what }]; the Stop hook asks for a
+   the crossing reached (crossing), so each is asked once; and each span of overlapping lock waits of `session` (lock.mjs
+   lockWaits, or `waits`) with one longer than the default in it, ended or live, keyed by the span's start: commands
+   queued at once wait on one cause, so they are asked about once (report fb42dd51). → [{ key, what }]; the Stop hook asks for a
    lesson on each as on a failure (stopCheck). `plan` defaults to the session's plan file. It runs at every Stop: its
    git calls share one budget (`budgetMs`), each capped at 3 s, and a pass over it says nothing that Stop. */
 export async function slowness(session, { repos = [], plan, now = Date.now(), waits, budgetMs = SLOW.budgetMs } = {}) {
@@ -594,10 +595,13 @@ export async function slowness(session, { repos = [], plan, now = Date.now(), wa
   }
   if (Date.now() > deadline) return [];
   if (!waits) { try { waits = (await import('../shared/lock.mjs')).lockWaits(); } catch { waits = []; } }
-  for (const w of waits) {
-    const d = (w.end ?? now) - w.at;
-    if (w.session === session && d > SLOW.waitMin * MIN) out.push({ key: `lesson|slow|wait|${w.pid}|${w.at}`, what: `a lock wait of ${Math.round(d / MIN)} min, over ${SLOW.waitMin} min${w.end ? '' : ' (still waiting)'}` });
+  const spans = [];
+  for (const w of waits.filter((x) => x.session === session).sort((a, b) => a.at - b.at)) {
+    const end = w.end ?? now, last = spans.at(-1), long = end - w.at;
+    if (last && w.at <= last.end) { last.end = Math.max(last.end, end); last.n++; last.live ||= !w.end; last.longest = Math.max(last.longest, long); }
+    else spans.push({ at: w.at, end, n: 1, live: !w.end, longest: long });
   }
+  for (const s of spans) if (s.longest > SLOW.waitMin * MIN) out.push({ key: `lesson|slow|wait|${s.at}`, what: `a lock wait of ${Math.round(s.longest / MIN)} min, over ${SLOW.waitMin} min${s.n > 1 ? `, the longest of ${s.n} at once` : ''}${s.live ? ' (still waiting)' : ''}` });
   return out;
 }
 
@@ -803,7 +807,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   const briefs = [...running.values()].filter((r) => r.type === 'agent' && r.prompt).map((r) => r.prompt);
   const idle = [...worktrees.values()].map((w) => real(w.path)).filter((p) => p && !(here && inside(here, [p])) && !briefs.some((b) => briefedOn(b, p, real)));
   let outliving = [], note = '';
-  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, pr); }
+  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, live: run.filter((r) => r.kind === 'task').map((r) => r.command) }); }
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
@@ -902,17 +906,22 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
 /* The process groups under a worktree no running agent of the session holds (`idle`), by their folder (cwd), counting
    only the session's own claude process's descendants (`root`). A land and what runs under it are left out (the land
    check owns it), and so are this hook and its ancestors. One per group, named by its leader, stopped by the group
-   (a group the hook's ancestors share is stopped by pid). → [{ pid, pgid, command, worktree, kill }] */
-export function outlivers(idle, { procs = [], self = new Set(), root = null } = {}) {
+   (a group the hook's ancestors share is stopped by pid). What runs under a background command of the session's own
+   that is still live (`live`: their command texts) is that command's, no agent's: the harness runs each as
+   `zsh -c … eval '<command>' …`, found by its text (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
+const bare = (s) => String(s).replace(/\\[0-7]{3}|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012; the shell's quoting goes too
+export function outlivers(idle, { procs = [], self = new Set(), root = null, live = [] } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));
+  const texts = live.map(bare).filter(Boolean).map((c) => `eval${c}`);
+  const shells = new Set(texts.length ? procs.filter((p) => p.command.includes('eval ') && texts.some((t) => bare(p.command).includes(t))).map((p) => p.pid) : []);
   const own = new Set([...self].map((p) => by.get(p)?.pgid).filter(Boolean));
   const up = (pid, hit) => { for (let p = by.get(pid)?.ppid ?? 0, n = 0; p > 1 && n < 64; p = by.get(p)?.ppid ?? 0, n++) { const h = hit(p); if (h === 'stop') return false; if (h) return true; } return false; };
   const groups = new Map();
   for (const p of procs) {
     if (self.has(p.pid) || lands.has(p.pid) || !p.cwd || root === null || !up(p.pid, (q) => q === root) || up(p.pid, (q) => q === root ? 'stop' : lands.has(q)) === true) continue; // a land between it and the root: a land above the root (the hook run inside a land) is not its
     const w = idle.find((d) => inside(p.cwd, [d]));
-    if (!w) continue;
+    if (!w || shells.has(p.pid) || up(p.pid, (q) => q === root ? 'stop' : shells.has(q))) continue;
     const g = own.has(p.pgid) ? `pid ${p.pid}` : `group ${p.pgid}`;
     if (!groups.has(g)) groups.set(g, { w, p, own: own.has(p.pgid) });
   }

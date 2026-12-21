@@ -37,7 +37,9 @@ export function agentMinutes(planText) {
 /* An agent's start: the time of its latest prompt, so an agent resumed with SendMessage is timed from the resume
    (the review of 2026-12-19), or by a new round sent while it still runs: SendMessage to a running agent records a
    user row with isMeta and origin.kind 'coordinator', which counts as a prompt (report 015ff460; the agent transcript
-   of 2026-12-19). Otherwise a prompt is a user row the harness recorded as one: not a tool result, not a meta or
+   of 2026-12-19), or, delivered between two of its calls, an attachment row of type queued_command with the same origin
+   (report a17691cc; the agent transcripts of 2026-12-21).
+   Otherwise a prompt is a user row the harness recorded as one: not a tool result, not a meta or
    transcript-only row, not a compaction summary (isCompactSummary: the same run, continued), and not a harness row
    such as "[Request interrupted…]" (rowSource "harness"); read from the agent transcripts of 2026-12-18/19. No prompt
    row: the first entry's time, else the file's birth time; no file, no start (null). */
@@ -46,7 +48,7 @@ export function agentStart(file) {
   let st, text; try { st = fs.statSync(file); text = fs.readFileSync(file, 'utf8'); } catch { return null; }
   let first = null, latest = null;
   for (const line of text.split('\n')) {
-    if (!line.trim() || (first != null && !line.includes('"user"'))) continue;
+    if (!line.trim() || (first != null && !line.includes('"user"') && !line.includes('"queued_command"'))) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }
     const t = Date.parse(row?.timestamp);
     if (!Number.isFinite(t)) continue;
@@ -57,7 +59,8 @@ export function agentStart(file) {
   if (first != null) return first;
   return st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
 }
-const isPrompt = (row) => row.type === 'user' && (row.origin?.kind === 'coordinator' || isOwnPrompt(row));
+const isPrompt = (row) => (row.type === 'user' && (row.origin?.kind === 'coordinator' || isOwnPrompt(row)))
+  || (row.type === 'attachment' && row.attachment?.type === 'queued_command' && row.attachment.origin?.kind === 'coordinator');
 const isOwnPrompt = (row) => !row.isMeta && !row.isCompactSummary && !row.isVisibleInTranscriptOnly && row.rowSource !== 'harness'
   && !(Array.isArray(row.message?.content) && row.message.content.some((c) => c?.type === 'tool_result'));
 
