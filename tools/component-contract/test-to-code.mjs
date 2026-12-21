@@ -3054,8 +3054,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const slot = { contract: 1, component: 'Slot', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'center', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 204, height: 40 }, background: { kind: 'graphic', parent: 'root', background: 'C/slot' } }, variants: [] };
   const lay = { direction: 'row', gap: 0, align: 'start', crossAlign: 'center', padding: { top: 6, end: 12, bottom: 6, start: 12 } };
   const host = { contract: 1, component: 'Banner', props: { slot: { type: 'instance', swaps: ['slot'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, slot: { kind: 'instance', parent: 'root', component: 'Slot', layout: lay, width: 'fill', height: 20 } }, variants: [] };
-  const d = drawn(host, {}, byComponentName([slot, host])).slot.decls, v = (p) => (d.get(p) || {}).v;
+  const all = drawn(host, {}, byComponentName([slot, host])), d = all['slot::empty'].decls, v = (p) => (d.get(p) || {}).v;
   ok('a slot\'s placeholder drawing, drawn as a mark, is laid out as its instance states', v('display') === 'flex' && v('flex-direction') === 'row' && v('justify-content') === 'flex-start' && v('align-items') === 'center', JSON.stringify([...d]));
+  // (only while it is that mark, empty: filled, what the caller passes stands in its place, a block box's child at the
+  // place's width where the place fills it, its height its own, never laid out in the placeholder's row at its own width;
+  // a page's side panel slots read back 240 and 293 wide where Figma fills, 2026-12-21)
+  ok('…only while empty: filled, the box lays out no row, and any child takes the place\'s fill across',
+    !all.slot.decls.has('display') && !all.slot.decls.has('flex-direction') && (all['slot/*'].decls.get('inline-size') || {}).v === 'auto'
+    && /> \.ds-banner__slot > \* \{\s*inline-size: auto;/.test(toCss(host, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, host]) })), JSON.stringify(Object.keys(all)));
   const placed = { ...host, props: {} };
   const d2 = drawn(placed, {}, byComponentName([slot, placed])).slot.decls;
   ok('a drawing placed by no swap is its own component, laid out by its own sheet: no layout written on the instance', !d2.has('display'), JSON.stringify([...d2]));

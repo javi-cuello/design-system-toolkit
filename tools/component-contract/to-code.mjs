@@ -2267,6 +2267,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
     // no longer holds, the component's own value, as an override inside one is
+    let placeholder = null;
     if (e.kind === 'instance' && !unheld && !slotted) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
@@ -2274,8 +2275,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // so the component's own sheet, its pointer states included, holds there)
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
-      // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
-      if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
+      // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole,
+      // while it is that mark, empty; filled, the box holds what the caller passes, which stands in the placeholder's
+      // place as Figma's swap does: a block box, its child its own height and the place's width where the place fills it)
+      if (e.layout && swappedDrawing(c, id, e, mains)) {
+        placeholder = declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls;
+        if (e.width === 'fill') out[`${id}/*`] = { decls: new Map([['inline-size', { v: 'auto' }]]), unread: [] };
+      }
     }
     if (fluid) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
@@ -2383,6 +2389,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const free = [['minWidth', 'width', 'min-inline-size'], ['minHeight', 'height', 'min-block-size']].filter(([f, k]) => [].concat((R || {}).whileEmpty || []).includes(f) && sized(k) && e[f] == null);
       if (free.length) out[`${id}::empty`] = { decls: new Map(free.map(([, , p]) => [p, { v: 'unset' }])), unread: [] };
     }
+    if (placeholder) { const at = (out[`${id}::empty`] ||= { decls: new Map(), unread: [] }); for (const [p, v, note] of placeholder) at.decls.set(p, { v, note }); }
   }
   // an override the defaults write on a layer this combination no longer records (derive dropped it, as it draws as its
   // component does): the component's own value here, so the base rule's override does not hold where it is gone
@@ -3017,8 +3024,9 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
     return (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
+  // (but any child of a placeholder a swap takes, `/*`, is what the caller passes there, this component's to place)
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
-  const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
+  const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt + 1] !== '*' && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
   // what this component puts in that placed component's slot (its fill: a list item's content) is this component's own,
   // under the slot as the placed component names it, by this component's own hooks, as the markup draws it (to-markup's
   // fillSelector)
