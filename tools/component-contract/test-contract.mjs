@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
 const { DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
-const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, asHolders, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
+const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
@@ -1479,22 +1479,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const placed = normalForm({ f: { kind: 'instance', component: 'Frame', border: { color: 'c', sides: { top: 1, end: 1, bottom: 1, start: 1 } } } });
   // covers derive: instance-overrides stroke-weight
   ok('an instance\'s stroke said by its sides is its component\'s one weight once both are in the one spelling', ownStyling(placed, (n) => (n === 'Frame' ? framed : null)).f.border === undefined);
-}
-
-{
-  // (2026-12-21) a binding to another library's copy of a token under a name of its own, the same in every mode, is the
-  // token the build writes once for both (code-standard rule 52): said as its holder, bound from the holder's collection
-  const { renamedCopiesOf } = await import('../tokens/names.mjs');
-  const tokens = { collections: { Base: { modes: ['One'], values: { One: { 'Space/1': 2, 'Space/2': 4 } } }, Copy: { remote: true, modes: ['Value'], values: { Value: { '⚠️ Space/1': 2, 'Space/2': 4 } } }, Other: { remote: true, modes: ['Value'], values: { Value: { '⚠️ Space/9': 3 } } } } };
-  const copies = renamedCopiesOf(tokens);
-  ok('renamedCopiesOf: a renamed copy the build leaves out names its holder; a copy of the very name, and a variable no one copies, are not listed',
-    JSON.stringify(copies) === JSON.stringify({ 'Copy\u0000⚠️ Space/1': ['Base', 'Space/1'] }), JSON.stringify(copies));
-  const a = asHolders({ x: { kind: 'instance', component: 'Box', name: '⚠️ Space/1', layout: { padding: { top: '⚠️ Space/1', start: 'Space/2' } }, collections: { '⚠️ Space/1': 'Copy', 'Space/2': 'Copy' } },
-    y: { kind: 'container', layout: { gap: '⚠️ Space/1' } }, z: { kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': ['Copy', 'Other'] } } }, copies);
-  ok('asHolders: a field bound to a renamed copy says its holder\'s name and collection; its name, a name with no collection recorded and one bound from several stay',
-    JSON.stringify(a.x) === JSON.stringify({ kind: 'instance', component: 'Box', name: '⚠️ Space/1', layout: { padding: { top: 'Space/1', start: 'Space/2' } }, collections: { 'Space/1': 'Base', 'Space/2': 'Copy' } })
-    && a.y.layout.gap === '⚠️ Space/1' && a.z.layout.gap === '⚠️ Space/1', JSON.stringify(a));
-  ok('asHolders: with no copies known, nothing moves', asHolders({ x: { layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Copy' } } }).x.layout.gap === '⚠️ Space/1');
 }
 
 {

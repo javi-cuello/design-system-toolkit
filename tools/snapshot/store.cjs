@@ -1537,9 +1537,6 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // deriveOptionsFor gives write.cjs and check-specs them: every path derives under the same build; projects.cjs prefixedOf)
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));
   if (prefixed.length) deriveWith = { ...deriveWith, prefixedTokens: prefixed };
-  // (and the copies the build writes as their holder, from the tokens as this delivery leaves them: projects.cjs copiesOf)
-  const copies = require('./projects.cjs').copiesOf(tokens);
-  if (copies) deriveWith = { ...deriveWith, tokenCopies: copies };
   // (this delivery's folders, known before its loop: what is pruned below is judged before anything is derived, so the
   // delivery holds an instance to exactly what the store keeps)
   for (const f of Object.keys(fresh)) mine.add(f);
