@@ -1,6 +1,6 @@
 # Figma audit
 
-This folder is a local service that serves each project's docs site, with the audit dashboard as its Audits page. The service talks to Figma through the Desktop Bridge plugin, so an audit can read the open file. Press **Audit** on the page and it runs the audit skills' own scanners on the library. It files what they find in the project's audit record and shows the queue. It also rebuilds the docs site whenever its inputs change, and publishes it where the project asks.
+This local service serves each project's docs site, with the audit dashboard as its Audits page. It talks to Figma through the Desktop Bridge plugin, so an audit can read the open file. Press **Audit** on the page and it runs the audit skills' own scanners on the library. It files what they find in the project's audit record and shows the queue. It also rebuilds the docs site whenever its inputs change, and publishes it where the project asks.
 
 The audits belong to the skills, not to this service. It runs their scanners and holds no checks of its own. A session can also audit with the Figma bridge alone, so the service is optional. See [What the service runs](REFERENCE.md#what-the-service-runs).
 
@@ -36,7 +36,7 @@ Open it at its address, `http://<label>.localhost:9220/`, which stays put. `http
 
 Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A running plugin may miss a service started after it, so a tool uses the service the file is connected to. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 
-From a Claude session with no API key, `bin/audit <project>` runs the session's stages through this service. These are the file, the components, the variables and styles, and the icons. `--target <component>`, once per component, scans those components alone and closes no row. A stage that fails stops only itself. The session judges them.
+From a Claude session with no API key, `bin/audit <project>` runs the session's stages through this service. These are the file, the components, the variables and styles, and the icons. A stage that fails stops only itself. The session judges them.
 
 ## What it reads and writes
 
@@ -76,7 +76,7 @@ The service also runs one call at a time per file, so the dashboard page waits i
 | `breaking.mjs` | files breaking changes |
 | `bound.mjs` | the files a dashboard restarts on |
 | `audit-session.mjs` | the `bin/audit` path |
-| `targets.mjs` | the components `bin/audit --target` names, and the stage that runs for them |
+| `targets.mjs` | `bin/audit --target`'s components |
 | `stages.mjs` | reads the audit's list of stages, and holds the one loop every runner runs it with |
 | `lucide.mjs` | the icon importer's Lucide release |
 | `probe.mjs` | checks the bridge can draw |

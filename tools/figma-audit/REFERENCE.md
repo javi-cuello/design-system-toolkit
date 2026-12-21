@@ -20,7 +20,7 @@ Nothing else changes: open it at `http://<label>.localhost:9220/`. The front doo
 
 ## Use from a session
 
-Open Figma after the service is running (the plugin looks for servers when it starts), run the Desktop Bridge plugin in the library file, then press **Audit** on the project's Audits page. From a Claude session without an API key, `bin/audit <project>` runs the stages the list of stages gives a session (components, foundations, tokens and icons) through this service and the session judges them; the validator, token-link and parity stages run from the page, or from their skills.
+Open Figma after the service is running (the plugin looks for servers when it starts), run the Desktop Bridge plugin in the library file, then press **Audit** on the project's Audits page. From a Claude session without an API key, `bin/audit <project>` runs the stages the list of stages gives a session (components, foundations, tokens and icons) through this service and the session judges them (`--target <component>`, once per component, scans those components alone and closes no row); the validator, token-link and parity stages run from the page, or from their skills.
 
 ## What the service runs
 

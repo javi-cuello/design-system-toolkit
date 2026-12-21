@@ -1,6 +1,6 @@
 # Changelog — figma-components-audit
 
-- 2.71.0 (2026-12-21): one key, one candidate: a finding raised in several variants names them all, where the last one overwrote the rest, and the worst severity leads; every candidate carries `layer` and `node`, so the queue points at the layer, not only the set (reports 17562997, a1baaaad). `references/record.md`: `--target` scans one component (report 73db974e).
+- 2.71.0 (2026-12-21): one key, one candidate: it names every variant it was raised in, and the worst severity leads. Every candidate carries `layer` and `node`, so the queue points at the layer (reports 17562997, a1baaaad). `references/record.md` names `--target` (report 73db974e).
 - 2.70.0 (2026-12-17): `accessibility|name` is gone: an icon-only component's name is its caller's in code, which the generated type requires, and Figma states none (figma-standard 2.41.0 rule 40); an open row of it closes on the next run.
 - 2.69.1 (2026-12-17): a stored run raises and closes `accessibility|name`: it reads the set's Label property and visible text, both stored, so the family is no longer unseen.
 - 2.69.0 (2026-12-17): `accessibility|name` takes the TEXT property `variants.nameProp` names (Label) as the one name source; an annotation, a hidden text layer or another text property no longer answers it (figma-standard rule 40, report e6110015).

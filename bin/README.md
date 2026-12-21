@@ -1,6 +1,6 @@
 # bin
 
-The commands you run from the repo root. Each is a short script that hands over to the tool that does the work. So the command stays the same when the code behind it moves.
+The commands you run from the repo root. Each is a short script that hands over to the tool doing the work, so the command stays when the code behind it moves.
 
 ## Try it
 
@@ -54,12 +54,13 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/review --if-owed` | what the daily launch agent passes |
 | `bin/review --dry-run` | everything but the agent |
 | `bin/review --budget <usd>` | the spending limit, default 20 |
+| `bin/audit --target <component>` | scans that component alone; repeatable |
 | `bin/audit --file <payload>` | shows what filing the payload would add and close |
 | `bin/audit --write` | files it |
 | `bin/set-key <name> --again` | hands the saved key on again, after a hand-on that failed (the script's header) |
 
 ## Test
 
-Each step of `bin/check` prints how long it took. The full run is long, because it runs every test suite, several in Chrome. `--quick` is the one to run while working. Run the full one before a push; the push hook runs it anyway.
+Each step of `bin/check` prints how long it took. The full run is long: it runs every test suite, several in Chrome. Run `--quick` while working and the full one before a push; the push hook runs it anyway.
 
 Tests sit beside the commands as `test-<command>.mjs`, and `bin/check` finds them by discovery. [REFERENCE.md](REFERENCE.md#tests) says what each stubs.
