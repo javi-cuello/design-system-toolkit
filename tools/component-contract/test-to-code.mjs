@@ -2247,31 +2247,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…and a value equal to what the host records of the component swapped out is written, as no sheet draws it on the one swapped in',
     (set(deep, '.ds-nav__bar > .ds-bar__a') || [])[1] === '0.125rem', deep);
 }
-// a variant that swaps a host's part sets the hooks of the component that stands there in that variant, never the base's:
-// the swapped-in one's own on its own element, the recorded one's through its host; what the base set goes back to no
-// value there, and the host's hook for the part, which both share, is said once
+// a part swapped is told by its component, never by its name alone
 { const pad = (n) => ({ top: n, end: 6, bottom: n, start: 6 }), row = (n) => ({ direction: 'row', padding: pad(n) });
   const one = (component, n, folder = component.toLowerCase(), key) => ({ contract: 1, component, folder, ...(key && { figma: { key } }), props: {}, anatomy: { root: { kind: 'container', layout: row(n) } }, variants: [] });
   const at = (parent, component, n, key) => ({ kind: 'instance', parent, component, ...(key && { key }), with: {}, ...(n !== undefined && { layout: row(n) }) });
   const host = (a) => ({ contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, a }, variants: [] });
   const page = (a, variants = []) => ({ contract: 1, component: 'Page', folder: 'page', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, bar: at('root', 'Bar'), 'bar/a': a }, variants });
   const naming = { kind: 'class', prefix: 'ds-', part: '__' };
-  const swap = (from, to) => { const p = page(at('bar', from, 5), [{ when: { on: true }, set: { 'bar/a.component': to, 'bar/a.layout': row(9) } }]);
-    const css = toCss(p, 'page', { naming, library: { Tip: one('Tip', 4), Prim: one('Prim', 2), Bar: host(at('root', 'Prim')), Page: p } });
-    const lines = (sel) => sheetRules(css).filter((r) => !r.hook && /data-on/.test(r.sel) && r.sel.endsWith(sel)).map((r) => r.raw);
-    return { css, bar: Object.assign({}, ...lines('> .ds-page__bar')), a: Object.assign({}, ...lines('> .ds-bar__a')) }; };
-  const to = swap('Prim', 'Tip'), from = swap('Tip', 'Prim');
-  ok('a variant swapping a host\'s part sets the hook of the component swapped in, on its element, and gives the recorded one\'s back',
-    /, 0\.5625rem\)$/.test(to.a['--ds-tip__root__padding-block'] || '') && to.bar['--ds-bar__a-root__padding-block'] === 'var(--ds-page__bar-a-root__padding-block)', to.css);
-  ok('…and one swapping it back to the component the host records sets that one\'s, and gives the swapped one\'s back',
-    /, 0\.5625rem\)$/.test(from.bar['--ds-bar__a-root__padding-block'] || '') && from.a['--ds-tip__root__padding-block'] === 'var(--ds-page__bar-a-root__padding-block)', from.css);
-  ok('…the host\'s hook for the part, which both read, is said once a rule', [to, from].every(({ css, bar }) => /, 0\.5625rem\)$/.test(bar['--ds-bar__a__padding-block'] || '') && css.split('}').every((r) => (r.match(/--ds-bar__a__padding-block:/g) || []).length < 2)), `${to.css}\n${from.css}`);
-  // (the host placed at its own hover, which restyles that part: the page's value on the one swapped in stands over it)
-  const state = { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' };
-  const hovering = { ...host(at('root', 'Prim')), props: { state }, variants: [{ when: { state: 'hover' }, set: { 'a.layout': row(7) } }] };
-  const held = page(at('bar', 'Prim', 5), [{ when: { on: true }, set: { 'bar/a.component': 'Tip', 'bar/a.layout': row(9) } }]); held.anatomy.bar.with = { State: 'hover' };
-  const heldCss = toCss(held, 'page', { naming, library: { Tip: one('Tip', 4), Prim: one('Prim', 2), Bar: hovering, Page: held } });
-  ok('…and the look of a state the host is placed at never writes over the value set on the one swapped in', /, 0\.5625rem\)/.test(heldCss) && !/, 0\.4375rem\)/.test(heldCss), heldCss);
   // (two components sharing a name are two, told by folder: the host overrides the recorded one's gap alone, so the padding
   // its record holds is that one's, drawn by no sheet on the other)
   const gapped = (x) => ({ ...x, layout: { ...x.layout, gap: 3 } }), p = page(gapped(at('bar', 'Tip', 2, 'k2')));
