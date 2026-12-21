@@ -67,7 +67,8 @@ const quiet = async (f) => { const log = console.log; const out = []; console.lo
   if (was === undefined) delete process.env.TOOLKIT_FREEZE_BUDGET_S; else process.env.TOOLKIT_FREEZE_BUDGET_S = was;
   const kid = fs.existsSync(pidFile) ? +fs.readFileSync(pidFile, 'utf8') : 0;
   await new Promise((res) => setTimeout(res, 200));
-  const alive = kid > 0 && (() => { try { process.kill(kid, 0); return true; } catch { return false; } })();
+  // (its state read: a killed process not reaped yet still answers to its pid)
+  const alive = kid > 0 && /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', String(kid)], { encoding: 'utf8' }).stdout.trim());
   if (alive) process.kill(kid, 'SIGKILL');
   assert.equal(h.code, '', h.out);
   assert.match(h.out, /not frozen \(its freeze ran over its 2 s and was stopped, with every process it started\)/, h.out);
@@ -930,7 +931,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const [kid, made] = fs.readFileSync(orphan, 'utf8').split('\n');
   assert.ok(fs.existsSync(made), 'the reading made its temp folder');
   await stuck.stop();
-  assert.throws(() => process.kill(+kid, 0), 'a reading in its own group, deaf to SIGTERM, is gone after stop');
+  // (asked of its group: a killed process its parent has not reaped yet still answers to its pid, never to its group)
+  assert.throws(() => process.kill(-kid, 0), 'a reading in its own group, deaf to SIGTERM, is gone after stop');
   assert.ok(!fs.existsSync(made), `the warm's temp folder is gone after stop (${made})`);
   delete process.env.WARM_SLOW; if (slotsWas === undefined) delete process.env.TOOLKIT_LOCK_SLOTS; else process.env.TOOLKIT_LOCK_SLOTS = slotsWas; }
 // (t2) in a git repo, a file already modified and edited again moves its print, a space in its name and an untracked folder's file included
