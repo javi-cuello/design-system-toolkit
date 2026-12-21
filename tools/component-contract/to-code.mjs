@@ -2592,10 +2592,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // a part whose design name a pointer state gives: at that state, where the name differs from the rest's (the markup's
   // attribute), the name as its own custom property (pointerNamesOf); an empty string where the state takes the name away
-  // (only a part the rest draws too: one only the state draws is pointer-only-part's, which no markup holds)
+  // (a part only pointer states draw, a placed focus ring the markup holds all the same, against the attribute the markup
+  // names it by: its own name under the variants no pointer state holds, which are the markup's conditions; one no markup
+  // holds is pointer-only-part's, where the property draws nothing and names nothing)
   for (const [id, { key }] of pointerNamesOf(c, t)) {
     if (!a[id] || !pointerAt(c, key, when[key])) continue;
-    const rest = expand(c, { ...when, [key]: variantDefaults(c)[key] })[id];
+    let rest = expand(c, { ...when, [key]: variantDefaults(c)[key] })[id];
+    if (!rest) {
+      const own = (partsOf(c, t).get(id) || {}).e;
+      rest = own && expand({ ...c, anatomy: { ...c.anatomy, [id]: own }, variants: (c.variants || []).filter((v) => !Object.entries(v.when || {}).some(([k, x]) => pointerAt(c, k, x))) }, when)[id];
+    }
     if (!rest || (a[id].name ?? null) === (rest.name ?? null)) continue;
     out[id] ||= { decls: new Map(), unread: [] };
     out[id].decls.set(figmaNameProperty(id), { v: cssString(a[id].name ?? '') });

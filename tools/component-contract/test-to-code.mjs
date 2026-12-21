@@ -3502,7 +3502,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // pointer rename is the sheet it was
   const plain = toCss({ ...c, variants: [] }, 'lnk', { naming: ELEMENT });
   ok('…the names add custom properties alone, and nothing where no pointer state renames',
-    sheetRules(css).every((r) => Object.keys(r.d).every((k) => k.startsWith('--figma-name-') || sheetRules(plain).some((p) => p.sel === r.sel && p.d[k] === r.d[k]))) && !/--figma-name-/.test(plain), css); }
+    sheetRules(css).every((r) => Object.keys(r.d).every((k) => k.startsWith('--figma-name-') || sheetRules(plain).some((p) => p.sel === r.sel && p.d[k] === r.d[k]))) && !/--figma-name-/.test(plain), css);
+  // 2026-12-21: a part only the pointer state draws (a placed focus ring a focus variant adds), renamed at that state per
+  // another prop: held to the name the markup's attribute gives it (its own, under the variants no pointer state holds),
+  // so the rename is stated, and a combination that names it back is unset
+  const ring = { ...c, anatomy: { root: c.anatomy.root }, variants: [{ when: { state: 'hover' }, add: { ring: { kind: 'instance', parent: 'root', component: 'Ring', name: '<Ring>' } } }, { when: { state: 'hover', tone: 'b' }, set: { 'ring.name': '❖ Ring' } }, { when: { state: 'hover', tone: 'b' }, set: { 'ring.name': '<Ring>' }, combination: true }] };
+  const rc = toCss({ ...ring, variants: ring.variants.slice(0, 2) }, 'lnk', { naming: ELEMENT }), rk = figmaNameProperty('ring');
+  // covers to-code: pointer-name
+  ok('…a part only the state draws is held to the markup\'s own name for it: its rename stated, none where it keeps it', has(rc, /:where\(:hover\):where\(\[tone="b"\]\)/, { [rk]: '"❖ Ring"' }) && !sets(rc, rk, /^(?!.*tone="b")/), rc); }
 // 2026-12-11 (S2 F26): a blur: a layer blur as filter: blur() (Baseline widely available), a background blur as
 // backdrop-filter: blur() behind its feature test (Baseline newly available 2024-09-16: code-standard rule 68), each at
 // half Figma's radius, as Figma's own Dev Mode writes it (its radius is effectively twice CSS blur()'s standard deviation)
