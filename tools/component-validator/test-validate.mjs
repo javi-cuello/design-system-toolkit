@@ -338,6 +338,16 @@ ok('mui · and a square one is not', !t1('MU8').some((f) => f.component === 'Chi
     { name: 'Glow', type: 'RECTANGLE', w: 100, h: 100, fills: ['GRADIENT_DIAMOND'], blendMode: 'PLUS_LIGHTER', effect: 'style' }] }] }];
   const w11 = validate(two, 'web').filter((f) => f.class === 'W11' && f.layer === 'Glow');
   ok('W11 \u00b7 a gradient and a blend on one layer are two decisions, not one', w11.length === 2);
+  // …and each is a row of its own in the audit record, which finds a row by its key (report 9a457377). One layer and one
+  // text that raise every question they can, on every target: no two decisions share a key.
+  const every = [{ name: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', w: 100, h: 100, children: [
+    { name: 'Glow', type: 'FRAME', w: 100, h: 100, fills: ['GRADIENT_DIAMOND'], blendMode: 'PLUS_LIGHTER', effect: 'literal', effects: ['INNER_SHADOW', 'DROP_SHADOW:spread', 'DROP_SHADOW', 'DROP_SHADOW', 'BACKGROUND_BLUR', 'PROGRESSIVE_BLUR', 'NOISE'], strokes: ['SOLID'], strokeAlign: 'CENTER' },
+    { name: 'Text', type: 'TEXT', w: 100, h: 20, text: 'Text', lineHeight: 'auto', textStyle: 'literal', textAutoResize: 'NONE', truncation: 'DISABLED' }] }] }];
+  for (const t of targets) {
+    const f = validate(every, t), keys = f.map((x) => x.component + '|' + x.key);
+    ok(`keys \u00b7 ${t}: two questions about one layer never share a key`, f.length > 1 && new Set(keys).size === keys.length);
+  }
+  ok('W11 \u00b7 a loose effect keeps the key its rows on record have', validate(every, 'web').some((x) => x.key === 'W11|Glow' && x.detail.includes('no style behind it')));
   // snapshot 0.94.0 writes a diamond gradient as an object with its stops, not the bare word: W11 still fires (2026-11-28)
   const obj = [{ name: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', w: 100, h: 100, children: [
     { name: 'Glow', type: 'RECTANGLE', w: 100, h: 100, fills: [{ type: 'GRADIENT_DIAMOND', transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: '#ffffff' }, { position: 1, color: '#000000' }] }], effect: 'style' }] }] }];

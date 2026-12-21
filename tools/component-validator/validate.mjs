@@ -61,14 +61,14 @@ const rootSize = v => [v.w || 0, v.h || 0];
 // ---- shared detectors, parameterised by class id ---------------------------
 const shared = {
   strokeNotInside: (id, msg) => ({ node: (n, a, add) => { if (n.strokes && n.strokeAlign && n.strokeAlign !== 'INSIDE' && !(n.strokeAlign === 'OUTSIDE' && ring(n.name) && id === 'W5')) add(id, n.name, `its stroke sits ${n.strokeAlign === 'CENTER' ? 'on the edge, half in and half out' : 'outside the shape'}`, msg); } }),
-  lineHeightAuto: (id) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.lineHeight === 'auto') add(id, n.name, 'its line height is set to Auto', 'in Figma: set an explicit line height on the text style \u2014 Auto resolves to whatever the font happens to report, so the build and the drawing drift apart as soon as the font changes'); if (n.type === 'TEXT' && n.textStyle === 'literal') add(id, n.name, 'plain text with no text style applied', 'in Figma: apply a text style \u2014 loose text carries no name, so the build has nothing to map it to and it will not follow a change to the type scale'); } }),
+  lineHeightAuto: (id) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.lineHeight === 'auto') add(id, n.name, 'its line height is set to Auto', 'in Figma: set an explicit line height on the text style \u2014 Auto resolves to whatever the font happens to report, so the build and the drawing drift apart as soon as the font changes'); if (n.type === 'TEXT' && n.textStyle === 'literal') add(id, n.name, 'plain text with no text style applied', 'in Figma: apply a text style \u2014 loose text carries no name, so the build has nothing to map it to and it will not follow a change to the type scale', undefined, undefined, 'no-style'); } }),
   truncationOff: (id, align) => ({ node: (n, a, add) => { const p = a[a.length - 1]; if (n.type === 'TEXT' && n.truncation === 'DISABLED' && p && (w(p) === 'FIXED' || w(p) === 'FILL') && (n.text || '').length > 0 && (n.textAutoResize !== 'WIDTH_AND_HEIGHT')) add(id, n.name, 'truncation is off, inside a parent that limits its width', align); } }),
   fixedText: (id, align) => ({ node: (n, a, add) => { if (n.type === 'TEXT' && n.textAutoResize === 'NONE') add(id, n.name, 'a text box at a fixed size', align); } }),
   fixedHeightWithText: (id, align) => ({ node: (n, a, add) => { if (n.type !== 'TEXT' && h(n) === 'FIXED' && hasText(n) && !/slot|placeholder/i.test(n.name)) add(id, n.name, `a fixed height of ${n.h}px around text`, align); } }),
   // Where a child sits is the PARENT's doing, instance or not.
   absolute: (id, align) => ({ onInstance: true, node: (n, a, add) => { if (n.absolute) { const clip = a.find(x => x.clips); add(id, n.name, clip ? `positioned freely inside "${clip.name}", which clips` : 'positioned freely, outside the layout', align); } } }),
-  diamond: (id) => ({ node: (n, a, add) => { if ((n.fills || []).some((f) => (f && typeof f === 'object' ? f.type : f) === 'GRADIENT_DIAMOND')) add(id, n.name, 'filled with a diamond gradient', 'accept: the build will draw this as a plain radial gradient, so the corners will differ; in Figma: redraw it as linear or radial if that difference matters'); } }),
-  blend: (id, allowed) => ({ node: (n, a, add) => { if (n.blendMode && !(allowed && allowed.has(n.blendMode))) add(id, n.name, `set to blend mode ${n.blendMode}`, allowed ? 'accept: the browser has no matching blend mode, so the build will show the layer flat; in Figma: redraw the effect with a fill or an opacity if the blend is doing real work' : 'in Figma: use a flat fill \u2014 the build sets blending when it draws, so a blend mode on a layer does not travel'); } }),
+  diamond: (id) => ({ node: (n, a, add) => { if ((n.fills || []).some((f) => (f && typeof f === 'object' ? f.type : f) === 'GRADIENT_DIAMOND')) add(id, n.name, 'filled with a diamond gradient', 'accept: the build will draw this as a plain radial gradient, so the corners will differ; in Figma: redraw it as linear or radial if that difference matters', undefined, undefined, 'diamond'); } }),
+  blend: (id, allowed) => ({ node: (n, a, add) => { if (n.blendMode && !(allowed && allowed.has(n.blendMode))) add(id, n.name, `set to blend mode ${n.blendMode}`, allowed ? 'accept: the browser has no matching blend mode, so the build will show the layer flat; in Figma: redraw the effect with a fill or an opacity if the blend is doing real work' : 'in Figma: use a flat fill \u2014 the build sets blending when it draws, so a blend mode on a layer does not travel', undefined, undefined, 'blend'); } }),
   // Which blurs are a finding is the TARGET's question, so the caller passes
   // the pattern: each reference's own Detect line decides, and the shared
   // helper no longer holds one answer for three platforms.
@@ -84,14 +84,14 @@ const shared = {
   // iOS, and on Android there is no background-blur modifier at all. Fixing
   // web inside the shared helper silently took that signal away from both —
   // a fix to a shared detector is a change to every target that calls it.
-  blurs: (id, align, re = /PROGRESSIVE|NOISE|TEXTURE|GLASS/) => ({ node: (n, a, add) => { for (const e of n.effects || []) { if (re.test(e)) add(id, n.name, 'carries a ' + e.toLowerCase().replace(/_/g, ' '), align); } } }),
+  blurs: (id, align, re = /PROGRESSIVE|NOISE|TEXTURE|GLASS/) => ({ node: (n, a, add) => { for (const e of n.effects || []) { if (re.test(e)) add(id, n.name, 'carries a ' + e.toLowerCase().replace(/_/g, ' '), align, undefined, undefined, 'blur'); } } }),
   literalEffect: (id) => ({ node: (n, a, add) => { if (n.effect === 'literal') add(id, n.name, 'an effect applied directly, with no style behind it', 'in Figma: save the effect as a style. A loose effect has no name, so the build cannot map it and this check cannot follow it when it changes'); } }),
   // `spread` is iOS's question, not Android's: ios.md's Detect line lists it
   // because `.shadow` has no spread, and android.md's does not, because
   // `Modifier.dropShadow` takes one. Android was being handed iOS's advice
   // verbatim — "accept, or emulate with a padded shape" — for something
   // Compose can draw. So the caller says whether it wants it.
-  innerOrManyShadows: (id, max, spread = true) => ({ node: (n, a, add) => { const sh = (n.effects || []).filter(e => /SHADOW/.test(e)); if (sh.some(e => e.startsWith('INNER_SHADOW'))) add(id, n.name, 'an inner shadow', 'in Figma: draw it as a stroke or a fill instead \u2014 the build has no inner shadow, so this one will simply not appear'); if (sh.length > max) add(id, n.name, `${sh.length} shadows stacked on one layer`, `in Figma: at most ${max} shadow${max === 1 ? '' : 's'} per style \u2014 the build draws one, so the extra layers will not appear`); if (spread && sh.some(e => e.endsWith(':spread'))) add(id, n.name, 'a shadow with spread', 'accept: the build draws the shadow without its spread, so it will look a little tighter than drawn'); } }),
+  innerOrManyShadows: (id, max, spread = true) => ({ node: (n, a, add) => { const sh = (n.effects || []).filter(e => /SHADOW/.test(e)); if (sh.some(e => e.startsWith('INNER_SHADOW'))) add(id, n.name, 'an inner shadow', 'in Figma: draw it as a stroke or a fill instead \u2014 the build has no inner shadow, so this one will simply not appear', undefined, undefined, 'inner-shadow'); if (sh.length > max) add(id, n.name, `${sh.length} shadows stacked on one layer`, `in Figma: at most ${max} shadow${max === 1 ? '' : 's'} per style \u2014 the build draws one, so the extra layers will not appear`, undefined, undefined, 'shadow-count'); if (spread && sh.some(e => e.endsWith(':spread'))) add(id, n.name, 'a shadow with spread', 'accept: the build draws the shadow without its spread, so it will look a little tighter than drawn', undefined, undefined, 'shadow-spread'); } }),
   unboundFill: (id, align) => ({ node: (n, a, add) => { if ((n.fills || []).includes('SOLID') && n.type !== 'TEXT') add(id, n.name, 'a solid fill typed in, not bound to a variable', align); } }),
   stateBooleans: (id, align) => ({ component: (c, add) => { for (const k of stateBoolean(c.props || {})) add(id, k, `a boolean called "${k}", for a state the platform already tracks`, align); } }),
   // An icon has no spec of its own — an icon page is exported as SVGs — so
@@ -825,8 +825,12 @@ export function validate(components, target, { textStyles, framework, frameworkM
     // thing one fix changes everywhere. A rule that sets it is saying "file
     // this against that, once", and the collapse below does.
     // `key` is what the finding is about — class and layer (or the shared
-    // cause) — never its wording, so a re-run finds the same row.
-    const add = (variant) => (cls, layer, detail, align, expected, shared) => out.push({ class: cls, component: c.name, variant, layer, detail, align, expected, shared, key: cls + "|" + (shared || layer) });
+    // cause) — never its wording, so a re-run finds the same row. `aspect`
+    // names the question where one class asks several of the same layer (a
+    // blend and a literal effect are both W11): without it both took one key,
+    // and the audit record filed two decisions as one row. The question whose
+    // rows are already on record keeps the bare key.
+    const add = (variant) => (cls, layer, detail, align, expected, shared, aspect) => out.push({ class: cls, component: c.name, variant, layer, detail, align, expected, shared, key: [cls, shared || layer, aspect].filter(Boolean).join('|') });
     for (const r of rules) if (r.component) r.component(c, add(''), { states });
     for (const v of c.variants || []) {
       for (const r of rules) if (r.variant) r.variant(c, v, add(v.name), { states });
