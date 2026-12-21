@@ -769,7 +769,25 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.writeFileSync(path.join(Y, 'tools', 'yy', 'a.txt'), 'y1\n'); git(Y, 'commit', '-qam', 'y1 fixed');
   r = await quiet(() => land(Y));
   assert.equal(r.code, 0, r.out);
-  fs.rmSync(path.join(tmp, 'list')); }
+  // (y2) (report 96bd66ee) the suites elsewhere that read a changed file run too, nearest first, within the time they
+  // last took: the one over the budget is left to the full check, said, and a red one refuses the queue
+  const R = wt('y2'), put = (f, s) => { fs.mkdirSync(path.join(R, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(R, f), s); };
+  put('tools/yy/lib.mjs', '1;\n'); put('tools/zz/mid.mjs', "import '../yy/lib.mjs';\n"); put('tools/zz/test-zz.mjs', "import './mid.mjs';\n");
+  put('tools/ww/test-ww.mjs', "import '../yy/lib.mjs';\n"); put('tools/vv/test-vv.mjs', '1;\n');
+  git(R, 'add', '.'); git(R, 'commit', '-qm', 'y2');
+  fs.writeFileSync(path.join(tmp, 'list'), '');
+  r = await quiet(() => land(R)); assert.equal(r.code, 0, r.out);
+  fs.writeFileSync(path.join(tmp, 'list'), ['zz/test-zz', 'ww/test-ww', 'vv/test-vv'].map((t) => `-\ts_suite\ttools/${t}.mjs\n`).join(''));
+  const dur = path.join(main, '.git', 'check-durations.json');
+  fs.writeFileSync(dur, JSON.stringify({ 's_suite\ttools/ww/test-ww.mjs': 3600000, 's_suite\ttools/zz/test-zz.mjs': 5 }));
+  put('tools/yy/lib.mjs', '2; // STEPRED=s_suite:tools/zz/test-zz.mjs\n'); git(R, 'commit', '-qam', 'y2 red');
+  const s1 = fs.readFileSync(`${count}.step`, 'utf8').length, n1 = runs();
+  r = await quiet(() => land(R));
+  assert.equal(r.code, 1, r.out); assert.match(r.out, /not queued: the quick check is red: tools\/zz\/test-zz\.mjs/, r.out);
+  assert.match(r.out, /1 of the 2 suites elsewhere that read a changed file run now/, r.out);
+  assert.equal(runs(), n1, 'no full check');
+  assert.doesNotMatch(fs.readFileSync(`${count}.step`, 'utf8').slice(s1), /test-ww|test-vv/, 'over the budget, or reading nothing changed: not run');
+  fs.rmSync(dur); fs.rmSync(path.join(tmp, 'list')); }
 
 // (z0) a step the branch itself touches stays red though it passes run again alone (its own test, now timing-bound),
 // and a summary counting more failures than were recorded is taken as it is: neither is ever landed as a flake

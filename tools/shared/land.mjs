@@ -31,11 +31,12 @@ import { record } from './work-metrics.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, temp, fresh } from './worktree.mjs';
+import { dependents } from './dependents.mjs';
 import { createRequire } from 'node:module';
 import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
@@ -302,12 +303,12 @@ export function blame(failed, applied, homes = {}) {
   return applied.filter((a) => failed.some((s) => hit(a, s)));
 }
 /* One recorded step run again alone, in `dir`: green or not, and what it said. */
-function stepAgain(dir, line) {
+async function stepAgain(dir, line) {
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-'));
   try {
-    const r = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', timeout: 1800000,
-      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' } });
-    return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}` };
+    return await new Promise((resolve) => execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', timeout: 1800000, maxBuffer: 1 << 28,
+      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' } },
+    (err, stdout, stderr) => resolve({ ok: !err, out: `${stdout || ''}${stderr || ''}` })));
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
 const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
@@ -416,7 +417,8 @@ async function step(main, me, state) {
   const recorded = failed.length === count;
   if (code !== 0 && failed.length && recorded && !failed.some(reach)) {
     // (a step still red run again says why, its re-run's own last lines: the full run's detail may be a kill's or cut)
-    const again = failed.map((l) => ({ l, r: stepAgain(dir, l) })), still = again.filter((x) => !x.r.ok).map((x) => x.l);
+    const again = []; for (const l of failed) again.push({ l, r: await stepAgain(dir, l) });
+    const still = again.filter((x) => !x.r.ok).map((x) => x.l);
     for (const { l, r } of again.filter((x) => !x.r.ok)) say(`${stepName(l)}, run again alone, still red:\n${againTail(r.out)}`);
     if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
     else failed = still;
@@ -518,12 +520,18 @@ function stopTrain(main, branch) {
    it), through check-cache (a tree checked before answers at once): its exit code, its output, and the steps its closing
    summary names as failed. A commit that does not merge is refused here, as the replay would. */
 /* After a green --quick, the branch's own suites: those under the folders it changes, untagged (no browser, home or
-   project: they share nothing with a check under the lock), at most OWN, each alone, outside the lock as --quick runs.
+   project: they share nothing with a check under the lock or each other), at most OWN, outside the lock as --quick runs.
    A red one is told now, never after a batch's full check (2026-12-03: every red batch that day came from a suite
-   --quick skips). Null when all pass; else the refusal, shaped as quickCheck's. A change to the check itself covers
+   --quick skips). Then the untagged suites that read a changed file from anywhere else (dependents.mjs), the nearest
+   first and the shortest among them, as many as fit in DEPENDENT_MS by the time each last took (bin/check's durations);
+   a doc's readers are not looked for (--quick reads the docs), and how many are left to the full check is said (report 96bd66ee: a reader's reds were found 30 minutes into it).
+   Null when all pass; else the refusal, shaped as quickCheck's. A change to the check itself covers
    every suite, so it is not read as covering them here. */
 const OWN = process.env.TOOLKIT_LAND_OWN_SUITES ? +process.env.TOOLKIT_LAND_OWN_SUITES : 6;
-function ownSuites(dir, onto) {
+const DEPENDENT_MS = process.env.TOOLKIT_LAND_DEPENDENT_MS ? +process.env.TOOLKIT_LAND_DEPENDENT_MS : 120000;
+const AT_ONCE = 4;
+const UNTIMED_MS = 10000; // (what a suite no check has timed yet counts for)
+async function ownSuites(dir, onto) {
   const files = tryGit(dir, 'diff', '--name-only', onto, 'HEAD').out.split('\n').filter(Boolean);
   const listed = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
   if (listed.status !== 0) { say(`the branch's own suites were not run: bin/check --list failed (${String(listed.stderr || listed.status).trim().split('\n').pop()})`); return null; }
@@ -531,10 +539,19 @@ function ownSuites(dir, onto) {
   const rank = (s) => { const t = s.split('\t')[1]; return files.includes(t) ? 0 : files.some((f) => path.basename(t).replace(/^test-/, '').replace(/\.[^.]+$/, '') === path.basename(f).replace(/\.[^.]+$/, '')) ? 1 : 2; };
   // (a suite --quick ran already, one of bin/check's QUICK_SUITES, is not run twice)
   const ran = ((/^QUICK_SUITES="([^"]+)"/m.exec(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')) || [])[1] || '').split(' ');
-  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t') && !ran.includes(l.split('\t')[2])).map((l) => l.slice(2))
-    .filter((s) => files.some((f) => covers(s, f, { itself: false }))).sort((a, b) => rank(a) - rank(b)).slice(0, OWN);
-  const red = [];
-  for (const s of mine) { const r = stepAgain(dir, s); if (!r.ok) red.push({ s, out: r.out }); }
+  const all = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t') && !ran.includes(l.split('\t')[2])).map((l) => l.slice(2));
+  const mine = all.filter((s) => files.some((f) => covers(s, f, { itself: false }))).sort((a, b) => rank(a) - rank(b)).slice(0, OWN);
+  const far = dependents(dir, files.filter((f) => !f.endsWith('.md'))), last = readJSON(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'check-durations.json')) || {};
+  const at = (s) => far.get(s.split('\t')[1]), ms = (s) => last[s] ?? UNTIMED_MS;
+  const reading = all.filter((s) => at(s) && !mine.includes(s)).sort((a, b) => at(a) - at(b) || ms(a) - ms(b));
+  let left = DEPENDENT_MS;
+  const near = reading.filter((s) => ms(s) <= left && ((left -= ms(s)), true));
+  if (reading.length) say(`${near.length} of the ${reading.length} suites elsewhere that read a changed file run now, nearest first; the full check runs the rest`);
+  // (a few at once: they share nothing; bin/check declares each untagged)
+  const suites = [...mine, ...near], got = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < suites.length) { const i = next++; got[i] = await stepAgain(dir, suites[i]); } }));
+  const red = suites.map((s, i) => ({ s, ...got[i] })).filter((r) => !r.ok);
   if (!red.length) return null;
   return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => stepName(r.s)) };
 }
@@ -633,7 +650,7 @@ async function quickCheck(main, sha) {
       });
     });
     // (a red is said at once, the warm stopped: no reading is owed a batch that will not queue)
-    const r = quick.code !== 0 ? quick : ownSuites(t.dir, onto) || quick;
+    const r = quick.code !== 0 ? quick : await ownSuites(t.dir, onto) || quick;
     if (r.code !== 0) return r;
     // (green: queued at once, the warm left running on its tree, stopped as the land goes to take the lock: settleWarm)
     if (warm.idle) return r;

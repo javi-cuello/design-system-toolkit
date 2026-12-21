@@ -909,6 +909,7 @@ tools/shared/test-fs-events.mjs                                  -
 tools/shared/test-code-inventory.mjs                             -
 tools/shared/test-colour.mjs                                     -
 tools/shared/test-dep-links.mjs                                  -
+tools/shared/test-dependents.mjs                                 -
 tools/shared/test-dialect.mjs                                    -
 tools/shared/test-facts.mjs                                      -
 tools/shared/test-figma-rest.mjs                                 -

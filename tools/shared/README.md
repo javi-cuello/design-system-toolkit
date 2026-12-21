@@ -1,10 +1,10 @@
 # Shared
 
-This folder holds small libraries that more than one tool imports, so each has one definition. A file used by a single tool lives in that tool's folder.
+Small libraries that more than one tool imports, each defined once. A file one tool uses lives in that tool's folder.
 
 ## Status
 
-Most files are libraries that other tools import. A few also run as commands behind `bin/check`, `bin/worktree` and `bin/land`.
+Most files are libraries that other tools import. A few also run behind `bin/check`, `bin/worktree` and `bin/land`.
 
 ## The commands
 
@@ -72,6 +72,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
 | `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy; `--build-site` always builds one |
 | `output.mjs` | the same written file for the same input |
+| `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | a service restarting once a file it bound changes |
 | `dialect.cjs` | which English spelling a project uses |
