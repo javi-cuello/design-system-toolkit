@@ -5,7 +5,7 @@
 # hook runs it, so a push cannot carry a red toolkit.
 #
 #   bin/check            everything (15 to 25 minutes, as the usage line says; about 27 with the readings gate, 2026-12-09)
-#   bin/check --quick    the standards, the scanners and three cheap suites (about two minutes, 2026-12-03)
+#   bin/check --quick    the standards, the scanners and the cheap suites that read the whole repo (about two minutes, 2026-12-03)
 #   bin/check --no-fix   heal nothing: read only
 #   bin/check --serial   one step at a time, as before the scheduler
 #   bin/check --workers=N   N steps at once (default 2); steps sharing a resource never overlap
@@ -992,11 +992,12 @@ tools/ui-check/test-check.mjs                                    chrome
 tools/ui-check/test-own-pages.mjs                                chrome
 '
 TAB=$(printf '\t')
-# the suites --quick runs too, listed there and left out of the suites below; check-shares since 2026-12-05, after four
-# branches in one night were red at land only for an undeclared share, each ~13 min into the land's full check
-QUICK_SUITE=tools/toolkit-check/test-dependabot.mjs
-QUICK_SHARES=tools/toolkit-check/test-check-shares.mjs
-export QUICK_SUITE QUICK_SHARES
+# the suites --quick runs too, listed there and left out of the suites below: each reads the whole repo, so any change can
+# turn it red, and takes under a second. check-shares since 2026-12-05, after four branches in one night were red at land
+# only for an undeclared share; the three after it since 2026-12-21, after a number with no source said was red only
+# under the lock, a whole land lost to a check of 0.06 s
+QUICK_SUITES="tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs"
+export QUICK_SUITES
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
 # (built whole, then written in one printf: two workers failing at once never interleave their lines)
@@ -1056,8 +1057,7 @@ steps_list() {
     l tree     s_kb_spec
     l tree     s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
-    l -        s_suite "$QUICK_SUITE"
-    l -        s_suite "$QUICK_SHARES"
+    for q in $QUICK_SUITES; do l - s_suite "$q"; done
     l -        s_skills_install
     l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0
@@ -1120,7 +1120,7 @@ EOF
 $HOMES
 EOF
     suites | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] }
-        $0 != ENVIRON["QUICK_SUITE"] && $0 != ENVIRON["QUICK_SHARES"] { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }
+        index(" " ENVIRON["QUICK_SUITES"] " ", " " $0 " ") == 0 { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }
         # PS2 exit, at every land: a land reads the round trip reference copies alone, frozen, each label once; matched by a pattern, never a quoted path: bin/get takes a quoted path as code this needs
         $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--live" }
         # PS5 exit, beside it: no private label in a trailer a toolkit tool writes for a public commit (~6 s)

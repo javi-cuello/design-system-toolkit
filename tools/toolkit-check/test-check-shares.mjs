@@ -292,7 +292,10 @@ assert.deepEqual(stale, [], 'no line in SUITE_SHARES names a suite that is gone'
 // longest step. 2026-12-04: eight such suites held three lands to 828-1090 s; declared, the same steps took 513-602 s
 // (check-parallel's own rule over those lands' step times). A suite that needs to run alone says `alone`.
 const lined = new Set(table[1].trim().split('\n').filter((l) => !l.startsWith('#')).map((l) => l.split(/\s+/)[0]));
-const unlined = [...suites].filter((p) => !lined.has(p) && p !== (src.match(/^QUICK_SUITE=(\S+)/m) || [])[1]);
+const quick = ((src.match(/^QUICK_SUITES="([^"]+)"/m) || [])[1] || '').split(' ').filter(Boolean);
+assert.ok(quick.includes('tools/toolkit-check/test-constants.mjs'), 'bin/check\'s QUICK_SUITES are read, the scan of bare numbers among them');
+for (const q of quick) assert.equal(list.filter((s) => s.fn === 's_suite' && s.args[0] === q).length, 1, `${q} runs once in the full check`);
+const unlined = [...suites].filter((p) => !lined.has(p) && !quick.includes(p));
 assert.deepEqual(unlined, [], `every suite has a line in SUITE_SHARES (\`alone\` where it must run alone):\n${unlined.join('\n')}`);
 
 // Declared by hand, past what the grep reads: the editor test on a project can reach a sync, which writes that

@@ -516,9 +516,9 @@ function ownSuites(dir, onto) {
   if (listed.status !== 0) { say(`the branch's own suites were not run: bin/check --list failed (${String(listed.stderr || listed.status).trim().split('\n').pop()})`); return null; }
   // the suites it changes, then those named for a file it changes (test-land for land.mjs), then the rest of its folders
   const rank = (s) => { const t = s.split('\t')[1]; return files.includes(t) ? 0 : files.some((f) => path.basename(t).replace(/^test-/, '').replace(/\.[^.]+$/, '') === path.basename(f).replace(/\.[^.]+$/, '')) ? 1 : 2; };
-  // (the suite --quick ran already, bin/check's QUICK_SUITE, is not run twice)
-  const ran = (/^QUICK_SUITE=(\S+)/m.exec(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')) || [])[1];
-  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t') && l.split('\t')[2] !== ran).map((l) => l.slice(2))
+  // (a suite --quick ran already, one of bin/check's QUICK_SUITES, is not run twice)
+  const ran = ((/^QUICK_SUITES="([^"]+)"/m.exec(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')) || [])[1] || '').split(' ');
+  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t') && !ran.includes(l.split('\t')[2])).map((l) => l.slice(2))
     .filter((s) => files.some((f) => covers(s, f, { itself: false }))).sort((a, b) => rank(a) - rank(b)).slice(0, OWN);
   const red = [];
   for (const s of mine) { const r = stepAgain(dir, s); if (!r.ok) red.push({ s, out: r.out }); }
@@ -580,7 +580,7 @@ export function groupsUnder(pid) {
   for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.add(pgid.get(p)); todo.push(...(kids.get(p) || [])); }
   return [...out];
 }
-const STOP_MS = 3000;
+const STOP_MS = 3000; // how long a stopped tree may take to end before SIGKILL: chosen 2026-12-21
 
 /* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
    gate hits the libraries it finished and reads the rest. */
