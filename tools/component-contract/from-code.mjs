@@ -2000,8 +2000,10 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
    glyph to another the module names (in the base, or added by a variant whose when agrees with its own), that component
    with its key; a mark named bare (menu, as a holder passes a swap's
    value to a placed component) is the one glyph the module names whole that ends so; a variant that draws as a mark the
-   very component the base places there stays that instance; and an instance whose swap names a glyph a child of it is
-   read as, that glyph's key beside the swap (withKeys). What icon-as-instance takes from the design, read from
+   very component the base places there stays that instance; and an instance whose swap names the component one drawn
+   inside it is read as, a glyph or any other, that component's key beside the swap (withKeys). `swaps`, whether a placed
+   instance's prop is a swap of its component's, and `nameOf`, a part's component by the name a swap's value gives it: a
+   caller that says neither has the glyphs' keys alone. What icon-as-instance takes from the design, read from
    the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
    by test-from-code.mjs. */
 function glyphNames(glyphs) {
@@ -2015,7 +2017,7 @@ function glyphNames(glyphs) {
    asset the module's `glyphs` names. The reader's per-render test for the marks ownGlyphColour is run over (`said`), so
    both decide on the one set. Tested by test-from-code.mjs. */
 export const saidGlyph = (glyphs, e) => !!(e && e.kind === 'graphic' && glyphNames(glyphs).whole(e.asset));
-export function labelGlyphs(fromCode, glyphs = {}) {
+export function labelGlyphs(fromCode, glyphs = {}, { swaps = () => false, nameOf = (e) => e.component } = {}) {
   const { whole, keyOf } = glyphNames(glyphs);
   const out = new Set();
   const as = (e) => { const n = e && e.kind === 'graphic' && whole(e.asset); if (!n) return; e.kind = 'instance'; e.component = n; e.key = keyOf(n); delete e.asset; out.add(e); };
@@ -2041,22 +2043,35 @@ export function labelGlyphs(fromCode, glyphs = {}) {
       s[`${id}.component`] = n; s[`${id}.key`] = keyOf(n); delete s[k];
     }
   }
-  // (an instance given a glyph the module names, by a swap whose layer it draws as that very component (a child of it
-  // read so): the swap's key beside it, derive's withKeys, as the walk records one, so a markup written from this reading
-  // passes the swap on, to-markup keyOfSwap)
+  // (an instance given a component by a swap whose layer it draws as that very component (one inside it read so, in it or
+  // in a box of its own, never in an instance placed there): the swap's key beside it, derive's withKeys, as the walk
+  // records one, so a markup written from this reading passes the swap on, to-markup keyOfSwap and swappedIn. A glyph by
+  // the key the module names it with; any other by the key the part drawn there was read with, where every one of that
+  // name has the one key. 2026-12-21: a navigation's header, content and footer slots, drawn empty from the reading)
   // (the children read where the swap holds: the base's for the base, the base's and its own add's for an add, and for a
   // set the base's and each add that may hold with it, as the set leaves their component and key)
-  const kids = (els, set = {}) => els.flatMap((a) => Object.entries(a)).map(([k, e]) => e && { parent: e.parent, kind: set[`${k}.kind`] || e.kind, component: `${k}.component` in set ? set[`${k}.component`] : e.component, key: `${k}.key` in set ? set[`${k}.key`] : e.key });
-  const keysOf = (id, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => [f, whole(v)])
-    .filter(([, n]) => n && under.some((e) => e && e.parent === id && e.kind === 'instance' && e.component === n && e.key === keyOf(n))).map(([f, n]) => [f, keyOf(n)]));
+  const kids = (els, set = {}) => els.flatMap((a) => Object.entries(a)).map(([k, e]) => {
+    if (!e) return e;
+    const there = { id: k, parent: e.parent, kind: set[`${k}.kind`] || e.kind, component: `${k}.component` in set ? set[`${k}.component`] : e.component, key: `${k}.key` in set ? set[`${k}.key`] : e.key };
+    return { ...there, name: nameOf(there) };
+  });
+  const inside = (e, id, under) => { for (let up = e.parent; up; ) { if (up === id) return true; const b = under.find((x) => x && x.id === up); if (!b || b.kind === 'instance') return false; up = b.parent; } return false; };
+  const keyIn = (id, host, f, v, under) => {
+    const n = whole(v), drawn = under.filter((e) => e && e.kind === 'instance' && inside(e, id, under));
+    if (n && drawn.some((e) => e.component === n && e.key === keyOf(n))) return keyOf(n);
+    if (typeof v !== 'string' || !v || !swaps(host, f)) return null;
+    const keys = new Set(drawn.filter((e) => [e.name, e.component].some((x) => typeof x === 'string' && (x === v || x.endsWith(`/${v}`)))).map((e) => e.key));
+    return keys.size === 1 ? [...keys][0] || null : null;
+  };
+  const keysOf = (id, host, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => [f, keyIn(id, host, f, v, under)]).filter(([, k]) => k));
   const base = fromCode.anatomy || {};
-  const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
+  const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
   for (const [id, e] of Object.entries(base)) give(id, e, kids([base]));
   for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) give(id, e, kids([base, v.add]));
   for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {})) {
     if (!k.endsWith('.with')) continue;
     const id = k.slice(0, -'.with'.length), on = landsOn(id, v), w = v.set[k] && typeof v.set[k] === 'object' ? v.set[k] : {};
-    const ks = keysOf(id, w, kids([base, ...(fromCode.variants || []).filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
+    const ks = keysOf(id, on[0], w, kids([base, ...(fromCode.variants || []).filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
     // (a set's keys stand for the base's (to-markup keysStated): so where any element it lands on is keyed, it states them
     // all, a value it keeps keeping its key and one it changes with no child drawing it keyed none, never the base's)
     const had = on.map((e) => e.withKeys).find((x) => x && typeof x === 'object');
@@ -7533,7 +7548,11 @@ async function main() {
       const mainsOfAll = req('./derive.cjs').byComponentName(contracts);
       // (self: each mark the module names as a design component is that component's instance, read from the code, with the
       // key it says: labelGlyphs; what follows reads only the rest of it, its size and its colour)
-      const saidGlyphs = L.self && L.figmaOf ? labelGlyphs(fromCode, (L.figmaOf(name) || {}).glyphs) : new Set();
+      // (and each swap's key, by the component drawn there: which props are swaps, the placed component's own to say)
+      const nameThere = figmaNamesOf(official.values());
+      const saidGlyphs = L.self && L.figmaOf ? labelGlyphs(fromCode, (L.figmaOf(name) || {}).glyphs, {
+        swaps: (e, f) => { const m = e && mainOf(e.component, e.key); return !!m && Object.values(m.props || {}).some((p) => p.type === 'instance' && p.figma === bareProp(f)); },
+        nameOf: (e) => (e.key && Object.hasOwn(nameThere, e.component) ? nameThere[e.component] : e.component) }) : new Set();
       if (saidGlyphs.size) declared.add('glyph-instances');
       // (self: such a mark the code sets no colour on of its own takes the colour around it, no override of the placed
       // icon: to-code writes a colour the design sets on an icon, or inside it, as the icon's own color; read from the

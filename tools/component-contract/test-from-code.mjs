@@ -936,6 +936,18 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('labelGlyphs: a swap whose glyph is drawn inside the instance as that component records its key (withKeys), in the base, an add and a set; a value nothing inside draws keyed none, never the base\'s key (review: nor by a child only a variant that cannot hold with it adds)',
     JSON.stringify(swapKeyed.anatomy.icon.withKeys) === '{"<icon>":"kx"}' && JSON.stringify(swapKeyed.variants[0].add.more.withKeys) === '{"<icon>":"kp"}'
     && JSON.stringify(swapKeyed.variants[1].set['icon.withKeys']) === '{}' && JSON.stringify(swapKeyed.variants[2].set['icon.withKeys']) === '{"<icon>":"kp"}', JSON.stringify(swapKeyed));
+  // (2026-12-21: a slot given a component that is no glyph, a navigation's header, content and footer: its key beside the
+  // swap, or a markup written from the reading draws the slot empty; to-markup swappedIn matches by key alone)
+  const slots = () => { const it = (component, key, parent = 'nav') => ({ kind: 'instance', parent, component, key }); return { anatomy: { root: { kind: 'container' },
+    nav: { ...it('Nav', 'kn', 'root'), with: { 'slot <Header>': 'Head', 'slot <Content>': 'List', 'slot <Footer>': 'Foot', 'slot <Aside>': 'Twin', 'slot <Deep>': 'Badge', title: 'Head' } },
+    'nav/a': it('Parts/Head', 'kh'), 'nav/box': { kind: 'container', parent: 'nav' }, 'nav/box/b': it('List', 'kl', 'nav/box'), 'nav/c': it('Foot (remote ab12cd)', 'kf'),
+    'nav/d': it('Twin', 'k1'), 'nav/e': it('Twin', 'k2'), 'nav/a/f': it('Badge', 'kb', 'nav/a') },
+  variants: [{ when: { alt: true }, set: { 'nav.with': { 'slot <Header>': 'Other' }, 'nav/a.component': 'Other', 'nav/a.key': 'ko' } }] }; };
+  const asSwaps = { swaps: (e, f) => e.component === 'Nav' && f.startsWith('slot '), nameOf: (e) => (e.component === 'Foot (remote ab12cd)' ? 'Foot' : e.component) };
+  const slotted = slots(), unsaid = slots(); labelGlyphs(slotted, {}, asSwaps); labelGlyphs(unsaid, {});
+  ok('labelGlyphs: a slot given a component drawn inside the instance, in a box of its own or by its Figma name, records its key, a variant\'s too; two of the name with two keys, one inside an instance placed there, and words that are no swap, none',
+    JSON.stringify(slotted.anatomy.nav.withKeys) === '{"slot <Header>":"kh","slot <Content>":"kl","slot <Footer>":"kf"}' && JSON.stringify(slotted.variants[0].set['nav.withKeys']) === '{"slot <Header>":"ko"}'
+    && !unsaid.anatomy.nav.withKeys, JSON.stringify([slotted.anatomy.nav.withKeys, slotted.variants, unsaid.anatomy.nav]));
   ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
   // a said mark the code sets no colour on of its own takes the colour around it: taken off, everywhere; one it colours kept
   const col = { anatomy: { root: { kind: 'container' }, a: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, b: { kind: 'graphic', parent: 'root', asset: 'Icon/warn', background: 'Red' } },
