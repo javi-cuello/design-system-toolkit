@@ -334,7 +334,7 @@ export function messagesIn(dir, range) {
   const r = spawnSync('sh', [script, ...[].concat(range)], { cwd: dir, encoding: 'utf8' });
   if (r.status === 0) { if ((r.stderr || '').trim()) process.stderr.write(`${r.stderr.trim()}\n`); return null; } // a warning
   if (r.status === 1) return `${r.stdout.trim()}\n(then land again)`;
-  return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || r.status).trim()}`;
+  return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || (r.signal && `the scan was ended by ${r.signal}`) || r.status).trim()}`;
 }
 
 /* One step, under the lock: one replay, at most one check, at most one push; then the lock is let go, so a queued land
