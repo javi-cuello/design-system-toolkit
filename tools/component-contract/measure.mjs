@@ -38,7 +38,10 @@
  * the units strict by it, read less notStrict; the held-out set by its count alone, a held-out unit never named); after
  * each round, the lines it appended are held to those (strictDiff): `fall: <library> <leg>: <unit> left strict (<why>)`
  * for each unit strict last time, read now and not strict, `rise: … now strict (was <why>)` for the converse; units strict
- * last time and not read now (renamed, removed) are one `not read now:` line by count, never a fall, and a leg with no
+ * last time and not read now (renamed, removed) are one `not read now:` line by count, never a fall, a held-out set's
+ * too, by its count alone (report 5c5e4b06); a leg eval stopped after three failures is a failed step, its project's
+ * share not read (it would count the units left unread as not strict: 20% said of a leg read 2 of 10, 2026-12-21) and its
+ * round not taken (its line would be the next measure's base, and hide a fall among the units left); a leg with no
  * strict line now one `not compared:` line; a project found in several ledgers is said, its falls not read; to the terminal and
  * done.log; any fall makes the run exit 1, its last line naming each. A carbon panel moved 100% to 96.6% between two
  * measures of one day (2026-12-20) and nothing said so. The ledger is the one record: no file of measure's own.
@@ -74,7 +77,8 @@ export const waitLine = (ps) => `measure: waits on ${ps.join(', ')}: a whole-sta
 const hhmm = (d) => d.toTimeString().slice(0, 5);
 
 /* The strict units of a project's last ledger lines (status.mjs ledgers' `last`, the panel's and the held-out set's), per
-   stage leg: { [leg | '<leg> held-out']: { at, strictly, of, names (null: held by count), notStrict: { unit: why }, read } }.
+   stage leg: { [leg | '<leg> held-out']: { at, strictly, of, names (null: held by count), strict (the same units, a held-out
+   set's too: compared, never printed), notStrict: { unit: why }, read } }.
    An untagged line (strictly null) gives nothing. Pure. */
 export function strictState(panel = {}, held = {}) {
   const out = {};
@@ -84,8 +88,8 @@ export function strictState(panel = {}, held = {}) {
     const notStrict = Object.fromEntries((x.notStrict || []).map((e) => [e.name, notStrictWhy(e)])), read = Object.keys(x.read || {});
     // (a held-out unit is never named; a panel line whose read less notStrict is not its strict count, an untagged
     // reading among them, is held by its count)
-    const names = set ? null : read.filter((c) => !(c in notStrict)).sort();
-    out[set ? `${leg} ${set}` : leg] = { at: `${x.date} ${x.commit}`, strictly: x.strictly, of: x.of, names: names && names.length === x.strictly ? names : null, notStrict, read };
+    const units = read.filter((c) => !(c in notStrict)).sort(), strict = units.length === x.strictly ? units : null;
+    out[set ? `${leg} ${set}` : leg] = { at: `${x.date} ${x.commit}`, strictly: x.strictly, of: x.of, names: set ? null : strict, strict, notStrict, read };
   }
   return out;
 }
@@ -103,9 +107,14 @@ export function strictDiff(label, before, now) {
       for (const u of gone.filter((c) => n.read.includes(c))) { lines.push(`fall: ${label} ${leg}: ${u} left strict (${n.notStrict[u] || 'not strict'})`); falls.push(`${label} ${leg} ${u}`); }
       if (unread.length) lines.push(`not read now: ${label} ${leg}: ${unread.length} unit${unread.length > 1 ? 's' : ''} strict last time: ${unread.join(', ')}`);
       for (const u of n.names.filter((c) => !b.names.includes(c))) lines.push(`rise: ${label} ${leg}: ${u} now strict (${b.notStrict[u] ? `was ${b.notStrict[u]}` : 'not read last time'})`);
-    } else if (n.strictly !== b.strictly) {
-      lines.push(`${n.strictly < b.strictly ? 'fall' : 'rise'}: ${label} ${leg}: strictly ${b.strictly} → ${n.strictly} of ${n.of}${n.names ? '' : leg.endsWith(' held-out') ? ' (a held-out unit is never named)' : ' (units not named: a reading untagged)'}`);
-      if (n.strictly < b.strictly) falls.push(`${label} ${leg} ${b.strictly - n.strictly}`);
+      continue;
+    }
+    // (held by count: the units strict last time and not read now leave the count they are held to)
+    const unread = b.strict ? b.strict.filter((c) => !n.read.includes(c)).length : 0, was = b.strictly - unread;
+    if (unread) lines.push(`not read now: ${label} ${leg}: ${unread} unit${unread > 1 ? 's' : ''} strict last time${leg.endsWith(' held-out') ? ' (a held-out unit is never named)' : ''}`);
+    if (n.strictly !== was) {
+      lines.push(`${n.strictly < was ? 'fall' : 'rise'}: ${label} ${leg}: strictly ${was} → ${n.strictly} of ${n.of}${n.names ? '' : leg.endsWith(' held-out') ? ' (a held-out unit is never named)' : ' (units not named: a reading untagged)'}`);
+      if (n.strictly < was) falls.push(`${label} ${leg} ${was - n.strictly}`);
     }
   }
   return { lines, falls };
@@ -242,9 +251,11 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
       const why = baseRefusal && baseRefusal(p);
       // (the refusal's own text said; "the base moved" only for the behind-origin one, main past the pin)
       if (why || moved) { failed = true; own = true; if (!moved) { const w = String(why).split('\n')[0]; moved = /\bis behind /.test(w) ? 'the base moved' : /^the pinned tree's guard did not answer/.test(w) ? 'the pinned guard failed' : 'the pinned guard refused'; tell(`stopped before ${p} ${s.name}: ${moved}: ${w}`); } line(`${p} ${s.name} skipped: ${moved}`); continue; }
-      const t = Date.now(), rc = await run(s.args, path.join(out, `${p}-${s.name}.log`));
+      const log = path.join(out, `${p}-${s.name}.log`), t = Date.now(), rc = await run(s.args, log);
       line(`${p} ${s.name} rc ${rc} ${Math.round((Date.now() - t) / 1000)}s${rc === 1 && !s.failed(1) ? ` (${s.one})` : ''}`);
       if (s.failed(rc)) { failed = true; own = true; if (s.prep) stopped = `${s.name} ended ${rc}, and eval refuses what it leaves stale`; }
+      // (eval ends a leg it stopped with 1, as one with findings: its own line says which, as reading-gate.mjs reads it)
+      else if (fs.existsSync(log) && /^three failures in a row: stopped/m.test(fs.readFileSync(log, 'utf8'))) { failed = true; own = true; stopped = `${s.name} stopped after three failures in a row`; tell(`${p} ${stopped}: the units it left are not read, so no round is taken and no share said`); }
       // (a round that ended appended its lines: held to the last measure's, each move said once; the falls the latest round's)
       else if (strictOf && base && /^round/.test(s.name)) {
         const n = await strictNow();

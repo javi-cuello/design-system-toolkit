@@ -36,7 +36,7 @@ const go = async (projects, rcOf = () => 0, opts = {}) => {
   const out = fs.mkdtempSync(path.join(tmp, 'out-')), ran = [], said = [], events = [];
   let live = 0, most = 0;
   const run = async (args, log) => { live++; most = Math.max(most, live); ran.push({ args, log }); events.push(`start ${path.basename(log, '.log')}`);
-    await new Promise((r) => setTimeout(r, opts.ms ? opts.ms(log) : 5)); live--; events.push(`end ${path.basename(log, '.log')}`); return rcOf(args); };
+    await new Promise((r) => setTimeout(r, opts.ms ? opts.ms(log) : 5)); live--; events.push(`end ${path.basename(log, '.log')}`); if (opts.logOf) fs.writeFileSync(log, opts.logOf(log)); return rcOf(args); };
   // (the guard on a run of several is its own cases': off unless a case asks for it)
   const rc = await measureAll({ root: '/r', projects, legs: opts.legs || ['self-twice', 'second'], jobs: 4, out, anyway: opts.anyway ?? true }, { layout: opts.layout || ((p) => where(p)), refusal: opts.refusal || (() => null), run,
     stale: opts.stale, strictOf: opts.strictOf, baseRefusal: opts.baseRefusal, meetsOf: opts.meetsOf || meetsFake(), say: (l) => { said.push(l); events.push(`say ${l}`); }, now: () => new Date(2026, 11, 18, 9, 5) });
@@ -173,6 +173,15 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
     mixed.lines.includes('not read now: lib-a self: 1 unit strict last time: c') && JSON.stringify(mixed.falls) === '["lib-a self b"]', JSON.stringify(mixed));
   { let n = 0; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], strictOf: async () => (n++ ? strictState({ self: line('d2', 1, { a: 1 }, []), second: line('d1', 2, { a: 1, b: 1 }, []) }, { self: { date: 'd1', commit: 'c', strictly: 5, of: 6 } }) : before) });
     ok('measureAll (1): a renamed or removed unit is said, and the run exits 0', t.rc === 0 && t.said.includes('not read now: lib-a self: 2 units strict last time: b, c') && /^measure: no step failed: /.test(t.said.at(-1)), t.said.join('\n')); }
+  // (report 5c5e4b06) a held-out unit not read now is no fall either, said by count, never named; one read and not strict stays one
+  { const held = (date, strictly, read, notStrict) => strictState({}, { second: line(date, strictly, read, notStrict) }), all = held('d1', 3, { u1: 1, u2: 1, u3: 1 }, []);
+    const cut = strictDiff('lib-a', all, held('d2', 1, { u1: 1 }, [])), both = strictDiff('lib-a', all, held('d2', 1, { u1: 1, u2: 1 }, [{ ...nsd, name: 'u2' }]));
+    ok('strictDiff (held-out): units not read now are said by count, never a fall and never named', cut.lines.join() === 'not read now: lib-a second held-out: 2 units strict last time (a held-out unit is never named)' && !cut.falls.length, JSON.stringify(cut));
+    ok('strictDiff (held-out): beside one not read, one read and no longer strict is a fall of one', JSON.stringify(both.falls) === '["lib-a second held-out 1"]' && both.lines.includes('fall: lib-a second held-out: strictly 2 → 1 of 2 (a held-out unit is never named)') && !both.lines.some((l) => /u[123]/.test(l)), JSON.stringify(both)); }
+  // (report 5c5e4b06) a leg eval stopped after three failures: the run fails, no round taken over it, no share said
+  { const t = await go(['lib-a', 'lib-b'], () => 0, { legs: ['self', 'second'], logOf: (log) => (log.endsWith('lib-a-second.log') ? 'x: not read — Error: no browser\nthree failures in a row: stopped\n' : 'fine\n') });
+    ok('measureAll: a leg stopped after three failures fails the run, its round and share left out, the other project whole', t.rc === 1 && !t.ran.some((r) => r.log.endsWith('lib-a-round.log')) && t.ran.some((r) => r.log.endsWith('lib-b-round.log'))
+      && t.said.some((l) => l.startsWith('measure: lib-a second stopped after three failures in a row')) && !t.said.some((l) => /^measure: lib-a \S+ (read once|exit)/.test(l)) && t.said.some((l) => /^measure: lib-b \S+ (read once|exit)/.test(l)), t.said.join('\n')); }
   // (6) a leg in the last measure with no strict line now is said, not skipped
   const legGone = strictDiff('lib-a', before, strictState({ self: line('d2', 3, { a: 1, b: 1, c: 1, d: 1 }, [nsd]) }, { self: { date: 'd2', commit: 'c', strictly: 5, of: 6 } }));
   ok('strictDiff (6): a leg in the last line and missing now is said, never skipped unsaid', legGone.lines.includes('not compared: lib-a second: no strict reading now (last d1 c: strictly 2 of 2)') && !legGone.falls.length, JSON.stringify(legGone));
