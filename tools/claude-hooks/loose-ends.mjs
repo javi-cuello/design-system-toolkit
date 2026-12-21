@@ -706,7 +706,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), monitors = [];
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), monitors = [], agents = new Map();
   let named = [];
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
@@ -724,7 +724,12 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
     } else result = !!(result && result.length);
     const ended = !call && !result && !reply && mayEnd(line);
     if (!call && !result && !ended && !reply) continue;
-    if (ended) { for (const e of backgroundEnds(line)) running.delete(e.task); continue; }
+    if (ended) {
+      // (an end's own time is its `enqueue` record's: the records after it quote the same words)
+      const at = line.includes('"enqueue"') ? Date.parse((line.match(/"timestamp":"([^"]+)"/) || [])[1]) : NaN;
+      for (const e of backgroundEnds(line)) { running.delete(e.task); if (at && agents.has(e.task)) agents.get(e.task).end = at; }
+      continue;
+    }
     let rec;
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
     if (rec.sessionId && session && rec.sessionId !== session) continue;
@@ -739,7 +744,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);
         for (const w of what) {
-          if (w.kind === 'background') { const id = backgroundId(w.type === 'task' ? 'Bash' : 'Agent', text); if (id) running.set(id, w); }
+          if (w.kind === 'background') { const id = backgroundId(w.type === 'task' ? 'Bash' : 'Agent', text); if (id) running.set(id, w); if (id && w.type === 'agent') agents.set(id, w); }
           if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
           if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
           if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }
@@ -810,8 +815,11 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   const here = real(cwd);
   const briefs = [...running.values()].filter((r) => r.type === 'agent' && r.prompt).map((r) => r.prompt);
   const idle = [...worktrees.values()].map((w) => real(w.path)).filter((p) => p && !(here && inside(here, [p])) && !briefs.some((b) => briefedOn(b, p, real)));
+  // (when the last agent briefed on each ended, while another agent runs: what started there since may be that one's. No
+  // brief names it, or an end's time is not known: no limit)
+  const until = new Map(briefs.length ? idle.map((p) => { const on = [...agents.values()].filter((a) => briefedOn(a.prompt, p, real)); return [p, on.length ? Math.max(...on.map((a) => a.end ?? Infinity)) : Infinity]; }) : []);
   let outliving = [], note = '';
-  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, tasks: run.filter((r) => r.kind === 'task').map((r) => r.id), monitors }); }
+  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, tasks: run.filter((r) => r.kind === 'task').map((r) => r.id), monitors, until }); }
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
@@ -865,19 +873,19 @@ const probeRun = (cmd, args, ms) => {
 };
 
 /* The live processes now, read once under one budget (VOCAB.state.processBudgetMs): one `ps` for each pid, its parent,
-   its group and its command, and one `lsof` for the folder (cwd) and output of the root's descendants only, this hook's chain and
+   its group, its start and its command, and one `lsof` for the folder (cwd) and output of the root's descendants only, this hook's chain and
    lands (and what runs under them) left out; none, no lsof (a whole-machine lsof overran the budget under load). `root`:
    the session's own claude process, the hook's nearest ancestor running claude, unless given. `run`: the command runner
-   (tests inject it). → { procs: [{ pid, ppid, pgid, command, cwd, task }], self: Set of this hook's pid and its ancestors,
+   (tests inject it). → { procs: [{ pid, ppid, pgid, start, command, cwd, task }], self: Set of this hook's pid and its ancestors,
    root, note: why the probe did not run, or '' }, `task` the background task whose output file it writes to, if any */
 export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = null, run = probeRun } = {}) {
   const end = Date.now() + budget;
-  const ps = run('ps', ['-axo', 'pid=,ppid=,pgid=,command='], end - Date.now());
+  const ps = run('ps', ['-axo', 'pid=,ppid=,pgid=,etime=,command='], end - Date.now());
   if (ps.why) return { procs: [], self: new Set(), root, note: `orphan probe did not run: ${ps.why}` };
-  const procs = new Map();
+  const procs = new Map(), now = Date.now();
   for (const l of ps.out.split('\n')) {
-    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\s\S]*)$/); // (a U+2028 in a command ends no line)
-    if (m) procs.set(+m[1], { pid: +m[1], ppid: +m[2], pgid: +m[3], command: m[4], cwd: null });
+    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(?:(\d+)-)?([\d:]+)\s+([\s\S]*)$/); // (a U+2028 in a command ends no line; etime is [[dd-]hh:]mm:ss)
+    if (m) procs.set(+m[1], { pid: +m[1], ppid: +m[2], pgid: +m[3], start: now - 1000 * (86400 * (m[4] || 0) + m[5].split(':').reduce((n, x) => 60 * n + +x, 0)), command: m[6], cwd: null });
   }
   const self = new Set();
   for (let p = process.pid; p > 1 && !self.has(p); p = procs.get(p)?.ppid ?? 0) {
@@ -917,9 +925,11 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
    tasks/<id>.output, which it keeps through an `exec` that leaves none of the command's text (report eebf2778). A
    Monitor's writes to a socket, so it is known by its text (`monitors`): the harness runs it as
    `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, matched whole, so another shell of the same text is taken for
-   it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss. → [{ pid, pgid, command, worktree, kill }] */
+   it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss. What
+   started after the last agent on the worktree ended (`until`: worktree → that time) is not that agent's, but a live
+   one's working there (report 0970d836): the start read is that of its shell, the process right under the root. → [{ pid, pgid, command, worktree, kill }] */
 const bare = (s) => String(s).replace(/\\[0-7]{3}|M-\^?[!-\[\]-~]|\^[@-\[\]-_?]|[^\x21-\x7e]|['"\\?]/g, ''); // macOS's ps writes a newline as \012, a carriage return as ^M, Linux's either as ?; the shell's quoting goes too
-export function outlivers(idle, { procs = [], self = new Set(), root = null, tasks = [], monitors = [] } = {}) {
+export function outlivers(idle, { procs = [], self = new Set(), root = null, tasks = [], monitors = [], until = new Map() } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));
   const texts = monitors.map(bare).filter(Boolean).map((c) => `eval${c}`), whole = (c) => texts.some((t) => ['</dev/null', ''].some((i) => c.includes(`${t}${i}&&pwd-P>|`)));
@@ -931,6 +941,9 @@ export function outlivers(idle, { procs = [], self = new Set(), root = null, tas
     if (self.has(p.pid) || lands.has(p.pid) || !p.cwd || root === null || !up(p.pid, (q) => q === root) || up(p.pid, (q) => q === root ? 'stop' : lands.has(q)) === true) continue; // a land between it and the root: a land above the root (the hook run inside a land) is not its
     const w = idle.find((d) => inside(p.cwd, [d]));
     if (!w || shells.has(p.pid) || up(p.pid, (q) => q === root ? 'stop' : shells.has(q))) continue;
+    let top = p.pid;
+    up(p.pid, (q) => { if (q === root) return 'stop'; top = q; return false; });
+    if (by.get(top)?.start > (until.get(w) ?? Infinity) + 2000) continue; // (etime counts whole seconds)
     const g = own.has(p.pgid) ? `pid ${p.pid}` : `group ${p.pgid}`;
     if (!groups.has(g)) groups.set(g, { w, p, own: own.has(p.pgid) });
   }

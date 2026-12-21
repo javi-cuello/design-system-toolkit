@@ -692,12 +692,14 @@ test('a process group under a worktree of this session that no running agent hol
     // lsof reads only the claude process's descendants, never a land or what runs under it, and runs not at all when
     // there are none (under load a whole-machine lsof overran the budget: report 37d0ec88)
     const fake = (table) => { const calls = []; return { calls, run: (cmd, args) => { calls.push([cmd, ...args]); return cmd === 'ps' ? { out: table, why: '' } : { out: 'p101\nfcwd\nn/x\nf1\nn/t/tasks/b1.output\np102\nfcwd\nn/y\nf1\nn/z/run.output\n', why: '' }; } }; };
-    const tree = fake(['100 1 100 claude', '101 100 101 sh -c x', '102 101 101 sleep 9', '103 100 103 bin/land', '104 103 103 node t', '200 1 200 sleep 9'].join('\n'));
+    const tree = fake(['100 1 100 02-03:04:05 claude', '101 100 101 01:00:30 sh -c x', '102 101 101 00:09 sleep 9', '103 100 103 00:09 bin/land', '104 103 103 00:09 node t', '200 1 200 00:09 sleep 9'].join('\n'));
     const got = liveProcesses(10000, { root: 100, run: tree.run });
     assert.deepEqual(tree.calls.map((c) => c[0]), ['ps', 'lsof']);
     assert.deepEqual(tree.calls[1], ['lsof', '-a', '-d', 'cwd,1,2', '-p', '101,102', '-Fnf']);
     assert.deepEqual([101, 102].map((n) => { const p = got.procs.find((x) => x.pid === n); return [p.cwd, p.task]; }), [['/x', 'b1'], ['/y', undefined]], 'its folder, and the background task whose output file it holds');
-    const bare = fake('100 1 100 claude\n200 1 200 sleep 9');
+    const age = (n) => Math.round((Date.now() - got.procs.find((x) => x.pid === n).start) / 1000);
+    assert.ok([[100, 183845], [101, 3630], [102, 9]].every(([n, want]) => Math.abs(age(n) - want) <= 2), [100, 101, 102].map(age).join());
+    const bare = fake('100 1 100 00:09 claude\n200 1 200 00:09 sleep 9');
     assert.deepEqual([liveProcesses(10000, { root: 100, run: bare.run }).note, bare.calls.map((c) => c[0])], ['', ['ps']]);
   } finally {
     for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch { /* gone */ } }
@@ -1250,5 +1252,18 @@ test('what runs under a live background command of the session itself outlives n
     procs.splice(-2);
     call('c3', 'TaskStop', { task_id: 'bg1' }); result('c3', 'stopped');
     assert.deepEqual(await read(), [30, 31, 40], 'once the command ended, what it left is named');
+    // (report 0970d836: a wait loop of a live agent, briefed elsewhere, was named as the leftover of one that ended before it started)
+    const T = Date.parse('2026-12-21T20:00:00.000Z'), stamp = (ms) => new Date(T + ms).toISOString();
+    const end = (id, ms, operation = 'enqueue') => lines.push({ type: 'queue-operation', operation, timestamp: stamp(ms), content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
+    const agent = (id, brief) => { call(`l-${id}`, 'Agent', { description: 'x', prompt: brief }); result(`l-${id}`, `Async agent launched successfully.\nagentId: ${id}`); };
+    procs.splice(1, procs.length, { pid: 40, ppid: 20, pgid: 40, start: T - 60000, command: 'sh', cwd: '/' }, { pid: 41, ppid: 40, pgid: 41, start: T + 60000, command: 'node a.mjs', cwd: wtp },
+      { pid: 70, ppid: 20, pgid: 70, start: T + 60000, command: 'sh -c until', cwd: wtp }, { pid: 71, ppid: 70, pgid: 71, start: T + 90000, command: 'sleep 5', cwd: wtp });
+    agent('agA', 'Work only in worktree wt.'); agent('agB', 'Work only in worktree other.');
+    end('agA', 0); end('agA', 300000, 'remove');
+    assert.deepEqual(await read(), [41], 'started after A ended, while B runs: not A\'s; a late child of A\'s own shell is');
+    end('agA', 120000);
+    assert.deepEqual(await read(), [41, 70, 71], 'A resumed, and ended again after it started');
+    lines.pop(); end('agB', 240000);
+    assert.deepEqual(await read(), [41, 70, 71], 'no agent runs: whoever started it has ended');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
