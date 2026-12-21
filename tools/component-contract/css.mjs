@@ -231,7 +231,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // in its parent's flow: CSS's box cannot be smaller than its padding, so its far margin gives the excess back
     const pad = l && l.padding, ends = k === 'width' ? [pad?.start, pad?.end] : [pad?.top, pad?.bottom];
     const over = typeof v === 'number' && ends.every((p) => p === undefined || typeof p === 'number') ? ends.reduce((a, p) => a + (p || 0), 0) - v : 0;
-    if (over > 0 && !root && e.position !== 'absolute' && !e.absolute) put(k === 'width' ? 'margin-inline-end' : 'margin-block-end', `-${len(+over.toFixed(6))}`);
+    // (where its parent's padding below 0 falls on the same margin, `inset`, the two add up: calc(-(over) + inset))
+    const far = k === 'width' ? 'margin-inline-end' : 'margin-block-end', iv = inset && inset[far];
+    if (over > 0 && !root && e.position !== 'absolute' && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, iv ? literal(iv) : undefined);
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
     if (keeps) put('flex', 'none');

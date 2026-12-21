@@ -52,7 +52,7 @@ import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTo
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
-import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap } from './to-markup.mjs';
+import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap, ownIconOf } from './to-markup.mjs';
 import { angularRingRead, lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, maskOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
@@ -1580,26 +1580,46 @@ function propertyOf(token, collection, kept, slugs) {
    background and another on a layer; a number to the reading's two decimals: Figma stores 4.8 as 4.800000190734863);
    else null. Several rows of one var: one name, the build writing it once. Rows of two names one var names (another
    library's copy the build left out, written as the token that holds it: names.mjs slugsOf) differ by nothing a sheet
-   shows: the one the design names at this part (`designed`, its bound names, each with the collection it records
-   where it records one) where it is one of them, else the first. Tested by test-from-code.mjs. */
+   shows: the one the design names at this field of this part (`designed`, its bound names, each with the collection it
+   records where it records one) where it is one of them, else the first. Only that pair: rows the build writes as one
+   (`slugs` links one to the other, a copy to its holder) or that hold equal values in every mode; two tokens equal in
+   one mode alone are two, the first taken as before. Tested by test-from-code.mjs. */
 export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}, designed = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
   const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : sameAsRead(x, +value)));
   for (const v of vars || []) {
     const ts = table.filter((r) => writtenAs(v, r[0], r[3], { kept, slugs }) && holds(r));
     if (!ts.length) continue;
-    const named = designed && new Set(ts.map((r) => r[0])).size > 1 && ts.find((r) => designed.has(r[0]) && (designed.get(r[0]) == null || designed.get(r[0]) === r[3]));
+    const named = designed && new Set(ts.map((r) => r[0])).size > 1 && oneToken(ts, slugs, colour) && ts.find((r) => designed.has(r[0]) && (designed.get(r[0]) == null || designed.get(r[0]) === r[3]));
     return (named || ts[0])[0];
   }
   return null;
 }
-/* The names a part of the design binds (`e`, its anatomy entry at the props read), each to the collection it records
-   for it (`collections`, a single one) or null: namedBy's `designed`. */
-export function designedNames(e) {
-  if (!e || typeof e !== 'object') return null;
+// (rows namedBy found for one var that the build writes as one token: another library's copy `slugs` links to its
+// holder (names.mjs slugsOf), or every row's every mode one value)
+function oneToken(ts, slugs, colour) {
+  const linked = ts.every((r) => ts.some((o) => o !== r && [[r, o], [o, r]].some(([x, y]) => { const at = slugs && slugs[`${x[3]}\0${x[0]}`]; return !!at && typeof at === 'object' && at.name === y[0]; })));
+  const vs = ts.flatMap((r) => r[4] && r[4].length ? r[4] : [r[1]]);
+  const same = vs.length > 0 && vs.every((v) => v !== undefined && (colour ? sameColour(v, vs[0]) : sameAsRead(v, +vs[0])));
+  return linked || same;
+}
+/* A style layer's colour `l` in every mode its bound variable takes (the token table's rows, tokenTable: one with no
+   value at the read mode gives its values in the others, as any row does), its own where it binds none or the table
+   holds no row of it. Tested by test-from-code.mjs. */
+export function shadeIn(table, l) {
+  const b = l.bound && l.bound.color, t = b && table.find((r) => r[0] === b.name && (!b.collection || r[3] == null || r[3] === b.collection));
+  return t ? [l.color, ...(t[4] || [t[1]])].filter((c) => typeof c === 'string') : [l.color];
+}
+/* The names one field of a part of the design binds (`e`, its anatomy entry at the props read; `field`, the reading's
+   field after the part's id: gap, padding, background, border-width…), each to the collection it records for it
+   (`collections`, a single one) or null: namedBy's `designed`. Only that field's own binding: a name the part binds
+   elsewhere (its padding's, where the gap is read) chooses nothing. */
+const FIELD_PATHS = { gap: [['layout', 'gap']], crossGap: [['layout', 'crossGap']], rowGap: [['layout', 'grid', 'rowGap']], columnGap: [['layout', 'grid', 'columnGap']], padding: [['layout', 'padding'], ['padding']], border: [['border', 'color']], 'border-width': [['border', 'width']], outline: [['border', 'color']], 'outline-width': [['border', 'width']], 'ring-radius': [['radius']], width: [['width'], ['bound', 'width']], height: [['height'], ['bound', 'height']] };
+export function designedNames(e, field) {
+  if (!e || typeof e !== 'object' || typeof field !== 'string') return null;
   const cs = (e.collections && typeof e.collections === 'object') ? e.collections : {}, out = new Map();
   const walk = (v) => { if (typeof v === 'string') out.set(v, typeof cs[v] === 'string' ? cs[v] : null); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  for (const [k, v] of Object.entries(e)) if (!['kind', 'parent', 'component', 'key', 'name', 'content', 'collections'].includes(k)) walk(v);
+  for (const path of FIELD_PATHS[field] || [[field]]) walk(path.reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), e));
   return out.size ? out : null;
 }
 
@@ -3462,18 +3482,18 @@ export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, na
    the start along the flow, the last at the end, or that every child renders alike across it; only in the shape
    to-code writes it (insetOf), so a child's own margin is never taken for it: along, the end on the last alone (every
    other child's 0) and the start on the first, the others' alike (0, or a gap's pull back). `from` names, per side
-   taken, the child it was read on (its token is there: INSET_PROPS). A child's far margin that gives back its own size
-   below its padding (css.mjs, figma-fact:fixed-size-clamped-to-padding; each margin's `size`, its authored width and
-   height in px or null, and `pad`, its own padding on each axis) is its own, never the box's padding: that margin is
-   read as 0. Null where no side is taken. Tested by test-from-code.mjs. */
+   taken, the child it was read on (its token is there: INSET_PROPS). A child sized below its own padding gives the
+   excess back on its far margin (css.mjs, figma-fact:fixed-size-clamped-to-padding; each margin's `size`, its authored
+   width and height in px or null, and `pad`, its own padding on each axis in px, null where it is not written in
+   numbers alone, where css.mjs gives nothing back): that excess is its own, taken off the margin, and what is left the
+   box's. Null where no side is taken. Tested by test-from-code.mjs. */
 export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
 export function insetPadding(padding, direction, margins) {
   if (!margins.length) return null;
   // (the far end on each axis, where css.mjs writes a size below its padding back: the inline end, the block end)
-  // (only the margin that gives back exactly that excess: css.mjs writes it for a padding in numbers alone, so a box's own
-  // inset on a child whose padding is a token's stays the box's)
-  const own = (m, ax, side) => { const over = m && m.size && m.pad && typeof m.size[ax] === 'number' ? m.pad[ax] - m.size[ax] : 0; return over > 1e-6 && Math.abs(m[side] + over) < 1e-3; };
-  margins = margins.map((m) => m && { ...m, ...(own(m, 'width', 'end') && { end: 0 }), ...(own(m, 'height', 'bottom') && { bottom: 0 }) });
+  const over = (m, ax) => (m.size && m.pad && typeof m.size[ax] === 'number' && typeof m.pad[ax] === 'number' && m.pad[ax] - m.size[ax] > 1e-6 ? m.pad[ax] - m.size[ax] : 0);
+  const back = (v, o) => (o ? +(v + o).toFixed(6) : v);
+  margins = margins.map((m) => m && { ...m, end: back(m.end, over(m, 'width')), bottom: back(m.bottom, over(m, 'height')) });
   const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
   let out = null; const from = {};
   for (const k of ['top', 'end', 'bottom', 'start']) {
@@ -4676,6 +4696,15 @@ export async function slotsDrawn(tab, args, wait) {
   } finally { for (const off of offs) off(); }
 }
 
+/* Whether part `id` of contract `c` (its entry `e` as the second reading has it), an instance of a component no library
+   holds, is an icon (glyphsDown's `ownIcon`): one of the project's own icons in `library` (to-markup ownIconOf, its
+   variants' swaps counted), or one the design draws one lone graphic in, in its anatomy or a variant's add (the glyph
+   whose colour the first reading took up onto the instance: to-figma's glyph). Tested by test-from-code.mjs. */
+export function mainlessIcon(c, id, e, library) {
+  const lone = (A) => { const ks = Object.keys(A || {}).filter((k) => k.startsWith(`${id}/`)); return ks.length === 1 && A[ks[0]].parent === id && A[ks[0]].kind === 'graphic'; };
+  return ownIconOf({ ...c, anatomy: { ...c.anatomy, [id]: e } }, id, library) != null || [c.anatomy, ...(c.variants || []).map((v) => v.add)].some(lone);
+}
+
 /* The second trip's contract with an icon's colour, said on the instance as the first reading compares it, back on the
    one glyph inside, as the design says it and as the sheet writes it (to-figma's glyph, undone): `anatomy` and each
    variant's add and set, changed in place, beside `mainOf`, the library's mains. Tested by test-from-code.mjs. */
@@ -4796,7 +4825,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const { expand } = await import('../parity/project.mjs');
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
-  const { propsOf, withProjectIcons, ownIconOf } = await import('./to-markup.mjs');
+  const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
   const { selfSiteFiles, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
   const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
   // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
@@ -4831,11 +4860,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
     // tokens alike in light and apart in dark are two colours)
     const modes = [...new Set([...project.parity.tiers, ...Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || [])].map((m) => String(m).toLowerCase()))];
-    // (a component no library holds is an icon where it is one of the project's own, or where the design draws one lone
-    // graphic in it, the glyph whose colour the first reading took up onto the instance: to-figma's glyph)
-    const lone = (A, id) => { const ks = Object.keys(A || {}).filter((k) => k.startsWith(`${id}/`)); return ks.length === 1 && A[ks[0]].parent === id && A[ks[0]].kind === 'graphic'; };
-    const ownIcon = (id, e) => ownIconOf({ anatomy: { [id]: e } }, id, library) != null || [c.anatomy, ...(c.variants || []).map((v) => v.add)].some((A) => lone(A, id));
-    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, ownIcon);
+    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library));
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);
@@ -6501,8 +6526,19 @@ async function main() {
           if (flow && flow.length) {
             const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
             const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl', f = parseFloat; return { top: f(st.marginTop), bottom: f(st.marginBottom), start: f(r ? st.marginRight : st.marginLeft), end: f(r ? st.marginLeft : st.marginRight), pad: { width: f(st.paddingLeft) + f(st.paddingRight), height: f(st.paddingTop) + f(st.paddingBottom) } }; }), sels);
-            // (each child's own size as written, so a far margin that gives back a size below its padding stays its own)
-            for (const [i, m] of ms.entries()) if (m) m.size = { width: lengthOf(await authoredWidth(L.tab, sels[i], 'inline-size', { raw: true, cache: styles }) ?? await authoredWidth(L.tab, sels[i], 'width', { raw: true, cache: styles })), height: lengthOf(await authoredWidth(L.tab, sels[i], 'block-size', { raw: true, cache: styles }) ?? await authoredWidth(L.tab, sels[i], 'height', { raw: true, cache: styles })) };
+            // (each child's own size and padding as written, so the excess a size below its padding gives back on its far
+            // margin stays its own: read only where a far margin is below 0; a padding with a var() in it is none in numbers,
+            // where css.mjs gives nothing back)
+            const aw = (sel, prop) => authoredWidth(L.tab, sel, prop, { raw: true, cache: styles });
+            // (the shorthand's sides apart: top, right, bottom, left, a missing one its opposite's, css-box-4 §3)
+            const sidesOf = (v) => { const t = (v || '').match(/(?:[^\s(]+|\([^)]*\))+/g) || []; return [t[0], t[1] ?? t[0], t[2] ?? t[0], t[3] ?? t[1] ?? t[0]]; };
+            const inNumbers = async (sel, sides, props) => { const all = sidesOf(await aw(sel, 'padding')); for (const v of [...sides.map((k) => all[k]), ...(await Promise.all(props.map((p) => aw(sel, p))))]) if (/var\(/.test(v || '')) return false; return true; };
+            for (const [i, m] of ms.entries()) {
+              if (!m || !(m.end < 0 || m.bottom < 0)) continue;
+              m.size = { width: lengthOf((await aw(sels[i], 'inline-size')) ?? (await aw(sels[i], 'width'))), height: lengthOf((await aw(sels[i], 'block-size')) ?? (await aw(sels[i], 'height'))) };
+              if (!(await inNumbers(sels[i], [1, 3], ['padding-inline', 'padding-inline-start', 'padding-inline-end', 'padding-left', 'padding-right']))) m.pad.width = null;
+              if (!(await inNumbers(sels[i], [0, 2], ['padding-block', 'padding-block-start', 'padding-block-end', 'padding-top', 'padding-bottom']))) m.pad.height = null;
+            }
             const got = insetPadding(e.layout.padding, lay.direction, ms);
             if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
           }
@@ -6557,7 +6593,7 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))])); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
+        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))], field.slice(field.lastIndexOf('.') + 1))); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
         return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
       };
       // (each part read, by id: where a text sits, for placedEcho)
@@ -6838,8 +6874,7 @@ async function main() {
           const said = [...await authoredVars(L.tab, at, 'box-shadow', styles, { leading: true }), ...await layerVars(L.tab, at, 'box-shadow', styles)];
           const effects = L.tokens.effects || [];
           const named = said.length && effects.find((fx) => said.some((v) => writtenAs(v, fx.name)));
-          // a style layer's colour in every mode its bound variable takes (the token table's), its own where it binds none
-          const shadeOf = (l) => { const b = l.bound && l.bound.color, t = b && table.find((r) => r[0] === b.name && (!b.collection || r[3] == null || r[3] === b.collection)); return t ? [l.color, ...(t[4] || [t[1]])].filter((c) => typeof c === 'string') : [l.color]; };
+          const shadeOf = (l) => shadeIn(table, l);
           const keyOf = (fx) => shadowKey(shadowOrder((fx.layers || []).filter((l) => /SHADOW/.test(l.type))).map((l) => ({ inset: l.type === 'INNER_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: l.color })));
           // a sharp offset layer read as a side's stroke may be the style's own (an inset highlight, a 1px drop): where the
           // whole shadow is a style, or every ring taken is a layer the style the code names draws itself, it is the

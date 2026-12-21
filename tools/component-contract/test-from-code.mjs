@@ -468,6 +468,14 @@ ok('the token the code wrote holds its value in any of its modes: a contextual f
 ok('a collection lists a name it holds only in a mode other than the one read, with no value at that mode and its values in every mode',
   (() => { const t = tokenTable({ collections: { Space: { name: 'Space', modes: ['Value', 'Copy'], defaultMode: 'Value', values: { Value: { 'Gap 1': 2 }, Copy: { 'Gap 1': 2, 'Copied gap': 2 } } } } }, 'Value');
     const r = t.find((x) => x[0] === 'Copied gap'); return t.length === 2 && t[0][0] === 'Gap 1' && !!r && r[1] === undefined && r[4].length === 1 && r[4][0] === 2; })());
+// (review: tokenTable's rows with no value at the read mode change no colour a style layer is held to: shadeIn gives such a
+// row's values in the modes it has, as for a valued row, never an undefined, and a layer bound to no row keeps its own)
+{ const { shadeIn } = await import('./from-code.mjs');
+  const table = [['Ink', '#111111', null, 'Palette', ['#111111', '#eeeeee']], ['Copy ink', undefined, null, 'Remote', ['#111111']]];
+  const l = (name) => ({ color: '#111111', ...(name && { bound: { color: { name } } }) });
+  ok('shadeIn: a valued row its every mode, an unvalued one the modes it has, no undefined; bound to no row or none, its own',
+    JSON.stringify(shadeIn(table, l('Ink'))) === '["#111111","#111111","#eeeeee"]' && JSON.stringify(shadeIn(table, l('Copy ink'))) === '["#111111","#111111"]'
+    && JSON.stringify(shadeIn(table, l('Gone'))) === '["#111111"]' && JSON.stringify(shadeIn(table, l(null))) === '["#111111"]'); }
 // 2026-12-11 (no guesses): a property that merely ends in a token's words is a name the code chose, never that token's;
 // only the build's own property names it, and the value is kept for the compare to hold to the design's token by value
 ok('a property that ends in two tokens\' words names neither; only a token\'s own property, exactly, names it',
@@ -482,11 +490,21 @@ ok('a property that ends in two tokens\' words names neither; only a token\'s ow
   const t = [['Space/1', 2, null, 'Base'], ['Space/2', 2, null, 'Base'], ['⚠️ Space/1', 2, null, 'Copy (remote)']];
   const at = (m) => namedBy('space', 2, t, ['--space-1'], { slugs }, m);
   ok('a var two names share is read as the one the design binds at the part (in the collection it records), else the first',
-    at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Copy (remote)' } })) === '⚠️ Space/1'
-    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } })) === '⚠️ Space/1'
-    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Elsewhere' } })) === 'Space/1'
-    && at(designedNames({ kind: 'container', layout: { gap: 'Space/2' } })) === 'Space/1' && at(null) === 'Space/1'
-    && namedBy('space', 2, t, ['--space-2'], { slugs }, designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } })) === 'Space/2');
+    at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Copy (remote)' } }, 'gap')) === '⚠️ Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } }, 'gap')) === '⚠️ Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Elsewhere' } }, 'gap')) === 'Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: 'Space/2' } }, 'gap')) === 'Space/1' && at(null) === 'Space/1'
+    && namedBy('space', 2, t, ['--space-2'], { slugs }, designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } }, 'gap')) === 'Space/2');
+  // (review: only the field's own binding chooses, never a name the part binds at another field)
+  const both = { kind: 'container', layout: { gap: 'Space/1', padding: { top: '⚠️ Space/1', end: '⚠️ Space/1', bottom: '⚠️ Space/1', start: '⚠️ Space/1' } } };
+  ok('…by the field read alone: a gap bound to Space/1 reads Space/1, the padding beside it bound to the copy reads the copy',
+    at(designedNames(both, 'gap')) === 'Space/1' && at(designedNames(both, 'padding')) === '⚠️ Space/1');
+  // (review: only the pair the build writes as one, linked by slugs or equal in every mode; two unrelated tokens one var
+  // names, equal in one mode alone, are two, the first taken)
+  const apart = [['Space/1', 2, null, 'Base', [2, 4]], ['Space 1', 2, null, 'Other', [2, 6]]], alike = [['Space/1', 2, null, 'Base', [2, 2]], ['Space 1', 2, null, 'Other', [2]]];
+  const gapAt = designedNames({ kind: 'container', layout: { gap: 'Space 1' } }, 'gap');
+  ok('…two unrelated tokens equal in one mode alone take no tie-break; equal in every mode, the design\'s',
+    namedBy('space', 2, apart, ['--space-1'], {}, gapAt) === 'Space/1' && namedBy('space', 2, alike, ['--space-1'], {}, gapAt) === 'Space 1', JSON.stringify([namedBy('space', 2, apart, ['--space-1'], {}, gapAt), namedBy('space', 2, alike, ['--space-1'], {}, gapAt)]));
 }
 ok('a part\'s box in the flow is its host\'s control where the host draws none (display: contents), else the host', boxSelector('end', 'contents') === '[data-contract-id="end"] > :first-child' && boxSelector('end', 'flex') === '[data-contract-id="end"]');
 ok('a field nothing is known of (no scopes, never set by the library) names no token rather than guess among every token of that number',
@@ -1738,7 +1756,15 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('a child\'s own far margin giving back its size below its padding is no padding; a child at or above its padding\'s still is',
     insetPadding(null, 'column', [m(0, 0, 0, 0), own(m(0, 0, -7.999, 0), { width: null, height: 0.001 }, { width: 0, height: 8 })]) === null
     && insetPadding(null, 'row', [own(m(0, -3.999, 0, 0), { width: 0.001, height: null }, { width: 4, height: 0 })]) === null
-    && JSON.stringify(insetPadding(null, 'row', [own(m(0, -4, 0, 0), { width: 16, height: 16 }, { width: 4, height: 0 })]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 })); }
+    && JSON.stringify(insetPadding(null, 'row', [own(m(0, -4, 0, 0), { width: 16, height: 16 }, { width: 4, height: 0 })]).padding) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 }));
+  // (the box's inset on that same margin adds to it, css.mjs calc(-(over) + inset): the excess taken off, the rest the box's;
+  // a child whose padding is a token's gives nothing back, `pad` null there, so its margin is the box's whole)
+  const P = (o) => JSON.stringify((insetPadding(null, o.dir, o.ms) || {}).padding);
+  ok('…with the box\'s inset on it too, the excess taken off: a row\'s last 0.001 wide in 8 at -11.999 reads end -4; a column\'s child clamped across reads end -4 on each; a row\'s child clamped across reads bottom -4; a token\'s padding, the margin whole',
+    P({ dir: 'row', ms: [own(m(0, -11.999, 0, 0), { width: 0.001, height: null }, { width: 8, height: 0 })] }) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 })
+    && P({ dir: 'column', ms: [own(m(0, -11.999, 0, 0), { width: 0.001, height: null }, { width: 8, height: 0 }), m(0, -4, 0, 0)] }) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 })
+    && P({ dir: 'row', ms: [m(0, 0, -4, 0), own(m(0, 0, -11.999, 0), { width: null, height: 0.001 }, { width: 0, height: 8 })] }) === JSON.stringify({ top: 0, end: 0, bottom: -4, start: 0 })
+    && P({ dir: 'row', ms: [own(m(0, -4, 0, 0), { width: 0.001, height: null }, { width: null, height: 0 })] }) === JSON.stringify({ top: 0, end: -4, bottom: 0, start: 0 })); }
 
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's
@@ -1905,6 +1931,21 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('a one-sided join: a two-valued code prop\'s other value is false, another glyph still true; both sides alike say nothing',
       at(two, 'Hidden') === false && at(two, 'Shown') === true && at(many, 'plus', { show: { arg: 'x', values: { true: 'house' } } }) === true
       && at(two, 'a', { show: { arg: 'x', values: { true: 'a', false: 'a' } } }) === true); }
+  // a component no library holds is an icon on the second trip (glyphsDown's ownIcon) where it is one of the project's own
+  // icons, a variant's swap to one counted, or the design draws one lone graphic in it; two children or a non-graphic, no
+  { const { mainlessIcon } = await import('./from-code.mjs');
+    const { ICONS } = await import('./to-markup.mjs');
+    const library = {}; Object.defineProperty(library, ICONS, { value: { named: new Map([['Star', 'Star']]), names: new Map([['Star', 'Star']]), keyed: new Map() } });
+    const inst = (component) => ({ kind: 'instance', parent: 'root', component });
+    const c = (anatomy, variants = []) => ({ props: {}, anatomy: { root: { kind: 'container' }, ...anatomy }, variants });
+    const g = { kind: 'graphic', parent: 'i' }, f = { kind: 'container', parent: 'i' };
+    ok('mainlessIcon: the project\'s own icon yes, one lone graphic yes (a variant\'s add too); two children, or one not a graphic, no',
+      mainlessIcon(c({ i: inst('Star') }), 'i', inst('Star'), library)
+      && mainlessIcon(c({ i: inst('Mark'), 'i/v': g }), 'i', inst('Mark'), library)
+      && mainlessIcon(c({ i: inst('Mark') }, [{ when: { a: 1 }, add: { 'i/v': g } }]), 'i', inst('Mark'), library)
+      && !mainlessIcon(c({ i: inst('Mark'), 'i/v': g, 'i/w': { ...g } }), 'i', inst('Mark'), library)
+      && !mainlessIcon(c({ i: inst('Mark'), 'i/v': f }), 'i', inst('Mark'), library)
+      && !mainlessIcon(c({ i: inst('Mark') }), 'i', inst('Mark'), library)); }
   // the second trip's glyph for an icon the library holds (its main one drawing glyph): a variant that adds the icon with
   // no colour, where another adds it coloured, leaves the glyph uncoloured there too, never the main's own colour, which
   // to-code drew on the part's own rule and the reading took back from the design (2026-12-19, a tag's moon at small gray)

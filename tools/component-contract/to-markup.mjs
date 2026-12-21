@@ -2303,8 +2303,9 @@ export function partSelector(c, n, id, part = partsOf(c).get(id), library = {}) 
   const entry = entryOf(c), first = copyOf(c, id), mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });
   if (id === 'root' || (part && part.ring)) return selectorOf(c, n, 'root');
   if (entry && (id === entry.value || id === entry.placeholder)) return selectorOf(c, n, entry.input, mains, library);
-  if (!first) return selectorOf(c, n, id, mains, library);
-  const s = selectorOf(c, n, first, mains, library), seg = n.part(partSeg(c, first)), i = s.lastIndexOf(seg) + seg.length;
+  // (a first its copies share a hook with, ranked among them: a copy drawn before it takes the first element, copyPlace)
+  if (!first && copyPlace(c, id) === 1) return selectorOf(c, n, id, mains, library);
+  const s = selectorOf(c, n, first || id, mains, library), seg = n.part(partSeg(c, first || id)), i = s.lastIndexOf(seg) + seg.length;
   return `${s.slice(0, i)}:nth-child(${copyPlace(c, id)} of ${seg})${s.slice(i)}`;
 }
 

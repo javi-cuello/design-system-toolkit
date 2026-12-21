@@ -1537,9 +1537,16 @@ const require = createRequire(import.meta.url);
   const hid = chip(lay(), { a: k(0), b: k(1, { visible: 'Show/End' }) });
   ok('…where its last is shown per mode by a variable, said, the margin still on it where it shows', /per mode/.test(said(hid) || '') && has(toCss(hid, 'chip'), /\.chip > \.chip__b$/, { 'margin-inline-end': '-0.25rem' }));
   ok('…a middle child shown per mode, nothing said: the first and last still carry it', !said(chip(lay(), { a: k(0), m: k(1, { visible: 'Show/Mid' }), b: k(2) })));
-  ok('…where its last is sized below its own padding along the flow, said: that child\'s far margin gives its size back',
-    /below its own padding/.test(said(chip(lay(), { a: k(0), b: k(1, { width: 0.001, layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 8 } }) }) })) || '')
-    && !said(chip(lay(), { a: k(0, { width: 0.001, layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 8 } }) }), b: k(1) })));
+  // (a child sized below its own padding gives the excess back on its far margin, css.mjs: where the box's inset falls on
+  // that margin too, the two add up, nothing said: a row's end, a column's bottom, a row's bottom across)
+  const clampW = { width: 0.001, layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 8 } }) }, clampH = { height: 0.001, layout: lay({ padding: { top: 8, end: 0, bottom: 0, start: 0 } }) };
+  const rowEnd = chip(lay(), { a: k(0), b: k(1, clampW) });
+  const colEnd = chip(lay({ direction: 'column', padding: { top: 0, end: 0, bottom: -4, start: 0 } }), { a: k(0), b: k(1, clampH) });
+  const across = chip(lay({ padding: { top: 0, end: 0, bottom: -4, start: 0 } }), { a: k(0, clampH), b: k(1) });
+  const calc = /^calc\(-0\.4999375rem \+ -0\.25rem\)$/;
+  ok('…where a child in its flow is sized below its own padding on that margin, nothing said, the two added on it: a row\'s end, a column\'s bottom, a row\'s bottom across',
+    !said(rowEnd) && holds(toCss(rowEnd, 'chip'), 'margin-inline-end', calc) && !said(colEnd) && holds(toCss(colEnd, 'chip'), 'margin-block-end', calc)
+    && !said(across) && holds(toCss(across, 'chip'), 'margin-block-end', calc) && has(toCss(across, 'chip'), /\.chip > \.chip__b$/, { 'margin-block-end': '-0.25rem' }), [toCss(rowEnd, 'chip'), toCss(colEnd, 'chip'), toCss(across, 'chip')].join('\n'));
   const main = { contract: 1, component: 'Btn', props: {}, anatomy: { root: { kind: 'container', layout: lay({ padding: { top: 0, end: 0, bottom: 0, start: 0 } }) } } };
   const inst = { root: { kind: 'container', layout: lay() }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', layout: lay() } };
   ok('…an instance overriding its component\'s padding to below 0, said; one whose component has it too, not',
@@ -1729,6 +1736,11 @@ const require = createRequire(import.meta.url);
   const { partSelector } = await import('./to-markup.mjs');
   ok('a numbered copy is counted among its first\'s copies in the order drawn, a sibling drawn otherwise between them left out',
     copyPlace(tabs, 'tab') === 1 && copyPlace(tabs, 'tab_3') === 2 && copyPlace(tabs, 'tab_4') === 3 && partSelector(tabs, namer('tabs'), 'tab_4') === '.tabs > .tabs__tab:nth-child(3 of .tabs__tab)', partSelector(tabs, namer('tabs'), 'tab_4'));
+  // (a copy ordered before its first: the first ranked in the same list, so each takes its own place, never both the first)
+  const early = { ...tabs, anatomy: { root: { kind: 'container' }, tab: tab(1, 'false'), tab_2: tab(0, 'false') } };
+  ok('…a copy drawn before its first takes the first place, the first the second, at every site',
+    copyPlace(early, 'tab_2') === 1 && copyPlace(early, 'tab') === 2 && partSelector(early, namer('tabs'), 'tab') === '.tabs > .tabs__tab:nth-child(2 of .tabs__tab)'
+    && partSelector(early, namer('tabs'), 'tab_2') === '.tabs > .tabs__tab:nth-child(1 of .tabs__tab)', [partSelector(early, namer('tabs'), 'tab'), partSelector(early, namer('tabs'), 'tab_2')].join(' '));
 }
 // a part two deep inside a numbered copy (a page's copied cell, the icon tile it places, the tile's box): counted under
 // the copied cell, never left unread because the tile between has no copies of its own (2026-12-20: a column page's
@@ -2733,7 +2745,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const at = (x, w) => (drawnOf(x, w).root || { decls: new Map() }).decls.get('outline');
     const other = JSON.parse(JSON.stringify(btn)); other.variants[0].add = { badge: other.variants[0].add.focusRing };
     ok('…a placed component keyed as its box\'s focus ring turns the box\'s own focus outline off where it is drawn; one under another key leaves it',
-      (at(btn, { state: 'focus' }) || {}).v === '0' && !at(btn, { state: 'rest' }) && !at(other, { state: 'focus' })); }
+      (at(btn, { state: 'focus' }) || {}).v === '0' && !at(btn, { state: 'rest' }) && !at(other, { state: 'focus' }));
+    // (review: only a ring over the whole box and shown there: a small marker of that name, or a ring a variant hides at
+    // disabled and focus, leaves the box's outline on)
+    const marker = JSON.parse(JSON.stringify(btn)); Object.assign(marker.variants[0].add.focusRing, { absolute: { x: 0, y: 0, end: 12, bottom: 12 }, width: 8, height: 8 });
+    const hid = JSON.parse(JSON.stringify(btn)); hid.props = { state, off: { type: 'boolean', default: false } }; hid.variants.push({ when: { state: 'focus', off: true }, set: { 'focusRing.visible': false } });
+    ok('…a small marker under that key, or the ring hidden at disabled and focus, keeps the box\'s focus outline',
+      !at(marker, { state: 'focus' }) && !at(hid, { state: 'focus', off: true }) && (at(hid, { state: 'focus', off: false }) || {}).v === '0'); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
   const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
   ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',
