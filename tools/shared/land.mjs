@@ -537,7 +537,7 @@ function stopTrain(main, branch) {
    every suite, so it is not read as covering them here. */
 const OWN = process.env.TOOLKIT_LAND_OWN_SUITES ? +process.env.TOOLKIT_LAND_OWN_SUITES : 6;
 const DEPENDENT_MS = process.env.TOOLKIT_LAND_DEPENDENT_MS ? +process.env.TOOLKIT_LAND_DEPENDENT_MS : 120000;
-const AT_ONCE = 4;
+const AT_ONCE = 4; // (chosen 2026-12-22: a share of the cores, as a check under the lock is running beside them)
 const UNTIMED_MS = 10000; // (what a suite no check has timed yet counts for)
 async function ownSuites(dir, onto) {
   // (a moved file by both its paths: a reader may still name the old one)
