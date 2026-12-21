@@ -205,8 +205,10 @@ export function replanDue(main, all = runs(main)) {
     return `flat: the full measure of ${hhmm(m.started)} read as the one of ${hhmm(prev.started)}, with fronts landed between them`;
   return `the full measure of ${hhmm(m.started)} ${m.state}`;
 }
-/* The libraries a command measures: its --projects list, or [null] (the command whole). */
-const libsOf = (cmd) => { const m = /--projects[ =](\S+)/.exec(cmd || ''); return m ? m[1].split(',').filter(Boolean) : [null]; };
+/* The libraries a command measures: its --projects list, or [null] (the command whole). A command naming --projects
+   more than once (libraries & products) runs whole: split by its first list, each copy would run the other parts
+   again, the products measured once per library at the same time (2026-12-21, three alike in parallel). */
+export const libsOf = (cmd) => { const all = [...(cmd || '').matchAll(/--projects[ =](\S+)/g)]; return all.length === 1 ? all[0][1].split(',').filter(Boolean) : [null]; };
 /* The command rewritten to measure one library: --projects <lib> (appended where it names none), or null where it would
    be appended to a command that is not simple (`a && b`, `x | tee`: it would reach the wrong command). */
 export const forLib = (cmd, lib) => (lib === null ? cmd : /--projects[ =]\S+/.test(cmd) ? cmd.replace(/--projects[ =]\S+/, `--projects ${lib}`) : /[;&|<>`$()]/.test(cmd) ? null : `${cmd} --projects ${lib}`);
