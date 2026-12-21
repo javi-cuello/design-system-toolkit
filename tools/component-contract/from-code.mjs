@@ -3451,8 +3451,10 @@ export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: 
 export function insetPadding(padding, direction, margins) {
   if (!margins.length) return null;
   // (the far end on each axis, where css.mjs writes a size below its padding back: the inline end, the block end)
-  const own = (m, ax) => !!(m && m.size && m.pad && typeof m.size[ax] === 'number' && m.pad[ax] - m.size[ax] > 1e-6);
-  margins = margins.map((m) => m && { ...m, ...(own(m, 'width') && { end: 0 }), ...(own(m, 'height') && { bottom: 0 }) });
+  // (only the margin that gives back exactly that excess: css.mjs writes it for a padding in numbers alone, so a box's own
+  // inset on a child whose padding is a token's stays the box's)
+  const own = (m, ax, side) => { const over = m && m.size && m.pad && typeof m.size[ax] === 'number' ? m.pad[ax] - m.size[ax] : 0; return over > 1e-6 && Math.abs(m[side] + over) < 1e-3; };
+  margins = margins.map((m) => m && { ...m, ...(own(m, 'width', 'end') && { end: 0 }), ...(own(m, 'height', 'bottom') && { bottom: 0 }) });
   const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
   let out = null; const from = {};
   for (const k of ['top', 'end', 'bottom', 'start']) {
