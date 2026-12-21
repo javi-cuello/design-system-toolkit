@@ -542,7 +542,7 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
 // the token table the drift report names values from (external.mjs tokenTable): a row with no value at the mode, a copy
 // another library holds only in a mode of its own (from-code tokenTable, b45c0812a), names nothing by value and moves no
 // pick: the same as the table without it, for a single match, a tie and no match
-{ const { tokenTable, designTokenFor } = await import('../component-contract/from-code.mjs');
+{ const { tokenTable, designTokenFor } = await import('../component-contract/from-code.mjs'); // not-shared: tokenTable and designTokenFor are pure; no browser starts
   const snap = { collections: { Theme: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { Brand: '#ff0000', Edge: '#00ff00', Line: '#00ff00' }, Dark: { Brand: '#880000', Edge: '#003300', Line: '#003300', 'Brand copy': '#ff0000', 'Ink copy': '#0000ff' } } } } };
   const full = tokenTable(snap, 'Light'), valued = full.filter((r) => r[1] !== undefined);
   const same = (v) => JSON.stringify(designTokenFor('background', v, full)) === JSON.stringify(designTokenFor('background', v, valued));
