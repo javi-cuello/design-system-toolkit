@@ -811,7 +811,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   const briefs = [...running.values()].filter((r) => r.type === 'agent' && r.prompt).map((r) => r.prompt);
   const idle = [...worktrees.values()].map((w) => real(w.path)).filter((p) => p && !(here && inside(here, [p])) && !briefs.some((b) => briefedOn(b, p, real)));
   let outliving = [], note = '';
-  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, live: [...run.filter((r) => r.kind === 'task').map((r) => r.command), ...monitors] }); }
+  if (idle.length) { const pr = probe(); note = pr.note || ''; outliving = pr.note ? [] : outlivers(idle, { ...pr, tasks: run.filter((r) => r.kind === 'task').map((r) => r.id), monitors }); }
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
@@ -865,11 +865,11 @@ const probeRun = (cmd, args, ms) => {
 };
 
 /* The live processes now, read once under one budget (VOCAB.state.processBudgetMs): one `ps` for each pid, its parent,
-   its group and its command, and one `lsof` for the folder (cwd) of the root's descendants only, this hook's chain and
+   its group and its command, and one `lsof` for the folder (cwd) and output of the root's descendants only, this hook's chain and
    lands (and what runs under them) left out; none, no lsof (a whole-machine lsof overran the budget under load). `root`:
    the session's own claude process, the hook's nearest ancestor running claude, unless given. `run`: the command runner
-   (tests inject it). → { procs: [{ pid, ppid, pgid, command, cwd }], self: Set of this hook's pid and its ancestors,
-   root, note: why the probe did not run, or '' } */
+   (tests inject it). → { procs: [{ pid, ppid, pgid, command, cwd, task }], self: Set of this hook's pid and its ancestors,
+   root, note: why the probe did not run, or '' }, `task` the background task whose output file it writes to, if any */
 export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = null, run = probeRun } = {}) {
   const end = Date.now() + budget;
   const ps = run('ps', ['-axo', 'pid=,ppid=,pgid=,command='], end - Date.now());
@@ -896,12 +896,13 @@ export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = nul
     queue.push(...(kids.get(p) || []));
   }
   if (!want.length) return { procs: [...procs.values()], self, root, note: '' };
-  const ls = run('lsof', ['-a', '-d', 'cwd', '-p', want.join(','), '-Fn'], end - Date.now());
+  const ls = run('lsof', ['-a', '-d', 'cwd,1,2', '-p', want.join(','), '-Fnf'], end - Date.now());
   if (ls.why) return { procs: [], self, root, note: `orphan probe did not run: ${ls.why}` };
-  let pid = null;
+  let pid = null, fd = '';
   for (const l of ls.out.split('\n')) {
     if (l[0] === 'p') pid = +l.slice(1);
-    else if (l[0] === 'n' && procs.has(pid)) procs.get(pid).cwd = l.slice(1);
+    else if (l[0] === 'f') fd = l.slice(1);
+    else if (l[0] === 'n' && procs.has(pid)) { const p = procs.get(pid); if (fd === 'cwd') p.cwd = l.slice(1); else p.task ||= (l.match(/\/tasks\/([\w-]+)\.output$/) || [])[1]; }
   }
   return { procs: [...procs.values()], self, root, note: '' };
 }
@@ -912,15 +913,17 @@ const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
    only the session's own claude process's descendants (`root`). A land and what runs under it are left out (the land
    check owns it), and so are this hook and its ancestors. One per group, named by its leader, stopped by the group
    (a group the hook's ancestors share is stopped by pid). What runs under a background command of the session's own
-   that is still live (`live`: their command texts) is that command's, no agent's: the harness runs each as
-   `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, found by its whole text, so another shell of the same text is
-   taken for it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss (report eebf2778). → [{ pid, pgid, command, worktree, kill }] */
+   that is still live (`tasks`: their ids) is that command's, no agent's: the harness gives each the output file
+   tasks/<id>.output, which it keeps through an `exec` that leaves none of the command's text (report eebf2778). A
+   Monitor's writes to a socket, so it is known by its text (`monitors`): the harness runs it as
+   `zsh -c … eval '<command>' [< /dev/null] && pwd -P >| …`, matched whole, so another shell of the same text is taken for
+   it: which of the two is an agent's is not known, and a kill line on the session's own is the worse miss. → [{ pid, pgid, command, worktree, kill }] */
 const bare = (s) => String(s).replace(/\\[0-7]{3}|M-\^?[!-\[\]-~]|\^[@-\[\]-_?]|[^\x21-\x7e]|['"\\]/g, ''); // ps writes a newline as \012, a carriage return as ^M; the shell's quoting goes too
-export function outlivers(idle, { procs = [], self = new Set(), root = null, live = [] } = {}) {
+export function outlivers(idle, { procs = [], self = new Set(), root = null, tasks = [], monitors = [] } = {}) {
   const by = new Map(procs.map((p) => [p.pid, p]));
   const lands = new Set(procs.filter((p) => LAND_RUN.test(p.command)).map((p) => p.pid));
-  const texts = live.map(bare).filter(Boolean).map((c) => `eval${c}`), whole = (c) => texts.some((t) => ['</dev/null', ''].some((i) => c.includes(`${t}${i}&&pwd-P>|`)));
-  const shells = new Set(texts.length ? procs.filter((p) => p.command.includes('eval ') && whole(bare(p.command))).map((p) => p.pid) : []);
+  const texts = monitors.map(bare).filter(Boolean).map((c) => `eval${c}`), whole = (c) => texts.some((t) => ['</dev/null', ''].some((i) => c.includes(`${t}${i}&&pwd-P>|`)));
+  const shells = new Set(procs.filter((p) => tasks.includes(p.task) || (texts.length && p.command.includes('eval ') && whole(bare(p.command)))).map((p) => p.pid));
   const own = new Set([...self].map((p) => by.get(p)?.pgid).filter(Boolean));
   const up = (pid, hit) => { for (let p = by.get(pid)?.ppid ?? 0, n = 0; p > 1 && n < 64; p = by.get(p)?.ppid ?? 0, n++) { const h = hit(p); if (h === 'stop') return false; if (h) return true; } return false; };
   const groups = new Map();

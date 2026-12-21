@@ -691,12 +691,12 @@ test('a process group under a worktree of this session that no running agent hol
     assert.deepEqual([st.outliving, st.note], [[], 'orphan probe did not run: lsof: past 500 ms']);
     // lsof reads only the claude process's descendants, never a land or what runs under it, and runs not at all when
     // there are none (under load a whole-machine lsof overran the budget: report 37d0ec88)
-    const fake = (table) => { const calls = []; return { calls, run: (cmd, args) => { calls.push([cmd, ...args]); return cmd === 'ps' ? { out: table, why: '' } : { out: 'p101\nn/x\n', why: '' }; } }; };
+    const fake = (table) => { const calls = []; return { calls, run: (cmd, args) => { calls.push([cmd, ...args]); return cmd === 'ps' ? { out: table, why: '' } : { out: 'p101\nfcwd\nn/x\nf1\nn/t/tasks/b1.output\np102\nfcwd\nn/y\nf1\nn/z/run.output\n', why: '' }; } }; };
     const tree = fake(['100 1 100 claude', '101 100 101 sh -c x', '102 101 101 sleep 9', '103 100 103 bin/land', '104 103 103 node t', '200 1 200 sleep 9'].join('\n'));
     const got = liveProcesses(10000, { root: 100, run: tree.run });
     assert.deepEqual(tree.calls.map((c) => c[0]), ['ps', 'lsof']);
-    assert.deepEqual(tree.calls[1], ['lsof', '-a', '-d', 'cwd', '-p', '101,102', '-Fn']);
-    assert.equal(got.procs.find((p) => p.pid === 101).cwd, '/x');
+    assert.deepEqual(tree.calls[1], ['lsof', '-a', '-d', 'cwd,1,2', '-p', '101,102', '-Fnf']);
+    assert.deepEqual([101, 102].map((n) => { const p = got.procs.find((x) => x.pid === n); return [p.cwd, p.task]; }), [['/x', 'b1'], ['/y', undefined]], 'its folder, and the background task whose output file it holds');
     const bare = fake('100 1 100 claude\n200 1 200 sleep 9');
     assert.deepEqual([liveProcesses(10000, { root: 100, run: bare.run }).note, bare.calls.map((c) => c[0])], ['', ['ps']]);
   } finally {
@@ -1197,7 +1197,7 @@ test('a land above the session root (the hook run inside bin/land) leaves its or
   assert.deepEqual(ol([w], { procs: procs('below'), root: 20 }), []);
 });
 
-test('a live command is known by its text as the real ps prints it: accents, a carriage return, an emoji, a line separator', async () => {
+test('a live Monitor\'s command is known by its text as the real ps prints it: accents, a carriage return, an emoji, a line separator', async () => {
   const command = "sleep 20; echo 'é \r 👩‍💻 \u2028 end'";
   const child = spawn('/bin/zsh', ['-c', `true && eval '${command.replace(/'/g, "'\\''")}' < /dev/null && pwd -P >| /dev/null`], { stdio: 'ignore' });
   try {
@@ -1206,7 +1206,7 @@ test('a live command is known by its text as the real ps prints it: accents, a c
       if (i) await new Promise((res) => setTimeout(res, 100));
       seen = liveProcesses(5000, { root: process.pid }).procs.map((p) => ({ ...p, cwd: p.pid === child.pid ? '/w/a' : null }));
     }
-    const pids = (live) => outlivers(['/w'], { procs: seen, root: process.pid, live }).map((p) => p.pgid);
+    const pids = (monitors) => outlivers(['/w'], { procs: seen, root: process.pid, monitors }).map((p) => p.pgid);
     assert.equal(pids([]).length, 1); assert.deepEqual(pids([command]), []);
   } finally { child.kill(); }
 });
@@ -1230,17 +1230,20 @@ test('what runs under a live background command of the session itself outlives n
     const shell = (c) => `/bin/zsh -c source /x/snapshot.sh 2>/dev/null || true && eval '${c.replace(/'/g, "'\\''").replace(/\n/g, '\\012').replace(/é/g, '\\303\\251')}' < /dev/null && pwd -P >| /x/cwd`;
     const procs = [
       { pid: 20, ppid: 1, pgid: 20, command: 'claude', cwd: null },
-      { pid: 30, ppid: 20, pgid: 30, command: shell(command), cwd: wtp }, { pid: 31, ppid: 30, pgid: 31, command: 'node test-a b.mjs 1', cwd: wtp },
-      { pid: 40, ppid: 20, pgid: 40, command: shell('node other.mjs'), cwd: wtp }, { pid: 41, ppid: 40, pgid: 40, command: 'node other.mjs', cwd: wtp },
+      { pid: 30, ppid: 20, pgid: 30, command: shell(command), cwd: wtp, task: 'bg1' }, { pid: 31, ppid: 30, pgid: 31, command: 'node test-a b.mjs 1', cwd: wtp },
+      { pid: 40, ppid: 20, pgid: 40, command: shell('node other.mjs'), cwd: wtp, task: 'bg9' }, { pid: 41, ppid: 40, pgid: 40, command: 'node other.mjs', cwd: wtp },
     ];
     const read = async () => { fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n'); return (await sessionState(t, { repos: [repo], cwd: repo, probe: () => ({ procs, self: new Set(), root: 20, note: '' }) })).outliving.map((p) => p.pgid); };
     assert.deepEqual(await read(), [40], 'the session\'s own live command is its own; a shell no live command names is an agent\'s');
+    // (its report reopened: `git reset … && exec run.sh` leaves none of the command's text, and each child was named in turn)
+    procs[1].command = '/bin/bash /x/run.sh /x/out';
+    assert.deepEqual(await read(), [40], 'a live command that replaced its shell is still the session\'s own, by its output file');
     // (the review of eebf2778: a live `npm run dev` hid an agent's leftover `npm run dev -- --port 4000`)
-    procs.push({ pid: 50, ppid: 20, pgid: 50, command: shell(`${command} -- --port 4000`), cwd: wtp });
+    procs.push({ pid: 50, ppid: 20, pgid: 50, command: shell('tail -f log -- --port 4000'), cwd: wtp });
     procs.push({ pid: 60, ppid: 20, pgid: 60, command: shell('tail -f log').replace(' < /dev/null', ''), cwd: wtp });
-    assert.deepEqual(await read(), [40, 50, 60], 'a longer command than the live one is not it');
+    assert.deepEqual(await read(), [40, 50, 60], 'no output file of a live task: an agent\'s');
     call('c4', 'Monitor', { description: 'log', timeout_ms: 1000, command: 'tail -f log' }); result('c4', 'Monitor started (task b5qvoxaww, expires in 30m unless the source ends first)');
-    assert.deepEqual(await read(), [40, 50], 'a Monitor\'s shell is the session\'s own');
+    assert.deepEqual(await read(), [40, 50], 'a Monitor\'s shell is the session\'s own, by its whole text; a longer command is not it');
     procs.splice(-2);
     call('c3', 'TaskStop', { task_id: 'bg1' }); result('c3', 'stopped');
     assert.deepEqual(await read(), [30, 31, 40], 'once the command ended, what it left is named');
