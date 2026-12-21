@@ -1479,9 +1479,11 @@ export function tokenTable(snapshot, mode) {
     // defaultModeId; a collection of one mode, that one), never its first: none recorded, its tokens are listed with no
     // value at this mode, only their values in every mode, which is what a var the code wrote is held to)
     const ms = c.modes || [], md = ms.find((x) => x.toLowerCase() === String(mode || '').toLowerCase()) || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
-    const names = md ? Object.keys((c.values || {})[md] || {}) : [...new Set(Object.values(c.values || {}).flatMap((m) => Object.keys(m || {})))];
+    // (every name the collection holds in any mode, that mode's first: one a mode records no value for, a copy another
+    // library holds only in a mode of its own, carries no value at that mode, only its values in every mode)
+    const names = [...new Set([...Object.keys((md && (c.values || {})[md]) || {}), ...Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))])];
     // (and its value in every mode, last: a token the code wrote holds what it draws in whichever mode the element is in)
-    for (const k of names) rows.push([k, md ? c.values[md][k] : undefined, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => (m || {})[k]).filter((x) => x !== undefined)]);
+    for (const k of names) rows.push([k, md ? (c.values[md] || {})[k] : undefined, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => (m || {})[k]).filter((x) => x !== undefined)]);
   }
   return rows;
 }
@@ -1576,12 +1578,29 @@ function propertyOf(token, collection, kept, slugs) {
 /* The token a value's vars name (`vars`, outermost first, authoredVars), where one is that token's own property
    (writtenAs) and the token holds the value in one of its modes (a contextual field token is one colour on the
    background and another on a layer; a number to the reading's two decimals: Figma stores 4.8 as 4.800000190734863);
-   else null. Several rows of one var: one name, the build writing it once. Tested by test-from-code.mjs. */
-export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}) {
+   else null. Several rows of one var: one name, the build writing it once. Rows of two names one var names (another
+   library's copy the build left out, written as the token that holds it: names.mjs slugsOf) differ by nothing a sheet
+   shows: the one the design names at this part (`designed`, its bound names, each with the collection it records
+   where it records one) where it is one of them, else the first. Tested by test-from-code.mjs. */
+export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}, designed = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
   const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : sameAsRead(x, +value)));
-  for (const v of vars || []) { const t = table.find((r) => writtenAs(v, r[0], r[3], { kept, slugs }) && holds(r)); if (t) return t[0]; }
+  for (const v of vars || []) {
+    const ts = table.filter((r) => writtenAs(v, r[0], r[3], { kept, slugs }) && holds(r));
+    if (!ts.length) continue;
+    const named = designed && new Set(ts.map((r) => r[0])).size > 1 && ts.find((r) => designed.has(r[0]) && (designed.get(r[0]) == null || designed.get(r[0]) === r[3]));
+    return (named || ts[0])[0];
+  }
   return null;
+}
+/* The names a part of the design binds (`e`, its anatomy entry at the props read), each to the collection it records
+   for it (`collections`, a single one) or null: namedBy's `designed`. */
+export function designedNames(e) {
+  if (!e || typeof e !== 'object') return null;
+  const cs = (e.collections && typeof e.collections === 'object') ? e.collections : {}, out = new Map();
+  const walk = (v) => { if (typeof v === 'string') out.set(v, typeof cs[v] === 'string' ? cs[v] : null); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  for (const [k, v] of Object.entries(e)) if (!['kind', 'parent', 'component', 'key', 'name', 'content', 'collections'].includes(k)) walk(v);
+  return out.size ? out : null;
 }
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
@@ -6538,7 +6557,7 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
+        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))])); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
         return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
       };
       // (each part read, by id: where a text sits, for placedEcho)

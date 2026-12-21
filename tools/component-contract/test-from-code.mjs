@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf } from './from-code.mjs';
+import { markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -464,12 +464,30 @@ ok('the token the code wrote holds its value in any of its modes: a contextual f
   (() => { const t = tokenTable({ collections: { Layer: { name: 'Layer', modes: ['Background', 'Layer 01'], values: { Background: { 'field (contextual)': '#f4f4f4' }, 'Layer 01': { 'field (contextual)': '#ffffff' } } },
     Base: { name: 'Base', modes: ['Value'], values: { Value: { 'Default/Neutral/White': '#ffffff' } } } } }, 'Background');
     return designTokenFor('background', '#ffffff', t, null, null, null, ['--field-contextual']).token === 'field (contextual)'; })());
+// covers from-code: var-modes
+ok('a collection lists a name it holds only in a mode other than the one read, with no value at that mode and its values in every mode',
+  (() => { const t = tokenTable({ collections: { Space: { name: 'Space', modes: ['Value', 'Copy'], defaultMode: 'Value', values: { Value: { 'Gap 1': 2 }, Copy: { 'Gap 1': 2, 'Copied gap': 2 } } } } }, 'Value');
+    const r = t.find((x) => x[0] === 'Copied gap'); return t.length === 2 && t[0][0] === 'Gap 1' && !!r && r[1] === undefined && r[4].length === 1 && r[4][0] === 2; })());
 // 2026-12-11 (no guesses): a property that merely ends in a token's words is a name the code chose, never that token's;
 // only the build's own property names it, and the value is kept for the compare to hold to the design's token by value
 ok('a property that ends in two tokens\' words names neither; only a token\'s own property, exactly, names it',
   namedBy('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], ['--ds-colour-background-primary']) === null
   && namedBy('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], ['--colour-background-primary']) === 'Colour/Background/Primary'
   && namedBy('background', 'rgb(255, 255, 255)', [['Colour/Background/Primary', '#000', null, 'B']], ['--colour-background-primary']) === null);
+// 2026-12-21: another library's copy under a name of its own, equal in every mode, is left out by the build and written as
+// its holder's property; that property names both, and the design's own name at the part is the one read, never another
+// token of the same value
+{
+  const slugs = { Base: 'base', 'Copy (remote)': 'copy-remote', 'Copy (remote)\0⚠️ Space/1': { slug: 'base', name: 'Space/1' } };
+  const t = [['Space/1', 2, null, 'Base'], ['Space/2', 2, null, 'Base'], ['⚠️ Space/1', 2, null, 'Copy (remote)']];
+  const at = (m) => namedBy('space', 2, t, ['--space-1'], { slugs }, m);
+  ok('a var two names share is read as the one the design binds at the part (in the collection it records), else the first',
+    at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Copy (remote)' } })) === '⚠️ Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } })) === '⚠️ Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' }, collections: { '⚠️ Space/1': 'Elsewhere' } })) === 'Space/1'
+    && at(designedNames({ kind: 'container', layout: { gap: 'Space/2' } })) === 'Space/1' && at(null) === 'Space/1'
+    && namedBy('space', 2, t, ['--space-2'], { slugs }, designedNames({ kind: 'container', layout: { gap: '⚠️ Space/1' } })) === 'Space/2');
+}
 ok('a part\'s box in the flow is its host\'s control where the host draws none (display: contents), else the host', boxSelector('end', 'contents') === '[data-contract-id="end"] > :first-child' && boxSelector('end', 'flex') === '[data-contract-id="end"]');
 ok('a field nothing is known of (no scopes, never set by the library) names no token rather than guess among every token of that number',
   designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], null, null, offerFor([])).value === 14);
@@ -1053,10 +1071,11 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 }
 
 // 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
-// asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot
+// asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot (the
+// design's name only parts two names the var itself names, namedBy's `designed`)
 { const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8'), main = src.slice(src.indexOf('async function main()'));
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
-    !/designTokenFor\(/.test(main) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames\)/.test(main)); }
+    !/designTokenFor\(/.test(main) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(main)); }
 // 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
 // one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
 { const t = tokenTable({ collections: { C: { modes: ['A', 'B'], defaultMode: 'B', values: { A: { x: '#000000' }, B: { x: '#ffffff' } } }, One: { modes: ['M'], values: { M: { y: 4 } } }, N: { modes: ['P', 'Q'], values: { P: { z: 1 }, Q: { z: 2 } } } } }, 'dark');
