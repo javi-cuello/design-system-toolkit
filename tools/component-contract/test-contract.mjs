@@ -1410,17 +1410,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 
-// a size bound to a token on an axis an instance hugs draws nothing (figma-fact:hug-ignores-bound-size): hug is said, the
-// binding not, its minimum's own token kept; on an axis it fills the token is said beside the word
+// a size bound to a token on an axis an instance hugs or fills draws nothing (figma-fact:hug-ignores-bound-size,
+// figma-fact:size-binding-inert-under-fill): the word is said, the binding not, its minimum's own token kept; on an axis
+// fixed the token is the size
 {
   const kid = { name: 'End', type: 'INSTANCE', instanceOf: 'Slot', w: 300, h: 32, sizing: 'HUG/HUG', minWidth: 300, bindings: { w: 'Min width', minWidth: 'Min width' }, children: [] };
   const filler = { name: 'Middle', type: 'INSTANCE', instanceOf: 'Well', w: 100, h: 40, sizing: 'HUG/FILL', bindings: { w: 'Well width', h: 'Well height' }, children: [] };
-  const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [filler, kid] };
+  const fixed = { name: 'Edge', type: 'INSTANCE', instanceOf: 'Pin', w: 24, h: 40, sizing: 'FIXED/FILL', bindings: { w: 'Pin width', h: 'Pin height' }, children: [] };
+  const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [filler, fixed, kid] };
   const a = derive({ name: 'Bar', id: '9:0', props: {}, variants: [v] }).anatomy;
-  const e = Object.values(a).find((x) => x.component === 'Slot'), f = Object.values(a).find((x) => x.component === 'Well');
+  const e = Object.values(a).find((x) => x.component === 'Slot'), f = Object.values(a).find((x) => x.component === 'Well'), p = Object.values(a).find((x) => x.component === 'Pin');
   // covers derive: size-hug var-float
-  ok('a hugging instance whose width is bound to a token says hug and no binding, its minimum by its token; a filling axis says its token beside fill, a hugging one none',
-    e && e.width === 'hug' && e.bound === undefined && e.minWidth === 'Min width' && f && f.height === 'fill' && JSON.stringify(f.bound) === JSON.stringify({ height: 'Well height' }), [e, f]);
+  ok('a hugging instance whose width is bound to a token says hug and no binding, its minimum by its token; a hugging and filling one no binding either; a fixed axis its token as its size, its filling one no binding',
+    e && e.width === 'hug' && e.bound === undefined && e.minWidth === 'Min width' && f && f.height === 'fill' && f.bound === undefined
+    && p && p.width === 'Pin width' && p.height === 'fill' && p.bound === undefined, [e, f, p]);
 }
 
 

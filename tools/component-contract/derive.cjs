@@ -155,13 +155,11 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     const [w, h] = (QUARTER(n.rotation) && flows ? String(n.sizing).split('/').reverse() : String(n.sizing).split('/'));
     e.width = sizeFromFigma(w) || (b.w ?? n.w);
     e.height = sizeFromFigma(h) || (b.h ?? n.h);
-    // a size bound to a token while an instance fills: said beside the word, which the drawing's sizing keeps. Only an
-    // instance: a frame that hugs or fills loses the binding in Figma, so a library frame stored with one draws nothing of
-    // it, and a contract saying it would ask code for a size the design does not hold (a land's code reading of a frame's
-    // max-width showed it). Nor on an axis an instance hugs: Figma keeps that binding and draws nothing of it, the
-    // instance the size of its contents or its minimum whatever the variable holds (figma-fact:hug-ignores-bound-size),
-    // its minimum's own binding said apart (a nav slot hugging at its min-width token, its width bound beside it)
-    if (n.type === 'INSTANCE') for (const [k, word, t] of [['width', w, b.w], ['height', h, b.h]]) if (typeof t === 'string' && word !== 'HUG' && sizeFromFigma(word)) (e.bound = e.bound || {})[k] = t;
+    // (a size an instance binds to a token on an axis it hugs or fills is not said: Figma keeps that binding and draws
+    // nothing of it, the instance the size of its contents or its minimum whatever the variable holds
+    // (figma-fact:hug-ignores-bound-size), or its parent's share (figma-fact:size-binding-inert-under-fill), so a contract
+    // saying it would ask code for a size the design does not hold; on a fixed axis the size is the token, above, and a
+    // minimum's own binding is said apart, a nav slot hugging at its min-width token)
     // an auto layout that hugs but holds only layers placed out of its flow has nothing to hug: Figma keeps the size it
     // last had (a status icon's frame 16 high in 8 of padding, its icon scaled to it), so that size is the part's, where
     // it differs from its padding; hugging in CSS it would be its padding, and a placed layer's share of it unwritable
