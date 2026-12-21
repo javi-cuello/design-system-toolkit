@@ -2045,70 +2045,49 @@ export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = () => null, nameO
       s[`${id}.component`] = n; s[`${id}.key`] = keyOf(n); delete s[k];
     }
   }
-  // (an instance given a component by a swap whose layer it draws as that very component: the swap's key beside it,
-  // derive's withKeys, as the walk records one, so a markup written from this reading passes the swap on, to-markup
-  // keyOfSwap and swappedIn. A glyph by the key the module names it with; any other by the key the part drawn there was
-  // read with, where every one of that name has the one key. 2026-12-21: a navigation's header, content and footer
-  // slots, drawn empty from the reading)
-  // (the parts drawn at a combination, `v`'s when, or the base's with none: the base's, then each variant that holds
-  // wherever v does, v last, its remove, add and set over them; and what a variant that may hold with it adds beside
-  // them, so a part only some of v's combinations draw makes a name two keys answer to none)
+  // (an instance given a glyph the module names, by a swap whose layer it draws as that very component (a child of it
+  // read so): the swap's key beside it, derive's withKeys, as the walk records one, so a markup written from this reading
+  // passes the swap on, to-markup keyOfSwap)
+  // (the children read where the swap holds: the base's for the base, the base's and its own add's for an add, and for a
+  // set the base's and each add that may hold with it, as the set leaves their component and key)
+  const kids = (els, set = {}) => els.flatMap((a) => Object.entries(a)).map(([k, e]) => e && { parent: e.parent, kind: set[`${k}.kind`] || e.kind, component: `${k}.component` in set ? set[`${k}.component`] : e.component, key: `${k}.key` in set ? set[`${k}.key`] : e.key });
   const base = fromCode.anatomy || {}, vs = fromCode.variants || [];
-  const drawnAt = (v) => {
-    const at = new Map(Object.entries(base).filter(([, e]) => e).map(([k, e]) => [k, { ...e }]));
-    if (!v) return [...at].map(([id, e]) => ({ ...e, id }));
-    const LAID = ['kind', 'component', 'key', 'parent', 'with', 'withKeys'], sets = new Map();
-    const leaves = (u, id, e) => {
-      if (!sets.has(u)) { const by = new Map(); for (const [k, x] of Object.entries(u.set || {})) { const dot = k.lastIndexOf('.'), f = k.slice(dot + 1); if (LAID.includes(f)) by.set(k.slice(0, dot), { ...by.get(k.slice(0, dot)), [f]: x }); } sets.set(u, by); }
-      const x = sets.get(u).get(id); return x ? { ...e, ...x } : e;
-    };
-    const size = (u) => Object.keys(u.when || {}).length, holds = (u) => Object.entries(u.when || {}).every(([k, x]) => (v.when || {})[k] === x);
-    for (const u of [...vs.filter((w) => w !== v && holds(w)).sort((a, b) => size(a) - size(b)), v]) {
-      for (const k of u.remove || []) at.delete(k);
-      for (const [k, e] of Object.entries(u.add || {})) if (e) at.set(k, { ...e });
-      for (const [k, e] of at) at.set(k, leaves(u, k, e));
-    }
-    const may = vs.filter((u) => u !== v && !holds(u) && compatible(u, v)).flatMap((u) => Object.entries(u.add || {})).filter(([k, e]) => e && !Object.hasOwn(v.add || {}, k)).map(([k, e]) => [k, leaves(v, k, e)]);
-    return [...[...at], ...may].map(([id, e]) => ({ ...e, id }));
+  // (any other component a swap gives: the key of the part that draws it, in the boxes the instance's component says the
+  // prop swaps (to-markup swappedIn). Told by the instance, the prop and the value alone, over every form the base and
+  // each variant give each part: keys one variant states stand beside the values another does, so a key told by what one
+  // combination draws is wrong at the next. A name two keys answer to is keyed none. 2026-12-21: a navigation's header,
+  // content and footer slots, drawn empty from the reading)
+  const formsOf = (id) => {
+    const own = [base, ...vs.map((v) => v.add || {})].map((els) => els[id]).filter(Boolean);
+    return [...own, ...vs.flatMap((v) => (['kind', 'component', 'key', 'parent'].some((f) => `${id}.${f}` in (v.set || {}))
+      ? own.map((e) => ({ ...e, ...Object.fromEntries(['kind', 'component', 'key', 'parent'].filter((f) => `${id}.${f}` in v.set).map((f) => [f, v.set[`${id}.${f}`]])) })) : []))].filter((e) => e.kind === 'instance');
   };
-  // (what is drawn in a prop's place: at the instance itself, or in the boxes its component's swaps name, as to-markup
-  // finds a swap's content; a prop no component says is a swap has the instance's own children alone, a glyph's place)
-  const inPlace = (id, host, f, under) => { const at = (swapsAt(host, f) || ['']).map((d) => (d ? `${id}/${d}` : id)); return under.filter((e) => e.kind === 'instance' && at.includes(e.parent)); };
-  const keyIn = (id, host, f, v, under) => {
-    const n = whole(v);
-    if (n && under.some((e) => e.kind === 'instance' && e.parent === id && e.component === n && e.key === keyOf(n))) return keyOf(n);
-    const drawn = inPlace(id, host, f, under);
-    if (n && drawn.some((e) => e.component === n && e.key === keyOf(n))) return keyOf(n);
-    if (typeof v !== 'string' || !v || !swapsAt(host, f)) return null;
-    const keys = new Set(drawn.filter((e) => [nameOf(e), e.component].some((x) => typeof x === 'string' && (x === v || x.endsWith(`/${v}`)))).map((e) => e.key));
-    const key = keys.size === 1 ? [...keys][0] || null : null;
+  let drawn = null;
+  const placedKey = (id, f, v) => {
+    if (typeof v !== 'string' || !v) return null;
+    const boxes = new Set(formsOf(id).flatMap((e) => swapsAt(e, f) || []).map((d) => (d ? `${id}/${d}` : id)));
+    if (!boxes.size) return null;
+    drawn ||= [...new Set([base, ...vs.map((x) => x.add || {})].flatMap((els) => Object.keys(els)))].flatMap(formsOf);
+    const keys = new Set(drawn.filter((e) => boxes.has(e.parent) && [nameOf(e), e.component].some((x) => typeof x === 'string' && (x === v || x.endsWith(`/${v}`)))).map((e) => e.key || null));
+    const key = keys.size === 1 ? [...keys][0] : null;
     if (key) keyed(id, f, key);
     return key;
   };
-  const keysOf = (id, host, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => [f, keyIn(id, host, f, v, under)]).filter(([, k]) => k));
-  const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
-  { const under = drawnAt(null); for (const [id, e] of Object.entries(base)) give(id, e, under); }
-  for (const v of vs) { const own = Object.entries(v.add || {}); if (own.length) { const under = drawnAt(v); for (const [id, e] of own) give(id, e, under); } }
-  // (a set's keys stand for the base's (to-markup keysStated): stated wherever a variant gives the instance other props,
-  // swaps the instance itself, or changes what is drawn in a swap's place, all of them, a value it changes with no child
-  // drawing it keyed none, never the base's; one it keeps keeps its key unless another component is drawn there now)
-  // (fewest props first, so each reads the keys a variant it holds over has already stated)
-  for (const v of [...vs].sort((a, b) => Object.keys(a.when || {}).length - Object.keys(b.when || {}).length)) {
-    const set = v.set || {}, under = drawnAt(v), ids = new Set(under.filter((e) => e.kind === 'instance' && !Object.hasOwn(v.add || {}, e.id)).map((e) => e.id));
-    const changed = new Set([...(v.remove || []), ...Object.keys(v.add || {}), ...Object.keys(set).filter((k) => /\.(component|key|kind)$/.test(k)).map((k) => k.slice(0, k.lastIndexOf('.')))]);
-    const parents = new Set([...changed].flatMap((k) => [base, ...vs.map((u) => u.add || {})].map((a) => a[k] && a[k].parent)).filter(Boolean));
-    for (const id of ids) {
-      const stated = `${id}.with` in set;
-      if (!stated && !changed.has(id) && ![...parents].some((p) => p === id || p.startsWith(`${id}/`))) continue;
-      const on = landsOn(id, v), host = under.find((e) => e.id === id);
-      if (!on.length) continue;
-      const w = host.with && typeof host.with === 'object' ? host.with : {}, ks = keysOf(id, host, w, under);
-      const had = [host, ...on].map((e) => e.withKeys).find((x) => x && typeof x === 'object');
-      if (!Object.keys(ks).length && !had) continue;
-      const kept = Object.fromEntries(Object.entries(had || {}).filter(([f]) => on.some((e) => (e.with || {})[f] === w[f]) && !inPlace(id, host, f, under).length && !changed.has(id)));
-      const now = { ...kept, ...ks }, same = had && Object.keys(now).length === Object.keys(had).length && Object.entries(now).every(([f, k]) => had[f] === k);
-      if (stated || !same) (v.set ||= {})[`${id}.withKeys`] = now;
-    }
+  const keysOf = (id, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => { const n = whole(v);
+    return [f, n && under.some((e) => e && e.parent === id && e.kind === 'instance' && e.component === n && e.key === keyOf(n)) ? keyOf(n) : placedKey(id, f, v)]; }).filter(([, k]) => k));
+  const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
+  for (const [id, e] of Object.entries(base)) give(id, e, kids([base]));
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) give(id, e, kids([base, v.add]));
+  for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {})) {
+    if (!k.endsWith('.with')) continue;
+    const id = k.slice(0, -'.with'.length), on = landsOn(id, v), w = v.set[k] && typeof v.set[k] === 'object' ? v.set[k] : {};
+    const ks = keysOf(id, w, kids([base, ...(fromCode.variants || []).filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
+    // (a set's keys stand for the base's (to-markup keysStated): so where any element it lands on is keyed, it states them
+    // all, a value it keeps keeping its key and one it changes with no child drawing it keyed none, never the base's)
+    const had = on.map((e) => e.withKeys).find((x) => x && typeof x === 'object');
+    if (!Object.keys(ks).length && !had) continue;
+    const kept = Object.fromEntries(Object.entries(had || {}).filter(([f]) => on.some((e) => (e.with || {})[f] === w[f])));
+    v.set[`${id}.withKeys`] = { ...kept, ...ks };
   }
   return out;
 }

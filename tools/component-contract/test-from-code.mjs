@@ -948,23 +948,27 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('labelGlyphs: a slot given a component drawn inside the instance, in a box of its own or by its Figma name, records its key, a variant\'s too; two of the name with two keys, one inside an instance placed there, and words that are no swap, none',
     JSON.stringify(slotted.anatomy.nav.withKeys) === '{"slot <Header>":"kh","slot <Content>":"kl","slot <Footer>":"kf"}' && JSON.stringify(slotted.variants[0].set['nav.withKeys']) === '{"slot <Header>":"ko"}'
     && !unsaid.anatomy.nav.withKeys, JSON.stringify([slotted.anatomy.nav.withKeys, slotted.variants, unsaid.anatomy.nav]));
-  // (2026-12-21, review: a swap's key was taken from the parts as the base draws them, not as the combination it is
-  // stated for does)
+  // (2026-12-21, two reviews: a swap's key told by what one combination draws is stated at others too, where a variant's
+  // keys stand beside the values another gives: told by the instance, the prop and the value alone, it is right at each)
   { const part = (component, key, parent = 'nav') => ({ kind: 'instance', parent, component, key }), K = (o) => JSON.stringify(o);
     const nav = (variants, more = {}) => ({ anatomy: { root: { kind: 'container' }, nav: { ...part('Nav', 'kn', 'root'), with: { slot: 'Card' } }, 'nav/a': part('A/Card', 'k1'), ...more }, variants });
     const at = { swapsAt: (e, f) => (e.component === 'Nav' && f === 'slot' ? [''] : e.component === 'Nav2' && f === 'alt' ? [''] : null) };
     const read = (r, o = at, g = {}) => { labelGlyphs(r, g, o); return r; }, said = (r, i = 0) => K((r.variants[i].set || {})['nav.withKeys']);
-    const put = { when: { v: 1 }, remove: ['nav/a'], add: { 'nav/b': part('B/Card', 'k2') } };
-    const both = read(nav([{ ...put, set: { 'nav.with': { slot: 'Card' } } }])), silent = read(nav([{ ...put }]));
-    ok('labelGlyphs: a variant that takes the part out and draws another of the name there states that one\'s key, whether it restates the props or not', said(both) === '{"slot":"k2"}' && said(silent) === '{"slot":"k2"}' && K(both.anatomy.nav.withKeys) === '{"slot":"k1"}', K([both, silent]));
-    const other = read(nav([{ when: { v: 1 }, set: { 'nav/a.component': 'B/Card', 'nav/a.key': 'k2' } }, { when: { v: 2 }, set: { 'nav/a.component': 'Row', 'nav/a.key': 'k3' } }, { when: { v: 3 }, set: { 'root.width': 10 } }]));
-    ok('labelGlyphs: a variant that changes only the part drawn there states its key, none where its name is not the value\'s; one that changes nothing there states none', said(other) === '{"slot":"k2"}' && said(other, 1) === '{}' && said(other, 2) === undefined, K(other.variants));
+    const at2 = (r) => [{}, { a: true }, { b: true }, { a: true, b: true }].map((w) => { const e = expand(r, w); return [e.nav.with, e.nav.withKeys || {}, Object.entries(e).filter(([, x]) => x.parent === 'nav').map(([, x]) => x.key)]; });
+    const two = [[{ when: { v: 1 }, remove: ['nav/a'], add: { 'nav/b': part('B/Card', 'k2') }, set: { 'nav.with': { slot: 'Card' } } }], [{ when: { v: 1 }, remove: ['nav/a'], add: { 'nav/b': part('B/Card', 'k2') } }],
+      [{ when: { v: 1 }, set: { 'nav/a.component': 'B/Card', 'nav/a.key': 'k2' } }], [{ when: { a: true }, set: { 'nav/a.component': 'B/Card', 'nav/a.key': 'k2' } }, { when: { b: true }, set: { 'nav.with': { slot: 'Card', title: 'x' } } }]].map((v) => read(nav(v)));
+    ok('labelGlyphs: a name two components drawn in the swap\'s place answer to, whichever variant draws the other, is keyed at no combination', two.every((r) => !K(r).includes('withKeys')), K(two));
+    const moves = [[{ when: { a: true }, set: { 'nav.with': { slot: 'Row' }, 'nav/a.component': 'Row', 'nav/a.key': 'k3' } }, { when: { b: true }, set: { 'root.width': 10 } }], [{ when: { a: true }, set: { 'nav.with': { slot: 'Row' }, 'nav/a.component': 'Row', 'nav/a.key': 'k3' } }, { when: { b: true }, remove: ['nav/a'] }]].map((v) => read(nav(v)));
+    ok('labelGlyphs: a variant that swaps the part and its value states that one\'s key, wherever it holds with another', moves.every((r) => at2(r).every(([w, k]) => k.slot === { Card: 'k1', Row: 'k3' }[w.slot])), K(moves.map(at2)));
+    // (two swaps in one place, one part hidden by a variant that changes no prop)
+    const g = (asset) => ({ kind: 'graphic', parent: 'nav', asset }), pair = { anatomy: { root: { kind: 'container' }, nav: { ...part('Nav', 'kn', 'root'), with: { lead: 'Plus', trail: 'Cross' } }, 'nav/l': g('Plus'), 'nav/t': g('Cross') },
+      variants: [{ when: { a: true }, set: { 'nav.with': { lead: 'Plus', trail: 'Check' }, 'nav/t.asset': 'Check' } }, { when: { b: true }, remove: ['nav/l'] }] };
+    read(pair, { swapsAt: () => [''] }, { Plus: 'kp', Cross: 'kx', Check: 'kc' });
+    ok('labelGlyphs: two glyphs swapped in one place, one hidden by a variant that changes no prop: each value keeps its own key at every combination', at2(pair).every(([w, k]) => k.lead === 'kp' && k.trail === { Cross: 'kx', Check: 'kc' }[w.trail]), K(at2(pair)));
     const host = read(nav([{ when: { v: 1 }, set: { 'nav.component': 'Nav2', 'nav.key': 'kn2', 'nav.with': { alt: 'Card' } } }]));
     ok('labelGlyphs: a variant that swaps the instance itself has its props judged by the component it leaves there', said(host) === '{"alt":"k1"}', K(host.variants));
     const hidden = read(nav([{ when: { v: 1 }, remove: ['nav/a'], set: { 'nav.with': { slot: 'Card', title: 'x' } } }]));
     ok('labelGlyphs: a value a variant keeps, with nothing drawn in its place there, keeps its key', said(hidden) === '{"slot":"k1"}', K(hidden.variants));
-    const over = read(nav([{ when: { v: 1 }, set: { 'nav/a.component': 'B/Card', 'nav/a.key': 'k2' } }, { when: { v: 1, w: 1 }, set: { 'nav.with': { slot: 'Card' } } }]));
-    ok('labelGlyphs: a variant\'s keys are the parts\' as every variant it holds over leaves them', said(over, 1) === '{"slot":"k2"}', K(over.variants));
     const box = { 'nav/box': { kind: 'container', parent: 'nav' }, 'nav/box/f': part('Fixed/Card', 'k9', 'nav/box') };
     const fixed = nav([], box); delete fixed.anatomy['nav/a']; read(fixed);
     const beside = read(nav([], box));
