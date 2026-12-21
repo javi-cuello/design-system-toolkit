@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState, releaseStates } from './cdp.mjs';
@@ -226,6 +227,24 @@ try {
   const other = await within(10_000, attach(win), 'attach a window');
   ok('newPage opens a window of its own, attachable', win.id !== page.id && await other.evaluate('1') === 1);
   other.close();
+
+  // a browser that goes away, or stops answering, while a window is asked for fails the call (report aa1e3809: a reader
+  // whose Chrome was killed then waited 48 minutes): a stand-in that shakes hands, then closes on the first command or
+  // says nothing, and one that never shakes hands
+  for (const [how, said] of [['close', /closed the DevTools connection before it had opened a window/], ['mute', /has not opened a window in 0\.4s/], ['deaf', /has not opened it in 0\.4s/]]) {
+    const held = new Set();
+    const fake = createServer((q, s) => s.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${fake.address().port}/x` })));
+    fake.on('upgrade', (q, sock) => {
+      held.add(sock); sock.on('error', () => {});
+      if (how === 'deaf') return;
+      sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`);
+      sock.on('data', () => { if (how === 'close') sock.destroy(); });
+    });
+    await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+    const e = await failure(within(5000, newPage(`http://127.0.0.1:${fake.address().port}`, { timeout: how === 'close' ? 4000 : 400 }), 'newPage hung'));
+    ok(`newPage fails when the browser goes: ${how}`, e instanceof Error && said.test(e.message));
+    for (const s of held) s.destroy(); fake.close();
+  }
 
   const tabs = pool(CDP);
   const a = await within(10_000, tabs.acquire(), 'acquire');

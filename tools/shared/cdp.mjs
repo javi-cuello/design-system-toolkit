@@ -24,6 +24,13 @@ import { join } from 'node:path';
 import { reapChromes } from './chromes.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* No wait on the browser is without a ceiling: a request to its DevTools endpoint fails after 90 s, as a command does. */
+const ask = (url, timeout = 90_000) => fetch(url, { signal: AbortSignal.timeout(timeout) });
+/* `p`, or a refusal when the socket closes or 90 s pass first. */
+const orClosed = (ws, p, what, timeout = 90_000) => { let timer; return Promise.race([p, new Promise((_, rej) => {
+  ws.addEventListener('close', () => rej(new Error(`the browser closed the DevTools connection before it had ${what}`)));
+  timer = setTimeout(() => { rej(new Error(`the browser has not ${what} in ${timeout / 1000}s: it has stopped answering`)); ws.close(); }, timeout);
+})]).finally(() => clearTimeout(timer)); };
 
 /*
  * What a headless browser needs to measure the same thing every time: no
@@ -120,7 +127,7 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
     if (!at) continue;
     const endpoint = `http://127.0.0.1:${at}`;
     // (`profile` is the folder it runs in: a caller's own, or the temporary one close() removes)
-    if (await fetch(`${endpoint}/json/version`).then((r) => r.ok, () => false)) return { endpoint, close, profile: dir };
+    if (await ask(`${endpoint}/json/version`).then((r) => r.ok, () => false)) return { endpoint, close, profile: dir };
   }
   const why = failed || `DevTools did not open in ${timeout / 1000}s`, timedOut = !failed; // (read before close(), whose kill sets failed)
   await close();
@@ -145,7 +152,7 @@ export async function pageTarget(cdp, tries = 30) {
     /* The whole fetch, not only the parse: a browser that is not up yet
        rejects the fetch, and a catch on `.json()` alone let that reject the
        run with a stack instead of the message below. */
-    const list = await fetch(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
+    const list = await ask(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
     const page = list.find((t) => t.type === 'page');
     if (page && last && page.id === last) return page;
     last = page ? page.id : null;
@@ -166,10 +173,12 @@ export async function pageTarget(cdp, tries = 30) {
  * target it returns is attached to directly, so the settling race
  * `pageTarget` guards against does not apply.
  */
-export async function newPage(cdp) {
-  const { webSocketDebuggerUrl } = await (await fetch(`${cdp}/json/version`)).json();
+/* A browser that goes away while the window is asked for fails the call: nothing listened for the close here, the one wait
+   with no ceiling found on the path of a reader that sat 48 minutes on a measuring slot after its Chrome was killed (report aa1e3809). */
+export async function newPage(cdp, { timeout = 90_000 } = {}) {
+  const { webSocketDebuggerUrl } = await (await ask(`${cdp}/json/version`, timeout)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+  await orClosed(ws, new Promise((res) => ws.addEventListener('open', res)), 'opened it', timeout);
   const reply = new Promise((res, rej) => {
     ws.addEventListener('message', (e) => {
       const m = JSON.parse(e.data);
@@ -178,10 +187,10 @@ export async function newPage(cdp) {
     });
   });
   ws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }));
-  const { targetId } = await reply;
+  const { targetId } = await orClosed(ws, reply, 'opened a window', timeout);
   ws.close();
   for (let i = 0; i < 50; i++) {
-    const list = await fetch(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
+    const list = await ask(`${cdp}/json/list`).then((r) => r.json()).catch(() => []);
     const page = list.find((t) => t.id === targetId);
     if (page) return page;
     await new Promise((r) => setTimeout(r, 100));
@@ -242,10 +251,7 @@ export async function attach(page) {
     if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; trouble.push(`exception: ${(d.exception?.description || d.text || '').split('\n')[0].slice(0, 200)}${from(d.url || d.stackTrace?.callFrames?.[0]?.url)}`); }
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') trouble.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)}${from(m.params.stackTrace?.callFrames?.[0]?.url)}`);
   });
-  await new Promise((res, rej) => {
-    ws.addEventListener('open', res);
-    ws.addEventListener('close', () => rej(new Error('the browser closed the DevTools connection before it opened')));
-  });
+  await orClosed(ws, new Promise((res) => ws.addEventListener('open', res)), 'opened it');
   /* And a reply that never comes is the same silence by another route. Ninety
      seconds is longer than any single render here and shorter than a person's
      patience with a run that has already stopped doing anything. */
@@ -508,7 +514,7 @@ export function pool(endpoint, env = {}) {
     async discard(tab) {
       if (!tab) return;
       tab.close();
-      await fetch(`${endpoint}/json/close/${tab.id}`).catch(() => {});
+      await ask(`${endpoint}/json/close/${tab.id}`).catch(() => {});
     },
   };
 }
