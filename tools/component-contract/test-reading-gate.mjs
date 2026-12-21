@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses, judgeFalls, baseUsable } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses, judgeFalls, baseUsable , takeBase } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -718,6 +718,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   put('0123456789abcdef0123456789abcdef01234567.json', { parts: parts({ leg: 'second' }), counts: {} }, 1);
   ok('…and reads only entries named for that project and leg: one under no such name is none kept', missSaid(parts({ leg: 'second' })) === 'none kept for it' && missSaid(parts({ label: 'other' })) === 'none kept for it');
   delete process.env.TOOLKIT_READING_GATE_CACHE;
+  fs.rmSync(d, { recursive: true, force: true });
+}
+// takeBase: the base copy carries knowledge/ where the base has it (a reader reads knowledge/ui/components; without it an
+// outside library's base read broke on ENOENT and a fall already on main was refused as the change's), and none where not
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'take-base-')), git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  for (const f of ['tools/a.mjs', 'standards/s.md']) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), 'x'); }
+  git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'a');
+  const bare = git('rev-parse', 'HEAD').stdout.trim();
+  fs.mkdirSync(path.join(d, 'knowledge/ui/components'), { recursive: true }); fs.writeFileSync(path.join(d, 'knowledge/ui/components/button.md'), 'x');
+  git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'b');
+  const withK = git('rev-parse', 'HEAD').stdout.trim();
+  const t1 = takeBase(d, withK, path.join(d, 'out1')), t2 = takeBase(d, bare, path.join(d, 'out2'));
+  ok('takeBase: a base with knowledge/ gives its pages beside tools', fs.existsSync(path.join(t1, '..', 'knowledge/ui/components/button.md')) && fs.existsSync(path.join(t1, 'a.mjs')));
+  ok('takeBase: a base without knowledge/ is taken out all the same', fs.existsSync(path.join(t2, 'a.mjs')) && !fs.existsSync(path.join(t2, '..', 'knowledge')));
   fs.rmSync(d, { recursive: true, force: true });
 }
 console.log(`${n} passed`);

@@ -723,6 +723,18 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
    beside the private readings, never after them); its base lines are the copy's own ledger's, so the live checkout's
    state never enters. Each line masked (maskHeld), a failure of any step a skip; lines said library by library.
    { lines, failed, skipped (count), judged } */
+/* The base's tools, standards and knowledge (where the base has it) taken out of `repo` at `base` into `to`, through one
+   archive → the tools folder. A reader reads the knowledge pages (knowledge/ui/components): without them an outside
+   library's base read broke on ENOENT and fell back to its ledger line, a fall already on the base refused as the
+   change's (2026-12-21). Tested by test-reading-gate.mjs. */
+export function takeBase(repo, base, to) {
+  const has = (d) => { try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${base}:${d}`], { stdio: 'ignore' }); return true; } catch { return false; } };
+  const tar = `${to}.tar`;
+  execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' });
+  fs.mkdirSync(to);
+  execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
+  return path.join(to, 'tools');
+}
 export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null } = {}) {
   const projects = req('../snapshot/projects.cjs');
   const onBaseOf = new Map(), onBase = (c) => (onBaseOf.has(c) ? onBaseOf.get(c) : onBaseOf.set(c, spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', c, base], { stdio: 'ignore' }).status === 0).get(c));
@@ -873,18 +885,9 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   }
   // (by its real path: the store a copy registers is matched by it, and macOS's temp folder is a link)
   const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-')));
-  // (the base's tools, standards and knowledge taken out once, when a project first needs them: a reader that reads the
-  // knowledge pages (knowledge/ui/components) broke on a base without them, and the outside library fell back to its
-  // ledger line, a fall already on the base refused as this change's, 2026-12-21)
+  // (the base's tools, standards and knowledge taken out once, when a project first needs them: takeBase)
   let taken = null;
-  const baseTools = () => (taken ||= (async () => {
-    const tar = path.join(work, 'base.tar'), to = path.join(work, 'base-code');
-    const has = (d) => { try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${base}:${d}`], { stdio: 'ignore' }); return true; } catch { return false; } };
-    execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' });
-    fs.mkdirSync(to);
-    execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
-    return path.join(to, 'tools');
-  })());
+  const baseTools = () => (taken ||= (async () => takeBase(repo, base, path.join(work, 'base-code')))());
   let judged = 0, failed = false, layoutRed = false, warned = 0, outsideJudged = 0, outsideSkipped = 0;
   // (the outside reading, awaited before `work` goes, so no eval is left reading a folder removed under it)
   let outside = Promise.resolve(null);
