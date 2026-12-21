@@ -10,6 +10,8 @@ export const componentOf = (where) =>
 // alone is what a row is matched on, so the layer is a field beside it, and a
 // layer renamed in the file never mints a second row.
 export const placeOf = (r) => String((r && r.where) || "") + (r && r.layer ? " › " + r.layer : "");
+// The node to open for it: the layer's, else the component's. `node` stays the component's, which its page is found by.
+export const openNodeOf = (r) => (r && (r.layerNode || r.node)) || null;
 
 // Is an audit row still in the queue? One definition, for the row writer
 // (node) and the dashboard (browser) alike: a row is settled when a pass has

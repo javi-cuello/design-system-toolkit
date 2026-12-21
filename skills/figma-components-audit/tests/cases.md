@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
-**Walked: 2026-12-21 for 2.71.0** — A161 and A162 added (reports 17562997, a1baaaad); `node tests/test-audit.mjs` 220 of 220 (216 of 220 before the change), `node tests/test-from-snapshot.mjs` 31 of 31, `tools/figma-audit/test-fix-queue.mjs` 34 of 34 (32 of 34 before).
+**Walked: 2026-12-21 for 2.71.0** — A161 and A162 added (reports 17562997, a1baaaad); `node tests/test-audit.mjs` 226 of 226 (216 of 220 before the change; 219 of 226 before its review's fixes), `node tests/test-from-snapshot.mjs` 31 of 31, `tools/figma-audit/test-fix-queue.mjs` 36 of 36 (32 of 34 before).
 
 **Walked: 2026-12-17 for 2.70.0** — A117 and A146 changed (S2 H1, figma-standard 2.41.0 rule 40): an icon-only component's name is its caller's in code, so `accessibility|name` is gone; no text, no property and no annotation raise nothing, live or stored; `node tests/test-audit.mjs` 216 of 216 (215 of 216 before the change), `node tests/test-from-snapshot.mjs` 31 of 31 (30 of 31 before).
 
@@ -2207,12 +2207,12 @@ Runs: node tests/test-probes.mjs — "the grid fix keeps the recorded option ord
 
 ## A161 · A finding raised in several variants is one candidate naming them all — WALKED 2026-12-21
 Fixture: the library slice with a raw stroke weight on the frames of two `Chip` variants.
-Assert: one candidate holds `tokens|strokeWeight|/` and its text names every variant; no set returns two candidates under one key.
+Assert: one candidate holds `tokens|strokeWeight|/` and its text names every variant; no set returns two candidates under one key; the worst severity leads with its own advice; a nested layer's other variants are named; two layers of one name on two paths stay two candidates; forty variants read as the first and a count.
 Negative: before, each variant's frame gave its own candidate under the one key, and the row writer kept the last, so the queue named one variant of several (report 17562997).
 Runs: node tests/test-audit.mjs; control: on 2.70.0 it fails.
 
 ## A162 · A candidate carries the layer it is on, and its node — WALKED 2026-12-21
 Fixture: the same slice with a raw gap on a nested layer, and a stored row filed with no layer.
-Assert: the candidate has `layer` "Header › Days" and that layer's `node`; the stored row is found again by its key, takes the layer, and the queue's Where cell reads component › layer, linked to the layer.
+Assert: the candidate has `layer` "Header › Days" and that layer's `node`, found by the node itself: a finding gathered over the variants sits on the first node that has it, and a layer name holding a / or a | keeps its place; the stored row is found again by its key, takes the layer, and the queue's Where cell reads component › layer, linked to the layer.
 Negative: before, a row named and linked only the set, so whoever fixed it searched for the layer (report a1baaaad). The layer is never part of what a row is matched on: a renamed layer would mint a second row.
 Runs: node tests/test-audit.mjs and tools/figma-audit/test-fix-queue.mjs; control: on 2.70.0 both fail.

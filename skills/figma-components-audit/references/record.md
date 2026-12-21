@@ -68,7 +68,7 @@ The writer mints the key and matches a row already there by owner, component and
 
 **A scan that no longer raises a finding closes its row**. Without that, an audit can only ever add, and the queue reports findings that no longer exist. A full scan read the file, so it may stamp. It matches on the row's `check`, the scanner's own wording, never on `fix`. The judge's rewrite does not match by design, and matching on it clears everything.
 
-**With no API key for the dashboard's judge**, `bin/audit <project> <fileKey>` runs the scanners through the project's service and writes a payload. The session judges it, and a dropped finding moves to `dismissed` with its reason. Then `bin/audit --file <payload>` shows what filing would add and close, and adding `--write` files it.
+**With no API key for the dashboard's judge**, `bin/audit <project> <fileKey>` runs the scanners through the project's service and writes a payload. The session judges it, and a dropped finding moves to `dismissed` with its reason. Then `bin/audit --file <payload>` shows what filing would add and close, and adding `--write` files it. For a few components, add `--target <component>` once per component to the first command: it scans those alone, as a partial run that closes no row.
 
 **With no record** (a one-off conversation run), file the findings into a scratch record, never the project's. Running `node tools/figma-audit/rows.mjs --data <scratchpad>/audit/<fileKey>.json` with the payload on stdin creates it. Render the queue from it as from a record, then delete it. It is never offered as the project's record.
 

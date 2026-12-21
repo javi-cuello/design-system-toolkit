@@ -261,13 +261,15 @@ async function fileStage(owner, target, read, findings, dismissed) {
   if (!r || !r.ok) throw new Error((r && r.error) || "the service did not file the rows");
   return r;
 }
+// What tells one candidate of a set from another: its key, as the row writer finds a row; its words only without one.
+const candidateId = (set, c) => set + "\n" + (c.key || c.text);
 async function fileRows(judged, scan) {
   // The components stage's bucket rule (stages.json: buckets.json, first-listed wins), through bucketFor as every
   // runner files it. A service too old to send the list still sends buckets.json, which is all a `from` rule reads.
   const sc = await api.scripts();
   const comps = stagesFor(sc.stages, "dashboard").find((s) => s.id === "components") || { buckets: { from: true } };
   const findings = [], dismissed = [];
-  const keptText = new Set(), why = {};
+  const keptIds = new Set(), why = {};
   for (const entry of judged) {
     for (const d of (entry.dropped || [])) if (typeof d.i === "number") why[entry.set + "\n" + d.i] = d.why || "";
     const scannedSet = scan.audited.find((s) => s.set === entry.set) || {};
@@ -279,6 +281,7 @@ async function fileRows(judged, scan) {
       const match = (typeof f.i === "number" && cands[f.i]) || cands.find((c) => c.text === f.text);
       findings.push({
         where: entry.set, node: scannedSet.id || null,
+        ...(match && match.layer ? { layer: match.layer, layerNode: match.node } : {}),
         // The scanner's OWN wording is the row's `check`, kept because
         // verification re-scans and compares against what the scanner says.
         // `fix` holds the judge's tightened rewrite, which by design does
@@ -293,7 +296,7 @@ async function fileRows(judged, scan) {
         // The scanner's own fix when it has one; the judge's reason otherwise.
         rec: [(match && match.advice) || f.why || "Decide how to handle it."]
       });
-      keptText.add(entry.set + "\n" + ((match && match.text) || f.text));
+      if (match) keptIds.add(candidateId(entry.set, match));
     }
   }
   /*
@@ -315,7 +318,7 @@ async function fileRows(judged, scan) {
   for (const e of scan.audited) {
     if (!answered.has(e.set)) continue;
     (e.candidates || []).forEach((c, i) => {
-      if (!keptText.has(e.set + "\n" + c.text)) dismissed.push({ where: e.set, check: c.text, key: c.key, why: why[e.set + "\n" + i] || "" });
+      if (!keptIds.has(candidateId(e.set, c))) dismissed.push({ where: e.set, check: c.text, key: c.key, why: why[e.set + "\n" + i] || "" });
     });
   }
   // A scan that skipped nothing returns measures; one that skipped anything
@@ -471,7 +474,7 @@ async function judgeOnce(items, count, rules, judgeTemplate) {
     RULINGS: (rules.rulings || []).map((r) => "- " + r).join("\n"),
     CANDIDATES: JSON.stringify(items.map((e) => ({
       set: e.set, axes: e.axes,
-      candidates: e.candidates.map((c, i) => ({ i: i, sev: c.sev, rule: c.rule, text: c.text }))
+      candidates: e.candidates.map((c, i) => ({ i: i, sev: c.sev, rule: c.rule, ...(c.layer ? { layer: c.layer } : {}), text: c.text }))
     })), null, 1),
   });
   return await askClaude.json(prompt, { max_tokens: Math.min(16000, 1500 + 600 * count), spend: runSpend, use: "judge" });
@@ -601,11 +604,11 @@ async function otherStages(scan, rules, runId) {
   // refused" and "never looked at" are not the same claim, and only the first
   // may close a row.
   const dismissedOf = (entries, kept, judged) => {
-    const held = new Set(kept.map((k) => k.entry.set + "\n" + k.cand.text));
+    const held = new Set(kept.map((k) => candidateId(k.entry.set, k.cand)));
     const seen = judged ? new Set(judged) : null;
     const out = [];
     for (const e of entries) (seen && !seen.has(e.set) ? [] : (e.candidates || [])).forEach((c, i) => {
-      if (!held.has(e.set + "\n" + c.text)) out.push({ where: e.set, check: c.text, key: c.key, why: (judgeAll.why || {})[e.set + "\n" + i] || "" });
+      if (!held.has(candidateId(e.set, c))) out.push({ where: e.set, check: c.text, key: c.key, why: (judgeAll.why || {})[e.set + "\n" + i] || "" });
     });
     return out;
   };

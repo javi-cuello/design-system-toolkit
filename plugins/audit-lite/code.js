@@ -1261,7 +1261,7 @@ function bucketFor(stage, rule, { rulesFile = null, own = null } = {}) {
  */
 function findingOf(entry, c, stage, { rulesFile = null } = {}) {
   if (!c.advice) throw new Error(`a ${c.rule} candidate (${c.key}) carries no advice; the scanner that raised it needs its fix written`);
-  return { where: entry.set, ...(c.layer ? { layer: c.layer } : {}), node: c.node || entry.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
+  return { where: entry.set, ...(c.layer ? { layer: c.layer } : {}), ...(c.node ? { layerNode: c.node } : {}), node: entry.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
     sev: c.sev === "error" ? "error" : c.sev === "preference" ? "pref" : "warn", fix: [c.text], rec: [c.advice] };
 }
 
@@ -6437,8 +6437,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const overlay={};
       const nested=new Set(); let nestedMains=0; // every nested instance's layer and main names, for the Accessibility section's Name line
       const fixedText={}, offPaint={}, orphan={}, rawSize={}, smallText={}, deadSpread={};
-      // Which variant and which node a finding of the walk was raised on, for placed() below.
-      const raisedOn=new Map();
+      // `on`, on a finding or on what is gathered for one: the variant and the node it was first seen on, for placed() below.
       const walk=async(n,path,par)=>{
         if(n.type==="SLOT") return;
         const from=F.length;
@@ -6466,13 +6465,13 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           advice:"Replace the group with a frame (Frame selection, \u2325\u2318G) and give the frame auto layout."});
         // figma-standard rule 34: a layer some sibling variant shows (a focus ring, a spinner) is variant-driven.
         if(n.visible===false&&!(n.componentPropertyReferences&&n.componentPropertyReferences.visible)&&!shown.has(at))
-          F.push({sev:"hygiene",rule:"structure",key:"structure|hidden|"+at,text:'"'+n.name+'" is hidden in every variant and no property shows it, so it ships in every instance and nobody can turn it on',
+          F.push({every:true,sev:"hygiene",rule:"structure",key:"structure|hidden|"+at,text:'"'+n.name+'" is hidden in every variant and no property shows it, so it ships in every instance and nobody can turn it on',
             advice:"Delete the layer, or wire its visibility to a boolean property if people should be able to show it."});
         // Text with a fixed height clips a longer label or a translation instead of
         // growing (probes.js §3.10f, moved here 2026-11-20). textAutoResize alone
         // decides; FILL in auto layout grows with its parent, and a truncation is a choice.
         if(shown.has(at)&&n.type==="TEXT"&&n.textAutoResize==="NONE"&&n.layoutSizingVertical!=="FILL"&&n.textTruncation!=="ENDING"&&!(typeof n.maxLines==="number"&&n.maxLines>0)){
-          const e=(fixedText[at]=fixedText[at]||{name:n.name,w:Math.round(n.width),h:Math.round(n.height),variants:[]}); e.variants.push(curV); }
+          const e=(fixedText[at]=fixedText[at]||{name:n.name,w:Math.round(n.width),h:Math.round(n.height),variants:[],on:{v:curNode,n}}); e.variants.push(curV); }
         // figma-standard rule 26: text under the settings' minText is hard to read at
         // all, whatever its contrast (probes.js §3.7b, moved here 2026-11-20). Disabled
         // variants are exempt, as for contrast. A text of mixed sizes is read by its
@@ -6480,11 +6479,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         if(TOK.minText&&shown.has(at)&&n.type==="TEXT"&&!curDisabled){
           let fs=typeof n.fontSize==="number"?n.fontSize:null;
           if(fs===null&&typeof n.getStyledTextSegments==="function"){ try{ fs=Math.min(...n.getStyledTextSegments(["fontSize"]).map(x=>x.fontSize)); }catch(e){ fs=null; } }
-          if(typeof fs==="number"&&Number.isFinite(fs)&&fs<TOK.minText){ const e=(smallText[at]=smallText[at]||{name:n.name,sizes:new Set(),variants:[]}); e.sizes.add(fs); e.variants.push(curV); } }
+          if(typeof fs==="number"&&Number.isFinite(fs)&&fs<TOK.minText){ const e=(smallText[at]=smallText[at]||{name:n.name,sizes:new Set(),variants:[],on:{v:curNode,n}}); e.sizes.add(fs); e.variants.push(curV); } }
         // A paint, stroke or effect switched off in the panel still carries its colour
         // and binding into Dev Mode and generated code (probes.js §3.10a).
         if(n.type!=="INSTANCE"&&shown.has(at)) for(const prop of ["fills","strokes","effects"]){ const arr=n[prop];
-          if(Array.isArray(arr)&&arr.some(x=>x&&x.visible===false)){ const k=at+"|"+prop; const e=(offPaint[k]=offPaint[k]||{name:n.name,prop,variants:[]}); e.variants.push(curV); } }
+          if(Array.isArray(arr)&&arr.some(x=>x&&x.visible===false)){ const k=at+"|"+prop; const e=(offPaint[k]=offPaint[k]||{name:n.name,prop,variants:[],on:{v:curNode,n}}); e.variants.push(curV); } }
         // A shadow's spread draws only on a rectangle or an ellipse, or on a frame or component that clips its content
         // and has a visible fill of 1% or more (knowledge/ui/design/visual.md, from the Plugin API's Effect page and
         // Figma's help); anywhere else it is kept and nothing draws. A spread bound to a variable counts even when the
@@ -6495,18 +6494,18 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const filled=Array.isArray(n.fills)&&n.fills.some(p=>p&&p.visible!==false&&def(p.opacity,1)>=0.01);
           const frame=n.type==="FRAME"||n.type==="COMPONENT";
           const KIND={TEXT:"a text layer",VECTOR:"a vector",GROUP:"a group",BOOLEAN_OPERATION:"a boolean shape",LINE:"a line",POLYGON:"a polygon",STAR:"a star",COMPONENT_SET:"a component set",SECTION:"a section"};
-          if(!shape&&!(frame&&n.clipsContent===true&&filled)){ const e=(deadSpread[at]=deadSpread[at]||{name:n.name,frame,why:!frame?"it is "+(KIND[n.type]||"a layer of that kind"):!filled?"it has no visible fill":"Clip content is off",variants:[]}); e.variants.push(curV); } }
+          if(!shape&&!(frame&&n.clipsContent===true&&filled)){ const e=(deadSpread[at]=deadSpread[at]||{name:n.name,frame,why:!frame?"it is "+(KIND[n.type]||"a layer of that kind"):!filled?"it has no visible fill":"Clip content is off",variants:[],on:{v:curNode,n}}); e.variants.push(curV); } }
         // An instance whose main component cannot be resolved, or sits outside the
         // document with no publish key, stops receiving updates while it keeps looking
         // right (probes.js §3.10d). A remote main with a key is not judged: proving it
         // gone means importing it, and the scanner writes nothing to the file.
         if(n.type==="INSTANCE"&&typeof n.getMainComponentAsync==="function"){
           const m=await mainOf(n);
-          if(!m||(!m.parent&&!m.key)){ const e=(orphan[at]=orphan[at]||{name:n.name,variants:[]}); e.variants.push(curV); } }
+          if(!m||(!m.parent&&!m.key)){ const e=(orphan[at]=orphan[at]||{name:n.name,variants:[],on:{v:curNode,n}}); e.variants.push(curV); } }
         // min/max width and height are layout constraints a size token should hold;
         // fixed geometry (an icon, a ring) is drawn, not constrained, so only these four are read.
         if(n.type!=="INSTANCE") for(const k of ["minWidth","maxWidth","minHeight","maxHeight"])
-          if(typeof n[k]==="number"&&n[k]>0&&!b(n,k)){ const e=(rawSize[k+"|"+at]=rawSize[k+"|"+at]||{k,name:n.name,values:new Set(),variants:[]}); e.values.add(n[k]); e.variants.push(curV); }
+          if(typeof n[k]==="number"&&n[k]>0&&!b(n,k)){ const e=(rawSize[k+"|"+at]=rawSize[k+"|"+at]||{k,name:n.name,values:new Set(),variants:[],on:{v:curNode,n}}); e.values.add(n[k]); e.variants.push(curV); }
         if(n.type!=="INSTANCE"){
           if("layoutMode" in n&&n.layoutMode!=="NONE"){
             // An off-scale padding of the settings' mechanismPadding or more is
@@ -6634,10 +6633,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             if(c.horizontal!=="STRETCH"||c.vertical!=="STRETCH") off.push("not stretched left and right, top and bottom");
             if(Math.abs(def(n.x,0))>0.01||Math.abs(def(n.y,0))>0.01) off.push("not at 0,0");
             if(Math.abs(n.width-par.width)>0.01||Math.abs(n.height-par.height)>0.01) off.push("not the size of its parent");
-            if(off.length){ const e=(overlay[nm]=overlay[nm]||{n:0,how:new Set(),first:curV+" \u203a "+(path||"/")}); e.n++; off.forEach(x=>e.how.add(x)); }
+            if(off.length){ const e=(overlay[nm]=overlay[nm]||{n:0,how:new Set(),first:curV+" \u203a "+(path||"/"),on:{v:curNode,n}}); e.n++; off.forEach(x=>e.how.add(x)); }
           }
         }
-        for(const f of F.slice(from)) raisedOn.set(f,{v:curNode,n});
+        for(const f of F.slice(from)) f.on={v:curNode,n};
         if("children" in n&&n.type!=="INSTANCE") for(const c of n.children) await walk(c,path+"/"+c.name,n);
       };
       // figma-standard rule 32: text against the nearest opaque surface in the
@@ -6661,7 +6660,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             const need=large?TOK.largeTextContrast:TOK.textContrast, got=contrastRatio(c,bg);
             M.contrastTotal++;
             if(got>=need) M.contrastPass++;
-            else{ const at=path||"/"; const e=(contrast[at]=contrast[at]||{name:n.name,need,min:got,variants:[]}); e.min=Math.min(e.min,got); e.variants.push(curV); }
+            else{ const at=path||"/"; const e=(contrast[at]=contrast[at]||{name:n.name,need,min:got,variants:[],on:{v:curNode,n}}); e.min=Math.min(e.min,got); e.variants.push(curV); }
           }
         }
         const own=solid(n), surface=own&&own.color&&def(own.opacity,1)===1&&def(n.opacity,1)===1&&n.type!=="TEXT"?own.color:bg;
@@ -6682,27 +6681,27 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         shade(v,"",null); }
       const nV=n=>n+" variant"+(n===1?"":"s");
       for(const [kk,e] of Object.entries(rawSize)){ const vals=[...e.values], v=vals[0];
-        F.push({sev:"warning",rule:"tokens",key:"tokens|"+kk,
+        F.push({on:e.on,sev:"warning",rule:"tokens",key:"tokens|"+kk,
           text:e.name+" has a raw "+SAY[e.k]+" of "+vals.join(", ")+(vals.length===1?onScale(v,SIZING,"sizing"):"")+" in "+nV(e.variants.length)+", so a change to the size tokens never reaches it",
           advice:vals.length===1?bindTo(SAY[e.k],v,SIZING,"sizing"):"Bind the "+SAY[e.k]+" in each variant to a size variable."}); }
       for(const [at,e] of Object.entries(smallText)){ const sz=[...e.sizes].sort((a,b)=>a-b);
-        F.push({sev:"warning",rule:"accessibility",visible:true,key:"accessibility|small-text|"+at,
+        F.push({on:e.on,sev:"warning",rule:"accessibility",visible:true,key:"accessibility|small-text|"+at,
           text:'Text "'+e.name+'" is '+sz.join(", ")+"px in "+nV(e.variants.length)+", under the "+TOK.minText+"px minimum, so many people cannot read it comfortably at any contrast — e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Use a text style of "+TOK.minText+"px or more, or record why this text may be smaller (a badge count, a legal line)."}); }
       for(const [at,e] of Object.entries(fixedText))
-        F.push({sev:"warning",rule:"structure",visible:true,key:"structure|fixed-text|"+at,
+        F.push({on:e.on,sev:"warning",rule:"structure",visible:true,key:"structure|fixed-text|"+at,
           text:'Text "'+e.name+'" is fixed at '+e.w+"\u00d7"+e.h+" in "+nV(e.variants.length)+", so a longer label or a translation is clipped instead of growing \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Set its resizing to Auto width or Auto height, or Fill in auto layout; truncate it only on purpose."});
       for(const [k,e] of Object.entries(offPaint)){ const what={fills:"fill",strokes:"stroke",effects:"effect"}[e.prop];
-        F.push({sev:"hygiene",rule:"structure",key:"structure|disabled-paint|"+k,
+        F.push({on:e.on,sev:"hygiene",rule:"structure",key:"structure|disabled-paint|"+k,
           text:'"'+e.name+'" keeps a switched-off '+what+" in "+nV(e.variants.length)+", which still carries its colour and binding into Dev Mode and generated code \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Delete the switched-off "+what+"."}); }
       for(const [at,e] of Object.entries(deadSpread))
-        F.push({sev:"warning",rule:"structure",visible:true,key:"structure|dead-spread|"+at,
+        F.push({on:e.on,sev:"warning",rule:"structure",visible:true,key:"structure|dead-spread|"+at,
           text:'"'+e.name+'" has a shadow with a spread, but Figma draws a spread only on a rectangle, an ellipse, or a frame that clips its content and has a visible fill; '+e.why+", so the ring or spread draws nothing in "+nV(e.variants.length)+" \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:e.frame?"Give the frame a fill of 1% or more and turn on Clip content, checking nothing drawn outside it is cut off; or move the effect onto a filled layer inside it.":"Move the effect onto a filled rectangle, or a filled frame that clips its content, or set the spread to 0."});
       for(const [at,e] of Object.entries(orphan))
-        F.push({sev:"error",rule:"structure",key:"structure|orphan|"+at,
+        F.push({on:e.on,sev:"error",rule:"structure",key:"structure|orphan|"+at,
           text:'"'+e.name+'" is an instance of a component that is gone from the file, so it no longer receives updates while it keeps looking right \u2014 e.g. '+e.variants.slice(0,3).join("; "),
           advice:"Swap it for the component it should be, or detach it if it was meant to be drawn here."});
       // figma-standard rule 50: a library meant to mirror keeps order in auto
@@ -6901,11 +6900,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         F.push(...D);
       }
       for(const [nm,e] of Object.entries(overlay))
-        F.push({sev:"warning",rule:"structure",key:"structure|overlay|"+nm,
+        F.push({on:e.on,sev:"warning",rule:"structure",key:"structure|overlay|"+nm,
           text:e.n+" "+nm+" instance"+(e.n===1?" is":"s are")+" "+[...e.how].join(", ")+", so the tint drifts off the shape it covers or gets dragged instead of the content, e.g. "+e.first,
           advice:"Lock each "+nm+", set its constraints to Left and right and Top and bottom, and place it at 0,0 at its parent's size."});
       for(const [at,e] of Object.entries(contrast))
-        F.push({sev:"error",rule:"accessibility",key:"accessibility|contrast|"+at,
+        F.push({on:e.on,sev:"error",rule:"accessibility",key:"accessibility|contrast|"+at,
           text:'Text "'+e.name+'" has '+(Math.floor(e.min*10)/10)+":1 contrast against its surface, below the "+e.need+":1 minimum, so many people cannot read it, in "+e.variants.length+" variant"+(e.variants.length===1?"":"s")+" \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Darken the text or lighten its surface, with a colour pair the library already passes, until it reaches "+e.need+":1."});
       // ---- WCAG checks measured in every mode: non-text contrast (1.4.11), the focus ring's contrast (1.4.11) and
@@ -6949,18 +6948,18 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const at=path||"/";
           const op=op0*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
           const pn=n.explicitVariableModes&&Object.keys(n.explicitVariableModes).length?Object.assign({},pins,n.explicitVariableModes):pins;
-          if(n.type==="TEXT"){ const f=fade(await paintModes(n,"fills",pn),op); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
+          if(n.type==="TEXT"){ const f=fade(await paintModes(n,"fills",pn),op); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,n,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
           const ring=myRings.get(at);
           // a ring drawn past its parent's bounds sits on what is outside the parent, not on the parent's own fill
           const num=x=>typeof x==="number";
           const past=!!(par&&[n.x,n.y,n.width,n.height,par.width,par.height].every(num)&&(n.x<0||n.y<0||n.x+n.width>par.width||n.y+n.height>par.height));
-          if(ring) into.push({kind:"ring",at,name:n.name,fg:[fade(ring.stroke?await paintModes(n,"strokes",pn):ring.colour,op)],bg:past?outer:bg});
+          if(ring) into.push({kind:"ring",at,n,name:n.name,fg:[fade(ring.stroke?await paintModes(n,"strokes",pn):ring.colour,op)],bg:past?outer:bg});
           if(GLYPH.has(n.type)&&Math.max(n.width||0,n.height||0)<=64){
             const fg=labelled?[]:[await paintModes(n,"fills",pn), strokeWeightOf(n)>0?await paintModes(n,"strokes",pn):null].filter(Boolean).map(f=>fade(f,op));
-            if(fg.length) into.push({kind:"glyph",at,name:n.name,fg,bg});
+            if(fg.length) into.push({kind:"glyph",at,n,name:n.name,fg,bg});
             return; }
           const own=await paintModes(n,"fills",pn);
-          if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=fade(await paintModes(n,"strokes",pn),op); if(s) into.push({kind:"border",at,name:n.name,fg:[s],fill:own,op,bg}); }
+          if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=fade(await paintModes(n,"strokes",pn),op); if(s) into.push({kind:"border",at,n,name:n.name,fg:[s],fill:own,op,bg}); }
           let surf=bg;
           if(own){ const out={}; let ok=true;
             for(const m of modesOf(own,bg)){ const f=pick(own,m), a=f.a*op; if(a>=1){ out[m]={r:f.r,g:f.g,b:f.b}; continue; }
@@ -6981,13 +6980,13 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           return worst&&{got:worst.got,mode:worst.m,need}; };
         const late=subjects.filter(s=>!s.bg);
         for(const s of subjects.filter(s=>s.bg&&s.kind!=="text")){ const w=judge(s,s.bg); if(!w) continue;
-          const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
+          const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
         if(late.length){
           if(!SURFACES.length) unsurfaced+=late.filter(s=>!(s.kind==="text"&&privateSet)).length;
           else for(const S of SURFACES){ const over_=[]; await walkA(v,"",S.colours,{},over_); const again=new Map(over_.map(x=>[x.kind+x.at,x]));
             for(const s of late){ if(s.kind==="text"&&privateSet) continue; const s2=again.get(s.kind+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
               const bag=s.kind==="ring"?ringLow:onPage, k=s.at;
-              const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); e.variants.push(v.name); } }
+              const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); e.variants.push(v.name); } }
         }
         if(TOK.focusWidth&&myRings.size){ const thin=Math.min(...[...myRings.values()].map(r=>r.width)); if(thin<TOK.focusWidth) ringThin.push({v:v.name,w:thin}); }
       }
@@ -7002,11 +7001,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const inModes=e=>e.modes.size&&!e.modes.has("")?" in "+[...e.modes].join(", "):"";
       const nonTextSev=STATED.has("nonTextContrast")?"error":"review";
       for(const [at,e] of Object.entries(nonText))
-        F.push({sev:nonTextSev,rule:"accessibility",key:"accessibility|non-text|"+at,
+        F.push({on:e.on,sev:nonTextSev,rule:"accessibility",key:"accessibility|non-text|"+at,
           text:(e.kind==="border"?'The border of "'+e.name+'"':'Icon "'+e.name+'"')+" has "+(Math.floor(e.min*10)/10)+":1 contrast against its surface"+inModes(e)+", below the "+e.need+":1 non-text minimum (WCAG 1.4.11), so people with low vision may not see "+(e.kind==="border"?"where the control is":"it")+", in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
           advice:e.kind==="border"?"Darken the border, or give the control a fill that stands apart from its surface, until one reaches "+e.need+":1 in every mode.":"Darken the icon or lighten its surface, with a colour pair the library already passes, until it reaches "+e.need+":1 in every mode."});
       for(const [at,e] of Object.entries(onPage))
-        F.push({sev:e.kind==="text"?"review":nonTextSev,rule:"accessibility",key:"accessibility|on-page|"+at,
+        F.push({on:e.on,sev:e.kind==="text"?"review":nonTextSev,rule:"accessibility",key:"accessibility|on-page|"+at,
           text:(e.kind==="text"?'Text "':e.kind==="border"?'The border of "':'Icon "')+e.name+'"'+" draws on no surface of its own, and over "+[...e.surfaces].join(", ")+" it has "+(Math.floor(e.min*10)/10)+":1 contrast"+inModes(e)+", below the "+e.need+":1 minimum (WCAG "+(e.kind==="text"?(TOK.a11yLevel==="AAA"?"1.4.6":"1.4.3"):"1.4.11")+"), in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Give the component a surface of its own, or change the colour until it reaches "+e.need+":1 over every page surface, in every mode."});
       if(unsurfaced) A11Y_UNDETERMINED.push({set:set.name,layers:unsurfaced});
@@ -7471,39 +7470,35 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const hs=vs.filter(v=>(v.name||"").split(", ").some(x=>x===SZA+"="+o)).map(v=>Math.round(v.height||0));
           if(hs.length){ const h=hs.sort((a,b)=>a-b)[Math.floor(hs.length/2)]; (sizeSeen[o]=sizeSeen[o]||[]).push({set:set.name,h}); } }
       }
-      const seen={}; const said=F.filter(f=>seen[f.text]?false:(seen[f.text]=1));
       // ONE KEY, ONE CANDIDATE. The row writer finds a row by its key, so two under one key overwrite each other and
       // the record keeps the last (report 17562997: the frame of every variant is the path "/", worded by its own
-      // name). The first stands, and names the other variants it was raised in; a finding worded otherwise there (another
-      // value on the same layer) says so in its own words.
-      const byKey=new Map(), uniq=[];
-      for(const f of said){ const e=byKey.get(f.key);
-        if(e) e.more.push(f); else { const x={f,more:[]}; byKey.set(f.key,x); uniq.push(x); } }
+      // name). The worst one leads, the first of equals, and names the other variants it was raised in; a finding worded
+      // otherwise there (another value on the same layer) says so in its own words. Lists are cut as "and N more".
+      // By key alone, never by the text first: two layers of one name on two paths are two things to fix, each shown
+      // with its own path. `every` marks a finding whose own words say it holds in every variant.
+      const WORST=["error","warning","review","preference","hygiene"], byKey=new Map();
+      for(const f of F){ if(!byKey.has(f.key)) byKey.set(f.key,[]); byKey.get(f.key).push(f); }
       // The layer a finding is about, for the queue's Where cell (report a1baaaad): its names from the variant down, and
-      // its node. A finding gathered over the variants is placed by the path in its key, in a variant its text names.
-      const down=(n,p,want)=>{ if(p===want) return [n];
-        for(const c of n.children||[]){ const q=p+"/"+c.name; if(want!==q&&!want.startsWith(q+"/")) continue; const r=down(c,q,want); if(r) return [n,...r]; }
-        return null; };
-      const placed=f=>{ const on=raisedOn.get(f), at=String(f.key).split("|").find(x=>x.startsWith("/")); if(!at) return {};
-        const want=at==="/"?"":at; let line=null, v=on&&on.v;
-        if(on) line=down(on.v,"",want);
-        else for(const w of vs.filter(x=>f.text.includes(x.name)).concat(vs)){ line=down(w,"",want); if(line){ v=w; break; } }
-        if(!line) return {};
-        const names=line.slice(1).map(x=>x.name), node=(on?on.n:line[line.length-1]).id;
-        const layer=names.length?names.join(" \u203a "):v!==set?v.name:null;
-        return Object.assign({},layer?{layer}:{},node?{node}:{}); };
-      const merged=uniq.map(({f,more})=>{ const p=placed(f); if(!more.length) return Object.assign({},f,p);
-        const first=raisedOn.get(f), same=[], other=[], bare=(m,on)=>m.text.split(on.v.name).join("\u0000");
-        for(const m of more){ const on=raisedOn.get(m);
-          if(on&&first&&bare(m,on)===bare(f,first)) same.push(on.v.name); else other.push((on?on.v.name+": ":"")+m.text); }
-        return Object.assign({},f,p,{text:f.text+(same.length?" \u2014 also "+same.join("; "):"")+other.map(x=>" \u2014 also "+x).join("")}); });
+      // its node. Found by the node itself, never by the path in the key: a layer's own name may hold a "/" or a "|".
+      const down=(n,to)=>{ if(n===to) return [n]; for(const c of n.children||[]){ const r=down(c,to); if(r) return [n,...r]; } return null; };
+      const placed=on=>{ const line=on&&down(on.v,on.n); if(!line) return {};
+        const layer=line.length>1?line.slice(1).map(x=>x.name).join(" \u203a "):on.v!==set?on.v.name:null;
+        return Object.assign({},layer?{layer}:{},layer&&on.n.id?{node:on.n.id}:{}); };
+      const cut=(l,n)=>l.slice(0,n).join("; ")+(l.length>n?" and "+(l.length-n)+" more":"");
+      const merged=[...byKey.values()].map(all=>{
+        const f=all.reduce((a,x)=>WORST.indexOf(x.sev)<WORST.indexOf(a.sev)?x:a), {on,every,...lead}=f;
+        const bare=x=>x.on?x.text.split(x.on.v.name).join("\u0000"):x.text, same=new Set(), other=new Set();
+        for(const x of all){ if(x===f) continue;
+          if(bare(x)!==bare(f)) other.add((x.on?x.on.v.name+": ":"")+x.text); else if(!every&&x.on&&on&&x.on.v!==on.v) same.add(x.on.v.name); }
+        const also=(same.size?" \u2014 also "+(same.size===vs.length-1&&same.size>1?"the other "+same.size+" variants":cut([...same],12)):"")+(other.size?" \u2014 also "+cut([...other],3):"");
+        return Object.assign(lead,placed(on),{text:f.text+also}); });
       M.sets++; M.variants+=vs.length; walked.push(set.name);
       if((set.description||"").trim()) M.described++;
       // The token checks for a value that could have carried a variable and
       // did not — the same events coverage counts. Matched by key, not by the
-      // sentence, so rewording a finding cannot move the coverage figure. FROM `F`, NOT `uniq`: the dedupe exists so the queue does not
-      // carry twenty identical rows, and counting the deduped list made twenty
-      // raw fills on twenty layers one event against a numerator that counted
+      // sentence, so rewording a finding cannot move the coverage figure. FROM `F`, NOT `merged`: the merge exists so the queue does not
+      // carry twenty identical rows, and counting the merged list made twenty
+      // raw fills on one layer of twenty variants one event against a numerator that counted
       // all twenty bindings. Coverage is a ratio of events; the queue is a list
       // of things to fix, and they are not the same list.
       M.unbound+=F.filter(f=>RAW_KEY.test(f.key)).length;
@@ -8444,7 +8439,7 @@ function report(r, meta, run) {
   // each candidate's bucket by its stage's rule (bucketFor, as the dashboard files it); an entry no stage marked is the scanner's
   const candidates = sets.map((/** @type {any} */ s) => { const stage = stageOf(s.stage || 'components');
     return { set: s.set, setId: s.id, page: s.page, area: stage.owner === 'figma-foundations-audit' ? 'file' : stage.owner === 'figma-screens-audit' ? 'screens' : 'components',
-      candidates: s.candidates.map((/** @type {any} */ c, /** @type {number} */ i) => ({ i, sev: c.sev, rule: c.rule, key: c.key, text: c.text, advice: c.advice, ...(c.nodes && c.nodes.length ? { nodes: c.nodes } : {}),
+      candidates: s.candidates.map((/** @type {any} */ c, /** @type {number} */ i) => ({ i, sev: c.sev, rule: c.rule, key: c.key, text: c.text, advice: c.advice, ...(c.layer ? { layer: c.layer } : {}), ...(c.node ? { node: c.node } : {}), ...(c.nodes && c.nodes.length ? { nodes: c.nodes } : {}),
         bucket: Number(bucketFor(stage, c.rule, { rulesFile: LITE.buckets, own: c.bucket }).slice(1)), ...(c.visible ? { visible: true } : {}) })) }; });
   const total = candidates.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.candidates.length, 0);
   const m = r.measures || {};

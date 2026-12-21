@@ -90,6 +90,9 @@ ok('the house conventions are listed from the settings', md.includes('the state 
 const cands = JSON.parse(md.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''));
 ok('every candidate reaches the report', cands.reduce((n, s) => n + s.candidates.length, 0) === found);
 ok('a candidate carries what the rows need', cands.every((s) => s.setId && s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice)));
+{ const one = { audited: [{ set: 'Calendar', id: '1:1', page: 'Calendar', candidates: [{ sev: 'error', rule: 'tokens', key: 'tokens|itemSpacing|/A/Days', text: 'x', advice: 'y', layer: 'A \u203a Days', node: '1:2' }] }] };
+  const said = JSON.parse(report(one, { fileName: 'X', fileKey: 'K', date: 'd' }).split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''))[0];
+  ok('a candidate says its layer and that layer\'s node', said.setId === '1:1' && said.candidates[0].layer === 'A \u203a Days' && said.candidates[0].node === '1:2', JSON.stringify(said)); }
 ok('neither the page nor its data shape reaches the report: the chat makes the page itself', !md.includes('rows: [{ bucket: 1|2|3') && !md.includes('<!DOCTYPE') && !md.includes('## Results file'));
 { // no Save page in the window; on request the chat makes an HTML page any browser opens, or a code block
   const ui = fs.readFileSync(path.join(HERE, '..', 'ui.html'), 'utf8'), ins = fs.readFileSync(path.join(HERE, '..', 'instructions.md'), 'utf8');

@@ -4,7 +4,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.25.125] - 2026-12-21
 ### Changed
-- The components scan (2.71.0) is regenerated: a finding raised in several variants is one row naming them all, and each row carries its layer and that layer's node.
+- The components scan (2.71.0) is regenerated: a finding raised in several variants is one row naming them all under its worst severity, and each candidate in the report carries its layer and that layer's node.
 
 ## [0.25.124] - 2026-12-20
 ### Changed

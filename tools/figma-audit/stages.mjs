@@ -73,7 +73,7 @@ export function bucketFor(stage, rule, { rulesFile = null, own = null } = {}) {
  */
 export function findingOf(entry, c, stage, { rulesFile = null } = {}) {
   if (!c.advice) throw new Error(`a ${c.rule} candidate (${c.key}) carries no advice; the scanner that raised it needs its fix written`);
-  return { where: entry.set, ...(c.layer ? { layer: c.layer } : {}), node: c.node || entry.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
+  return { where: entry.set, ...(c.layer ? { layer: c.layer } : {}), ...(c.node ? { layerNode: c.node } : {}), node: entry.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
     sev: c.sev === "error" ? "error" : c.sev === "preference" ? "pref" : "warn", fix: [c.text], rec: [c.advice] };
 }
 

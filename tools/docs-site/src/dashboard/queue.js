@@ -6,7 +6,7 @@ import { DASH, ctx } from './context.js';
 import { api, askClaude, bridge, claudeReady } from './api.js';
 import { pullRecord, store } from './record.js';
 import { contextRules, loadContext, ownerChipLabel as ownerLabel } from './owners.js';
-import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, placeOf, slugOf } from './labels.js';
+import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, openNodeOf, placeOf, slugOf } from './labels.js';
 import { OWNER, OWNER_LABEL } from './labels.js';
 import { fileOpen, renderQueuePane } from './measures.js';
 import { askInput, openAsk } from './ask.js';
@@ -661,7 +661,7 @@ export function build() {
       // Re-render when the FINDING changes, not only when the row is new. A
       // run that corrects a finding's wording used to leave the old text on
       // screen until a reload, because innerHTML was written once.
-      const sig = JSON.stringify([r.sev, r.where, r.layer, r.node, r.visible, r.fix, r.rec, bucket, r.owner, r.failedWhy, r.check, r.contrast, r.target, r.lands]);
+      const sig = JSON.stringify([r.sev, r.where, r.layer, r.layerNode, r.node, r.visible, r.fix, r.rec, bucket, r.owner, r.failedWhy, r.check, r.contrast, r.target, r.lands]);
       let old = null, focusKey = null;
       if (row && row.dataset.sig !== sig) {
         old = row; row = null;
@@ -815,7 +815,7 @@ function paint(id) {
   // file URL is known the name is not a link at all, rather than a dead one.
   const where = document.getElementById("where-" + id);
   if (where) {
-    const href = s.node ? link(s.node) : ctx.FILE;
+    const href = openNodeOf(s) ? link(openNodeOf(s)) : ctx.FILE;
     if (href) where.setAttribute("href", href); else where.removeAttribute("href");
   }
 
@@ -1089,7 +1089,7 @@ async function planFix(id, sharedNote, rules, fixTemplate) {
   const values = {
     FINDING: JSON.stringify((r.fix || []).join(" ")),
     REC: JSON.stringify((r.rec || []).join(" ")),
-    WHERE: JSON.stringify(placeOf(r) + (r.node ? " (node id " + r.node + ")" : "")),
+    WHERE: JSON.stringify(placeOf(r) + (openNodeOf(r) ? " (node id " + openNodeOf(r) + ")" : "")),
     // A batch carries the instruction from the row the maintainer pressed.
     // A sibling with its own note keeps it — theirs is more specific.
     NOTE: (r.note || "").trim() || sharedNote || "(none)",
@@ -1446,7 +1446,7 @@ const targetOf = (r) => componentOf(r.where);
  * like a failure, it looks like progress.
  */
 const OWNER_CHECK = {
-  // component -> the candidate texts that check currently raises for it.
+  // component -> what that check currently raises for it: candidates ({ key, text }), or plain texts where it has no keys.
   "figma-components-audit": async (targets, rulesV) => {
     const { audit, stages } = await api.scripts();
     if (!audit) throw new Error("The components audit script could not be loaded from the service.");
@@ -1456,7 +1456,7 @@ const OWNER_CHECK = {
     if (!scan || !scan.audited) throw new Error("The components audit ran in Figma but returned nothing to compare against.");
     if (scan.fileKey && ctx.libKey && scan.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
-    return textsBySet(scan.audited);
+    return candidatesBySet(scan.audited);
   },
   "figma-foundations-audit": async (targets, rulesV) => {
     const { foundations, stages } = await api.scripts();
@@ -1465,7 +1465,7 @@ const OWNER_CHECK = {
     if (!out || !out.audited) throw new Error("The foundations audit ran in Figma but returned nothing to compare against.");
     if (out.fileKey && ctx.libKey && out.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
-    return textsBySet(out.audited);
+    return candidatesBySet(out.audited);
   },
   "component-validator": async (targets, rulesV) => {
     if (!rulesV.codeTarget) throw new Error("This project records no code target, so the validator has nothing to check against.");
@@ -1509,7 +1509,7 @@ const OWNER_CHECK = {
       "const SCOPE = " + JSON.stringify(scope) + ";\n" +
       "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, wait);
     if (!out || !out.audited) throw new Error("The variable audit ran in Figma but returned nothing to compare against.");
-    return textsBySet(out.audited);
+    return candidatesBySet(out.audited);
   },
 };
 /*
@@ -1539,9 +1539,9 @@ async function descriptionFaults(rules) {
   for (const d of v.duplicates || []) for (const c of d.components || []) add(c.name, "carries the same text as " + d.components.filter((o) => o.name !== c.name).map((o) => o.name).join(", "));
   return by;
 }
-const textsBySet = (audited) => {
+const candidatesBySet = (audited) => {
   const by = {};
-  for (const e of audited) by[e.set] = (e.candidates || []).map((c) => c.text);
+  for (const e of audited) by[e.set] = (e.candidates || []).map((c) => ({ key: c.key, text: c.text }));
   return by;
 };
 /*
@@ -1582,10 +1582,13 @@ async function recheck(rows, rules) {
       // A component the check did not report on may simply not have been in this
       // run's reach. Unless the check read the whole file: then its silence is the
       // answer (the case a rename lands in).
-      const texts = t ? (found[t] || (whole ? [] : null)) : null;
-      if (!texts) { out[id] = { still: null, hits: [], reach: "absent", why: "" }; continue; }
+      const raised = t ? (found[t] || (whole ? [] : null)) : null;
+      if (!raised) { out[id] = { still: null, hits: [], reach: "absent", why: "" }; continue; }
       const want = r.check ? [r.check] : (r.fix || []);
-      const hits = texts.filter((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1)));
+      // By key alone where both have one, as the row writer finds a row (rows.mjs find): a finding reworded, or fixed in
+      // some of its variants, is still that finding, and the same words under another key are another layer's.
+      const reads = (x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1));
+      const hits = raised.map((c) => (typeof c === "string" ? { text: c } : c)).filter((c) => (r.key && c.key ? c.key === r.key : reads(c.text))).map((c) => c.text);
       out[id] = { still: hits.length > 0, hits, reach: "ran", why: "" };
     }
   }

@@ -130,9 +130,9 @@ expect("every finding site fires once, where it was planted", rows(r, "Chip  x "
   'Chip  x  | error metadata | No description, so people and agents reading the library cannot tell what the component is for',
   'Chip  x  | error naming | Component name "Chip  x " has a space at its start or end, which nobody sees on the canvas and which doubles the component in exports and code',
   'Chip  x  | warning naming | Component name "Chip  x " has a double space, which nobody sees on the canvas and which breaks search and anything matching the component by name',
-  'Button - CTA | error tokens |  Grid  frame has a raw row gap of 4, so a change to the spacing tokens never reaches it',
-  'Button - CTA | warning naming | Layer " Grid  frame" has a space at its start or end, which nobody sees in the layers panel and which breaks anything matching the layer by name',
-  'Button - CTA | hygiene naming | Layer " Grid  frame" has a double space, which nobody sees in the layers panel and which breaks anything matching the layer by name',
+  'Button - CTA | error tokens |  Grid  frame has a raw row gap of 4, so a change to the spacing tokens never reaches it — also Size=Large, Role=Primary, Disabled=False, State=Hover',
+  'Button - CTA | warning naming | Layer " Grid  frame" has a space at its start or end, which nobody sees in the layers panel and which breaks anything matching the layer by name — also Size=Large, Role=Primary, Disabled=False, State=Hover',
+  'Button - CTA | hygiene naming | Layer " Grid  frame" has a double space, which nobody sees in the layers panel and which breaks anything matching the layer by name — also Size=Large, Role=Primary, Disabled=False, State=Hover',
   'Button - CTA | error states | ' + hover.name + ' looks identical to its Rest sibling, so people get no sign the component is in that state',
   'Button - CTA | warning schema | State lists Loading · Press · Hover · Focus · Rest, out of the recorded order Rest · Focus · Hover · Press · Loading, so its picker reads differently from every other component with State',
   '❖ Chip  | warning naming | Page name "❖ Chip " has a space at its start or end, which nobody sees in the page list and which breaks anything matching the page by name',
@@ -1258,6 +1258,35 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a layer's candidate carries its path and its own node", gap && [gap.layer, gap.node], ["Header \u203a Days", "77:9"]);
   const all = (await run(fresh())).audited;
   expect("no set returns two candidates under one key", all.filter((e) => new Set(e.candidates.map((c) => c.key)).size !== e.candidates.length).map((e) => e.set), []);
+}
+
+// What the merge must not lose (the review of 2.71.0): the worst severity, the node a finding was really on, a layer's
+// other variants, two layers of one name on two paths, and a layer whose own name holds a "/" or a "|".
+{
+  const f = fresh(), set = find(f, "Chip"), vs = set.children.slice(0, 2), other = vs[1].name;
+  const days = (id, gap) => leaf("FRAME", "Days", { id, layoutMode: "HORIZONTAL", itemSpacing: gap, children: [leaf("TEXT", "A", { characters: "a" }), leaf("TEXT", "B", { characters: "b" })] });
+  const box = (name, id, kids) => leaf("FRAME", name, { id, layoutMode: "VERTICAL", children: kids });
+  vs[0].children.push(box("A", "80:1", [days("80:2", 7)]), box("B", "80:3", [days("80:4", 7)]), box("Odd|a/b", "80:5", [days("80:6", 7)]),
+    leaf("FRAME", "Bar", { id: "80:7", layoutMode: "HORIZONTAL", minWidth: 40, boundVariables: { minWidth: { id: "V:any" } }, children: [] }));
+  vs[1].children.push(box("A", "81:1", [days("81:2", 7)]), leaf("FRAME", "Bar", { id: "81:7", layoutMode: "HORIZONTAL", minWidth: 40, children: [] }));
+  const out = (await run(f)).audited.find((e) => e.set === "Chip").candidates, by = (k) => out.find((c) => c.key === k) || {};
+  expect("a nested layer's finding names the other variant it is in", by("tokens|itemSpacing|/A/Days").text.includes(other), true);
+  expect("two layers of one name on two paths are two candidates", [by("tokens|itemSpacing|/A/Days").node, by("tokens|itemSpacing|/B/Days").node], ["80:2", "80:4"]);
+  expect("a layer named with a / or a | keeps its layer and node", [by("tokens|itemSpacing|/Odd|a/b/Days").layer, by("tokens|itemSpacing|/Odd|a/b/Days").node], ["Odd|a/b \u203a Days", "80:6"]);
+  expect("a finding gathered over the variants sits on the first node that has it", [by("tokens|minWidth|/Bar").layer, by("tokens|minWidth|/Bar").node], ["Bar", "81:7"]);
+}
+{
+  // a raw gap over one child is hygiene, over two an error: one key, two severities
+  const f = fresh(), set = find(f, "Chip"), row = (id, n) => leaf("FRAME", "Row", { id, layoutMode: "HORIZONTAL", itemSpacing: 7, children: Array.from({ length: n }, (_, i) => leaf("TEXT", "T" + i, { characters: "t" })) });
+  set.children[0].children.push(row("82:1", 1)); set.children[1].children.push(row("82:2", 2));
+  const c = (await run(f)).audited.find((e) => e.set === "Chip").candidates.find((x) => x.key === "tokens|itemSpacing|/Row");
+  expect("the worst severity leads, with its own advice and node", [c.sev, /spaces nothing yet/.test(c.advice), c.node], ["error", false, "82:2"]);
+}
+{
+  const f = fresh(), set = find(f, "Chip"), first = set.children[0];
+  set.children = Array.from({ length: 40 }, (_, i) => Object.assign({}, first, { id: "90:" + i, name: "Feedback=N" + i, strokes: paint(0, 0, 0), boundVariables: {}, strokeTopWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeRightWeight: 1 }));
+  const c = (await run(f)).audited.find((e) => e.set === "Chip").candidates.find((x) => x.key === "tokens|strokeWeight|/");
+  expect("forty variants read as the first and a count", [c.text.includes("the other 39 variants"), c.text.length < 400], [true, true]);
 }
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");

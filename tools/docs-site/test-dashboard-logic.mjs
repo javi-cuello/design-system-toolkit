@@ -91,7 +91,7 @@ const from = b.indexOf("const row_ = "), to = b.indexOf("'</div>';", b.indexOf('
 ok('build() still writes a row\'s markup in one innerHTML assignment', from > 0 && to > from);
 const sevLabel = vm.runInNewContext(`(${queue.match(/export const SEV_LABEL = (\{[^\n]*\});/)[1]})`);
 const rowHtml = (id, r, bucket = 'b1') => {
-  const c = vm.createContext({ ...Q, esc: F.esc, SEV_LABEL: sevLabel, OWNER: labels.OWNER, LANDS: labels.LANDS, placeOf: labels.placeOf, ownerLabel: (o, t) => labels.ownerLabel(o, 'web', t), id, r, bucket, n: '1.1', row: {} });
+  const c = vm.createContext({ ...Q, esc: F.esc, SEV_LABEL: sevLabel, OWNER: labels.OWNER, LANDS: labels.LANDS, placeOf: labels.placeOf, openNodeOf: labels.openNodeOf, ownerLabel: (o, t) => labels.ownerLabel(o, 'web', t), id, r, bucket, n: '1.1', row: {} });
   vm.runInContext(b.slice(from, to), c);
   return c.row.innerHTML;
 };
@@ -149,12 +149,13 @@ const runs = [];
 // what figma-component-descriptions' verify.js answers in Figma (957cace5), and the body it was sent
 const verifyJs = read('../../skills/figma-component-descriptions/scripts/verify.js');
 const desc = { sent: null, answer: null, scripts: { descriptions: verifyJs, stages: null } };
+let raisedOnButton = ['Button padding is raw'];
 const RC = run(queue, ['FILE_WIDE', 'WHOLE_FILE_CHECK', 'targetOf', 'writesDescription', 'descriptionFaults', 'recheck', 'recheckable'], 'queue.js', {
   OWNER: labels.OWNER, componentOf: labels.componentOf, ownerLabel: (o) => o, sentence: (x) => String(x).replace(/\.?$/, '.'), Object, Set, Error, RegExp, String, JSON,
   api: { scripts: async () => desc.scripts }, gatherTimeout: () => 1000, stageById: () => null,
   bridge: { exec: async (code) => { desc.sent = code; if (desc.answer instanceof Error) throw desc.answer; return desc.answer; } },
   OWNER_CHECK: {
-    'figma-components-audit': async (targets) => { runs.push(['c', targets]); return { Button: ['Button padding is raw'], Card: [] }; },
+    'figma-components-audit': async (targets) => { runs.push(['c', targets]); return { Button: raisedOnButton, Card: [] }; },
     'figma-variable-audit': async () => { throw Object.assign(new Error('The source library isn\u2019t open'), { code: 'no_plugin' }); },
     'component-validator': async (targets) => { runs.push(['v', targets]); return {}; },
     'figma-foundations-audit': async () => ({}),
@@ -169,6 +170,29 @@ const got = await RC.recheck({
   g: { owner: 'figma-snapshot-router', where: 'Card', check: 'Breaking for designers: x' },
 }, {});
 ok('recheck runs each owner\'s check once over its rows\' components', JSON.stringify(runs) === JSON.stringify([['c', ['Button', 'Card', 'Gone']], ['v', ['Chip']]]), JSON.stringify(runs));
+// by key where both have one (the review of components-audit 2.71.0): a row fixed in its first variant is reworded, and is not gone
+{
+  const keyed = raisedOnButton = [{ key: 'tokens|gap|/A/Days', text: 'B=2 has a raw gap of 4' }], ran = runs.length;
+  const k = await RC.recheck({
+    a: { owner: 'figma-components-audit', where: 'Button', key: 'tokens|gap|/A/Days', check: 'B=1 has a raw gap of 4 \u2014 also B=2' },
+    b: { owner: 'figma-components-audit', where: 'Button', key: 'tokens|gap|/B/Days', check: 'B=2 has a raw gap of 4' },
+    c: { owner: 'figma-components-audit', where: 'Button', check: 'B=2 has a raw gap of 4' },
+  }, {});
+  ok('recheck finds a reworded finding by its key, and the same words under another key are another finding', k.a.still === true && k.a.hits[0] === keyed[0].text && k.b.still === false, JSON.stringify(k));
+  ok('…a row filed before keys is still read by its words', k.c.still === true, JSON.stringify(k.c));
+  raisedOnButton = ['Button padding is raw']; runs.length = ran;
+}
+// a dashboard audit files the layer, its node and the component's own id, and dismisses by key: two layers can share their words
+{
+  const filed = [], days = (at, node) => ({ key: 'tokens|itemSpacing|' + at + '/Days', rule: 'tokens', sev: 'error', text: 'Days has a raw gap of 7', advice: 'Bind it.', layer: at.slice(1) + ' \u203a Days', node });
+  const FR = run(read('./src/dashboard/audit.js'), ['candidateId', 'fileRows'], 'audit.js', { Object, Set, OWNER: 'o', stagesFor: () => [], bucketFor: () => 'b1',
+    api: { scripts: async () => ({}) }, pullRecord: async () => {}, fileStage: async (o, t, rd, findings, dismissed) => { filed.push({ findings, dismissed }); return {}; } });
+  await FR.fileRows([{ set: 'Calendar', findings: [{ i: 0, sev: 'error', text: 'x' }], dropped: [{ i: 1, why: 'meant' }] }],
+    { audited: [{ set: 'Calendar', id: '1:1', candidates: [days('/A', '1:2'), days('/B', '1:3')] }] });
+  const { findings: [one], dismissed } = JSON.parse(JSON.stringify(filed[0]));
+  ok('a dashboard audit files the layer and its node beside the component\'s id', one.layer === 'A \u203a Days' && one.layerNode === '1:2' && one.node === '1:1', JSON.stringify(one));
+  ok('…and a candidate the judge dropped is dismissed though another says the same words', dismissed.length === 1 && dismissed[0].key === 'tokens|itemSpacing|/B/Days' && dismissed[0].why === 'meant', JSON.stringify(dismissed));
+}
 ok('…a finding the check still raises is still, one it no longer raises is cleared, with what reproduces',
   got.a.still === true && got.a.reach === 'ran' && got.a.hits[0] === 'Button padding is raw' && got.b.still === false && got.b.reach === 'ran');
 ok('…a component a scoped check did not reach is no verdict, a whole-file check\'s silence is a clear',
