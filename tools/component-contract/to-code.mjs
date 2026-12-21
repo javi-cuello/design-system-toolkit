@@ -1129,13 +1129,13 @@ const focusedAt = (c, when, t) => { const ps = pseudoClasses(t); return Object.e
 /* Whether part `id` is a placed component the design keys as its box's focus ring (`<box>/focusRing`, the key from-code's
    ringKeyOf gives a box's own ring) at a focus combination: the ring the design draws there, never an outline (ringShape
    takes no placed component), so the box's own outline is off: only one placed out of the flow over the whole box, as
-   ringShape takes a ring layer (its four edges one distance from the box's, whatever its constraints), and shown at `when`;
-   a small marker of that name, or a ring hidden there, leaves the outline on. Tested by test-to-code.mjs. */
+   ringShape takes a ring layer (its four edges one distance from the box's: the design keys it the box's ring and draws no outline there, whatever
+   its inset), and shown at `when` (a visibility a prop or mode sets is no answer there); a small marker of that name, or a ring hidden there, leaves the outline on. Tested by test-to-code.mjs. */
 export function placedRing(c, when, id, e, t = HOUSE) {
   if (!(e && e.kind === 'instance' && e.parent && id === `${e.parent === 'root' ? '' : `${e.parent}/`}focusRing` && focusedAt(c, when, t))) return false;
   const x = e.absolute, edges = x ? [x.x, x.y, x.end, x.bottom] : [];
   const covers = e.position === 'absolute' && edges.every((v) => typeof v === 'number' && v === edges[0]);
-  return covers && e.visible !== false;
+  return covers && (e.visible === undefined || e.visible === true);
 }
 function ringShape(c, when, id, e, a, t) {
   const focus = focusedAt(c, when, t);

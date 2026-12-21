@@ -2750,6 +2750,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     // disabled and focus, leaves the box's outline on)
     const marker = JSON.parse(JSON.stringify(btn)); Object.assign(marker.variants[0].add.focusRing, { absolute: { x: 0, y: 0, end: 12, bottom: 12 }, width: 8, height: 8 });
     const hid = JSON.parse(JSON.stringify(btn)); hid.props = { state, off: { type: 'boolean', default: false } }; hid.variants.push({ when: { state: 'focus', off: true }, set: { 'focusRing.visible': false } });
+    const bound = JSON.parse(JSON.stringify(btn)); bound.variants[0].add.focusRing.visible = 'showRing';
+    ok('…a ring a prop shows (no answer at a combination) keeps the box\'s focus outline', !at(bound, { state: 'focus' }));
     ok('…a small marker under that key, or the ring hidden at disabled and focus, keeps the box\'s focus outline',
       !at(marker, { state: 'focus' }) && !at(hid, { state: 'focus', off: true }) && (at(hid, { state: 'focus', off: false }) || {}).v === '0'); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)

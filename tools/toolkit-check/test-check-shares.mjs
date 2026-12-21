@@ -94,8 +94,7 @@ function startedBy(src, file) {
 const direct = new Map();
 function imports(f) {
   if (!direct.has(f)) {
-    // (a line marked `not-shared:` is not read here either: an import of a module only for its pure helpers starts nothing)
-    const src = fs.readFileSync(f, 'utf8').split('\n').filter((l) => !l.includes('not-shared:')).join('\n');
+    const src = fs.readFileSync(f, 'utf8');
     const out = [];
     for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\b(?:require|req)\s*\(\s*|\bcreateRequire\([^)]*\)\s*\(\s*)(['"`])(\.{1,2}\/[^'"`$]+)\1/g)) {
       const to = path.resolve(path.dirname(f), m[2]);
