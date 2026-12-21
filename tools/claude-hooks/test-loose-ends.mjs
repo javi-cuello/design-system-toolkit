@@ -1213,6 +1213,9 @@ test('a live Monitor\'s command is known by its text as the real ps prints it: a
     // (Linux's ps writes what does not print as ?: CI, where /bin/zsh is missing too, 2026-12-21)
     seen = seen.map((p) => (p.pid === child.pid ? { ...p, command: `/bin/bash -c true && eval '${command.replace(/'/g, "'\\''").replace(/[\r\u2028]/g, '?')}' < /dev/null && pwd -P >| /dev/null` } : p));
     assert.deepEqual(pids([command]), []);
+    // (a caret before a newline, which Linux's ps writes `^?`: no escape of a character's)
+    seen = seen.map((p) => (p.pid === child.pid ? { ...p, command: "/bin/bash -c eval 'grep x^?y' < /dev/null && pwd -P >| /dev/null" } : p));
+    assert.deepEqual(pids(['grep x^\ny']), []);
   } finally { child.kill(); }
 });
 
@@ -1252,18 +1255,22 @@ test('what runs under a live background command of the session itself outlives n
     procs.splice(-2);
     call('c3', 'TaskStop', { task_id: 'bg1' }); result('c3', 'stopped');
     assert.deepEqual(await read(), [30, 31, 40], 'once the command ended, what it left is named');
-    // (report 0970d836: a wait loop of a live agent, briefed elsewhere, was named as the leftover of one that ended before it started)
-    const T = Date.parse('2026-12-21T20:00:00.000Z'), stamp = (ms) => new Date(T + ms).toISOString();
-    const end = (id, ms, operation = 'enqueue') => lines.push({ type: 'queue-operation', operation, timestamp: stamp(ms), content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
-    const agent = (id, brief) => { call(`l-${id}`, 'Agent', { description: 'x', prompt: brief }); result(`l-${id}`, `Async agent launched successfully.\nagentId: ${id}`); };
-    procs.splice(1, procs.length, { pid: 40, ppid: 20, pgid: 40, start: T - 60000, command: 'sh', cwd: '/' }, { pid: 41, ppid: 40, pgid: 41, start: T + 60000, command: 'node a.mjs', cwd: wtp },
-      { pid: 70, ppid: 20, pgid: 70, start: T + 60000, command: 'sh -c until', cwd: wtp }, { pid: 71, ppid: 70, pgid: 71, start: T + 90000, command: 'sleep 5', cwd: wtp });
-    agent('agA', 'Work only in worktree wt.'); agent('agB', 'Work only in worktree other.');
-    end('agA', 0); end('agA', 300000, 'remove');
-    assert.deepEqual(await read(), [41], 'started after A ended, while B runs: not A\'s; a late child of A\'s own shell is');
-    end('agA', 120000);
-    assert.deepEqual(await read(), [41, 70, 71], 'A resumed, and ended again after it started');
-    lines.pop(); end('agB', 240000);
-    assert.deepEqual(await read(), [41, 70, 71], 'no agent runs: whoever started it has ended');
+    // (report 0970d836: a wait loop of a live agent, briefed elsewhere, was named as the leftover of one that had ended)
+    const T = Date.parse('2026-12-21T20:00:00.000Z'), MIN = 60000;
+    const end = (id) => lines.push({ type: 'queue-operation', operation: 'enqueue', content: `<agent-message from="${id}">\n[Subagent hand-back] done` });
+    const at = (ms) => { lines.at(-1).timestamp = new Date(T + ms).toISOString(); };
+    const agent = (id, brief, ms) => { call(`l-${id}`, 'Agent', { description: 'x', prompt: brief }); result(`l-${id}`, `Async agent launched successfully.\nagentId: ${id}`); at(ms); };
+    procs.splice(1, procs.length, { pid: 40, ppid: 20, pgid: 40, start: T + MIN, command: 'sh', cwd: '/' }, { pid: 41, ppid: 40, pgid: 41, start: T + 9 * MIN, command: 'node a.mjs', cwd: wtp },
+      { pid: 70, ppid: 20, pgid: 70, start: T + 3 * MIN, command: 'sh -c until', cwd: wtp }, { pid: 71, ppid: 70, pgid: 71, start: T + 4 * MIN, command: 'sleep 5', cwd: wtp });
+    agent('agA', 'Work only in worktree wt.', 0); agent('agB', 'Work only in worktree other.', 2 * MIN);
+    assert.deepEqual(await read(), [], 'A runs on it');
+    end('agA');
+    assert.deepEqual(await read(), [41], 'B runs: what a shell older than B left is A\'s; what started since may be B\'s, before A ended or after');
+    end('agB'); agent('agC', 'Work only in worktree third.', 10 * MIN);
+    assert.deepEqual(await read(), [41, 70, 71], 'C was launched after all of it');
+    call('m1', 'SendMessage', { to: 'agA', message: 'x' }); result('m1', [{ type: 'text', text: '{"success":true,"message":"Resuming agent agA","resumedAgentId":"agA"}' }]);
+    assert.deepEqual(await read(), [], 'A resumed: it runs on it again');
+    end('agA'); end('agC');
+    assert.deepEqual(await read(), [41, 70, 71], 'no agent runs');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
