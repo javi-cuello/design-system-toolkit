@@ -1,7 +1,7 @@
 import { propKey, spellValue, valueIds } from '../component-contract/layers.mjs';
 // two options are one when they spell alike, signs and all (`a` and `A`); `-50` and `+50` are two (layers.mjs valueIds)
 const sameOption = (a, b) => spellValue(a) === spellValue(b);
-import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, move, kebab, camel, draft, applyKind, kindOf, contractProblems, CODE_ONLY, SIDES } from './props.mjs';
+import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, nameClash, move, kebab, camel, draft, applyKind, kindOf, contractProblems, CODE_ONLY, SIDES } from './props.mjs';
 import { icon } from './icons.mjs';
 import { part, root, tree, homes, holds, ids, partProblems, forField, preview, fromAnatomy, place, variantParts, partName, KINDS as PART_KINDS } from './anatomy.mjs';
 import { expand, choosers, variantKeys, defaults, offDefault, setField, unset, changed, same, keyDiff, removeAt, restoreAt, moveAt, crossings } from './variants.mjs';
@@ -366,6 +366,15 @@ function sayError(p, message) {
   if (message) withIcon(p, 'alert');
   return p;
 }
+// a warning under a field, in the same place and shape: said, never in the way (nothing is stopped by it)
+function sayWarning(p, message) {
+  // (left alone while it says the same, so a live region is not heard again at each key)
+  if ((p.lastElementChild ? p.lastElementChild.textContent : '') === message) return;
+  p.replaceChildren(...(message ? [el('span', { class: 'visually-hidden', text: 'Warning: ' }), el('span', { text: message })] : []));
+  if (message) withIcon(p, 'alert');
+}
+// a field's descriptions, its warning's kept and an error's put after it (forms: the hint first, then the error)
+const describe = (f, keep) => { const ids = keep((f.getAttribute('aria-describedby') || '').split(' ').filter(Boolean)); if (ids.length) f.setAttribute('aria-describedby', ids.join(' ')); else f.removeAttribute('aria-describedby'); };
 const fieldError = (message, attrs = {}) => sayError(el('p', { class: 'ce-error', ...attrs }), message);
 // each problem said under the field it is about, where the eye is; one with no field, at the foot
 function dialogProblems(found) {
@@ -379,7 +388,7 @@ function dialogProblems(found) {
     // right under the control, the options' whole field for one typed into it, before any hint or suggestion below it
     (f.closest('.ce-chips') || f).after(fieldError(p.message, { id, 'data-field-error': true }));
     f.setAttribute('aria-invalid', 'true');
-    f.setAttribute('aria-describedby', id);
+    describe(f, (ids) => [...ids, id]);
   });
   $('[data-dialog-errors]').replaceChildren(...loose);
   const first = found[0] && $(`[data-field="${found[0].field}"]`, body);
@@ -387,7 +396,7 @@ function dialogProblems(found) {
 }
 function clearProblems() {
   for (const e of document.querySelectorAll('[data-dialog] [data-field-error]')) e.remove();
-  for (const f of document.querySelectorAll('[data-dialog] [aria-invalid][data-field]')) { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }
+  for (const f of document.querySelectorAll('[data-dialog] [aria-invalid][data-field]')) { f.removeAttribute('aria-invalid'); describe(f, (ids) => ids.filter((x) => !x.startsWith('field-error-'))); }
   $('[data-dialog-errors]').replaceChildren();
 }
 
@@ -575,7 +584,7 @@ function nameField(d) {
   const known = library.filter((b) => kindOf(b.make()) === kindOf(d)).map((b) => b.label);
   const chips = el('div', { class: 'ce-suggest', 'data-name-suggestions': true });
   // once typing, the first library name it begins is completed in the field, the rest selected, so typing on replaces it
-  const input = el('input', { class: 'filter', value: d.name, 'data-name': true, 'data-field': 'name', autocomplete: 'off', 'aria-autocomplete': 'inline', oninput: (e) => {
+  const input = el('input', { class: 'filter', value: d.name, 'data-name': true, 'data-field': 'name', autocomplete: 'off', 'aria-autocomplete': 'inline', 'aria-describedby': 'name-clash', oninput: (e) => {
     const typed = input.value;
     const hit = e.inputType === 'insertText' && input.selectionStart === typed.length && typed && known.find((n) => n.length > typed.length && n.toLowerCase().startsWith(typed.toLowerCase()));
     if (hit) { input.value = typed + hit.slice(typed.length); input.setSelectionRange(typed.length, hit.length); }
@@ -584,14 +593,17 @@ function nameField(d) {
     const opts = $('[data-option-suggestions]');
     if (opts) opts.refresh();
   } });
+  // the name read against what the component's elements and the library's framework keep, as it is typed
+  const clash = el('p', { class: 'ce-error ce-error--warn', id: 'name-clash', role: 'status', 'data-name-clash': true });
   // with nothing typed, the library's names show as chips
   const offer = () => {
+    sayWarning(clash, nameClash(d, state.drafts, { elements: written[state.component], framework, fromCode: fromCode() }));
     const shown = d.name.trim() ? [] : known.slice(0, 6);
     fillChips(chips, 'In the library', shown.map((n) => ({ text: n, attrs: { 'data-name-suggestion': n }, pick: () => { d.name = input.value = n; offer(); input.focus(); } })));
   };
   offer();
   const box = only(d.only === 'code' ? 'Name in code' : 'Name', input);
-  box.append(chips);
+  box.append(clash, chips);
   return box;
 }
 
@@ -2886,6 +2898,8 @@ let codeOnly = [];
 let toFigma = false;
 // the library's source of truth (component-contract's official.mjs): 'contract' keeps its official contracts apart from
 // Figma's reading, and `behind` lists where Figma differs, each with its brief for the designer
+// what a prop's name may clash with: each component's elements, by name, and the framework its code is in
+let written = {}, framework = null;
 let source = 'contract', pending = '', behindList = [];
 // the scratch file a new component is drawn into, from the library's settings in its context document (draw.scratch)
 // where the library's settings live: its context document, else (no document, or no library in it) this browser
@@ -3153,6 +3167,8 @@ async function connect(label) {
   codeOnly = facts.codeOnly || [];
   toFigma = !!facts.toFigma;
   source = facts.source || 'contract';
+  written = facts.elements || {};
+  framework = (facts.code && facts.code.framework) || null;
   pending = facts.pending || '';
   settingsDoc = !!facts.settingsDoc;
   scratch = facts.scratch || null;

@@ -314,6 +314,7 @@
 
   .ce-error { display: flex; align-items: flex-start; gap: var(--space-4); margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--bad); }
   .ce-error:empty { display: none; }
+  .ce-error--warn { color: var(--warn); }
   .ce-error > svg { flex: none; inline-size: 1em; block-size: 1em; margin-block-start: 0.2em; }
   /* a field in error: its border and, focused, its ring in the error colour, the icon and words under it beyond colour */
   [aria-invalid="true"]:focus-visible, .ce-chips:has([aria-invalid="true"]) { outline-color: var(--bad); border-color: var(--bad); }

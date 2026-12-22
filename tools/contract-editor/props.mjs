@@ -23,6 +23,7 @@ export const ONLY = ['both', 'figma', 'code'];
 // the words a contract's ids and names are made of, and its interaction states: component-contract's, one way each
 import { camel, kebab, interactionStates, propIds, propKey, valueIds, spellValue } from '../component-contract/layers.mjs';
 export { camel, kebab, interactionStates };
+import { clashOf, takes, isElement, optionName, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
 
 let next = 0;
 export const draft = (fields) => ({ name: '', type: 'string', values: [], default: null, axis: false, only: 'both', ...fields, uid: 'p' + (++next) });
@@ -271,6 +272,30 @@ export function fromContract(c) {
   }));
   const base = Object.fromEntries(Object.entries(c || {}).filter(([k]) => !TOP.has(k)));
   return { component: (c && c.component) || '', drafts, base };
+}
+
+/*
+ * What a prop's name clashes with in code, in words, or '' (code-standard rule 9): the names its elements, or the
+ * library's framework, keep for themselves, asked of the clashOf the converters ask. `elements` are those the component
+ * is written on; with none stated, only a name every element takes counts, so a <span>, which has no attribute of its
+ * own, is asked. A warning, never a problem: the contract keeps the name, and code takes `<name>Option`, said unless
+ * the name came from code (`fromCode`), which keeps its own. Not said of a prop that is its element's own (a button's
+ * Disabled, a text field's Placeholder and Value), nor of one Figma alone has.
+ */
+export function nameClash(d, drafts = [], { elements = null, framework = null, fromCode = false } = {}) {
+  if (!d.name.trim() || d.only === 'figma') return '';
+  const all = drafts.some((x) => x.uid === d.uid) ? drafts.map((x) => (x.uid === d.uid ? d : x)) : [...drafts, d];
+  const name = propKey(all, d), stated = (elements || []).filter((e) => isElement(e));
+  const own = (e) => (d.type === 'boolean' && name === 'disabled' && takes(e, 'disabled')) || (d.type === 'string' && (name === 'placeholder' || name === 'value') && takes(e, 'placeholder'));
+  if (stated.some(own)) return '';
+  const fw = framework && Object.prototype.hasOwnProperty.call(FRAMEWORK_NAMES, framework) ? framework : null;
+  for (const e of stated.length ? stated : ['span']) {
+    const hit = clashOf(name, e, fw, { content: d.type === 'slot' });
+    if (!hit) continue;
+    const kept = hit.of === 'HTML' || hit.of === 'ARIA' ? `${hit.name} is an ${hit.of} attribute of ${takes('span', hit.name) || hit.of === 'ARIA' ? 'every element' : `<${e}>`}` : `${hit.name} is a name ${hit.of} keeps for itself`;
+    return `${kept}.${fromCode ? '' : ` Code will use ${optionName(name, all.filter((x) => x.uid !== d.uid).map((x) => propKey(all, x)))}.`}`;
+  }
+  return '';
 }
 
 /* What stops the contract being written as it stands, each tied to the prop and field to fix. */

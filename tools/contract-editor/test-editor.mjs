@@ -257,6 +257,12 @@ try {
   await setName('State');
   await save();
   ok('a name another prop has is said right under the name field, an icon and "Error:" before it', await dialogOpen() && await js(`(() => { const m = ${inDialog('[data-name]')}.nextElementSibling; return !!m && m.matches('.ce-error') && /^Error: .*one prop in code/.test(m.textContent) && !!m.querySelector('svg'); })()`));
+  ok('beside the error, the field keeps its warning\'s description, first', await js(`${inDialog('[data-name]')}.getAttribute('aria-describedby') === 'name-clash field-error-0'`));
+  await setName('Title');
+  ok('a name every element keeps is warned of under the field: an icon, "Warning:", with what and the name code takes, never invalid', await js(`(() => { const i = ${inDialog('[data-name]')}, m = document.getElementById(i.getAttribute('aria-describedby')); return !!m && m.getAttribute('role') === 'status' && m.textContent === 'Warning: title is an HTML attribute of every element. Code will use titleOption.' && !!m.querySelector('svg') && !i.hasAttribute('aria-invalid') && m.getBoundingClientRect().height > 0; })()`));
+  await shot('name-clash');
+  await setName('Heading');
+  ok('and the warning goes once the name is free', await js(`(() => { const m = ${inDialog('[data-name-clash]')}; return !!m && !m.textContent && getComputedStyle(m).display === 'none'; })()`));
   await js(`${inDialog('[data-dialog-cancel]')}.click()`);
   await add('boolean', 'Disabled', () => js(`${inDialog('[data-choice="axis-variant"]')}.click()`));
   if (connected) {

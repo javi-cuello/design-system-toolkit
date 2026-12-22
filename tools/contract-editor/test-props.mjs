@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { plan } from '../component-contract/to-figma.mjs';
 import * as L from '../component-contract/layers.mjs';
-import { blocks, libraryBlocks, toContract, fromContract, problems, scope, move, camel, kebab, draft, applyKind, kindOf, contractProblems, interactionStates, suggest } from './props.mjs';
+import { blocks, libraryBlocks, toContract, fromContract, problems, scope, move, camel, kebab, draft, applyKind, kindOf, contractProblems, interactionStates, suggest, nameClash } from './props.mjs';
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
@@ -265,6 +265,28 @@ ok('a contract whose props camel-case alike (a boolean and its text, derive told
   const back = toContract(r.component, r.drafts, r.base);
   assert.deepEqual(Object.keys(back.props).sort(), ['showTitle', 'title', 'trigger']);
   assert.equal(back.props.trigger.figma, 'Trigger ', 'a Figma name kept as the library spells it, its trailing space too');
+});
+
+ok('a name the element or the framework keeps is warned of, with what and the name code takes; the rest is left alone', () => {
+  const d = (name, more = {}) => draft({ name, type: 'enum', values: ['a', 'b'], ...more });
+  assert.equal(nameClash(d('Type'), [], { elements: ['button'] }), 'type is an HTML attribute of <button>. Code will use typeOption.');
+  assert.equal(nameClash(d('Type'), [], { elements: ['div'] }), '', 'a div takes no type');
+  assert.match(nameClash(d('Type'), [], { elements: ['div', 'input'] }), /<input>/, 'a clash on any of its elements counts');
+  // no element stated: only what every element takes, or the framework keeps
+  assert.equal(nameClash(d('Type')), '');
+  assert.equal(nameClash(d('Title', { type: 'string' })), 'title is an HTML attribute of every element. Code will use titleOption.');
+  assert.equal(nameClash(d('Key'), [], { framework: 'react' }), 'key is a name React keeps for itself. Code will use keyOption.');
+  assert.equal(nameClash(d('Key')), '');
+  assert.equal(nameClash(d('Children', { type: 'slot' }), [], { framework: 'react' }), '', 'what is put inside is children');
+  // a name another prop has is never the one said
+  assert.match(nameClash(d('Type'), [d('Type option')], { elements: ['button'] }), /Code will use typeOption2\./);
+  // a name that came from code is kept: no other is said
+  assert.equal(nameClash(d('Type'), [], { elements: ['button'], fromCode: true }), 'type is an HTML attribute of <button>.');
+  // the element's own, and Figma's alone
+  assert.equal(nameClash(d('Disabled', { type: 'boolean' }), [], { elements: ['button'] }), '');
+  assert.equal(nameClash(d('Placeholder', { type: 'string' }), [], { elements: ['input', 'div'] }), '');
+  assert.equal(nameClash(d('Type', { only: 'figma' }), [], { elements: ['button'] }), '');
+  assert.deepEqual(problems('Chip', [d('Title', { default: 'a' })]), [], 'a warning stops nothing');
 });
 
 console.log(`${n} passed`);

@@ -32,6 +32,7 @@ import { drawFacts, drawTargetRefusal } from '../component-contract/draw-target.
 import { samePath } from '../shared/real-path.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
 import { HOSTNAME } from '../figma-audit/dashboards.mjs';
+import { elementsOf } from '../component-contract/to-markup-props.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
 const require = createRequire(import.meta.url);
@@ -115,11 +116,15 @@ function read(paths, plain, of = (c) => c) {
   // each folder's component, by its name and Figma key: what the code tools key a component by is its folder, and two
   // of one name (store.cjs foldersOf) are two folders, told apart by key, never one of them found by the name
   const folders = Object.create(null);
+  // and the elements its code is written on, by the converters' own rule (elementsOf, under its library's settings): what
+  // a prop's name is checked against as it is typed (props.mjs nameClash); two of one name, both
+  const elements = {}, settingsOf = dir ? projects.librarySettingsFor(dir) : null;
   if (dir && fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) {
     const file = path.join(dir, f, 'contract.json');
     if (!fs.existsSync(file)) continue;
     const c = of(JSON.parse(fs.readFileSync(file, 'utf8')));
     contracts.push(c);
+    elements[c.component] = [...new Set([...(elements[c.component] || []), ...elementsOf(projects.recordSettings(c, settingsOf(f)))])];
     folders[f] = { component: c.component, key: (c.figma && c.figma.key) || null };
   }
   // the tokens a part may take, from the project's token snapshot
@@ -135,7 +140,7 @@ function read(paths, plain, of = (c) => c) {
   const previewDir = paths.previews;
   const has = (f) => previewDir && fs.existsSync(path.join(previewDir, f));
   const previews = Object.fromEntries(Object.entries(folders).filter(([f]) => has(`${f}.png`)).map(([f, x]) => [x.key || x.component, { file: f, dark: has(`${f}.dark.png`) }]));
-  return { contracts, icons, tokens, iconDir, folders, previews, previewDir, snapshotFile: snap };
+  return { elements, contracts, icons, tokens, iconDir, folders, previews, previewDir, snapshotFile: snap };
 }
 
 // read per project when the page first asks for it
