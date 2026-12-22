@@ -4,13 +4,17 @@
  *
  *   node tools/toolkit-check/test-outside-lists.mjs [--count] [--root <dir>]
  *
- * Finds, in the tracked scripts under tools/, each array, Set, `'a b c'.split(' ')`, object's keys and regex
- * alternation whose words are mostly HTML elements, HTML attributes, ARIA's attributes or CSS's words for every
- * property, and refuses it: shared/web-names.mjs answers those questions from the published lists. No file is let
- * off by name. A literal that is a real subset, a choice of its own among those names, says so in a comment beside
- * it (on its line, or right above) with the address of the page that settles which names are in it. A test's own
- * words are its cases, and vendored files are the published lists: neither is read. `--count`: the last line is
- * `<refused> of <lists found>`.
+ * Finds, in the tracked scripts under tools/, each array, Set, `'a b c'.split(' ')`, object's or Map's keys, regex
+ * alternation (a literal or `new RegExp`), chain of comparisons (`x === 'a' || x === 'b'`) and run of `case`s whose
+ * words are mostly HTML elements, HTML attributes, ARIA's attributes or CSS's words for every property, and refuses
+ * it: shared/web-names.mjs answers those questions from the published lists. No file is let off by name. In a comment
+ * beside the literal (on its line, or right above), one of two things settles it:
+ *   - a real subset, a choice of its own among those names: the https address of the public page that settles it;
+ *   - words of our own that happen to be names there too: `our words (name, type, value, label): <what they are>`.
+ *     It names every word, so it fails once the list is gone or holds other words.
+ * A test's own words are its cases, and vendored files are the published lists: neither is read. Nor is a part
+ * written elsewhere (a spread, a variable, a call, `${…}`): a list holding one is read for the words it adds itself,
+ * and the last line counts them. `--count`: the last line is `<refused> of <lists found>`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +37,8 @@ export function tokens(src) {
     if (c === '`' || (c === '}' && nest[nest.length - 1] === '`')) {
       if (c === '}') { nest.pop(); out.push({ kind: 'mark', text: ')', at: i, to: i + 1 }); }
       let j = i + 1; while (j < src.length && src[j] !== '`' && !(src[j] === '$' && src[j + 1] === '{')) j += src[j] === '\\' ? 2 : 1;
-      out.push({ kind: 'template', text: '', at: i, to: j + 1 });
+      // (a template nothing is put into is a string)
+      out.push({ kind: c === '`' && src[j] !== '$' ? 'string' : 'template', text: src.slice(i + 1, j), at: i, to: j + 1 });
       if (src[j] === '$') { nest.push('`'); out.push({ kind: 'mark', text: '(', at: j, to: j + 2 }); i = j + 2; } else i = j + 1;
       continue;
     }
@@ -50,15 +55,57 @@ export function tokens(src) {
   return { out, comments };
 }
 
-// the lists of three words or more a script writes: { shape, words, at, to }
+// where the bracket opened at i closes, and where the one closed at i opened
+const OPEN = /^[[({]$/, SHUT = /^[\])}]$/;
+const pair = (t, i, step) => { let d = 0; for (let j = i; t[j]; j += step) if (t[j].kind === 'mark') { if (OPEN.test(t[j].text)) d += step; else if (SHUT.test(t[j].text)) d -= step; if (d === 0) return j; } return -1; };
+// what stands between the commas inside the brackets from i to end: [first token, last token] each
+const parts = (t, i, end) => {
+  const out = []; let from = i + 1;
+  for (let j = i + 1; j <= end; j++) {
+    if (j < end && t[j].kind === 'mark' && OPEN.test(t[j].text)) { j = pair(t, j, 1); if (j < 0) break; continue; }
+    if (j === end || (t[j].kind === 'mark' && t[j].text === ',')) { if (j > from) out.push([from, j - 1]); from = j + 1; }
+  }
+  return out;
+};
+const alternations = (text) => [...text.matchAll(/(?:^|[(^:=!|])([a-zA-Z][\w-]*(?:\|[a-zA-Z][\w-]*)+)/g)].map((m) => m[1].split('|'));
+
+// each comparison with a string: { of: what is compared, word, from, to } (the first and last token)
+function comparisons(t) {
+  const found = [], mark = (j, text) => !!t[j] && t[j].kind === 'mark' && t[j].text === text, text = (a, b) => t.slice(a, b + 1).map((x) => x.text).join(' ');
+  const back = (j) => { for (;;) { if (mark(j, ')') || mark(j, ']')) { j = pair(t, j, -1); if (j < 0) return -1; if (t[j - 1] && (t[j - 1].kind === 'word' || mark(j - 1, ')') || mark(j - 1, ']'))) { j--; continue; } return j; } if (!t[j] || t[j].kind !== 'word') return -1; if (!mark(j - 1, '.')) return j; j -= mark(j - 2, '?') ? 3 : 2; } };
+  const ahead = (j) => { if (!t[j] || t[j].kind !== 'word') return -1; for (;;) { if (mark(j + 1, '(') || mark(j + 1, '[')) { j = pair(t, j + 1, 1); if (j < 0) return -1; } else if (mark(j + 1, '.') && t[j + 2]) j += 2; else if (mark(j + 1, '?') && mark(j + 2, '.') && t[j + 3]) j += 3; else return j; } };
+  for (let i = 0; i < t.length; i++) {
+    if (!(mark(i, '=') || mark(i, '!')) || !mark(i + 1, '=') || mark(i - 1, '=') || mark(i - 1, '!')) continue;
+    const after = mark(i + 2, '=') ? i + 3 : i + 2, left = t[i - 1], right = t[after];
+    if (right && right.kind === 'string') { const from = back(i - 1); if (from >= 0) found.push({ of: text(from, i - 1), word: right.text, from, to: after }); }
+    else if (left && left.kind === 'string') { const to = ahead(after); if (to >= 0) found.push({ of: text(after, to), word: left.text, from: i - 1, to }); }
+  }
+  return found;
+}
+
+// the lists of three words or more a script writes: { shape, words, at, to }; `partly`: how many literals hold a part written elsewhere
 export function lists(src) {
   const { out: t, comments } = tokens(src), found = [], is = (x, text) => !!x && x.kind === 'mark' && x.text === text;
   const add = (shape, words, at, to) => { const own = [...new Set(words)]; if (own.length >= 3) found.push({ shape, words: own, at, to }); };
+  let partly = 0;
   for (let i = 0; i < t.length; i++) {
     if (is(t[i], '[')) {
-      const words = []; let j = i + 1;
-      while (t[j] && t[j].kind === 'string') { words.push(t[j].text); j++; if (is(t[j], ',')) j++; }
-      if (is(t[j], ']')) add('array', words, t[i].at, t[j].to);
+      const end = pair(t, i, 1), own = end < 0 ? [] : parts(t, i, end), alone = own.filter(([a, b]) => a === b && t[a].kind === 'string');
+      if (alone.length) { add('array', alone.map(([a]) => t[a].text), t[i].at, t[end].to); if (alone.length < own.length) partly++; }
+      if (is(t[i - 1], '(') && t[i - 2] && t[i - 2].text === 'Map' && end > 0) {
+        const keys = own.filter(([a]) => is(t[a], '[') && t[a + 1].kind === 'string' && is(t[a + 2], ','));
+        add('map', keys.map(([a]) => t[a + 1].text), t[i].at, t[end].to); if (keys.length && keys.length < own.length) partly++;
+      }
+    }
+    if (t[i].kind === 'word' && t[i].text === 'RegExp' && is(t[i + 1], '(')) {
+      const end = pair(t, i + 1, 1), [first] = end < 0 ? [] : parts(t, i + 1, end), own = first ? t.slice(first[0], first[1] + 1) : [];
+      const written = own.filter((x) => /^(string|template)$/.test(x.kind));
+      for (const x of written) for (const words of alternations(x.text.replace(/\\\\/g, '\\'))) add('regex', words, x.at, x.to);
+      if (written.length && own.some((x) => x.kind === 'word')) partly++;
+    }
+    if (t[i].kind === 'word' && t[i].text === 'case' && !(t[i - 3] && t[i - 3].text === 'case' && t[i - 2].kind === 'string')) {
+      let j = i; while (t[j] && t[j].text === 'case' && t[j + 1] && t[j + 1].kind === 'string' && is(t[j + 2], ':')) j += 3;
+      if (j > i) add('cases', t.slice(i, j).filter((x) => x.kind === 'string').map((x) => x.text), t[i].at, t[j - 1].to);
     }
     if (t[i].kind === 'string' && is(t[i + 1], '.') && t[i + 2] && t[i + 2].text === 'split') add('split', t[i].text.split(/[\s,|]+/).filter(Boolean), t[i].at, t[i].to);
     if (is(t[i], '{')) {
@@ -71,9 +118,16 @@ export function lists(src) {
       // (`flags`: every value the same, a set of words written as an object)
       if (end) add(values.size === 1 && keys.length > 1 ? 'flags' : 'keys', keys, t[i].at, end);
     }
-    if (t[i].kind === 'regex') for (const m of t[i].text.matchAll(/(?:^|[(^:=!])([a-zA-Z][\w-]*(?:\|[a-zA-Z][\w-]*)+)/g)) add('regex', m[1].split('|'), t[i].at, t[i].to);
+    if (t[i].kind === 'regex') for (const words of alternations(t[i].text)) add('regex', words, t[i].at, t[i].to);
   }
-  return { found, comments };
+  // (one chain: the same thing compared again, with an `||` or `&&` between and no end of the condition)
+  const open = new Map(), chains = [];
+  for (const c of comparisons(t)) {
+    const last = open.get(c.of), between = last ? t.slice(last.to + 1, c.from).filter((x) => x.kind === 'mark').map((x) => x.text).join('') : '';
+    if (last && /\|\||&&/.test(between) && !/[;{},:]/.test(between)) { last.words.push(c.word); last.to = c.to; } else { const chain = { words: [c.word], from: c.from, to: c.to }; open.set(c.of, chain); chains.push(chain); }
+  }
+  for (const c of chains) add('chain', c.words, t[c.from].at, t[c.to].to);
+  return { found: found.sort((a, b) => a.at - b.at), comments, partly };
 }
 
 const CSS_PROPERTIES = new Set(css.properties), camel = (w) => (/^[a-z]/.test(w) ? w.toLowerCase() : w);
@@ -89,15 +143,29 @@ export function kindOf(words, shape = 'array') {
   }
   return null;
 }
-// whether a comment beside the literal (in it, on its line, or the block right above its line) names a page
-const sourced = (src, x, comments) => {
+// the comments beside the literal: in it, on its line, or the block right above its line
+const beside = (src, x, comments) => {
   const end = src.indexOf('\n', x.to), to = end < 0 ? src.length : end;
   let from = src.lastIndexOf('\n', x.at) + 1; for (const c of [...comments].reverse()) if (c.to <= from && !src.slice(c.to, from).trim()) from = c.at;
-  return comments.some((c) => c.at >= from && c.at < to && /https?:\/\/\S/.test(c.text));
+  return comments.filter((c) => c.at >= from && c.at < to);
 };
-export function outside(src) {
-  const { found, comments } = lists(src);
-  return found.map((x) => ({ ...x, kind: kindOf(x.words, x.shape), line: src.slice(0, x.at).split('\n').length, sourced: sourced(src, x, comments) })).filter((x) => x.kind);
+// an https address anyone can open: a host with a dot, no number for a name, and no ending kept for private or made-up
+// hosts (https://www.iana.org/assignments/special-use-domain-names/special-use-domain-names.xhtml)
+const PRIVATE = /\.(localhost|local|internal|test|invalid|example|onion|alt|arpa)$/;
+const publicPage = (text) => (text.match(/https:\/\/[^\s)>\]`'"]+/g) || []).some((u) => { let host; try { host = new URL(u).hostname.replace(/\.$/, ''); } catch { return false; } return /\.[a-z][a-z0-9-]*$/.test(host) && !PRIVATE.test(host); });
+// `our words (a, b, c): <reason>` → the words it names, sorted; null where it gives no reason
+const OURS = /\bour words \(([^)]*)\)(?::[ \t]*([^\n]*))?/, same = (words) => [...new Set(words)].sort().join(' ');
+const ours = (text) => { const m = OURS.exec(text); return m && /[a-z]/i.test((m[2] || '').replace(/\*\/.*$/, '')) ? same(m[1].split(/[\s,]+/).filter(Boolean)) : null; };
+export function outside(src, { found, comments } = lists(src)) {
+  return found.map((x) => ({ ...x, kind: kindOf(x.words, x.shape) })).filter((x) => x.kind).map((x) => {
+    const by = beside(src, x, comments);
+    return { ...x, line: src.slice(0, x.at).split('\n').length, sourced: by.some((c) => publicPage(c.text)), own: by.find((c) => ours(c.text) === same(x.words)) || null };
+  });
+}
+// the lines of the allowances that let nothing through: no reason, or no list beside them holding just those words
+export function stale(src, read = lists(src), out = outside(src, read)) {
+  const used = new Set(out.map((x) => x.own && x.own.at));
+  return read.comments.filter((c) => OURS.test(c.text) && !used.has(c.at)).map((c) => src.slice(0, c.at).split('\n').length);
 }
 export const scripts = (root) => execFileSync('git', ['ls-files', '--', 'tools'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/(^|\/)(vendor|node_modules|fixtures|dist)\//.test(f) && !/(^|\/)test-[^/]*$/.test(f));
 
@@ -115,13 +183,32 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
     case_('an address in a string is no comment', "const a = ['role', 'title', 'lang'], b = 'https://example.org';", 'array 1');
     case_('no list: a box\'s sizes (CSS\'s names too), a record with a type and a name, words mostly a tool\'s own, two words, words in a comment',
       "const a = ['width', 'height', 'border'];\nconst b = { type: 'x', name: n, title: t, id: 4 };\nconst c = ['role', 'part', 'tone', 'emphasis', 'voice'];\nconst d = ['role', 'title'];\n// ['role', 'title', 'lang']", '');
+    case_('a spread array: the words it adds, whatever else stands among them', "const a = [...OWN, 'role', 'title', 'lang'];\nconst b = ['role', other, 'title', f('x'), 'lang'];", 'array 1,array 2');
+    case_('an array of template strings, and one template split', 'const a = [`role`, `title`, `lang`];\nconst b = `role title\nlang`.split(/\\s/);', 'array 1,split 2');
+    case_('new RegExp from a string, joined strings or a template', "const a = new RegExp('^(role|title|lang)$');\nconst b = RegExp('^(?:' + 'role|title|lang' + ')\\\\b', 'i');\nconst c = new RegExp(`^(${x}|role|title|lang)$`);", 'regex 1,regex 2,regex 3');
+    case_('a Map by its keys', "const a = new Map([['role', 1], ['title', f(2, 3)], ['lang', [4]]]);", 'map 1');
+    case_('a chain of comparisons, either way round, and cases that share a body', "if (x === 'role' || x === 'title' || x === 'lang') go();\nif (a.b[0] !== 'role' && 'title' !== a.b[0] && a.b[0] != 'lang') go();\nswitch (x) { case 'role': case 'title': case 'lang': go(); }", 'chain 1,chain 2,cases 3');
+    case_('no chain: another thing compared, two words, a tool\'s own', "if (x === 'role' || y === 'title' || z === 'lang') go();\nif (x === 'role' || x === 'title') go();\nif (x === 'part' || x === 'tone' || x === 'voice') go();", '');
+    case_('an address settles a list only where it is https at a public host', ['http://example.org/a', 'https://localhost/a', 'https://localhost:3000', 'https://127.0.0.1/a', 'https://[::1]/a', 'https://box.local/a', 'https://intranet/a', 'https://example.org/a).'].map((u) => `const a = ['role', 'title', 'lang']; // (${u}`).join('\n'), 'array 1,array 2,array 3,array 4,array 5,array 6,array 7,array 8 sourced');
+    const own = (src) => { const r = outside(src).filter((x) => !x.sourced && !x.own).length, s = stale(src); return `${r} refused, ${s.length} stale`; }, own_ = (name, src, want) => ok(name, own(src) === want, own(src));
+    const LIST = "const a = ['name', 'type', 'value', 'label'];";
+    own_('our own words, named beside the list with a reason, pass', `// our words (name, type, value, label): the columns of the table a contract prints\n${LIST}`, '0 refused, 0 stale');
+    own_('the same with no reason is refused', `// our words (name, type, value, label):\n${LIST}`, '1 refused, 1 stale');
+    own_('a word added to the list, or taken from it, and its allowance fails', `// our words (name, type, value, label): a table's columns\nconst a = ['name', 'type', 'value', 'label', 'title'];\n\n// our words (name, type, value, label): a table's columns\nconst b = ['name', 'type', 'label'];`, '2 refused, 2 stale');
+    own_('the list gone, or moved away from it, and its allowance fails', `// our words (name, type, value, label): a table's columns\nconst a = 1;\n\n${LIST}`, '1 refused, 1 stale');
     case_('a quote in a regex, a template and a division hide no list after them', "const q = /['\"`]/; const t = `a ${b ? `'` : '}'} '`; const h = w / 2;\nconst a = ['role', 'title', 'lang'];", 'array 2');
   }
   const files = scripts(root), read = files.map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
-  const bad = read.flatMap(([f, src]) => outside(src).filter((x) => !x.sourced).map((x) => ({ f, ...x }))), all = read.reduce((k, [, src]) => k + lists(src).found.length, 0);
-  for (const x of bad) console.log(`${x.f}:${x.line}: ${x.words.length} words typed by hand, mostly ${x.kind} (${x.words.slice(0, 6).join(', ')}): ask tools/shared/web-names.mjs, or say beside it, with its address, the page that settles which are in it`);
+  const bad = [], old = []; let all = 0, partly = 0, own = 0;
+  for (const [f, src] of read) {
+    const l = lists(src), out = outside(src, l); all += l.found.length; partly += l.partly;
+    for (const x of out) if (x.own) own++; else if (!x.sourced) bad.push({ f, ...x });
+    for (const line of stale(src, l, out)) old.push({ f, line });
+  }
+  for (const x of bad) console.log(`${x.f}:${x.line}: ${x.words.length} words typed by hand, mostly ${x.kind} (${x.words.slice(0, 6).join(', ')}): ask tools/shared/web-names.mjs, or say beside it, with its https address, the page that settles which are in it, or, where they are words of our own, \`our words (${x.words.join(', ')}): <what they are>\``);
+  for (const x of old) console.log(`${x.f}:${x.line}: "our words (…)" lets nothing through: give its reason, and name every word of the list beside it, or take it out with the list`);
   if (!all) { console.log(`no list found in ${files.length} scripts under ${root}: nothing was checked`); process.exit(1); }
   if (process.argv.includes('--count')) console.log(`${bad.length} of ${all}`);
-  else console.log(failed || bad.length ? `${failed} case(s) and ${bad.length} list(s) failed` : `${n}/${n} passed, ${all} lists read in ${files.length} scripts`);
-  if (failed || bad.length) process.exitCode = 1;
+  else console.log(failed || bad.length || old.length ? `${failed} case(s), ${bad.length} list(s) and ${old.length} allowance(s) failed` : `${n}/${n} passed, ${all} lists read in ${files.length} scripts, ${own} of our own words; ${partly} literals hold a part written elsewhere, not read`);
+  if (failed || bad.length || old.length) process.exitCode = 1;
 }
