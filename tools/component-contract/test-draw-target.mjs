@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/*
+ * node tools/component-contract/test-draw-target.mjs — the round trip draws components only into the project's scratch
+ * file (draw-target.mjs): each refusal, what passes, and eval.mjs's three paths each refusing with nothing started.
+ * eval runs over made-up projects in the temp folder, under a preload that ends the process, saying STARTED, at the
+ * first program it would start (git and the specs' input list apart), connection or fetch: no case reaches Figma, a
+ * service or a lock, before the gate existed too.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { drawTargetRefusal } from './draw-target.mjs';
+
+const EVAL = fileURLToPath(new URL('./eval.mjs', import.meta.url));
+let n = 0; const failed = [];
+const ok = (name, fn) => { try { fn(); n++; console.log(`ok ${name}`); } catch (e) { failed.push(name); console.log(`FAIL ${name}\n${e.message}`); } };
+
+const facts = { into: 'SCRATCH', scratch: 'SCRATCH', libKey: 'LIB', registered: new Set(['LIB', 'SCREENS', 'OTHERLIB']) };
+const why = (over) => drawTargetRefusal({ ...facts, ...over });
+ok('control: the project\'s own scratch file passes', () => assert.equal(why({}), null));
+ok('a project with no scratch file is refused, saying where to name one', () => assert.match(why({ scratch: undefined }) || '', /^no draw\.scratch in its library settings/));
+ok('a file that is not the scratch file is refused, a registered one or not', () => { for (const into of ['LIB', 'UNKNOWN']) assert.match(why({ into }) || '', new RegExp(`^${into} is not its scratch file \\(draw\\.scratch, SCRATCH\\)`)); });
+ok('a scratch file that is the project\'s library is refused', () => assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /LIB is the project's own library/));
+ok('a scratch file any project registers is refused', () => { for (const k of ['SCREENS', 'OTHERLIB']) assert.match(why({ into: k, scratch: k }) || '', new RegExp(`${k} is a file a project registers`)); });
+ok('the toolkit\'s own copy of a public library is drawn in place, and only by the library it is', () => {
+  const toolkitLibraries = new Set(['LIB', 'OTHERLIB']);
+  assert.equal(why({ into: 'LIB', scratch: 'LIB', toolkitLibraries }), null);
+  assert.match(why({ into: 'OTHERLIB', scratch: 'OTHERLIB', toolkitLibraries }) || '', /a file a project registers/);
+  assert.match(why({ into: 'LIB', toolkitLibraries }) || '', /is not its scratch file/);
+});
+
+const R = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-target-'));
+try {
+  const projects = path.join(R, 'projects'), open = path.join(R, 'public'), real = path.join(R, 'real'), copy = path.join(R, 'copy');
+  const made = (root, label, lib, scratch, screens) => {
+    const home = path.join(root, label, 'figma-design-system');
+    fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['chip'] }));
+    const files = { library: [{ key: lib, roles: ['tokens', 'components'] }], ...(screens && { screens: [{ key: screens }] }) };
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { [lib]: { name: label, ...(scratch && { draw: { scratch } }) } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files })}\n\`\`\`\n`);
+  };
+  made(projects, 'good', 'GOODLIB', 'GOODSCRATCH');
+  made(projects, 'bare', 'BARELIB', null);
+  made(projects, 'inplace', 'INLIB', 'INLIB');
+  made(projects, 'other', 'OTHERLIB', 'GOODSCREENS', 'GOODSCREENS');
+  made(open, 'kit', 'KITLIB', 'KITLIB');
+  made(copy, 'kit', 'KITLIB', 'KITLIB');
+  made(real, 'live', 'LIVELIB', null);
+  made(copy, 'stray', 'STRAYLIB', 'LIVELIB');
+  fs.writeFileSync(path.join(open, '.round-trip-public'), '');
+  fs.writeFileSync(path.join(R, 'roots'), `${open}\n${real}\n`);
+  const stop = path.join(R, 'stop.mjs');
+  fs.writeFileSync(stop, `import cp from 'node:child_process'; import net from 'node:net'; import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+const stopAt = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
+for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) { const real = cp[k]; cp[k] = (cmd, ...a) => (cmd === 'git' || /check-specs\\.cjs/.test(String(a[0])) ? real(cmd, ...a) : stopAt(cmd + ' ' + String(a[0]))); }
+net.Socket.prototype.connect = () => stopAt('a connection'); globalThis.fetch = () => stopAt('a fetch');
+syncBuiltinESMExports();
+`);
+  // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
+  const run = (args, root = projects) => {
+    const r = spawnSync(process.execPath, ['--import', stop, EVAL, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud' } });
+    return { status: r.status, said: r.stdout + r.stderr };
+  };
+  const refused = (r, re) => { assert.equal(r.status, 2, r.said); assert.match(r.said, re); assert.doesNotMatch(r.said, /STARTED|no such component/); };
+  // (a component the library has not: a draw the gate lets by ends there, before its locks)
+  const draw = (label, into, root) => run(['--project', label, '--draw', into, 'nosuch'], root);
+
+  ok('eval --project --draw refuses the library, an unregistered file, and a project with no scratch, with nothing started', () => {
+    refused(draw('good', 'GOODLIB'), /refused: good: GOODLIB is not its scratch file/);
+    refused(draw('good', 'UNKNOWN'), /refused: good: UNKNOWN is not its scratch file/);
+    refused(draw('bare', 'BARELIB'), /refused: bare: no draw\.scratch/);
+    refused(draw('inplace', 'INLIB'), /refused: inplace: .*the project's own library/);
+  });
+  ok('control: eval --project --draw into the scratch file goes on, to the component it does not know', () => assert.match(draw('good', 'GOODSCRATCH').said, /no such component: nosuch/));
+  // (in the registered root itself, a branch's run is stopped next by the guard on real projects, trial.cjs)
+  ok('control: a public root\'s library is drawn in place, from a copy of it under another root and there', () => { assert.match(draw('kit', 'KITLIB', copy).said, /no such component: nosuch/); assert.match(draw('kit', 'KITLIB', open).said, /no such component: nosuch|a branch writes nothing into a project's tree/); });
+  ok('a copy under another root is held to the files the real projects register', () => refused(draw('stray', 'LIVELIB', copy), /LIVELIB is a file a project registers/));
+  ok('eval --project --adopt-legacy refuses a file that is not the scratch file, with nothing started', () => {
+    refused(run(['--project', 'good', '--adopt-legacy', 'GOODLIB']), /refused: good: GOODLIB is not its scratch file/);
+    refused(run(['--project', 'bare', '--adopt-legacy', 'UNKNOWN']), /refused: bare: no draw\.scratch/);
+  });
+  ok('control: eval --adopt-legacy into the scratch file goes on to its service', () => assert.match(run(['--project', 'good', '--adopt-legacy', 'GOODSCRATCH']).said, /STARTED/));
+  for (const mode of ['--draw', '--adopt-legacy']) {
+    ok(`eval --projects … ${mode} refuses a scratch file that is the library or a registered file, with nothing started for the others either`, () => {
+      const r = run(['--projects', 'good,inplace,other', mode]);
+      refused(r, /inplace: .*the project's own library/); refused(r, /other: .*GOODSCREENS is a file a project registers/);
+    });
+  }
+  ok('control: eval --projects … --draw goes on to its draws where each scratch file is one', () => assert.match(run(['--projects', 'good', '--draw']).said, /STARTED/));
+} finally { fs.rmSync(R, { recursive: true, force: true }); }
+console.log(`${n} passed${failed.length ? `, ${failed.length} failed` : ''}`);
+process.exit(failed.length ? 1 : 0);
