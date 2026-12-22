@@ -887,30 +887,32 @@ ok('a vector\'s outline, paths and each path\'s fill rule and data are declared,
   const box = (o) => F({ w: 200, h: 200, sizing: 'FIXED/FIXED', ...o });
   const text = (o) => ({ name: 'T', type: 'TEXT', w: 80, h: 40, sizing: 'FIXED/FIXED', textStyle: 'Label/md-medium', ...o });
   const leaf = (o) => ({ name: 'L', type: 'FRAME', x: 5, y: 6, w: 10, h: 10, sizing: 'FIXED/FIXED', ...o });
-  // [the capability, a layer stating it, what it comes out as, where that is said, the layer asked, the context, more of
+  // [the capability, a layer stating it, what it comes out as, the address where that is said, the layer asked, the context, more of
   // the map]; an expectation of null is the capability's own CSS declaration in capabilities.json
   const rows = [
-    ['align-justified', text({ textAlign: 'JUSTIFIED' }), null],
-    ['case-upper', text({ textCase: 'UPPER' }), null],
-    ['case-lower', text({ textCase: 'LOWER' }), null],
-    ['case-title', text({ textCase: 'TITLE' }), null],
-    ['align-vertical', text({ textAlignVertical: 'TOP' }), { 'align-items': 'flex-start' }, 'css-flexbox-1, align-items: flex-start is the start edge'],
-    ['align-vertical', text({ textAlignVertical: 'CENTER' }), { 'align-items': 'center' }, 'css-flexbox-1, align-items: center'],
-    ['align-vertical', text({ textAlignVertical: 'BOTTOM' }), { 'align-items': 'flex-end' }, 'css-flexbox-1, align-items: flex-end is the end edge'],
-    ['text-autoresize-width-height', text({ sizing: 'HUG/HUG' }), { width: '80px', height: '40px', hugs: 'width,height' }, 'plugin API TextNode.textAutoResize: both sides follow the characters'],
-    ['text-autoresize-height', text({ sizing: 'FIXED/HUG' }), { width: '80px', height: '40px', hugs: 'height' }, 'plugin API TextNode.textAutoResize: the width is fixed, the height follows'],
-    ['text-autoresize-none', text({}), { width: '80px', height: '40px', hugs: '' }, 'plugin API TextNode.textAutoResize: the size is fixed'],
-    ['text-autoresize-truncate', text({ truncate: 'ENDING' }), { '-truncate': 'ellipsis', '-clipped': undefined }, 'css-overflow, text-overflow: ellipsis'],
-    ['characters', text({ text: 'Save' }), { '-text': 'Save' }, 'plugin API TextNode.characters', '$root', { copy: ['$root'] }],
-    ['text-prop', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: { Label: 'Save' }, children: [text({ text: 'Save' })] }] }), { '-text': 'Save' }, 'plugin API ComponentPropertyType TEXT: the property is the layer\'s characters', 'L > T', { copy: ['L > T'] }],
-    ['var-string', text({ textStyle: 'Bound' }), { 'font-family': 'Georgia' }, 'plugin API VariableBindableTextField fontFamily: the variable\'s string, not the style\'s own Arial', '$root', { typeTier: 'desktop' }],
-    ['fill-opacity', box({ fills: ['rgb(255 0 0 / 0.5)'] }), { 'background-color': 'rgba(255, 0, 0, 0.5)' }, 'css-color-4, serializing sRGB values: rgba() where alpha is not 1'],
-    ['bound-gradient-stop', box({ fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: 'Colour/Text/inverse' }, { position: 1, color: '#ffffff' }] }] }), { stop: 'rgba(253, 253, 253, 1)' }, 'plugin API ColorStop.boundVariables: the variable\'s colour in the mode, #fdfdfd in Light', '$root', { tier: 'Light' }],
-    ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), { 'border-radius': '1px 2px 3px 4px' }, 'css-backgrounds-3, border-radius: top-left, top-right, bottom-right, bottom-left'],
-    ['instance-overrides', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: {}, fills: ['#ff0000'] }] }), { 'background-color': 'rgba(255, 0, 0, 1)' }, 'plugin API InstanceNode: an instance\'s own fill is the one drawn', 'L'],
-    ['size-fill-cross', box({ layout: 'VERTICAL', align: 'MIN/MIN', children: [leaf({ x: 0, y: 0, w: 200, sizing: 'FILL/FIXED' })] }), { width: '200px' }, 'css-flexbox-1, align-items: a stretched item is as wide as its line', 'L'],
-    ['absolute-in-auto-layout', box({ layout: 'HORIZONTAL', align: 'MIN/MIN', children: [leaf({ name: 'A', x: 0, y: 0 }), leaf({ x: 150, y: 160, absolute: true })] }), { '-x': 150, '-y': 160 }, 'css-position-3, position: absolute is placed by its own offsets, on both axes', 'L', P],
-    ['group', box({ children: [{ name: 'G', type: 'GROUP', x: 20, y: 30, w: 50, h: 50, children: [leaf({ x: 25, y: 36 })] }] }), { '-x': 25, '-y': 36 }, 'plugin API relativeTransform: a group\'s child is placed in the frame that holds the group', 'G > L', P, { G: null }],
+    ['align-justified', text({ textAlign: 'JUSTIFIED' }), null, 'https://www.w3.org/TR/css-text-3/#valdef-text-align-justify'],
+    ['case-upper', text({ textCase: 'UPPER' }), null, 'https://www.w3.org/TR/css-text-3/#valdef-text-transform-uppercase'],
+    ['case-lower', text({ textCase: 'LOWER' }), null, 'https://www.w3.org/TR/css-text-3/#valdef-text-transform-lowercase'],
+    // (the two differ on a word with a capital after its first letter: Figma lowers it, https://developers.figma.com/docs/plugins/api/TextCase/,
+    // and capitalize leaves it; this row's text has none)
+    ['case-title', text({ textCase: 'TITLE' }), null, 'https://www.w3.org/TR/css-text-3/#valdef-text-transform-capitalize'],
+    ['align-vertical', text({ textAlignVertical: 'TOP' }), { 'align-items': 'flex-start' }, 'https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-flex-start'],
+    ['align-vertical', text({ textAlignVertical: 'CENTER' }), { 'align-items': 'center' }, 'https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-center'],
+    ['align-vertical', text({ textAlignVertical: 'BOTTOM' }), { 'align-items': 'flex-end' }, 'https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-flex-end'],
+    ['text-autoresize-width-height', text({ sizing: 'HUG/HUG' }), { width: '80px', height: '40px', hugs: 'width,height' }, 'https://developers.figma.com/docs/plugins/api/properties/TextNode-textautoresize/#remarks: both sides follow the characters'],
+    ['text-autoresize-height', text({ sizing: 'FIXED/HUG' }), { width: '80px', height: '40px', hugs: 'height' }, 'https://developers.figma.com/docs/plugins/api/properties/TextNode-textautoresize/#remarks: the width is fixed, the height follows'],
+    ['text-autoresize-none', text({}), { width: '80px', height: '40px', hugs: '' }, 'https://developers.figma.com/docs/plugins/api/properties/TextNode-textautoresize/#remarks: the size is fixed'],
+    ['text-autoresize-truncate', text({ truncate: 'ENDING' }), { '-truncate': 'ellipsis', '-clipped': undefined }, 'https://www.w3.org/TR/css-overflow-4/#text-overflow'],
+    ['characters', text({ text: 'Save' }), { '-text': 'Save' }, 'https://developers.figma.com/docs/plugins/api/TextNode/#characters', '$root', { copy: ['$root'] }],
+    ['text-prop', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: { Label: 'Save' }, children: [text({ text: 'Save' })] }] }), { '-text': 'Save' }, 'https://developers.figma.com/docs/plugins/api/ComponentPropertyType/ TEXT: the property is the layer\'s characters', 'L > T', { copy: ['L > T'] }],
+    ['var-string', text({ textStyle: 'Bound' }), { 'font-family': 'Georgia' }, 'https://developers.figma.com/docs/plugins/api/VariableBindableTextField/ fontFamily: the variable\'s string, not the style\'s own Arial', '$root', { typeTier: 'desktop' }],
+    ['fill-opacity', box({ fills: ['rgb(255 0 0 / 0.5)'] }), { 'background-color': 'rgba(255, 0, 0, 0.5)' }, 'https://www.w3.org/TR/css-color-4/#css-serialization-of-srgb: rgba() where alpha is not 1'],
+    ['bound-gradient-stop', box({ fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: 'Colour/Text/inverse' }, { position: 1, color: '#ffffff' }] }] }), { stop: 'rgba(253, 253, 253, 1)' }, 'https://developers.figma.com/docs/plugins/api/Paint/#colorstop boundVariables: the variable\'s colour in the mode, #fdfdfd in Light', '$root', { tier: 'Light' }],
+    ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), { 'border-radius': '1px 2px 3px 4px' }, 'https://www.w3.org/TR/css-backgrounds-3/#border-radius: top-left, top-right, bottom-right, bottom-left'],
+    ['instance-overrides', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: {}, fills: ['#ff0000'] }] }), { 'background-color': 'rgba(255, 0, 0, 1)' }, 'https://developers.figma.com/docs/plugins/api/InstanceNode/#overrides: an instance\'s own fill is the one drawn', 'L'],
+    ['size-fill-cross', box({ layout: 'VERTICAL', align: 'MIN/MIN', children: [leaf({ x: 0, y: 0, w: 200, sizing: 'FILL/FIXED' })] }), { width: '200px' }, 'https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-stretch: a stretched item is as wide as its line', 'L'],
+    ['absolute-in-auto-layout', box({ layout: 'HORIZONTAL', align: 'MIN/MIN', children: [leaf({ name: 'A', x: 0, y: 0 }), leaf({ x: 150, y: 160, absolute: true })] }), { '-x': 150, '-y': 160 }, 'https://www.w3.org/TR/css-position-3/#valdef-position-absolute: it is placed by its own offsets, on both axes', 'L', P],
+    ['group', box({ children: [{ name: 'G', type: 'GROUP', x: 20, y: 30, w: 50, h: 50, children: [leaf({ x: 25, y: 36 })] }] }), { '-x': 25, '-y': 36 }, 'https://developers.figma.com/docs/plugins/api/properties/nodes-relativetransform/#container-parent: a group\'s child is placed in the frame that holds the group', 'G > L', P, { G: null }],
   ];
   const read = ([, tree, , , layer = '$root', ctx = {}, more = {}]) => {
     const list = doc(tree, layer, { ...more, ...(layer === '$root' ? {} : { [layer]: '.l' }) }, { snapshot, ...ctx }).assertions;
@@ -920,15 +922,15 @@ ok('a vector\'s outline, paths and each path\'s fill rule and data are declared,
   // covers parity: align-justified case-upper case-lower case-title align-vertical text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate
   // covers parity: characters text-prop var-string fill-opacity bound-gradient-stop radius-per-corner instance-overrides size-fill-cross absolute-in-auto-layout group
   for (const row of rows) {
-    const [id, , stated, from = 'capabilities.json'] = row, want = stated || Object.fromEntries([caps.get(id).css.split(/:\s*/)]), got = read(row);
-    ok(`${id}: ${JSON.stringify(want)} (${from})`, caps.has(id) && Object.entries(want).every(([k, v]) => got[k] === v) && JSON.stringify(read(row)) === JSON.stringify(got));
+    const [id, , stated, from] = row, want = stated || Object.fromEntries([caps.get(id).css.split(/:\s*/)]), got = read(row);
+    ok(`${id}: ${JSON.stringify(want)} (${from})`, caps.has(id) && /^https:/.test(from) && Object.entries(want).every(([k, v]) => got[k] === v) && JSON.stringify(read(row)) === JSON.stringify(got));
   }
 }
-// css-backgrounds-3, border-radius: the values before the slash are the horizontal radii, those after it the vertical
+// https://www.w3.org/TR/css-backgrounds-3/#border-radius: the values before the slash are the horizontal radii, those after it the vertical
 // covers parity: css-elliptical-radius
 ok('an elliptical radius is compared on each axis', KINDS.radius.compare('20px / 10px', { r: '20px / 10px', w: 100, h: 100 }, {}, {})
   && !KINDS.radius.compare('20px / 10px', { r: '10px / 20px', w: 100, h: 100 }, {}, {}) && !KINDS.radius.compare('20px', { r: '20px / 10px', w: 100, h: 100 }, {}, {}));
-// HTML, pseudo-classes: :disabled is the disabled attribute's, :checked a control's live checkedness, no attribute of it
+// https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes: :disabled is the disabled attribute's, :checked a control's live checkedness, no attribute of it
 // covers parity: state-disabled state-checked
 ok('a disabled and a checked instance are the attribute, and the live checked state, on its element', (() => {
   const a = doc(F({ children: [{ name: 'C', type: 'INSTANCE', instanceOf: 'Tag', w: 10, h: 10, sizing: 'FIXED/FIXED', props: { Disabled: 'True', Checked: 'True' } }] }), 'C', { C: '.c' }, { parity: { props: {} } }).assertions;

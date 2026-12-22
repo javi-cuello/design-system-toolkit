@@ -140,7 +140,7 @@ ok('a drafted entry joins props by name or by options that hold every value, lea
 
 {
   const own = { ...dc, props: { ...dc.props, state: { ...dc.props.state, pointer: ['hover', 'press'], values: ['rest', 'hover', 'press'] } } };
-  // selectors-4, :active: an element being pressed
+  // https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes, :active: an element being pressed
   // covers parity: state-pressed
   ok('a drafted entry forces a pressed state as :active where the settings name nothing else', draftEntry(own, {}, 's').props.state.pseudo.press === 'active');
   __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(own, { pseudoClasses: { hover: ':hover', press: ':focus-within' } });

@@ -1025,8 +1025,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const auto = (o) => ({ layoutMode: 'HORIZONTAL', ...o }), text = (style, o) => ({ type: 'TEXT', characters: 'Save', style: { fontFamily: 'Inter', fontStyle: 'Regular', fontWeight: 400, fontSize: 20, ...style }, ...o });
   const lined = (o) => ({ strokes: [solid(1)], strokeWeight: 2, strokeAlign: 'CENTER', ...o });
   const shadow = { type: 'DROP_SHADOW', visible: true, radius: 2, offset: { x: 0, y: 1 }, color: black };
-  // [the capability, the layer in REST's JSON, what it is as the plugin API names it (the page the capability's entry in
-  // capabilities.json gives), what the walk stored where it says the same in other words]
+  // [the capability, the layer in REST's JSON (its keys and values: https://github.com/figma/rest-api-spec/blob/af027cd20aca8326a41115e4d15bbdf875158e81/openapi/openapi.yaml),
+  // what it is as the plugin API names it (the address the capability's entry in capabilities.json gives, each row held to have one), what the walk stored where it says the same in other words]
   const rows = [
     ['auto-layout-frame', auto(), { layout: 'HORIZONTAL' }],
     ['main-align-start-center-end', auto({ primaryAxisAlignItems: 'MIN' }), { align: 'MIN/MIN' }],
@@ -1083,7 +1083,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     ['vector-shape', { type: 'RECTANGLE' }, { type: 'RECTANGLE' }],
     ['explicit-mode', { explicitVariableModes: { 'C:1': '1:0' } }, { modes: BOUND }, { modes: { Theme: 'Dark' } }],
   ];
-  const ids = new Set(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => c.id));
+  const sources = new Map(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c.source]));
   const root = (kids) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, relativeTransform: T(0, 0), children: kids });
   const layer = (o) => ({ id: 'l', name: 'Layer', type: 'FRAME', size: { x: 10, y: 10 }, relativeTransform: T(3, 4), ...o });
   // the rows a stored layer raises on the fields a capability states
@@ -1095,7 +1095,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // covers oracle: font-style-name line-height-percent line-height-auto align-justified align-vertical truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced paragraph-spacing list-spacing vector-shape explicit-mode
   for (const [id, stated, want, stored = want] of rows) {
     const rest = layer(stated), fields = Object.keys(want), read = () => { const w = restWalk(rest, bare, 1, root([rest]), 0); return Object.fromEntries(fields.map((k) => [k, w[k]])); };
-    assert.ok(ids.has(id), `${id} is a capability`);
+    assert.match(sources.get(id) || '', /^https:/, `${id} is a capability with a source`);
     assert.deepEqual(read(), want, id); assert.deepEqual(read(), read(), `${id}: the same twice`);
     assert.deepEqual(held(rest, stored, fields), [], `${id}: a walk that stored it has no row`);
     assert.deepEqual(held(rest, {}, fields).sort(), fields.map((k) => `spec:${k}`).sort(), `${id}: a walk that stored none of it has one a field`);
