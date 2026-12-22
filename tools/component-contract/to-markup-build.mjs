@@ -338,8 +338,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (holds === FALSE) return null;
     return within(holds, () => drawnThere(part, holds, fill));
   };
+  const drew = new Set(); // the parts the markup draws, by id
   // a part drawn where it `holds`, its condition: everything under it asks nothing that says
   const drawnThere = (part, holds, fill) => {
+    drew.add(part.id);
     const { id, e } = part, when = holds === TRUE ? null : whenCode(holds);
     // (of two swaps of this layer, the one that drives it, as the layer says: an Icon (selected) on its own layer)
     // (and the project's own icon, drawn through its icon component or in place where its markup says how: ownIconDrawn;
@@ -737,6 +739,27 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (lang.php) gaps.push(`${busy.name}: the page's script refuses the click while aria-disabled is "true", as a busy control stays enabled`);
   }
   const children = (kids.get('root') || []).flatMap((k) => node(k)).filter(Boolean);
+  // what a pointer state alone changes in a part the markup draws, which no prop says and no sheet can: its name, the
+  // component drawn there, its icon, what kind of layer it is. Held to the same combination with that state at rest, so
+  // one restating what the rest of its props give loses nothing; a part's words, modes and a placed one's props are said
+  // where each is drawn (a copy per state says its name, and another library's all of it)
+  { const base = variantDefaults(c), mark = (e) => (e.kind === 'instance' || e.foreign) && !placedOf(library, e), json = (x) => JSON.stringify(x ?? null), lost = new Map();
+    for (const v of (c.variants || []).filter((x) => pointerWords(c, x.when))) {
+      const at0 = Object.fromEntries(Object.keys(v.when).filter((k) => pointerAt(c, k, v.when[k])).map((k) => [k, base[k]]));
+      const there = expand(c, { ...base, ...v.when }), rest = expand(c, { ...base, ...v.when, ...at0 });
+      for (const id of drew) {
+        const a = there[id], r = rest[id] || parts.get(id).e, own = copied.has(id);
+        if (!a) continue;
+        const say = (what, to) => { const k = `${partName(id)}'s ${what}`; lost.set(k, (lost.get(k) || new Set()).add(to)); };
+        if (!own && (a.name || '') !== (r.name || '')) say('name', a.name || 'none');
+        if (a.kind !== r.kind) say('kind of layer', a.kind);
+        else if (own && a.foreign) continue;
+        else if (a.component !== r.component || placedOf(library, a) !== placedOf(library, r)) say('component', a.component === r.component ? `another named ${a.component}` : a.component);
+        else if ((a.swappedBy || null) !== (r.swappedBy || null)) say('icon', a.swappedBy ? `given by ${figmaWordOf(a.swappedBy)}` : a.component);
+        else if (mark(a) && !a.swappedBy && json(a.with) !== json(r.with)) say('props', Object.entries(a.with || {}).map(([k, w]) => `${k} ${w}`).join(', ') || 'none');
+      }
+    }
+    for (const [what, to] of lost) gaps.push(`${what} at a pointer state ${what.endsWith(' props') ? 'are others' : 'is another'} (${[...to].join('; ')}): frontend-build's to add, or the design's to drop`); }
   // an override a placed component has no prop for: the markup cannot pass it (only the outermost such part is named)
   const ancestors = (id) => { const out = []; for (let up = (at(c, id) || {}).parent; up && up !== 'root'; up = (at(c, up) || {}).parent) out.push(up); return out; };
   { const placed = (name, key) => placedOf(library, { component: name, key });
