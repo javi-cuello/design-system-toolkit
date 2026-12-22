@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
+import { counter, movesOf, answered } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -26,6 +27,10 @@ process.env.TOOLKIT_LOCK_SLOTS = '1';
 delete process.env.TOOLKIT_LOCK_HELD; // run under bin/check, which holds it: this test takes its own
 process.env.TOOLKIT_TRANSCRIPTS = path.join(process.env.TMPDIR, 'projects'); // never the real sessions' transcripts
 
+// no case counts the real tree but the one that says so
+const realCount = counter.run, COUNTS = { A1: { n: 4, of: 33 }, C1: { n: 0, of: 24 }, H1: { why: 'broken' } };
+counter.run = () => COUNTS;
+
 let n = 0;
 /* A session: a transcript built from turns, and its own id so no state leaks.
    It opens with the repo's check run and read, as §D 0 has every piece of work begin. */
@@ -40,7 +45,7 @@ function session(lines, { checked = true } = {}) {
 }
 const user = (text) => ({ type: 'user', origin: { kind: 'human' }, message: { content: text } });
 const harness = (text) => ({ type: 'user', isMeta: true, origin: null, message: { content: text } });
-const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
+const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — a test\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
 const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked the standards.\nOpen: nothing.';
 const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
 const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
@@ -901,7 +906,7 @@ test('push gate: unreviewed full-size work is not pushed; reviewed or small work
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r9', content: 'Async agent launched successfully.' }] } };
   const r = session([user('build it'), edit('a.mjs', 200), withId(review(), 'r9'), launched]);
   assert.match(planGate(r.id, r.file, REPOS, { id: 'p2', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), /a review is still running/);
-  fs.appendFileSync(r.file, JSON.stringify({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>\n<tool-use-id>r9</tool-use-id>' } }) + '\n');
+  fs.appendFileSync(r.file, JSON.stringify({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>\n<tool-use-id>r9</tool-use-id>\n<result>Class: x a.mjs:1\nReplaced: y a.mjs:2</result>' } }) + '\n');
   assert.equal(planGate(r.id, r.file, REPOS, { id: 'p4', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), null, 'reviewed and reported: pushed');
   r.clean();
 });
@@ -1973,4 +1978,98 @@ test('gate cost: a refused call retried changed only in form is logged form-only
   assert.equal(writes(read), 0, 'an allowed call with no refusal kept: no second save');
   s.clean();
   assert.match(fs.readFileSync(path.join(HERE, '../toolkit-check/review-run.mjs'), 'utf8'), /gateCostLines\(\)/, 'bin/review prints the ranking');
+});
+
+/* A toolkit piece whose Measure says `moves`, at its first full-size edit. */
+const MOVES = (line) => PLAN_TEXT.replace('moves: none — a test\n', line ? `${line}\n` : '');
+const bigEdit = (s, id = 'm1') => planGate(s.id, s.file, REPOS, { id, name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }, TOOLKIT);
+const lastStart = (s) => fs.readFileSync(startFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.plan === path.resolve(planPath(s.id))).pop();
+
+test('plan gate: a toolkit piece names the numbers it moves before its first edit, and what cannot be held is refused', () => {
+  const s = session([user('build it')]);
+  assert.match(bigEdit(s, 'm0'), /moves: <id> to <n>.*Today: A1 4 of 33, C1 0 of 24, H1 not measured \(broken\)/, 'today\'s numbers are in the ask');
+  for (const [line, want] of [['', /lacks a "moves: <id> to <n>"/], ['moves: fewer hacks', /"fewer hacks" is not/], ['moves: none', /"none" is not/], ['moves: B1 to 0', /B1, which no counter has/],
+    ['moves: A1 to 4', /A1 to 4, no better than its 4 now/], ['moves: C1 to 0', /C1 to 0, no better than its 0 now/], ['moves: H1 to 0', /H1, not measured \(broken\)/], ['moves: A1 to 2, B1 to 0', /B1, which no counter has/]]) {
+    fs.writeFileSync(planPath(s.id), MOVES(line));
+    assert.match(String(bigEdit(s)), want, line || 'no line');
+  }
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2').replace('appetite: 1h, one review round', 'appetite: one review round'));
+  fs.rmSync(startFile(), { force: true });
+  assert.match(String(bigEdit(s)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2'));
+  assert.equal(bigEdit(s), null);
+  assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'the start record keeps the numbers and the promise');
+  counter.run = () => ({ A1: { n: 2, of: 33 } });
+  try {
+    fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 3').replace('## Goal\nx', '## Goal\nx, and y'));
+    assert.equal(bigEdit(s, 'm2'), null);
+    assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'a Goal changed mid-piece keeps the first numbers and the first promise');
+  } finally { counter.run = () => COUNTS; }
+  s.clean();
+});
+
+test('plan gate: a piece already open when the moves: line came is never asked for it, and a project never is', () => {
+  const s = session([user('build it')]);
+  fs.writeFileSync(planPath(s.id), MOVES(''));
+  const old = { plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() };
+  fs.appendFileSync(startFile(), JSON.stringify(old) + '\n');
+  assert.equal(bigEdit(s), null, 'open before: not asked');
+  fs.writeFileSync(planPath(s.id), MOVES('').replace('## Goal\nx', '## Goal\nz'));
+  assert.equal(bigEdit(s, 'm2'), null, 'nor once its Goal changes');
+  pieceEnd(MOVES(''), planPath(s.id));
+  assert.match(String(bigEdit(session([user('x')]), 'm3')), /Write the plan/);
+  s.clean();
+  const dir = repo(), p = session([user('build it')]);
+  fs.writeFileSync(planPath(p.id), MOVES(''));
+  assert.equal(planGate(p.id, p.file, [TOOLKIT, dir], { id: 'q1', name: 'Edit', input: { file_path: path.join(dir, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }, dir), null, 'a project\'s plan is not asked');
+  p.clean(); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the closing gate counts the promised numbers again, and a missed one does not land', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]), plan = planPath(s.id), close = DONE + '\nDocs: README.md still right.';
+  const text = (o) => MOVES('moves: A1 to 2').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\nx\ncourse: kept\n${o}`);
+  fs.writeFileSync(plan, text(''));
+  bigEdit(s);
+  fs.writeFileSync(plan, text('outcome: land'));
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /A1 from 4 of 33 to 2, now 4 of 33/, 'the promise was missed');
+  counter.run = () => ({ A1: { n: 2, of: 33 } });
+  try { assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'kept: it closes'); } finally { counter.run = () => COUNTS; }
+  s.clean();
+});
+
+test('push gate: a toolkit review is handed the numbers and the two set questions, and the push waits for both answers', () => {
+  const push = (s, id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+  const s = session([user('build it'), edit('a.mjs', 200)]);
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2'));
+  const said = push(s, 'w1');
+  assert.match(said, /\(before, promised, now\): A1 4 of 33, 2, 4 of 33/);
+  assert.match(said, /\n {2}Class: What class of fault is this[^\n]*\?\n {2}Replaced: What did this add[^\n]*\?/);
+  const more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  more(withId(review(), 'v1'), checkResult('v1', 'No High.\nClass: a reader that skips nested rows; also opened tools/a.mjs:12'));
+  assert.match(String(push(s, 'w2')), /^Not pushed: the review answered no "Replaced:" line with a file:line[^]*Replaced: What did this add/);
+  more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: nothing removed</result>\n</task-notification>'));
+  assert.match(String(push(s, 'w3')), /no "Replaced:"/, 'an answer with no file:line is none');
+  more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: the count in\n- tools/b.mjs:40, removed</result>\n</task-notification>'));
+  assert.equal(push(s, 'w4'), null, 'both answered, over two reports');
+  s.clean();
+  // the piece closes before its push: the answers are still owed, and an agent's hand-back gives them
+  const c = session([user('build it'), edit('a.mjs', 200), withId(review(), 'v2'), checkResult('v2', 'Async agent launched successfully.\nagentId: abc123def456')]);
+  fs.writeFileSync(planPath(c.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
+  bigEdit(c);
+  fs.appendFileSync(c.file, JSON.stringify(harness('<task-notification>\n<task-id>abc123def456</task-id>\n<tool-use-id>v2</tool-use-id>\n<status>completed</status>\n</task-notification>')) + '\n');
+  assert.equal(stopGate(c.id, c.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'closed');
+  assert.match(String(push(c, 'w5')), /no "Class:" and no "Replaced:"/);
+  fs.appendFileSync(c.file, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="abc123def456">\n[Subagent hand-back]\nClass: x a.mjs:1\nReplaced: y a.mjs:2\n</agent-message>' }) + '\n');
+  assert.equal(push(c, 'w6'), null, 'answered in its hand-back');
+  c.clean();
+});
+
+test('moves: the line and the answers are read as written, and the real tree gives numbers', () => {
+  assert.deepEqual(movesOf('before: x\n**moves:** `A1` to 2; C1 to 0'), { to: { A1: 2, C1: 0 } });
+  assert.deepEqual(movesOf('- moves: none — docs only'), { none: 'docs only' });
+  assert.equal(movesOf('before: x'), null);
+  assert.deepEqual(answered('**Class:** x\n\ntools/a.mjs:3\nReplaced: y tools/a.mjs:4'), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
+  assert.deepEqual(answered('<result>Class: x a.mjs:1</result>'), ['Class'], 'an answer on its tag\'s line');
+  const got = realCount(TOOLKIT);
+  assert.ok(Object.keys(got).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n)), JSON.stringify(got));
 });

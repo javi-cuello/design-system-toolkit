@@ -484,7 +484,9 @@ export function pieceStart(text, plan, goal, budget, now = Date.now(), file = st
   if (appetiteMs(budget) === null) return null;
   const last = startsOf(plan, file).pop(), hash = goalHash(goal);
   if (last && !last.end && Number.isFinite(last.at) && last.goal === hash) return last;
-  const rec = { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: outcomeLines(goal), at: now };
+  // asks: the piece owes its `moves:` line (moves.mjs). A Goal changed mid-piece keeps the piece's own: its first numbers, or none owed
+  const kept = last && !last.end ? { asks: last.asks, before: last.before, root: last.root, promised: last.promised } : { asks: true };
+  const rec = { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: outcomeLines(goal), at: now, ...kept };
   try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: the clock starts again next call */ }
   return rec;
 }
@@ -492,6 +494,11 @@ export function pieceStart(text, plan, goal, budget, now = Date.now(), file = st
 export function openPiece(plan, goal, file = startFile()) {
   const last = startsOf(plan, file).pop();
   return last && !last.end && last.goal === goalHash(goal) ? last : null;
+}
+/* Adds to the open piece's start record (the numbers it began from). */
+export function keepOnPiece(plan, goal, more, file = startFile()) {
+  const last = openPiece(plan, goal, file);
+  if (last) try { fs.appendFileSync(file, JSON.stringify({ ...last, ...more }) + '\n'); } catch { /* read-only: counted again next call */ }
 }
 /* The piece closed: the next one starts its own clock. */
 export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
