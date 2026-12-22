@@ -30,6 +30,10 @@ await why(set([box('9:2', 'Size=sm', { boundVariables: { paddingLeft: { type: 'V
 await why(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', gradientStops: [] }] })]), /gradient/, 'a gradient is refused');
 await why(set([box('9:2', 'Size=sm', { explicitVariableModes: { c: 'm' } })]), /another mode/, 'a layer set to another mode is refused');
 await why(set([box('9:2', 'Size=sm', { children: [{ id: '9:v', name: 'Icon', type: 'VECTOR', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], fillGeometry: [{ path: 'M0 0L10.065 4Z', windingRule: 'NONZERO' }] }] })]), /rounding tie/, 'a path coordinate on a rounding tie is refused');
+{ const r = await read(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', gradientStops: [] }] })]));
+  ok('what REST cannot give is a gap each in the one shape, at the set, beside the list its callers read; none where it gives all', r.unstated && r.unmeasured.length > 0
+    && JSON.stringify(r.unstated.gaps.map((g) => g.why)) === JSON.stringify(r.unmeasured) && r.unstated.gaps.every((g) => g.at === 'Tag' && g.kind === 'rest-unmeasured')
+    && Object.keys(r.unstated.assisted).length === 0 && !('unstated' in got), r); }
 const t = box('9:2', 'Size=sm'); t.children[0].style.letterSpacing = 0.5;
 await why(set([t]), /letter spacing/, 'a letter spacing, whose unit REST drops, is refused');
 const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['sharedPluginData'] }], children: [{ id: '9:h', name: 'Hidden', type: 'FRAME', visible: false, size: { x: 1, y: 1 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], children: [] }] }] });

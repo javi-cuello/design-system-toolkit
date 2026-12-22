@@ -13,6 +13,9 @@
  *                             (type is Figma's: VARIANT, BOOLEAN, TEXT, INSTANCE_SWAP, SLOT),
  *                             in rowsOf's order; the docs site's properties table
  *
+ *   Both take a list as their last argument and add to it each fact a row or a prop leaves out, as a gap
+ *   ({ at, kind, why }, toolkit-standard §D 15); a component's entry carries them as `unstated`.
+ *
  *   rowsFromWalk(components, { known, deriveWith, platform })
  *                             the rows of components the snapshot plugin's walk returned, each
  *                             recorded as the store records it (store.cjs recordOf: compact, derive)
@@ -38,10 +41,10 @@ const typeOf = (p) => (p.axis ? 'VARIANT' : TYPE[p.type] || String(p.type).toUpp
 // A variant axis's options as Figma spells and orders them (`figmaValues`).
 // A False/True axis spelt False, True, or derived before derive.cjs kept them, has none: its order
 // and spelling are read from the stored spec the contract was derived from,
-// in the same snapshot. Without a spec, False then True.
+// in the same snapshot. Without it, none, a gap: nothing says how Figma spells or orders them.
 const optionsOf = (p, spec) => {
   if (p.type === 'enum') return p.figmaValues || p.values;
-  if (p.axis) return p.figmaValues || (Array.isArray(spec?.props?.[p.figma]) ? spec.props[p.figma] : ['False', 'True']);
+  if (p.axis) return p.figmaValues || (Array.isArray(spec?.props?.[p.figma]) ? spec.props[p.figma] : []);
   return [];
 };
 // A value as Figma spells it: an enum's from `figmaValues`, a boolean axis's from its options.
@@ -51,13 +54,14 @@ const spell = (p, v, spec) => {
   return v;
 };
 
-export function propsOf(contract, spec) {
+export function propsOf(contract, spec, gaps = []) {
   // in the Properties table's order (rowsOf, through propRows), so the docs site and the Figma table list them alike
-  const order = rowsOf(contract, spec).map((r) => r.values[0]);
+  const order = rowsOf(contract, spec, gaps).map((r) => r.values[0]);
   return Object.values(contract.props || {}).map((p) => {
     const type = typeOf(p);
     const values = optionsOf(p, spec);
-    const d = p.type === 'enum' || p.axis ? spell(p, p.default, spec)
+    if (p.type === 'string' && p.default === undefined) gaps.push({ at: p.figma, kind: 'default', why: 'the contract records no default for this text property' });
+    const d = p.default === undefined ? undefined : p.type === 'enum' || p.axis ? spell(p, p.default, spec)
       : p.type === 'boolean' ? String(p.default)
       : p.type === 'string' ? p.default : undefined;
     return { name: p.figma, type, values, default: d };
@@ -93,7 +97,7 @@ const partsFor = (key, p, parts) => {
 // none), gate (the innermost other boolean that shows that part) and when (the values it is drawn under).
 // Variant axes first in declared order, the rest in layer order, those that drive no part last. Options
 // verbatim; only a False/True axis marks its default; a boolean is False then True, a convention since Figma
-// gives it no order. Notes from the gate and `when`, capped at two.
+// gives it no order, neither marked where the contract records no default. Notes from the gate and `when`, capped at two.
 const propRows = (props) => {
   const LABEL = { VARIANT: 'Variant', BOOLEAN: 'Boolean', TEXT: 'Editable string', INSTANCE_SWAP: 'Component swap', SLOT: 'Slot' };
   const earlier = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
@@ -107,10 +111,10 @@ const propRows = (props) => {
     if (p.type === 'VARIANT') {
       const o = p.options || [];
       const binary = o.length === 2 && o.every((v) => /^(true|false)$/i.test(v));
-      options = binary ? o.map((v) => (lower(v) === lower(p.default) ? v + ' (default)' : v)).join('\n') : o.join('\n');
+      options = binary ? o.map((v) => (p.default !== undefined && lower(v) === lower(p.default) ? v + ' (default)' : v)).join('\n') : o.join('\n') || '-';
     } else if (p.type === 'BOOLEAN') {
       const on = p.default === true || p.default === 'true';
-      options = ['False', 'True'].map((v) => ((v === 'True') === on ? v + ' (default)' : v)).join('\n');
+      options = ['False', 'True'].map((v) => (p.default !== undefined && (v === 'True') === on ? v + ' (default)' : v)).join('\n');
     }
     let notes = '-';
     if (p.type !== 'VARIANT') {
@@ -125,7 +129,7 @@ const propRows = (props) => {
 
 // This reader says, from the contract, where each prop's first part sits, which boolean shows it and which
 // values draw it. figma-properties-table draws these rows, read live by the snapshot's own walk (--live).
-export function rowsOf(contract, spec) {
+export function rowsOf(contract, spec, gaps = []) {
   const entries = Object.entries(contract.props || {});
   const byKey = Object.fromEntries(entries);
   const parts = partsOf(contract);
@@ -135,7 +139,10 @@ export function rowsOf(contract, spec) {
   for (const [k, p] of entries) if (p.type === 'boolean' && !p.axis) for (const id of p.shows || []) if (!shownBy.has(id)) shownBy.set(id, k);
   return propRows(entries.map(([k, p]) => {
     const type = typeOf(p);
-    const out = { name: p.figma, type, options: optionsOf(p, spec), default: type === 'VARIANT' ? spell(p, p.default, spec) : p.default, at: null, gate: null, when: null };
+    const out = { name: p.figma, type, options: optionsOf(p, spec), default: type === 'VARIANT' && p.default !== undefined ? spell(p, p.default, spec) : p.default, at: null, gate: null, when: null };
+    const leftOut = (kind, why) => gaps.push({ at: p.figma, kind, why });
+    if (type === 'VARIANT' && !out.options.length) leftOut('options', 'neither the contract nor the stored spec records this axis\'s options');
+    if (p.default === undefined && (type === 'VARIANT' || type === 'BOOLEAN')) leftOut('default', 'the contract records no default for this property');
     if (type === 'VARIANT') return out;
     const ev = { parts: drives[k] };
     const first = drives[k].map((id) => treeKey(parts, id)).sort(before)[0];
@@ -151,6 +158,7 @@ export function rowsOf(contract, spec) {
       });
       const gate = conds.every((c) => c.gate && c.gate === conds[0].gate) ? conds[0].gate : null;
       if (gate) { out.gate = byKey[gate].figma; ev.gatedBy = byKey[gate].figma; }
+      else if (conds.every((c) => c.gate)) leftOut('condition', 'its parts are shown by different booleans, which one note cannot say');
       if (conds.every((c) => c.when)) {
         const all = (q) => (byKey[q].type === 'enum' ? byKey[q].values : byKey[q].type === 'boolean' ? [false, true] : null);
         const w = {};
@@ -187,16 +195,27 @@ export function rowsOf(contract, spec) {
           out.when = {};
           for (const [q, vals] of Object.entries(w)) out.when[byKey[q].figma] = vals.map((v) => String(spell(byKey[q], v, spec)));
           ev.when = w;
-        }
+        } else if (!exact) leftOut('condition', 'its parts are drawn under different values, and no one note says them all exactly');
       }
     }
+    // (propRows writes two conditions at most)
+    const said = (out.gate ? 1 : 0) + Object.keys(out.when || {}).filter((q) => q !== out.gate).length;
+    if (said > 2) leftOut('condition', `the note says two of its ${said} conditions`);
     out.evidence = ev;
     return out;
   }));
 }
 
 // One entry per component, keyed as the table's script looks it up: by key, else by full name.
-const entryOf = (spec, c) => { const key = spec.key || c.figma?.key || null; return [key || spec.name, { name: spec.name, key, rows: rowsOf(c, spec) }]; };
+const entryOf = (spec, c) => {
+  const key = spec.key || c.figma?.key || null, gaps = [], rows = rowsOf(c, spec, gaps);
+  return [key || spec.name, { name: spec.name, key, rows, ...(gaps.length && { unstated: { gaps, assisted: {} } }) }];
+};
+// the facts the rows leave out, one line, on stderr: the rows themselves are the output
+const sayLeftOut = (entries) => {
+  const all = entries.flatMap((e) => (e.unstated?.gaps || []).map((g) => `${e.name}/${g.at}: ${g.why}`));
+  if (all.length) console.error(`left out of the rows, ${all.length} fact(s) not recorded or not sayable:\n  ${all.join('\n  ')}`);
+};
 
 // A live walk's components, each read as the store reads what it wrote (JSON), so a row cannot differ
 // between the snapshot and the open file for any reason but the file having changed.
@@ -243,6 +262,7 @@ if (isMain && process.argv[2] === '--live') {
   if (!r || r.ok === false || !Array.isArray(r.noContract)) { console.error(`${label}: the service could not read the file${r && r.error ? `: ${r.error}` : ' and gave no reason'}`); process.exit(1); }
   if (r.noContract.length) console.error(`no contract could be derived for ${r.noContract.join('; ')}`);
   if (!Object.keys(r.rows).length) { console.error(`no components on ${pages.join(', ')} in the open file (a page named Scratch is never read: snapshot-standard rule 27)`); process.exit(1); }
+  sayLeftOut(Object.values(r.rows));
   console.log(`PT.rows(${JSON.stringify(r.rows)});`);
 } else if (isMain) {
   const [dir, ...names] = process.argv.slice(2);
@@ -264,6 +284,7 @@ if (isMain && process.argv[2] === '--live') {
   const unknown = names.filter((n) => !found.has(n));
   if (missing.length) console.error(`no stored contract for ${missing.join(', ')}: take a snapshot first (the router writes a contract beside each spec).`);
   if (unknown.length) console.error(`not in the stored snapshot: ${unknown.join(', ')}. Take a snapshot first if they are new.`);
+  sayLeftOut(Object.values(out));
   console.log(JSON.stringify(out, null, 2));
   if (missing.length || unknown.length) process.exit(1);
 }

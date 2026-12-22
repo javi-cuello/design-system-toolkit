@@ -2324,12 +2324,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const one = (placedIt) => { const m = menu(placedIt); m.props = { Divider: 'BOOLEAN', State: ['Rest'] }; m.variants = m.variants.slice(0, 2); return m; };
   ok('…and where nothing would tie, a snapshot that records the place derives the very contract one before it did',
     JSON.stringify({ ...derive(one(true)), unstated: undefined }) === JSON.stringify({ ...derive(one(false)), unstated: undefined }));
-  // (the no-guess rule, toolkit-standard §D 15: the boolean's tree paired with its variant by the walk's record of each
-  // layer's place, `index`, else its id; one from before either was recorded is paired by name and content, a guess said)
-  // (the fixture's Label records no place: paired by name in both, said in both)
-  const pairedOf = (c) => JSON.stringify(((c.unstated || {}).assisted || {})['flip-pairing']);
-  ok('…and the snapshot before it, its boolean tree paired by name and content alone, says that pairing assisted; the one that records the place says it only where its layers record none',
-    pairedOf(derive(one(false))) === JSON.stringify(['content #Divider', 'root #Divider']) && pairedOf(derive(one(true))) === JSON.stringify(['content #Divider']), JSON.stringify([derive(one(false)).unstated, derive(one(true)).unstated]));
+  // (the no-guess rule, toolkit-standard §D 15: the boolean's tree is paired with its variant by the walk's record of
+  // each layer, its id or its place, `index`; without one, by the one pairing the two lists allow, a boolean only showing
+  // or only hiding; where they allow several, a gap)
+  const pairing = (c) => ((c.unstated || {}).gaps || []).filter((g) => g.kind === 'flip-pairing').map((g) => g.at);
+  ok('…and the snapshot before it, its lists allowing one pairing alone, is paired by it, with no gap and nothing assisted',
+    pairing(derive(one(false))).length === 0 && derive(one(false)).props.divider.shows.join() === 'dividerDivider' && !Object.keys(derive(one(false)).unstated.assisted).length, JSON.stringify(derive(one(false)).unstated));
   // (and by id, 0.135.0 on: a layer whose name and content another shares is paired with the one that is the same layer)
   const twin = (id, idx) => ({ name: 'Button', type: 'FRAME', sizing: 'FIXED/FIXED', w: 40, h: 20, ...(id && { id }), ...(idx != null && { index: idx }) });
   // (as the walk records them outside an instance: each layer's id, and its place among all its parent's children)
@@ -2339,11 +2339,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a boolean tree recording each layer\'s place pairs the one that is the same layer, never the first of one name: the second Button is the variant\'s',
     derive(dlg(true)).props.secondary.shows.join() === 'secondaryButton' && expand(derive(dlg(true)), { secondary: true, state: 'rest' }).secondaryButton.order === 0 && !('unstated' in derive(dlg(true))),
     JSON.stringify([derive(dlg(true)).props.secondary, derive(dlg(true)).unstated]));
-  ok('…where by name alone the first is taken for the variant\'s, a guess said assisted', pairedOf(derive(dlg(false))) === JSON.stringify(['root #Secondary']), JSON.stringify(derive(dlg(false)).unstated));
+  const lost = derive(dlg(false));
+  ok('…where nothing tells the two apart, which one the boolean shows is a gap: it is said to show none, and no layer is written added or removed',
+    pairing(lost).join() === 'root #Secondary' && lost.props.secondary.shows === undefined && !lost.variants.some((v) => Object.keys(v.add || {}).length || (v.remove || []).length)
+    && expand(lost, { secondary: true, state: 'rest' }).button !== undefined && selfCheck(dlg(false), lost).length === 0, JSON.stringify([lost.props.secondary, lost.variants, lost.unstated]));
+  // (two of one name whose words differ: a layer keeps its words, so one pairing is left)
+  const worded = dlg(false); worded.variants[0].children[0].text = 'Save'; worded.variants[1].children[1].text = 'Save'; worded.variants[1].children[0].text = 'Cancel';
+  ok('…and two of one name whose words differ are told apart by them: the second is the variant\'s, no gap',
+    pairing(derive(worded)).length === 0 && derive(worded).props.secondary.shows.join() === 'secondaryButton' && expand(derive(worded), { secondary: true, state: 'rest' }).secondaryButton.order === 0, JSON.stringify([derive(worded).props.secondary, derive(worded).unstated]));
+  const unflipped = dlg(true); unflipped.variants = unflipped.variants.slice(0, 1);
+  const uf = derive(unflipped);
+  ok('a boolean the walk flips no tree for has no default written, a gap, never false', !('default' in uf.props.secondary) && uf.unstated.gaps.some((g) => g.kind === 'boolean-default' && g.at === 'props.secondary.default'), JSON.stringify([uf.props.secondary, uf.unstated]));
   // (review, 2026-12-12: slot content inside a nested instance is `I<inst>;<item>` in the variant's tree and
   // `I<inst>;<slot>;<item>` in the flipped one (code.js layerId), so ids present on every child need not pair: a list's
-  // items read as all hidden and all added, ~1,000 field changes on one library's list. Ids pair only one to one; else
-  // the place, else the names, said assisted)
+  // items read as all hidden and all added, ~1,000 field changes on one library's list. Ids pair only one to one; else the place, else the one pairing the lists allow)
   const it = (id, words) => ({ name: 'Item', type: 'FRAME', id, sizing: 'FIXED/FIXED', w: 40, h: 20, children: [{ name: 'Label', type: 'TEXT', id: id + 'L', text: words, textStyle: 'L', sizing: 'HUG/HUG' }] });
   const list = (ids) => ({ name: 'List', type: 'INSTANCE', instanceOf: 'List', id: 'I7:1;5:1', index: 1, sizing: 'FIXED/HUG', w: 200, h: 40,
     children: [{ name: 'Content', type: 'SLOT', id: 'I7:1;5:9', layout: 'VERTICAL', align: 'MIN/MIN', sizing: 'FILL/HUG', children: ids.map((d, i) => it(d, 'Row ' + i)) }] });
@@ -2351,9 +2360,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     item('State=Rest', [list(['I7:1;7:2', 'I7:1;7:3'])]),
     item('State=Rest, Header=True', [{ ...twin('7:4', 0), name: 'Header' }, list(['I7:1;5:9;7:2', 'I7:1;5:9;7:3'])]) ] };
   const mc = derive(slotMenu);
-  ok('slot items a nested instance holds, addressed otherwise in the flipped tree, are the same items: none hidden or added by the boolean, the pairing by name said assisted',
+  ok('slot items a nested instance holds, addressed otherwise in the flipped tree, are the same items as the two lists allow no other pairing: none hidden or added by the boolean, and no gap',
     mc.props.header.shows.join() === 'headerHeader' && mc.variants.every((v) => !Object.keys(v.add || {}).some((k) => k.startsWith('list/')) && !(v.remove || []).length)
-    && selfCheck(slotMenu, mc).length === 0 && (pairedOf(mc) || '').includes('list/content #Header'), JSON.stringify([mc.props.header, mc.variants, mc.unstated]));
+    && selfCheck(slotMenu, mc).length === 0 && pairing(mc).length === 0, JSON.stringify([mc.props.header, mc.variants, mc.unstated]));
 }
 // snapshot DEFAULTS_RELEASE (spec.cjs) records a text property's default (`textDefaults`) and the slot layers each slot property is
 // (`slots[p].layers`, Figma's slotContentId): derive reads them; a spec walked before records neither, and each is then

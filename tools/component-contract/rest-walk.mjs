@@ -285,7 +285,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
    flipped trees are an instance Figma lays out again. */
 /* (`partial`: the walk returned with what REST could not give said beside it, never refused for it: the screens leg
    rebuilding a template from a saved version, where each such field is a row to flag, not a reason to draw nothing) */
-export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false, wholeAt = null, partial = false }) {
+async function walked({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false, wholeAt = null, partial = false }) {
   const defs = doc.componentPropertyDefinitions || {};
   if (Object.values(defs).some((d) => d.type === 'BOOLEAN')) return { unmeasured: [`a boolean property (${Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').join(', ')}): its flipped trees are an instance Figma lays out again, which REST cannot do`] };
   // the components an instance swap names that REST left out (another file's, an icon not placed): asked once, by id, of
@@ -303,6 +303,14 @@ export async function walkRest({ doc, components, componentSets, styles, pageNam
   if (!comp) return { unmeasured: [`the walk found no component ${doc.id}`] };
   if (out.unanswered) return { unmeasured: [`${out.unanswered} lookup(s) unanswered`] };
   return partial && unmeasured.length ? { comp, unmeasured } : { comp };
+}
+
+/* The same, with what REST could not give also in the one shape (toolkit-standard §D 15): `unstated: { gaps: [{ at, kind,
+   why }], assisted: {} }`, a gap per `unmeasured` line, at the set; none where REST gave all of it. This reading takes no
+   value by a rule, so `assisted` is empty. */
+export async function walkRest(asked) {
+  const out = await walked(asked);
+  return out.unmeasured ? { ...out, unstated: { gaps: out.unmeasured.map((why) => ({ at: asked.doc.name || asked.doc.id, kind: 'rest-unmeasured', why })), assisted: {} } } : out;
 }
 
 /* Each picture a node read over REST holds (an image fill: a company's logo, a photo), by its place under that node: at

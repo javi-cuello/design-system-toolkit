@@ -111,6 +111,31 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
     eq(Object.fromEntries(rowsOf(big, { name: 'Wide', props: {} }).map((r) => [r.values[0], r])).Solo.values[3].startsWith('Only for'), true, 'a single part keeps its note however many combinations its axes make'); }
 }
 
+// a fact the contract or the stored spec does not record is left out of the row and said as a gap (toolkit-standard §D 15)
+{
+  const bare = { component: 'Bare', figma: { key: 'kx' }, props: {
+    on: { type: 'boolean', figma: 'On' }, words: { type: 'string', figma: 'Words' }, off: { type: 'boolean', default: false, axis: true, figma: 'Off' },
+    size: { type: 'enum', values: ['s', 'm'], figmaValues: ['S', 'M'], figma: 'Size' } } };
+  const g = [], r = Object.fromEntries(rowsOf(bare, { name: 'Bare', props: {} }, g).map((x) => [x.values[0], x.values[2]]));
+  const kinds = (xs) => [...new Set(xs.map((x) => `${x.at} ${x.kind}`))].sort();
+  eq(r.On, 'False\nTrue', 'a boolean whose default the contract does not record marks neither value as the default');
+  eq(r.Off, '-', 'an axis whose options neither the contract nor the stored spec records lists none, never False and True');
+  eq(kinds(g), ['Off options', 'On default', 'Size default'], 'each fact a row leaves out is a gap naming its property');
+  const g2 = [], ps = propsOf(bare, { name: 'Bare', props: {} }, g2);
+  eq(ps.map((p) => p.default ?? null), [null, 'false', null, null].map((x, i) => (ps[i].name === 'Off' ? 'false' : null)), 'propsOf gives no default where none is recorded, never the word undefined');
+  eq(kinds(g2), ['Off options', 'On default', 'Size default', 'Words default'], 'propsOf says each missing default as a gap, a text property\'s too');
+  const whole = []; rowsOf(contract, spec, whole); eq(whole, [], 'a contract that records every fact leaves no gap');
+  // conditions a note cannot say, or has no room for
+  const when = { contract: 1, component: 'Notes', props: { a: { type: 'enum', values: ['1', '2'], default: '1', figma: 'A' }, b: { type: 'enum', values: ['1', '2'], default: '1', figma: 'B' }, c: { type: 'enum', values: ['1', '2'], default: '1', figma: 'C' },
+    showP: { type: 'boolean', default: true, figma: 'Show P', shows: ['p'] }, showQ: { type: 'boolean', default: true, figma: 'Show Q', shows: ['q'] },
+    three: { type: 'string', default: 'x', figma: 'Three', sets: ['x'] }, either: { type: 'string', default: 'x', figma: 'Either', sets: ['p/t', 'q/t'] }, cross: { type: 'string', default: 'x', figma: 'Cross', sets: ['m', 'n'] } },
+    anatomy: Object.fromEntries([['root'], ['x', 'root'], ['p', 'root'], ['q', 'root'], ['p/t', 'p'], ['q/t', 'q'], ['m', 'root'], ['n', 'root']].map(([id, parent], order) => [id, { kind: 'text', ...(parent && { parent }), order }])),
+    variants: [], when: { x: { a: ['1'], b: ['1'], c: ['1'] }, m: { a: ['1'], b: ['1'] }, n: { a: ['2'], b: ['2'] } } };
+  // (m and n: each axis's union is every value, so no note, yet neither is drawn at A=1, B=2)
+  const g3 = []; rowsOf(when, { name: 'Notes', props: {} }, g3);
+  eq(kinds(g3), ['Cross condition', 'Either condition', 'Three condition'], 'a condition a note has no room for, or cannot say exactly, is a gap');
+}
+
 // A live walk's rows are the snapshot's: the same component, walked as the plugin walks it, gives the
 // rows read from what the snapshot writes for it (store.cjs writeLibrary's figma.json and contract.json)
 {
@@ -131,6 +156,8 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   const live = rowsFromWalk([raw]);
   eq(live.rows.kt && live.rows.kt.rows, stored, 'a live walk\'s rows equal the rows read from what the snapshot stores for it');
   eq(live.rows.kt.rows.map((r) => r.values.slice(0, 3)), [['Size', 'Variant', 'Large\nSmall'], ['Disabled', 'Variant', 'False (default)\nTrue'], ['Label text', 'Editable string', '-']], 'a live walk\'s rows carry the component\'s props, a False/True axis with its default marked');
+  eq('unstated' in live.rows.kt, false, 'an entry with nothing left out carries no unstated');
+  { const w = rowsFromWalk([{ ...raw, props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows.kt.unstated; eq(w && w.gaps.map((g) => `${g.at} ${g.kind}`), ['Lone default'], 'an entry carries the facts its rows leave out, in the one shape'); }
   eq(rowsFromWalk([{ name: 'Broken', props: {}, variants: 'no' }]).noContract.length, 1, 'a component no contract can be derived for is named, not dropped silently');
   fsm.rmSync(dir, { recursive: true, force: true });
 }

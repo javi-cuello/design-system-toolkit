@@ -20,7 +20,7 @@ const settable = props.filter((p) => p.type !== 'INSTANCE_SWAP');
             <th scope="row">{p.name}</th>
             <td class="muted">{TYPES[p.type] || p.type}</td>
             <td>{p.values.length ? <div class="pills">{p.values.map((v) => <span class:list={['pill', v === p.default && 'pill--default']}>{v}</span>)}</div> : <span class="muted">{ANY[p.type] || ''}</span>}</td>
-            <td>{p.default ? <code>{p.default}</code> : <span class="muted">None</span>}</td>
+            <td>{p.default ? <code>{p.default}</code> : <span class="muted">{p.default === undefined && p.type !== 'SLOT' ? 'Not recorded' : 'None'}</span>}</td>
           </tr>
         ))}
       </tbody>

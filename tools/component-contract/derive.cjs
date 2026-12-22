@@ -27,15 +27,13 @@ const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke
 const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
 /* What derive could not read from its input (toolkit-standard §D 15, the no-guess rule), said beside the contract in
    eval's shape: `unstated: { gaps: [{ at, kind, why }], assisted: { <kind>: [at] } }`. A gap wrote nothing where the walk
-   records nothing; assisted took a value by a rule rather than a record (a guess), reported so it can be driven to 0.
+   records nothing; `assisted`, a value taken by a rule rather than a record (a guess), is empty: derive takes none.
    Collected per deriveWith run (SAID, saved and restored round a nested run), written only where non-empty. */
 let SAID = null;
 const gap = (at, kind, why) => { if (SAID) SAID.gaps.set(`${kind} ${at}`, { at, kind, why }); };
-const assist = (kind, at) => { if (SAID) (SAID.assisted[kind] = SAID.assisted[kind] || new Set()).add(at); };
 const saidOf = (S) => {
   const gaps = [...S.gaps.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
-  const assisted = Object.fromEntries(Object.keys(S.assisted).sort().map((k) => [k, [...S.assisted[k]].sort()]));
-  return gaps.length || Object.keys(assisted).length ? { gaps, assisted } : null;
+  return gaps.length ? { gaps, assisted: {} } : null;
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
@@ -490,18 +488,13 @@ function sameParts(trees, links = {}, component = null, rounds = 64) {
   return new WeakMap();
 }
 
-/* The longest run of names two child lists share, in order: which children
-   of a boolean's tree are the base variant's own, and which it added. A
-   boolean only shows and hides, so of two same-named layers the one that is
-   the same layer (its component, props and words) is the match: with a
-   dialog's secondary of two Buttons hidden, the primary left is the second. */
-/* The same pairing, read from the walk where it says which layer is which: by the layer's id (0.135.0 on: inside a
-   flipped tree, its counterpart's in the component, layerId) only where the ids pair every child on both sides one to
-   one, as the two trees do not always address a layer alike (slot content inside a nested instance is `I<inst>;<item>`
-   in the variant and `I<inst>;<slot>;<item>` in the flipped tree, layerId), so a partial match is no record; else by its
-   place among all its parent's children (0.83.0 on, `index`, the same in both trees, the hidden counted), where every
-   child on both sides carries one, a boolean's own layer and the one it hides unpaired. Null where neither holds: lcs's
-   name and content score is then a guess, counted (alignFlip). */
+/* The pairing of a boolean's tree with its variant's, read from the walk where it says which layer is which: by the
+   layer's id (0.135.0 on: inside a flipped tree, its counterpart's in the component, layerId) only where the ids pair
+   every child on both sides one to one, as the two trees do not always address a layer alike (slot content inside a
+   nested instance is `I<inst>;<item>` in the variant and `I<inst>;<slot>;<item>` in the flipped tree), so a partial match
+   is no record; else by its place among all its parent's children (0.83.0 on, `index`, the same in both trees, the hidden
+   counted), where every child on both sides carries one, a boolean's own layer and the one it hides unpaired. Null where
+   neither holds: onlyPairs then. */
 function recordedPairs(a, b) {
   if (!a.length || !b.length) return null;
   if (a.length === b.length && [...a, ...b].every((x) => typeof x.id === 'string')) {
@@ -515,17 +508,24 @@ function recordedPairs(a, b) {
   }
   return null;
 }
-function lcs(a, b) {
-  const own = (x) => JSON.stringify([x.type, x.instanceOf, x.props, x.text]);
-  const score = (x, y) => (x.name !== y.name ? 0 : own(x) === own(y) ? 2 : 1);
-  const m = a.length, n = b.length, t = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) for (let k = n - 1; k >= 0; k--) t[i][k] = Math.max(score(a[i], b[k]) ? t[i + 1][k + 1] + score(a[i], b[k]) : 0, t[i + 1][k], t[i][k + 1]);
-  const pairs = [];
-  for (let i = 0, k = 0; i < m && k < n;) {
-    const sc = score(a[i], b[k]);
-    if (sc && t[i][k] === t[i + 1][k + 1] + sc) { pairs.push([i, k]); i++; k++; } else if (t[i + 1][k] >= t[i][k + 1]) i++; else k++;
+/* The pairing where the walk records neither: the one the two lists allow, or null. A boolean only shows its layers, or
+   only hides them, and changes neither their order, name nor type, so the shorter list is the longer with some left out.
+   One way to leave them out is the pairing, proven and no guess; where several are, a layer keeps its component, props and
+   words too, and one way under those is the pairing. Still several, or none, and nothing says which layer is which
+   (3 502 boxes of 2 072 stored components measured 2026-12-22: 3 499 with one way, the other 3 with one by content). */
+function onlyPairs(a, b) {
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  const named = (x, y) => x.name === y.name && x.type === y.type;
+  const content = (x) => JSON.stringify([x.instanceOf, x.props, x.text]);
+  for (const same of [named, (x, y) => named(x, y) && content(x) === content(y)]) {
+    // the first place each can take, and the last: one way where they are the same
+    const first = [], last = [];
+    for (let i = 0, k = 0; i < s.length && k < l.length; k++) if (same(s[i], l[k])) first[i++] = k;
+    for (let i = s.length - 1, k = l.length - 1; i >= 0 && k >= 0; k--) if (same(s[i], l[k])) last[i--] = k;
+    if (first.length < s.length) return null;
+    if (first.every((k, i) => k === last[i])) return first.map((k, i) => (s === a ? [i, k] : [k, i]));
   }
-  return pairs;
+  return null;
 }
 
 /* A boolean's tree, addressed against the variant it was flipped from: a
@@ -543,9 +543,14 @@ function alignFlip(base, flip, prop, as = null) {
     // inside a layer the boolean added, everything is its own, addressed by name below it
     if (!b) { for (const e of paths(f).slice(1)) list.push({ ...e, segs: [...fSegs, ...e.segs], parent: [...fSegs, ...e.parent] }); return; }
     const bk = b.children || [], fk = f.children || [];
-    // (by the walk's record of which layer is which; without one, by name and content, a guess said as assisted)
-    let pairs = recordedPairs(bk, fk);
-    if (!pairs) { pairs = lcs(bk, fk); if (bk.length && fk.length) assist('flip-pairing', `${idOf(bSegs)} #${prop}`); }
+    // (by the walk's record of which layer is which; without one, the one pairing the lists allow; with several, a gap,
+    // and the box is left as its variant draws it: which layer the boolean shows is not said)
+    const pairs = recordedPairs(bk, fk) || onlyPairs(bk, fk);
+    if (!pairs) {
+      gap(`${idOf(bSegs)} #${prop}`, 'flip-pairing', 'the layers this boolean shows or hides here are not told from the others: the walk records no id or place for each (ids recorded from snapshot 0.135.0), and their names and content allow more than one answer');
+      for (const e of paths(b, as).slice(1)) list.push({ ...e, segs: [...bSegs, ...e.segs], parent: [...bSegs, ...e.parent] });
+      return;
+    }
     const matched = new Map(pairs.map(([i, k]) => [k, i]));
     const bSeen = {}, bAddr = bk.map((c) => { const name = (as && as.get(c)) ?? c.name; bSeen[name] = (bSeen[name] || 0) + 1; return name + (bSeen[name] > 1 ? `[${bSeen[name]}]` : ''); });
     // a boolean shows and hides this component's own layers, never one inside a placed instance: what differs in there
@@ -2378,7 +2383,7 @@ function legacyOf(trees, out) {
 }
 function deriveWith(...args) {
   const was = SAID;
-  SAID = { gaps: new Map(), assisted: {} };
+  SAID = { gaps: new Map() };
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
 function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [] } = {}, turned = null) {
@@ -2410,7 +2415,9 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
       if (stateAxis && p === stateAxis) { props[id].role = 'interaction'; props[id].pointer = props[id].values.filter((v) => pointer.has(v)); }
     } else if (t === 'BOOLEAN') {
       const flipped = flat.find((f) => p in f.when);
-      props[id] = { type: 'boolean', default: flipped ? !valueFor(figmaProps, p, flipped.when[p]) : false };
+      props[id] = { type: 'boolean', ...(flipped && { default: !valueFor(figmaProps, p, flipped.when[p]) }) };
+      // (its tree is named by the value it was flipped to, the other one its default; no tree, no word of either)
+      if (!flipped) gap(`props.${id}.default`, 'boolean-default', 'the walk flips no tree for this boolean, and its default is read from the tree');
     } else if (t === 'TEXT') {
       // (its default is the property's defaultValue, as the walk records it (snapshot DEFAULTS_RELEASE on); a walk before it, or a
       // default bound to a variable, records none: left unwritten, a gap, never the words a layer holds in the default
