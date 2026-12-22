@@ -329,6 +329,9 @@ async function pinned(project) {
       const have = meta.version && meta.version.id;
       if (!live) stale.push(mode === 'named' ? `${label}: no named version in Figma yet — File › Save to version history, with a name` : `${label}: never published (the file lists no published component or style)`);
       else if (live.id !== have) stale.push(`${label}: Figma is at ${live.label === 'published' ? `published ${live.at}` : `version "${live.label}" (${live.at})`}; the snapshot is ${have || 'unpinned'} — snapshot again`);
+      // (a publish that only removed something moves no stamp: seen by what the file lists, where the snapshot recorded it;
+      // one taken before that was recorded says nothing of it until the next)
+      else if (live.lists && meta.version.lists && live.lists !== meta.version.lists) stale.push(`${label}: what Figma lists as published is no longer what the snapshot read, with no newer date (a publish that removed something) — snapshot again`);
       /* At its release and edited after the last delivery of it: that edit is
          in no snapshot. Edits made after a snapshot were once taken for in it,
          and only a review saw otherwise. */

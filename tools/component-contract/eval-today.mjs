@@ -90,6 +90,7 @@ export function publishedMoved(was, now) {
   for (const [f, v] of Object.entries(now)) {
     if (!v.id) return `the published version of library file ${f} is unknown (${v.why})`;
     if (!(was || {})[f]) return `no published version of library file ${f} was recorded when it was drawn`;
+    if (was[f] !== v.id && v.id.startsWith(`${was[f]} `)) return `library file ${f} was recorded by its publish date alone when it was drawn, which a removal does not move`;
     if (was[f] !== v.id) return `library file ${f} was published since (${was[f]}, now ${v.id})`;
   }
   return null;

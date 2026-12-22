@@ -1945,6 +1945,8 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
+{ const { publishedMoved } = await import('./eval-today.mjs'), now = { L: { id: '2026-12-09 abc' } };
+  ok('a drawing recorded by its publish date alone is drawn again for that reason, never as published since', /date alone/.test(publishedMoved({ L: '2026-12-09' }, now)) && /published since/.test(publishedMoved({ L: '2026-12-01' }, now)) && /published since/.test(publishedMoved({ L: '2026-12-09 abd' }, now)) && publishedMoved({ L: '2026-12-09 abc' }, now) === null); }
 // draw: a drawing is kept only while each library it takes from is at the publish it was drawn from
 { const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-')), lockWas = process.env.TOOLKIT_LOCK_DIR, lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
   for (const [f, component] of [['tag', 'Tag'], ['chip', 'Chip']]) { fs.mkdirSync(path.join(home, 'components', f), { recursive: true }); fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] })); }

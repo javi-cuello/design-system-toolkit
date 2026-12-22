@@ -800,6 +800,28 @@ test('the edit after a release is read from saves before the run began, never th
   } finally { globalThis.fetch = saved; }
 });
 
+// a publish that only removed a component moves no date, so --pinned read the snapshot before it as current
+test('--pinned: a publish that only removed something asks for the snapshot again; the same lists do not', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url), { deliver, pinned } = req('./deliver.cjs');
+  const { projectsDir } = world([{ name: 'removed', files: { library: [{ key: 'KEYR', id: 'IDR', name: 'Lib' }] } }]);
+  const project = projects(projectsDir).list.find((p) => p.name === 'removed'), saved = { fetch: globalThis.fetch, token: process.env.FIGMA_TOKEN };
+  const listing = (components) => { globalThis.fetch = async (url) => { const what = new URL(url).pathname.split('/')[4]; return { json: async () => (what === 'components' ? { meta: { components } } : what === 'styles' ? { meta: { styles: [] } } : { versions: [{ id: 'v1', created_at: '2026-12-01' }], pagination: {} }) }; }; };
+  const A = { key: 'a', updated_at: '2026-12-01' }, B = { key: 'b', updated_at: '2026-12-09' };
+  process.env.FIGMA_TOKEN = 'test';
+  try {
+    listing([A, B]);
+    const p = lib('IDR'); p.tokens._meta.fileKey = 'KEYR';
+    assert.equal((await deliver(project, 'library', p, { say: () => {}, under: () => {} })).result, 'written');
+    assert.deepEqual((await pinned(project)).stale, [], 'the same lists: current');
+    listing([B]);
+    assert.match((await pinned(project)).stale.join(), /^library: .*removed something.*snapshot again$/);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;
+  }
+});
+
 test('publishedOf: a publish that only removed something is another one, whatever was removed; the same lists in any order are the same', async () => {
   const { createRequire } = await import('node:module');
   const { publishedOf } = createRequire(import.meta.url)('./version.cjs');

@@ -69,11 +69,11 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
     }
   }
   const last = await publishedLists(fileKey, token, { timeout });
-  return last && { id: last.at, label: 'published', at: last.at, editedSince: editedSince(last.at) };
+  return last && { id: last.at, label: 'published', at: last.at, lists: last.lists, editedSince: editedSince(last.at) };
 }
 
-/* What a file has published: { at, id } or null for nothing. `at` is the newest stamp. `id` is that and a hash of every
-   published component's and style's key and stamp: a publish that only removed something stamps nothing, so the newest
+/* What a file has published: { at, lists, id } or null for nothing. `at` is the newest stamp, `lists` a hash of every
+   published component's and style's key and stamp, `id` the two together: a publish that only removed something stamps nothing, so the newest
    stamp alone read as the publish before it. */
 async function publishedLists(fileKey, token, { timeout = TIMEOUT } = {}) {
   const [c, s] = await Promise.all([get(`/v1/files/${fileKey}/components`, token, timeout), get(`/v1/files/${fileKey}/styles`, token, timeout)]);
@@ -84,7 +84,9 @@ async function publishedLists(fileKey, token, { timeout = TIMEOUT } = {}) {
   // stamps neither list and goes unseen here: Figma's published-variables list, GET /v1/files/:key/variables/published,
   // needs the file_variables:read scope, which the project's token does not carry; developers.figma.com/docs/rest-api/variables-endpoints/)
   const all = [...c.meta.components, ...s.meta.styles], at = all.map((x) => x.updated_at).sort().pop();
-  return at ? { at, id: `${at} ${createHash('sha256').update(JSON.stringify(all.map((x) => [x.key, x.updated_at]).sort((a, b) => (`${a}` < `${b}` ? -1 : 1)))).digest('hex').slice(0, 16)}` } : null;
+  if (!at) return null;
+  const lists = createHash('sha256').update(JSON.stringify(all.map((x) => [x.key, x.updated_at]).sort((a, b) => (`${a}` < `${b}` ? -1 : 1)))).digest('hex').slice(0, 16);
+  return { at, lists, id: `${at} ${lists}` };
 }
 
 /* Each of `files`' last publish, { [key]: { id } | { why } }, never thrown: `why` is what stopped the read. A file that
@@ -177,7 +179,7 @@ async function componentOrigin(key, token, { send = globalThis.fetch, sleep } = 
   return null;
 }
 
-module.exports = { released, publishedOf, tokenFor, lastEdit, newest, componentOrigin };
+module.exports = { released, publishedLists, publishedOf, tokenFor, lastEdit, newest, componentOrigin };
 
 /* `node version.cjs <fileKey> published|named` — for a check that wants the
    live answer (FIGMA_TOKEN in the environment). */

@@ -47,7 +47,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
 { const asked = [], published = [], list = { registered: new Set(['LIB']), unread: [] };
-  const file = (key, body, { status = 200, token = 'none', release = async () => null } = {}) => D.targetFileRefusal(key, { token, facts: () => list, released: (...a) => { published.push(a.slice(0, 2).join()); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
+  const file = (key, body, { status = 200, token = 'none', release = async () => null } = {}) => D.targetFileRefusal(key, { token, facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
@@ -65,7 +65,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   });
   await okLater('a published library no project registers is refused, and one whose publishes cannot be read, saying why', async () => {
     assert.match(await file('KIT', { document: {} }, { release: async () => ({ id: 'p1', at: '2026-01-02' }) }) || '', /KIT is a published library \(last published 2026-01-02\)/);
-    assert.equal(published.at(-1), 'KIT,published');
+    assert.equal(published.at(-1), 'KIT');
     assert.match(await file('KIT', { document: {} }, { release: async () => { throw new Error('Figma refused the list'); } }) || '', /KIT could not be read.*Figma refused the list/);
   });
   await okLater('control: a registered file, let by only where the gate before this one lets it, is not asked for its publishes', async () => {

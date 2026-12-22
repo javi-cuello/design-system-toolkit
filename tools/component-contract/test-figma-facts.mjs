@@ -67,7 +67,7 @@ for (const [id, gaps] of leaned) {
 const newest = facts.filter((f) => f.probed && f.probed.figma).map((f) => f.probed.figma).sort(compareVersions).at(-1);
 for (const id of leaned.keys()) {
   const f = byId.get(id);
-  if (newest && compareVersions(f.probed.figma, newest) < 0) console.log(`warning: ${id} was last probed under Figma ${f.probed.figma}, older than ${newest}: re-run node tools/component-contract/probes/probe.mjs --record`);
+  if (newest && compareVersions(f.probed.figma, newest) < 0) console.log(`warning: ${id} was last probed under Figma ${f.probed.figma}, older than ${newest}: re-run node tools/component-contract/probes/probe.mjs --record --file <scratch fileKey>`);
   // (a probe that shows Figma draws the stored state: the set-aside citing it excuses rows Figma does not refuse)
   if (f.refuses === false) console.log(`warning: ${id} says Figma draws the stored state (refuses: false), yet ${leaned.get(id).join(', ')} cites it: that set-aside must excuse no row`);
 }
