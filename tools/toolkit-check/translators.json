@@ -530,6 +530,7 @@
         "tools/component-contract/to-markup-build.mjs",
         "tools/component-contract/to-markup-insides.mjs",
         "tools/component-contract/to-markup-props.mjs",
+        "tools/component-contract/to-markup-when.mjs",
         "tools/component-contract/to-markup-write.mjs"
       ]
     },
