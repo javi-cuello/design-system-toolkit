@@ -71,6 +71,29 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), contracts: all_, route, ...drawing(f) }]));
 }
 
+/* The published version of each library file a drawing takes from, read once per run (version.cjs publishedOf): the
+   settings' own, each file the store is read from (the tokens' `_meta.sources`), and each other file Figma places a
+   component's key in (`_meta.unreadKeys`). The project's, not one component's: a contract names no file for what it
+   places. A library named by no key there (a component stored as `remote`, a key Figma refuses) has none to ask. */
+export async function publishedNow(where, label, { settings = drawSettings(libraryOf(label)), token = req('../snapshot/version.cjs').tokenFor(where.repo, {}), read } = {}) {
+  let meta = {}; try { meta = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'))._meta || {}; } catch { /* no stored tokens: the settings' library alone */ }
+  const files = [settings.libKey, ...Object.keys(meta.sources || {}), ...Object.values(meta.unreadKeys || {}).map((o) => o && o.file)].filter(Boolean);
+  return req('../snapshot/version.cjs').publishedOf([...new Set(files)], token, { ...(read && { read }) });
+}
+/* Why a drawing recorded at the publishes `was` ({ file: id }) may differ from one made at `now` (publishedNow's answer),
+   or null where every library is at the same one. A version either side does not hold is unknown, never the same. Asked
+   only of a drawing about to be kept (eval-draw.mjs): not in figmaInputs, so no stored reading is stale by it. */
+export function publishedMoved(was, now) {
+  if (!now) return 'the libraries\' published versions were not read in this run';
+  if (!Object.keys(now).length) return 'the project names no library file to read a published version of';
+  for (const [f, v] of Object.entries(now)) {
+    if (!v.id) return `the published version of library file ${f} is unknown (${v.why})`;
+    if (!(was || {})[f]) return `no published version of library file ${f} was recorded when it was drawn`;
+    if (was[f] !== v.id) return `library file ${f} was published since (${was[f]}, now ${v.id})`;
+  }
+  return null;
+}
+
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
    to-code's, whose output selfInputs hashes instead (each component's markup, sheet, mapping, parts and props, and what every
    page shares: the base sheet, the DOM helper, the pointer states), so a change to either moves only the components

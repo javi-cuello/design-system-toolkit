@@ -78,6 +78,17 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
   return at ? { id: at, label: 'published', at, editedSince: editedSince(at) } : null;
 }
 
+/* Each of `files`' last publish, { [key]: { id } | { why } }, never thrown: `why` is what stopped the read. A file that
+   lists nothing published answers 'never published', which is Figma's answer and not a failed read. `read` is
+   `released` (a stand-in in the tests). What `released` cannot see, this cannot: a publish of variables alone. */
+async function publishedOf(files, token, { read = released } = {}) {
+  const one = async (key) => {
+    if (!token) return { why: 'no Figma token: bin/set-key figma' };
+    try { const v = await read(key, 'published', token); return { id: v ? v.id : 'never published' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
+  };
+  return Object.fromEntries(await Promise.all(files.map(async (key) => [key, await one(key)])));
+}
+
 /**
  * A project's Figma token: FIGMA_TOKEN, else the command its
  * snapshot.config.json names as `figmaToken` (run in the repo; a project
@@ -156,7 +167,7 @@ async function componentOrigin(key, token, { send = globalThis.fetch, sleep } = 
   return null;
 }
 
-module.exports = { released, tokenFor, lastEdit, newest, componentOrigin };
+module.exports = { released, publishedOf, tokenFor, lastEdit, newest, componentOrigin };
 
 /* `node version.cjs <fileKey> published|named` — for a check that wants the
    live answer (FIGMA_TOKEN in the environment). */

@@ -14,7 +14,7 @@ import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { closureOf } from './site.mjs';
 import { accountSpent, ACCOUNT_RC, readTaken, readTimes, noteTaken, noteTimes } from './eval-causes.mjs';
 import { drawingMoved, drawnMoved } from './eval-compare.mjs';
-import { figmaInputs } from './eval-today.mjs';
+import { figmaInputs, publishedMoved } from './eval-today.mjs';
 import { toolkitCommit } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -202,19 +202,22 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
 export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'), why = ls.filter((l) => !COST_LINE.test(l)).pop(); return why === undefined ? ls.pop() : why; };
 const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
+/* What a library's published version does not show, said wherever a drawing is kept by it. */
+const UNSEEN = 'not seen by it: a publish of variables alone (Figma\'s REST API lists those only to a token with file_variables:read, on an Enterprise plan), or of a library whose file the store does not name';
+
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
    are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). With
    `keepUnchanged`, a component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps
-   that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
-   the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
-   only by drawing again. `run` is to-figma (a fake in the tests). `drawnNow` (a Set) gets each drawn and read back this
+   that reading, unless it is stale, lacks geometry, places (at any depth) a component drawn again in this run, or a
+   library was published since it was drawn, or that is unknown (`published`, publishedNow's answer, read once by the
+   caller; each drawing records it). Opt-in: a change a publish does not show (UNSEEN) is seen only by drawing again. `run` is to-figma (a fake in the tests). `drawnNow` (a Set) gets each drawn and read back this
    round, `undrawn` (a Map) why each tried and not was not, its retry's answer the last (roundFlips says it).
    `fallBack` (cloudFallBack's answer, given where the probe passed the bridge with a warning): on the first pass, a
    drawing one of whose imports went unanswered on its retry too stops the run on the bridge and returns 'cloud' where
    the cloud can reach the file ({ cloud: true }), as chooseRoute sent such a bridge to the cloud before the probe passed
    it; where it cannot ({ why }), the run goes on on the bridge and says "cloud not tried: <why>", once. */
-export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, undrawn = null, fallBack = null } = {}) {
+export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, undrawn = null, fallBack = null, published = null } = {}) {
   const dir = path.join(where.projectDir, 'round-trip');
   fs.mkdirSync(dir, { recursive: true });
   let fails = 0;
@@ -265,17 +268,25 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const asked = order.filter(({ folder }) => !only.length || only.includes(folder));
   // which are kept, decided for all before any is drawn: one whose own drawing is unchanged, until a component it places
   // is drawn again, whichever comes first in the order (to a fixed point)
+  const again = new Map(); // why → the components otherwise unchanged, drawn again for their library's version
   const kept = new Set(!keepUnchanged ? [] : asked.filter(({ folder, contract }) => {
     if (placedHidden.has(folder)) return false;
     const t = taken[folder];
     let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
     // (one that kept its walked drawing by what it would draw and the walk alone: the rest is measured at each report)
-    return t && !t.kept && t.hash === hashOf(contract) && t.into === into && t.drawnFrom && back && (back.walked ? !drawingMoved(t.drawnFrom, from[folder]) : !drawnMoved(t.drawnFrom, from[folder]) && back.geometry);
+    const same = t && !t.kept && t.hash === hashOf(contract) && t.into === into && t.drawnFrom && back && (back.walked ? !drawingMoved(t.drawnFrom, from[folder]) : !drawnMoved(t.drawnFrom, from[folder]) && back.geometry);
+    const why = same && publishedMoved(t.published, published);
+    if (why) again.set(why, [...(again.get(why) || []), folder]);
+    return same && !why;
   }).map(({ folder }) => folder));
   const drawn = (f) => asked.some((x) => x.folder === f) && !kept.has(f);
   for (let moved = true; moved;) { moved = false; for (const f of [...kept]) if ([...closureOf(lib, [f])].some((g) => g !== f && drawn(g))) { kept.delete(f); moved = true; } }
+  for (const [why, folders] of again) console.log(`drawn again, ${why}: ${folders.join(', ')}`);
+  if (kept.size) console.log(`${kept.size} kept: no library published since each was drawn; ${UNSEEN}${published[into] ? '; nor a change not published in the library\'s own file, which this run draws into' : ''}`);
   // (a *.tmp a killed write left in the round-trip folder, swept: writeKept's temp files, <file>.<pid>.tmp)
   try { for (const f of fs.readdirSync(dir)) if (/\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
+  // (what each drawing records: the versions read, one not read left out, so the next run takes it as unknown)
+  const publishedAt = Object.fromEntries(Object.entries(published || {}).filter(([, v]) => v.id).map(([f, v]) => [f, v.id]));
   const todo = [];
   for (const { folder, contract } of asked) {
     // (a kept one's reading is today's, so it counts as drawn this round: drawnNow, which roundFlips reads)
@@ -380,13 +391,13 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // (a lookup in the library file that went unanswered is what it was drawn from, so the reading is stale by it;
       // what the lookup did not find is kept beside it: to-figma's own lines)
       const said = (k) => ((d.out.match(new RegExp(`^lookup ${k}: (.*)$`, 'm')) || [])[1]);
-      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, unfound: said('unfound'), toolkit: toolkitCommit() });
+      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, published: Object.keys(publishedAt).length ? publishedAt : null, unfound: said('unfound'), toolkit: toolkitCommit() });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
       if (drawnNow) drawnNow.add(folder);
       if (undrawn) undrawn.delete(folder);
     }
     inFlight = null;
-    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow, undrawn });
+    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow, undrawn, published });
   } catch (e) {
     // (a drawing cut off by a throw leaves its last reading whole, as a refused one does; taken.json still describes it)
     if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);

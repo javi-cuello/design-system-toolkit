@@ -1924,7 +1924,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [], ...(walked && { walked: packWalked(spec(40)) }) }));
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
-  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }), ...o }); } finally { console.log = log; } return calls.filter((a) => a.includes('--run')).length; };
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }), published: { L: { id: 'p1' } }, ...o }); } finally { console.log = log; } return calls.filter((a) => a.includes('--run')).length; };
   go();
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(44)));
   ok('draw: --keep-unchanged keeps a reading that kept its walked drawing when only the store moved', go({ keepUnchanged: true }) === 0, calls);
@@ -1936,6 +1936,57 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('draw: …and --keep-unchanged draws it again; once answered, kept', go({ keepUnchanged: true }) === 1 && go({ keepUnchanged: true }) === 0, calls);
   walked = false; go(); fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40)));
   ok('draw: one stored before the walked drawing was kept is drawn again when the store moved, as before', go({ keepUnchanged: true }) === 1, calls);
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true }); }
+
+// draw --keep-unchanged: a drawing is kept only while each library it takes from is at the publish it was drawn from
+{ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-')), lockWas = process.env.TOOLKIT_LOCK_DIR, lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  for (const [f, component] of [['tag', 'Tag'], ['chip', 'Chip']]) { fs.mkdirSync(path.join(home, 'components', f), { recursive: true }); fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] })); }
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } }, S = drawSettings({ libKey: 'L', lib: {} });
+  let runs = [], unanswered = null;
+  const fake = (args) => {
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
+    if (args.includes('--run')) { runs.push(folder); if (unanswered === folder) { unanswered = null; return { ok: false, out: `${folder}: refused\n${UNANSWERED}["an icon"]\n` }; } return { ok: true, out: `${folder}: drawn in 1.0s\n` }; }
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [] }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const go = (published, o = {}) => { const said = [], log = console.log; console.log = (l) => said.push(String(l)); runs = []; try { draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, published, ...o }); } finally { console.log = log; } return said.join('\n'); };
+  const file = path.join(home, 'round-trip', 'taken.json'), taken = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const P = (id, more = {}) => ({ L: { id }, ...more });
+  go(P('p1'));
+  let said = go(P('p1'));
+  ok('draw: --keep-unchanged keeps a drawing whose library is at the publish it was drawn from, and says which publish it cannot see', !runs.length && /tag: unchanged since/.test(said) && /a publish of variables alone/.test(said), { runs, said });
+  said = go(P('p2'));
+  ok('draw: …and draws it again once the library was published since, said with both', runs.length === 2 && /published since \(p1, now p2\): .*tag/.test(said) && !/unchanged since|variables alone/.test(said), { runs, said });
+  ok('draw: …after which it is kept again', (go(P('p2')), !runs.length), runs);
+  said = go({ L: { why: 'no Figma token' } });
+  ok('draw: …a version this run could not read draws it again, said why', runs.length === 2 && /unknown \(no Figma token\)/.test(said), { runs, said });
+  said = go(P('p2'));
+  ok('draw: …and a drawing made then holds none, so it is drawn again, said so', runs.length === 2 && /no published version of library file L was recorded/.test(said), { runs, said });
+  said = go(null);
+  ok('draw: …a run that read no version at all draws again, said so', runs.length === 2 && /not read in this run/.test(said), { runs, said });
+  go(P('p2'));
+  { const t = taken(); delete t.figma.tag.published; fs.writeFileSync(file, JSON.stringify(t)); go(P('p2'));
+    ok('draw: …a reading from before the version was recorded is drawn again, alone', JSON.stringify(runs) === '["tag"]', runs); }
+  go(P('p2', { ICONS: { id: 'i1' } })); go(P('p2', { ICONS: { id: 'i1' } }));
+  ok('draw: …with two libraries, each at its publish, kept', !runs.length, runs);
+  said = go(P('p2', { ICONS: { id: 'i2' } }));
+  ok('draw: …and the second one published alone draws it again', runs.length === 2 && /library file ICONS was published since/.test(said), { runs, said });
+  unanswered = 'tag'; go(P('p3')); go(P('p3'));
+  ok('draw: …a drawing made on the retry pass records the version too', !runs.length, runs);
+  // the version is the keep's alone: a stored reading that holds none, or another, is no more stale than before it was recorded
+  const stale = () => measure(where, [], { figma: figmaInputs(where, [], S) }).legs.figma.tag.stale;
+  { const with_ = stale(), t = taken(); t.figma.tag.published = { L: 'other' }; fs.writeFileSync(file, JSON.stringify(t)); const other = stale(); delete t.figma.tag.published; fs.writeFileSync(file, JSON.stringify(t));
+    ok('measure: a reading\'s library version never makes it stale: none, the same or another reads alike', !with_ && !other && !stale() && !('published' in t.figma.tag.drawnFrom), { with_, other, none: stale() }); }
+  // the libraries a drawing takes from, as the settings and the store name them, each read once
+  { const { publishedNow } = await import('./eval-today.mjs'), tokens = path.join(home, 'tokens.json'), asked = [];
+    fs.writeFileSync(tokens, JSON.stringify({ _meta: { sources: { L: {}, ICONS: {} }, unreadKeys: { k1: { status: 200, file: 'OTHER' }, k2: { status: 404 }, k3: { status: 200, file: 'ICONS' } } } }));
+    const at = { projectDir: home, paths: { ...where.paths, tokens } }, read = async (f, mode) => { asked.push(`${f} ${mode}`); if (f === 'OTHER') throw new Error('Not found\nmore'); return f === 'L' ? { id: 'p1' } : null; };
+    const got = await publishedNow(at, 'x', { settings: S, token: 't', read });
+    ok('publishedNow: the settings\' library, each file the store is read from and each its unread keys name, asked once; a failed read is its reason', JSON.stringify(got) === '{"L":{"id":"p1"},"ICONS":{"id":"never published"},"OTHER":{"why":"Not found"}}' && JSON.stringify(asked) === '["L published","ICONS published","OTHER published"]', { got, asked });
+    asked.length = 0; const none = await publishedNow(at, 'x', { settings: S, token: null, read });
+    ok('publishedNow: with no token nothing is asked, and each says so', !asked.length && Object.values(none).every((v) => /no Figma token/.test(v.why)), none); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
@@ -2086,7 +2137,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
   const S = drawSettings({ libKey: 'L', lib: {} });
-  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, ...o }); } finally { console.log = log; } };
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, published: { L: { id: 'p1' } }, ...o }); } finally { console.log = log; } };
   const reading = (f) => path.join(home, 'round-trip', `${f}.roundtrip.json`);
   let threw = null; try { go(); } catch (e) { threw = e; }
   const t = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma || {};
@@ -2151,7 +2202,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const taken = () => JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8'));
   const retake = (f) => { const t = taken(); f(t); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify(t)); };
   const S = drawSettings({ libKey: 'L', lib: {} });
-  const go = (o = {}) => quiet(() => { calls.length = 0; draw(where, 'x', o.into || 'F', [], { run: fake, settings: S, ...o }); });
+  const go = (o = {}) => quiet(() => { calls.length = 0; draw(where, 'x', o.into || 'F', [], { run: fake, settings: S, published: { L: { id: 'p1' } }, ...o }); });
   let said = go();
   ok('draw: the keys are looked up once for every component, and each drawing is given them', calls.filter((a) => a.includes('--lookup')).length === 1 && runs().length === 2 && calls.filter((a) => a.includes('--run')).every((a) => a.includes('--looked')), calls);
   { const l = calls.find((a) => a.includes('--lookup')); ok('draw: the run\'s lookup is told the file drawn into, so a library that is not it is read over REST, never opened (libraryLookup)', l[l.indexOf('--into') + 1] === 'F', l); }
