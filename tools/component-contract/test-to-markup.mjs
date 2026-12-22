@@ -1275,6 +1275,9 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
   ok('Kirby: a word JavaScript keeps is a variable\'s name like any other', /\$new = \$new \?\? false;/.test(php) && /\$default = \$default \?\? true;/.test(php));
   { const on = (name) => ({ component: 'W', props: { [name]: { type: 'event' } }, anatomy: { root: { kind: 'container' } } }), said = (name) => toReact(on(name), 'w', { naming: CLASS, library: {} });
     ok('an event every element takes in React (onPaste, as onClick) is the element\'s own, passed with the rest: no argument, no gap; a single element\'s own (onClose) is a gap', ['onPaste', 'onClick', 'onToggle'].every((x) => !said(x).includes(x) && /\{\.\.\.rest\}/.test(said(x))) && /frontend-build: onClose: when it fires/.test(said('onClose'))); }
+  { const heard = [], put = globalThis.document; globalThis.document = { createElement: () => ({ setAttribute() {}, append() {}, addEventListener: (...a) => heard.push([a[0], !!a[2]].join(':')) }), createElementNS: () => null };
+    try { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dom-')), 'dom.mjs'); fs.writeFileSync(f, DOM); const { h } = await import(f); h('span', Object.fromEntries(['onSelect', 'onToggle', 'onDoubleClick', 'onPasteCapture', 'onDoubleClickCapture', 'onGotPointerCapture', 'onGotPointerCaptureCapture', 'onLostPointerCapture'].map((k) => [k, () => {}]))); } finally { globalThis.document = put; }
+    ok('web components: each handler passed with the rest is listened for under the event the DOM fires, a …Capture one as it goes down', heard.join() === 'select:false,toggle:false,dblclick:false,paste:true,dblclick:true,gotpointercapture:false,gotpointercapture:true,lostpointercapture:false', heard.join()); }
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
 }
 

@@ -690,6 +690,7 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { 
 /* The one helper every component's markup is built with: an element, its attributes and its children, nothing parsed
    as HTML (knowledge/code/web-components.md, *Rendering once, updating in place*). A null or false attribute or child
    is left out, true is an attribute with no value, a function on an on- name is a listener. */
+const OWN_CAPTURE = [...HANDLERS].filter((k) => k.endsWith('Capture') && !HANDLERS.has(k.slice(0, -7)));
 export const DOM = `/* ${BANNER} */
 /* An id unique to this page's drawings, for an attribute that names another element (aria-labelledby). */
 let next = 0;
@@ -699,7 +700,11 @@ export function h(tag, attrs = {}, ...children) {
   const e = ${JSON.stringify(SVG_TAGS)}.includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
-    if (typeof v === 'function' && /^on[A-Z]/.test(k)) e.addEventListener(k === 'onDoubleClick' ? 'dblclick' : k.slice(2).toLowerCase(), v);
+    if (typeof v === 'function' && /^on[A-Z]/.test(k)) {
+      // (React's …Capture names listen as the event goes down; the pointer-capture events' own names end so too)
+      const down = k.endsWith('Capture') && !${JSON.stringify(OWN_CAPTURE)}.includes(k), on = down ? k.slice(0, -7) : k;
+      e.addEventListener(on === 'onDoubleClick' ? 'dblclick' : on.slice(2).toLowerCase(), v, down);
+    }
     else e.setAttribute(k, v === true ? '' : String(v));
   }
   e.append(...children.flat(Infinity).filter((x) => x != null && x !== false && x !== true));
