@@ -71,12 +71,12 @@ try {
   fs.writeFileSync(stop, `import cp from 'node:child_process'; import net from 'node:net'; import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
 const stopAt = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
 for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) { const real = cp[k]; cp[k] = (cmd, ...a) => (cmd === 'git' || /check-specs\\.cjs/.test(String(a[0])) ? real(cmd, ...a) : stopAt(cmd + ' ' + String(a[0]))); }
-net.Socket.prototype.connect = () => stopAt('a connection'); globalThis.fetch = () => stopAt('a fetch');
+net.Socket.prototype.connect = () => stopAt('a connection'); globalThis.fetch = (u) => stopAt('a fetch of ' + u);
 syncBuiltinESMExports();
 `);
   // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
   const run = (args, root = projects, tool = EVAL) => {
-    const r = spawnSync(process.execPath, ['--import', stop, tool, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud' } });
+    const r = spawnSync(process.execPath, ['--import', stop, tool, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 'none' } });
     return { status: r.status, said: r.stdout + r.stderr };
   };
   const refused = (r, re) => { assert.equal(r.status, 2, r.said); assert.match(r.said, re); assert.doesNotMatch(r.said, /STARTED|no such component/); };
@@ -137,6 +137,17 @@ syncBuiltinESMExports();
     refused(run(['--project', 'good', '--screens', '--draw', 'OTHERLIB']), /OTHERLIB is a file a project registers/);
     refused(direct('OTHERLIB', ['--screen', '1:2']), /OTHERLIB is a file a project registers/);
   });
+  // --library is two things by what is drawn: a screen's is the file key of the library it takes everything from, a
+  // component's the official contract its read-back is held to
+  { const snap = path.join(projects, 'good', 'figma-design-system', 'snapshot'), screen = path.join(R, 'screen.json');
+    fs.mkdirSync(path.join(snap, 'components'), { recursive: true });
+    fs.writeFileSync(path.join(snap, 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(snap, 'index.json'), JSON.stringify({ components: {} }));
+    fs.writeFileSync(screen, JSON.stringify({ contract: 1, component: 'Home', props: {}, anatomy: { root: { kind: 'container', layout: {}, children: ['chip'] }, chip: { kind: 'instance', component: 'Chip', props: {} } } }));
+    const onto = (more) => run([screen, '--run', '--project', 'good', '--into', 'SCREENCOPY', '--screen', '1:2', ...more], projects, TO_FIGMA);
+    ok('to-figma --screen --library refuses the source library as the file drawn into, with nothing started', () => refused(direct('SOURCELIB', ['--screen', '1:2', '--library', 'SOURCELIB']), /refused: --library names the file the screen would be drawn into/));
+    ok('to-figma --screen --library takes the screen from the library named', () => assert.match(onto(['--library', 'SOURCELIB']).said, /STARTED a fetch of \S*\/files\/SOURCELIB\?/));
+    ok('control: with no --library a screen is taken from the project\'s own', () => assert.match(onto([]).said, /STARTED a fetch of \S*\/files\/GOODLIB\?/));
+    ok('control: a component\'s --library is its official contract, refused where it cannot be read, with nothing started', () => refused(run([report, '--verify', '--project', 'good', '--into', 'GOODSCRATCH', '--library', path.join(R, 'none.json')], projects, TO_FIGMA), /refused: --library \S*none\.json cannot be read/)); }
   ok('control: the screens leg draws into a copy, and in place into the project\'s own screens file', () => at(projects, (facts) => {
     const where = { files: { screens: [{ key: 'GOODSCREENS' }] } };
     assert.equal(screenTargetRefusal(where, 'other', 'COPY', { facts }), null);

@@ -5940,8 +5940,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const target = opt('--patch');
   // the contract the update was made from: the library's component, read live, must still be it
   const baseFile = opt('--base');
-  // the contract to hold the read-back to, and its folder: the official one, where the caller has it (eval.mjs)
-  const libraryFile = opt('--library'), libraryFolder = opt('--folder');
+  // (read once: opt takes a flag from argv, so a second read of it finds none; told apart by --screen, below)
+  const libraryArg = opt('--library'), libraryFolder = opt('--folder');
   // the keys every component of a run wants, looked up once in the library file and written to this file (eval.mjs
   // --draw); a drawing given it (--looked) takes its own from there
   const lookupOut = opt('--lookup'), lookedFile = opt('--looked');
@@ -5957,8 +5957,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (a template drawn new, into a file that does not hold it yet)
   const asTemplate = argv.includes('--template'); if (asTemplate) argv.splice(argv.indexOf('--template'), 1);
   // (the source library a screen takes everything from, by published name, where it is not the project's registered one:
-  // the screens skill's first answer, a library replaced or duplicated since the snapshot was taken)
-  const sourceLib = opt('--library');
+  // the screens skill's first answer, a library replaced or duplicated since the snapshot was taken); a component's
+  // --library is the contract its read-back is held to: the official one, where the caller has it (eval.mjs)
+  const sourceLib = screenAt ? libraryArg : null, libraryFile = screenAt ? null : libraryArg;
   if (target && !check) run = true;
   const [report, keysFile] = argv;
   if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && (!label || !into))) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   one screen, as eval.mjs --screens draws each\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--drew <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
@@ -5979,8 +5980,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (run && !screenAt && !target) { const no = drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
   // version of the file first: drawn here it would overwrite with nothing to go back to)
-  if (screenAt && sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
+  if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
   if (screenAt && inPlaceAsked && !process.env.TOOLKIT_SCREEN_VERSION_SAVED) { console.error('refused: --in-place draws over the file\'s own screen; run it through eval.mjs --screens --in-place, which saves a version first'); process.exit(2); }
+  // (the key of the contract a read-back is held to, read before anything is asked of Figma)
+  let lent; if (check && libraryFile && !target) try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
   // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
@@ -6004,7 +6007,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');
-  const settings = drawSettings(libraryOf(label)); if (screenAt && sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
+  const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
   // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
   if (into && (cloud || into !== libKey) && !process.env.TOOLKIT_CLEARS_KEPT) {
@@ -6070,7 +6073,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let back = 0;
     let index = {};
     try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no library component to hold it to */ }
-    let lent; try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { if (libraryFile && !target) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); } }
     const { folder, file: libFile, refused } = target ? {} : heldTo(index, p.name, { folder: libraryFolder, library: libraryFile, libraryKey: lent, key: (c.figma || {}).key, keyAt, fileOf: (k) => path.join(where.paths.components, k, 'contract.json'), exists: fs.existsSync });
     if (refused) { console.error(refused); process.exit(2); }
     if (libFile && fs.existsSync(libFile)) {
@@ -6187,7 +6189,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { keys, missing } = prepared;
   // (a source library named for a screen: none of the store's keys, which are another library's; every component, style
   // and variable looked up there by the name it publishes it under)
-  if (screenAt && sourceLib) { for (const k of LISTS) if (Array.isArray(prepared.want[k])) { missing[k] = [...prepared.want[k]]; if (keys[k] && typeof keys[k] === 'object') keys[k] = {}; } keys.variants = {}; }
+  if (sourceLib) { for (const k of LISTS) if (Array.isArray(prepared.want[k])) { missing[k] = [...prepared.want[k]]; if (keys[k] && typeof keys[k] === 'object') keys[k] = {}; } keys.variants = {}; }
   const tl = Date.now();
   const notOpen = [], unfound = [];
   // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own

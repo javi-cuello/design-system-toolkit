@@ -36,7 +36,7 @@ node tools/component-contract/to-figma.mjs <contract> --run --project <label> --
 node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--drew <set id>]
 node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
 # (a library not drawn into is looked up over REST, read-only, no plugin run in it: rest-lookup.mjs)
-node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --library <key> --folder <name>
+node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --into <fileKey>
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
 # --verify reads the drawn set over REST where it can (rest-read.mjs, the snapshot walk in rest-walk.mjs), proved by:
 node tools/component-contract/compare-rest-walk.mjs --projects <label,…> [--only <folder,…>]
@@ -60,7 +60,7 @@ node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey
 # the screens audit raises (one test, tools/shared/overrides.mjs). A binding Figma refuses on a node (a text's maxWidth) is drawn as its
 # value and said.
 node tools/component-contract/eval.mjs --project <label> --screens --draw <copy or empty fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]   # templates first, each drawn from every layer its screens show (two cases side by side, a list and its empty state, as the original held them), each screen an instance showing its own and hiding the rest by hand; --redraw-templates: a template the file holds with content drawn again; into a file that holds none of the frames, each drawn new
-node tools/component-contract/to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   # one screen, as --screens draws each
+node tools/component-contract/to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   # one screen, as --screens draws each; with --library, every component, style and variable is taken from that library by its published name, never drawn into it
 # screens by the route tools/shared/figma-route.mjs chooses (figma-standard rule 63); each screen's pictures read over REST from the screens file at the reference's time; a library layer the original hid by hand listed apart as its override
 node tools/component-contract/eval.mjs --project <label> --figma-stale   # each ledger set's Figma readings stale by today's inputs, one JSON line
 node tools/component-contract/eval.mjs --project <label> --stale-today --legs figma,self,second   # each ledger set's readings stale, unread or (self) not read twice the same today, one JSON line (status.mjs --meets reads it)
