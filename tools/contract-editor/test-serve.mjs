@@ -48,9 +48,13 @@ const pend = join(dir, 'projects', 'pend', 'figma-design-system');
 mkdirSync(join(pend, 'snapshot', 'components', 'chip'), { recursive: true });
 writeFileSync(join(pend, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify(chip('md')));
 writeFileSync(join(pend, 'design-system-context.md'), '# pend\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: {} } }) + '\n```\n');
+// a third whose screens file is registered: a file no other project's drawings may go into
+const shop = join(dir, 'projects', 'shop', 'figma-design-system');
+mkdirSync(shop, { recursive: true });
+writeFileSync(join(shop, 'design-system-context.md'), '# shop\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'SHOPLIB01234', id: 'IDS', roles: ['components', 'tokens'] }], screens: [{ key: 'SHOPSCREENS1', id: 'IDT' }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { SHOPLIB01234: {} } }) + '\n```\n');
 
 async function serve(at, fn, args = ['--snapshot', at], env = {}) {
-  const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), ...env } });
+  const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: join(dir, 'none'), ...env } });
   // however this process ends, the server ends with it: one left running holds the caller's output open, and bin/check waits on it for ever
   process.on('exit', () => server.kill());
   const url = await new Promise((res, rej) => {
@@ -146,13 +150,27 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     rmSync(join(snap, 'badge'), { recursive: true });
     ok('a component deleted in Figma is said gone, and dropping its official contract removes the file', (await sync({ action: 'pull-figma' })).facts.behind.some((d) => d.kind === 'gone' && d.component === 'Badge')
       && (await sync({ action: 'drop-official', component: 'Badge', key: KEYD })).ok && !existsSync(join(home, 'contracts', `${KEYD}.json`)));
-    const intoLib = await sync({ action: 'push-figma', contract: { ...chip('md'), component: 'Draft', figma: undefined }, into: 'KEYA' });
-    ok('Push as new is refused into the library file itself, saying so, and nothing is drawn', intoLib.status === 400 && /library itself/.test(intoLib.output) && !asked().some((a) => a.tool === 'to-figma'));
-    // Push as new: the draft reaches the drawing tool whole, into the scratch file named, and what the tool says comes back
+    // Push as new: only into the project's own scratch file, as the round trip's gate decides (draw-target.mjs)
     const draft = { ...chip('md'), component: 'Draft', figma: undefined };
-    const pushed = await sync({ action: 'push-figma', contract: draft, into: 'abcdefghij12' });
+    const push = (into) => sync({ action: 'push-figma', contract: draft, into });
+    const refused = (r, re) => r.status === 400 && re.test(r.output) && !asked().some((a) => a.tool === 'to-figma');
+    const none = await push('abcdefghij12');
+    ok('Push as new is refused where the project names no scratch file, whatever file is asked for, and nothing is drawn', refused(none, /acme: no draw\.scratch in its library settings/), none.output);
+    ok('the scratch file is set', (await sync({ action: 'settings', scratch: 'abcdefghij12' })).ok);
+    for (const [what, into] of [['the library', 'KEYA'], ['a file no project registers', 'zzzzzzzzzz12']]) {
+      const r = await push(into);
+      ok(`Push as new is refused into ${what}, which is not the scratch file, saying so, and nothing is drawn`, refused(r, new RegExp(`${into} is not its scratch file`)), r.output);
+    }
+    // (a scratch file written into the context document by hand, past Settings)
+    const doc = join(home, 'design-system-context.md'), kept = readFileSync(doc, 'utf8');
+    writeFileSync(doc, kept.replace('abcdefghij12', 'SHOPSCREENS1'));
+    const byHand = await push('SHOPSCREENS1');
+    ok('Push as new is refused where the scratch file named is one a project registers, and nothing is drawn', kept.includes('abcdefghij12') && refused(byHand, /SHOPSCREENS1 is a file a project registers/), byHand.output);
+    writeFileSync(doc, kept);
+    // the draft reaches the drawing tool whole, into the scratch file, and what the tool says comes back
+    const pushed = await push('abcdefghij12');
     const drew = asked().filter((a) => a.tool === 'to-figma').pop();
-    ok('Push as new draws the draft in the scratch file named: the tool is asked --run into it with the draft whole, and its answer comes back', pushed.ok && /drew .*--run --project acme --into abcdefghij12/.test(pushed.output) && drew.args.includes('--run') && drew.contract.component === 'Draft' && drew.contract.props.size.default === 'md');
+    ok('Push as new draws the draft in the project\'s scratch file: the tool is asked --run into it with the draft whole, and its answer comes back', pushed.ok && /drew .*--run --project acme --into abcdefghij12/.test(pushed.output) && drew.args.includes('--run') && drew.contract.component === 'Draft' && drew.contract.props.size.default === 'md');
     // Update the library component: the draft becomes the official contract, then the tool patches the node it names and verifies
     const base = await chipNow();
     const edited = { ...base, props: { ...base.props, size: { ...base.props.size, default: 'sm' } } };
@@ -210,6 +228,11 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
       made.ok && list.start === 'newco' && list.projects.some((p) => p.label === 'newco') && (await (await fetch(url + '/project.json?label=newco')).json()).settingsDoc === true);
     const scratch = await sync({ label: 'newco', action: 'settings', scratch: 'abcdefghij12' });
     ok('and its settings are saved there', scratch.ok && scratch.facts.scratch === 'abcdefghij12');
+    for (const [what, key, re] of [['the project\'s own library', 'NEWKEY0123456789', /NEWKEY0123456789 is the project's own library/], ['a file a project registers', 'SHOPSCREENS1', /SHOPSCREENS1 is a file a project registers/]]) {
+      const r = await sync({ label: 'newco', action: 'settings', scratch: key, source: 'figma' });
+      const now = await (await fetch(url + '/project.json?label=newco')).json();
+      ok(`a scratch file that is ${what} is not saved, saying why, nor is what was asked with it`, r.status === 400 && re.test(r.output) && now.scratch === 'abcdefghij12' && !/"source"/.test(readFileSync(join(dir, 'projects', 'newco', 'figma-design-system', 'design-system-context.md'), 'utf8')), r.output);
+    }
     // a local repo connected as its code repo, shown dry first, then a draft's stylesheet written into it
     const code = join(dir, 'newco-code');
     mkdirSync(code);

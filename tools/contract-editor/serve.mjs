@@ -28,6 +28,7 @@ import { tokenLists, usedGroups } from './anatomy.mjs';
 import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
+import { drawFacts, drawTargetRefusal } from '../component-contract/draw-target.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
 import { HOSTNAME } from '../figma-audit/dashboards.mjs';
@@ -192,6 +193,9 @@ const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) =
    Figma and a read are never asked. The answer, or null. The code tools the editor runs (to-code, to-markup,
    from-code, init) ask it themselves. */
 const treeRefusal = (where, opts) => { const why = require('../shared/trial.cjs').projectWriteRefusal(where && !where.error ? where : null, opts); return why ? { status: 409, ok: false, output: why } : null; };
+/* Why a new component is not drawn into the project's scratch file, or that file not kept as it, by the round trip's gate
+   (draw-target.mjs): `asked` says what differs from the project's own facts. The answer, or null. */
+const targetRefusal = (label, asked) => { const facts = { ...drawFacts(label), ...asked }, why = facts.error || drawTargetRefusal({ into: facts.scratch, ...facts }); return why ? { status: 400, ok: false, output: `${label}: ${why}.` } : null; };
 async function sync(body) {
   // each request a run of its own (shared/trial.cjs newRun): the editor lives for days, and a grace earned on main at
   // its start must not let it write with code main has since left behind
@@ -256,6 +260,7 @@ async function sync(body) {
     const { repo } = projects.layout(null, label);
     if (('styles' in body || 'prefix' in body || 'framework' in body) && !repo) return { status: 400, ok: false, output: 'Connect a code repo first.' };
     if ('scratch' in body && body.scratch && (typeof body.scratch !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(body.scratch))) return { status: 400, ok: false, output: 'That is not a Figma file key: copy the scratch file\'s address.' };
+    if (body.scratch) { const no = targetRefusal(label, { scratch: body.scratch }); if (no) return no; }
     if (body.source && !['figma', 'contract'].includes(body.source)) return { status: 400, ok: false, output: 'The source of truth is figma or contract.' };
     // the code settings tried on a copy, with the other checks: a naming the framework's markup cannot carry is refused,
     // never rewritten unsaid, and before anything else here is written
@@ -304,11 +309,8 @@ async function sync(body) {
   }
   if (action === 'push-figma') {
     if (!contract || !contract.component) return { status: 400, ok: false, output: 'No contract to draw.' };
-    const lib = libraryOf(label), into = body.into || lib.lib.draw?.scratch;
-    // (a new component goes into a scratch file, never the library: a project whose round trip draws in its library
-    // file, draw.scratch the library's key, names another file here)
-    if (into && into === lib.libKey) return { status: 400, ok: false, output: 'That file is the library itself (the round trip draws there); Push as new draws only into a scratch file: name one, its key from its address (figma.com/design/<key>/…).' };
-    if (!/^[A-Za-z0-9]{10,64}$/.test(into || '')) return { status: 400, ok: false, output: 'Name a scratch file: its key, from its address (figma.com/design/<key>/…).' };
+    const into = body.into || libraryOf(label).lib?.draw?.scratch;
+    { const no = targetRefusal(label, { into }); if (no) return no; }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-push-'));
     const file = path.join(dir, 'contract.json');
     fs.writeFileSync(file, JSON.stringify(contract, null, 2));
