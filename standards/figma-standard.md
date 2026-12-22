@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.41.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.42.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -436,13 +436,13 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/scanner/audit.js` "tokens|text-role|"; `skills/figma-components-audit/scanner/audit.js` "tokens|text-role-shape|"
 
-29. **Every visual value a component draws is bound to a token.** Padding, gap, corner radius, fill and stroke colour and stroke weight are bound to variables, and text takes a text style with its font family, size and weight bound. A gap on a frame with one child is bound too: inert today, live the moment a second child arrives. The one exclusion is a gap set to Auto (`SPACE_BETWEEN`), where Figma ignores the stored number. A raw value serving a mechanism (a progress fill driven by padding, a negative overlap) is a question, not a defect.
+29. **Every visual value a component draws is bound to a token.** Padding, gap, corner radius, fill and stroke colour, stroke weight and any minimum or maximum width or height are bound to variables (a non-control's too, an accordion header or a list row: [tokens: height tokens](../knowledge/code/tokens.md#height-tokens)), and text takes a text style with its font family, size and weight bound. A gap on a frame with one child is bound too: inert today, live the moment a second child arrives. The one exclusion is a gap set to Auto (`SPACE_BETWEEN`), where Figma ignores the stored number. A raw value serving a mechanism (a progress fill driven by padding, a negative overlap) is a question, not a defect.
 
     *Why:* a raw value is a decision nobody can change centrally: it survives every rebrand and mode switch untouched, and nothing on the canvas marks it as different from the bound values around it.
 
     *Evidence:* (Mechanism, not an incident.) The check reads the binding, never the value: a bound value passes whatever it is, and an unbound one is flagged whether or not it sits on the project's scale, which only decides whether the fix is safe.
 
-   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "no spacing scale: raw padding is raised without an on/off-scale verdict"; `skills/figma-components-audit/tests/test-audit.mjs` "the token measures count the planted raw values, not the deduped rows"; `skills/figma-components-audit/scanner/audit.js` "tokens|itemSpacing|"; `skills/figma-components-audit/scanner/audit.js` "tokens|fill|"; `skills/figma-components-audit/scanner/audit.js` "tokens|stroke|"; `skills/figma-components-audit/scanner/audit.js` "tokens|strokeWeight|"; `skills/figma-components-audit/scanner/audit.js` "tokens|textStyle|" — padding, gap (a single child's as hygiene, a grid's row and column gaps), radius, fill, stroke colour and weight, text style and font fields; an off-scale padding of 80 or more is filed as a question.
+   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "no spacing scale: raw padding is raised without an on/off-scale verdict"; `skills/figma-components-audit/tests/test-audit.mjs` "the token measures count the planted raw values, not the deduped rows"; `skills/figma-components-audit/scanner/audit.js` "tokens|itemSpacing|"; `skills/figma-components-audit/scanner/audit.js` "tokens|fill|"; `skills/figma-components-audit/scanner/audit.js` "tokens|stroke|"; `skills/figma-components-audit/scanner/audit.js` "tokens|strokeWeight|"; `skills/figma-components-audit/scanner/audit.js` "tokens|textStyle|"; `skills/figma-components-audit/tests/test-audit.mjs` "a raw minimum height asks for a size token, once" — padding, gap (a single child's as hygiene, a grid's row and column gaps), radius, fill, stroke colour and weight, text style and font fields, min and max width and height; an off-scale padding of 80 or more is filed as a question.
 
    *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — whether a raw value serves a mechanism, which the reader decides in a session.
 

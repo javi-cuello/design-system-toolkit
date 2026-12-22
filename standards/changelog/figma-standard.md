@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.42.0 (2026-12-22): rule 29 names minimum and maximum width and height among the values bound, a non-control's included, as the components audit already checked (report c63f0080).
 - 2.41.0 (2026-12-17): rule 40, an icon-only component's name is its caller's, required in code (`label`, a holder's name per placed control); Figma states nothing, the `Label` TEXT property of 2.40.0 and `variants.nameProp` withdrawn (delegated, agreed; report e6110015).
 - 2.40.0 (2026-12-17): rule 40, an icon-only component's name has one source, a `Label` TEXT property on a hidden text layer, written as `aria-label`; an annotation is no source (report e6110015).
 - 2.39.1 (2026-12-16): rule 63 is checked on the repo itself (bin/check s_route_callers), its last own read of the route, eval.mjs's no-bridge fallback, moved onto chooseRoute (report 4067e459 R3).
