@@ -49,7 +49,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - A product page with Description, Specifications, Delivery, Returns → an accordion, all closed, several may open; Delivery may start open if most visitors ask about it.
 - An application-requirements page people read end to end → headings on one page with an "On this page" list (NN/g's university example).
 - An FAQ of 30 questions → an accordion of questions with "Show all sections", or grouped under headings with an accordion per group.
-- An accordion inside an accordion for a course structure → one level of accordion with sub-headings inside panels, or a tree view (Carbon) for real hierarchy.
+- An accordion inside an accordion for a course structure → one level of accordion with sub-headings inside panels, or a [tree view](tree-view.md) (Carbon) for real hierarchy.
 - A section with no content for this user → remove it, or open to "No invoices yet" (GOV.UK). Note this differs from a filter option at zero, which design-standard rule 5 keeps visible and disabled.
 
 **Accessibility**

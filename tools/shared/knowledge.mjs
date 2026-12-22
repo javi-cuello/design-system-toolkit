@@ -70,6 +70,11 @@ const COMPONENTS = [
   [/^(input|textfield|textinput)$/, 'text-input'], [/^textareas?$/, 'text-area'], [/^(searchbox|searchfield|searchinput|searchbar)$/, 'search-input'],
   [/^labels?$/, 'label'], [/^(feedbackmessage|fielderror|errormessage|helpertext|inlinemessage)s?$/, 'feedback-message'],
   [/^(progress|progressbar|progressindicator)$/, 'progress-indicator'], [/^spinners?$/, 'spinner'], [/^cards?$/, 'card'],
+  [/^(list|actionlist|listview|listitem)$/, 'list'],
+  [/^(numberinput|numberfield|spinbutton)s?$/, 'number-input'],
+  [/^(tree|treeview|treeitem)s?$/, 'tree-view'],
+  [/^avatars?$/, 'avatar'],
+  [/^datepickers?$/, 'date-picker'],
   [/^(fileupload|fileuploader|fileinput|filetrigger|dropzone|droparea)s?$/, 'file-upload'],
 ];
 

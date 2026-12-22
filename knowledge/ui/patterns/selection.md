@@ -289,6 +289,8 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 ## Date and time entry
 
+The component is the [date picker](../components/date-picker.md).
+
 **Use when / don't use**
 - [strong] A date the person knows or can look up is typed, not picked from a calendar. GOV.UK: "Use the date input component when you're asking users for a date they'll already know, or can look up without using a calendar" ([GOV.UK date input](https://design-system.service.gov.uk/components/date-input/)); Carbon's simple input is for when "the date can be remembered by the user easily, such as a date of birth" ([Carbon date picker](https://carbondesignsystem.com/components/date-picker/usage/)); NN/g: for far-off dates "it would be faster to simply type the year" ([NN/g date input](https://www.nngroup.com/articles/date-input/)).
 - [weak] Use **separate day, month and year fields** for a date the person knows (GOV.UK, with Silver taking the same line; Carbon's simple input is one field): "3 fields to let users enter a day, month and year" ([GOV.UK date input](https://design-system.service.gov.uk/components/date-input/)); [Adam Silver](https://adamsilver.io/blog/form-design-from-zero-to-hero-all-in-one-blog-post/): "Use three separate text boxes for dates".
