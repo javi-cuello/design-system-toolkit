@@ -913,6 +913,13 @@
       "on": "2026-12-22"
     },
     {
+      "id": "axes-beside-the-style-name",
+      "fact": "On a variable font, a text's and a text style's fontName carry the axes in `variationSettings` ({ slnt, wght }) beside family and style. A weight set by a variable and then unbound stays (wght 650, fontWeight 650) while `style` still reads Regular; a text style set on the text takes the axes to its own, and writing the earlier fontName whole puts them back.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: Inter Regular, a weight variable of 650 bound and unbound, a local text style set and taken off, the fontName written back. No script kept",
+      "on": "2026-12-22"
+    },
+    {
       "id": "timelines-name-the-top-frame",
       "fact": "A layer's `timelines` reads the timeline of the frame at the top of its page or section, by that frame's id ({ id, duration }), on every layer beneath it: it names the screen, not the layer, so equal layers on two screens read different timelines.",
       "status": "checked",

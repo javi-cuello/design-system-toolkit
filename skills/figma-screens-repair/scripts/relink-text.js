@@ -19,12 +19,14 @@ const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraph
 const BINDABLE = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "paragraphSpacing", "paragraphIndent"];
 const isMixed = (v) => typeof v === "symbol" || (figma.mixed !== undefined && v === figma.mixed);
 const num = (x) => (typeof x === "number" ? String(Math.fround(x)) : null);
+// (a variable font's axes: its style's name stays "Regular" at any weight set beside it, figma-fact:axes-beside-the-style-name)
+const axesOf = (font) => (font && font.variationSettings ? Object.entries(font.variationSettings).sort(([a], [b]) => (a < b ? -1 : 1)).map(([a, v]) => a + " " + num(v)).join(", ") : null);
 // (a property as one string; null where it is not there to judge)
 function canon(v) {
   if (v === undefined || v === null) return null;
   if (typeof v === "number") return num(v);
   if (typeof v === "boolean" || typeof v === "string") return String(v);
-  if (typeof v === "object" && typeof v.family === "string") return v.style === undefined ? null : v.family + "|" + v.style;
+  if (typeof v === "object" && typeof v.family === "string") return v.style === undefined ? null : [v.family, v.style, axesOf(v)].filter((x) => x !== null).join("|");
   if (typeof v === "object" && typeof v.unit === "string") {
     if (v.unit === "AUTO") return "AUTO";
     const n = num(v.value);
@@ -56,7 +58,7 @@ function judge(node, style) {
   let unjudged = false;
   for (const p of PROPS) {
     const a = canon(node[p]), b = canon(style[p]);
-    if (a === null || b === null) { unjudged = true; continue; }
+    if (a === null || b === null || (p === "fontName" && (axesOf(node[p]) === null) !== (axesOf(style[p]) === null) && a.split("|", 2).join() === b.split("|", 2).join())) { unjudged = true; continue; }
     if (a !== b) return "differs";
   }
   return unjudged ? "unjudged" : "same";
@@ -106,6 +108,9 @@ async function relinkTexts(screen, styles, opts) {
         if (got.hung) end.left = { key, why: got.why };
         if (!got.value) { failed = got.why; continue; }
         const v = judge(node, got.value);
+        // (the axes are said only where a style of the same name has others, so the look tells them apart)
+        const axes = axesOf(node.fontName), its = axesOf(got.value.fontName);
+        if (axes !== null && its !== null && axes !== its) look.more.fontAxes = axes;
         if (v !== "differs" && !keeps(got.value, bound)) losing.push(s.name); else if (v === "same") exact.push({ s, style: got.value }); else if (v === "unjudged") unjudged.push({ s, style: got.value });
       }
       const names = exact.concat(unjudged).map((x) => x.s.name);

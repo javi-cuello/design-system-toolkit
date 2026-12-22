@@ -185,4 +185,13 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const d = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], {});
   ok('a text that can no longer be found is offered, saying so', d.offered.length === 1 && /no longer be found/.test(d.offered[0].why), JSON.stringify(d));
 }
+{
+  // (read live 2026-12-22: Inter at weight 650 is still named Regular, beside its axes; the name alone thinned the text)
+  const at = (wght, more = {}) => ({ fontName: { family: 'Inter', style: 'Semi Bold', variationSettings: { slnt: 0, wght, ...more } } });
+  const go = async (text, style) => { const t = textOf('1:2', text), { screen, L } = setup([t], { k1: live('k1', style) }); return { t, w: await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true }) }; };
+  const off = await go(at(650), at(600)), same = await go(at(600), { fontName: { family: 'Inter', style: 'Semi Bold', variationSettings: { wght: 600, slnt: 0 } } }), one = await go(at(600), {});
+  ok('a variable font\'s text at another weight under the same name: offered, its axes said', off.w.applied.length === 0 && off.t.textStyleId === '' && off.t.fontName.variationSettings.wght === 650 && off.w.offered[0].look.more.fontAxes === 'slnt 0, wght 650', JSON.stringify(off.w));
+  ok('…the same axes in any order: given its style', same.w.applied.length === 1 && same.t.textStyleId === 'S:k1', JSON.stringify(same.w));
+  ok('…axes read on one side only: not judged, offered with the style', one.w.applied.length === 0 && one.w.offered[0].candidates.join() === 'Body/Strong' && /could not be judged/.test(one.w.offered[0].why), JSON.stringify(one.w));
+}
 console.log(`pass — ${n} of ${n} assertions`);
