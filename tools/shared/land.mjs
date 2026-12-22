@@ -311,11 +311,13 @@ async function stepAgain(dir, line) {
       let late = false;
       const c = execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28,
         env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS) } },
-      (err, stdout, stderr) => { clearTimeout(timer); resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${late ? `\n(stopped with every process it started: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
+      (err, stdout, stderr) => { clearTimeout(timer); resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${late ? `\n(stopped with the processes under it: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
       // (no input: a step that reads it meets its end, as under the scheduler)
       c.stdin.on('error', () => {}); c.stdin.end();
       // (its whole tree, not its group: it shares the land's, so a stopped land takes its steps with it)
-      const timer = setTimeout(() => { late = true; for (const { pid } of treeOf(c.pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }, STEP_MS);
+      const timer = setTimeout(() => { late = true; for (const { pid } of treeOf(c.pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+        // (a helper whose parent has exited is under it no more, yet holds its output open: not waited for)
+        c.stdout.destroy(); c.stderr.destroy(); }, STEP_MS);
     });
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
