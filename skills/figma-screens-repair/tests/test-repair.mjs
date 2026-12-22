@@ -51,6 +51,15 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   ok('…its fonts loaded before setProperties, and the snapshot cleared once read back', fig.loaded.includes('Inter Bold') && keptOf(fig, screen) === '', JSON.stringify(fig.loaded));
   ok('no slot content: the full write\'s behaviour, the Card reset, nothing set alone, the stale touch cleared and none kept', card.resets && dry.alonePredicted === 0 && wrote.alone === 0 && wrote.stale === 1 && wrote.keptListed === 0 && card.overrides.length === 0, JSON.stringify(wrote));
 }
+// (toolkit-standard §D 15: a value the component does not give is a gap, named, and the screen is not written)
+{
+  const { screen, card } = cardScreen('62');
+  // (the clone's reset leaves the title with no fill to read)
+  screen.cloneHook = (c) => { const x = c.children[0], reset = x.removeOverrides; x.removeOverrides = function () { reset.call(this); this.children[0].fills = undefined; }; };
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {}), w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('a value the library does not give: a gap named in `unstated`, nothing written', [d, w].every((r) => !r.dry && !r.written && /could not read/.test(r.left || '') && JSON.stringify(r.unstated.gaps.map((g) => [g.at, g.kind])) === '[["I62:1;t|fills","unread"]]') && !card.resets && card.children[0].fills[0].color.r === 1 && keptOf(fig, screen) === '', JSON.stringify([d, w]));
+}
 // the one rule on a screen with slot content (the user, 2026-12-13): the Card holds content the screen put in its
 // slot, so it is never reset; its real change is set alone to the component's value, and its stale touch stays listed,
 // said kept with the step by hand, never counted cleared
@@ -272,6 +281,9 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const f2 = fileOf(s2), L2 = load(f2);
   const d2 = await L2.R.repairScreen(s2, {});
   ok('…a revert on a text styled in parts is left to a step by hand, nothing written', /styled in parts/.test(d2.left || '') && t2.characters === 'Go on', JSON.stringify(d2));
+  t2.getStyledTextSegments = () => { throw new Error('unloaded'); };
+  const d3 = await L2.R.repairScreen(s2, {});
+  ok('…a text whose ranges cannot be read is a gap, named, nothing written', !d3.dry && d3.unstated.gaps.length === 1 && d3.unstated.gaps[0].at === 'I91:1;l|characters' && d3.unstated.gaps[0].kind === 'unread' && d3.unstated.gaps[0].why === d3.left, JSON.stringify(d3));
 }
 // a reset that drops what the screen placed (the copy, 2026-12-13: a Sidebar's reset dropped a menu item the screen put
 // in the slot of a Context menu nested in it; Figma still listed the item, dead): no reset on the screen; the real
@@ -286,9 +298,9 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const screen = F('FRAME', 'Account menu', '95:0', { fills: [], strokes: [], children: [side] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('a reset that drops what the screen put in a nested slot: the dry run reverts the title alone, says what is kept, and the menu\'s width is not judged', d.dry && d.alonePredicted === 1 && d.reverts.length === 1 && d.reverts[0].layer === 'Title' && d.kept[0] === 'Context menu item' && d.notJudged === 1, JSON.stringify(d));
+  ok('a reset that drops what the screen put in a nested slot: the dry run reverts the title alone, says what is kept, and the menu\'s width is not judged', d.dry && d.alonePredicted === 1 && d.reverts.length === 1 && d.reverts[0].layer === 'Title' && d.kept[0] === 'Context menu item' && d.unstated.gaps.length === 1, JSON.stringify(d));
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('M3 of the review of c0b852ba: the menu\'s width, not judged beside dropped content, counted in the row and the run\'s counts', d.notJudged === 1 && R.distinct([d]).counts.notJudged === 1, JSON.stringify(R.distinct([d]).counts));
+  ok('M3 of the review of c0b852ba: the menu\'s width, not judged beside dropped content, counted in the row and the run\'s counts', d.unstated.gaps.length === 1 && d.unstated.gaps[0].kind === 'notJudged' && /\|width$/.test(d.unstated.gaps[0].at) && R.distinct([d]).counts.notJudged === 1, JSON.stringify(R.distinct([d]).counts));
   ok('…the write: no reset of the Sidebar, the title reverted, the menu\'s width and the item kept, the snapshot cleared', w.written && w.alone === 1 && !side.resets && side.children[0].fills[0].color.r === 0 && menu.width === 300 && !item.dead && keptOf(fig, screen) === '', JSON.stringify(w));
 }
 // a screen too large to judge within the call's time (the copy, 2026-12-13: judged for over 15 min after its caller

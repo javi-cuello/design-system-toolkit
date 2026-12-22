@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.26.2 (2026-12-22): a repair names each field it could not judge or read, in `unstated.gaps`, in place of the row's `notJudged` count. A relink says when a layer's value cannot be read.
 - 1.26.1 (2026-12-22): an edit made while a relink judges stays, and the layer is offered. A stale pick never takes another match. A printed write refuses any other file. An audit that stopped early counts as unread screens. Flags that would do nothing are refused.
 - 1.26.0 (2026-12-22): a go holds for its file and for what each row listed, the exact target included. What a run leaves out is in its result. No flag is passed over. A relink keeps bindings, new edits and same-named layers apart, or offers. Every write run saves a version first.
 - 1.25.0 (2026-12-22): a part's words that would show elsewhere after a swap, as in a count, are a loss, named. Tokens nothing can place are refused. A collection or text style the library takes from another is not its own, so a move never binds to it.

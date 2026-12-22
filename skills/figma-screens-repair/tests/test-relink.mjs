@@ -58,6 +58,13 @@ const load = (fig, { hangs = false } = {}) => {
   ok('write: the padding and the stroke bound to their variables, read back, their values as they were; the 24 untouched', w.written && w.bound.length === 2 && box.boundVariables.paddingTop.id === 'V:k40' && box.paddingTop === 40 && !box.boundVariables.paddingBottom && box.strokes[0].boundVariables.color.id === 'V:kstroke', JSON.stringify(w));
 }
 {
+  // (toolkit-standard §D 15: the finder names the padding, and the layer read by its id gives no value for it)
+  const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig), get = fig.getNodeByIdAsync;
+  fig.getNodeByIdAsync = async (id) => (id === box.id ? Object.create(box, { paddingTop: { value: undefined } }) : get(id));
+  const w = await L.relinkScreen(screen, candidates, { write: true }), row = w.offered.find((o) => o.field === 'paddingTop');
+  ok('a value the design does not give: offered as not judged, never bound', !!row && row.why === 'not judged: its value cannot be read' && !row.candidates.length && !w.bound.some((b) => b.field === 'paddingTop') && !(box.boundVariables || {}).paddingTop, JSON.stringify(w));
+}
+{
   // (the copy, 2026-12-14: an import by key hung past 120 s where the file had not enabled the library)
   const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig, { hangs: true });
   const t0 = Date.now(), w = await L.relinkScreen(screen, candidates, { write: true, importMs: 50 });

@@ -10,6 +10,9 @@
 //                    changes are set alone; with { write: true, hash } (the hash of the plan the person approved), the
 //                    snapshot kept on the file, the write, and a read back held to the plan, else everything restored
 //                    and the run stopped. A snapshot a write left is restored first, on the next run.
+//                    A listed field with no stated value to hold it to is a gap, in "unstated": { gaps: [{ at, kind, why }],
+//                    assisted: {} }, `at` its layer id|field. Kind "notJudged": the clone's reset dropped content in it or beside it,
+//                    so it is kept as the screen has it. "unread": Figma could not read it, so the screen is `left`, unwritten
 //   distinct(rows)   the rows' reverts as distinct changes (OVERRIDES.distinctCount): the same change on copied
 //                    screens is one
 //
@@ -74,7 +77,7 @@ function snapshotEntry(x, e, plan, fields) {
       // them; a change the write reverts on such a text would be undone by putting its ranges back, so that one is
       // left to a step by hand)
       let ranges = null; try { ranges = W.readValue(x, "textRanges"); } catch (err) { ranges = null; }
-      if (!ranges) return { why: x.name + "'s text ranges cannot be read" };
+      if (!ranges) return { unread: of, why: x.name + "'s text ranges cannot be read" };
       if (ranges.ranges.length > 1 && (e.field === "characters" || e.field === "styledTextSegments" || OVERRIDES.TEXT_RANGES.includes(e.field))) {
         if (plan.entries.some((p) => p.id === x.id && p.cls === "judged" && p.verdict === "real" && (p.field === "characters" || OVERRIDES.TEXT_RANGES.includes(p.field))))
           return { why: x.name + " is styled in parts and its " + e.field + " is reverted: putting its ranges back would undo the revert" };
@@ -87,7 +90,7 @@ function snapshotEntry(x, e, plan, fields) {
     if (e.field === "width" || e.field === "height") for (const m of SIZING) if (m in x && x[m] !== undefined) take(x, m, of);
     if (BINDABLE.includes(e.field)) take(x, BOUND + e.field, of);
     return null;
-  } catch (err) { return { why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; }
+  } catch (err) { return { unread: of, why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; }
 }
 
 async function snapshotOf(want, plan, byId, keptSwap = () => false, leftIds = new Set()) {
@@ -111,7 +114,7 @@ async function snapshotOf(want, plan, byId, keptSwap = () => false, leftIds = ne
     const x = byId.get(u.id); if (!x) continue;
     // (an instance's props, or its component, under the swap: kept as an instance is, restored after the swap above it)
     if (u.field === "componentProperties" || u.field === "mainComponent") {
-      if (x.type === "INSTANCE" && !under.some((q) => q.id === x.id)) { let m = null; try { m = await x.getMainComponentAsync(); } catch (err) { return { why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; } const props = {}; for (const [k, v] of Object.entries(x.componentProperties || {})) props[k] = v.value; under.push({ id: x.id, main: m ? m.id : null, props }); }
+      if (x.type === "INSTANCE" && !under.some((q) => q.id === x.id)) { let m = null; try { m = await x.getMainComponentAsync(); } catch (err) { return { unread: u.id + "|" + u.field, why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; } const props = {}; for (const [k, v] of Object.entries(x.componentProperties || {})) props[k] = v.value; under.push({ id: x.id, main: m ? m.id : null, props }); }
       continue;
     }
     // (a binding kept key by key, as the plan's own are: a paint's inside its paint, a key Figma refuses never set)
@@ -123,7 +126,7 @@ async function snapshotOf(want, plan, byId, keptSwap = () => false, leftIds = ne
       continue;
     }
     if (!FAITHFUL.includes(u.field) && u.field !== "styledTextSegments") return { why: x.name + "'s " + u.field + ", under a swap by hand, cannot be kept for a restore" };
-    try { fields.push({ id: x.id, name: x.name, f: u.field, v: W.readValue(x, u.field), of: u.id + "|" + u.field, ...(!keptSwap(u.id) && { swapOnly: true }) }); } catch (err) { return { why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; }
+    try { fields.push({ id: x.id, name: x.name, f: u.field, v: W.readValue(x, u.field), of: u.id + "|" + u.field, ...(!keptSwap(u.id) && { swapOnly: true }) }); } catch (err) { return { unread: u.id + "|" + u.field, why: (x.name || "a layer") + ": " + ((err && err.message) || err) }; }
   }
   // (every instance's name as the screen shows it: one the editor gave on a swap is listed nowhere, and a reset with the
   // swap set back through the API leaves the component's own layer name, figma-fact:editor-swap-name-unlisted. Put
@@ -369,11 +372,14 @@ async function repairScreen(screen, opts) {
   const keptOf = (isKept) => ({ stale: listed.filter((e) => e.verdict === "stale" && !isKept(e)).length, keptListed: listed.filter(isKept).length });
   const holderNames = [...holders].map((id) => (byId.get(id) || {}).name).filter(Boolean);
   const keptStep = (n) => (n ? { keptStep: (holderNames.length ? "on " + holderNames.slice(0, 3).join(", ") + ": " : "") + HAND } : {});
-  Object.assign(row, { hash, reverts, ...keptOf(listedOutside), notJudged: plan.dropped.length, ...(dropped && dropped.length && { kept: dropped }) });
+  const unstated = (gaps) => (gaps.length ? { unstated: { gaps, assisted: {} } } : {});
+  const gaps = [...plan.dropped.map((at) => ({ at, kind: "notJudged", why: "the reset drops content in it or beside it, so the clone does not show the component's value: kept as the screen has it" })),
+    ...plan.unread.map((at) => ({ at, kind: "unread", why: "Figma could not read it on the screen or its clone" }))];
+  Object.assign(row, { hash, reverts, ...keptOf(listedOutside), ...unstated(gaps), ...(dropped && dropped.length && { kept: dropped }) });
   Object.assign(row, keptStep(row.keptListed));
   // (the write's own reset, made on clone B, dropped something: never written, said)
   if (judgement.droppedB && judgement.droppedB.length) return { ...row, left: "the reset the write makes drops " + judgement.droppedB.join(", ") + ": nothing written", step: HAND };
-  if (plan.unread.length) return { ...row, left: plan.unread.length + " listed field" + (plan.unread.length === 1 ? "" : "s") + " Figma could not read on the screen or its clone: nothing written, the expected state unknown" };
+  if (plan.unread.length) return { ...row, left: "Figma could not read a listed field on the screen or its clone: nothing written, the expected state unknown" };
   // (what the reset leaves for the write to set alone: a real change a placed instance outside the reset set owns. A
   // prediction: the write sets alone whatever real change the reset did not bring to the clone's value)
   const reals = judged.filter((e) => e.verdict === "real");
@@ -397,7 +403,7 @@ async function repairScreen(screen, opts) {
     row.leftChanges = leftSwaps.map((l) => ({ layer: where(l.e), field: l.e.field, why: l.why, step: l.step }));
   }
   const snap = await snapshotOf(want, plan, byId, keptSwap, new Set(leftSwaps.map((l) => l.e.id)));
-  if (snap.why) return { ...row, left: snap.why, step: "select the layer → Reset changes, by hand, keeping what it needs" };
+  if (snap.why) return { ...row, ...(snap.unread && unstated([...gaps, { at: snap.unread, kind: "unread", why: snap.why }])), left: snap.why, step: "select the layer → Reset changes, by hand, keeping what it needs" };
   if (!write) return { ...row, dry: true, alonePredicted: alone.length, judged: { reset: [...R], dropped: judgement.dropped || [], droppedB: judgement.droppedB || [], verdicts: [...verdicts], mains: want.map((w) => [w.id, w.main ? w.main.id : null, w.props]) } };
   if (!opts.hash || opts.hash !== hash) return { ...row, left: opts.hash ? "the screen changed since the dry run the go was given on: run the dry run again" : "no dry run approved for this screen: run the dry run first" };
   // (every slot's children, in order, before the write: the read back and a restore hold them)
@@ -535,7 +541,7 @@ function distinct(rows) {
   // (a screen left or restored reverted nothing: only a dry run's and a written screen's reverts count)
   const counted = (rows || []).filter((r) => r.dry || r.written);
   const reverted = distinctCount(counted.flatMap((r) => (r.reverts || []).map((c) => ({ ...c, screen: r.id }))));
-  return { reverted, counts: { reverted: reverted.length, revertedInstances: reverted.reduce((n, x) => n + x.instances, 0), stale: counted.reduce((n, r) => n + (r.stale || 0), 0), notJudged: counted.reduce((n, r) => n + (r.notJudged || 0), 0), keptListed: counted.reduce((n, r) => n + (r.keptListed || 0), 0) } };
+  return { reverted, counts: { reverted: reverted.length, revertedInstances: reverted.reduce((n, x) => n + x.instances, 0), stale: counted.reduce((n, r) => n + (r.stale || 0), 0), notJudged: counted.reduce((n, r) => n + ((r.unstated || {}).gaps || []).filter((g) => g.kind === "notJudged").length, 0), keptListed: counted.reduce((n, r) => n + (r.keptListed || 0), 0) } };
 }
 
 return { repairScreen, distinct, restore, NS };

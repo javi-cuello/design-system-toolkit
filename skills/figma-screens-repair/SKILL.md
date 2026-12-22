@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.26.1** — history in CHANGELOG.md.
+**Version 1.26.2** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -48,11 +48,11 @@ Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the v
 - **The judge resets what the write resets.** That is every placed or nested instance holding no slot content whose reset leaves its slots' children alone. A first throwaway clone finds the second kind, an emptied slot refilled with its defaults among them. A clone that resets the set, puts back what the plan keeps and sets the props back judges what those instances own. A drop there refuses the write. A clone resetting every placed instance judges the rest; a template is never reset.
 - **Reset the set on the screen.** Figma's reset runs deepest first, each clearing its own list, so the screen ends as that clone did. The props are set back top down, fonts loaded first; an unchanged one never is (figma-fact:same-swap-value-resets). Every layer the screen put in a slot is held by its id.
 - **A slot is a layer.** Its own listed fields are judged and set alone when real: a fill, a padding, a bound variable. An instance the screen put in it is a placed component like any other. A frame or text the screen drew there is its own, never reverted; the audit's token and variable checks cover it. `resetSlot` is never called.
-- **Everything else put back.** Every listed field the plan keeps comes back: the screen's own, and what the judge left unjudged beside dropped content. The second is counted as not judged. Such are the screen's own size and place, a picture, a prototype link, plugin data. Each is found by its id, a binding set back as a binding, a size's sizing modes after it.
+- **Everything else put back.** Every listed field the plan keeps comes back: the screen's own, and what the judge left unjudged beside dropped content. The second is a gap, each named in the row's `unstated.gaps` as `notJudged`. Such are the screen's own size and place, a picture, a prototype link, plugin data. Each is found by its id, a binding set back as a binding, a size's sizing modes after it.
 - **Set alone what the reset left.** Each real change not yet at the clone's value is set alone. It can be a field, a binding, a number neither side binds, or a nested swap. These are the changes the placed instances outside the set own. A size set alone keeps its sizing modes. One that cannot be set alone leaves the screen restored, with the step by hand, and the run goes on.
 - **Kept listed, said.** A stale touch on an instance never reset stays listed, and so does a change set alone. Each is counted kept listed, with the step by hand, never cleared.
 - **Read back against the clone.** Every reverted or cleared field must equal the clone's, a swap by its component's id. Every field put back must be as it was, every instance's component and props too, every slotted layer present, and every slot's children in order. Any difference, or any throw, restores everything from the snapshot and stops the run.
-- **Left alone, with the step by hand:** a screen with a listed field Figma could not read, or one a write cannot set back faithfully. A text styled in parts is put back whole, its words and every style range. A revert on such a text would be undone that way, so its screen is left. So are a range fill's or a property's binding, and a field outside `FAITHFUL` (`tools/shared/overrides.mjs`).
+- **Left alone, with the step by hand:** a screen with a listed field Figma could not read, named in `unstated.gaps` as `unread`, or one a write cannot set back faithfully. A text styled in parts is put back whole, its words and every style range. A revert on such a text would be undone that way, so its screen is left. So are a range fill's or a property's binding, and a field outside `FAITHFUL` (`tools/shared/overrides.mjs`).
 
 ## Exact relinks
 
