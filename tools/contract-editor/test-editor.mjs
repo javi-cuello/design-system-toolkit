@@ -1504,7 +1504,7 @@ try {
       await js(`document.querySelector('#figma-menu').hidePopover()`);
       {
         // the library's component no longer what the draft was made from: refused before anything is drawn
-        const r = await js(`fetch('sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'patch-figma', label: ${JSON.stringify(ARGV[ARGV.indexOf('--project') + 1])}, contract: JSON.parse(document.querySelector('[data-json]').value), base: { ...JSON.parse(document.querySelector('[data-json]').value), anatomy: {} } }) }).then((x) => x.json())`);
+        const r = await js(`fetch('sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'patch-figma', confirm: true, label: ${JSON.stringify(ARGV[ARGV.indexOf('--project') + 1])}, contract: JSON.parse(document.querySelector('[data-json]').value), base: { ...JSON.parse(document.querySelector('[data-json]').value), anatomy: {} } }) }).then((x) => x.json())`);
         ok('updating the library is refused when the library changed since the draft was made', !r.ok && /has changed in the library since this draft was made/.test(r.output));
       }
       await js(`document.querySelector('[data-view="anatomy"]').click()`);

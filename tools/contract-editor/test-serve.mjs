@@ -186,13 +186,17 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const base = await chipNow();
     const edited = { ...base, props: { ...base.props, size: { ...base.props.size, default: 'sm' } } };
     const before = asked().length;
-    const patched = await sync({ action: 'patch-figma', contract: edited, base });
+    for (const confirm of [undefined, false, 'yes']) {
+      const unsaid = await sync({ action: 'patch-figma', contract: edited, base, ...(confirm !== undefined && { confirm }) });
+      ok(`an update the request does not say the person confirmed (${confirm}) is refused, and nothing is drawn nor saved`, unsaid.status === 409 && unsaid.refused === true && /confirm/.test(unsaid.output) && asked().length === before && official(KEY).props.size.default === base.props.size.default, unsaid.output);
+    }
+    const patched = await sync({ action: 'patch-figma', contract: edited, base, confirm: true });
     const [patch, verify] = asked().slice(before);
     ok('Update the library component patches the node the snapshot names, held to the base, then verifies; the draft is saved as the official contract',
       patched.ok && patched.saved === true && patch.args.join(' ').startsWith('--patch 1:1 --base ') && patch.args.slice(-4).join(' ') === '--project acme --into KEYA' && verify.args.includes('--verify') && patch.contract.props.size.default === 'sm' && official(KEY).props.size.default === 'sm');
     ok('the library update alone is told the person confirmed it: not its read back, nor Push as new', patch.update === 'contract-editor' && verify.update === undefined && drew.update === undefined);
     const askedBefore = asked().length;
-    const late = await sync({ action: 'patch-figma', contract: edited, base: { ...base, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } } });
+    const late = await sync({ action: 'patch-figma', confirm: true, contract: edited, base: { ...base, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } } });
     group = 'concurrent-draft-library';
     ok('an update made from a draft the library has moved past is refused, and nothing is drawn nor saved', late.status === 409 && /has changed in the library since this draft was made/.test(late.output) && asked().length === askedBefore && official(KEY).props.size.default === 'sm');
     // Pull from code: the code tool is asked for the component's folder and its reading is what comes back; a cached one is read, not asked again

@@ -456,7 +456,7 @@ try {
   const stale = await sync({ action: 'save-official', base: chip('md'), contract: chip('md') });
   ok('editor, branch: a draft from a contract that changed since is refused for that, not by the guard', stale.status === 409 && /has changed since this draft was made/.test(stale.output) && !/refused:/.test(stale.output), stale);
   // (bin/check's s_editor on every land: its patch-figma expects this refusal, from a .land worktree not yet on origin/main)
-  const patch = await sync({ action: 'patch-figma', base: chip('md'), contract: chip('md') });
+  const patch = await sync({ action: 'patch-figma', confirm: true, base: chip('md'), contract: chip('md') });
   ok('editor, branch: an update to Figma from a draft the library changed since is refused for that, not by the guard', patch.status === 409 && /has changed in the library since this draft was made/.test(patch.output), patch);
   const save = await sync({ action: 'save-official', base: chip('sm'), contract: { ...chip('sm'), props: { size: { type: 'enum', values: ['sm', 'md', 'lg'], default: 'sm' } } } });
   ok('editor, branch: a save that would write is refused by the guard, and nothing is written', save.status === 409 && /^refused: .*a real project/.test(save.output) && JSON.parse(fs.readFileSync(official, 'utf8')).props.size.values.length === 2, save);

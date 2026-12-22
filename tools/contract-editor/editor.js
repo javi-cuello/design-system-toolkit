@@ -3341,7 +3341,7 @@ function patchFigma() {
   openDialog(`Update ${name} in the library`, 'Update the library', body, () => {
     status(`Updating ${name} in the library…`);
     const done = busy(`Updating ${name} in the library…`);
-    ask('patch-figma', { contract: contractNow(), base: was }).finally(done).then(async (r) => {
+    ask('patch-figma', { contract: contractNow(), base: was, confirm: true }).finally(done).then(async (r) => {
       // saved as official before Figma was asked, so the draft is done with either way
       if (r.saved) await officialNow(was);
       if (r.ok) status(`Updated in the library: ${r.output.split('\n').filter(Boolean).slice(-2).join(' ')}`); else told(`${name} not updated`, r.output);

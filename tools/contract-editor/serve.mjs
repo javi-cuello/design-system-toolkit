@@ -325,6 +325,8 @@ async function sync(body) {
      held to the draft (--verify). Refused where the library's component is no longer what the draft was made from:
      here against the snapshot, and then by to-figma against the file itself, read live (--base). */
   if (action === 'patch-figma') {
+    // (the page's dialog says what it changes, and sends this once the person agrees: any other request is no confirmation)
+    if (body.confirm !== true) return { status: 409, ok: false, refused: true, output: 'Updating the library changes what every file using the component gets, so the request must say the person confirmed it (confirm: true): use Update the library component in the editor.' };
     if (!contract || !base || !base.component) return { status: 400, ok: false, output: 'No draft, or no library component it was made from.' };
     cache.delete(label);
     const now = byKey(factsOf(label).contracts, base);
