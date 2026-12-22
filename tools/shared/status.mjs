@@ -18,6 +18,10 @@
  *                                            neither settled nor held (a hold for a later stage counts at any age), each named; else 1, each project's shares printed, a missing reading
  *                                            "not measured" (never a pass); not met, a last line names the projects
  *                                            under the bar as the blocker a whole-stage re-measure waits on
+ *   node tools/shared/status.mjs --meets S3 --projects <label,label…> [--root <path>]   S3's first gate: exit 0 only when each
+ *                                            project's ledger holds a whole accessibility line (leg `a11y`) for its panel, and
+ *                                            for its held-out set where it keeps one; else 1, each lacking one named. No
+ *                                            finding is judged here: the land refuses a gained one (reading-gate.mjs)
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
  *   bin/status --machines                     each registered project's origin: its wip/* branches holding commits its main
@@ -104,8 +108,8 @@ export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); con
    (`at: 'draw'`) over fewer components than the leg's last round line left out (a few named components redrawn are not
    the library's reading); `prev` holds, per leg, the line before `last` by the same rules (what it moved from); `lines` every line
    that is the set's reading, oldest first, older definitions and draws included (measure.mjs strictOfLedgers). `{ set: 'held-out' }` reads the held-out set's lines instead, by the same rules; `{ registered: true }`
-   adds the roots registered in round-trip-roots (the outside libraries), not read for the tables. */
-export function ledgers({ set, registered } = {}) {
+   adds the roots registered in round-trip-roots (the outside libraries), not read for the tables. `legs`: the lines read. */
+export function ledgers({ set, registered, legs = LEGS } = {}) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   const tmp = real(os.tmpdir()), r = real(root());
   const roots = r === tmp || r.startsWith(tmp + path.sep) ? [r] : [...new Set([real(defaultRoot()), r, ...(registered ? registeredRoots().map(real) : [])])];
@@ -115,7 +119,7 @@ export function ledgers({ set, registered } = {}) {
   for (const at of roots) for (const h0 of homes(at)) {
     const h = { ...h0, home: homeIn(h0.name, h0.home) };
     let text; try { text = fs.readFileSync(path.join(h.home, 'round-trip', 'rounds.jsonl'), 'utf8'); } catch { continue; }
-    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && LEGS.includes(x.leg) && !x.partial);
+    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && legs.includes(x.leg) && !x.partial);
     // a held-out set's size is the floor for its lines: the set's own record (--make-held-out's list) where there is one, else the most
     // components any of its lines measured; a later redraw of a few is never the set's reading
     let floor = 0;
@@ -251,6 +255,17 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
    the line naming them, else ''. One not measured, stale or unread is no blocker of a re-measure: reading it is the remedy. */
 export const underBar = (r) => { const ps = r.rows.filter((row, i) => r.under[i]).map((row) => row[0]);
   return ps.length ? `\nblocked by ${ps.join(', ')}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refuses it; one alone, --projects <it>, runs)` : ''; };
+/* S3's first gate, off the ledgers' accessibility lines (`panel`, `held`: ledgers read with `legs: ['a11y']`): what each
+   project lacks, by name, a held-out set where it keeps one (held-out.json) included. → [line], none where all have theirs. */
+export function lacksQuality(projects, panel, held, root = null) {
+  return projects.flatMap((label) => {
+    const at = foundIn(panel, label, root);
+    if (at.length !== 1) return [at.length ? `${label}: found under ${at.length} roots (${at.map((p) => p.root).join(', ')}): name one with --root` : `${label}: no rounds ledger`];
+    const { home, last } = at[0], keeps = fs.existsSync(path.join(home, 'round-trip', 'held-out.json'));
+    const none = [!last.a11y && 'panel', keeps && !held.find((p) => p.home === home)?.last.a11y && 'held-out set'].filter(Boolean);
+    return none.length ? [`${label}: no accessibility line for its ${none.join(' and ')}`] : [];
+  });
+}
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
 export function foundIn(panelLedgers, label, root = null) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -386,7 +401,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const a = process.argv.slice(2), opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
   if (a.includes('--meets')) {
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
-    if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${Object.keys(MEASURES).filter((k) => MEASURES[k].target).join('|')}> --projects <label,label…>`); process.exit(2); }
+    if (id === 'S3' && projects.length) {
+      const legs = ['a11y'], lacks = lacksQuality(projects, ledgers({ registered: true, legs }), ledgers({ set: 'held-out', registered: true, legs }), opt('--root'));
+      console.log([...lacks, `S3: ${lacks.length ? `not met, ${lacks.length} of ${projects.length} project(s) lack an accessibility line` : 'met, every project named has its accessibility line'}; no finding is judged here`].join('\n'));
+      process.exit(lacks.length ? 1 : 0);
+    }
+    if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${[...Object.keys(MEASURES).filter((k) => MEASURES[k].target), 'S3'].join('|')}> --projects <label,label…>`); process.exit(2); }
     const panel = ledgers({ registered: true }), held = ledgers({ set: 'held-out', registered: true });
     // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
     const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);

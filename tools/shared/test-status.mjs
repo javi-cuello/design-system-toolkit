@@ -255,6 +255,16 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const blind = meet('exact');
     ok('--meets: no report store to read is not met, never a pass', blind.status === 1 && /S1: not met/.test(blind.stdout) && /not read whole/.test(blind.stdout), blind.stdout);
     put(); }
+  // --meets S3, its first gate: every project named has its accessibility line, for the held-out set too where it keeps one
+  { const ax = (o = {}) => ({ date: '2026-12-22T10:00:00Z', leg: 'a11y', sameSet: ['a'], quality: { a: {} }, measured: 1, stale: 0, of: 1, ...o });
+    const heldOut = (label) => fs.writeFileSync(path.join(mroot, label, 'figma-design-system', 'round-trip', 'held-out.json'), JSON.stringify({ components: ['h'] }));
+    mk('axboth', [ax(), ax({ set: 'held-out' })]); heldOut('axboth'); mk('axpanel', [f(1, 1), ax()]); mk('axnone', [f(20, 20), held(20, 20)]); mk('axpart', [ax({ partial: true })]); mk('axhalf', [ax()]); heldOut('axhalf');
+    const s3 = (ps, ...more) => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S3', '--projects', ps, ...more], { encoding: 'utf8', env: menv });
+    const all = s3('axboth,axpanel'), lacks = s3('axboth,axnone,ghost'), part = s3('axpart'), half = s3('axhalf');
+    ok('--meets S3: every project named has its accessibility line, exit 0, and says no finding was judged', all.status === 0 && /no finding is judged/.test(all.stdout), all.stdout + all.stderr);
+    ok('--meets S3: one with none, or no ledger, is exit 1, each named and no other', lacks.status === 1 && /^axnone: no accessibility line/m.test(lacks.stdout) && /^ghost: no rounds ledger/m.test(lacks.stdout) && !/^axboth/m.test(lacks.stdout), lacks.stdout + lacks.stderr);
+    ok('--meets S3: a part of a set is no line of it, and a held-out set with none of its own is named', part.status === 1 && /^axpart: no accessibility line for its panel/m.test(part.stdout) && half.status === 1 && /^axhalf: no accessibility line for its held-out set/m.test(half.stdout), part.stdout + half.stdout);
+    ok('--meets S3: --root says which root is read; no project named is a usage error', s3('axpanel', '--root', mroot).status === 0 && s3('axpanel', '--root', tmp).status === 1 && s3('').status === 2); }
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
   const { meets, staleNow, staleAll, foundIn } = await import('./status.mjs');
