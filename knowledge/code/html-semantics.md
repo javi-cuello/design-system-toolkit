@@ -226,7 +226,7 @@ Key–value pairs are code-standard rule 1's.
 **How**
 - [required] **Lists.** A `ul`'s content model is "zero or more `li` and script-supporting elements" ([HTML `ul`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-ul-element)): nothing else is a direct child. A screen reader announces "list, 12 items", which is information the reader cannot get from a stack of `div`s.
 - [strong] **Navigation is a list of links** inside `nav`.
-- [required] **Description lists** ([HTML `dl`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element)): a `div` may wrap each `dt`/`dd` group for layout.
+- [required] **Description lists** ([HTML `dl`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element)): a `div` may wrap each `dt`/`dd` group for layout. The component is the [description list](../ui/components/description-list.md).
   ```html
   <dl><div><dt>Status</dt><dd>Open</dd></div>
       <div><dt>Owner</dt><dd>Design</dd></div></dl>

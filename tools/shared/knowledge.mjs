@@ -75,6 +75,14 @@ const COMPONENTS = [
   [/^(treeview|treeitem|treenode)s?$/, 'tree-view'],
   [/^avatars?$/, 'avatar'],
   [/^datepickers?$/, 'date-picker'],
+  [/^(timepicker|timefield|timeinput)s?$/, 'time-picker'],
+  [/^(daterangepicker|rangepicker|daterangefield)s?$/, 'date-range-picker'],
+  [/^(descriptionlist|keyvaluepairs?|keyvaluelist|summarylist)s?$/, 'description-list'],
+  [/^(divider|menuseparator|toolbarseparator)s?$/, 'divider'],
+  [/^(codesnippet|codeblock)s?$/, 'code-snippet'],
+  [/^(statusindicator|statuslight)s?$/, 'status-indicator'],
+  [/^(siteheader|appheader|globalheader|masthead|topbar|sitefooter|globalfooter)s?$/, 'header'],
+  [/^(inlineedit|editinplace)s?$/, 'inline-edit'],
   [/^(fileupload|fileuploader|fileinput|filetrigger|dropzone|droparea)s?$/, 'file-upload'],
 ];
 

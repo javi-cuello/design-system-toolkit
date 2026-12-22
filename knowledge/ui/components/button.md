@@ -470,13 +470,13 @@ The threshold is [interaction: response times](../design/interaction.md#response
 **Differences**
 - [required] Loading: a `State` value in Figma, a boolean prop in code. One value adds 18 variants where a boolean would add 90, 72 of them impossible; the mapping row says which prop it becomes (figma-standard rule 58; [MUI Button](https://mui.com/material-ui/react-button/) `loading`, [Primer Button types](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/types.ts) `loading`, [React Aria Button](https://react-aria.adobe.com/Button) `isPending`).
 - [required] Open: a boolean in code (`aria-expanded`, Primer's `open`) and in the Primer and Carbon kits, so focus and hover on an open trigger have frames of their own (*Variants and states*; figma-standard rule 57).
-- [moderate] Axis and value names follow figma-standard rules 18 and 21 (sentence case, `Leading icon`), and code keeps its own case (`leadingVisual`, `startIcon`); the mapping row is where the two meet. Carbon's `Style` axis maps to `kind` and has stayed that way since a rename was declined ([Carbon issue #14836](https://github.com/carbon-design-system/carbon/issues/14836)).
+- [moderate] Axis and value names follow figma-standard rules 18 and 21 (sentence case, `Leading icon`), and code keeps its own case (`leadingVisual`, `startIcon`); the mapping row is where the two meet. Carbon's `Style` axis maps to `kind`. A request to align the names ([Carbon issue #14836](https://github.com/carbon-design-system/carbon/issues/14836)) was closed into a wider variant-consistency issue ([#12947](https://github.com/carbon-design-system/carbon/issues/12947)).
 
 **Check**
 - *Script*: the component contract lists every Figma axis and property and the props the code exposes; a row in one with no partner in the other, and no line under *Differences*, is a finding (design-code-parity).
 - *Judgement*: could a developer build every frame from the code's props and the browser's states alone, and does every prop have a frame?
 
-**Sources.** Selectors 4 and CSS Cascade 4 for the browser's states; MUI, Primer, React Aria, Radix, Fluent and Ant Design source and docs and the Primer and Carbon Code Connect files, as linked; Carbon issue #14836 for a mismatch kept on purpose.
+**Sources.** Selectors 4 and CSS Cascade 4 for the browser's states; MUI, Primer, React Aria, Radix, Fluent and Ant Design source and docs and the Primer and Carbon Code Connect files, as linked; Carbon issues #14836 and #12947 for the `Style` → `kind` mismatch.
 
 ## In code
 

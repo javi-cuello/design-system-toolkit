@@ -163,6 +163,8 @@ Saving and error states, their attributes and the status region are [*Editing*](
 
 ## Editing
 
+One value edited in place outside a grid is the [inline edit](../components/inline-edit.md) component.
+
 **Use when / don't use**
 - [moderate] Edit in place when people change many values in sequence and each change is small and independent.
 - [moderate] Edit in a panel, dialog or page when a change spans several fields, needs validation across fields, or is rare (*Table or data grid*).
