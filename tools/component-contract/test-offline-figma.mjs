@@ -438,9 +438,10 @@ try {
   ok('…the base a change is measured from: where the branch left main', baseOf(g, ['main']) === git('rev-parse', 'main').stdout.trim());
   git('commit', '-qam', 'two\n\nFigma-shape: p/rule, p/chip: a line takes its stroke from its style now');
   git('commit', '-q', '--allow-empty', '-m', 'three\n\nFigma-shape: p/box: <why>');
+  git('commit', '-q', '--allow-empty', '-m', 'again\n\nFigma-shape: p/chip: its corners too');
   git('commit', '-q', '--allow-empty', '-m', 'four\n\nFigma-shape: the lines lose their stroke');
   const { excused, refused } = shapeExcuses(g, baseOf(g, ['main']));
-  ok('a Figma-shape trailer excuses only what it names, each by library/component, with its why', JSON.stringify([...excused]) === '[["p/rule","a line takes its stroke from its style now"],["p/chip","a line takes its stroke from its style now"]]', [...excused]);
+  ok('a Figma-shape trailer excuses only what it names, each by library/component, with its why', JSON.stringify([...excused]) === '[["p/chip","its corners too; a line takes its stroke from its style now"],["p/rule","a line takes its stroke from its style now"]]', [...excused]);
   ok('…one with a placeholder why, or naming no component, excuses nothing and is said', refused.length === 2 && /p\/box: <why> \(no why/.test(refused.join('\n')) && /lose their stroke \(name each/.test(refused.join('\n')), refused);
   const held = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []));
   ok('…and one naming a held-out component excuses nothing and is said: it is measured, never fixed by name', !held.excused.has('p/rule') && !held.excused.has('p/chip') && /p\/chip: held-out components are measured, never fixed by name/.test(held.refused.join('\n')), held.refused);

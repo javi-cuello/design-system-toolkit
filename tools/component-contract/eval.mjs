@@ -663,10 +663,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   report(label, m, fields, byCause);
   for (const l of said) console.log(`${label} ${l}`);
   { const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
-    // (the parity mappings' a11y: waivers, a variant's own keyed under its variant's name, so they scope as the run scopes them)
+    // (the parity mappings' a11y: waivers)
     let waivers = new Map();
-    try { const { loadParity } = await import('../parity/project.mjs'); waivers = new Map(((await loadParity(label)).targets || []).filter((t) => t.folder && t.mapping)
-      .map((t) => [t.folder, { ...t.mapping.waivers, ...Object.fromEntries([...(t.variants || new Map())].flatMap(([v, x]) => Object.entries((x && x.own) || {}).map(([k, w]) => [k.includes(' :: ') ? k : `${v} :: ${k}`, w]))) }])); } catch { /* no parity mappings: nothing waived */ }
+    try { const { loadParity } = await import('../parity/project.mjs'), { waiversByFolder } = await import('../parity/waivers.mjs'); waivers = waiversByFolder((await loadParity(label)).targets); } catch { /* no parity mappings: nothing waived */ }
     const ax = await accessibilityOf({ browser: path.join(where.projectDir, 'parity', 'from-code'), self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, scope, (f) => byFolder.get(f), (f) => waivers.get(f));
     for (const [leg, o] of Object.entries(ax)) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o)); }
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)

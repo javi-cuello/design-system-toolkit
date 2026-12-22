@@ -911,7 +911,8 @@ export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) =
     if (unread) { refused.push(`${key}: ${v} (${unread}'s held-out set unreadable: ${setOf(unread).message})`); continue; }
     const held = names.filter((x) => { const [lib, c] = x.split('/'); return setOf(lib).includes(c); });
     if (held.length) { refused.push(`${key}: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
-    for (const n of names) excused.set(n, why);
+    // (a component two trailers name is excused by each: newest first, neither hiding the other)
+    for (const n of names) excused.set(n, excused.has(n) ? `${excused.get(n)}; ${why}` : why);
   }
   return { excused, refused };
 }

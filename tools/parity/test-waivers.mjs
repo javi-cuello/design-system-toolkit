@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/parity/test-waivers.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { translationsFor, translationRules, appWaivers, recordExcused, asWaiver, excuses, stale, staleAcross, checkWaiver, keyParts, looseBounds, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
+import { translationsFor, translationRules, appWaivers, recordExcused, asWaiver, excuses, stale, staleAcross, checkWaiver, keyParts, looseBounds, exercises, a11yWaiver, a11yRuleOf, waiversByFolder } from './waivers.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -177,4 +177,8 @@ ok('an a11y: waiver excuses its rule at the variants its prefix names, spelt as 
       && a11yWaiver(d, { size: 'lg', feedback: 'danger', showIcon: false, state: 'press' }, 'axe:color-contrast') !== null
       && a11yWaiver(d, { Feedback: 'Danger', State: 'Rest' }, 'axe:color-contrast') === null && a11yWaiver(d, { Feedback: 'Danger', State: 'Press' }, 'axe:link-name') === null
       && a11yWaiver(d, {}, 'unreachable') === 'a11y:unreachable'; })());
+ok('waiversByFolder: each mapped folder\'s waivers, a variant\'s own under its name unless its key names one, over the mapping\'s; an unmapped target none, and its text alone runs',
+  (() => { const targets = [{ folder: 'a', mapping: { waivers: { x: 1, 'v :: y': 2 } }, variants: new Map([['v', { own: { y: 3, 'w :: z': 4 } }], ['u', null]]) }, { folder: 'b', mapping: {} }, { folder: 'c' }, { mapping: {} }];
+    const said = (f) => JSON.stringify([...f(targets)]), alone = new Function(`return (${waiversByFolder.toString()})`)();
+    return said(waiversByFolder) === JSON.stringify([['a', { x: 1, 'v :: y': 3, 'w :: z': 4 }], ['b', {}]]) && said(alone) === said(waiversByFolder) && waiversByFolder(undefined).size === 0; })());
 console.log(`${n}/${n} passed`);

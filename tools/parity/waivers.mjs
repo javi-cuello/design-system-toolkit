@@ -65,6 +65,13 @@ export const a11yRuleOf = (key) => { const s = key.includes(' :: ') ? key.slice(
 /* An axis and its value compared as words, case and spacing aside: the run names a variant by Figma's axes (`Feedback=Danger`),
    a stored reading by the contract's props (`feedback: 'danger'`, `showIcon: false` for `Show icon=False`). */
 const word = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Every mapped folder's waivers (project.mjs loadParity's `targets`), a variant's own keyed under its variant's name, so
+   they scope as the run scopes them: Map(folder → { key: waiver }). Whole in itself: reading-gate.mjs sends its text to
+   a base that has no such function. */
+export function waiversByFolder(targets) {
+  const own = (t) => [...(t.variants || new Map())].flatMap(([v, x]) => Object.entries((x && x.own) || {}).map(([k, w]) => [k.includes(' :: ') ? k : `${v} :: ${k}`, w]));
+  return new Map((targets || []).filter((t) => t.folder && t.mapping).map((t) => [t.folder, { ...t.mapping.waivers, ...Object.fromEntries(own(t)) }]));
+}
 /** The declared key that excuses an accessibility row of `rule` at a variant whose values are `values` ({ axis: value }), or null. */
 export function a11yWaiver(declared, values, rule) {
   const have = new Set(Object.entries(values || {}).map(([a, b]) => `${word(a)}=${word(b)}`));
