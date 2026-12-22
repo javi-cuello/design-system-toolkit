@@ -16,7 +16,7 @@ What to ask a person about themselves and how to ask it: the profile as a whole 
 - [moderate] If a title is needed, an optional text input, never a select (GOV.UK, USWDS).
 - [weak] **How they'd like to be addressed** can be its own optional field: USWDS suggests "a separate field that allows the user to specify how they’d like to be addressed" (USWDS name).
 - [contested] **Sex and gender.** GOV.UK's equality questions ask sex, then whether gender matches sex registered at birth, each with "Prefer not to say" (GOV.UK equality information); USWDS asks sex only, Male or Female, and says "Do not include “prefer not to answer.”" (USWDS sex), having removed its pronouns and gender identity guidance in February 2025; VA asks gender identity with "Prefer not to answer" ([VA gender identity](https://design.va.gov/patterns/gender-identity)); NHS says to mention them only where relevant.
-- [moderate] Ask sex or gender only when the service needs it, and say why (USWDS, NHS).
+- [weak] Ask for sex only when the service needs it, and say why (USWDS).
 - [contested] **A way not to answer** sensitive questions: GOV.UK offers "Prefer not to say" (GOV.UK equality information) and VA "Prefer not to answer" (VA gender identity); USWDS offers it for race and ethnicity and forbids it for sex.
 - [weak] **Pronouns**, where asked, are checkboxes (more than one may apply) with a free-text answer: "Provide a way to give an answer not in the list." ([VA pronouns](https://design.va.gov/patterns/pronouns)).
 - [weak] **Equality questions are optional and asked apart**: in a one-off service after Check your answers and before confirmation, behind a screen that asks whether the person wants to answer; in a long-lived service, an optional task (GOV.UK equality information).

@@ -228,7 +228,7 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 
 **How**
 - [weak] Prefer showing the changed state in place (the new value, a "Saved" state beside the button, the item at the top of the list) over a separate message. Lightning's timely principle: skip feedback where it is not needed.
-- [weak] When a message is needed, choose its component by scope as in *Choosing the feedback*: inline next to the action, a success banner when the person continues a journey (GOV.UK, removed on the next page), a confirmation page at the end of a linear journey (GOV.UK; see [Confirmation pages](#confirmation-pages)).
+- [weak] When a message is needed, choose its component by scope as in *Choosing the feedback*: inline next to the action, a success banner when the person continues a journey (GOV.UK), a confirmation page at the end of a linear journey (GOV.UK; see [Confirmation pages](#confirmation-pages)).
 - [moderate] Wording: name what happened to which object; one to two sentences; no "Success!", no "successfully", no exclamation marks ([Atlassian success messages](https://atlassian.design/foundations/content/designing-messages/success-messages)). Always dismissible (Atlassian).
 - [weak] Frequent confirmations get shorter and quieter (Atlassian: "Timing and repetition are critical").
 
@@ -286,16 +286,16 @@ The page also links to a feedback page and gives a way to reach a person: both a
 **Accessibility**
 - [required] The page has a title that says the transaction is complete, 2.4.2 Page Titled; it is a new page, so its `h1` is where reading starts (code-standard rule 1).
 - [required] A coloured panel keeps its text at 4.5:1 and anything interactive inside it visible on focus (1.4.3 Contrast (Minimum), 2.4.7 Focus Visible); NHS: "If you add any interactive elements, make sure the panel or focus state are still accessible" (NHS confirmation page).
-- [weak] Keep links and buttons out of the coloured panel: GOV.UK warns interactive elements inside it are not accessible by default; NHS, which follows GOV.UK, asks the same care.
+- [weak] Keep links and buttons out of the coloured panel: GOV.UK warns interactive elements inside it are not accessible by default; NHS asks the same care.
 - [contested] **Whether the panel is announced.** ONS's success panel carries `role="alert"` and `tabindex="-1"` with a visually hidden "Completed:" (ONS confirmation page); GOV.UK and NHS use a plain heading on a new page, which a screen reader reads from the top.
 
 **Build**
 - [required] The transaction that leads here is a real POST form that completes with no script (code-standard rule 20).
 - [moderate] The page is reached by a redirect after that POST, so it has its own address, a refresh resends nothing, and a bookmark returns to it ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)): GOV.UK notes people bookmark it as a receipt; Scotland gives the results page its own URL apart from the form.
-- [weak] The confirmation is a `div` holding the `h1` and the reference: GOV.UK's `govuk-panel govuk-panel--confirmation`, an `h1` and a body with the reference in `strong`; NHS's panel heading, after GOV.UK's, is an `h1` too.
+- [weak] The confirmation is a `div` holding the `h1` and the reference: GOV.UK's `govuk-panel govuk-panel--confirmation`, an `h1` and a body with the reference in `strong`; NHS's panel heading is an `h1` too.
 - [weak] Identifiers that mix letters and digits are set in a fixed-width face or `pre`: USWDS alone; GOV.UK sets the reference on its own line in bold instead.
 - [moderate] The record of answers is a description list, the check-answers list without its change links ([forms: *Check answers before submitting*](forms.md#check-answers-before-submitting)); NHS uses a summary list without borders, VA an accordion.
-- [moderate] A print stylesheet: VA and USWDS drop the breadcrumbs and print at full width; USWDS uses 12pt type or more, half-inch margins, full link addresses and repeated table headers; VA prints accordion content even when closed ([CSS paged media](https://www.w3.org/TR/css-page-3/)).
+- [moderate] A print stylesheet: VA drops the breadcrumbs and prints at full width; USWDS removes unneeded headers, footers and images and uses 12pt type or more, half-inch margins, full link addresses and repeated table headers; VA prints accordion content even when closed ([CSS paged media](https://www.w3.org/TR/css-page-3/)).
 - [weak] The Print button is a `button type="button"` calling `window.print()`, shown only when script runs (code-standard rule 20); VA's is a primary button. A `beforeprint` listener opens closed `details` so they print, as VA's closed accordion content prints ([HTML `beforeprint`](https://html.spec.whatwg.org/multipage/indices.html#event-beforeprint)).
 
 **Check**
