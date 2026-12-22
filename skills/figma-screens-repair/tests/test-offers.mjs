@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { offersOf, variablesOf } from '../scripts/offers.mjs';
+import { offersOf, picksOf, variablesOf } from '../scripts/offers.mjs';
 
 const V = (name, value, scopes, collection = 'Tokens') => ({ name, key: 'k' + name, collection, type: typeof value === 'number' ? 'FLOAT' : 'COLOR', value, scopes });
 const variables = [V('Space/4', 4, ['GAP']), V('Space/8', 8, ['GAP']), V('Any/8', 8, ['ALL_SCOPES']), V('Prose/8', 8, ['GAP']), V('Space/12', 12, ['GAP']), V('Radius/5', 5, ['CORNER_RADIUS']),
@@ -100,6 +100,30 @@ test('layers that came back with no row are said, and so are the differences pas
   assert.match(part({ differs: [{ layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /, and 3 more$/);
   assert.match(part({ differs: [{ variant: 'Size=sm', layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /3 more variants were tried/);
 });
+{
+  const part = (o) => row({ from: 'Button', to: 'Button', why: 'the official one shows it differently', ...o }), C = (name, key, o) => ({ name, key, off: 'height 30 → 32', ...o });
+  const move = (o, more) => offersOf([{ to: 'L', ...more, rows: [{ rule: 'screen-foreign', id: '1:0', offered: [].concat(o) }] }], given), pick = (o, more) => { const g = move(o, more).groups[0]; return [g.pick, g.filled]; };
+  const two = [C('Button', 'b1'), C('Plus', 'p1')];
+  test('a move has the one official part of the name already picked, and says it was filled in', () => {
+    const r = move(part({ candidates: [C('Button', 'b1')] }));
+    assert.deepEqual([r.to, r.groups[0].pick, r.groups[0].filled], ['L', 'b1', true]);
+    assert.deepEqual(Object.values(picksOf(r)).map((p) => p.take), ['b1']);
+  });
+  test('…never where two share the name, only near variants are known, or the run refused an answer', () => {
+    assert.deepEqual(pick(part({ candidates: two })), [undefined, undefined]);
+    assert.deepEqual(pick(part({ candidates: [C('Button', 'b1', { unlike: 1 })] })), [undefined, undefined]);
+    assert.deepEqual(pick(part({ candidates: [C('Button', 'b1')], refused: 'it changed since' })), [undefined, undefined]);
+  });
+  test('…and an answer the person gave stands over it', () => {
+    const r = move(part({ candidates: [C('Button', 'b1')], pick: 'keep' }));
+    assert.deepEqual([r.groups[0].pick, r.groups[0].filled], ['keep', undefined]);
+  });
+  test('without a move nothing is picked, and a move fills no value or text the finder calls unbound', () => {
+    const r = offersOf([{ rows: [{ rule: 'screen-foreign', id: '1:0', offered: [part({ candidates: [C('Button', 'b1')] })] }] }], given);
+    assert.deepEqual([r.to, r.groups[0].pick], [undefined, undefined]);
+    assert.ok(!offersOf([{ to: 'L', rows: [{ rule: 'screen-unbound', id: '1:0', offered: [gap(8)] }] }], given).groups[0].pick);
+  });
+}
 test('the command reads a run and the stored tokens; a file that is no run is refused', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offers-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
   try {

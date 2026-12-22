@@ -10,6 +10,8 @@
 //   … --write --approved <dry run.json> --screen <id>   one screen's script, held to the approved dry run's plan
 //   … --findings <audit.json> --file <fileKey> --go     the dry run, then the write of each screen it passed, in one run
 //   … --relink <tokens.json> [--library <fileKey>]… --findings <json> --file <fileKey> [--write]   the exact relinks
+//   … --relink <its tokens.json> --to-library <fileKey> --findings <json> --file <fileKey> [--write]   the move: every part,
+//                                                variable and text style that is not that library's, on every screen audited
 //   … --findings <json> --file <fileKey> [--write]   every screen of the findings, one call each through the file's
 //                                                service (figmaBatches), its rows kept in the temp folder as they land
 //
@@ -118,7 +120,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
    relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
-   finder named, by the script's own count */
+   finder named, by the script's own count. `given.to`, the library a move goes to, is handed on as `to` */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
   const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
@@ -152,7 +154,7 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (every pick is answered for: on its layer's row, or here)
     'const unused = ids.flatMap((id) => RELINK.unused(given.picks, id, rows));',
     // (and handed on whole, so the next ranking starts from every answer given: offers.mjs)
-    'return { write, ...(swept && { swept }), ...(given.picks && { answers: given.picks }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
+    'return { write, ...(given.to && { to: given.to }), ...(swept && { swept }), ...(given.picks && { answers: given.picks }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
@@ -167,6 +169,19 @@ export function relinkRules(findings) {
   const out = {};
   for (const s of (findings && findings.audited) || []) for (const c of s.candidates || []) if (s.id && RELINK_RULES.includes(c.rule)) { const r = out[s.id] || (out[s.id] = []); if (!r.includes(c.rule)) r.push(c.rule); }
   return out;
+}
+/* The steps of a move to another library: every screen audited looks for what is not that library's, whatever library
+   the audit was run against, since a part of the old one was official then. → { screen id: [rule] } */
+export function moveRules(findings) {
+  const had = relinkRules(findings), out = {};
+  for (const s of (findings && findings.audited) || []) if (s.id) out[s.id] = [...new Set(['screen-foreign', ...(had[s.id] || [])])];
+  return out;
+}
+/* Whether the stored tokens are the library's own: they name no file, and another library's would bind the screens to
+   the wrong variables. `got`: its published keys. → why not, or null (also where it publishes none of what they hold) */
+export function tokensOf(given, got) {
+  const read = (kind) => !got.unread.some((u) => u.kind === kind) && got[kind].length, held = [['variables', given.candidates], ['styles', given.styles]].filter(([kind, list]) => read(kind) && list.length);
+  return held.length && !held.some(([kind, list]) => { const keys = new Set(got[kind]); return list.some((x) => keys.has(x.key)); }) ? 'the stored tokens given are another library\'s: none of their variables or text styles is published by the one to move to' : null;
 }
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
@@ -214,7 +229,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   const printed = (text) => new Promise((done) => { process.stdout.write(text + '\n', done); });
   const fail = (why) => { console.error(why); process.exit(2); };
   let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null, picked = null;
-  const libraries = [];
+  const libraries = []; let to = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--selection') selection = true;
@@ -223,6 +238,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else if (a === '--write') write = true;
     // (step 2: each detached frame, unbound value, unstyled text and part from another library given its one exact match)
     else if (a === '--library') { const k = args[++i]; if (!k || k.startsWith('--')) fail('--library needs a file key'); libraries.push(k); }
+    else if (a === '--to-library') { to = args[++i]; if (!to || to.startsWith('--')) fail('--to-library needs the file key of the library to move to'); }
     else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = JSON.parse(fs.readFileSync(f, 'utf8')); }
     // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
     // the dry run made of it, a moment before)
@@ -238,16 +254,20 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     if (!(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.notRead}`);
     console.error(`the audit left screens out, so this run does too: ${findings.notRead}`);
   }
+  if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
+  if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');
+  if (to) libraries.push(to);
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
-    const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
+    const rules = findings ? (to ? moveRules : relinkRules)(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
-    const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [] };
+    const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [], ...(to && { to }) };
     if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } for (const [k, p] of Object.entries(given.picks)) if (!ids.includes(p.screen)) { const [rule, id, field] = k.split('|'); console.error(`${rule} on ${p.screen}: the pick "${p.name}" for ${id}${field ? ' ' + field : ''} was not used: this run does not read that screen`); } }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
       for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
+      const wrong = to && tokensOf(given, got); if (wrong) fail(wrong);
       Object.assign(given, foreignGiven(got));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }

@@ -5,12 +5,14 @@
 //
 //   node skills/figma-screens-repair/scripts/offers.mjs <relink result.json> --relink <tokens.json>
 //
-// → { offered, answered?, groups: [{ id, rule, what, note?, why: [text], layers: [{ screen, id, layer, field? }], by, alternatives }], notJudged? }, the
+// → { to?, offered, answered?, groups: [{ id, rule, what, note?, why: [text], layers: [{ screen, id, layer, field? }], by, pick?, filled?, alternatives }], notJudged? }, the
 //   largest group first. Rows are one group when one answer fits them all: the same value for the same kind of field, the
 //   same type look, the same part. `by` says the measure, `alternatives` are [{ rank, name, key?, collection?, off }]:
 //   `off` what taking it would change, equal ones sharing a rank. None near is an empty list, said in `none`.
 //   A group already answered carries its `pick` (a key, or "keep"): change it, or take it out to ask again. `answered`, the
 //   answers given before on no open row, handed on for the next run as they are.
+//   A run that moves the screens to another library (`to`, session.mjs --to-library) has each part, variable and text style
+//   with one official one of its name already picked, `filled`: the person reads what each changes, and edits it.
 //   `note`, what the ranking could not see or left out; `notJudged`, each step of a screen that failed whole: { screen, rule, why }.
 // The measures are the components audit's own (audit.js): a number by its distance to the step, a colour by OKLab
 // distance, none past NEAR_COLOUR or at another alpha. A text style by how many of its five type properties differ, then by
@@ -152,9 +154,16 @@ function alternativesOf(rule, r, given) {
   return [{ rank: 1, name: r.to, off: differs.length ? differs.map(saidOf).join(', ') + more : 'not compared' }];
 }
 
+// (a move's own answer: the one official part, variable or style of the row's name, where it can be picked. None where the
+// run refused an answer before, or several share the name)
+function sameNamed(rule, r, alternatives) {
+  if (rule !== 'screen-foreign' || r.refused) return null;
+  const named = (r.candidates || []).length || r.what ? (r.candidates || []).filter((c) => !c.unlike) : r.take ? [{ key: r.take }] : [];
+  return named.length === 1 && alternatives.some((a) => a.key === named[0].key) ? named[0].key : null;
+}
 /* `run`: the relink's result, its batches or one; `given`: { variables (session.mjs variablesOf), styles } */
 export function offersOf(run, given) {
-  const groups = new Map(), notJudged = [], batches = [].concat(run); let offered = 0;
+  const groups = new Map(), notJudged = [], batches = [].concat(run), to = (batches.find((b) => b.to) || {}).to; let offered = 0;
   // (every answer given so far, less those a write settled: one on an open row goes to its group, the rest are handed on)
   const answered = Object.assign({}, ...batches.map((b) => b.answers)), keyOf = (rule, r) => [rule, r.id, r.field || ''].join('|');
   for (const b of batches) if (b.write) for (const s of b.rows || []) for (const list of Object.keys(s)) if (list !== 'offered' && Array.isArray(s[list])) for (const r of s[list]) if (r && r.id) delete answered[keyOf(s.rule, r)];
@@ -169,18 +178,19 @@ export function offersOf(run, given) {
       // (a row that read nothing asks nothing: its answer stands. One that shows something else is asked again)
       const read = !!ask && !!was; if (read) delete answered[keyOf(s.rule, r)];
       const alternatives = ask ? alternativesOf(s.rule, r, given) : [], stands = read && was.take !== 'keep' && was.shown === shown(r);
-      const pick = r.pick === 'keep' ? 'keep' : stands && alternatives.some((a) => a.key === was.take) ? was.take : null;
+      const answer = r.pick === 'keep' ? 'keep' : stands && alternatives.some((a) => a.key === was.take) ? was.take : null;
+      const filled = to && !was && !answer ? sameNamed(s.rule, r, alternatives) : null, pick = answer || filled;
       const lapsed = stands && !pick ? `picked before, no longer near: ${was.name}` : null, note = [ask && ask.note, lapsed].filter(Boolean).join('; ');
-      const id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(pick === 'keep' ? ['kept'] : pick ? ['picked', pick] : lapsed ? [lapsed] : [])].join('|');
+      const id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(pick === 'keep' ? ['kept'] : filled ? ['filled', pick] : pick ? ['picked', pick] : lapsed ? [lapsed] : [])].join('|');
       if (!groups.has(id)) {
-        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(note && { note }), why: [], layers: [], by: BY[r.what || s.rule], ...(pick && { pick }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
+        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(note && { note }), why: [], layers: [], by: BY[r.what || s.rule], ...(pick && { pick }), ...(filled && { filled: true }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
       }
       const g = groups.get(id);
       if (!g.why.includes(r.why)) g.why.push(r.why);
       g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }), shown: shown(r) });
     }
   }
-  return { offered, ...(Object.keys(answered).length && { answered }), groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length), ...(notJudged.length && { notJudged }) };
+  return { ...(to && { to }), offered, ...(Object.keys(answered).length && { answered }), groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length), ...(notJudged.length && { notJudged }) };
 }
 
 /* The person's picks, one a layer: the offers with `pick` on each group answered, an alternative's name (or its key, where

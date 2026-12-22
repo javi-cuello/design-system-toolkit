@@ -350,3 +350,11 @@ Layers bound to another library's variables, and a text on its style. The offici
 Pass: the same name and value is swapped and read back. Another value is offered, the same-named one first, then the nearest. A pick is taken where the layer still shows what was ranked. The gradient's and the text part's are offered, to change by hand. A write that shows anything else puts the old one back. Every layer the finder names has a row.
 
 Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs. Not yet run in Figma.
+
+## P37 · Screens moved to another library
+
+A file whose screens use one library is moved to another with `--to-library`. Some parts, variables and styles show the same there, some differ under the same name, two share a name, and one has no match. Source: the ruling of 2026-12-13, `--to-library` as part of the repair.
+
+Pass: every audited screen is looked at, one with no finding included. A difference with one official match of its name comes back already picked, and says it was filled in. Two of one name, a near variant and a refused answer are left to the person. A "keep" stands. Tokens of another library, a second `--library` and a missing key are refused before anything runs.
+
+Runs: node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.

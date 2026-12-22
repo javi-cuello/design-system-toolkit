@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { offersOf, picksOf } from '../scripts/offers.mjs';
-import { relinkScript } from '../scripts/session.mjs';
+import { moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
 
 let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + JSON.stringify(why) : '')); };
 const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
@@ -147,5 +147,21 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   fs.rmSync(dir, { recursive: true, force: true });
   ok('the command itself takes the picks into the script it prints', c.status === 0 && /take\\*":\\*"keep/.test(c.stdout), { status: c.status, err: c.stderr });
   ok('…and refuses a pick that is no alternative', bad.status === 2 && /none of its alternatives/.test(bad.stderr), { status: bad.status, err: bad.stderr });
+}
+{
+  // (the move to another library, --to-library)
+  const r = moveRules({ audited: [{ id: '1:1', candidates: [{ rule: 'screen-text' }] }, { id: '1:2', candidates: [] }, { name: 'unread' }] });
+  ok('a move looks on every screen audited, whatever the audit found there', JSON.stringify(r) === '{"1:1":["screen-foreign","screen-text"],"1:2":["screen-foreign"]}', r);
+  const got = (o) => ({ unread: [], variables: [], styles: [], ...o }), own = { candidates: [{ key: 'v1' }], styles: [{ key: 's1' }] };
+  ok('tokens of another library are refused', /another library's/.test(tokensOf(own, got({ variables: ['x'], styles: ['y'] })) || ''));
+  ok('…its own are taken, one kind in common being enough', tokensOf(own, got({ variables: ['v1'], styles: ['y'] })) === null);
+  ok('…and nothing is claimed of a kind not read, or not published', tokensOf(own, got({ variables: ['x'], unread: [{ kind: 'variables' }] })) === null);
+  const w = world(), said = await run(w.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, to: 'L' } }));
+  ok('the run says the library it moves to, for the ranking after it', said.to === 'L' && offersOf(said, { variables: candidates, styles }).to === 'L', said);
+  const cmd = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8' });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'move-')), t = path.join(dir, 't.json'); fs.writeFileSync(t, JSON.stringify({ collections: {}, textStyles: styles }));
+  const alone = cmd('--to-library', 'L'), beside = cmd('--relink', t, '--to-library', 'L', '--library', 'M'), bare = cmd('--relink', t, '--to-library', '--write');
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok('the command refuses a move with no tokens, beside another library, or with no key', [alone, beside, bare].every((c) => c.status === 2) && /goes with --relink/.test(alone.stderr) && /give no --library/.test(beside.stderr) && /needs the file key/.test(bare.stderr), [alone.stderr, beside.stderr, bare.stderr]);
 }
 console.log(`pass — ${n} of ${n} assertions`);
