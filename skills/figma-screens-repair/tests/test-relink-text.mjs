@@ -175,7 +175,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const { screen, fig, L } = setup([textOf('1:2'), textOf('1:3', { fontSize: 20 })], {}, { hangs: true }); let calls = 0;
   const was = fig.importStyleByKeyAsync; fig.importStyleByKeyAsync = (k) => { calls++; return was(k); };
   const w = await L.relinkTexts(screen, [snap('A', 'k1'), snap('B', 'k2'), { ...snap('C', 'k3'), size: 20 }], { write: true, importMs: 50 });
-  ok('an import that hangs is waited for once, every text offered with the step', calls === 1 && w.offered.length === 2 && w.offered.every((o) => /enable the library/.test(o.why)) && /enable the library/.test((w.left || {}).why), calls + JSON.stringify(w));
+  ok('an import that hangs is waited for once, every text offered with the step', calls === 1 && w.offered.length === 2 && w.offered.every((o) => /Figma did not answer: enable the library.*where it is enabled, wait/.test(o.why)) && /enable the library/.test((w.left || {}).why), calls + JSON.stringify(w));
   globalThis.__toolkitDeadline = Date.now() + 5000; const late = await L.relinkTexts(screen, [snap('A', 'k1')], { importMs: 50 }); delete globalThis.__toolkitDeadline;
   ok('…and past the call\'s time none is, each text to run again', late.offered.length === 2 && late.offered.every((o) => /run again/.test(o.why)), JSON.stringify(late));
 }

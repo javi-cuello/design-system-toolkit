@@ -35,7 +35,7 @@ async function within(load, ms) {
 const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { throw e && e.late ? new Error(LATE + "; if it is late again, a component on this screen does not answer") : e; } };
 
 function importer(load, ms, what) {
-  const kept = new Map(), HUNG = "the library's " + what + " could not be imported: enable the library in this file (Assets → Libraries), then run again";
+  const kept = new Map(), HUNG = "the library's " + what + " could not be imported, Figma did not answer: enable the library in this file (Assets → Libraries), or, where it is enabled, wait, then run again";
   let hung = false;
   return async (key) => {
     if (kept.has(key)) return kept.get(key);
