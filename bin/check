@@ -1000,10 +1000,13 @@ tools/ui-check/test-own-pages.mjs                                chrome
 '
 TAB=$(printf '\t')
 # the suites --quick runs too, listed there and left out of the suites below: each reads the whole repo, so any change can
-# turn it red, and takes under a second. check-shares since 2026-12-05, after four branches in one night were red at land
+# turn it red, and takes about a second (check-shares about six). check-shares since 2026-12-05, after four branches in one night were red at land
 # only for an undeclared share; the three after it since 2026-12-21, after a number with no source said was red only
 # under the lock, a whole land lost to a check of 0.06 s
-QUICK_SUITES="tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs"
+# the last seven since 2026-12-22, after a skill script no list declared was red only at the end of a 12-minute land (report
+# cfbd5739). test-check-shares refuses a suite that asks git for this repo's files and is left out; one that reads the
+# repo another way (test-translators through its script, test-figma-facts and test-kb-facts by a walk) is added here by hand
+QUICK_SUITES="tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs tools/toolkit-check/test-translators.mjs tools/toolkit-check/test-conflict-markers.mjs tools/toolkit-check/test-sandbox-paste.mjs tools/shared/test-free-port.mjs tools/shared/test-model-routing.mjs tools/component-contract/test-figma-facts.mjs tools/shared/test-kb-facts.mjs"
 export QUICK_SUITES
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
@@ -1064,7 +1067,8 @@ steps_list() {
     l tree     s_kb_spec
     l tree     s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
-    for q in $QUICK_SUITES; do l - s_suite "$q"; done
+    # (each with its shares as SUITE_SHARES gives them, none where it has no line)
+    for q in $QUICK_SUITES; do printf '%s\n' "$q"; done | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] } { print (($1 in s) ? s[$1] : "-") "\ts_suite\t" $1 }'
     l -        s_skills_install
     l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0

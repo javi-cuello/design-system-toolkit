@@ -295,6 +295,15 @@ const lined = new Set(table[1].trim().split('\n').filter((l) => !l.startsWith('#
 const quick = ((src.match(/^QUICK_SUITES="([^"]+)"/m) || [])[1] || '').split(' ').filter(Boolean);
 assert.ok(quick.includes('tools/toolkit-check/test-constants.mjs'), 'bin/check\'s QUICK_SUITES are read, the scan of bare numbers among them');
 for (const q of quick) assert.equal(list.filter((s) => s.fn === 's_suite' && s.args[0] === q).length, 1, `${q} runs once in the full check`);
+// a suite that asks git for a tree's files (ls-files, grep) can go red on any change, so --quick runs it, before a land
+// is queued; one too slow for that is named here with its time. A suite that walks the folders itself is not seen here
+const SLOW = { 'tools/shared/test-machines.mjs': 'about 3 s', 'tools/figma-audit/test-probe.mjs': 'about 25 s', 'plugins/design-system-snapshot/tests/test-walk.mjs': 'about 7 s' };
+const judgesRepo = (code) => /\(\s*['"]git['"],\s*\[[^\]]*['"](?:ls-files|grep)['"]/.test(code);
+assert.ok(judgesRepo(fs.readFileSync(path.join(REPO, 'tools/toolkit-check/test-constants.mjs'), 'utf8')), 'the scan sees a suite that lists the repo');
+assert.ok(judgesRepo('execFileSync("git", ["ls-files", ...g], { cwd: root })'), '…in either quotes, the folder given by cwd');
+for (const p of Object.keys(SLOW)) assert.ok(suites.has(p) && judgesRepo(fs.readFileSync(path.join(REPO, p), 'utf8')), `${p} in SLOW is a suite that lists the repo`);
+const late = [...suites].filter((p) => !quick.includes(p) && !SLOW[p] && judgesRepo(fs.readFileSync(path.join(REPO, p), 'utf8')));
+assert.deepEqual(late, [], `every suite that judges the whole repo is in bin/check's QUICK_SUITES, or in SLOW with its time:\n${late.join('\n')}`);
 const unlined = [...suites].filter((p) => !lined.has(p) && !quick.includes(p));
 assert.deepEqual(unlined, [], `every suite has a line in SUITE_SHARES (\`alone\` where it must run alone):\n${unlined.join('\n')}`);
 
