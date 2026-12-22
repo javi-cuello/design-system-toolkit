@@ -1,7 +1,8 @@
 /*
  * The principles' numbers in a full-size toolkit piece (toolkit-standard §D 0, §D 28), for gates.mjs: the plan's
  * `moves:` line asked before the first edit, recorded once that edit is allowed and held at the push and the close, and
- * the review's hand-over and its two set answers.
+ * the review's hand-over, its two set answers, and its answer to each principle, which a stage's exit asks in the same
+ * form (tools/shared/status.mjs --exit).
  * The numbers are principles.mjs's, counted on the work's own tree when one is needed, and kept only on the piece's
  * start record, as what it began from. A count that ran out of time is "not counted": it holds no edit, and it is no pass
  * at the push or the close, where a start still missing is counted on the tree the change began from.
@@ -11,10 +12,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addedLines } from './loose-ends.mjs';
-import { appetiteMs, dated, pieceOf, keepOnPiece } from './stages.mjs';
+import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
+import { listOf } from '../toolkit-check/principles.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const main = (dir) => { try { return fs.realpathSync(dir).replace(/\/\.claude\/worktrees\/[^/]+$/, ''); } catch { return ''; } };
+const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
 export const isToolkit = (repo) => !!repo && main(repo) === main(HERE);
 
 const COUNT_MS = 8000; // under the edit hook's 15 s: a hook killed at its timeout lets the call through
@@ -89,10 +91,19 @@ export function movesGaps(text, { plan, measure, budget, root, keep = {} }) {
   if (h.bad) return changeGap(h);
   // counted as the piece starts only: once it moved a number, this tree no longer says what it began from (movesOwed asks the base's)
   const got = piece?.before || (!piece?.promised && Object.keys(h.to).length ? counter.run(root) : undefined), now = got?.['*']?.late ? undefined : got;
-  const wrong = now ? unheld(wrongs(h.to, now, piece?.before ? 'at the start' : 'now')) : [];
+  // (an id already promised was counted then, or ran late: the push asks it, never each edit)
+  const from = piece?.before ? withNew(now, Object.fromEntries(Object.entries(h.to).filter(([id]) => !(id in (piece.promised || {})))), root) : now, grown = from !== now;
+  const wrong = from ? unheld(wrongs(Object.fromEntries(Object.entries(h.to).filter(([id]) => !from[id]?.late)), from, piece?.before ? 'at the start' : 'now')) : [];
   if (wrong.length) return wrong;
-  if (!piece?.promised || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: now, root: piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
+  if (!piece?.promised || grown || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: from && Object.fromEntries(Object.entries(from).filter(([, c]) => !c.late)), root: grown ? root : piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
   return [];
+}
+/* A piece's start numbers, with those of a counter its work added since: counted by the tree that has the counter (`root`),
+   on the tree its change began from. The same object where none is missing, or that tree has no such counter. */
+function withNew(before, to, root) {
+  const missing = Object.keys(to).filter((id) => !(id in before) && !before['*']);
+  const got = missing.length && root ? counter.run(root, true) || {} : {}, add = missing.filter((id) => got[id] || got['*']?.late).map((id) => [id, got[id] || got['*']]);
+  return add.length ? { ...before, ...Object.fromEntries(add) } : before;
 }
 export const keepPromise = (plan, keep) => { if (keep.promised) keepOnPiece(plan, keep); };
 const recount = (piece, base) => counter.run([piece.root, HERE].find((r) => r && fs.existsSync(r)), base) || {};
@@ -108,7 +119,13 @@ export function movesOwed(plan, { text = '', measure, budget, landed, said = nul
     keepPromise(plan, keep); piece = { ...piece, ...keep };
   }
   const h = held(piece, measure), ids = Object.entries(h.to), judged = ids.length && (landed || said === null);
-  const before = piece.before || (judged ? recount(piece, true) : {}), late = before['*']?.late;
+  let before = piece.before || (judged ? recount(piece, true) : {});
+  if (judged && piece.before) {
+    const from = withNew(before, h.to, root);
+    // (one that ran out of time is asked again, never kept; the tree that has the counter is the one counted from here on)
+    if (from !== before) { before = from; if (!Object.values(from).some((c) => c.late)) { keepOnPiece(plan, { before, root }); piece = { ...piece, before, root }; } }
+  }
+  const late = before['*']?.late;
   if (judged && !piece.before && !before['*']) keepOnPiece(plan, { before });
   const now = landed && ids.length ? recount(piece) : {};
   return [...changeGap(h),
@@ -148,3 +165,60 @@ export function movesBrief(plan, measure) {
   return (piece ? `\nThe principles' numbers this piece moves (before, promised, now): ${Object.entries(to).map(([id, n]) => `${id} ${say(piece.before?.[id])}, ${n}, ${say(now[id] || now['*'])}`).join('; ') || `none — ${piece.none || movesOf(measure)?.none || 'its plan says nothing'}`}.${changes.map((c) => ` ${c.line}.`).join('')}` : '')
     + `\nThe reviewers answer these two between them, each on a line opening with its word and naming a file:line the change touched (${NOTHING}); the push waits for both:\n${setQuestions()}`;
 }
+
+/* The principles answered one by one (§D 0; the person, 2026-12-23: "All work is held accountable on how they applied
+   them"): the form a review and a stage's exit share. The letters and names are §D 0's own list, read here. */
+export const ANSWER = '"<letter>: met — <file:line, or a test file, that shows it>", or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
+export const principleList = (root = HERE) => { try { return listOf(root).map(({ id, name }) => ({ id, name })); } catch { return []; } };
+const RE = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/* A text's answers → { <letter>: [what follows "met" or "not met", with it] }: a line opening with the letter (its name may
+   follow), to the next answer or a blank line. */
+export function principleAnswers(text, list = principleList()) {
+  const open = list.map((p) => `\\W*${p.id}(?:\\W+${RE(p.name)})?\\W+(?:not met|met)\\b`).join('|'), out = {};
+  if (!open) return out;
+  for (const m of String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^(?:${open})[\\s\\S]*?(?=\\n\\s*\\n|\\n(?:${open})|(?![\\s\\S]))`, 'gim'))) {
+    const [, id, said] = m[0].match(/^\W*([A-Z])\b[\s\S]*?\b((?:not )?met\b[\s\S]*)$/i);
+    (out[id.toUpperCase()] ||= []).push(said.trim());
+  }
+  return out;
+}
+export const TEST_FILE = /(^|\/)(test-[^/]+|[^/]+\.(test|spec)\.[^/]+|tests\/cases\.md)$/;
+/* The places an answer cites, a file:line or a test file, each with why it does not stand ('' where it does), read in the
+   trees reviewed or by its whole path. */
+function citations(said, trees) {
+  const read = (f) => { for (const at of path.isAbsolute(f) ? [f] : trees.map((t) => path.join(t, f))) try { return fs.readFileSync(at, 'utf8'); } catch { /* not in this tree */ } return null; };
+  const out = [];
+  for (const raw of said.split(/[\s`"'<>,;|]+|\]\(|—|–/)) {
+    // (a path may hold brackets of its own, a route's "(site)/[slug]": taken whole first, then without those around it)
+    const word = raw.replace(/[.:!?]+$/, ''), bare = word.replace(/^[([*_]+/, '').replace(/[)\]*_.]+$/, '');
+    if (!word || word.includes('://')) continue;
+    const tries = [...new Set([word, bare])].map((w) => { const m = w.match(/^(.+?):(\d+)(?!.*:\d)/); return m ? { file: m[1].replace(/^~(?=\/)/, process.env.HOME || '~'), line: Number(m[2]) } : { file: w }; }).filter((c) => (c.line === undefined ? TEST_FILE.test(c.file) : /[a-z]/i.test(c.file)));
+    if (!tries.length) continue;
+    const found = tries.map((c) => ({ ...c, text: read(c.file) })).find((c) => c.text !== null), { file, line } = found || tries.at(-1);
+    if (!found && !/[./]/.test(file)) continue; // "Class:3" is no path
+    const lines = found ? found.text.replace(/\n$/, '').split('\n').length : 0;
+    out.push({ why: !found ? `cites ${file}${line === undefined ? '' : `:${line}`}, which does not exist in ${trees.join(' or ')}` : line !== undefined && (line < 1 || line > lines) ? `cites ${file}:${line}, and that file has ${lines} line(s)` : '' });
+  }
+  return out;
+}
+/* The plan's stages that may still own a principle not met: not done, and not `but`. */
+export const openStages = (text, plan, but) => (text ? stageOrder(text, plan).stages.filter((s) => !s.done && s.id !== but).map((s) => s.id) : []);
+/* Why one answer does not stand, '' when it does. */
+export function judged(said, { trees, stages = [], report = reportState }) {
+  const cited = citations(said, trees), wrong = cited.find((c) => c.why);
+  if (wrong) return wrong.why;
+  if (!/^not/i.test(said)) return cited.length ? '' : 'says met and names no file:line and no test file';
+  const ids = [...said.matchAll(/\breport\W+([0-9a-f]{8})\b/gi)].map((m) => m[1].toLowerCase()), owners = said.match(/\bS\d+[a-z]?\b/g) || [];
+  if (ids.some((id) => ['open', 'routed', 'unread'].includes(report(id))) || owners.some((s) => stages.includes(s))) return '';
+  if (ids.length) return `says not met and report ${ids.join(', ')} is not open`;
+  return owners.length ? `says not met and ${owners.join(', ')} is no stage of the plan still to run${stages.length ? ` (${stages.join(', ')})` : ''}` : 'says not met and names no open report and no stage that owns it';
+}
+/* What each principle lacks → [{ id, name, why }]. `said`: principleAnswers' shape, or true for one already judged; one
+   answer that stands is enough. */
+export const principleGaps = (said, on, list = principleList()) => list.flatMap(({ id, name }) => {
+  const whys = said[id] === true ? [''] : (said[id] || []).map((t) => judged(t, on));
+  return whys.includes('') ? [] : [{ id, name, why: whys.at(-1) || 'no answer' }];
+});
+export const REPORT_HOW = `${path.join(HERE, 'bin/report')} open --where <toolkit file> --repro "<command>" --expected "…" --actual "…"`;
+export const NO_LIST = `toolkit-standard §D 0 lists no principle in ${HERE}: its "### 0 · " heading and its "- **A · …**" lines are what every answer is asked from; put them back`;
+export const principlesBrief = (list = principleList()) => `\nThe reviewers answer the principles between them, each on a line of its own, and the push waits for every one (toolkit-standard §D 0): ${ANSWER}.\n${list.map((p) => `  ${p.id} · ${p.name}`).join('\n')}`;

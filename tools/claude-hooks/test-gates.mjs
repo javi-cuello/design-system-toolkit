@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import * as movesModule from './moves.mjs';
-import { counter, movesOf, movesOwed, answered } from './moves.mjs';
+import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -54,8 +54,10 @@ const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked th
 const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
 const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
 const review = (extra = {}) => call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore', ...extra });
-// a reviewer's report with both set answers (§D 0), each at a line this tree has
-const ANSWERS = 'No High.\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
+// each principle answered, at a line of the tree reviewed
+const MET = (at) => principleList().map((p) => `${p.id}: met — ${at}`).join('\n');
+// a reviewer's report with both set answers and every principle (§D 0), each at a line this tree has
+const ANSWERS = MET('bin/check:1') + '\nNo High.\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
 const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
 const withId = (rec, id) => { rec.message.content[0].id = id; return rec; };
 const checkResult = (id, out = 'skills ok\ngreen') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out }] } });
@@ -716,7 +718,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   // with no hook on the call (an older matcher), the third round runs but is never counted as a review; a push names only its own repo's
   // the session whose third round counts goes first: the refused one's unreviewed work is carried into the next session in its repo
   const fixed = flow();
-  touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k1'), result('k1', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k2'), result('k2', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k3', ROOT), result('k3', false));
+  touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k1'), result('k1', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k2'), result('k2', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k3', ROOT), checkResult('k3', MET('a.mjs:1')));
   fs.writeFileSync(planPath(fixed.id), PLAN_TEXT);
   assert.equal(planGate(fixed.id, fixed.file, RS, { id: 'push0', name: 'Bash', input: { command: `cd ${W('w1')} && bin/land` } }, W('w1')), null, 'named, it counts: the work lands');
   fixed.clean();
@@ -1532,7 +1534,10 @@ test('a batch of small committed turns is reviewed once before it leaves; a push
   try {
     for (const k of [1, 2, 3]) assert.equal(turn(k), null, 'each small committed turn ends quietly');
     assert.match(String(push('bp1')), /^Not pushed: 6 files, 240 lines/, 'committed is not shipped: the batch is reviewed before it leaves');
-    fs.appendFileSync(s.file, JSON.stringify(review()) + '\n');
+    const report = (id, said) => fs.appendFileSync(s.file, [withId(review(), id), checkResult(id, said)].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    report('br1', 'No High.');
+    assert.match(String(push('bp1b')), new RegExp(`^Not pushed: the review of ${dir} answered 0 of the 10 principles`), 'a repo that is not the toolkit is held to them too');
+    report('br2', MET('base.mjs:1'));
     assert.equal(push('bp2'), null, 'one review of the batch lets it go');
     // a push that went through closes its window: the next small turn pushes alone
     const pushed = (id, failed) => fs.appendFileSync(s.file, [withId(call('Bash', { command: `git -C ${dir} push` }), id), result(id, failed)].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -2018,6 +2023,47 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
   s.clean();
 });
 
+test('plan gate: a counter a branch adds is counted in that branch\'s own tree, at the first edit and once the piece is open', () => {
+  const name = `test-gates-${process.pid}`, W = path.join(TOOLKIT, '.claude/worktrees', name), NEW = { ...COUNTS, B1: { n: 7, of: 9 } };
+  const inTree = (s, id) => planGate(s.id, s.file, REPOS, { id, name: 'Edit', input: { file_path: path.join(W, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }, TOOLKIT);
+  // a tree is the toolkit's only where it is there and holds the reader; gone at the end
+  const list = path.join(W, 'tools/toolkit-check/principles.mjs'); fs.mkdirSync(path.dirname(list), { recursive: true }); fs.writeFileSync(list, '');
+  counter.run = (root) => (root === W ? NEW : COUNTS);
+  try {
+    // main's work comes first in the session, the branch's second
+    const s = session([user('build it'), edit('a.mjs', 5), edit(`.claude/worktrees/${name}/a.mjs`, 5)]);
+    assert.match(String(inTree(s, 'n0')), /Today: [^\n]*B1 7 of 9/, 'today\'s numbers are the branch\'s');
+    fs.writeFileSync(planPath(s.id), MOVES('moves: B1 to 2'));
+    assert.equal(inTree(s, 'n1'), null);
+    assert.deepEqual([lastStart(s).before, lastStart(s).promised, lastStart(s).root], [NEW, { B1: 2 }, W]);
+    s.clean();
+    // opened before the counter was written: its start is counted on the tree the branch began from
+    const o = session([user('build it'), edit('a.mjs', 5)]);
+    fs.writeFileSync(planPath(o.id), MOVES('moves: A1 to 2'));
+    assert.equal(bigEdit(o), null);
+    fs.writeFileSync(planPath(o.id), MOVES('moves: A1 to 2, B1 to 8'));
+    assert.match(String(inTree(o, 'n2')), /B1 to 8, no better than its 7 at the start/);
+    fs.writeFileSync(planPath(o.id), MOVES('moves: A1 to 2, B1 to 2'));
+    assert.equal(inTree(o, 'n3'), null);
+    assert.deepEqual([lastStart(o).before, lastStart(o).promised], [NEW, { A1: 2, B1: 2 }]);
+    fs.writeFileSync(planPath(o.id), MOVES('moves: A1 to 2, B1 to 2, Z1 to 0'));
+    assert.match(String(inTree(o, 'n4')), /Z1, which no counter has/, 'an id no tree has is still refused');
+    o.clean();
+  } finally { counter.run = () => COUNTS; fs.rmSync(W, { recursive: true, force: true }); }
+});
+
+test('plan gate: the refusal lists the files still in work, never every file the session touched', () => {
+  const dir = repo(), git = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a]);
+  const W = path.join(dir, '.claude/worktrees/w1'), to = (f, k) => call('Write', { file_path: f, content: lines(k) });
+  git('worktree', 'add', '-q', '-b', 'w1', W);
+  for (const f of [path.join(dir, 'shipped.mjs'), path.join(W, 'open.mjs')]) fs.writeFileSync(f, lines(90));
+  git('add', 'shipped.mjs'); git('commit', '-qm', 'x'); fs.writeFileSync(path.join(dir, 'loose.mjs'), lines(90));
+  const s = session([user('build it'), to(path.join(dir, 'shipped.mjs'), 90), to(path.join(dir, 'loose.mjs'), 90), to(path.join(W, 'open.mjs'), 90), to(path.join(dir, '.claude/worktrees/landed/gone.mjs'), 90)]);
+  const said = String(planGate(s.id, s.file, [dir], { id: 'l1', name: 'Write', input: { file_path: path.join(dir, 'new.mjs'), content: lines(90) } }, dir));
+  assert.deepEqual(said.match(/impact\.mjs (.*)\)/)[1].match(/[\w-]+\.mjs/g).sort(), ['loose.mjs', 'new.mjs', 'open.mjs'], said);
+  s.clean(); fs.rmSync(dir, { recursive: true, force: true });
+});
+
 /* A piece opened before the moves: line was asked: its start record promises nothing. */
 const opened = (s) => fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() }) + '\n');
 const ENDED = (line, o = 'outcome: land') => MOVES(line).replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\nx\ncourse: kept\n${o}`);
@@ -2133,7 +2179,7 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   assert.match(said, /\(before, promised, now\): A1 4 of 33, 2, 4 of 33/);
   assert.match(said, /\n {2}Class: What class of fault is this[^\n]*\?\n {2}Replaced: What did this add[^\n]*\?/);
   const more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
-  more(withId(review(), 'v1'), checkResult('v1', 'No High.\nClass: a reader that skips nested rows; also opened tools/shared/count.mjs:12'));
+  more(withId(review(), 'v1'), checkResult('v1', MET('bin/check:1') + '\nNo High.\nClass: a reader that skips nested rows; also opened tools/shared/count.mjs:12'));
   assert.match(String(push(s, 'w2')), /^Not pushed: the review answered no "Replaced:" line naming a file:line[^]*Replaced: What did this add/);
   more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: nothing removed</result>\n</task-notification>'));
   assert.match(String(push(s, 'w3')), /no "Replaced:"/, 'an answer with no file:line is none');
@@ -2151,7 +2197,7 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   replaced(`bin/check:${lines}`);
   assert.equal(push(s, 'w6'), null, 'both answered, over two reports');
   // that push went through: the next batch's review answers for itself
-  more(withId(call('Bash', { command: 'git push' }), 'w7'), result('w7', false), edit('c.mjs', 200), withId(review(), 'v1c'), checkResult('v1c', 'No High.'));
+  more(withId(call('Bash', { command: 'git push' }), 'w7'), result('w7', false), edit('c.mjs', 200), withId(review(), 'v1c'), checkResult('v1c', MET('bin/check:1')));
   assert.match(String(push(s, 'w8')), /no "Class:" and no "Replaced:"/, 'answers do not carry over a push');
   const other = repo();
   assert.equal(planGate(s.id, s.file, [TOOLKIT, other], { id: 'w9', name: 'Bash', input: { command: `git -C ${other} push` } }, TOOLKIT), null, 'a project\'s push owes the toolkit\'s review nothing');
@@ -2163,10 +2209,47 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   bigEdit(c);
   fs.appendFileSync(c.file, JSON.stringify(harness('<task-notification>\n<task-id>abc123def456</task-id>\n<tool-use-id>v2</tool-use-id>\n<status>completed</status>\n</task-notification>')) + '\n');
   assert.equal(stopGate(c.id, c.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'closed');
-  assert.match(String(push(c, 'w5')), /no "Class:" and no "Replaced:"/);
+  assert.match(String(push(c, 'w5')), /answered 0 of the \d+ principles[^]*\nNor these two[^]*\n {2}Class: [^]*\n {2}Replaced: /, 'all it owes in one refusal');
   fs.appendFileSync(c.file, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="abc123def456">\n[Subagent hand-back]\n' + ANSWERS + '\n</agent-message>' }) + '\n');
   assert.equal(push(c, 'w6'), null, 'answered in its hand-back');
   c.clean();
+});
+
+test('push gate: the review that lets work through answers every principle, each at a place that exists, or not met with its owner', () => {
+  const push = (s, id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT));
+  const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  const all = principleList(), [a, b, c, d] = all, set = ANSWERS.split('\n').slice(-2).join('\n');
+  assert.ok(all.length > 1 && all.every((p) => push(s, 'x1').includes(`\n  ${p.id} · ${p.name}`)), 'the brief asks each, as §D 0 lists them');
+  const lines = (over) => all.map((p) => over[p.id] ?? `${p.id}: met — bin/check:1`).filter(Boolean).join('\n');
+  let k = 0; const hear = (text) => more(withId(review(), `r${++k}`), checkResult(`r${k}`, text));
+  hear(`${set}\n${lines({ [a.id]: '', [b.id]: `${b.id}: met — tools/gone.mjs:3`, [c.id]: `${c.id}: met — bin/check:99999`, [d.id]: `${d.id}: met — it is fine` })}`);
+  const said = push(s, 'x2');
+  assert.match(said, new RegExp(`answered ${all.length - 4} of the ${all.length} principles`));
+  for (const [p, why] of [[a, 'no answer'], [b, 'cites tools/gone.mjs:3, which does not exist'], [c, 'cites bin/check:99999, and that file has \\d+ line'], [d, 'names no file:line']]) assert.match(said, new RegExp(`\\n  ${p.id} · ${p.name}: [^\\n]*${why}`));
+  assert.match(said, /for these alone[^]*<letter>: met — <file:line[^]*bin\/report open --where/, 'and says what to write and where');
+  assert.doesNotMatch(said, new RegExp(`\\n  ${all[4].id} · `), 'one that stands is not asked again');
+  hear(`${a.id}: met — tools/claude-hooks/test-gates.mjs\n${b.id} · ${b.name}: met — bin/check:1\n- **${c.id}**: met — \`bin/check:1\``);
+  assert.match(push(s, 'x3'), new RegExp(`answered ${all.length - 1} of`), 'a test file, the name after the letter, a list item');
+  hear(`${d.id}: not met — S9`);
+  assert.match(push(s, 'x4'), /S9 is no stage of the plan still to run/);
+  fs.writeFileSync(planPath(s.id), `${PLAN_TEXT}## Stages\n| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S9 next | b | m | \`false\` | y |\n## Current stage: S9\n`);
+  assert.equal(push(s, 'x5'), 'null', 'not met, and a stage of the plan owns it: known once the plan is read');
+  s.clean();
+  // small work is asked nothing
+  const small = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'q1'), checkResult('q1', 'No High.')]);
+  assert.equal(push(small, 'x6'), 'null');
+  small.clean();
+});
+
+test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {
+  const [a, b] = principleList(), of = (t) => principleAnswers(t);
+  assert.deepEqual(of(`${a.id}: unmet — bin/check:1\n${a.id}: partly met — bin/check:1`), {});
+  assert.deepEqual(of(`${a.id}: met —\n  bin/check:1\n${b.id}: not met — S3\n\nbin/check:2`), { [a.id]: ['met —\n  bin/check:1'], [b.id]: ['not met — S3'] });
+  const on = (r) => ({ trees: [TOOLKIT], stages: [], report: () => r });
+  assert.equal(judged('not met — report 1a2b3c4d', on('open')), '');
+  assert.match(judged('not met — report 1a2b3c4d', on('missing')), /1a2b3c4d is not open/);
+  assert.match(judged('not met — later', on('open')), /no open report and no stage/);
+  assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
 });
 
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };

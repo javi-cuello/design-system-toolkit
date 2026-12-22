@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
 import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
-import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE } from './moves.mjs';
+import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -851,7 +851,7 @@ function uncount(st, id) {
 // a test's own lines carry no risk of their own: what they test is counted where it changed (the review is sized by
 // risk, 2026-12-03: three review rounds on one branch, each for a fix that was mostly its test). Only a test by its
 // name: a tests/ folder also holds scripts the checks run (standards/tests/check.sh), which are shipped code
-export const TEST_FILE = /(^|\/)(test-[^/]+|[^/]+\.(test|spec)\.[^/]+|tests\/cases\.md)$/;
+export { TEST_FILE };
 export function size(a) {
   const risky = Object.entries(a.files).filter(([f]) => !TEST_FILE.test(f));
   const files = risky.length;
@@ -876,6 +876,15 @@ function personSpoke(rec) {
 
 // a reviewer's words (its result, its notification, its answer when asked again): the set questions they answer
 const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, ...answered(text, st.answers.trees)])]; };
+/* …and each principle they answer, per repo reviewed: { <repo>: { by: <the reviews' calls and agents>, got: { <letter>:
+   true, or the answers that do not stand } } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
+   again at the push, where the plan's stages are known. */
+function heardPrinciples(st, by, text) {
+  for (const [repo, p] of Object.entries(st.principles || {})) {
+    if (!p.by.some(by)) continue;
+    for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
+  }
+}
 
 function record(st, line, repos, sub) {
   if (!line) return;
@@ -889,6 +898,7 @@ function record(st, line, repos, sub) {
   const note = rec.type === 'user' ? (typeof content === 'string' ? content : Array.isArray(content) ? content.map((x) => (typeof x.text === 'string' ? x.text : '')).join('\n') : '')
     : rec.type === 'attachment' ? String(rec.attachment?.prompt || '') : rec.type === 'queue-operation' ? String(rec.content || '') : '';
   if (note && st.answers?.by.some((id) => note.includes(id))) heard(st, note);
+  if (note) heardPrinciples(st, (id) => note.includes(id), note);
   if (note.includes('<task-notification>')) {
     const text = note;
     // a resumed review's notice names the resume's call, never its launch's: its agent id, the task id, closes it too
@@ -923,6 +933,7 @@ function record(st, line, repos, sub) {
           const open = dirty(Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed));
           const gone = Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed && !open[f]);
           if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
+          if (st.principles) delete st.principles[pushed];
           for (const f of gone) delete st.since.files[f];
           st.since.wide = st.since.wide.filter((f) => !gone.includes(f));
         }
@@ -934,6 +945,7 @@ function record(st, line, repos, sub) {
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
       const agent = backgroundId('Agent', out);
       if (st.answers?.by.includes(r.tool_use_id)) { if (agent) st.answers.by.push(agent); else heard(st, out); }
+      if (agent) { for (const p of Object.values(st.principles || {})) if (p.by.includes(r.tool_use_id)) p.by.push(agent); } else heardPrinciples(st, (id) => id === r.tool_use_id, out);
       if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
       else if (agent) for (const x of st.reviewing) if (x.id === r.tool_use_id) x.agent = agent;
     }
@@ -960,6 +972,13 @@ function record(st, line, repos, sub) {
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
+      // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
+      const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
+      for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
+        const own = seen.filter((f) => where(f, repos).repo === repo);
+        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {} };
+      }
+      if (c.id) for (const p of Object.values(st.principles || {})) p.by.push(c.id);
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
       settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
@@ -1164,7 +1183,7 @@ function checked(st, id, rec) {
 }
 // a repo whose check has a quick mode (the toolkit's): the one named before the work
 const quickOf = (r) => { try { return fs.readFileSync(path.join(r, 'bin', 'check'), 'utf8').includes('--quick'); } catch { return false; } };
-const planGaps = (text, st = {}, work = [], changed = Infinity, file = '', keep = {}) => [
+const planGaps = (text, st = {}, work = [], changed = Infinity, file = '', keep = {}, tree = work.find(isToolkit)) => [
   // a plan kept from a piece already closed: reviewed for this one before it starts (its Goal for this piece, its Impact on
   // the files this one touches, its Measure), or marked done and a new one written
   ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Claims for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
@@ -1173,7 +1192,7 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '', keep 
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   // the principles' numbers a toolkit piece moves, from what to what, before its first edit (§D 0)
-  ...(planDone(text) || st.sub ? [] : movesGaps(text, { plan: file, measure: section(text, 'Measure'), budget: section(text, 'Budget'), root: work.find(isToolkit), keep })),
+  ...(planDone(text) || st.sub ? [] : movesGaps(text, { plan: file, measure: section(text, 'Measure'), budget: section(text, 'Budget'), root: tree, keep })),
   // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or
   // killed rather than extended (toolkit-standard §D 28; Shape Up's appetite and circuit breaker)
   ...(APPETITE.test(section(text, 'Budget')) ? [] : ['an "appetite:" line under Budget: what this piece may spend (time, review rounds, usage %) before it is split, parked or killed rather than extended (§D 28)']),
@@ -1354,7 +1373,9 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
   const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
   const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
-  const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan, keep) : null;
+  // the toolkit tree this call works in, before any other the session works in: a counter its branch adds is counted there
+  const tree = [...writes(call, cwd), ...(call.name === 'Bash' ? [shellDir(bareShell(call.input?.command), cwd)] : [])].map((f) => where(f, repos)?.repo).find(isToolkit) || work.find(isToolkit);
+  const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan, keep, tree) : null;
   const planned = gaps !== null && !gaps.length;
   if (planned) keepPromise(plan, keep);
   inherit(st, session, repos, cwd);
@@ -1373,13 +1394,24 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Measure')) : ''}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Measure')) : ''}${principlesBrief()}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
+    }
+  }
+  if (call.name === 'Bash' && isPush(call.input?.command)) {
+    // the review that lets this repo's work through answered every principle (the person, 2026-12-23)
+    const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo, said = st.principles?.[repo], list = principleList();
+    const gaps = said ? principleGaps(said.got, { trees: [repo], stages: openStages(planText, plan) }, list) : [];
+    if (said && (gaps.length || !list.length)) {
+      const two = isToolkit(repo) ? unanswered(st) : [];
+      if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
+      save(session, st);
+      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}` : `Not pushed: ${NO_LIST}`;
     }
   }
   if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
     // the piece's own promise is judged here as at its close; one closed was judged there
     const piece = !sub && planText !== null && pieceOf(plan), goal = piece ? section(planText, 'Goal') : '';
-    const owed = piece ? movesOwed(plan, { text: planText, measure: section(planText, 'Measure'), budget: section(planText, 'Budget'), landed: LANDED.test(goal) && outcomeLines(goal) !== piece.outcomes, root: work.find(isToolkit) }) : [];
+    const owed = piece ? movesOwed(plan, { text: planText, measure: section(planText, 'Measure'), budget: section(planText, 'Budget'), landed: LANDED.test(goal) && outcomeLines(goal) !== piece.outcomes, root: where(pushDir(call.input.command, cwd, repos), repos).repo }) : [];
     if (owed.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
@@ -1418,15 +1450,17 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   if (!s.full) { save(session, st); return null; }
   if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; if (st.counted[call.id]) uncount(st, call.id); } // a refused call never ran, so it never counts
   save(session, st);
-  const files = Object.keys(sessionsOwn(pending, pending.total, repos).files); // the session's own, never an agent's tree
+  // the session's own, never an agent's tree: those this call writes, those in a worktree still open and those not committed
+  const own = Object.keys(sessionsOwn(pending, pending.total, repos).files), writing = writes(call, cwd).map((f) => where(f, repos)?.file), loose = dirty(own);
+  const files = own.filter((f) => writing.includes(f) || (fs.existsSync(f) && (where(f, repos)?.worktree || loose[f])));
   // counted only for an ask that has no moves: line to go on: a line that names a wrong number is told it in the gap
-  const tree = work.find(isToolkit), today = tree && !sub && (!gaps || gaps.some((g) => g.includes(SHAPE))) ? counter.run(tree) : null;
+  const today = tree && !sub && (!gaps || gaps.some((g) => g.includes(SHAPE))) ? counter.run(tree) : null;
   return `This work is full-size (${s.why.join(', ')}), so it is planned before it is built (toolkit-standard §D 13).${theirs(st, session)} ${gaps ? `The plan at ${plan} lacks ${gaps.join(' and ')}; complete it` : `Write the plan to ${plan}`}, then retry this call. Sections, each a heading:\n`
     + `  ## Aim — the main goal this work serves, as agreed with the person, kept as it is from piece to piece unless they agree to change it: what every Goal and course is held to\n`
     + `  ## Goal — what done means, in plain words; in a staged plan, a \"Stage: Sx\" line naming the stage it moves\n`
     + `  ## Measure — "before:" the goal measured end to end, before any part is built: the command that runs the whole path and what it said (a count, a pass rate); the parts are chosen from what it shows, and the work ends by running it again\n`
     + (today ? `    and "moves: <id> to <n>", the principles' numbers this piece lowers, or "moves: none — <why>" (what each counts: node ${SHOWN}/tools/toolkit-check/principles.mjs). Today: ${numbers(today)}\n` : '')
-    + `  (who reads the files it touches, for Claims: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')})\n`
+    + (files.length ? `  (who reads the files it touches, for Claims: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')})\n` : '')
     + `  ## Claims — what the result rests on, checked or only believed, and what nearby is broken and left (named, with why)\n`
     + `  ## Budget — "appetite:" what the piece may spend (time, review rounds, usage %) before it is split, parked or killed, never extended (§D 28)\n`
     + `Then tell the user the plan in a few lines and carry on: it is the work's contract, not a request for approval.${compound(call)}`

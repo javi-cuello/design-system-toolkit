@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { predates } from '../shared/gate-base.mjs';
+import { principleList } from './moves.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -484,7 +485,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const push = { session_id, transcript_path, cwd: repo, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed
-  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, the script is new, loop-e2e.mjs:1\nReplaced: nothing — no script does this job'));
+  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', principleList().map((p) => `${p.id}: met — loop-e2e.mjs:1`).join('\n') + '\nNo High findings.\nClass: none, the script is new, loop-e2e.mjs:1\nReplaced: nothing — no script does this job'));
   assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
   // 5. the plan measured again and marked done (a plan not done stays open for the next piece), the close said: the turn ends, and the push goes
   const planFile = path.join(tmp, `toolkit-plan-${session_id}.md`);
