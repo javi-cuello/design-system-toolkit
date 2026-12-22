@@ -1,4 +1,4 @@
-// Design system snapshot — v0.144.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.144.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -349,7 +349,7 @@ const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0])
 /** @type {Map<string, Promise<BaseStyle | null>>} */ const styles = new Map();
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
+  unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear(); mainsRead = null;
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null; modeVersions = [];
 }
@@ -383,17 +383,23 @@ async function bounded(kind, id, ask) {
 }
 // (and every other call the walk awaits of Figma's, a layer's main component and a style by its id, the same way)
 const nodeById = (/** @type {string} */ id) => bounded('layer', id, () => timed('node', figma.getNodeByIdAsync(id)));
-const mainOf = (/** @type {InstanceNode} */ n) => bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
-/* An instance's main where it is on no page of the file, [key, id] of its set or itself: another library's, or one deleted
-   from the file (no page above it: Figma keeps it for its instances, 0.141.0; itself deleted, or inside a frame or section
-   deleted), by its id where it has no key; null for the file's own. Throws where Figma does not say. */
+/* The mains the bindings' read of a run was given (boundOn), by the instance's id, so the walk after it asks for none of
+   them again; one Figma did not give is not among them, and is asked again. null: nothing read them (a call that reads the
+   bindings alone keeps none, for its memory). A copy the walk makes has an id of its own, so none is read from here.
+   @type {Map<string, ComponentNode> | null} */ let mainsRead = null;
+const mainOf = async (/** @type {InstanceNode} */ n) => (mainsRead && mainsRead.get(n.id)) || bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
+/* An instance's main where it is on no page of the file, [key, { id, remote }] of its set or itself: another library's
+   (`remote`), or one deleted from the file (no page above it: Figma keeps it for its instances, 0.141.0; itself deleted, or
+   inside a frame or section deleted), by its id where it has no key; null for the file's own. `remote` is Figma's word, kept
+   for a main that cannot be read later: a deleted one can have a key too. Throws where Figma does not say. */
 const lentOf = (/** @type {any} */ mc) => {
   if (!mc) return null;
   const owner = mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
   let top = owner; while (top && top.parent) top = top.parent;
   const key = mc.remote ? owner.key : top.type !== 'PAGE' && top.type !== 'DOCUMENT' && (owner.key || owner.id);
-  return key ? /** @type {[string, string]} */ ([key, owner.id]) : null;
+  return key ? /** @type {[string, Lent]} */ ([key, { id: owner.id, remote: !!mc.remote }]) : null;
 };
+/** @typedef {{ id: string, remote: boolean }} Lent */
 async function variable(id) {
   if (id in varCache) return varCache[id];
   const mine = (await ownVariables().catch(() => new Map())).get(id);
@@ -585,7 +591,7 @@ async function anatomyOf(set, shown) {
         if (!isPart) { await walk(c, opt); continue; }
         let component;
         if (c.type === 'INSTANCE') {
-          const main = await bounded('main component', c.id, () => c.getMainComponentAsync());
+          const main = await mainOf(c);
           component = main ? (main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent.name : main.name) : undefined;
         }
         const kind = `${c.type}|${c.name}|${component || ''}`;
@@ -911,10 +917,10 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 // (an instance not built yet, which hands over no children, built by kidsOf as the walk builds it: in Figma's cloud a
 // nested one held a remote collection's only binding, and the tokens lacked the collection the walk named, 7ab5305e)
-/** @typedef {Set<string> & { effectStyles: Set<string>, met: Map<string, string>, done: Set<string>, unread: { name: string, page?: string, reason: string }[] }} Bound */
+/** @typedef {Set<string> & { effectStyles: Set<string>, met: Map<string, Lent>, done: Set<string>, unread: { name: string, page?: string, reason: string }[] }} Bound */
 /* What a walk of the bindings has found, empty or taken up from what an earlier call kept (boundKept): the ids, the effect
-   styles, the mains met that are on no page of the file (lentOf: key → id), those of them read, and what could not be. */
-/** @param {{ ids?: string[], fx?: string[], met?: [string, string][], done?: string[], unread?: Bound['unread'] }} [was] @returns {Bound} */
+   styles, the mains met that are on no page of the file (lentOf: key → { id, remote }), those of them read, and what could not be. */
+/** @param {{ ids?: string[], fx?: string[], met?: [string, Lent][], done?: string[], unread?: Bound['unread'] }} [was] @returns {Bound} */
 const boundSet = (was = {}) => Object.assign(new Set(was.ids || []), { effectStyles: new Set(was.fx || []), met: new Map(was.met || []), done: new Set(was.done || []), unread: [...(was.unread || [])] });
 const boundKept = (/** @type {Bound} */ b) => ({ ids: [...b], fx: [...b.effectStyles], met: [...b.met], done: [...b.done], unread: b.unread });
 /* One component read whole into `ids`. An instance whose main Figma does not give is counted and said (`unread`), never
@@ -931,7 +937,8 @@ const boundUnder = async (/** @type {any} */ c, /** @type {Bound} */ ids, /** @t
     if (n.type === 'INSTANCE') {
       const was = { unanswered, unread: unread.length };
       try {
-        const lent = lentOf(await mainOf(n));
+        const mc = await mainOf(n), lent = lentOf(mc);
+        if (mainsRead && mc) mainsRead.set(n.id, mc);
         if (lent && !ids.met.has(lent[0])) ids.met.set(...lent);
       } catch { missing++; }
       if (unanswered > was.unanswered) { missing++; unanswered = was.unanswered; unread.length = was.unread; }
@@ -951,18 +958,24 @@ const boundRoots = async (/** @type {readonly PageNode[]} */ pages, /** @type {B
 const boundLent = async (/** @type {Bound} */ ids, until = 0) => {
   let read = 0;
   // (a Map's iteration takes the entries added while it runs)
-  for (const [key, id] of ids.met) {
+  for (const [key, { id, remote }] of ids.met) {
     if (ids.done.has(key)) continue;
     if (until && read && Date.now() >= until) return;
     ids.done.add(key); read++;
-    const was = { unanswered, unread: unread.length }, page = key === id ? ORPHAN_PAGE : REMOTE_PAGE;
+    const was = { unanswered, unread: unread.length }, page = remote ? REMOTE_PAGE : ORPHAN_PAGE;
     const c = await nodeById(id).catch(() => null);
     if (unanswered > was.unanswered) { unanswered = was.unanswered; unread.length = was.unread; }
     if (!c || (c.type !== 'COMPONENT_SET' && c.type !== 'COMPONENT')) { ids.unread.push({ name: `what ${key} binds`, page, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
     try { await boundUnder(c, ids, c.remote ? REMOTE_PAGE : ORPHAN_PAGE); } catch (e) { ids.unread.push({ name: `what ${c.name} binds`, page, reason: `its bindings left unread: ${message(e)}` }); }
   }
 };
-const boundOn = async (/** @type {readonly PageNode[]} */ pages) => { const ids = boundSet(); await boundRoots(pages, ids); await boundLent(ids); return ids; };
+/* Both, for a run that walks the file after: the mains given are kept for it (mainsRead), and the lookups left unanswered here
+   are said here (`unread`) and spend none of the walk's own three tries. */
+const boundOn = async (/** @type {readonly PageNode[]} */ pages) => {
+  const ids = boundSet(), was = timedOut; mainsRead = new Map();
+  try { await boundRoots(pages, ids); await boundLent(ids); } finally { timedOut = was; }
+  return ids;
+};
 /* The pages whose components a snapshot stores: never this plugin's scratch page or one a person marks Scratch, which
    the stored specs leave out too, so the live and stored audits count the same bindings. */
 const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH && !isScratchPage(p));
@@ -1369,7 +1382,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.144.0';
+const VERSION = '0.144.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1544,10 +1557,10 @@ async function swappedInside(n, mc, cps = {}) {
   const byProp = (/** @type {any} */ c) => { try { const k = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent; return !!(k && k in cps); } catch (e) { return false; } };
   /** @type {Map<string, any>} */ const mains = new Map();
   const mainNode = async (/** @type {any} */ x) => {
-    if (!mains.has(x.id)) mains.set(x.id, (await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync()))) || null);
+    if (!mains.has(x.id)) mains.set(x.id, (await mainOf(x)) || null);
     return mains.get(x.id);
   };
-  const mainOf = async (/** @type {any} */ x) => { const m = await mainNode(x); return m ? m.id : null; };
+  const mainId = async (/** @type {any} */ x) => { const m = await mainNode(x); return m ? m.id : null; };
   /** @param {any} x */
   const inside = async (x) => {
     for (const c of ('children' in x && kidsOf(x)) || []) {
@@ -1556,7 +1569,7 @@ async function swappedInside(n, mc, cps = {}) {
       if (c.type === 'INSTANCE' && byProp(c)) { const m = await mainNode(c); let own = {}; try { own = c.componentProperties || {}; } catch (e) { /* none read: none skipped */ } if (m && await swappedInside(c, m, own)) return true; continue; }
       if (c.type === 'INSTANCE' && typeof c.id === 'string' && c.id.startsWith(pre)) {
         const rest = c.id.slice(pre.length).split(';'), cp = ownLayer(mc, rest.length === 1 ? rest[0] : 'I' + rest.join(';'));
-        if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainOf(c), await mainOf(cp)]; if (a && b && a !== b) return true; }
+        if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainId(c), await mainId(cp)]; if (a && b && a !== b) return true; }
       }
       if (await inside(c)) return true;
     }
@@ -2112,7 +2125,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // the property sets, and node ids differ between imports of one remote component; so the component the instance's
     // bound layer draws is compared by key with the one its main's bound layer draws, unread on either side: not off)
     const boundIn = (/** @type {any} */ x, /** @type {string} */ k) => { for (const c of ('children' in x && kidsOf(x)) || []) { try { if (c.type === 'INSTANCE' && c.componentPropertyReferences && c.componentPropertyReferences.mainComponent === k) return c; } catch (e) { /* unread: not this one */ } if (c.type !== 'INSTANCE') { const f = boundIn(c, k); if (f) return f; } } return null; };
-    const keyAt = async (/** @type {any} */ x) => { if (!x) return null; const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); return (m && m.key) || null; };
+    const keyAt = async (/** @type {any} */ x) => { if (!x) return null; const m = await mainOf(x); return (m && m.key) || null; };
     try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) { if (cps[k].type !== 'INSTANCE_SWAP' || !defs[k]) continue; const [a, b] = [await keyAt(boundIn(n, k)), await keyAt(mc && boundIn(mc, k))]; if (a && b && a !== b) { swapOff = true; break; } } } catch (e) { /* a set held in error: as before */ }
     const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < depthCap && (swapOff || await swappedInside(n, mc, cps));
     const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
@@ -2662,7 +2675,7 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
 // other libraries' components, the largest 272; another's, 74. The budget covers the first whole, and bounds the rest)
 const FOREIGN_BUDGET = 50000; let foreignLeft = FOREIGN_BUDGET;
 /* Another library's components a walk met placed (an instance whose main is remote), key → the main's id (its set's,
-   where it is a variant), in the order met, one per key (a file can hold two copies of one key, a library imported at
+   where it is a variant) and whether it is remote, in the order met, one per key (a file can hold two copies of one key, a library imported at
    two versions: the first met is read). collectComponents walks them after the file's own pages (0.139.0), each as one
    of the library's own sets on REMOTE_PAGE, marked `remote`: their library cannot be opened by every account (REST
    403), so the copy the file holds is the only one a snapshot can read, and no file key is known for them. A main met
@@ -2670,7 +2683,7 @@ const FOREIGN_BUDGET = 50000; let foreignLeft = FOREIGN_BUDGET;
    A main deleted from the file but kept by Figma for the instances still placed (no parent, not remote: no page walk
    reaches it) is met the same way, by its key (its id where it has none), and walked on ORPHAN_PAGE, marked `orphan`
    (0.141.0): one library copy placed 16 such mains, a Select menu set of 63 variants among them, read as unstored. */
-/** @type {Map<string, string>} */ let remoteMet = new Map();
+/** @type {Map<string, Lent>} */ let remoteMet = new Map();
 /** @type {string[]} */ let remoteWalked = [];
 /** Whether a call's walk of `remoteMet` stopped for its time with some left. */ let remoteLeft = false;
 const REMOTE_PAGE = 'Another library';
@@ -2708,7 +2721,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
   localKeys = null; prefNames.clear(); unreadable = []; foreignLeft = FOREIGN_BUDGET; glyphOfMain.clear();
-  // (another library's components: `remote`, [key, id] pairs the calls before this one met (none, [], in a whole run),
+  // (another library's components: `remote`, [key, { id, remote }] pairs the calls before this one met (none, [], in a whole run),
   // walked with those this call meets, less `remoteDone`, the keys walked already; null, a call that walks none of them)
   remoteMet = new Map(remote || []); remoteWalked = []; remoteLeft = false;
   // a preferred value's name its caller already has (PREF_NAMES, key → name, null for a key that names nothing: the
@@ -3065,12 +3078,12 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   if (remote) {
     const done = new Set(remoteDone || []);
     // (a Map's iteration takes the entries added while it runs: a main met inside one walked here is walked too)
-    for (const [key, id] of remoteMet) {
+    for (const [key, { id, remote: theirs }] of remoteMet) {
       if (done.has(key) || cutShort) continue;
       if (until && walkedHere && Date.now() > until) { remoteLeft = true; break; }
       done.add(key); remoteWalked.push(key);
       const s = await nodeById(id).catch(() => null);
-      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: key === id ? ORPHAN_PAGE : REMOTE_PAGE, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
+      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: theirs ? REMOTE_PAGE : ORPHAN_PAGE, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
       // (one of the file's own, deleted: its page and mark its own, never another library's)
       const lent = s.remote ? 'remote' : 'orphan', at = s.remote ? REMOTE_PAGE : ORPHAN_PAGE;
       count++; walkedHere++;
@@ -3280,9 +3293,17 @@ async function collectFacts() {
   const pages = storedPages().filter((p) => p !== iconPage);
   const used = new Set();
   const bound = await boundOn(pages);
-  for (const id of bound) { const v = await variable(id).catch(() => null); if (v) used.add(v.name); }
+  // (a variable Figma does not give is one whose use is not known: counted and said, never read as unused. A collection's id
+  // among them, a mode a layer sets, names no variable)
+  let lost = 0;
+  for (const id of bound) {
+    if (id.startsWith('VariableCollectionId:')) continue;
+    const v = await variable(id).catch(() => { lost++; return null; });
+    if (v) used.add(v.name); else if (missed.has(id)) lost++;
+  }
+  const unread = [...bound.unread, ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
-  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(bound.unread.length && { unreadable: bound.unread }) };
+  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(unread.length && { unreadable: unread }) };
 }
 
 // No `return` at the top level: Figma evaluates this file as a SCRIPT, and a

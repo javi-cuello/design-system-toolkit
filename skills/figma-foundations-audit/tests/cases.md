@@ -1,6 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.37.1)
+# Eval cases — figma-foundations-audit (v1.37.2)
 
-**Walked: 2026-12-22 for 1.37.1** — F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
+**Walked: 2026-12-22 for 1.37.2** — F34 added, run by its script. For 1.37.1: F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-22 for 1.37.0** — the stored run's gaps: `node tests/test-foundations.mjs` 113 of 113; each is red with its line removed.
 
@@ -269,3 +269,9 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-foundations.mjs — "a page no component reaches is named, not silently clean"
 Not walked: the reply, which no script reads.
+
+## F34 · A binding Figma did not give calls no token unused
+Fixture: a file that is its tokens' only user, with one component whose bindings could not all be read (`facts.unreadable`).
+Assert: the unused check does not run and closes nothing; every other tokens row is the one a whole read gives.
+Negative: a token is reported as unused, though the binding that uses it may be among those not read.
+Runs: node tests/test-foundations.mjs — "where a binding could not be read, no token is called unused"

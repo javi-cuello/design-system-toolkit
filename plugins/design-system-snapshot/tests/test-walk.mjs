@@ -623,9 +623,44 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   ok("a variable only an unplaced variant of another library's component binds is read, one inside such a component and one deleted from the file too", [...got].sort().join() === "v:kgone,v:kin,v:kout", [...got].sort().join());
   ok("…each such component walked once, however often it is placed", got.done && [...got.done].sort().join() === "kgone,kin,klost,kout", got.done && [...got.done].join());
   ok("…and one Figma does not give is said, never read as binding nothing", got.unread && got.unread.length === 1 && got.unread[0].name === "what klost binds" && /L:4, met placed, is not in the file to read/.test(got.unread[0].reason), JSON.stringify(got.unread));
+  // (a deleted main keeps its key: the page said is the deleted one's, never another library's)
+  comp.children = [place(gone), place(lost)];
+  figma.getNodeByIdAsync = async () => null;
+  const bare = await boundOn([pg]);
+  figma.getNodeByIdAsync = findById;
+  ok("…a deleted main that has a key and cannot be read is said on the page Deleted from the file, another library's on its own", bare.unread.map((u) => u.page).join() === "Deleted from the file,Another library", JSON.stringify(bare.unread));
   comp.children = [{ ...place(outer), getMainComponentAsync: async () => { throw new Error("no connection"); } }];
   const none = await boundOn([pg]);
   ok("…and so is a component holding an instance whose main Figma does not give", none.unread && none.unread.length === 1 && none.unread[0].name === "what Card binds" && /1 instance/.test(none.unread[0].reason), JSON.stringify(none.unread));
+}
+// 0.144.1: each instance's main is asked of Figma once a run, though the read of the bindings and the walk both need it; and
+// that read's timeouts are its own: three mains Figma left unanswered in it had the walk ask nothing after, and the run refused.
+{
+  const at = (kids, x = {}) => {
+    const comp = { ...box("Card", "COMPONENT", kids), id: "1:1", componentPropertyDefinitions: {} };
+    const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
+    page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+    const run = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ boundOn, collectFacts, variable, freshLookups, main: (n) => mainOf(n), said: () => [timedOut, unanswered, unread.length] })", vm.createContext({ figma: { ...figma, root: { children: [page] }, getNodeByIdAsync: async () => null, ...x }, console, setTimeout, clearTimeout }));
+    return { run, page };
+  };
+  let asked = 0;
+  const dot = { type: "COMPONENT", name: "Dot", id: "9:1", key: "kd", remote: false, parent: { type: "PAGE", parent: null } };
+  const placed = ["a", "b"].map((id) => ({ type: "INSTANCE", id, name: "Dot", boundVariables: {}, children: [], getMainComponentAsync: async () => { asked++; return dot; } }));
+  const one = at(placed);
+  await one.run.boundOn([one.page]);
+  const twice = [await one.run.main(placed[0]), await one.run.main(placed[1])];
+  ok("the mains the bindings' read asked for are not asked again by the walk", asked === 2 && twice.every((m) => m === dot), String(asked));
+  one.run.freshLookups(); await one.run.main(placed[0]);
+  ok("…and a new run asks again", asked === 3, String(asked));
+  const hung = ["a", "b", "c", "d"].map((id) => ({ type: "INSTANCE", id, name: "Slow", boundVariables: {}, children: [], getMainComponentAsync: () => (id === "d" ? Promise.resolve(dot) : new Promise(() => {})) }));
+  const slow = at(hung, { variables: { ...figma.variables, getLocalVariablesAsync: async () => [], getVariableByIdAsync: async (id) => ({ id, name: "V/" + id }) } });
+  const b = await slow.run.boundOn([slow.page]), after = await slow.run.main(hung[3]);
+  ok("three mains the bindings' read had no answer for are said, and leave the walk its own three tries", JSON.stringify(slow.run.said()) === "[0,0,0]" && after === dot && /4 instance/.test(b.unread[0].reason), JSON.stringify([slow.run.said(), b.unread]));
+  // (the audit's facts: a variable Figma refuses, or never gives, is said beside the names it gave)
+  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] }); const r = await f.run.collectFacts(); return [r.used.join(), (r.unreadable || []).map((u) => u.reason).join()]; };
+  const [threw, never, gone] = [await facts(() => Promise.reject(new Error("no connection"))), await facts(() => new Promise(() => {})), await facts(async () => null)];
+  ok("a variable the components bind that Figma refuses or never gives is said in the facts, never left out as unused; one it says is gone is not", [threw, never].every(([u, w]) => u === "v:a" && /did not give 1 variable/.test(w)) && gone[0] === "v:a" && gone[1] === "", JSON.stringify([threw, never, gone]));
 }
 // 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
 {
@@ -2029,8 +2064,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a snapshot's run walks another library's component it places after its own pages, on the page Another library, marked remote, with its key, variants, props and description", whole.map((c) => c.name).join() === "Card,Focus ring,Dot" && ring.remote === true && ring.page === "Another library" && ring.key === "kr" && ring.variants.length === 1 && JSON.stringify(ring.props) === '{"State":["On"]}' && ring.description === "A ring." && !("remote" in whole[0]), JSON.stringify(whole.map((c) => [c.name, c.page, c.key, c.remote])));
   ok("…one met inside it too, and a key lent twice read once, the first met", d.remote === true && d.key === "kd" && whole.filter((c) => c.key === "kr").length === 1 && JSON.stringify(run.walked()) === '["kr","kd"]', JSON.stringify(run.walked()));
   const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["1:1"]), pages: { test: () => true } });
-  ok("a call given no `remote` (a part, a reader) walks none of them and leaves what it met", part.map((c) => c.name).join() === "Card" && JSON.stringify(run.met()) === '[["kr","9:10"]]' && !run.walked().length, JSON.stringify(run.met()));
-  const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["kr", "9:10"], ["kd", "9:20"]], remoteDone: ["kr"] });
+  ok("a call given no `remote` (a part, a reader) walks none of them and leaves what it met", part.map((c) => c.name).join() === "Card" && JSON.stringify(run.met()) === '[["kr",{"id":"9:10","remote":true}]]' && !run.walked().length, JSON.stringify(run.met()));
+  const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["kr", { id: "9:10", remote: true }], ["kd", { id: "9:20", remote: true }]], remoteDone: ["kr"] });
   ok("…and the last call, given what the parts met and what was walked already, walks the rest", last.map((c) => c.name).join() === "Dot" && JSON.stringify(run.walked()) === '["kd"]', JSON.stringify(last.map((c) => c.name)));
   run.readAs(new Map());
   const drawn = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
@@ -2041,14 +2076,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     children: [{ ...inst("Inner", null), getMainComponentAsync: () => new Promise(() => {}) }] };
   const slow = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents, said: () => [unanswered, unread.length, unreadable] })", vm.createContext({ figma: { ...ff, getNodeByIdAsync: async (id) => (id === "9:40" ? hung : nodes[id] || null) }, console, setTimeout, clearTimeout }));
   const shots = [];
-  const left = await slow.collectComponents({ withIcons: false, previews: shots, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", "9:40"], ["kd", "9:20"]] });
+  const left = await slow.collectComponents({ withIcons: false, previews: shots, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
   const [lost, lostList, why] = slow.said();
   ok("…one whose read leaves a lookup unanswered is left unread and said, its lookups taken back, the rest read", left.map((c) => c.name).join() === "Dot" && lost === 0 && lostList === 0 && why.some((x) => x.name === "Slow" && x.page === "Another library" && /left unread: 1 lookup/.test(x.reason)), JSON.stringify([left.map((c) => c.name), lost, why]));
   // (its preview taken back with it: none of a component the snapshot does not hold)
   const shot = { exportAsync: async () => new Uint8Array([1]) };
   const pics = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents })", vm.createContext({ figma: { ...ff, base64Encode: () => "AQ==", getNodeByIdAsync: async (id) => (id === "9:40" ? { ...hung, ...shot } : id === "9:20" ? { ...dot, ...shot } : nodes[id] || null) }, console, setTimeout, clearTimeout }));
   const shown = [];
-  const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", "9:40"], ["kd", "9:20"]] });
+  const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
   ok("…and its preview with it, the rest's kept", kept.map((c) => c.name).join() === "Dot" && shown.map((g) => g.name).join() === "Dot", JSON.stringify([kept.map((c) => c.name), shown.map((g) => g.name)]));
 }
 // 0.141.0: a main deleted from the file but kept for the instances still placed (no parent, not remote, on no page) is

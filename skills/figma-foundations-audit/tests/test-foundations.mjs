@@ -694,6 +694,10 @@ expect("and checkFacts reads the adapter's facts unchanged",
   expect("liveChecks: without selfUsed, who uses the tokens is not known, so no unused check runs and nothing it would close is touched",
     [liveChecks(facts, "K").tokens.ran.includes("tokens-unused"), liveChecks(facts, "K").tokens.findings.some((f) => f.rule === "tokens-unused")], [false, false]);
 
+  const cut = liveChecks({ ...facts, unreadable: [{ name: "Card", reason: "Figma did not give the main component of 1 instance(s)" }] }, "K", { selfUsed: true }).tokens, whole = liveChecks(facts, "K", { selfUsed: true }).tokens;
+  expect("liveChecks: where a binding could not be read, no token is called unused, and every other row stands",
+    [cut.ran.includes("tokens-unused"), cut.findings, cut.unreadable.length, whole.ran.includes("tokens-unused"), "unreadable" in whole], [false, whole.findings.filter((f) => f.rule !== "tokens-unused"), 1, true, false]);
+
   // A components library with one local collection of its own, beside a tokens library (two projects'
   // components files): selfUsedOf is false for it, so its live run checks no unused token; the snapshot watch must.
   const payloadW = { _meta: { file: "Web", fileKey: "W", snapshot: "2026-11-21", plugin: "0.81.2", pages: [] },

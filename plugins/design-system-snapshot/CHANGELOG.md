@@ -1,6 +1,13 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.144.1] - 2026-12-22
+### Fixed
+- An instance's main is asked of Figma once a run: the read of what the components bind asked for each, and the walk asked again.
+- A lookup Figma leaves unanswered in that read is named, and spends none of the walk's own three tries: three of them had the walk ask nothing more, and the store refused the run.
+- A deleted component that keeps its key and cannot be read is said as deleted from the file, never as another library's: `remote`, handed between a run's calls, now carries `[key, { id, remote }]`.
+- The facts the audit reads say how many variables the components bind that Figma did not give, in `unreadable`: they were left out, so each could read as unused.
+
 ## [0.144.0] - 2026-12-22
 ### Added
 - A stroke keeps how it turns its corners where that is not Figma's default (`strokeJoin`: `ROUND`, `BEVEL`, or `MIXED` where a vector's own corners differ): a rounded or cut corner was read as a square one, and nothing said so. A snapshot of an earlier release records none, which says nothing of the join.

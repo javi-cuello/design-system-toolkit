@@ -274,14 +274,15 @@ export function watchTargets(record, tokens) {
  * whose report says so). Then what its own components bind (`facts.used`)
  * decides what is unused; otherwise who uses the tokens is not known here,
  * the unused check does not run and closes nothing, and the snapshot watch,
- * which reads every components library, runs it. `names` and `slug` are
- * `iconChecks`'.
+ * which reads every components library, runs it. The same where Figma did not
+ * give everything the components bind (`facts.unreadable`): a token bound
+ * there would be called unused; `tokens.unreadable` says what was not given. `names` and `slug` are `iconChecks`'.
  */
 export function liveChecks(facts, fileKey, { names = null, slug = (s) => s, selfUsed = false } = {}) {
   const tokens = liveView(facts, fileKey);
-  const applies = liveApplies(facts);
+  const applies = liveApplies(facts), unreadable = facts.unreadable || [];
   return {
-    tokens: applies.tokens ? tokenChecks({ tokens, source: fileKey, used: selfUsed ? new Set(facts.used || []) : null }) : null,
+    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Set(facts.used || []) : null }), ...(unreadable.length && { unreadable }) } : null,
     icons: applies.icons ? iconChecks({ tokens, source: fileKey, names, slug }) : null,
   };
 }

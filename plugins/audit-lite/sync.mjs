@@ -95,7 +95,7 @@ const readers = [
   `const SECTIONS = ${JSON.stringify(projects.SECTIONS)};`,
   own('esc', projects.esc),
   'const housePreferences = () => LITE.naming;',
-  ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'a11yLevelOf', 'flatSettings'].map((n) => own(n, projects[n])),
+  ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'a11yLevelOf', 'sourceIn', 'flatSettings'].map((n) => own(n, projects[n])),
   // the Component kinds table's one reader (tools/shared/kb-facts.mjs), so the scan gives a set the kind the full audit does
   ...['slugOf', 'statesOf', 'componentKinds'].map((n) => own(n, kbFacts[n])),
 ].join('\n');

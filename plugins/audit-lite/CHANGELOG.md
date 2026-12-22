@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.133] - 2026-12-22
+### Fixed
+- No token is called unused where Figma did not give everything the components bind: the unused check does not run, and the report says why.
+### Changed
+- Synced with design-system-snapshot 0.144.1 and figma-foundations-audit 1.37.2.
+
 ## [0.25.132] - 2026-12-22
 ### Changed
 - Synced with design-system-snapshot 0.144.0: a stroke's join is kept where it is not Figma's default.
