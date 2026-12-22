@@ -814,7 +814,7 @@ export async function tokenSides(snapshot, repo, spec, valueOf) {
     for (const mode of col.modes) {
       // Figma keeps an opacity variable in percent (4); code writes it as a fraction (0.04)
       const asCode = (name, v) => (/opacity/i.test(name) && typeof v === 'number' ? +(v / 100).toFixed(4) : v);
-      for (const name of Object.keys(col.values[mode] || {})) ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, valueOf(snapshot, name, mode)) });
+      for (const name of Object.keys(col.values[mode] || {})) ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, valueOf(snapshot, name, mode, spec.colours.collection)) });
       for (const [p, v] of leaves(tree[mode.toLowerCase()] || {})) theirs.push({ group: 'colour', name: `${mode.toLowerCase()}.${p.join('.')}`, words: [mode.toLowerCase(), ...tokenWords(p)], value: v });
     }
   }
@@ -822,8 +822,8 @@ export async function tokenSides(snapshot, repo, spec, valueOf) {
   for (const [prefix, { file, export: ex, as }] of Object.entries(spec.sizes || {})) {
     // (each collection read at its default mode in Figma, its first where a snapshot predates it)
     const base = (c) => (c.modes.includes(c.defaultMode) ? c.defaultMode : c.modes[0]);
-    const col = Object.values(snapshot.collections).find((c) => Object.keys(c.values[base(c)] || {}).some((n) => n.startsWith(prefix + '/')));
-    for (const n of Object.keys(col ? col.values[base(col)] : {})) if (n.startsWith(prefix + '/')) ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value: valueOf(snapshot, n, base(col)) });
+    const [at, col] = Object.entries(snapshot.collections).find(([, c]) => Object.keys(c.values[base(c)] || {}).some((n) => n.startsWith(prefix + '/'))) || [];
+    for (const n of Object.keys(col ? col.values[base(col)] : {})) if (n.startsWith(prefix + '/')) ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value: valueOf(snapshot, n, base(col), at) });
     for (const [p, v] of leaves((await mod(file))[ex])) theirs.push({ group: 'size', name: `${ex}.${p.join('.')}`, words: [as, ...tokenWords(p)], value: v });
   }
   // text styles: the words in any order, the library's own prefix and filler words left out

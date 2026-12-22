@@ -1642,7 +1642,7 @@ test('tokens: a same-named collection or style from another source is warned of,
 test('tokens: the canonical shape, and a style a file deletes is gone from the store, while another file\'s stays', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');
-  const { valueOf } = createRequire(import.meta.url)('./tokens.cjs');
+  const { valueOf, readToken } = createRequire(import.meta.url)('./tokens.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-'));
   const P = store.paths(dir);
   const ts = (name) => ({ name, family: 'Inter', size: 16, lineHeight: 1.5 });
@@ -1654,8 +1654,18 @@ test('tokens: the canonical shape, and a style a file deletes is gone from the s
   assert.deepEqual(Object.keys(t), ['_meta', 'collections', 'textStyles', 'paintStyles', 'effects'], 'no convenience keys: the design, under its own names');
   assert.equal(valueOf(t, 'fg', 'dark'), '#fff', 'a value by name and mode, the mode matched without case');
   assert.equal(valueOf(t, 'constructor', 'dark'), undefined, 'a name the values do not hold is no token, though every object answers to it');
-  const brand = { collections: { Brand: { modes: ['Accent', 'Light'], defaultMode: 'Light', values: { 'Accent': { s: 1 }, Light: { s: 2 } } } } };
-  assert.equal(valueOf(brand, 's', 'high contrast'), 2, 'a mode the collection lacks reads its default mode, not its first');
+  const two = { collections: { A: { modes: ['Light mode', 'Dark mode'], values: { 'Light mode': { edge: '#111', pad: 4 }, 'Dark mode': { edge: '#eee', pad: 4 } } }, B: { modes: ['Value'], values: { Value: { edge: '#00f', pad: 4 } } } } };
+  assert.equal(valueOf(two, 'edge', 'dark mode', 'B'), '#00f', 'a name two collections hold is read in the one the layer is bound to, not the first');
+  assert.equal(valueOf(two, 'edge', 'dark mode', 'A'), '#eee');
+  assert.match(readToken(two, 'edge', 'dark mode').unread, /A and B/, 'with none recorded and two values it is unread, and says so');
+  assert.match(readToken(two, 'edge', 'dark mode', ['A', 'B']).unread, /A and B/, 'and so where one layer binds it from both');
+  assert.equal(valueOf(two, 'pad', 'dark mode'), 4, 'two collections that agree leave nothing to guess');
+  assert.match(readToken(two, 'edge', 'dark', 'A').unread, /no collection has a mode named dark/, 'a mode the file does not have is unread, never the default mode');
+  assert.equal(valueOf(two, 'edge', 'dark', 'B'), '#00f', 'while a value every mode gives is read');
+  assert.equal(valueOf(two, 'edge', undefined, 'A'), '#111', 'and no mode asked is the default one');
+  assert.match(readToken(two, 'edge', undefined, 'C').unread, /C does not hold/);
+  const brand = { collections: { Brand: { modes: ['Accent', 'Light'], defaultMode: 'Light', values: { 'Accent': { s: 1 }, Light: { s: 2 } } }, Contrast: { modes: ['High contrast'], values: {} } } };
+  assert.equal(valueOf(brand, 's', 'high contrast'), 2, 'a mode only another collection has reads this one at its default mode, not its first');
   core.tokens.textStyles = [ts('Body')];
   store.writeLibrary(core, P);
   t = JSON.parse(fs.readFileSync(P.tokens, 'utf8'));

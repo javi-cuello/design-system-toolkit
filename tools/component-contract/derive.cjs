@@ -1456,15 +1456,33 @@ function glyphCollections(m, withProps) {
    override across a swap (figma-fact:swap-carries-stroke-override), but the walk cannot say which listed layer is the
    instance's own: it records no id, skips hidden layers (kidsOf, isShown) and stops at its depth, so a layer it does not
    record under the part may hold any of them. None is carried; each is named a gap where a swap drops it (placedAs). */
+const each = (names, ...fields) => Object.fromEntries(names.split(' ').map((n) => [n, fields]));
 const FIELD_OF = {
-  clipsContent: ['overflow'], fills: ['background'], fillStyleId: ['fillStyle'], strokes: ['border.color'], strokeStyleId: ['border.color'],
-  strokeWeight: ['border.width'], strokeTopWeight: ['border.width'], strokeRightWeight: ['border.width'], strokeBottomWeight: ['border.width'], strokeLeftWeight: ['border.width'],
-  strokeAlign: ['border.align'], dashPattern: ['border.dash'], strokeCap: ['border.cap'], strokeJoin: ['border.join'], effects: ['shadow'], effectStyleId: ['shadow'], opacity: ['opacity'], blendMode: ['blend'],
-  cornerRadius: ['radius'], topLeftRadius: ['radius'], topRightRadius: ['radius'], bottomLeftRadius: ['radius'], bottomRightRadius: ['radius'], cornerSmoothing: ['smoothing'],
+  ...each('clipsContent', 'overflow'), ...each('fills backgrounds backgroundStyleId', 'background'), ...each('fillStyleId', 'fillStyle'),
+  ...each('strokes strokeStyleId', 'border.color'), ...each('strokeWeight strokeTopWeight stokeTopWeight strokeRightWeight strokeBottomWeight strokeLeftWeight', 'border.width'),
+  ...each('strokeAlign', 'border.align'), ...each('dashPattern', 'border.dash'), ...each('strokeCap', 'border.cap'), ...each('strokeJoin strokeMiterLimit', 'border.join'),
+  ...each('effects effectStyleId', 'shadow'), ...each('opacity', 'opacity'), ...each('blendMode', 'blend'), ...each('explicitVariableModes', 'modes'),
+  ...each('cornerRadius topLeftRadius topRightRadius bottomLeftRadius bottomRightRadius', 'radius'), ...each('cornerSmoothing', 'smoothing'),
+  ...each('paddingLeft paddingTop paddingRight paddingBottom', 'layout.padding', 'padding'), ...each('minWidth', 'minWidth'), ...each('maxWidth', 'maxWidth'), ...each('minHeight', 'minHeight'), ...each('maxHeight', 'maxHeight'),
+  ...each('layoutMode layoutWrap itemSpacing counterAxisSpacing primaryAxisAlignItems counterAxisAlignItems counterAxisAlignContent itemReverseZIndex gridAutoTracks gridItemsPositioning', 'layout'),
 };
+// the fields the part keeps as its component places it, across a swap too (M[sid], placedAs), so none is dropped: its box
+// and its place in the row
+const PLACES = 'width height x y relativeTransform rotation constraints constrainProportions targetAspectRatio layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode';
+// and those no box's styling is: names and what an editor sees, what a text says and how (the swapped-in component's own
+// text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
+const UNSTYLED = `name parent pluginData locked lockMode visible expanded autoRename type description layoutGrids gridStyleId guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
+  characters text openTypeFeatures styledTextSegments fontName fontSize lineHeight leadingTrim paragraphIndent paragraphSpacing textWrapStyle listSpacing hangingPunctuation hangingList letterSpacing textAlignHorizontal textAlignVertical textCase textDecoration textDecorationSkipInk textAutoResize textTruncation maxLines textStyleId hyperlink
+  vectorNetwork arcData innerRadius pointCount booleanOperation handleMirroring isMask maskType shapeType
+  overflowDirection overlayPositionType overlayBackgroundInteraction overlayBackground reactions flowStartingPoints prototypeStartNode prototypeBackgrounds animationStyles animations manualKeyframeTracks
+  connectorStart connectorEnd connectorLineType connectorStartStrokeCap connectorEndStrokeCap codeLanguage code widgetSyncedState mediaData embedData linkUnfurlData authorVisible authorName textBackground`;
+const NO_FIELD = new Set(`${PLACES} ${UNSTYLED}`.split(/\s+/));
+/* The contract fields a list of overridden Figma fields sets. One neither table knows (Figma adds them) is said by its
+   own name, never passed over (§D 15); the plugin typings' NodeChangeProperty is held to both (test-contract.mjs). */
+const fieldsOf = (figma) => (Object.hasOwn(FIELD_OF, figma) ? FIELD_OF[figma] : NO_FIELD.has(figma) ? [] : [figma]);
 function overriddenAt(m, at, k) {
   const out = new Set();
-  for (const r of OVERRIDDEN.get(m) || []) if (Object.entries(r.when).every(([p, v]) => at[p] === v)) for (const o of r.by.get(k) || []) for (const f of String(o).split(',')) for (const y of FIELD_OF[f] || []) out.add(y);
+  for (const r of OVERRIDDEN.get(m) || []) if (Object.entries(r.when).every(([p, v]) => at[p] === v)) for (const o of r.by.get(k) || []) for (const f of String(o).split(',')) for (const y of fieldsOf(f)) out.add(y);
   return [...out].sort();
 }
 function placedAs(anatomy, id, m, mains) {
@@ -2177,7 +2195,7 @@ function byComponentName(contracts, { written } = {}) {
   return found;
 }
 function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
-  const done = new Map(), low = (x) => String(x).toLowerCase();
+  const done = new Map(), threw = new Map(), low = (x) => String(x).toLowerCase();
   // (a name two specs share, a web and a mobile Button, is no one component: left unresolved, its instances kept whole;
   // `shared`, the names the caller dropped as two folders' already, are said the same way)
   // (`specs` is keyed by name, or by folder where two of a library's share one: a spec's own name is its name, the entry's
@@ -2200,15 +2218,21 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
       if (!was || (prefer && prefer(n) && !prefer(was[0]))) byKey.set(sp.key, [n, sp]);
     }
     // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
-    return Object.assign((name, key = null) => {
-      // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
-      // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
+    // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
+    // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
+    const hitOf = (name, key) => {
       const named = byName.get(low(name));
-      const hit = (key && byKey.get(key)) || (named && keyMatches(named[1].key, key) ? named : null);
+      return (key && byKey.get(key)) || (named && keyMatches(named[1].key, key) ? named : null);
+    };
+    const main = (name, key = null) => {
+      const hit = hitOf(name, key);
       if (!hit) return null;
-      if (!done.has(hit[0])) { try { done.set(hit[0], derive(hit[1], known, optionsOf(hit[0]))); } catch { done.set(hit[0], null); } }
+      if (!done.has(hit[0])) { try { done.set(hit[0], derive(hit[1], known, optionsOf(hit[0]))); } catch (e) { done.set(hit[0], null); threw.set(hit[0], String((e && e.message) || e)); } }
       return done.get(hit[0]);
-    }, { shared: (name) => twice.has(low(name)), prefer: (p) => view(p) });
+    };
+    // (`failed`: what its derive threw, for a component held and not read, so it is never said as one not held; else null)
+    const failed = (name, key = null) => { const hit = main(name, key) ? null : hitOf(name, key); return (hit && threw.get(hit[0])) || null; };
+    return Object.assign(main, { failed, shared: (name) => twice.has(low(name)), prefer: (p) => view(p) });
   };
   return view(null);
 }
@@ -2579,7 +2603,12 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     // their overrides (ownInsides cuts only against a component it holds), so a layer of it stating no fill has none
     // (to-figma's override clears its component's); by the components it was walked as, as asWalked says them
     const open = {};
-    for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component) { const m = mains(e.component, e.key); if (!m || !atProps(m, e.with).root) open[id] = [...new Set([...(open[id] || []), walkedAs(e)])].sort(); }
+    for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component) {
+      const m = mains(e.component, e.key);
+      if (!m || !atProps(m, e.with).root) open[id] = [...new Set([...(open[id] || []), walkedAs(e)])].sort();
+      const why = !m && typeof mains.failed === 'function' && mains.failed(e.component, e.key);
+      if (why) gap(`${id} (${walkedAs(e)})`, 'main-unread', `the library holds ${e.component}, and its spec could not be read (${why}): its layers here are stated as walked, as one the library does not hold`);
+    }
     if (Object.keys(open).length) contract.open = Object.fromEntries(Object.entries(open).sort(([a], [b]) => (a < b ? -1 : 1)));
     // and those of them whose clip ownGlyph folded into the icon, by the combinations it was folded at (the variant
     // axes, folded as `invalid` is: a key left out is any value; [{}] everywhere), every tree read, a boolean's too (an
@@ -2756,4 +2785,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
+module.exports = { fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };

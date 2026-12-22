@@ -3,11 +3,15 @@
 // component means, and rebuilds every variant it was derived from.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
 const { DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
-const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
+const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs, fieldsOf } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
@@ -707,6 +711,31 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…while with no walked record of the swapped icon, a listed clip or fill is named a gap with its field, never a value',
     clipBare.gaps.length === 1 && /overflow/.test(clipBare.gaps[0]) && fillBare.gaps.length === 1 && /background/.test(fillBare.gaps[0]) && !/overflow/.test(fillBare.gaps[0]),
     JSON.stringify([clipBare, fillBare]));
+  const fieldIn = (figma) => { const { gaps } = unclipped([figma], { open: false }); return gaps.length === 1 ? (/the walk lists (.*?) overridden/.exec(gaps[0]) || [])[1] : gaps.length; };
+  // covers derive: instance-overrides nested-instance
+  ok('…so is every other field that styles the part, Figma\'s own spelling of a top border\'s weight among them, and one Figma adds and no table knows, by its own name; its size, its words and its name are none',
+    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'width', 'characters', 'name', 'locked'].map(fieldIn))
+      === JSON.stringify(['border.width', 'border.join', 'layout', 'layout.padding, padding', 'minWidth', 'someNewField', 'toString', 0, 0, 0, 0]),
+    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'width', 'characters', 'name', 'locked'].map(fieldIn)));
+  // (every field Figma can list as overridden, held to the plugin typings where a checkout installs them)
+  const home = path.dirname(fileURLToPath(import.meta.url)), git = spawnSync('git', ['-C', home, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();
+  const typings = [path.resolve(home, '..', '..'), ...(git ? [path.dirname(path.resolve(home, git))] : [])]
+    .map((r) => path.join(r, 'plugins', 'design-system-snapshot', 'node_modules', '@figma', 'plugin-typings', 'plugin-api.d.ts')).find((f) => fs.existsSync(f));
+  if (!typings) console.log('skip: the overridden fields not held to the plugin typings: none installed here');
+  else {
+    const said = /type NodeChangeProperty =((?:\s*\|\s*'\w+')+)/.exec(fs.readFileSync(typings, 'utf8')), all = said ? [...said[1].matchAll(/'(\w+)'/g)].map((x) => x[1]) : [];
+    const own = ['opacity', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'], unknown = all.filter((f) => !own.includes(f) && fieldsOf(f).join() === f);
+    ok(`every one of the ${all.length} fields the plugin typings can list as overridden is one derive knows`, all.length > 100 && !unknown.length, unknown.join(', '));
+  }
+}
+{
+  // a held component whose own spec cannot be read is said on whoever places it, never passed for one not held
+  const broken = { name: 'Broken', id: '9:90', key: 'kb', props: {}, variants: [{ name: 'Broken', type: 'COMPONENT', get children() { throw new Error('its tree is cut short'); } }] };
+  const host = (of) => ({ name: 'Host', id: '9:91', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: of, w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] });
+  const said = (of) => ((derive(host(of), ['Broken'], { mains: mainsFrom({ Broken: broken }) }).unstated || {}).gaps || []).filter((g) => g.kind === 'main-unread');
+  const [held, stranger] = [said('Broken'), said('Stranger')];
+  ok('a placed component the library holds and derive cannot read is a gap naming it and the error; one it does not hold is none',
+    held.length === 1 && held[0].at === 'part (Broken)' && /its tree is cut short/.test(held[0].why) && !stranger.length, JSON.stringify([held, stranger]));
 }
 {
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has

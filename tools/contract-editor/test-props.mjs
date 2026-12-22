@@ -171,6 +171,10 @@ ok('the Kind menu: a plain kind keeps what fits; a code-only kind is code only, 
   assert.equal(asBool.default, false, 'a prop turned into an on/off starts as a new one does, whatever its old default was');
   assert.equal(applyKind(draft({ name: 'Busy', type: 'boolean' }), by('boolean')).default, null, 'an on/off whose default is not recorded stays so');
   assert.equal(applyKind({ ...named, default: null }, by('enum')).default, null, 'and so for options');
+  const kind = (d, id) => applyKind(d, by(id));
+  assert.equal(kind(kind(draft({ name: 'Busy', type: 'boolean', values: ['False', 'True'], default: true }), 'enum'), 'enum').default, 'True', 'an on/off\'s default names its option');
+  assert.equal(kind(draft({ name: 'Busy', type: 'boolean', values: ['False', 'True'], default: null }), 'enum').default, null, 'one not recorded names none');
+  assert.equal(kind(kind({ ...named, default: null }, 'string'), 'enum').default, null, 'nor does it come back as the first option');
   assert.equal(asBool.role, undefined, 'interaction states are an enum\'s, gone with it');
   assert.equal(asBool.uid, named.uid, 'the same prop, not a new one');
   const asEvent = applyKind({ ...named, only: 'both' }, by('event'));
@@ -250,6 +254,9 @@ ok('a default the contract could not say leaves its list once it is given, and s
   assert.deepEqual(saved((ds) => ds.filter((d) => d.name !== 'Busy')), ['props.open.default', 'icon.content']);
   assert.deepEqual(saved((ds) => ds.filter((d) => d.name !== 'Open').map((d) => ({ ...d, name: 'Open', figma: 'Open' }))), ['props.open.default', 'icon.content'], 'a prop that takes a removed one\'s name brings its own gap, once');
   assert.deepEqual(saved((ds) => ds.map((d) => (d.name === 'Busy' ? applyKind(d, blocks().find((b) => b.id === 'event')) : d))), ['props.open.default', 'icon.content'], 'an event has no default to miss');
+  const text = { ...c, props: { label: { type: 'string', figma: 'Label' } }, unstated: { gaps: [null, gap('props.label.default', 'text-default')], assisted: {} } };
+  const as = (id) => { const r = fromContract(text); return (toContract('B', r.drafts.map((d) => applyKind(d, blocks().find((b) => b.id === id))), r.base).unstated || { gaps: [] }).gaps.filter(Boolean).map((g) => g.kind); };
+  assert.deepEqual(['event', 'slot', 'number', 'instance', 'boolean'].map((id) => as(id).length), [0, 0, 0, 0, 0], 'a text\'s missing default is a text\'s alone');
   const one = fromContract({ ...c, unstated: { gaps: [gap('props.busy.default', 'boolean-default')], assisted: {} } });
   assert.equal('unstated' in toContract('B', one.drafts.map((d) => ({ ...d, default: true })), one.base), false, 'nothing left unsaid, no list');
 });

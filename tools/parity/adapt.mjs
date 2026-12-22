@@ -50,7 +50,7 @@ const takenBy = (node, V, i) => { const w = strokeWidths(node)[i], r = w === nul
    included); on a leaf the two draw alike at a border-box size, so a border, as the stroke says it unless left out. */
 const borderRoom = (node) => ((node.children || []).length ? strokeEffect(node, 'strokesInLayout') === true : node.strokesInLayout !== false);
 const { nameOf } = require("../snapshot/graph.cjs");
-const { valueOf } = require('../snapshot/tokens.cjs');
+const { readToken } = require('../snapshot/tokens.cjs');
 const { slug } = require('../snapshot/spec.cjs');
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -59,6 +59,8 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 const px4 = (v) => (Number.isFinite(v) ? `${+v.toFixed(4)}px` : `${v}px`);
 /* No extent on an axis at the store's precision: a divider stored 0.0001 high is a line. */
 const flat = (v) => Math.abs(v) < 0.001;
+/** The side a line's one border is on (a VECTOR with no extent on one axis: its leading edge), -1 for any other layer. */
+const lineSide = (node) => (node.type !== 'VECTOR' ? -1 : flat(node.h) ? 0 : flat(node.w) ? 3 : -1);
 // The custom property a token becomes, named by the token build (tools/tokens/names.mjs), for a builder's hint: by the
 // collection the layer records (snapshot 0.96.0) where the build writes the name per collection (`prefixed`,
 // names.mjs prefixedIn); one it records none for is said so, never given the bare name the build does not write.
@@ -304,20 +306,21 @@ const lineHeightOf = (raw, fallback) => {
  * may be written literally (`#121212`, `rgb(255 255 255 / 0)`), which is a
  * value, not a name (A13: a literal is still drawn, so it is still judged).
  */
-function resolver(snapshot, tier, typeTier, modes = null) {
+function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
   // (a layer's own modes, recorded by the walk on it or an ancestor, win for the collection each names; the window's
   // tier for every other: a Mobile section's spacing resolves at Mobile on any screen, report ba6b626b)
-  const raw = (name, mode = tier) => valueOf(snapshot, name, modes ? { ...modes, default: mode } : mode);
+  // (`collections`: the one a layer's token is bound in, where the walk recorded that several hold its name)
+  const token = (name, mode = tier) => readToken(snapshot, name, modes ? { ...modes, default: mode } : mode, collections && Object.hasOwn(collections, name) ? collections[name] : undefined);
   const colour = (name) => {
     const literal = parseColour(name);
     if (literal) return { value: css(literal) };
-    const v = raw(name);
+    const { value: v, unread } = token(name);
     const c = typeof v === 'string' ? parseColour(v) : null;
-    return c ? { value: css(c) } : { unresolved: String(name) };
+    return c ? { value: css(c) } : { unresolved: unread || String(name) };
   };
   const length = (name) => {
-    const v = raw(name);
-    return typeof v === 'number' ? { value: `${v}px` } : { unresolved: String(name) };
+    const { value: v, unread } = token(name);
+    return typeof v === 'number' ? { value: `${v}px` } : { unresolved: unread || String(name) };
   };
   /* A number bound to a layer's opacity is a percentage: Figma reads it so,
      whatever the library (in both projects' snapshots, 198 layers bind
@@ -325,11 +328,15 @@ function resolver(snapshot, tier, typeTier, modes = null) {
      0-1 token bound there draws a near-transparent layer in Figma too, so
      0.005 is what the design says, not a misreading. CSS states a ratio. */
   const ratio = (name) => {
-    const v = raw(name);
-    return typeof v === 'number' ? { value: String(+(v / 100).toFixed(4)) } : { unresolved: String(name) };
+    const { value: v, unread } = token(name);
+    return typeof v === 'number' ? { value: String(+(v / 100).toFixed(4)) } : { unresolved: unread || String(name) };
   };
-  return { raw, colour, length, ratio, typeTier, at: (m) => (m && Object.keys(m).length ? resolver(snapshot, tier, typeTier, { ...(modes || {}), ...m }) : null) };
+  return { token, colour, length, ratio, typeTier, at: (m, from) => resolver(snapshot, tier, typeTier, Object.keys(m).length ? { ...(modes || {}), ...m } : modes, from) };
 }
+
+/** The resolver at one layer: the modes it sits in (its ancestors' and its own, the nearest winning), its tokens' collections. */
+const valuesAt = (values, node, ancestors) => (values && values.at
+  ? values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {}), node.collections) : values);
 
 /** Which mapped layers draw an effect, or a stroke, in ANY of these variants. */
 export function carriers(variants, paths) {
@@ -353,9 +360,7 @@ export function carriers(variants, paths) {
  */
 export function assertionsFor(at, ctx) {
   const { node, parent, ancestors = [], layer = '$root' } = at;
-  // (the modes this node sits in: its ancestors' and its own, the nearest winning)
-  const own = Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {});
-  const V = (ctx.values && ctx.values.at && ctx.values.at(own)) || ctx.values;
+  const V = valuesAt(ctx.values, node, ancestors);
   const out = [];
   const widthAt = (i) => widthOf(node, V, i), taken = SIDES.map((_, i) => takenBy(node, V, i));
   const add = (kind, prop, expected, from, extra) => {
@@ -457,9 +462,9 @@ export function assertionsFor(at, ctx) {
      Only where a second line forms: children that fit on one line have no
      space between lines, and the gap a page sets there draws nothing (review
      2026-10-02 round 3, S8). */
-  if (auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && (overruns || mayOverrun)) {
+  if (auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && overruns) {
     const name = bound(node, 'crossGap');
-    put('length', vertical ? 'column-gap' : 'row-gap', mayOverrun || (name ? V.length(name) : { value: `${node.crossGap}px` }), name || node.crossGap, hint(vertical ? 'column-gap' : 'row-gap', name, `${node.crossGap}px`));
+    put('length', vertical ? 'column-gap' : 'row-gap', name ? V.length(name) : { value: `${node.crossGap}px` }, name || node.crossGap, hint(vertical ? 'column-gap' : 'row-gap', name, `${node.crossGap}px`));
   }
 
   /*
@@ -603,10 +608,11 @@ export function assertionsFor(at, ctx) {
   // (INSIDE, in the layout), all round at one width with square corners; any other no CSS channel paints, said
   const gradedStroke = strokes && strokes[0] && typeof strokes[0] === 'object' && /^GRADIENT_/.test(strokes[0].type || '');
   if (gradedStroke) {
-    const unsaid = taken.indexOf(null);
+    const unsaid = taken.indexOf(null), said = taken.filter((x) => x !== null);
     const square = !node.radius || (Array.isArray(node.radius) ? node.radius.every((r) => !r) : false);
-    if (unsaid >= 0) put('text', 'border-image-source', widthAt(unsaid));
-    else if (node.strokeAlign === 'INSIDE' && borderRoom(node) && taken.every((x) => x > 0 && x === taken[0]) && square && !(node.dashed && node.dashed.length)) {
+    const paints = node.strokeAlign === 'INSIDE' && borderRoom(node) && said.every((x) => x > 0 && x === said[0]) && square && !(node.dashed && node.dashed.length);
+    if (paints && unsaid >= 0) put('text', 'border-image-source', widthAt(unsaid));
+    else if (paints) {
       SIDES.forEach((side, i) => put('strokeWidth', `border-${side}-width`, widthAt(i), bound(node, 'strokeWeight', i) || strokeWidths(node)[i]));
       if (/^GRADIENT_(LINEAR|RADIAL)$/.test(strokes[0].type)) gradient(strokes[0], 'gradient stroke', 'borderGradient', 'border-image-source');
       else out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: `a ${strokes[0].type.toLowerCase().replace(/_/g, ' ')} stroke, which no CSS gradient draws as Figma does` });
@@ -615,14 +621,16 @@ export function assertionsFor(at, ctx) {
   else if (strokes) {
     const colour = V.colour(strokes[0]);
     const weights = strokeWidths(node);
-    const isLine = node.type === 'VECTOR' && (flat(node.w) || flat(node.h));
+    const isLine = lineSide(node) >= 0;
     const align = isLine ? 'INSIDE' : node.strokeAlign;
     if (node.type === 'VECTOR' && !isLine) {
       put('colour', 'stroke', colour, strokes[0]);
       put('strokeWidth', 'stroke-width', widthAt(0), bound(node, 'strokeWeight', 0) || weights[0]);
     } else {
-      let on = weights.map((w) => w === null || w > 0);   // (a width not recorded is a stroke all the same, its width said unresolved)
-      if (isLine) on = flat(node.h) ? [true, false, false, false] : [false, false, false, true];
+      // (a token's width in the mode asked, which may draw a side the walk's own mode did not; one not recorded is a stroke
+      // all the same, its width said unresolved)
+      let on = weights.map((w, i) => { const r = widthAt(i); return r.value === undefined ? w === null || w > 0 : parseFloat(r.value) > 0; });
+      if (isLine) on = SIDES.map((_, i) => i === lineSide(node));
       if (align === 'OUTSIDE' && ancestors.length) {
         // cut off at a clipping ancestor's edge, whichever generation it is
         let x = node.x || 0, y = node.y || 0;
@@ -743,8 +751,8 @@ export function assertionsFor(at, ctx) {
       const via = (key, fallback) => {
         const b = style.bound && style.bound[key];
         if (!b) return { value: fallback };
-        const v = V.raw(b.name, V.typeTier);
-        return v === undefined ? { unresolved: b.name } : { value: v };
+        const { value: v, unread } = V.token(b.name, V.typeTier);
+        return v === undefined ? { unresolved: unread || b.name } : { value: v };
       };
       const family = via('fontFamily', style.family);
       const size = via('fontSize', style.size);
@@ -809,7 +817,7 @@ export function assertionsFor(at, ctx) {
   else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
   // dashed on the edge the stroke draws, the first side with a weight
   if (node.dashed && drawsStroke(node)) {
-    const first = taken.findIndex((w) => w === null || w > 0);
+    const first = lineSide(node) >= 0 ? lineSide(node) : taken.findIndex((w) => w === null || w > 0);
     // (a side of no recorded width may draw none, so which side comes first is not known)
     if (taken[first] === null) put('text', `border-${SIDES[first]}-style`, widthAt(first));
     else if (first >= 0) add('text', `border-${SIDES[first]}-style`, 'dashed', 'dashed', { hint: 'border-style: dashed' });
@@ -936,7 +944,7 @@ export function assertionsFor(at, ctx) {
  * half of it for CENTER (A21). The width is the side's weight or its token (A1).
  */
 function ringAssertions({ node, parent, ancestors = [] }, ctx) {
-  const V = (ctx.values && ctx.values.at && ctx.values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {}))) || ctx.values;
+  const V = valuesAt(ctx.values, node, ancestors);
   const name = bound(node, 'strokeWeight', 0);
   const width = widthOf(node, V, 0);
   const colour = V.colour((node.strokes || [])[0]);

@@ -592,11 +592,11 @@ ok('a recorded stroke width is what the box was walked with: a token that resolv
   const wide = { children: [{ name: 'A', type: 'FRAME', x: 1, y: 1, w: 40, h: 8, sizing: 'FIXED/FIXED' }] }, four = (n) => ({ bindings: { strokeWeight: [n, n, n, n] } });
   return box({ strokeSides: [1, 1, 1, 1], ...four('Stroke/none such') }) === 'center' && box({ strokeSides: [1, 0, 0, 0], ...wide, ...four('Stroke/2') }) === 'center' && box({ ...wide, ...four('Stroke/2') }) === undefined;
 })());
-ok('children that fit only if a stroke of no recorded width takes nothing leave the wrap and its line gap unresolved', (() => {
+ok('children that fit only if a stroke of no recorded width takes nothing leave the wrap unresolved, and its line gap to where it is known to break', (() => {
   const kid = (name, x) => ({ name, type: 'FRAME', x, y: 0, w: 50, h: 10, sizing: 'FIXED/FIXED' });
   const box = (o) => of(F({ w: 100, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', wrap: true, gap: 0, crossGap: 4, strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', strokesInLayout: true, children: [kid('A', 0), kid('B', 50)], ...o }));
   const none = box({}), one = box({ strokeWeight: 1 }), flat0 = box({ strokeSides: [0, 0, 0, 0] });
-  return /^unresolved: a stroke/.test(none['flex-wrap']) && /^unresolved: a stroke/.test(none['row-gap']) && one['flex-wrap'] === 'wrap' && one['row-gap'] === '4px' && flat0['flex-wrap'] === undefined;
+  return /^unresolved: a stroke/.test(none['flex-wrap']) && none['row-gap'] === undefined && one['flex-wrap'] === 'wrap' && one['row-gap'] === '4px' && flat0['flex-wrap'] === undefined;
 })());
 ok('a dash whose first side has no recorded width is unresolved, never asserted on the top', (() => {
   const d = (o) => of(S({ dashed: true, strokesInLayout: true, ...o }))['border-top-style'];
@@ -609,6 +609,26 @@ ok('a gradient stroke with no recorded width says so, and one whose width is a t
   const bound = g({ bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } });
   return g({})['border-image-source'] === 'unresolved: a stroke whose width the snapshot does not record' && bound['border-top-width'] === '2px' && !/off the layout/.test(bound['border-image-source'])
     && JSON.stringify(g({ strokeSides: [2, 2, 2, 2], bindings: { strokeWeight: ['No/such', 'No/such', 'No/such', 'No/such'] } })['border-image-source']) === JSON.stringify(bound['border-image-source']);
+})());
+ok('a gradient stroke no width would make paintable says that, not that its width is missing', (() => {
+  const paint = { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#000000' }, { position: 1, color: '#ffffff' }] };
+  const g = (o) => Object.entries(of(F({ strokes: [paint], strokeAlign: 'INSIDE', strokesInLayout: true, ...o }))).filter(([k]) => /border-image|box-shadow/.test(k)).map(([, v]) => String(v)).join();
+  return !/whose width/.test(g({ strokeAlign: 'OUTSIDE' })) && /unresolved/.test(g({ strokeAlign: 'OUTSIDE' })) && !/whose width/.test(g({ strokeSides: [1, null, 0, 0] })) && /whose width/.test(g({}));
+})());
+ok('a dashed line is dashed on the one side its border is on', (() => {
+  const d = (o) => of({ name: 'L', type: 'VECTOR', sizing: 'FIXED/FIXED', strokes: ['Colour/Text/inverse'], strokeAlign: 'CENTER', strokeSides: [1, 1, 1, 1], dashed: true, ...o });
+  const v = d({ w: 0, h: 40 }), h = d({ w: 40, h: 0 });
+  return v['border-left-style'] === 'dashed' && v['border-top-style'] === undefined && v['border-left-width'] === '1px' && h['border-top-style'] === 'dashed' && h['border-left-style'] === undefined;
+})());
+ok('a side whose width is a token is drawn at the token\'s, though it was walked at nothing in another mode', (() => {
+  const g = of(S({ strokeSides: [0, 0, 0, 0], strokesInLayout: true, bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } }));
+  return g['border-top-width'] === '2px' && g['border-left-width'] === '2px';
+})());
+ok('a token two collections hold is read in the one the layer binds it from, and is unresolved, both named, where none is recorded', (() => {
+  const both = { ...SNAPSHOT, collections: { ...SNAPSHOT.collections, other: { modes: ['Value'], values: { Value: { 'Colour/Text/inverse': '#0000ff', 'Spacing/12': 12 } } } } };
+  const bg = (collections, ctx = { snapshot: both }) => of(F({ fills: ['Colour/Text/inverse'], pad: [12, 12, 12, 12], bindings: { pad: ['Spacing/12', 'Spacing/12', 'Spacing/12', 'Spacing/12'] }, ...(collections && { collections }) }), ctx);
+  return bg({ 'Colour/Text/inverse': 'other' })['background-color'] === 'rgba(0, 0, 255, 1)' && bg({ 'Colour/Text/inverse': 'c' })['background-color'] === 'rgba(18, 18, 18, 1)'
+    && /^unresolved: Colour\/Text\/inverse, which c and other each hold/.test(bg()['background-color']) && bg()['padding-top'] === '12px';
 })());
 // covers probe: backdrop-filter
 ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow', (() => {
@@ -827,15 +847,16 @@ ok('a runtime layer keeps its box and loses its state-dependent paint', (() => {
 ok('a vector\'s outline, paths and each path\'s fill rule and data are declared, carried for the component contract', ['outline', 'paths', 'windingRule', 'data'].every((k) => SPEC_KEYS[k] && SPEC_KEYS[k].why && SPEC_KEYS[k].why.because === 'carried'));
 
 { // a builder's hint names a token the build writes per collection by the collection the layer records (snapshot 0.96.0)
-  const hintOf = (node, ctx) => (doc(node, '$root', {}, ctx).assertions.find((a) => /gap/.test(a.prop)) || {}).hint;
+  const hintOf = (node, ctx) => (doc(node, '$root', {}, { ...ctx, snapshot: snap }).assertions.find((a) => /gap/.test(a.prop)) || {}).hint;
   const node = (collections) => F({ layout: 'HORIZONTAL', gap: 12, bindings: { gap: 'Spacing/12' }, children: two, ...(collections && { collections }) });
   // (the prefixed names and the slugs from a real build of a snapshot: writeDtcg, then names.mjs prefixedIn and slugsOf)
   const { mkdtempSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
   const { writeDtcg } = await import('../tokens/from-snapshot.mjs'), { prefixedIn, slugsOf } = await import('../tokens/names.mjs');
+  // (they agree in the mode asked, so the value is read with no collection recorded, and differ in the other, so each is written)
   const snap = { _meta: { file: 'x', fileId: 'x' }, collections: {
-    Primitives: { modes: ['Value'], values: { Value: { 'Spacing/12': 12 } }, alias: {} },
-    Brand: { modes: ['Value'], values: { Value: { 'Spacing/12': 14 } }, alias: {} },
-    '🌮 Brand': { remote: true, modes: ['Value'], values: { Value: { 'Spacing/12': 16 } }, alias: {} },
+    Primitives: { modes: ['Dark', 'Light'], values: { Dark: { 'Spacing/12': 12 }, Light: { 'Spacing/12': 12 } }, alias: {} },
+    Brand: { modes: ['Dark', 'Light'], values: { Dark: { 'Spacing/12': 12 }, Light: { 'Spacing/12': 14 } }, alias: {} },
+    '🌮 Brand': { remote: true, modes: ['Dark', 'Light'], values: { Dark: { 'Spacing/12': 12 }, Light: { 'Spacing/12': 16 } }, alias: {} },
   }, textStyles: [], paintStyles: [], effects: [] };
   const dir = mkdtempSync(join(tmpdir(), 'adapt-dtcg-'));
   writeDtcg(snap, dir);

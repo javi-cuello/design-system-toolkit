@@ -86,7 +86,8 @@ export function applyKind(d, block) {
     if (CODE_ONLY.has(p.type)) out.only = 'code';
     else if (CODE_ONLY.has(d.type)) out.only = 'both';
     if (p.type === 'enum' && !d.values.length) { out.values = p.values; out.default = p.default; }
-    else if (p.type === 'enum') out.default = d.values.includes(d.default) || (d.type === 'enum' && d.default == null) ? d.default : d.values[0];   // (a default not recorded stays so)
+    // (the option its default names, an on/off's in either spelling; one no option names, or not recorded, is none: §D 15)
+    else if (p.type === 'enum') out.default = d.values.find((v) => (d.type === 'boolean' ? String(v).toLowerCase() === String(d.default) : v === d.default)) ?? null;
     else if (p.type === 'boolean') out.default = d.type === 'boolean' ? d.default : p.default;
     else out.default = null;
     if (p.type !== 'boolean') out.axis = false;
@@ -233,13 +234,14 @@ export function toContract(component, drafts, base = {}, parts = null) {
     if (Object.keys(folded).length) rest[name] = folded; else delete rest[name];
   }
   // a default given here is no longer one the contract could not say; a prop removed has none to miss
+  const OF = { 'boolean-default': 'boolean', 'text-default': 'string' };   // (each said of one kind of prop, derive.cjs)
   if (rest.unstated && Array.isArray(rest.unstated.gaps)) {
     // (found by the key it was read under: another prop may have taken its name since)
     const gaps = rest.unstated.gaps.flatMap((g) => {
-      const at = /^props\.(.+)\.default$/.exec(g.at);
+      const at = /^props\.(.+)\.default$/.exec(g && g.at);
       if (!at) return [g];
       const d = drafts.find((x) => x.was === at[1]), k = d && propKey(drafts, d), p = k && props[k];
-      return p && p.default === undefined && (g.kind !== 'boolean-default' || p.type === 'boolean') ? [{ ...g, at: `props.${k}.default` }] : [];
+      return p && p.default === undefined && (!OF[g.kind] || OF[g.kind] === p.type) ? [{ ...g, at: `props.${k}.default` }] : [];
     });
     if (gaps.length || Object.keys(rest.unstated.assisted || {}).length) rest.unstated = { ...rest.unstated, gaps }; else delete rest.unstated;
   }
