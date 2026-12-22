@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
+import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
 import { flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
@@ -379,7 +380,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
     && keyed.every((r) => typeof r[3] === 'string'));
   // (end to end, as the reading runs it: tok's record for a part's field, `<id>.<field>`, given to the part, then held to
   // its component as derive holds the design, under the library's build that the mains carry: the override kept)
-  { const fs = await import('node:fs'), src = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  { const fs = await import('node:fs'), src = sourceOf('from-code.mjs');
     const { ownStyling, byComponentName, writtenOf } = createRequire(import.meta.url)('./derive.cjs');
     const main = { component: 'Dialog', anatomy: { root: { kind: 'container', background: 'border/default', collections: { 'border/default': 'Theme' } } }, variants: [], props: {} };
     const read = (heldAt, written) => { const x = heldOn('dlg', { kind: 'instance', component: 'Dialog', background: 'border/default' }, heldAt); return ownStyling({ dlg: x }, byComponentName([main], { written })).dlg; };
@@ -1213,7 +1214,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
 // asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot (the
 // design's name only parts two names the var itself names, namedBy's `designed`)
-{ const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8'), main = src.slice(src.indexOf('async function main()'));
+{ const src = sourceOf('from-code.mjs'), main = src.slice(src.indexOf('async function main()'));
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
     !/designTokenFor\(/.test(main) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(main)); }
 // 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
@@ -1223,7 +1224,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   ok('a mode the collection lacks reads its recorded default mode, a one-mode collection its one, else no value but every mode\'s',
     row('x')[1] === '#ffffff' && row('y')[1] === 4 && row('z')[1] === undefined && JSON.stringify(row('z')[4]) === '[1,2]'); }
 // 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
-{ const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+{ const src = sourceOf('from-code.mjs');
   ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',
     !/fontSize\)\s*(\|\||\?\?)\s*16\b/.test(src) && /the root font size could not be read/.test(src)); }
 // 2026-12-11 (no guesses): a path no fill-rule is written for is SVG's initial nonzero on a project's code; NONE only on the
@@ -1479,7 +1480,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
     ownImage(art, {}) && ownImage(face, { Photo: true }) && !ownImage(face, {}) && !ownImage(plain, {}) && !ownImage(null, {}) && ownImage(card, {}, byName) && !ownImage(card, {}));
   ok('…nor where a prop the instance leaves unsaid chooses whether it draws one (its default an image: to-figma picks the image variant by the reading)',
     !ownImage(faced, {}) && ownImage(faced, { Photo: true }));
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('…and the reading leaves it out on an instance there', /if \(x\.kind === 'instance' && x\.image && ownImage\(mainOf\(x\.component, x\.key\), x\.with, mainOf\)\) delete x\.image;/.test(src));
 }
 {
@@ -1500,7 +1501,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   // a slot and a container are one box to the design's zero tokens: a slot the code draws as a plain box (no slot mark)
   // takes the design's zero padding and corner as a container does, so the kind is its one row (2026-12-01: a slot read
   // as a container kept a padding of 0 and no corner, two rows more on 3 components); a text or an instance is never a box
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a slot against a container is one kind for the design\'s zero tokens; a text against a container, or an instance, is not',
     zeroKin('slot', 'container') && zeroKin('container', 'slot') && zeroKin('text', 'text') && !zeroKin('text', 'container') && !zeroKin('instance', 'slot'));
   ok('…and both design-zero-token passes hold parts to it, never to kinds equal', (src.match(/zeroKin\(fe\.kind, e\.kind\)/g) || []).length === 2 && !/fe\.kind === e\.kind\) zeroFill/.test(src));
@@ -1528,7 +1529,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
     && !undrawnLayer({ side: 'left', align: 'start' }, { ...design, invalid: [] })
     // (an axis with no values listed reaches no combination: never said undrawn on nothing)
     && !undrawnLayer({}, { props: { side: { type: 'enum' } }, invalid: [{ side: 'left' }] }));
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('…and design-zero-token takes nothing for such a layer', src.includes("for (const v of fromCode.variants || []) {\n        if (undrawnLayer(v.when, figmaContract)) continue;"));
 }
 {
@@ -2677,7 +2678,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       && !drawnShape({ kind: 'container' }, { self: true, ellipse: true }, false) && !drawnShape({ kind: 'text' }, { self: true, unspoken: true }, false)); }
   { const x = { kind: 'container' }, A = assistsOf();
     ok('drawnShape: on a project\'s code (no self) an empty aria-hidden box is its own convention, left to asShape, which takes the design\'s kind under design-kind (the call site: design-shape only for a drawing the code said is one)',
-      /A\.take\(aDrawing \? 'design-shape' : 'design-kind', /.test((await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8')) &&
+      /A\.take\(aDrawing \? 'design-shape' : 'design-kind', /.test(sourceOf('from-code.mjs')) &&
       !drawnShape(x, { unspoken: true, ellipse: true }, false) && x.kind === 'container'
       && A.take('design-kind', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
       && JSON.stringify(A.out()['design-kind']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
@@ -3431,7 +3432,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && farEdge(-1, { inLayout: true, ...borderSides([0, 1, 0, 3], true) }, 'end') === 2);
   // (the walk runs in the page, so borderSides goes in as source, as paddingOf does; and the width tokens ask each side
   // by the box's direction: right to left, Figma's end is the left)
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('the page\'s walk is handed borderSides and reads a border with it; each width\'s token is asked of its side by direction',
     src.includes('[paddingOf, borderSides] = new Function(`return ${paddingSrc}`)()') && src.includes('`[${paddingOf.toString()}, ${borderSides.toString()}]`')
     && /e\.border = \{ color, \.\.\.borderSides\(bw, s\.direction === 'rtl'\)/.test(src) && src.includes("(boxRtl ? ['top', 'left', 'bottom', 'right'] : ['top', 'right', 'bottom', 'left'])[i]")
@@ -3580,7 +3581,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // covers from-code: instance-overrides
   ok('a placed component drawing no stroke its component draws reads as the stroke cleared; nothing else does, and the mark is gone',
     a.b.border === 'none' && a.p.border === undefined && a.s.border.color === 'x' && !Object.values(a).some((x) => 'strokeless' in x));
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('…its stroke read as drawn, before its outline is left to its component (the browser\'s own auto ring no stroke of it)', src.includes("boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true;")
     && src.includes('readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept('));
   ok('…and a part Figma says cleared that code draws nothing for is the same: both draw nothing',
@@ -3629,7 +3630,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const C = { component: 'Card', props: {}, anatomy: { root: { kind: 'container', overflow: 'hidden' } }, variants: [] };
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const a = readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Card', clipless: true }, p: { kind: 'instance', component: 'Plain', clipless: true }, h: { kind: 'instance', component: 'Card', overflow: 'hidden' } }, (n) => (n === 'Card' ? C : n === 'Plain' ? P : null));
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a placed component computing no clip its component draws reads as the clip stopped; nothing else does, and the mark is gone',
     a.c.overflow === 'visible' && a.p.overflow === undefined && a.h.overflow === 'hidden' && !Object.values(a).some((x) => 'clipless' in x)
     && src.includes("if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true;"));
@@ -3640,7 +3641,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const C = { component: 'Item', props: {}, anatomy: { root: { kind: 'container', blend: 'darken' } }, variants: [] };
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const a = readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Item', blendless: true }, p: { kind: 'instance', component: 'Plain', blendless: true }, d: { kind: 'instance', component: 'Item' } }, (n) => (n === 'Item' ? C : n === 'Plain' ? P : null));
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a placed component computing no blend its component draws reads as the blend set back; nothing else does, and the mark is gone',
     a.c.blend === 'normal' && a.p.blend === undefined && a.d.blend === undefined && !Object.values(a).some((x) => 'blendless' in x)
     && src.includes("if (cs.mixBlendMode === 'normal') ie.blendless = true;"));
@@ -3653,7 +3654,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const mains = (n) => (n === 'Item' ? C : n === 'Plain' ? P : null);
   const a = readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Item', opaque: true }, p: { kind: 'instance', component: 'Plain', opaque: true }, d: { kind: 'instance', component: 'Item', opacity: 0.38 } }, mains);
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a placed component computing opacity 1 where its component\'s root is dimmed reads as set back to 1; nothing else does, and the mark is gone',
     a.c.opacity === 1 && a.p.opacity === undefined && a.d.opacity === 0.38 && !Object.values(a).some((x) => 'opaque' in x)
     && src.includes('if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;'));
@@ -3671,7 +3672,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const read = (squared) => readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Track', squared: true }, p: { kind: 'instance', component: 'Plain', squared: true }, d: { kind: 'instance', component: 'Track', radius: 4 } }, (n) => (n === 'Track' ? C : n === 'Plain' ? P : null), undefined, { squared });
   const a = read(true), project = read(false);
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a placed component computing square corners its component rounds reads as squared off, 0; nothing else does, and the mark is gone',
     a.c.radius === 0 && a.p.radius === undefined && a.d.radius === 4 && !Object.values(a).some((x) => 'squared' in x)
     && src.includes("if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true;"));
@@ -3699,7 +3700,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     loud: read(reading({ comp: 'Loud' })), full: read(reading({ comp: 'Full' })), placedOff: read(reading(), design('State/Disabled/opacity', 'True')), hostOn: read(reading(), design(null)),
     full100: read(reading(), design('State/Full/opacity')),
   };
-  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('from-code.mjs');
   ok('a control a disabled host places, disabled in code with no dim of its own, reads at its enabled state; the mark is gone',
     on.with.Disabled === 'False' && on.opacity === undefined && !('enabledAs' in on) && src.includes('inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);\n'));
   const wrong = Object.entries(kept).filter(([, x]) => x.with.Disabled !== 'True' || 'enabledAs' in x).map(([k]) => k);
@@ -3739,7 +3740,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const open = swappedRead({ ...I, component: 'Other', anatomy: { ...I.anatomy, root: { kind: 'container' } } }), shut = swappedRead({ ...I, component: 'Other' });
   ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden where that one does not clip, nothing where it does', (open['tip/info'] || {}).overflow === 'hidden' && (shut['tip/info'] || {}).overflow === undefined, JSON.stringify([open, shut]));
 }
-{ const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+{ const src = sourceOf('from-code.mjs');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }
 // the self page (site.mjs selfSiteFiles, from-code's render): what it serves and when it loads again
 { const { pageReusable } = await import('./from-code.mjs');
@@ -3788,7 +3789,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('and the component, its tier and its container', ['name', 'tier', 'container'].every((k) => selfPageCode({ ...parts, [k]: 'x' }) !== code));
   ok('and the colour scheme the tab is pinned to (the project\'s modes map a tier to dark: every light answer kept before misses)', selfPageCode({ ...parts, scheme: 'dark' }) !== selfPageCode({ ...parts, scheme: 'light' }));
   // (and the self reading keys its page by it, given the scheme live pins: an inline list beside it would pass the cases above)
-  const fs = await import('node:fs'), text = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const fs = await import('node:fs'), text = sourceOf('from-code.mjs');
   ok('the self reading\'s page key is selfPageCode\'s, with the scheme live pins the tab to', /code: selfPageCode\(\{ draw: src\.draw, live, faces, scheme: schemeOf\(tier, project\.schemes\)/.test(text) && (text.match(/pageCode\(\)/g) || []).length === 1 && /const scheme = schemeOf\(tier, project\.schemes\);/.test(text));
   // (another component's parts drawn only for those the page serves: every other one's mapping drawn was 106 of a badge's
   // 114 s with every answer kept, and none of them can be met on the page, which serves selfSiteFiles' closureOf alone)
@@ -3803,7 +3804,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // (a run every answer of which the read cache kept times no reading: 4–22 s warm against 114–918 s cold, written over the
   // cold one, ordered eval's next cache-missing queue by warm times and flipped the files as the cache did)
   ok('secondsStale: a run that never went to Chrome is never stale, whatever is stored', !secondsStale(118, 4, false) && !secondsStale(null, 4, false) && secondsStale(118, 4, true) && secondsStale(118, 4));
-  const text = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  const text = sourceOf('from-code.mjs');
   ok('from-code writes a reading\'s seconds only from a run that went to Chrome (no read cache, or it launched one); a fully cached run keeps the stored ones', /const cold = !L\.cache \|\| L\.cache\.stats\.launched;/.test(text) && /writeReport\(out, cold \|\| typeof was !== 'number' \? report : \{ \.\.\.report, seconds: was \}, secondsStale\(was, report\.seconds, cold\)/.test(text));
 }
 { const { customProperties, reachedTokens } = await import('./site.mjs');

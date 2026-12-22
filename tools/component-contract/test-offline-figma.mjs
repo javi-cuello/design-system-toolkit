@@ -2,6 +2,7 @@
 // tools/component-contract/offline-figma.mjs: the Figma leg's drawing run in Node, and the land's gate that draws it under
 // a change's base code and its own; and eval.mjs's guards beside it: an accept that gives up a component accepted as the same only by name, and the Figma
 // leg's ledger line.
+import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
@@ -124,7 +125,7 @@ try {
   ok('…one accepted as the same and not measured at all is lost too', lostOf({ self: { z: 0 } }, { self: {} })[0].why === 'not measured');
   ok('…a leg not measured in this run is left as it is', lostOf({ self: { z: 0 } }, { figma: {} }).length === 0);
   ok('an accept with a loss not named is refused, naming each; named with --lose, it goes through', /b \(1 differing row\(s\)\)/.test(refusedLoss(lost, ['d']) || '') && !/ d \(/.test(refusedLoss(lost, ['d'])) && refusedLoss(lost, ['b', 'd']) === null);
-  const src = fs.readFileSync(path.join(HERE, 'eval.mjs'), 'utf8');
+  const src = sourceOf('eval.mjs');
   ok('…eval.mjs refuses its accept on it and its check says each lost one', /acceptOutcome\(was, readJson\(causesFile\)/.test(src) && /checkOutcome\(was, now, m\.legs\)/.test(src) && /opt\('--lose'\)/.test(src));
 }
 
@@ -134,7 +135,7 @@ try {
   const lines = figmaRoundLines('p', m, { commit: 'abc', date: 'd', at: 'draw' });
   ok('a Figma ledger line: its leg alone, the commit, the same and stale counts, and what wrote it', lines.length === 1 && lines[0].leg === 'figma' && lines[0].commit === 'abc' && lines[0].same === 1 && lines[0].stale === 1 && lines[0].of === 3 && lines[0].at === 'draw', lines);
   ok('…none where the leg has no reading', figmaRoundLines('p', { legs: { figma: {} } }, { commit: 'abc', date: 'd', at: 'accept' }).length === 0);
-  const src = fs.readFileSync(path.join(HERE, 'eval.mjs'), 'utf8');
+  const src = sourceOf('eval.mjs');
   ok('…eval.mjs writes one after a --draw and at an --accept', /at: 'draw'/.test(src) && /at: 'accept'/.test(src));
 }
 // the stand-in's nodes have their type's properties as Figma's typings declare them: what a drawing asks of a node

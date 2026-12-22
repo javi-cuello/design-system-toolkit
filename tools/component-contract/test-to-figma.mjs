@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // tools/component-contract/to-figma.mjs: the plan a contract is drawn from.
+import { sourceOf } from './source-of.mjs';
 import { resetOverridesOf } from '../shared/overrides.mjs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -5175,7 +5176,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
 { // no font is named by the tool: the drawing's code (output) names none, and eval.mjs, which never draws, is read as source because no output of it is a font
   const code = pluginCode(chipContract, {});
   ok('no font is named in the code a drawing runs', !/['"(]Inter\b/.test(code));
-  ok('DELIBERATE (eval.mjs\'s rows come from a live file, nothing of it runs offline here to show a font): no font is named in eval.mjs', !/['"(]Inter\b/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'))); }
+  ok('DELIBERATE (eval.mjs\'s rows come from a live file, nothing of it runs offline here to show a font): no font is named in eval.mjs', !/['"(]Inter\b/.test(sourceOf('eval.mjs'))); }
 { // DELIBERATE (ownFile is off in the stand-in): a drawing made inside the library's own file, which is not published: every import by key is asked of the file's
   // own components, sets, styles and variables first, listed only when the runner says the file is the library's
   const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // measure.mjs: its steps, their order and logs, what stops a project, its exit, its options. Every step is stubbed: no
 // eval runs. Run: node tools/component-contract/test-measure.mjs
+import { sourceOf } from './source-of.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -161,7 +162,7 @@ ok('STAGE: the stage whose exit is the self and second legs', STAGE === 'S2');
 
 // a step's failure is eval.mjs stepFailed's, the rule runAll counts by: 1 is findings, 2 or more a failure
 ok('stepFailed: 0 and 1 are no failure, 2 and a crash\'s 2 are', !stepFailed(0) && !stepFailed(1) && stepFailed(2) && stepFailed(3));
-{ const m = fs.readFileSync(new URL('./measure.mjs', import.meta.url), 'utf8'), e = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
+{ const m = fs.readFileSync(new URL('./measure.mjs', import.meta.url), 'utf8'), e = sourceOf('eval.mjs');
   // a guard on the source, not a behaviour test: the stepFailed identity check above is that
   ok('measure.mjs and eval.mjs runAll read stepFailed, neither spelling rc 2 again', /import \{[^}]*\bstepFailed\b[^}]*\} from '\.\/eval\.mjs'/.test(m) && !/fails: 2|rc >= 2|rc < 2/.test(m) && !/rc < 2|rc >= 2/.test(e.replace(/export const stepFailed = \(rc\) => rc >= 2;/, '')));
   const st = stepsOf('lib-a', where('lib-a'), ['self-twice'], 4);

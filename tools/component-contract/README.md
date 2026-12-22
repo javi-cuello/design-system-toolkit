@@ -142,6 +142,21 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 
 See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
+```
+split by job: import the first name only
+to-markup.mjs   to-markup-props.mjs    what it reads off a contract
+                to-markup-insides.mjs  what a placed component draws
+                to-markup-build.mjs    the element tree
+                to-markup-write.mjs    the tree written out
+eval.mjs        eval-causes.mjs        rows folded to causes
+                eval-compare.mjs       what counts as the same
+                eval-report.mjs        accepts, ledger, report
+                eval-draw.mjs          --draw
+                eval-today.mjs         what is stale
+                eval-legs.mjs          the runs
+source-of.mjs   a split file's whole text, for cases that read it
+```
+
 ## How it fits
 
 - **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Even a pointless-looking prop and a wrapper's part. Differences from the library belong to the comparison and audit. Exclude nothing without asking (maintainer-decreed).

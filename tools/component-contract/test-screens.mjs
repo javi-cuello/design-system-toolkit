@@ -2,6 +2,7 @@
 // node tools/component-contract/test-screens.mjs — the screens leg's drawing (to-figma screenContract + pluginCode's
 // `screen`, S2c): a stored screen drawn on the stand-in for Figma (offline-figma.mjs) as a frame, from the source library
 // by published name, in place by frame id.
+import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { screenContract, pluginCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
@@ -221,14 +222,14 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // cloud screens snapshot clears what it kept when it ends
 {
   const fs = (await import('node:fs')).default;
-  const ev = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), block = ev.slice(ev.indexOf('  if (screensAsked) {'));
+  const ev = sourceOf('eval.mjs'), block = ev.slice(ev.indexOf('  if (screensAsked) {'));
   const at = (re) => { const m = re.exec(block); return m ? m.index : Infinity; };
   const refuse = at(/screenTargetRefusal\(where, label, into, \{ inPlace \}\)/), sameLib = at(/sourceLibrary === into/);
   ok('eval --screens refuses a production target and a target that is the source library before it probes, locks or looks anything up', refuse < at(/probe\(label, into/) && refuse < at(/L\.hold\(/) && refuse < at(/const named = async/) && refuse < at(/const exists = async/) && sameLib < at(/probe\(label, into/), JSON.stringify({ refuse, sameLib }));
   const tf = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), main = tf.slice(tf.indexOf("if (screenAt) { const no = screenTargetRefusal"));
   ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
   const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
-  const evSrc = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), stop = evSrc.indexOf('      broker.stop();');
+  const evSrc = sourceOf('eval.mjs'), stop = evSrc.indexOf('      broker.stop();');
   const tfSrc = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   ok('a to-figma run that would keep parts in a project\'s own file runs only under a caller that clears them (eval, the contract editor)', /if \(into && \(cloud \|\| into !== libKey\) && !process\.env\.TOOLKIT_CLEARS_KEPT\)/.test(tfSrc) && /process\.env\.TOOLKIT_CLEARS_KEPT = 'eval'/.test(evSrc) && /TOOLKIT_CLEARS_KEPT: 'contract-editor'/.test(fs.readFileSync(new URL('../contract-editor/serve.mjs', import.meta.url), 'utf8')) && evSrc.indexOf("process.env.TOOLKIT_CLEARS_KEPT = 'eval';\n    let r;") > 0 && evSrc.indexOf("process.env.TOOLKIT_CLEARS_KEPT = 'eval';\n    let r;") < evSrc.indexOf('try { r = await drawScreens('));
   ok('…and a library the project registers is a library: drawn into in place, never refused as its own file (2026-12-12)', /P\.entries\(\(own\.files \|\| \{\}\)\.library \|\| \[\]\)/.test(evSrc) && /productionFile\(into\) && !libraries\.has\(into\)/.test(evSrc));
@@ -236,7 +237,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   ok('the in-place screens clear is gated on the file, never on the route', /const clearKept = async \(\) => \{ const \{ productionFile \}/.test(evSrc) && !/clearKept = async \(\) => \{ if \(!cloud\)/.test(evSrc));
   ok('a component draw\'s names lookup keeps nothing in the drawn file', /namesOf\(preferredKeys\(c\), \{ at: L\.namesFile\(libKey\), cloud: await cloudFor\(into, \{ keep: false \}\) \}\)/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
   ok('a component draw through the cloud into a project\'s own file clears what it kept there before its session ends (§D 29)', stop > 0 && evSrc.lastIndexOf('if (cd.productionFile(into))', stop) > evSrc.lastIndexOf('const x = await broker.spent();', stop));
-  ok('the cloud screens snapshot clears what it kept in the screens file when it ends, and an in-place cloud draw clears it too', /finally \{ if \(forget\) await exec\(forget, 'clearing what the run kept'\)/.test(mcp) && /finally \{ await clearKept\(\); \}/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')));
+  ok('the cloud screens snapshot clears what it kept in the screens file when it ends, and an in-place cloud draw clears it too', /finally \{ if \(forget\) await exec\(forget, 'clearing what the run kept'\)/.test(mcp) && /finally \{ await clearKept\(\); \}/.test(sourceOf('eval.mjs')));
 }
 // the component path is as it was (round-trip review 4): a binding refused there is said and no value drawn; a layer of
 // one name counted among all, hidden ones too; a `#` name numbered by derive's id
@@ -335,7 +336,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // the read back goes in batches, never one call for a whole file
 {
   const { READ_BATCH } = await import('./eval.mjs');
-  const src = (await import('node:fs')).default.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
+  const src = sourceOf('eval.mjs');
   ok('screens are read back in batches of a few, never all in one call', READ_BATCH > 0 && READ_BATCH <= 10 && /drawn\.slice\(i, i \+ READ_BATCH\)/.test(src));
 }
 // a template's boolean bound to the layer the original bound it to, by path, whatever that layer is named

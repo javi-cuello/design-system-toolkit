@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // eval.mjs: its field key, its counts, and the ratchet that holds them. Run: node tools/component-contract/test-eval.mjs
+import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -99,7 +100,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   { const asked = []; const late = (_, ms) => { asked.push(ms); return ms ? 'Google Chrome 158.0.1' : ''; };
     ok('installedChrome: a Chrome that gave no version in time is asked once more, longer; one that never does is null', installedChrome(late) === 158 && asked.length === 2 && asked[1] === 60000 && installedChrome(() => '') === null);
     // (a reading's cache key and its report's record ask it so too, never the one short ask)
-    const reader = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+    const reader = sourceOf('from-code.mjs');
     ok('the reader asks the Chrome\'s version only through installedChrome', (reader.match(/\.installedChrome\(\)/g) || []).length === 2 && !/chromeMajor|chromeVersion/.test(reader)); }
   ok('closureOf: a component and what it places, transitively; hashes asked for some are theirs, from their closure\'s own only', JSON.stringify([...closureOf(lib, ['a', 'gone'])].sort()) === '["a","b","c"]' && JSON.stringify(part) === JSON.stringify({ a: before.a }));
   // a variant that swaps an instance to another component names it in its set (`icon.component`): placed too
@@ -505,7 +506,7 @@ ok('a component measured since the accept is held until accepted; one that came 
     ok('--mechanisms: the phase is read on the self leg by name, whatever leg comes first; a project with stale self readings says not computed, with how many; one read without the self leg says so',
       selfSecond.self && 'p:tag' in selfSecond.self.by && /^ {2}phase p: (none|detail|mechanics) — /.test(lines[0])
       && lines[1] === '  phase q: not computed — 1 stale reading(s)' && lines[2] === '  phase s: not computed — the self leg not read (--legs without self)'
-      && /const results = \{\}|results = \{\};/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')) && /for \(const l of phaseLines\(results\)\) console\.log\(l\)/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')), lines); }
+      && /const results = \{\}|results = \{\};/.test(sourceOf('eval.mjs')) && /for \(const l of phaseLines\(results\)\) console\.log\(l\)/.test(sourceOf('eval.mjs')), lines); }
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } } }));
   ok('a reading with no inputs recorded is stale once today\'s are known', /before its inputs were recorded/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
   const firstText = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8'), key2 = (i) => createHash('sha1').update(`${i}\0${firstText}`).digest('hex');
@@ -1736,7 +1737,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
 // every measure of the Figma leg reads its inputs as the report does, each drawing keyed into the file it was drawn into
 // (figmaToday): the draw's ledger line, keyed without it, read every reading stale on every draw of 2026-12-01. Only
 // figmaToday and draw's own check of what it drew call figmaInputs
-{ const src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
+{ const src = sourceOf('eval.mjs');
   const calls = [...src.matchAll(/(?<!function )figmaInputs\(where/g)].length;
   ok('every Figma-leg measure goes through figmaToday: figmaInputs is called only there and in draw', calls === 2 && /export const figmaToday = [^\n]*figmaInputs\(where/.test(src) && /const from = figmaInputs\(where, only, settings, undefined, \{ into \}\)/.test(src), calls); }
 { const { figmaInputs } = await import('./eval.mjs');

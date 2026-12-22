@@ -1,0 +1,661 @@
+/* What to-markup.mjs reads off a contract before it writes: the component's names in code, its icons and where they come from,
+   its props, what it cannot say, and what a placed component is given. Reached through to-markup.mjs only. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { partsOf, controlOf, unsaidSettings, HOUSE, entryOf, disabledKey, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
+import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults } from './layers.mjs';
+import { IDENT } from '../shared/prop-attr.mjs';
+import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
+import { snippetBase } from './to-markup-write.mjs';
+// (another library's instance whose insides the contract records is drawn open, its layers this component's own:
+// layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
+const require = createRequire(import.meta.url);
+const str = JSON.stringify;
+
+// (the attributes that say another library's instance drawn open: never on its mark, which says only the glyph passed)
+export const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
+export const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
+export const MODES = require('../tokens/modes.cjs');
+export const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
+export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
+// the naming each framework's markup is written to: a React root is the native element, a class its hook; a web
+// component is a custom element, its parts by data-part
+export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'element' };
+/* How the tree spells a prop and a literal: JavaScript's, or a PHP snippet's (a variable, a single-quoted string that
+   nothing in it is read in), with the names a Kirby snippet is handed already (kirby, site, page, slot, slots) and the
+   ones it binds itself taken. */
+export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
+export const JS = { ref: (n) => n, str, taken: new Set() };
+export const PHP = { ref: (n) => `$${n}`, str: phpStr, php: true, taken: new Set(['kirby', 'site', 'page', 'slot', 'slots', 'attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']) };
+export const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
+// a name code can use: a component's, from its words (one that starts with a digit is given a letter)
+export const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C${p}`; };
+// a component that holds no box of its own is phrasing content (a span), so it may sit in a button or a line of text
+// (a swap's default drawn open as its fallback (layers.mjs openForeign) is the mark it was: no box of this component's)
+export const phrasing = (c) => ![...Object.entries(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.entries(v.add || {}))].some(([id, e]) => id !== 'root' && !e.fallback && (e.kind === 'container' || e.kind === 'slot'));
+// (the folder the store holds it under, where the library says it; else the one its name makes)
+export const placedFolder = (placed) => placed.folder || require('../snapshot/store.cjs').folderOf(placed.component, placed.platform || null);
+// the name code knows a component by: its own, and the key suffix of its folder where another of its library shares
+// it (store.cjs foldersOf), so two of one name never export or import one identifier
+// (whether a placed contract is the component itself: by its folder, as two of one name are two components)
+export const isSelf = (m, c) => !!m && placedFolder(m) === placedFolder(c);
+export const codeName = (c) => { const s = c.folder && require('../snapshot/store.cjs').clashSuffixOf(c.folder, c.component, c.platform || null); return s ? `${c.component} ${s}` : c.component; };
+// a control that draws no words of its own: its name is the caller's to give, and its type requires it
+// (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
+// (a group drawn in its ARIA role, an optgroup outside a select, has no native label: its own words, a visible title, name it
+// by aria-labelledby, titlePartOf; one with none takes its name from its caller as an icon-only control does)
+export const titlePartOf = (c) => [...partsOf(c).values()].find((x) => x.e.kind === 'text' && !x.inside && !x.slotted) || null;
+export const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
+/* The accessible names a component requires from its caller, in code (figma-standard rule 40; Figma states none: delegated
+   by the person, agreed between the round-trip session and a project's session, 2026-12-17): an icon-only control's own, `label`,
+   its aria-label; and, for each control (or holder of one) it places itself, one named camelCase(part id) + the placed
+   one's name (`iconButton_2Label`, a holder's holder `toolbarCloseLabel`), passed down as that one's (`passes`, at
+   `part`). Only the component each part places in the base: one a variant swaps in requires none here. React's type
+   requires each, so none is a gap (eval lists them, requiredIn); the snippet, untyped, says them. Tested by test-to-markup.mjs. */
+const partArg = (id) => { const m = /^(.*?)(_\d+)?$/.exec(String(id)); return camel(m[1]) + (m[2] || ''); };
+export function callerNamesOf(c, library = {}, seen = new Set()) {
+  if (seen.has(placedFolder(c) || c.component)) return [];
+  const out = iconOnlyOf(c) ? [{ name: 'label', part: null, passes: null }] : [];
+  if (!library || !Object.keys(library).length) return out;
+  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+  const inside = (id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
+  const deeper = new Set([...seen, placedFolder(c) || c.component]);
+  for (const [id, e] of Object.entries(all)) {
+    const m = e && e.kind === 'instance' && !inside(id) ? placedOf(library, e) : null;
+    if (!m || isSelf(m, c)) continue;
+    for (const x of callerNamesOf(opened(m, library), library, deeper)) out.push({ name: partArg(id) + x.name[0].toUpperCase() + x.name.slice(1), part: id, passes: x.name });
+  }
+  return out;
+}
+/* What eval lists as required from the caller beside a reading's `unsaid` (to-markup callerNamesOf): each name, at the part
+   it passes to (`root`, its own). Tested by test-to-markup.mjs. */
+export const requiredIn = (c, { library = {} } = {}) => callerNamesOf(opened(c, library), library).map((x) => ({ at: x.part || 'root', name: x.name }));
+/* The project's own icons (report 3112f751), kept on the library under ICONS (a symbol: no reader of its components
+   meets it): `named`, each icon component by the name an instance records for it (store.cjs iconComponentName: the
+   page the store's `owns.iconPage` names and a set its `owns.icons` lists; a name two sets give, none), `names`, the
+   same with those too, `keyed`, each set's files by its key (the store's `owns.iconFiles`: `{ stem, files }` by size,
+   two sets of one name each `<slug>-<suffix of its key>-<size>.svg`, store.cjs iconFilesOf), `sizes`, each name's
+   sizes as the store records them (`owns.iconSizes`), `files`, the SVGs paths.icons holds (the store writes each
+   `<slug of its set>-<size>.svg`), `svg`, a file's elements as the markup draws them (svgTree; null where it holds
+   anything else), and `call`, how the markup draws the project's icon, else `why` it is not known. Only what those
+   state: a Kirby snippet in the component folder paths.icons sits in (its `<folder>.php`, called `<prefix>/<folder>`
+   as every component's snippet is) that builds the file it reads as `'<icons>/' . $<name> . '-' . …$<size>… . '.svg'`,
+   both variables its caller's (`$x ?? …`); web components and React draw the stored file itself in place (`inline`,
+   the person's ruling of 2026-12-15: what ships is what the self leg measures); any other framework's call, or a
+   snippet that says none, is unknown. No paths.icons, or no such folder: null, and no icon is taken for the project's.
+   Tested by test-to-markup.mjs. */
+export const ICONS = Symbol('the project\'s own icons');
+/* Why Figma says a placed component is in no library the project reads (snapshot-standard: the store's tokens
+   `_meta.unreadKeys`, written at each library delivery with a token, deliver.cjs unreadOrigins, by version.cjs
+   componentOrigin): kept on the library under ORIGINS, key → { status: 200, file } | { status: 403 } | { status: 404 },
+   read by `originsOf(tokens)`; none recorded, null, and the gap says no cause. Tested by test-to-markup.mjs. */
+export const ORIGINS = Symbol('why Figma says a placed component is in no library the project reads');
+export const originsOf = (tokens) => { const u = tokens && tokens._meta && tokens._meta.unreadKeys; return u && typeof u === 'object' ? new Map(Object.entries(u)) : null; };
+const originSaid = (library, key) => {
+  const o = key && library && library[ORIGINS] && library[ORIGINS].get(key);
+  if (!o) return '';
+  if (o.status === 200) return ` (Figma's REST API places its key in library file ${o.file}, which the project does not route)`;
+  if (o.status === 403) return " (Figma's REST API refuses its key, 403: it is published in a library this Figma account cannot open)";
+  if (o.status === 404) return " (Figma's REST API finds no published component with its key, 404: local to the file it sits in, unpublished or deleted)";
+  return '';
+};
+export function projectIcons({ icons, components = null, tokens = null, naming = {}, framework = null } = {}) {
+  if (!icons || !fs.existsSync(icons) || !fs.statSync(icons).isDirectory()) return null;
+  const STORE = require('../snapshot/store.cjs'), named = new Map(), twice = new Set();
+  for (const { name, page } of STORE.iconComponents(tokens).icons) {
+    const k = STORE.iconComponentName(page, name);
+    if (named.has(k) && named.get(k) !== name) twice.add(k);
+    named.set(k, name);
+  }
+  const names = new Map(named);
+  for (const k of twice) named.delete(k);
+  const keyed = new Map();
+  for (const src of Object.values((tokens && tokens._meta && tokens._meta.sources) || {})) {
+    for (const [key, bySize] of Object.entries((src.owns && src.owns.iconFiles) || {})) {
+      const xs = Object.values(bySize || {}), stem = xs.length && String(xs[0]).replace(/-\d+\.svg$/, '');
+      if (stem) keyed.set(key, { stem, files: bySize });
+    }
+  }
+  // (each set's sizes, one per component or variant of that name, as the store records them: owns.iconSizes, the
+  // snapshot plugin's `Size=` of each variant, else its own frame's width)
+  const sizes = new Map();
+  // (two sources recording one name, as two routed files reading one icon page do, are one record, the longer kept: never
+  // added up into two components of the name, review 2026-12-15)
+  for (const src of Object.values((tokens && tokens._meta && tokens._meta.sources) || {})) for (const [name, xs] of Object.entries((src.owns && src.owns.iconSizes) || {})) { const l = [].concat(xs); if (l.length > (sizes.get(name) || []).length) sizes.set(name, l); }
+  const files = new Set(fs.readdirSync(icons).filter((f) => f.endsWith('.svg'))), trees = new Map();
+  const svg = (f) => { if (!trees.has(f)) trees.set(f, files.has(f) ? svgTree(fs.readFileSync(path.join(icons, f), 'utf8')) : null); return trees.get(f); };
+  return { dir: icons, named, names, keyed, sizes, files, svg, ...iconCallOf({ icons, components, naming, framework }) };
+}
+/* The project's own icons on `library` (projectIcons, under ICONS), as `where` states them (its paths.icons, components
+   and tokens), drawn for `framework`: the one way a reader of the generated code takes them, to-markup's command line
+   (the project's framework), and eval.mjs and from-code's self source (the self leg's, web-components). Returns
+   `library`. */
+export function withProjectIcons(library, where, { framework = null, naming = {} } = {}) {
+  const tokens = where.paths.tokens && fs.existsSync(where.paths.tokens) ? JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) : null;
+  const I = projectIcons({ icons: where.paths.icons, components: where.paths.components, tokens, naming, framework });
+  if (I) Object.defineProperty(library, ICONS, { value: I });
+  return library;
+}
+/* A stored icon's SVG as the markup's tree ({ tag, attrs: [[name, { lit }]], children }), each element one dom.js
+   makes in SVG's namespace (SVG_TAGS) and each attribute a plain value: the file the snapshot exports, drawn as it is.
+   Anything else in it (text, a style or on* attribute, an attribute named twice or by a name no markup takes, an href
+   that points outside the file or a url() that does, an element not among those, markup that does not close), null:
+   never drawn in part, the file being the store's, never trusted. Tested by test-to-markup.mjs. */
+export const SVG_TAGS = ['svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'defs', 'clipPath', 'mask', 'use', 'linearGradient', 'radialGradient', 'stop'];
+export function svgTree(text) {
+  const src = String(text).replace(/<\?xml[^>]*\?>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
+  const tag = /<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g, stack = [{ children: [] }];
+  let at = 0, m;
+  const unescape = (v) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  while ((m = tag.exec(src))) {
+    if (src.slice(at, m.index).trim()) return null;
+    at = tag.lastIndex;
+    const [, close, name, rest, self] = m;
+    if (close) { const top = stack.pop(); if (!top.tag || top.tag !== name || rest.trim()) return null; continue; }
+    if (!SVG_TAGS.includes(name)) return null;
+    const attrs = [...rest.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [a[1], { lit: unescape(a[2] ?? a[3]) }]);
+    // (a link only within the file: an href to a fragment, every url() one, so a stored file reaches nothing outside it)
+    const outside = ([k, { lit }]) => (/(^|:)href$/i.test(k) && !lit.startsWith('#')) || [...lit.matchAll(/url\(\s*['"]?([^'")]*)/gi)].some((u) => !u[1].startsWith('#'));
+    if (attrs.some(([k]) => k === 'style' || /^on/i.test(k) || !/^[A-Za-z_][\w.:-]*$/.test(k)) || new Set(attrs.map(([k]) => k)).size !== attrs.length || attrs.some(outside)) return null;
+    const el = { tag: name, attrs, children: [] };
+    stack[stack.length - 1].children.push(el);
+    if (!self) stack.push(el);
+  }
+  if (src.slice(at).trim() || stack.length !== 1) return null;
+  const [root] = stack[0].children;
+  return stack[0].children.length === 1 && root.tag === 'svg' ? root : null;
+}
+function iconCallOf({ icons, components, naming, framework }) {
+  if (framework === 'web-components' || framework === 'react') return { call: { inline: true }, why: null };
+  if (framework !== 'kirby') return { call: null, why: `how ${framework || 'this framework'}'s markup calls the project's icon component no source states` };
+  const rel = components ? path.relative(components, icons) : '..', folder = rel.split(path.sep)[0];
+  if (!components || !rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).length < 2) return { call: null, why: 'paths.icons is in no component\'s folder, so no icon component is known to read it' };
+  const file = path.join(components, folder, `${folder}.php`);
+  if (!fs.existsSync(file)) return { call: null, why: `${folder}, the folder paths.icons is in, holds no snippet ${folder}.php` };
+  const src = fs.readFileSync(file, 'utf8'), dir = path.relative(path.join(components, folder), icons).split(path.sep).join('/');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), given = (v) => new RegExp(`\\$${v}\\s*\\?\\?`).test(src);
+  const m = new RegExp(`['"]/?${esc(dir)}/['"]\\s*\\.\\s*\\$(\\w+)\\s*\\.\\s*['"]-['"]\\s*\\.\\s*([^;]*?)\\s*\\.\\s*['"]\\.svg['"]`).exec(src);
+  const sizes = m ? [...new Set([...m[2].matchAll(/\$(\w+)/g)].map((x) => x[1]))] : [];
+  if (!m || sizes.length !== 1 || !given(m[1]) || !given(sizes[0])) return { call: null, why: `${folder}.php names no file of paths.icons as <name>-<size>.svg by two variables its caller gives, so how it is called is not known` };
+  return { call: { snippet: `${snippetBase(naming)}/${folder}`, name: m[1], size: sizes[0] }, why: null };
+}
+/* A part that is the project's own icon (projectIcons): an instance whose component, at the base and at each variant
+   that swaps it, adds it or gives it other props, is one of `named`, or, by the key it records, one of `keyed` named on
+   the icon page (`names`: two sets of one name told apart by key, never by name), each at the Size it is given there
+   (the walk's rule for an icon's file, `/Size=(\d+)/`), or, given none anywhere, the one size the store records for it
+   (the key's files where it has them, else owns.iconSizes for a set the icon page holds as one component: its own
+   frame's, `stated`, no Size mark written); its file the key's where the store records one, else its set's name's.
+   `{ at: [{ v, component, key, set, stem, size, file, stated }], call }` where paths.icons holds every file (each one
+   svgTree reads, where the call draws it in place) and the call is known; `{ why, files }` where it is the project's
+   and cannot be drawn so; null where it is
+   not the project's (no ICONS, or a component that is not one of its icons at some variant). */
+export function ownIconOf(c, id, library) {
+  const I = library && library[ICONS], e = at(c, id);
+  // (by its key first: a set the store files by key, of a name the icon page holds; else by its name, held once)
+  const kept = (component, key) => (typeof key === 'string' && I.keyed && I.keyed.has(key) && I.names.has(component) ? I.keyed.get(key) : null);
+  const setOf = (component, key) => (kept(component, key) ? I.names.get(component) : I.named.get(component));
+  if (!I || !e || typeof e.component !== 'string' || setOf(e.component, e.key) == null) return null;
+  const slug = require('../snapshot/spec.cjs').slug;
+  const sizeIn = (w) => (w && typeof w === 'object' && w.Size != null ? String(w.Size) : null);
+  const one = (v, component, key, size) => {
+    const set = setOf(component, key), k = kept(component, key), stem = k ? k.stem : set != null && slug(set);
+    return set == null ? null : { v, component, key: typeof key === 'string' ? key : null, set, stem, size, file: size == null ? null : (k && k.files[size]) || `${stem}-${size}.svg` };
+  };
+  const base = one(null, e.component, e.key, sizeIn(e.with)), list = [base];
+  for (const v of c.variants || []) {
+    const s = v.set || {}, a = (v.add || {})[id];
+    if (!a && !Object.keys(s).some((k) => k === `${id}.component` || k === `${id}.with` || k.startsWith(`${id}.with.`))) continue;
+    const comp = typeof s[`${id}.component`] === 'string' ? s[`${id}.component`] : a && typeof a.component === 'string' ? a.component : e.component;
+    const size = `${id}.with.Size` in s ? (s[`${id}.with.Size`] == null ? null : String(s[`${id}.with.Size`])) : `${id}.with` in s ? sizeIn(s[`${id}.with`]) : a && a.with ? sizeIn(a.with) : base.size;
+    const key = `${id}.component` in s ? s[`${id}.key`] : a && typeof a.component === 'string' ? a.key : e.key;
+    const x = one(v, comp, key, size);
+    if (!x) return null;
+    list.push(x);
+  }
+  // (no Size given anywhere: a set the icon page holds as one component, at one size, is drawn at that size, its own
+  // frame's as the store records it and names its one file; two of a name, one file holds one of them, and two
+  // sizes, nothing says which: the gap)
+  // (a set the store files by key: its own files' sizes, never its namesake's; else the name's, as the store records them)
+  const sizesOf = (x) => { const k = kept(x.component, x.key); return k ? Object.keys(k.files || {}) : (I.sizes && I.sizes.get(x.set)) || []; };
+  const soleSize = (x) => { const xs = sizesOf(x); return xs.length === 1 ? String(xs[0]) : null; };
+  if (list.every((x) => x.size == null) && list.every(soleSize)) for (const x of list) { const size = soleSize(x), k = kept(x.component, x.key); Object.assign(x, { size, file: (k && k.files[size]) || `${x.stem}-${size}.svg`, stated: true }); }
+  const files = [...new Set(list.map((x) => x.file).filter(Boolean))];
+  // (two components of one name sharing one file: only a name the store does not file apart by key)
+  const twice = list.find((x) => x.size == null && !kept(x.component, x.key) && ((I.sizes && I.sizes.get(x.set)) || []).length > 1 && new Set(I.sizes.get(x.set)).size === 1);
+  const unsized = list.find((x) => x.size == null), missing = files.filter((f) => !I.files.has(f));
+  const unread = I.call && I.call.inline ? files.filter((f) => !I.svg(f)) : [];
+  const why = twice ? `${I.sizes.get(twice.set).length} components named ${twice.set} on the icon page and one ${slug(twice.set)}-${I.sizes.get(twice.set)[0]}.svg in paths.icons, which holds one of them, and no Size it is given says which` : unsized ? `no Size it is given${unsized.v ? ' at a variant' : ''} says which of its files draws it` : missing.length ? `no ${missing.join(', ')} in paths.icons` : unread.length ? `${unread.join(', ')} in paths.icons holds more than SVG elements the markup draws as they are` : I.call ? null : I.why;
+  return why ? { why, files } : { at: list, call: I.call };
+}
+/* The project's own icon files a component draws in place (ownIconOf, `inline`), each { file, svg } as paths.icons
+   holds it, by file: what of the project's a drawing of it reads beside its contract (eval.mjs selfKeys). */
+export function ownIconFiles(c, library) {
+  const I = library && library[ICONS];
+  if (!I || !I.call || !I.call.inline) return [];
+  const ids = new Set([...Object.keys(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.keys(v.add || {}))]);
+  const files = new Set([...ids].flatMap((id) => (ownIconOf(c, id, library) || {}).at || []).map((x) => x.file));
+  return [...files].sort().map((file) => ({ file, svg: fs.readFileSync(path.join(I.dir, file), 'utf8') }));
+}
+/* A shape the design draws nothing in (report 3112f751): a graphic the design records as a shape (its `shape`, a
+   rectangle or an ellipse) and a box of some size, with no fill, stroke, effect, path or layer under it, at the base
+   and every variant, only its box and place recorded. Drawn as the design states it, its box (from-code reads its size,
+   place and radius back), and what it holds (an image a caller gives, or nothing), which no source says, a line in
+   the file's gap list: never left out, which loses what the design does state, and not unsaidOf's, as nothing the
+   contract states goes unwritten. */
+const SHAPE_ONLY = new Set(['kind', 'parent', 'name', 'order', 'width', 'height', 'constraints', 'absolute', 'shape', 'position', 'radius']);
+export function emptyShape(c, id) {
+  const vs = c.variants || [], es = [(c.anatomy || {})[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
+  if (!es.length || es.some((e) => e.kind !== 'graphic' || typeof e.shape !== 'string' || !(e.width > 0 && e.height > 0) || Object.keys(e).some((k) => !SHAPE_ONLY.has(k)))) return false;
+  if (vs.some((v) => Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`) && !SHAPE_ONLY.has(k.slice(id.length + 1).split('.')[0])))) return false;
+  return ![c.anatomy || {}, ...vs.map((v) => v.add || {})].some((A) => Object.values(A).some((x) => x && x.parent === id));
+}
+/* What the generated code could not read from the contract or its library's settings, and so does not write (the
+   person's rule, 2026-12-11: no value the source does not state): each { at, kind, why }, said in the file's gap list
+   (build) and counted by eval.mjs (its `unsaid`), which keeps the component out of the strict count. One owner: the
+   markup's header and the count read this list. `library`: the store by component name (none known, no placed
+   component is taken to be another library's). Kinds:
+   - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
+   - unusable-name: a prop whose id (its Figma name camel-cased, `50% height` → `50Height`) is no name code can use: no
+     argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
+   - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
+     taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9); its `key`
+     kept, and the cause Figma's REST API gave for it said where the store records one (ORIGINS);
+   - no-default: a string or number prop with no default and no words the design draws for it: none written (it was ''
+     or 0; rows 44, 91);
+   (a control with no words of its own, placed here or itself, is none: its name is required from its caller by the
+   generated type, callerNamesOf, which eval lists apart, requiredIn; 2026-12-17, delegated by the person, agreed between
+   the round-trip session and a project's session)
+   - line-height: a text at Figma's Auto line height, written `normal`, the CSS initial value, which leaves the height to
+     the browser, "a reasonable value based on the font" (CSS 2.1 §10.8.1, https://www.w3.org/TR/CSS2/visudet.html#leading),
+     where Figma's Auto states no number either (https://developers.figma.com/docs/plugins/api/LineHeight/): the two need
+     not draw one height (row 35);
+   - unbound-slot: a slot prop no layer is bound to (`{key}`) nor named for: never one whose name only ends like it
+     (row 81);
+   - own-icon: the project's own icon (ownIconOf) that cannot be drawn through its icon component: a file paths.icons
+     does not hold, no Size, a file holding more than the SVG elements drawn in place, or a call its markup does not
+     say; drawn as the design records it (report 3112f751);
+   Tested by test-to-markup.mjs. */
+/* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
+   variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
+const wordsOfProp = (c, p) => {
+  const all = [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})], set = [];
+  for (const id of p.sets || []) for (const A of all) if (A[id]) set.push(A[id].content);
+  const ws = [...new Set(set)];
+  return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
+};
+export function unsaidOf(c, library = {}) {
+  // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
+  c = opened(c, library);
+  const out = [...unsaidSettings(c)];
+  // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
+  // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
+  for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (ASCII letters, digits, _ and $, not starting with a digit), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
+  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+  const held = library && Object.keys(library).length;
+  // (an instance inside a held placed one is that component's file's to say, never this one's)
+  const insideHeld = (id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && held && placedOf(library, all[up])) return true; return false; };
+  for (const [id, e] of Object.entries(all)) {
+    if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
+    const m = held ? placedOf(library, e) : null;
+    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+  }
+  // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
+  if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
+    if (!k.endsWith('.component')) continue;
+    const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
+    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, key: sw.key, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds${originSaid(library, sw.key)}: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
+  }
+  // (and one a variant places by its key alone, the part's name kept: another set of that name no library holds, a carbon
+  // time picker's Select menu at Warning, 2026-12-17; the part is drawn as the base places it, so the key is said)
+  if (held) for (const v of c.variants || []) for (const [k, key] of Object.entries(v.set || {})) {
+    if (!k.endsWith('.key') || typeof key !== 'string') continue;
+    const id = k.slice(0, -'.key'.length), e = all[id];
+    if (swapIn(v, id) || !e || e.kind !== 'instance' || insideHeld(id) || placedOf(library, { component: e.component, key }) || out.some((u) => u.kind === 'unread-library' && u.at === id && u.key === key)) continue;
+    out.push({ at: id, kind: 'unread-library', component: e.component, key, why: `${partName(id)}: ${e.component}, which a variant places at another key, a component no library the project reads holds${originSaid(library, key)}: drawn as the base places it; frontend-build's to draw` });
+  }
+  // (a value this one gives a placed component for a prop of its whose code name is unusable: no argument there either
+  // (givenOf, placedItem), so the placed one draws at its default; said where it is given, base or variant, review of 34e44c67)
+  if (held) for (const [id, w] of [...Object.entries(all).map(([id, e]) => [id, e && e.with]), ...(c.variants || []).flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k.endsWith('.with')).map(([k, w]) => [k.slice(0, -'.with'.length), w]))]) {
+    const e = all[id], m = e && e.kind === 'instance' && !insideHeld(id) ? placedOf(library, e) : null;
+    if (!m || !w || typeof w !== 'object') continue;
+    for (const fig of Object.keys(w)) {
+      const hit = Object.entries(m.props || {}).find(([key, p]) => !IDENT.test(key) && p.figma && p.figma === bareProp(fig));
+      if (hit && !out.some((u) => u.kind === 'unusable-name' && u.at === `${id}.with.${hit[0]}`)) out.push({ at: `${id}.with.${hit[0]}`, kind: 'unusable-name', why: `${partName(id)}: ${m.component}'s ${hit[1].figma}, given ${str(w[fig])} here: its code name, ${str(hit[0])}, is no name code can use, so it is not passed and ${m.component} draws at its default there; frontend-build's to draw` });
+    }
+  }
+  // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
+  // the design records it, as another library's is)
+  for (const [id, e] of Object.entries(all)) {
+    if (!e || !(e.kind === 'instance' || e.foreign) || insideHeld(id)) continue;
+    const own = ownIconOf(c, id, library);
+    if (own && own.why) out.push({ at: id, kind: 'own-icon', why: `${partName(id)}: ${e.component}, the project's own icon${own.files.length ? ` (${own.files.join(', ')})` : ''}, drawn as the design records it, as ${own.why}: frontend-build's to draw it through the project's icon component` });
+  }
+  // (a swap of this one's whose holders give it a value recorded by name alone: whether it takes a component of the
+  // library's as content, or an icon, no key says: drawn as an icon, said; swappedIn)
+  if (held) for (const x of propsOf(c, library)) if ((x.unkeyed || []).length) out.push({ at: `props.${x.key}`, kind: 'unkeyed', why: `${x.p.figma || x.key}: given ${x.unkeyed.join(', ')}; drawn as an icon` });
+  for (const [k, p] of Object.entries(c.props || {})) {
+    if (p.type === 'string' && p.default == null && wordsOfProp(c, p) === undefined) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default, and no words the design draws for it: none written` });
+    if (p.type === 'boolean' && typeof p.default !== 'boolean') out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
+    if (p.type === 'number' && !Number.isFinite(Number(p.default ?? NaN))) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
+  }
+  for (const [k, p] of Object.entries(c.props || {})) if (p.type === 'slot' && !slotPartOf(c, k)) out.push({ at: `props.${k}`, kind: 'unbound-slot', why: `${p.figma || k}: no layer is bound to it, nor named for it: the slot it fills is frontend-build's to place` });
+  const auto = new Set();
+  for (const [id, e] of Object.entries(all)) if (e && (typeOfValue(e.typography) || {}).lineHeight === 0) auto.add(id);
+  for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.typography') && (typeOfValue(x) || {}).lineHeight === 0) auto.add(k.slice(0, -'.typography'.length));
+  for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
+  return out;
+}
+export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
+// the values a busy state is, by the settings' busyStates, in any case or spacing, in any script (letters, their marks
+// and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark that makes another
+// word, a vowel sign or a voicing mark, is kept): the control stays focusable and refuses the action
+// (knowledge/code/react.md, *The native element first*). A list, or one name, taken as a list of one; anything else is
+// refused by name
+const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+const busyIn = (settings) => {
+  const b = settings.busyStates ?? [];
+  if (typeof b !== 'string' && !Array.isArray(b)) throw new Error(`audit-settings variants.busyStates is ${JSON.stringify(b)}: give a list of state names`);
+  const said = new Set((typeof b === 'string' ? [b] : b).map(wordKey).filter(Boolean));
+  return (v) => { const k = wordKey(v); return !!k && said.has(k); };
+};
+// a prop spelt as an HTML or ARIA attribute says something else to a reader and to the element it reaches
+// (code-standard rules 9 and 10): Role is a variant
+// and the names the generated code binds itself: a prop spelt as one would be bound twice, or hide the helper
+const TAKEN = new Set(['role', 'hidden', 'title', 'lang', 'dir', 'id', 'slot', 'style', 'className', 'class', 'tabIndex', 'type', 'name', 'form', 'ref', 'key', 'children', 'rest', 'host', 'cx', 'h', 'onClick', 'String',
+  // and JavaScript's own words: a Figma boolean called New or Default is camel-cased into one
+  ...'break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield await arguments eval undefined'.split(' ')]);
+// the handlers React and the DOM both know: one is the element's own, passed with the rest; another on- name (onPress,
+// onOpenChange) is the component's own event, a gap
+const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
+
+/* Storybook's id for a story: its title and its export, each lower case, a run of what is not a letter or digit one
+   hyphen (Storybook's `sanitize`). */
+export const storyIdOf = (title, name) => [title, name].map((s) => String(s).toLowerCase().replace(/[ ’–—―′¿'`~!@#$%^&*()_|+\-=?;:'",.<>{}[\]\\/]/gi, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '')).join('--');
+export const titleOf = (c, platform = null) => `Design system/${c.component}${platform ? ` (${platform})` : ''}`;
+
+/* A swap whose every swapped layer a boolean of the component shows (a list item's divider type, its divider shown by
+   "Show divider"): given where that boolean hides the layer, it draws nothing, and Figma keeps its value on the hidden
+   layer, so the markup carries it on the element (propsOf `carried`, a drawing's swap only) and a reading takes it back
+   from there (from-code). Tested by test-to-markup.mjs and test-from-code.mjs. */
+export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || []).length > 0
+  && p.swaps.every((l) => Object.values(c.props || {}).some((b) => b && b.type === 'boolean' && (b.shows || []).includes(l)));
+
+/* What the markup knows of each prop: its name in code, how it reaches the element (an attribute the sheet keys on,
+   the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
+   pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
+export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
+  const control = controlOf(c), entry = entryOf(c), dis = disabledKey(c, settings);
+  const out = [];
+  for (const [key, p] of Object.entries(c.props || {})) {
+    // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
+    // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
+    if (!IDENT.test(key)) continue;
+    // (each argument named as a reader keys it back, argId: a prop's id is its own name)
+    const base = { key, p, name: argId(key) };
+    if (p.role === 'interaction') {
+      // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
+      // condition's attribute, toParity's axis)
+      const ps = pseudoClasses(settings), own = (p.values || []).filter((v) => !((p.pointer || []).includes(v) && ps[v]));
+      if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(settings)) });
+      continue;
+    }
+    if (entry && key === entry.flag) continue;
+    if (entry && (p.sets || []).includes(entry.value)) { out.push({ ...base, type: 'value', default: p.default ?? '' }); continue; }
+    if (entry && (p.sets || []).includes(entry.placeholder)) { out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p), input: 'placeholder' }); continue; }
+    if (p.type === 'enum') out.push({ ...base, type: 'enum', values: p.values || [], default: p.default, attr: true });
+    // (a boolean the design states no default for has none here, never false taken for it: unsaidOf's no-default)
+    else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, native: key === dis && !!(control || entry), attr: !(key === dis && (control || entry)) });
+    // a string with no default of its own draws the words its layers all draw (a placeholder's "Search")
+    // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
+    // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value
+    // indicator given its Label text)
+    // (with no default of its own stated, it has none in code either: undefined, the caller's alone)
+    else if (p.type === 'string' && !(p.sets || []).length) out.push({ ...base, type: 'string', default: p.default, carried: true });
+    // (neither said, none: no words taken for it, unsaidOf's gap)
+    else if (p.type === 'string') out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p) });
+    else if (p.type === 'number') out.push({ ...base, type: 'number', default: p.default != null && Number.isFinite(Number(p.default)) ? Number(p.default) : undefined });
+    // (a drawing's swap a boolean of the component shows, hiddenSwap: carried as the string is, so what it is given is in
+    // the code where that boolean hides its layer, as Figma keeps the value on the hidden layer: S2 I9's divider type)
+    else if (p.type === 'instance') { const sw = swapOf(c, p, library, lang, key); out.push({ ...base, ...sw, ...(sw.type === 'icon' && hiddenSwap(c, p) && { carried: true }) }); }
+    // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
+    else if (p.type === 'slot') { const slots = slotParts(c, key); out.push({ ...base, type: 'node', slot: slotPartOf(c, key), slots, ...(sampled(c, slots) && { sample: true }) }); }
+    // an event: a DOM handler (onClick) is the element's own, typed by it and passed with the rest; another is a gap
+    else if (p.type === 'event') { if (!HANDLERS.has(key)) out.push({ ...base, type: 'event' }); }
+  }
+  // one icon in code where Figma keeps a swap for each size of one part (Icon (16), Icon (20)): the first stays, named
+  // without its size, and answers to each one's Figma name; the sheet sizes the icon. Never two swaps that each drive
+  // a layer drawn at one combination (an Icon and an Icon (selected), each on its own layer, both drawn there; the
+  // layers of a size each, drawn at their own sizes only, still merge): each stays its own prop. Every combination the
+  // variants make (to-code's combinations, layers.mjs expand: where a layer is drawn and its swappedBy there), worked
+  // out only where two swaps share a part
+  const icons = new Map();
+  let drivers = null;
+  const together = (k1, k2) => (drivers || (drivers = combinations(c).map((w) => new Set(Object.values(expand(c, w)).map((e) => e && e.swappedBy).filter(Boolean))))).some((d) => d.has(k1) && d.has(k2));
+  // (nor two whose layers draw different glyphs where each drives (an Icon and an Icon (selected) on one layer, the
+  // selected variant handing it a filled glyph; one that drives no layer has no glyph to differ): one prop would draw the
+  // first's glyph where the second's is the design's)
+  let glyphs = null;
+  const glyphsOf = (k) => { if (!glyphs) { glyphs = new Map(); for (const w of combinations(c)) for (const e of Object.values(expand(c, w))) if (e && e.swappedBy) glyphs.set(e.swappedBy, (glyphs.get(e.swappedBy) || new Set()).add(e.key || e.component)); } return [...(glyphs.get(k) || [])].sort().join('|'); };
+  for (const x of [...out]) {
+    const part = x.type === 'icon' && (x.p.swaps || [])[0];
+    if (!part) continue;
+    const first = icons.get(part);
+    if (!first) { icons.set(part, x); continue; }
+    const g1 = glyphsOf(first.key), g2 = glyphsOf(x.key);
+    if (together(first.key, x.key) || (g1 && g2 && g1 !== g2)) continue;
+    first.figmas = [...(first.figmas || [first.p.figma]), x.p.figma];
+    // (each swap it stands for, by its contract key: what the module's label says it answers to)
+    first.merged = [...(first.merged || [{ key: first.key, p: first.p }]), { key: x.key, p: x.p }];
+    out.splice(out.indexOf(x), 1);
+  }
+  for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
+  // Role is appearance (figma-standard rule 1; variant, where appearance is taken): its hook stays the attribute the sheet keys on
+  const names = new Set(out.map((x) => x.name));
+  // a rename never lands on a name another prop has (type beside typeOption)
+  const free = (n, i = 2) => (names.has(n) ? (names.has(n + i) ? free(n, i + 1) : n + i) : n);
+  for (const x of out) if (TAKEN.has(x.name) || lang.taken.has(x.name)) { x.renamed = x.name; x.name = x.name === 'role' && !names.has('appearance') ? 'appearance' : x.name === 'role' && !names.has('variant') ? 'variant' : free(`${x.name}Option`); names.add(x.name); }
+  // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
+  // labelOption, never taken for the name)
+  const callers = new Set(callerNamesOf(c, library).map((x) => x.name));
+  for (const n of callers) names.add(n);
+  for (const x of out) if (callers.has(x.name)) { x.renamed = x.name; x.callerName = true; x.name = free(`${x.name}Option`); names.add(x.name); }
+  return out;
+}
+/* The props of a placed instance whose value names the component placed straight inside it, in any variant (a wrapper's
+   <icon>: Warning, placing Warning): its swaps, which say the glyph it draws. One source for the markup's
+   mark of a component the library does not hold, the reading of it and eval's gapOf. Tested by test-to-markup.mjs. */
+export function swapKeysOf(c, el) {
+  const vs = c.variants || [], low = (v) => String(v).toLowerCase();
+  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...vs.map((v) => v.add || {})) };
+  const inside = new Set([...Object.values(all).filter((e) => e && e.parent === el && e.kind === 'instance' && e.component).map((e) => low(e.component)),
+    ...swapsOf(c).filter((x) => (all[x.id] || {}).parent === el).map((x) => low(x.component))]);
+  const out = new Set();
+  for (const w of [(all[el] || {}).with, ...vs.map((v) => (v.set || {})[`${el}.with`]), ...vs.map((v) => ((v.add || {})[el] || {}).with)]) for (const [k, x] of Object.entries(w && typeof w === 'object' ? w : {})) if (typeof x === 'string' && inside.has(low(x))) out.add(k);
+  for (const v of vs) for (const [k, x] of Object.entries(v.set || {})) if (k.startsWith(`${el}.with.`) && typeof x === 'string' && inside.has(low(x))) out.add(k.slice(el.length + 6));
+  return out;
+}
+
+/* A combination that is a pointer state (a hover, a focus; partsOf's own test): what is drawn there no markup holds. */
+export const pointerWords = (c, when) => Object.entries(when || {}).some(([k, v]) => pointerAt(c, k, v));
+
+/* A part inside a placed component that no prop of that component carries (an avatar's icon shown in a switcher
+   that has no prop for it): an override the markup cannot pass, so the generated code leaves it to the developer,
+   named as a gap. `mainOf` is a component's contract by its name. Tested by test-to-markup.mjs. */
+/* The placed component a part is held to: outside any slot, the outermost it sits in; in a slot, the one placed in what
+   fills it: what this component puts in a placed component's slot (a menu's items: an item, its avatar the override),
+   or its own slot's sample, which it draws while the caller passes nothing (a card's avatar). */
+export function overrideHost(c, id) {
+  const parts = partsOf(c), part = parts.get(id);
+  if (!part || !part.inside) return null;
+  if (!part.slotted) return part.inside;
+  let host = null;
+  for (let up = part.e.parent; up && up !== part.slotted; up = ((parts.get(up) || {}).e || {}).parent) if ((((parts.get(up) || {}).e) || {}).kind === 'instance') host = up;
+  return host;
+}
+
+export function unexposed(c, id, mainOf) {
+  const parts = partsOf(c), part = parts.get(id);
+  const host = overrideHost(c, id);
+  if (!host) return false;
+  const he = (parts.get(host) || {}).e || {};
+  const main = mainOf(he.component, he.key);
+  if (!main) return false;
+  const rel = id.slice(host.length + 1);
+  const props = Object.values(main.props || {});
+  // a part the component draws in one of its variants is passed by that variant's prop, and a field a variant sets or
+  // draws it with, by that field's; never a pointer state's (hover is no value markup passes)
+  const passing = (main.variants || []).filter((v) => !pointerWords(main, v.when));
+  // (one drawn only in a variant is held, as one of its base, to the part the component draws at the instance's props)
+  const added = passing.some((v) => (v.add || {})[rel]);
+  const placedAt = added ? atProps(main, he.with)[rel] : undefined;
+  // (one inside a drawing (to-code isDrawing) a prop of this one swaps in, the instance placed there under that drawing's
+  // name: held to that drawing's own, as the instance places it (placedAs), the swap the prop's to pass; at the first
+  // combination, the default's or a variant's, where placedAs finds it so. One swapped in by a prop of an instance nested
+  // in this one is held there the same way, one instance deeper each time, only where that instance's own override is
+  // one the markup passes or one to forward (an exposed instance's): inside one overridden otherwise, it stays the override)
+  const within = (A, h, hm, r) => {
+    let P;
+    try { P = placedAs(A, h, hm, mainOf); } catch { return undefined; }
+    const inner = Object.fromEntries(Object.keys(A).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), A[k]]));
+    const mk = placedMatch(P.M, inner)[r], b = mk && (P.back[mk] || mk);
+    const sw = b && Object.values(hm.props || {}).flatMap((q) => (q.type === 'instance' ? q.swaps || [] : [])).find((x) => b === x || b.startsWith(`${x}/`));
+    if (sw) {
+      const rk = mk.split('/').slice(0, sw.split('/').length).join('/'), X = P.M[rk] || {}, D = X.kind === 'instance' && mainOf(X.component, X.key);
+      return D && isDrawing(D) ? { ...P.M[mk], name: P.M[mk].name ?? partName(mk) } : undefined;
+    }
+    const s = r.split('/'), i = s.findIndex((_, j) => j > 0 && (A[`${h}/${s.slice(0, j).join('/')}`] || {}).kind === 'instance');
+    const at = i > 0 && `${h}/${s.slice(0, i).join('/')}`, nm = at && mainOf(A[at].component, A[at].key), hop = nm && unexposed(c, at, mainOf);
+    return nm && (!hop || /^exposed/.test(hop)) ? within(A, at, nm, s.slice(i).join('/')) : undefined;
+  };
+  const swappedIn = () => {
+    const d = variantDefaults(c);
+    for (const w of [d, ...(c.variants || []).map((v) => ({ ...d, ...v.when }))]) {
+      const A = expand(c, w), got = A[id] && A[host] && within(A, host, main, rel);
+      if (got) return got;
+    }
+    return undefined;
+  };
+  const swap = !(main.anatomy || {})[rel] && !placedAt && !added ? swappedIn() : undefined;
+  const own = (main.anatomy || {})[rel] || placedAt || swap;
+  if (added && !own) return false;
+  // (its layer named otherwise than the swap names it, a name no prop passes: a field only the web component's parts carry)
+  if (swap && (part.e.name ?? partName(id)) !== swap.name) return 'field';
+  // (a variant that adds the part draws a field it names only at that value: it passes this one only where it is ours)
+  const varied = (f) => passing.some((v) => `${rel}.${f}` in (v.set || {}) || ((v.add || {})[rel] && JSON.stringify(v.add[rel][f] ?? null) === JSON.stringify(part.e[f] ?? null) && v.add[rel][f] !== undefined));
+  // a part the component does not draw at all: nothing in the markup can pass it ('part', its insides with it)
+  if (!own) return 'part';
+  // else each field markup would have to pass, held to the prop that passes that field
+  const by = (key) => props.some((q) => (q[key] || []).includes(rel));
+  const differs = (k) => JSON.stringify(own[k] ?? null) !== JSON.stringify(part.e[k] ?? null);
+  if (differs('kind')) return 'part';
+  // a nested instance the component exposes (Figma's exposed instances) hands its own props and swaps to the caller:
+  // an override of those is a prop the component declares, which the markup does not forward yet ('exposed-part', 'exposed-field', the
+  // toolkit's to close); one on an instance it does not expose is the library's, which no markup can pass
+  const exposed = !!(placedAt || own).exposed;
+  if (differs('component') && !by('swaps') && !varied('component')) return exposed ? 'exposed-part' : 'part';
+  if (differs('content') && !by('sets') && !varied('content')) return 'field';
+  // a nested instance's own props reach it through a prop the component passes down to it
+  // (each prop it is given on its own: one a variant of the component sets to that value is passed by that variant's
+  // prop; one no variant ever sets so, a Type no prop of the list reaches, is not, though another prop of it varies)
+  const mine = (part.e.with && typeof part.e.with === 'object') ? part.e.with : {}, theirs = (own.with && typeof own.with === 'object') ? own.with : {};
+  const reached = (k) => passing.some((v) => { const w = (v.set || {})[`${rel}.with`] ?? ((v.add || {})[rel] || {}).with; return w && typeof w === 'object' && JSON.stringify(w[k]) === JSON.stringify(mine[k]); });
+  const unreached = Object.keys(mine).some((k) => JSON.stringify(mine[k]) !== JSON.stringify(theirs[k] ?? null) && !reached(k));
+  if (differs('with') && (!varied('with') || unreached) && !props.some((q) => [...(q.sets || []), ...(q.swaps || [])].some((l) => l.startsWith(`${rel}/`) || l === rel))) return exposed ? 'exposed-field' : 'field';
+  return false;
+}
+
+/* A placed instance's props by its own names in code, from the design's (Figma's names and words): each the placed
+   component takes as a value in code (a pointer state's, a field's value, a slot's, none). `keys`, the keys the
+   instance records for its swaps (derive's withKeys); `refuse`, told why where a swap's value has none it needs (else
+   that is thrown: never matched by its name). */
+export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { keys = null, refuse = null } = {}) {
+  const theirs = propsOf(placed, library, lang, settings), low = (v) => String(v).toLowerCase(), out = {};
+  for (const [fig, v] of Object.entries(w || {})) {
+    // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
+    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));
+    // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
+    // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
+    // (by its key: one of the library's, not a drawing alone, is placedItem's; no key recorded, neither, said)
+    if (x && x.type === 'node' && x.swapped && typeof v === 'string') {
+      const key = keyOfSwap(keys, fig), m = heldByKey(library, key);
+      // (a key none holds where some contract of the library states no key of its own, one the project takes as its own
+      // source: that one may be it, so neither is taken)
+      const keyless = key && !m && Object.values(library).filter((y) => y && !(y.figma && y.figma.key)).map((y) => y.component);
+      if (!key || (keyless && keyless.length)) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${key ? `its key held by no component of the library, which holds ${keyless.join(', ')} with no key to tell` : unkeyedWhy(keys, fig)}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
+      if (!m || isDrawing(m)) { out[x.name] = v; continue; }
+    }
+    if (!x || ['value', 'node', 'event'].includes(x.type)) continue;
+    if (x.type === 'boolean') { out[x.name] = v === true || /^true$/i.test(String(v)); continue; }
+    const i = (x.p.figmaValues || []).map(low).indexOf(low(v)), lit = i >= 0 ? x.p.values[i] : v;
+    if (x.type === 'enum' && !x.values.includes(lit)) continue;
+    out[x.name] = x.type === 'number' ? Number(lit) : lit;
+  }
+  return out;
+}
+
+/* The one helper every component's markup is built with: an element, its attributes and its children, nothing parsed
+   as HTML (knowledge/code/web-components.md, *Rendering once, updating in place*). A null or false attribute or child
+   is left out, true is an attribute with no value, a function on an on- name is a listener. */
+export const DOM = `/* ${BANNER} */
+/* An id unique to this page's drawings, for an attribute that names another element (aria-labelledby). */
+let next = 0;
+export const uid = () => \`ds-id-\${++next}\`;
+export function h(tag, attrs = {}, ...children) {
+  // (a vector's drawing and an icon's stored one, its svg and what it holds, in SVG's namespace: an svg made as HTML draws nothing)
+  const e = ${JSON.stringify(SVG_TAGS)}.includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (typeof v === 'function' && /^on[A-Z]/.test(k)) e.addEventListener(k === 'onDoubleClick' ? 'dblclick' : k.slice(2).toLowerCase(), v);
+    else e.setAttribute(k, v === true ? '' : String(v));
+  }
+  e.append(...children.flat(Infinity).filter((x) => x != null && x !== false && x !== true));
+  return e;
+}
+
+/* A component's parts as its holder sets them (its render function's third argument, \`parts\`, by data-part name), on
+   the element it built: each part taken away (hidden), another component drawn in its place (render, given props and
+   parts), its words (content), attributes added (attrs), layers it has no part for added (add: each at its place). Not inside a placed component (an element of its own, ds-x),
+   which takes its entry where it is placed (placed), nor a slot's content, the caller's. */
+export function dressed(parts, root) {
+  if (!parts || !Object.keys(parts).length) return root;
+  // (its own root, by the name '')
+  if (parts['']) dress(parts[''], root);
+  const walk = (e) => {
+    for (const k of [...e.children]) {
+      const p = parts[k.getAttribute('data-part')];
+      if (k.tagName.includes('-')) continue;
+      if (p && p.hidden) { k.remove(); continue; }
+      // (given the part's own names, its data-part and Figma name; never the mark's icon, modes or aria-hidden, the old drawing's; the design's own modes, p.host)
+      if (p && p.render) { k.replaceWith(p.render(p.props || {}, { ...Object.fromEntries(['data-part', 'data-figma-name'].filter((a) => k.hasAttribute(a)).map((a) => [a, k.getAttribute(a)])), ...p.host }, p.parts || {})); continue; }
+      if (p) dress(p, k);
+      if (!k.hasAttribute('data-slot')) walk(k);
+    }
+  };
+  walk(root);
+  return root;
+}
+/* A placed component's part the same, its own props and parts given to it over what this one gives (own). */
+export function placed(p, render, props, host, own = {}) {
+  if (!p) return render(props, host, own);
+  if (p.hidden) return null;
+  if (p.render) return p.render(p.props || {}, { ...host, ...p.host }, p.parts || {});
+  return dress(p, render({ ...props, ...p.props }, host, merge(own, p.parts)));
+}
+function dress(p, e) {
+  // (words given a text drawn one block per paragraph, split as its own words are)
+  if (p.content !== undefined) {
+    if ([...e.children].some((x) => x.hasAttribute('data-paragraph'))) e.replaceChildren(...String(p.content ?? '').split(${PARAGRAPH_BREAK}).map((x) => h('span', { 'data-paragraph': '' }, x)));
+    else e.textContent = p.content;
+  }
+  for (const { at, node } of p.add || []) e.insertBefore(node, e.children[at] || null);
+  for (const [k, v] of Object.entries(p.attrs || {})) if (v == null || v === false) e.removeAttribute(k); else e.setAttribute(k, v === true ? '' : String(v));
+  return e;
+}
+function merge(a = {}, b = {}) {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = out[k] && !v.render && !v.hidden ? { ...out[k], ...v, props: { ...out[k].props, ...v.props }, parts: merge(out[k].parts, v.parts) } : v;
+  return out;
+}
+`;
