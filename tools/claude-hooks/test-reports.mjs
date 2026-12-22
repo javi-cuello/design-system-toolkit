@@ -663,3 +663,22 @@ test('open, reopen and every --same join carry the session that wrote them, so a
   const mine = R.events().filter((e) => e.id === id && e.kind !== 'close').map((e) => [e.kind, e.by]);
   assert.deepEqual(mine, [['open', 'sess-a'], ['join', 'sess-b'], ['join', 'sess-c'], ['reopen', 'sess-c']], 'a join that changes nothing still logs who joined');
 });
+
+test('the count: a report open under no named stage is bad; one settled, closed, ruled back or held for a stage is not; no store is one bad item', () => {
+  fresh();
+  const tk = repo('kit'), said = [], n = () => Object.fromEntries(R.countItems(tk, (l) => said.push(l)).map((i) => [i.id, i.bad]));
+  assert.deepEqual(n(), { 'the report store': 1 }, 'a store nobody could read is never none open');
+  assert.match(said.join(), /no report was read/);
+  const mk = (tool, extra = {}) => O({ tool, where: 'a.mjs', repro: 'r', expected: 'e', actual: 'a' }, { toolkit: tk, project: 'one', main: { commits: [] }, ...extra }).id;
+  const loose = mk('l1'), staged = mk('l2'), vague = mk('l3'), closed = mk('l4'), fixed = mk('l5'), ruled = mk('l6', { triage: { class: 'ruling' } });
+  for (const [id, why] of [[staged, 'waits on stage S3: its front'], [vague, 'waits on another session']]) { R.claim(id, 's'); R.hold(id, 's', why); }
+  R.close(closed, 'wrong');
+  commit(tk, 'tools/l5/test-a.mjs', `fix\n\nReport: ${fixed}`);
+  assert.deepEqual(n(), { [loose]: 1, [staged]: 0, [vague]: 1, [closed]: 0, [fixed]: 0, [ruled]: 0 });
+  const cliSays = (...a) => spawnSync('node', [CLI, '--count', '--root', tk, ...a], { encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_DIR: TMP } }).stdout.trim();
+  assert.equal(cliSays(), '2 of 6');
+  assert.ok(!/"one"|a\.mjs|\/kit/.test(cliSays('--items')), 'an item says an id, never a reporter or a place');
+  // (a claim let go takes its hold with it)
+  R.release(staged, 's');
+  assert.equal(n()[staged], 1);
+});

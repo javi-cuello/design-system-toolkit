@@ -28,6 +28,8 @@
  *   bin/report confirm <id>                       in a reporting project, once settled, after its repro was rerun against the fix
  *   bin/report close <id> --why "…" [--same <id>]  a report that was wrong, or a duplicate of another (--same; no cycle)
  *   bin/report list [--open | --settled-for <label>]
+ *   bin/report --count [--items] [--root <dir>]   how many of this machine's reports are open and held under no named stage,
+ *                                                 of all it holds (toolkit-standard §D 0): countItems
  *   bin/report migrate                            once: each report whose id is of the old, wording-made shape gets a new one
  *
  * The store is one append-only file of events, reports.jsonl in the state
@@ -51,6 +53,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir } from './state-dir.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
@@ -68,7 +71,7 @@ export const ROUTES = [
 export const GENERAL = 'toolkit-general';
 
 export const storePath = () => path.join(stateDir(), 'reports.jsonl');
-const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
 export function events(file = storePath()) {
   let text = '';
@@ -192,7 +195,9 @@ export function readMain(toolkit = TOOLKIT, ref = 'origin/main') {
     // a commit of prose alone (a knowledge page, a guide) has no code a test could hold, so it settles as a test does
     // (2026-12-09: a knowledge report and a setup-guide report could only be closed by hand)
     const changed = (files || '').split('\n').map((f) => f.trim()).filter(Boolean);
-    commits.push({ sha: sha.slice(0, 10), at: committed * 1000, late: Math.max(committed, authored || 0) * 1000, ids, tests: changed.some((f) => TEST.test(f)) || (changed.length > 0 && changed.every((f) => /\.md$/.test(f))) });
+    const prose = changed.length > 0 && changed.every((f) => /\.md$/.test(f));
+    // (authored: a land replays a commit under a new sha and keeps its author date, so a fix is known by that)
+    commits.push({ sha: sha.slice(0, 10), at: committed * 1000, authored, late: Math.max(committed, authored || 0) * 1000, ids, prose, tests: prose || changed.some((f) => TEST.test(f)) });
   }
   return { commits, strays, unread: null };
 }
@@ -459,6 +464,8 @@ export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT, f
    reason names a stage ("stage S3", the first so named), as long as that stage is later than `stage`, the one read, and
    never once it is not. { open, unread }: unread says what was not read, and the caller never takes that as none. */
 const stageAt = (id) => { const m = /^S(\d+)([a-z]?)$/.exec(id || ''); return m ? [Number(m[1]), m[2]] : null; };
+// the stage a hold waits on, by the one form a hold names it in ("stage S3", the first so named), or null
+const heldFor = (r) => stageAt(/\b[Ss]tage (S\d+[a-z]?)\b/.exec(r.claim?.held?.why || '')?.[1]);
 const later = (a, b) => a[0] - b[0] || (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0);
 export function openOn(tools, { stage = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   let text;
@@ -466,10 +473,26 @@ export function openOn(tools, { stage = '', now = Date.now(), toolkit = TOOLKIT,
   const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
   if (fetch) fetchMain(toolkit);
   const main = readMain(toolkit), at = stageAt(stage);
-  const waits = (r) => { const to = stageAt(/\b[Ss]tage (S\d+[a-z]?)\b/.exec(r.claim?.held?.why || '')?.[1]); return at && to ? later(to, at) > 0 : Boolean(r.held); };
+  const waits = (r) => { const to = heldFor(r); return at && to ? later(to, at) > 0 : Boolean(r.held); };
   // (an old report's tool may be a name no folder has: its place says the folder)
   const on = (r) => [r.tool, toolFromWhere(r.where), clean(r.where).split(/[:#\s]/)[0]].some((t) => tools.includes(t));
   return { open: ranked(fold(events(), main.commits, { now, toolkit })).filter((r) => on(r) && !waits(r)), unread: [torn && `${torn} line(s) of the report store`, main.unread].filter(Boolean).join('; ') };
+}
+/* Every report as an item (tools/shared/count.mjs), bad while it is open and its hold names no stage; one settled by a
+   commit of the tree at `root`, closed, or ruled back to its project is none. The store is this machine's and private, so
+   an item says an id alone, never a reporter, a place or a wording. With no store to read (a clone, CI), the store itself
+   is the one item, bad: a report nobody could look for is never counted as none. Every tree is asked of the one store, so
+   a report newly opened makes no land worse; a stage's exit is what refuses one left open (openOn). */
+export function countItems(root = TOOLKIT, say = console.error) {
+  const file = 'tools/claude-hooks/reports.mjs', main = readMain(root, 'HEAD');
+  let text = ''; try { text = fs.readFileSync(storePath(), 'utf8'); } catch { /* none here: said below */ }
+  const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
+  const all = [...fold(events(), main.commits, { toolkit: root }).values()];
+  if (main.unread) throw new Error(`what settles a report was not read: ${main.unread}`);
+  if (!all.length) { say('no report store on this machine: no report was read'); return [{ file, id: 'the report store', text: 'the report store, unread', bad: 1 }]; }
+  if (torn) say(`${torn} line(s) of the report store were not read`);
+  // (`text`: what this file never holds, so a report another session opened between two counts is no item lost)
+  return all.map((r) => ({ file, id: r.id, text: `report ${r.id}`, bad: r.status === 'open' && !heldFor(r) ? 1 : 0 }));
 }
 export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then bin/report hold <id> --why "…"), or hand it over (bin/report route <id> <session>)\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
 
@@ -573,6 +596,7 @@ const sharedStore = () => { try { return fs.lstatSync(storePath()).isSymbolicLin
 const syncState = () => { const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools', 'claude-hooks', 'state' + '.mjs'), 'sync'], { encoding: 'utf8', timeout: 60000 }); return { said: (r.stdout || '').trim().split('\n').pop() || `exit ${r.status}` }; };
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
+  if (counting()) { try { sayCount(countItems(countRoot(TOOLKIT))); process.exit(0); } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); } }
   const [cmd, ...rest] = process.argv.slice(2);
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
   try {
