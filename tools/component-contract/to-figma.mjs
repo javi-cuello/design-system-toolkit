@@ -5978,8 +5978,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   { const { refuseProjectWrite } = req('../shared/trial.cjs'); if (check) refuseProjectWrite(path.resolve(report)); if (lookupOut) refuseProjectWrite(path.resolve(lookupOut)); }
   const r = JSON.parse(fs.readFileSync(report, 'utf8'));
   const c = r.asFigma || r;
-  // with no project, the house's own axis order
-  if (!run && !check && !lookupOut) { const house = houseSettings(); process.stdout.write(pluginCode(c, JSON.parse(fs.readFileSync(keysFile, 'utf8')), { axisOrder: house.axisOrder || [], sizeAxis: house.sizeAxis || null })); process.exit(0); }
+  // with no project, the house's own axis order (the exit waits for the write: a pipe takes 64 KB at a time, and the code cut
+  // short there was a different length each run)
+  if (!run && !check && !lookupOut) { const house = houseSettings(); const code = pluginCode(c, JSON.parse(fs.readFileSync(keysFile, 'utf8')), { axisOrder: house.axisOrder || [], sizeAxis: house.sizeAxis || null }); await new Promise((done) => process.stdout.write(code, done)); process.exit(0); }
   // through the project's own docs service, which holds the Figma bridge
   const contractRouter = req('../snapshot/projects.cjs');
   const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

@@ -3437,7 +3437,7 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
     if (!out.has(row[1])) out.set(row[1], new Map());
     out.get(row[1]).set(JSON.stringify(row), row);
   }
-  const done = new Map([...out].map(([f, rows]) => [f, [...rows.values()].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]));
+  const done = new Map([...out].map(([f, rows]) => [f, [...rows.values()].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'))]));
   if (memo) memo.set(settingsOf, done);
   return done;
 }
