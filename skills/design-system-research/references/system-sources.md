@@ -153,7 +153,7 @@ The products people use for a job every day shape its patterns. Design systems o
 
 ## Figma kits (for a Figma question)
 
-Official public kits of systems that ship the same components in code, so a kit's build can be set against its own code. The maintainer keeps copies of them in one Figma folder; its file keys are kept on the maintainer's machine, in `~/Projects/toolkit-state/figma-reference-kits.md`, never in this repo. Read a copy through Figma's cloud server (its metadata, variable-definition, design-context and screenshot reads, by file key), read-only; nothing needs opening in Figma. A kit that is not in that list, or not reachable, is named as not read.
+Official public kits of systems that ship the same components in code, so a kit's build can be set against its own code. The maintainer keeps copies of them in one Figma folder, named on the maintainer's machine (`~/Projects/toolkit-state/figma-reference-folder`), never in this repo. `node scripts/reference-kits.mjs` lists the folder as it stands, each file's key and name, so a kit added there is read without an edit here; it needs the machine's Figma token with `folders:read`. Read each copy through Figma's cloud server by its key (its metadata, variable-definition, design-context and screenshot reads), read-only; nothing needs opening in Figma. A kit the script does not list, or the server cannot reach, is named as not read. The table below is the folder as of 2026-12-22.
 
 | System | Kit | Code it mirrors |
 |---|---|---|

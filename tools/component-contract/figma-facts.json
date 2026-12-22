@@ -932,6 +932,13 @@
       "status": "checked",
       "source": "the screens repair's own write on a scratch file, 2026-12-22, its layers read before and after. One component pair, one property. No script kept",
       "on": "2026-12-22"
+    },
+    {
+      "id": "rest-folder-list-needs-folders-read",
+      "fact": "Figma's REST API lists a folder's files at GET /v2/folders/:id/files only with a token carrying folders:read (the deprecated GET /v1/projects/:id/files wants projects:read); a token scoped to file content, versions, comments, library assets and current user gets 403 \"Invalid scope\" naming the scope it needs. Figma's cloud MCP server offers no folder listing.",
+      "status": "checked",
+      "source": "design-system-research scripts/reference-kits.mjs on the maintainer's reference folder with the machine token, 2026-12-22: v1 and v2 each 403, the message naming projects:read and folders:read. The cloud server's tools read by file key only",
+      "on": "2026-12-22"
     }
   ]
 }

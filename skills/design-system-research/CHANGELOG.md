@@ -1,6 +1,6 @@
 # Changelog — design-system-research
 
-- 3.17.0 (2026-12-22): Step 4 item 6 reads a Figma question in the official kits themselves, through Figma's cloud server; system-sources.md gains *Figma kits*, ten systems' kits with the code each mirrors, the copies' keys kept off the repo. Case A39.
+- 3.17.0 (2026-12-22): Step 4 item 6 reads a Figma question in the official kits themselves, through Figma's cloud server; scripts/reference-kits.mjs lists the maintainer's kit folder live, the folder named off the repo; system-sources.md gains *Figma kits*, ten systems' kits with the code each mirrors. Case A39.
 - 3.16.0 (2026-12-14): Step 3 reads a domain pattern's leading products (help, release notes, developer docs) as primary sources beside the design systems; system-sources.md gains *Domain products*.
 - 3.15.2 (2026-12-02): where the host has no research feature, deep mode runs after the light answer, or asks once (review of 3.15.1).
 - 3.15.1 (2026-12-02): deep mode offers the chat app's research feature (such as Claude's Research or ChatGPT's Deep Research), and the humanizer's scan runs from any skills folder (skill-standard §A clause L).

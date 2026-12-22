@@ -119,7 +119,7 @@ When reading a system's sources, hunt for these:
 3. **Migrations and renames, the most valuable evidence there is.** A major rename's before and after, *plus the stated reason*, is an experiment run at scale. Examples: Carbon v10 to v11, Material 2 to 3, Polaris's component collapse. Always ask what each system renamed *away from*, and why. The direction across systems, such as consolidation, is often the strongest finding.
 4. **Measured outcomes.** Numbers beat opinions: Shopify's ~8% token coverage justified a whole redesign. Search retrospectives for adoption metrics, coverage stats and audit results.
 5. **Counter-examples.** Find at least one shipping system that does the *opposite* of the emerging consensus. Find one that considered an option and rejected it, too. A guide with no counter-example hasn't looked hard enough. Counter-examples make the pros and cons honest, not rhetorical.
-6. **For a Figma question, the kits as files.** What a kit's variables, collections, scopes and bindings are is read in the kit itself, not in its docs: the official kits in *Figma kits* (references/system-sources.md), through the maintainer's copies, read-only. A kit not read says so; a docs page about a kit is not the kit.
+6. **For a Figma question, the kits as files.** What a kit's variables, collections, scopes and bindings are is read in the kit itself, not in its docs: the official kits in *Figma kits* (references/system-sources.md), through the maintainer's copies, listed by `node scripts/reference-kits.mjs` and read by key through Figma's cloud server, read-only. A kit not read says so; a docs page about a kit is not the kit.
 
 ## Step 5 — Build the comparison
 
