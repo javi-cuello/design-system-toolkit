@@ -329,7 +329,7 @@ async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, n
    must be safe to run twice). The state file is removed once every batch is done; one written for another list of items,
    another file or other code is set aside, said, and the job starts at its first batch; one that cannot be read is
    refused, said, with nothing run. → every batch's result, in order. */
-export async function figmaBatches(svc, fileKey, { items, size, code, state, per = 60000, say = (m) => console.error(m), exec = figmaExec, ...opts }) {
+export async function figmaBatches(svc, fileKey, { items, size, code, state, per = 60000, fresh = null, say = (m) => console.error(m), exec = figmaExec, ...opts }) {
   if (!Array.isArray(items) || !(size > 0) || typeof code !== 'function' || !state) throw new Error('figmaBatches: items, size, code(batch) and a state file are required');
   if (per > LONG_MS) throw new Error(`figmaBatches: a batch allowed ${Math.round(per / 1000)} s is over the ${LONG_MS / 1000} s budget: make the batches smaller`);
   const { createHash } = await import('node:crypto');
@@ -342,6 +342,8 @@ export async function figmaBatches(svc, fileKey, { items, size, code, state, per
   if (text !== null) { try { st = JSON.parse(text); if (!st || !Array.isArray(st.results)) throw new Error('no results list'); } catch (e) { throw new Error(`figmaBatches: ${state} is not a state file this wrote (${e.message}): nothing was run; read it, then remove it to start at the first batch`); } }
   if (st && st.id !== id) { say(`${state} was written for another list of items or another file: starting at the first batch`); st = null; }
   st = st || { id, fileKey, n, results: [] };
+  // (`fresh`, a call before the first batch, whatever another run left in `state`: a write's saved version)
+  if (fresh && !st.results.length) await fresh();
   if (st.results.length) say(`taking up at batch ${st.results.length + 1} of ${n} (${state})`);
   const save = () => { fs.mkdirSync(resolve(state, '..'), { recursive: true }); fs.writeFileSync(state, JSON.stringify(st)); };
   for (let i = st.results.length; i < n; i++) {

@@ -376,3 +376,11 @@ A dry run plans one relink. Before the write, the library gains a variable that 
 Pass: `--write` without `--approved`, or with a repair's dry run, is refused. The write makes the listed relink and offers the two new matches, "not in the dry run the go was given on". A screen the dry run never listed is left alone. Both frames in the card are replaced. The pick not reached says to run again. Where a row has more than eight differences, a layer that would go is said first, moves and sizes last.
 
 Runs: node tests/test-picks.mjs, node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs. Run in Figma, 2026-12-22: the write without a dry run refused, the listed one made.
+
+## P40 · What a run leaves out, and what the screen set while it ran
+
+An audit could not judge one screen and left another out. A flag is given that the run would pass over, and the go of another file. During the run a font never loads, and the person edits a label. A part has two nested icons of one name, a property bound to a variable, and a text with OpenType figures. Source: the whole-work review of the screens repair, 2026-12-22.
+
+Pass: the result names each screen not run, and why. The flags and the other file's go are refused with exit 2. The hung load is offered and leaves no clone. The edited label is left as the person wrote it. The bound property keeps its variable. The icons are not judged by name, and the text is offered with its features named. A write run saves one version before its first write, also when an older run left its state.
+
+Runs: node tests/test-repair.mjs, node tests/test-relink.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs, node tests/test-relink-text.mjs, node tests/test-picks.mjs.

@@ -14,7 +14,7 @@ let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (w
 const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
 const V = (name, value) => ({ name, key: 'k' + name, collection: 'Space', type: 'FLOAT', value, scopes: ['GAP'] });
 const candidates = [V('S/8', 8), V('S/12', 12), V('S/24', 24)];
-const type = { fontName: { family: 'Inter', style: 'Regular' }, lineHeight: { unit: 'PIXELS', value: 24 }, letterSpacing: { unit: 'PERCENT', value: 0 }, paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: 'NONE', textCase: 'ORIGINAL', textDecoration: 'NONE' };
+const type = { fontName: { family: 'Inter', style: 'Regular' }, lineHeight: { unit: 'PIXELS', value: 24 }, letterSpacing: { unit: 'PERCENT', value: 0 }, paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: 'NONE', textCase: 'ORIGINAL', textDecoration: 'NONE', textWrapStyle: 'AUTO' };
 const styles = [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Regular', size: 16, authored: { lineHeight: type.lineHeight, letterSpacing: type.letterSpacing } }];
 // (as Figma: a bound field shows its variable's value, a styled text its style's properties)
 const world = ({ style = {}, sticks = true } = {}) => {
@@ -151,9 +151,16 @@ const answered = async (value, text) => { const o = await offers(); for (const g
 {
   // (the go was given on the dry run's list: the library then gained the sevens' very variable)
   const dry = await go(world(), {}), listed = approvedRelinks([dry]), more = [...candidates, V('S/7', 7)], w = world();
-  ok('a dry run\'s list: what it planned, by screen and layer, no offer in it', JSON.stringify(listed) === '{"1:1":{"screen-unbound|1:2|paddingLeft":"S/24|Space"}}', listed);
+  ok('a dry run\'s list: what it planned, by screen and layer, no offer in it', JSON.stringify(listed) === '{"1:1":{"screen-unbound|1:2|paddingLeft":"S/24|Space|kS/24|24"}}', listed);
   const write = (given, only = ['1:1']) => run(w.fig, relinkScript({ only, given: { candidates: more, styles, ...given }, write: true })), r = await write({ approved: listed }), u = row(r, 'screen-unbound');
   ok('a match that arose after the dry run is offered, saying so; what was listed is written', w.box.boundVariables.paddingLeft.id === 'V:kS/24' && !w.box.boundVariables.paddingTop && w.box.paddingTop === 7 && u.bound.length === 1 && u.offered.length === 2 && u.offered.every((o) => /not in the dry run/.test(o.why)), r);
+  for (const [what, change] of [['another variable of that name', { key: 'kOther' }], ['the same one, its value written otherwise', { value: 24.0000001 }]]) {
+    const v = world(), one = candidates.find((c) => c.name === 'S/24'), was = v.box.paddingLeft; if (change.value) v.box.paddingLeft = change.value;
+    const got = row(await run(v.fig, relinkScript({ only: ['1:1'], given: { candidates: candidates.map((c) => (c === one ? { ...c, ...change } : c)), styles, approved: listed }, write: true })), 'screen-unbound');
+    ok(what + ' since the dry run: offered, never bound on that go', !(v.box.boundVariables || {}).paddingLeft && got.offered.some((o) => o.field === 'paddingLeft' && /not in the dry run/.test(o.why)), { was, got });
+  }
+  const RELINK = new Function(fs.readFileSync(new URL('../scripts/relink-book.js', import.meta.url), 'utf8'))();
+  ok('a planned row that says no key is no approval', RELINK.listed('screen-unbound', { id: '1:2', field: 'paddingLeft', to: 'S/24', collection: 'Space' })[1] === null && !!RELINK.unlisted({ write: true, approved: { 'screen-unbound|1:2|paddingLeft': null } }, 'screen-unbound', { id: '1:2', field: 'paddingLeft', to: 'S/24', collection: 'Space' }));
   const picks = await answered('S/8', 'Body'), p = approvedRelinks([await go(world(), picks)]), v = world(), all = await run(v.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, picks, approved: p }, write: true }));
   ok('the picks a dry run listed are written', v.box.paddingTop === 8 && v.text.textStyleId === 'S:kb' && !row(all, 'screen-text').offered.length, all);
   const x = world(), other = await run(x.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, picks, approved: {} }, write: true }));

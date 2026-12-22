@@ -18,8 +18,7 @@
 // frame is back as it was, `stop` when it is not.
 
 const said = RELINK.said;
-const { MAX_DIFFS, OWN, nameOf, baseOf, lookNow, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const { MAX_DIFFS, OWN, TABLE, KNOWN, nameOf, baseOf, lookNow, mainsIn, layersOf, wholeOf, same, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
 
 // (what the frame is to its parent, given to the instance and compared on it. Its axis sizing modes are what
 // layoutSizing says in the parent's terms, so they are left to it)
@@ -28,7 +27,7 @@ const ownOf = (frame) => ({ fields: PLACED.filter((f) => frame[f] !== undefined)
 // (one answer of Figma's, waited for within the call's time: one that never comes ends that frame's judging, never the
 // run, so a write made before it is told)
 let wait = 15000;
-const held = (ask) => RELINK.within(ask, wait).catch((e) => { throw e && e.late ? Object.assign(new Error(RELINK.over() ? RELINK.LATE : "Figma did not answer in time"), { late: true }) : e; });
+const held = (ask) => RELINK.held(ask, wait);
 // (what each side is read with: `mains`, its components; `names`, the name a swapped layer is compared by)
 const sideOf = async (root, names) => ({ mains: await held(() => mainsIn(root)), names: names || new Map() });
 // (the frame's own type differs by nature)
@@ -38,72 +37,6 @@ function lookWith(parent, node, own, side) {
   return look;
 }
 
-// ---- all a layer holds
-// Every property a designer can set on a layer (Figma's typings of the nodes a component can hold), seen or not: the
-// frame and the instance must hold the same in each, on every layer, hidden ones too. A property missing from this
-// table passes unseen, so every other one the typings give is named with why in tests/layer-properties.json, and a
-// test fails on one in neither.
-const TABLE = ["name", "visible", "locked", "opacity", "blendMode", "isMask", "maskType", "effects", "effectStyleId", "fills", "fillStyleId", "strokes", "strokeStyleId",
-  "strokeWeight", "strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight", "strokeAlign", "strokeCap", "strokeJoin", "strokeMiterLimit", "dashPattern", "variableWidthStrokeProperties", "complexStrokeProperties",
-  "cornerRadius", "cornerSmoothing", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius",
-  "x", "y", "width", "height", "rotation", "relativeTransform", "transform3d", "transformOrigin", "scene3d", "targetAspectRatio", "constraints", "minWidth", "maxWidth", "minHeight", "maxHeight",
-  "layoutAlign", "layoutGrow", "layoutPositioning", "layoutSizingHorizontal", "layoutSizingVertical", "primaryAxisSizingMode", "counterAxisSizingMode",
-  "layoutMode", "layoutWrap", "primaryAxisAlignItems", "counterAxisAlignItems", "counterAxisAlignContent", "itemSpacing", "counterAxisSpacing", "itemReverseZIndex", "strokesIncludedInLayout", "paddingLeft", "paddingRight", "paddingTop", "paddingBottom",
-  "gridRowCount", "gridColumnCount", "gridRowGap", "gridColumnGap", "gridRowSizes", "gridColumnSizes", "gridAutoTracks", "gridItemsPositioning", "gridRowSpan", "gridColumnSpan", "gridRowAnchorIndex", "gridColumnAnchorIndex", "gridChildHorizontalAlign", "gridChildVerticalAlign",
-  "clipsContent", "overflowDirection", "numberOfFixedChildren", "overlayPositionType", "overlayBackground", "overlayBackgroundInteraction", "reactions", "animations", "animationStyles", "manualKeyframeTracks", "timelines",
-  "layoutGrids", "gridStyleId", "guides", "exportSettings", "annotations", "devStatus", "boundVariables", "explicitVariableModes", "pluginData",
-  "textAlignHorizontal", "textAlignVertical", "textAutoResize", "textTruncation", "maxLines", "leadingTrim", "hangingPunctuation", "hangingList", "autoRename", "textRanges", "openTypeFeatures",
-  "vectorNetwork", "vectorPaths", "fillGeometry", "arcData", "pointCount", "innerRadius", "booleanOperation", "textPathStartData", "transformModifiers", "scaleFactor", "componentProperties", "component"];
-// (the kinds of layer the table covers whole: any other holds what is not in it, so its frame is offered)
-const KNOWN = ["FRAME", "GROUP", "INSTANCE", "SLOT", "RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "LINE", "VECTOR", "BOOLEAN_OPERATION", "TRANSFORM_GROUP", "SLICE", "TEXT", "TEXT_PATH"];
-const TEXTS = ["TEXT", "TEXT_PATH"];
-// (what the instance carries in another field: a frame's axis modes are its layoutSizing, listed too, in its own terms)
-const CARRIED = ["primaryAxisSizingMode", "counterAxisSizingMode"];
-const TYPE = ["fontName", "fontSize", "textCase", "textDecoration", "textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk", "letterSpacing", "lineHeight", "listOptions", "listSpacing",
-  "indentation", "paragraphIndent", "paragraphSpacing", "textWrapStyle", "hyperlink", "fills", "fillStyleId", "textStyleId"];
-// (a value as compared: numbers rounded for float noise, keys in one order, nothing and none the same)
-const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
-const bare = (v) => (v === undefined || v === null || v === "" || (typeof v === "object" && !Object.keys(v).length) ? null : sorted(v));
-// (one property, read; it throws where it cannot be. Mixed is a value only where its parts are listed: each side, each
-// corner, a vector's points)
-function heldIn(x, f, root, side) {
-  if (f === "component") { if (root || x.type !== "INSTANCE") return null; const m = side.mains.get(x.id); if (!m) throw new Error("no component"); return m; }
-  if (f === "componentProperties" || f === "scaleFactor") return root || x.type !== "INSTANCE" ? null : f === "scaleFactor" ? x[f] : Object.fromEntries(Object.entries(x[f] || {}).map(([k, p]) => [k, { value: p.value, boundVariables: p.boundVariables }]));
-  if (f === "pluginData") return W.readValue(x, f);
-  if (f === "name" && side.names.has(x.id)) return side.names.get(x.id);
-  if (TEXTS.includes(x.type)) {
-    if (TYPE.includes(f)) return null;
-    if (f === "openTypeFeatures") return x.getStyledTextSegments([f]).map((s) => [s.start, s.end, s[f]]);
-    if (f === "textRanges") {
-      const { characters, ranges } = W.readValue(x, f), parts = [];
-      for (const { start, end, ...style } of ranges) { const last = parts[parts.length - 1], s = sorted(style); if (last && last.end === start && same(last.style, s)) last.end = end; else parts.push({ start, end, style: s }); }
-      return { characters, parts };
-    }
-  } else if (f === "textRanges" || f === "openTypeFeatures") return null;
-  const v = x[f];
-  // (every layer reads its top frame's timeline as one of its own, by that frame's id: the screen's, not the
-  // layer's, figma-fact:timelines-name-the-top-frame)
-  if (f === "timelines" && Array.isArray(v)) { const over = []; for (let p = x.parent; p; p = p.parent) over.push(p.id); return v.filter((t) => !over.includes(t.id)); }
-  if (typeof v !== "symbol") return v;
-  if (x.vectorNetwork || (f === "cornerRadius" && x.topLeftRadius !== undefined) || (f === "strokeWeight" && x.strokeTopWeight !== undefined)) return "mixed";
-  throw new Error("mixed");
-}
-// every layer under a root, itself first, each by its place in the tree, never by its name
-function layersOf(root, nested) {
-  const out = [];
-  const go = (x, spot, path, at, hidden) => {
-    out.push({ node: x, spot, path, at, hidden });
-    if (nested || x === root || x.type !== "INSTANCE") (x.children || []).forEach((c, k) => go(c, spot + "/" + k, path + " / " + c.name, at ? at + " / " + c.name : c.name, hidden || c.visible === false));
-  };
-  go(root, "", root.name, "", false);
-  return out;
-}
-// → [{ spot, on, at, held }], `held` each property's value; it throws on the first that cannot be read
-const wholeOf = (root, side) => layersOf(root, true).map(({ node, spot, path, at, hidden }) => {
-  const held = { type: spot ? node.type : null }, on = path + (hidden ? ", hidden" : "");
-  for (const f of TABLE) if (spot || !CARRIED.includes(f)) try { held[f] = bare(heldIn(node, f, !spot, side)); } catch (e) { throw new Error(on + " " + f + " cannot be read"); }
-  return { spot, on, at, hidden, held };
-});
 // what the two hold otherwise, as differences: [] when the instance holds all the frame does and nothing more. A text is
 // told as its words (`characters`) and their type (`text`), as the look tells it
 function lossesOf(frame, instance) {
@@ -385,7 +318,7 @@ async function relinkDetached(screen, official, opts) {
       else if (chosen && chosen.j.lost.length) row.refused = "the replacement would lose what the frame holds: " + chosen.j.lost[0];
       if (!chosen || row.refused) { offer(j.why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
-      const { candidates: _, ...rest } = row, taken = exact ? row : { ...rest, to: chosen.name, pick: chosen.name, ...saidOf(chosen.j) };
+      const { candidates: _, ...rest } = row, taken = { ...rest, to: chosen.name, take: chosen.key, mark: "same", ...(!exact && { pick: chosen.name, ...saidOf(chosen.j) }) };
       const unseen = RELINK.unlisted(opts, "screen-detached", taken); if (unseen) { offer(unseen); continue; }
       if (!write) { book.done(f, taken); continue; }
       // (the write: the instance made aside, then the same swap, read back against what the clone showed after its own)
@@ -416,7 +349,7 @@ async function relinkDetached(screen, official, opts) {
       offer(why); halted = "not reached: the write of another frame on this screen missed";
     }
   } finally {
-    if (page) { try { page.remove(); } catch (e) { await W.sweep(); } }
+    if (page) { try { page.remove(); } catch (e) { await held(() => W.sweep()).catch((err) => { end.left = end.left || { key, why: "its throwaway page was left: " + said(err) }; }); } }
     // (the walk keeps a screen's instances once read)
     if (write) W.forget(screen.id);
   }

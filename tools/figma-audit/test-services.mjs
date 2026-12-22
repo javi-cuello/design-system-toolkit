@@ -106,12 +106,14 @@ try {
     const items = Array.from({ length: 10 }, (_, i) => i + 1);
     const sent = [];
     const dropping = async (svc, key, code) => { sent.push(code); if (sent.length === 3) throw new Error('wrong_file_not_open'); return JSON.parse(code).map((x) => x * 10); };
-    const err = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, exec: dropping }).then(() => null, (e) => e);
+    let saved = 0;
+    const err = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, fresh: async () => { saved++; }, exec: dropping }).then(() => null, (e) => e);
     ok('a batch that fails stops the run, says where and to resume with the same command', err && /batch 3 of 4/.test(err.message) && /resume with the same command/.test(err.message) && /Desktop Bridge dropped/.test(err.message), err && err.message);
     ok('…never trying it again in a loop', sent.length === 3, `${sent.length} calls`);
     ok('…its progress kept in the state file', JSON.parse(fs.readFileSync(state, 'utf8')).results.length === 2);
     const again = [];
-    const r = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, exec: async (s, k, code, per) => { again.push({ code, per }); return JSON.parse(code).map((x) => x * 10); } });
+    const r = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, fresh: async () => { saved++; }, exec: async (s, k, code, per) => { again.push({ code, per }); return JSON.parse(code).map((x) => x * 10); } });
+    ok('a call before the first batch is made once: never again by the run that takes it up', saved === 1, String(saved));
     ok('run again, it takes up at the batch that failed', again.map((x) => x.code).join('|') === '[7,8,9]|[10]', JSON.stringify(again));
     ok('…returns every batch\'s result in order, and removes its state file', JSON.stringify(r.flat()) === JSON.stringify(items.map((x) => x * 10)) && !fs.existsSync(state), JSON.stringify(r));
     ok('…each batch allowed a time under the budget', again.every((x) => x.per <= LONG_MS));

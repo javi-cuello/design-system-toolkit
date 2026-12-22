@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.26.0 (2026-12-22): a go holds for its file and for what each row listed, the exact target included. What a run leaves out is in its result. No flag is passed over. A relink keeps bindings, new edits and same-named layers apart, or offers. Every write run saves a version first.
 - 1.25.0 (2026-12-22): a part's words that would show elsewhere after a swap, as in a count, are a loss, named. Tokens nothing can place are refused. A collection or text style the library takes from another is not its own, so a move never binds to it.
 - 1.24.0 (2026-12-22): a move finds other libraries' variables on every Figma plan, from the tokens given. A part's one text goes to the other's one, whatever each is called. A width that hugs its words is no loss. All three met in the first live move.
 - 1.23.1 (2026-12-22): a picked opacity variable is read back as a hundredth of its value, as Figma counts it. Every such pick was undone before.

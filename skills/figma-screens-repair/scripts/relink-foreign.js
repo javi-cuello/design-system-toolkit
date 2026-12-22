@@ -17,7 +17,10 @@
 // is back as it was, `stop` when it is not.
 
 const said = RELINK.said;
-const { OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
+const { OWN, COMPARED, setOf, nameOf, baseOf, bindingOf, shown, lookOf, mainsIn, wholeOf, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
+// (one answer of Figma's, waited for within the call's time; `tidy`, while a write is put back, within the time spared too)
+let wait = 15000, tidy = false;
+const held = (ask) => RELINK.held(ask, wait, tidy);
 
 // (the one official component of that name: the set's name and the same property=value pairs in any order, or the
 // component's own name where neither is in a set)
@@ -62,30 +65,38 @@ function placesOf(root) {
 }
 const HUGS = { width: "layoutSizingHorizontal", height: "layoutSizingVertical" };
 const text = (v) => (v === undefined ? undefined : JSON.stringify(v));
-// (one thing a layer holds, as text to compare: a property by its base name, a binding, a slot's content layer by layer,
-// a component, or a field. Throws where it cannot be read)
-function heldBy(l, what, name, mains) {
+// (the variable a property is bound to)
+const boundTo = (p) => (((p && p.boundVariables) || {}).value || {}).id || null;
+// (one thing a layer holds, as text to compare: a property by its base name and type, a binding, a slot's content layer by layer,
+// a component, or a field. Throws where it cannot be read, or two are named alike)
+function heldBy(l, what, name, mains, type) {
   const x = l.node;
-  if (what === "property") { const p = Object.entries(x.componentProperties || {}).filter(([k]) => baseOf(k) === name); return p.length === 1 ? text([p[0][1].type, p[0][1].value]) : undefined; }
-  if (what === "binding") return text((x.boundVariables || {})[name] || null);
-  if (what === "slot") return text(x.findAll(() => true).map((y) => [y.type, y.name, y.visible !== false, y.type === "INSTANCE" ? mains.get(y.id) || null : null, y.type === "TEXT" ? y.characters : null, y.reactions || []]));
+  if (what === "property") { const p = Object.entries(x.componentProperties || {}).filter(([k, v]) => baseOf(k) === name && v.type === type); if (p.length > 1) throw new Error("two of its properties are named " + name); return p.length ? text([p[0][1].value, boundTo(p[0][1])]) : undefined; }
+  if (what === "binding") return text(bindingOf(x, name));
+  if (what === "slot") return text(x.findAll(() => true).map((y) => [y.type, y.name, y.visible !== false, y.type === "INSTANCE" ? mains.get(y.id) || null : null, y.type === "TEXT" ? y.characters : null, y.reactions || []]).concat(unseenIn(l, mains)));
   if (name === "mainComponent") { const m = mains.get(x.id); if (!m) throw new Error("mainComponent cannot be read"); return text(m); }
   if (name === "reactions") return text(x.reactions || []);
   return text(shown(OVERRIDES.rounded(W.readValue(x, name))));
 }
+// (a slot's hidden layers, whole, since the look reads none of what they hold; where auto layout places or sizes one, that is the layout's)
+const unseenIn = (l, mains) => wholeOf(l.node, { mains, names: new Map() }, (y) => y.spot && (l.shut || y.hidden || y.node.visible === false)).map(({ spot, held: h }) => {
+  let y = l.node; for (const k of spot.split("/").slice(1)) y = y.children[k];
+  if (y.parent.layoutMode && y.parent.layoutMode !== "NONE" && y.layoutPositioning !== "ABSOLUTE") for (const f of ["x", "y", "relativeTransform", "fillGeometry", ...Object.keys(HUGS).filter((k) => y[HUGS[k]] !== "FIXED")]) delete h[f];
+  return [spot, h];
+});
 // (what the screen set on the instance: what Figma's own lists name, the instance's and each one's nested in it, its
-// prototype links and what its slots hold, save what its component has the same → { set: [{ path, what, name, value,
+// prototype links and what its slots hold, save what its component has the same → { set: [{ path, what, name, type, value,
 // said }] } or { why } where one cannot be found or read. A shown field that cannot be read alone is left to the look)
 async function setOn(node, main) {
-  const here = placesOf(node), there = placesOf(main), mains = await mainsIn(node), own = await mainsIn(main), set = new Map();
-  const add = (l, what, name) => {
+  const here = placesOf(node), there = placesOf(main), mains = await held(() => mainsIn(node)), own = await held(() => mainsIn(main)), set = new Map();
+  const add = (l, what, name, type) => {
     // (a side that hugs its content is not a size the screen set, though Figma lists it as one once the words change:
     // figma-fact:hug-size-listed-as-override. On a layer that shows, the look names the new size)
     if (what === "field" && HUGS[name] && l.node[HUGS[name]] === "HUG") return null;
     let v, was; const plain = there.at.get(l.path);
-    try { v = heldBy(l, what, name, mains); } catch (e) { return what === "field" && !l.shut && COMPARED.includes(name) ? null : said(e); }
-    try { was = plain && heldBy(plain, what, name, own); } catch (e) { was = undefined; }
-    if (v !== was) set.set([l.path, what, name].join("|"), { path: l.path, what, name, value: v, said: (what === "field" ? name : what === "slot" ? "content" : what + " " + name) + " on " + node.name + l.path + (l.path && l.shut ? ", hidden" : "") });
+    try { v = heldBy(l, what, name, mains, type); } catch (e) { return what === "field" && !l.shut && COMPARED.includes(name) ? null : said(e); }
+    try { was = plain && heldBy(plain, what, name, own, type); } catch (e) { was = undefined; }
+    if (v !== was) set.set([l.path, what, name, type].join("|"), { path: l.path, what, name, type, value: v, said: (what === "field" ? name : what === "slot" ? "content" : what + " " + name) + " on " + node.name + l.path + (l.path && l.shut ? ", hidden" : "") });
     return null;
   };
   const lists = [...here.ids.values()].filter((l) => l.node.type === "INSTANCE" && !l.slot).flatMap((l) => l.node.overrides || []);
@@ -98,24 +109,36 @@ async function setOn(node, main) {
     const a = l.node, plain = (there.at.get(l.path) || {}).node, keys = (p) => [a, plain].flatMap((x) => Object.keys((x && x[p]) || {}));
     for (const f of fields) {
       let bad = null;
-      if (f === "componentProperties") { if (l.path) for (const k of keys(f).filter((k) => ((a[f] || {})[k] || {}).type !== "SLOT")) bad = bad || add(l, "property", baseOf(k)); }
+      if (f === "componentProperties") { if (l.path) for (const x of [a, plain]) for (const [k, p] of Object.entries((x && x[f]) || {})) if (p.type !== "SLOT") bad = bad || add(l, "property", baseOf(k), p.type); }
       else if (f === "boundVariables") for (const k of keys(f)) bad = bad || add(l, "binding", k);
       else bad = add(l, "field", f);
       if (bad) return { why: "not judged: the screen set " + f + " on " + node.name + l.path + ", " + bad };
     }
   }
-  for (const l of here.ids.values()) if (l.node.type === "SLOT" && !l.slot) add(l, "slot", "");
+  for (const l of here.ids.values()) if (l.node.type === "SLOT" && !l.slot) { const bad = add(l, "slot", ""); if (bad) return { why: "not judged: the content of " + node.name + l.path + ", " + bad }; }
   return { set: [...set.values()] };
 }
 // (what of it a swapped one no longer holds, each in words)
 async function lostOn(node, set) {
-  const at = placesOf(node).at, mains = await mainsIn(node);
-  return set.filter((q) => { const l = at.get(q.path); try { return !l || heldBy(l, q.what, q.name, mains) !== q.value; } catch (e) { return true; } }).map((q) => q.said);
+  const mains = await held(() => mainsIn(node)), at = placesOf(node).at;
+  return set.filter((q) => { const l = at.get(q.path); try { return !l || heldBy(l, q.what, q.name, mains, q.type) !== q.value; } catch (e) { return true; } }).map((q) => q.said);
 }
 // ---- the swap and its props, the same on the clone and on the screen
 function propsOf(node, main) {
   let defs = null; try { defs = (setOf(main) || main).componentPropertyDefinitions || null; } catch (e) { defs = null; }
-  return Object.entries(node.componentProperties || {}).map(([key, p]) => ({ key, base: baseOf(key), type: p.type, value: p.value, def: defs && defs[key] ? defs[key].defaultValue : undefined }));
+  return Object.entries(node.componentProperties || {}).map(([key, p]) => ({ key, base: baseOf(key), type: p.type, value: p.value, bound: boundTo(p), def: defs && defs[key] ? defs[key].defaultValue : undefined }));
+}
+// (properties given their variables again, [{ key, base, value, bound }] → those that did not take, as differences)
+async function bindProps(node, want) {
+  const lost = [], of = (key) => (node.componentProperties || {})[key];
+  for (const { key, base, value, bound } of want) {
+    if (boundTo(of(key)) !== bound) try {
+      const v = await held(() => figma.variables.getVariableByIdAsync(bound));
+      if (v) await held(() => W.setPropsBack(node, { [key]: figma.variables.createVariableAlias(v) }));
+    } catch (e) { if (e && e.late) throw e; }
+    const p = of(key); if (boundTo(p) !== bound || p.value !== value) lost.push({ layer: node.name, at: "", field: "binding of property " + base, from: bound, to: boundTo(p) });
+  }
+  return lost;
 }
 // (the words each text of a layer shows, in order; a hidden layer's are not among them)
 const wordsOf = (node) => (node.type === "TEXT" ? [node.characters] : (node.children || []).filter((c) => c.visible !== false).flatMap(wordsOf));
@@ -124,41 +147,41 @@ const wordsOf = (node) => (node.type === "TEXT" ? [node.characters] : (node.chil
 async function swapTo(node, component, props) {
   const before = wordsOf(node), moved = [];
   node.swapComponent(component);
-  const now = Object.entries(node.componentProperties || {}), want = {}, lost = [];
+  const now = Object.entries(node.componentProperties || {}), want = {}, ties = [], lost = [];
   // (libraries name a part's one text their own way: where each has a single text property, the words go to it, held
   // below to the same words showing, since the other's one text may be a count beside a label)
   const texts = now.filter(([, v]) => v.type === "TEXT"), lone = texts.length === 1 && props.filter((p) => p.type === "TEXT").length === 1 ? texts : [];
   for (const p of props) {
     // (a slot's content is compared as layers, never set as a value; a variant's axes are the component's own)
-    if (p.type === "SLOT" || p.type === "VARIANT") continue;
+    if (p.type === "SLOT" || (p.type === "VARIANT" && !p.bound)) continue;
     // (one at its old component's default was never the screen's: the official one's own default stands, and the look judges it)
-    if (p.def !== undefined && p.value === p.def) continue;
+    if (!p.bound && p.def !== undefined && p.value === p.def) continue;
     const same = p.type === "TEXT" && lone.length ? lone : now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
-    const gone = { layer: node.name, at: "", field: "property " + p.base, from: p.value, to: null };
-    if (same.length !== 1) { lost.push(gone); continue; }
-    want[same[0][0]] = p.value;
+    const gone = { layer: node.name, at: "", field: (p.type === "VARIANT" ? "binding of property " : "property ") + p.base, from: p.value, to: null };
+    if (same.length !== 1 || props.filter((q) => q.base === p.base && q.type === p.type).length > 1 || (p.type === "VARIANT" && same[0][1].value !== p.value)) { lost.push(gone); continue; }
+    if (p.bound) ties.push({ ...p, key: same[0][0] }); else want[same[0][0]] = p.value;
     if (baseOf(same[0][0]) !== p.base) moved.push(gone);
   }
-  const refused = await setProps(node, want), after = wordsOf(node);
+  const refused = [...await held(() => setProps(node, want)), ...await bindProps(node, ties)], after = wordsOf(node);
   return [...lost, ...moved.filter((d) => !before.includes(d.from) || JSON.stringify(before) !== JSON.stringify(after)), ...refused];
 }
 
 // Figma's own swap on a clone → { why } where it could not be judged, else { before, after, all, lost }: the look before and
 // after, every difference between them, and what the screen set that it would lose, in words.
 async function judge(page, host, node, component, props, own, set) {
-  const before = await lookOf(host, node, own);
+  const before = await held(() => lookOf(host, node, own));
   if (before.unread.length) return { why: "not judged: " + before.unread[0] + " cannot be read" };
-  const clone = await cloneOn(page, host);
+  const clone = await held(() => cloneOn(page, host));
   try {
     const twin = W.at(clone, W.pathOf(host, node));
     if (!twin || twin.type !== "INSTANCE") return { why: "not judged: its clone has no such layer" };
     // (a clone that shows something else before the swap judges another screen)
-    const start = await lookOf(clone, twin, own), off = differencesOf(before, start, false)[0];
+    const start = await held(() => lookOf(clone, twin, own)), off = differencesOf(before, start, false)[0];
     if (start.unread.length || off) return { why: "not judged: a clone does not show the same before the swap (" + (start.unread[0] || off.layer + " " + off.field) + ")" };
     // (nor one that does not hold what the screen set: nothing could be said of what the swap loses)
     const bare = await lostOn(twin, set);
     if (bare.length) return { why: "not judged: a clone does not hold the " + bare[0] };
-    const gone = await swapTo(twin, component, props), after = await lookOf(clone, twin, own);
+    const gone = await swapTo(twin, component, props), after = await held(() => lookOf(clone, twin, own));
     if (after.unread.length) return { why: "not judged: " + after.unread[0] + " cannot be read after the swap" };
     // (the clone stands elsewhere: the place is the screen's)
     for (const f of ["x", "y"]) after.layers[0].fields[f] = before.layers[0].fields[f];
@@ -179,6 +202,7 @@ async function relinkForeign(screen, official, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-foreign|" + screen.id;
   const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], { sources: (opts && opts.sources) || {} }))).filter((f) => f.kind === "foreign" && f.what === "component");
   const end = {};
+  wait = ms;
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "swapped", found, async (book) => {
   const imported = RELINK.importer((k) => figma.importComponentByKeyAsync(k), ms, "component");
@@ -191,8 +215,8 @@ async function relinkForeign(screen, official, opts) {
       if (halted) { offer(halted); continue; }
       let node = null, main = null;
       try {
-        node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
-        main = node ? await node.getMainComponentAsync() : null;
+        node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
+        main = node ? await held(() => node.getMainComponentAsync()) : null;
       } catch (e) { main = null; }
       if (!main) { offer("not judged: its component cannot be read"); continue; }
       row.from = nameOf(main, setOf(main));
@@ -224,32 +248,39 @@ async function relinkForeign(screen, official, opts) {
       else if (chosen && (chosen.j.why || chosen.j.lost.length)) row.refused = chosen.j.why || whyOf(chosen.j);
       if (!chosen || row.refused) { offer(why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
-      const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, ...(!exact && { pick: name, ...saidOf(j) }) };
+      const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, take: chosen.key, mark: "same", ...(!exact && { pick: name, ...saidOf(j) }) };
       const unseen = RELINK.unlisted(opts, "screen-foreign", taken); if (unseen) { offer(unseen); continue; }
       if (!write) { book.done(f, taken); continue; }
+      // (someone may have edited it while it was judged: read again, the look last, and nothing waited for from there to the swap)
+      try {
+        const m = await held(() => node.getMainComponentAsync()), again = await setOn(node, main), now = await held(() => lookOf(host, node, own));
+        if (!m || m.id !== main.id || now.unread.length || differencesOf(j.before, now, true).length || text([again, propsOf(node, main), ownOf(node, main)]) !== text([on, props, own])) { offer("not judged: changed while it was being judged, run again"); continue; }
+      } catch (e) { offer("not judged: " + said(e)); continue; }
+      if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
       // (the write: the same swap, read back against what the clone showed after its own, and against what the screen set.
       // A miss is swapped back and ends the screen)
       try {
-        const gone = await swapTo(node, component, props), now = await lookOf(host, node, own), m = await node.getMainComponentAsync();
+        const gone = await swapTo(node, component, props), now = await held(() => lookOf(host, node, own)), m = await held(() => node.getMainComponentAsync());
         const d = [...gone, ...differencesOf(j.after, now, placedAs(host, j.before, j.after))][0], lost = (await lostOn(node, on.set))[0];
         if (!m || m.id !== component.id || now.unread.length || d || lost) throw new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")");
         book.done(f, taken); any = true;
       } catch (e) {
-        let back = false;
+        // (a component that cannot be read is swapped back all the same)
+        let back = false; tidy = true;
         try {
-          const m = await node.getMainComponentAsync();
+          const m = await held(() => node.getMainComponentAsync()).catch(() => null);
           if (!m || m.id !== main.id) node.swapComponent(main);
-          await W.setPropsBack(node, Object.fromEntries(props.filter((p) => p.type !== "SLOT").map((p) => [p.key, p.value])));
-          const now = await lookOf(host, node, own), held = node.componentProperties || {}, is = await node.getMainComponentAsync();
-          back = !!is && is.id === main.id && !now.unread.length && !differencesOf(j.before, now, true).length && !(await lostOn(node, on.set)).length && props.every((p) => p.type === "SLOT" || (held[p.key] && held[p.key].value === p.value));
-        } catch (err) { back = false; }
+          await held(() => W.setPropsBack(node, Object.fromEntries(props.filter((p) => p.type !== "SLOT" && !p.bound).map((p) => [p.key, p.value]))));
+          const loose = await bindProps(node, props.filter((p) => p.bound)), now = await held(() => lookOf(host, node, own)), has = node.componentProperties || {}, is = await held(() => node.getMainComponentAsync());
+          back = !loose.length && !!is && is.id === main.id && !now.unread.length && !differencesOf(j.before, now, true).length && !(await lostOn(node, on.set)).length && props.every((p) => p.type === "SLOT" || (has[p.key] && has[p.key].value === p.value && boundTo(has[p.key]) === p.bound));
+        } catch (err) { back = false; } finally { tidy = false; }
         const missed = row.layer + ": " + said(e) + (back ? ", swapped back" : ", and not back as it was");
-        end.left = { key, why: missed }; end.restored = back; if (!back) end.stop = true;
+        end.left = { key, why: missed }; end.restored = back; if (!back) end.stop = any = true;
         offer(missed); halted = "not reached: the write of another instance on this screen missed";
       }
     }
   } finally {
-    if (page) { try { page.remove(); } catch (e) { await W.sweep(); } }
+    if (page) { try { page.remove(); } catch (e) { await held(() => W.sweep()).catch((err) => { end.left = end.left || { key, why: "its throwaway page was left: " + said(err) }; }); } }
     // (the walk keeps a screen's instances once read)
     if (write) W.forget(screen.id);
   }

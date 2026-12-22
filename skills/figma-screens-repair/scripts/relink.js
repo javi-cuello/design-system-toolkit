@@ -60,6 +60,9 @@ function matchesOf(node, prop, candidates) {
   return { v, scope, matches: candidates.filter((c) => same(c) && fits(c, scope)) };
 }
 
+// (one answer of Figma's, waited for within the call's time: none is a thing that cannot be read)
+let wait = 15000;
+const read = (ask) => RELINK.held(ask, wait).catch(() => null);
 async function knownOn(root) {
   const ids = new Set(), known = new Map();
   const add = (b) => { for (const x of [].concat(b || [])) if (x && x.id) ids.add(x.id); };
@@ -67,7 +70,7 @@ async function knownOn(root) {
     for (const b of Object.values(n.boundVariables || {})) add(b);
     for (const k of ["fills", "strokes"]) for (const p of Array.isArray(n[k]) ? n[k] : []) add(p.boundVariables && p.boundVariables.color);
   }
-  for (const id of ids) { const v = await figma.variables.getVariableByIdAsync(id).catch(() => null); if (v && v.key) known.set(v.key, v); }
+  for (const id of ids) { const v = await read(() => figma.variables.getVariableByIdAsync(id)); if (v && v.key) known.set(v.key, v); }
   return known;
 }
 
@@ -85,16 +88,17 @@ function boundTo(node, val, prop) {
 
 // (what both variable steps take a variable by: `end.left` says the import that hung)
 function benchOf(screen, opts, key, end) {
-  const ids = (opts && opts.ids) || {}, imported = RELINK.importer((k) => figma.variables.importVariableByKeyAsync(k), (opts && opts.importMs) || 15000, "variable");
+  wait = (opts && opts.importMs) || 15000;
+  const ids = (opts && opts.ids) || {}, imported = RELINK.importer((k) => figma.variables.importVariableByKeyAsync(k), wait, "variable");
   // (a variable by key: one the screen's page binds, one the file binds anywhere, by the id the session read over REST
   // (VariableID:<key>/<its id in the library>), else imported)
   let known = null;
   const variableOf = async (k) => {
     if (!known) { let page = screen; while (page.parent && page.type !== "PAGE") page = page.parent; known = await knownOn(page.type === "PAGE" ? page : screen); }
-    if (!known.has(k) && ids[k]) { const v = await figma.variables.getVariableByIdAsync(ids[k]).catch(() => null); if (v) known.set(k, v); }
+    if (!known.has(k) && ids[k]) { const v = await read(() => figma.variables.getVariableByIdAsync(ids[k])); if (v) known.set(k, v); }
     return known.has(k) ? { value: known.get(k) } : imported(k);
   };
-  const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await figma.variables.getVariableCollectionByIdAsync(id).catch(() => null)); return colls.get(id); };
+  const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await read(() => figma.variables.getVariableCollectionByIdAsync(id))); return colls.get(id); };
   const otherModes = async (node) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const c = await collOf(id); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
   // (a variable this layer can take → { value } | { why })
   const usable = async (c, node) => {
@@ -110,6 +114,8 @@ function benchOf(screen, opts, key, end) {
   return { variableOf, otherModes, usable };
 }
 
+// (a stored value as one string)
+const markOf = (v) => (v && typeof v === "object" ? JSON.stringify(v) : String(v));
 async function relinkScreen(screen, candidates, opts) {
   const write = !!(opts && opts.write), key = "screen-unbound|" + screen.id;
   const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], {}))).filter((f) => f.kind === "unbound");
@@ -119,7 +125,7 @@ async function relinkScreen(screen, candidates, opts) {
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, field: f.prop, value: null }, offer = (why, candidates = []) => book.offer(f, { ...row, why, candidates });
       if (RELINK.over()) { offer(RELINK.LATE); continue; }
-      const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
+      const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found"); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
@@ -133,7 +139,7 @@ async function relinkScreen(screen, candidates, opts) {
       const again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
       if (!got.value) { again(got.why); continue; }
       const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };
-      const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, ...(chosen && { pick: to.name }) }, offer: again };
+      const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, take: to.key, mark: markOf(to.value), ...(chosen && { pick: to.name }) }, offer: again };
       const unseen = RELINK.unlisted(opts, "screen-unbound", p.row); if (unseen) { offer(unseen, names); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
@@ -162,7 +168,8 @@ async function relinkScreen(screen, candidates, opts) {
   });
 }
 
-// (each place a layer takes a variable in: its field, the variable's id, and `hand`, why a swap of the variable there is not this step's)
+// (each place a layer takes a variable in: its field, the variable's id, `hand`, why a swap of the variable there is not this step's,
+// and `unseen`, a paint that does not show, which the finder passes over)
 function placesOf(node) {
   const out = [], put = (prop, ids, more) => { for (const id of new Set(ids.filter(Boolean))) out.push({ prop, id, ...more }); };
   const styled = node.type === "TEXT" && node.textStyleId !== "";
@@ -171,9 +178,10 @@ function placesOf(node) {
     const ids = [].concat(b || []).map((x) => x && x.id);
     put(prop, ids, prop === "effects" ? { hand: "bound in an effect" } : new Set(ids).size > 1 ? { hand: "bound in parts of the text" } : null);
   }
-  const paints = (list, k, more) => (Array.isArray(list) ? list : []).forEach((p, at) => {
+  const paints = (list, k, by) => (Array.isArray(list) ? list : []).forEach((p, at) => {
+    const more = p.visible === false || p.opacity === 0 ? { paints: k, at, ...by, unseen: true } : by;
     put(k + "[" + at + "]", [((p.boundVariables || {}).color || {}).id], more || { paints: k, at });
-    put(k + "[" + at + "]", (p.gradientStops || []).map((g) => ((g.boundVariables || {}).color || {}).id), more || { hand: "bound in a gradient" });
+    put(k + "[" + at + "]", (p.gradientStops || []).map((g) => ((g.boundVariables || {}).color || {}).id), { hand: "bound in a gradient", ...more });
   });
   paints(node.fills, "fills", node.fillStyleId ? { hand: "its colour comes from a style" } : null);
   paints(node.strokes, "strokes", node.strokeStyleId ? { hand: "its colour comes from a style" } : null);
@@ -183,7 +191,9 @@ function placesOf(node) {
   return out;
 }
 const idAt = (node, p) => { if (p.paints) return boundTo(node, p, p.prop); const ids = new Set([].concat((node.boundVariables || {})[p.prop] || []).map((x) => x && x.id)); return ids.size === 1 ? [...ids][0] : null; };
-const shownAt = (node, p) => (p.paints ? valueOf(node, p.prop).value : JSON.stringify(node[p.prop]));
+const shownAt = (node, p) => { const v = p.paints ? valueOf(node, p.prop).value : JSON.stringify(node[p.prop]); if (v === undefined) throw new Error(p.prop + " cannot be read"); return v; };
+// (a field's number, a line height's or a letter spacing's out of its unit; null where it has none)
+const numberAt = (node, prop) => { const v = node[prop], n = v && typeof v === "object" ? v.value : v; return typeof n === "number" ? n : null; };
 // (a variable's value where this layer stands, in the mode it shows, as the rows write one)
 function resolved(variable, node) {
   const v = variable.resolveForConsumer(node).value, colour = v && typeof v === "object";
@@ -199,26 +209,26 @@ async function relinkForeignVariables(screen, candidates, opts) {
   return RELINK.account(screen, key, "rebound", found, async (book) => {
     const plan = [], end = {}, met = new Map(), nth = new Map();
     const { variableOf, otherModes, usable } = benchOf(screen, opts, key, end);
-    const byId = async (id) => { if (!met.has(id)) met.set(id, await figma.variables.getVariableByIdAsync(id).catch(() => null)); return met.get(id); };
+    const byId = async (id) => { if (!met.has(id)) met.set(id, await read(() => figma.variables.getVariableByIdAsync(id))); return met.get(id); };
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, what: "variable", from: f.name, to: null }, offer = (why, more) => book.offer(f, { ...row, why, ...more });
       if (RELINK.over()) { offer(RELINK.LATE); continue; }
-      const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
+      const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found"); continue; }
       // (two variables of one name on a layer are two findings: each takes its own, in the order the layer has them)
       const groups = new Map();
       for (const p of placesOf(node)) { const v = await byId(p.id); if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
       const turn = f.id + "|" + f.name, n = nth.get(turn) || 0; nth.set(turn, n + 1);
-      const [id, places] = [...groups][n] || [];
+      const [id, places] = [...groups].filter(([, ps]) => ps.some((p) => !p.unseen))[n] || [];
       if (!places) { offer("the layer takes no variable of that name now"); continue; }
       const old = met.get(id), hand = places.find((p) => p.hand);
       row.field = [...new Set(places.map((p) => p.prop))].join(", ");
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       if (hand) { offer(hand.hand + ": swapped by hand"); continue; }
       if (!["FLOAT", "COLOR"].includes(old.resolvedType)) { offer("a " + String(old.resolvedType).toLowerCase() + " variable: the stored tokens hold numbers and colours only"); continue; }
-      const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], coll = await figma.variables.getVariableCollectionByIdAsync(old.variableCollectionId).catch(() => null);
+      const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], coll = await read(() => figma.variables.getVariableCollectionByIdAsync(old.variableCollectionId));
       if (scopes.includes(null)) { offer("no variable kind fits this field"); continue; }
-      let was; try { was = resolved(old, node); } catch (e) { offer("not judged: " + RELINK.said(e)); continue; }
+      let was; try { was = resolved(old, node); for (const p of places) shownAt(node, p); } catch (e) { offer("not judged: " + RELINK.said(e)); continue; }
       Object.assign(row, { type: old.resolvedType, value: was.value, scope: scopes.length > 1 ? scopes : scopes[0] });
       const modes = await otherModes(node); if (modes.length) row.modes = modes;
       const named = candidates.filter((c) => c.name === old.name && c.type === old.resolvedType && fits(c, scopes)), near = named.filter((c) => coll && c.collection === coll.name), options = near.length ? near : named;
@@ -239,8 +249,8 @@ async function relinkForeignVariables(screen, candidates, opts) {
       }
       if (!to) { offer(why, asked); continue; }
       // (a text's own type fields are written with its font loaded)
-      if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.within(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { offer("its font could not be loaded: " + RELINK.said(e), asked); continue; }
-      const p = { f, node, places, old, to, row: { ...row, to: to.c.name, collection: to.c.collection, ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
+      if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.held(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { offer("its font could not be loaded: " + RELINK.said(e), asked); continue; }
+      const p = { f, node, places, old, to, row: { ...row, to: to.c.name, collection: to.c.collection, take: to.c.key, mark: String(to.now.value), ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
       const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
@@ -250,7 +260,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
     // An opacity variable counts to 100, a layer's opacity to 1: figma-fact:opacity-variable-counts-to-100)
     const done = [], bindAll = (p, variable) => { for (const x of p.places) if (x.paints) { const ps = p.node[x.paints].slice(); ps[x.at] = figma.variables.setBoundVariableForPaint(ps[x.at], "color", variable); p.node[x.paints] = ps; } else p.node.setBoundVariable(x.prop, variable); };
     const held = (p) => { try { return p.places.every((x, i) => idAt(p.node, x) === p.old.id && shownAt(p.node, x) === p.was[i]); } catch (e) { return false; } };
-    const now = (p) => p.places.every((x, i) => idAt(p.node, x) === p.to.variable.id && (p.same ? shownAt(p.node, x) === p.was[i] : x.paints ? still(valueOf(p.node, x.prop), p.to.now) : typeof p.node[x.prop] !== "number" || Math.abs(p.node[x.prop] - p.to.now.value / (x.prop === "opacity" ? 100 : 1)) < 1e-4));
+    const now = (p) => p.places.every((x, i) => idAt(p.node, x) === p.to.variable.id && (p.same ? shownAt(p.node, x) === p.was[i] : x.paints ? still(valueOf(p.node, x.prop), p.to.now) : numberAt(p.node, x.prop) !== null && Math.abs(numberAt(p.node, x.prop) - p.to.now.value / (x.prop === "opacity" ? 100 : 1)) < 1e-4));
     try {
       for (const p of plan) {
         if (RELINK.over()) { p.offer(RELINK.LATE); continue; }

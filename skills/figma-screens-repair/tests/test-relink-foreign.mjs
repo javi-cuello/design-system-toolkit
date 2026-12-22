@@ -298,4 +298,62 @@ const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pic
   const two = await setUp([instance('1:2', component('old'))], [component('new', { props: { ...words, 'Hint#new': { type: 'TEXT', value: 'Hint' } } })]).run();
   ok('…and with two texts to choose from, none is guessed', /property Label/.test((first(two).lost || [])[0] || ''), JSON.stringify(two));
 }
+// (a run that must come back by itself: one that does not is said, not waited for)
+const soon = (p) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r({ swapped: [], applied: [], offered: [], hung: true }), 1500); })]).finally(() => clearTimeout(t)); };
+{
+  // (a font load that hangs on the clone, then an answer that never comes on the live part)
+  const old = component('old'), i = instance('1:2', old), t = setUp([i], [component('new')]); t.fig.loadFontAsync = () => new Promise(() => {});
+  const r = await soon(t.run({ write: true, importMs: 20 }));
+  ok('a font load that hangs on the clone: offered in time, the page gone', !r.hung && !r.written && /did not answer in time/.test(first(r).why) && i.comp === old && t.clean(), JSON.stringify(r));
+  const live = (hangs) => { const p = instance('1:2', old), u = setUp([p], [component('new')]), main = p.getMainComponentAsync; p.getMainComponentAsync = function () { return this === p && hangs(p) ? new Promise(() => {}) : main.call(this); }; return { p, u }; };
+  const a = live((p) => p.comp !== old), q = await soon(a.u.run({ write: true, importMs: 20 }));
+  ok('an answer that never comes on the live part: swapped back, said', !q.hung && !q.swapped.length && q.restored && !q.stop && /did not answer in time, swapped back/.test(first(q).why) && a.p.comp === old && a.u.clean(), JSON.stringify(q));
+  let swapped = false; const b = live((p) => (swapped = swapped || p.comp !== old)), s = await soon(b.u.run({ write: true, importMs: 20 }));
+  ok('…nor once swapped back: the run stops, the part its old component again', !s.hung && s.restored === false && s.stop && /not back as it was/.test(first(s).why) && b.p.comp === old && b.u.clean(), JSON.stringify(s));
+}
+{
+  const i = instance('1:2', component('old')), t = setUp([i], [component('new')]); let edits = 0;
+  // (a person's edit while the clone is judged)
+  i.onSwap = function () { if (this !== i && !edits++) { i.componentProperties['Label#old'].value = 'Send'; i.children[0].characters = 'Send'; } };
+  const r = await t.run({ write: true });
+  ok('a label edited while the clone was judged: offered to run again, the edit kept', edits > 0 && !r.written && /changed while it was being judged, run again/.test(first(r).why) && i.children[0].characters === 'Send' && i.comp.key === 'old' && t.clean(), JSON.stringify(r));
+}
+{
+  // (as Figma's typings have it: setProperties takes a variable's alias, the binding is read back beside the value)
+  const alias = { type: 'VARIABLE_ALIAS', id: 'V:words' }, bound = (x, key) => (((x.componentProperties[key] || {}).boundVariables || {}).value || {}).id;
+  const world = (takes) => {
+    const i = instance('1:2', component('old')); i.componentProperties['Label#old'].boundVariables = { value: alias };
+    const t = setUp([i], [component('new')]);
+    const binds = (x) => { const set = x.setProperties; x.setProperties = function (p) { set.call(this, Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v && v.type ? 'Save' : v]))); for (const [k, v] of Object.entries(p)) if (v && v.type && takes) this.componentProperties[k].boundVariables = { value: v }; }; x.cloneHook = (c) => { wireAll(c); binds(c); }; };
+    binds(i); t.fig.variables = { ...t.fig.variables, getVariableByIdAsync: async (id) => ({ id }), createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }) };
+    return { i, t };
+  };
+  const a = world(true), r = await a.t.run({ write: true });
+  ok('a property bound to a variable: bound on the official one too', r.written && a.i.comp.key === 'new' && bound(a.i, 'Label#new') === 'V:words' && a.i.componentProperties['Label#new'].value === 'Save', JSON.stringify(r));
+  const b = world(false), q = await b.t.run({ write: true });
+  ok('…where it does not take: a loss, named', !q.written && /binding of property Label/.test((first(q).lost || [])[0] || '') && bound(b.i, 'Label#old') === 'V:words' && b.t.clean(), JSON.stringify(q));
+}
+{
+  // (a boolean and a swap of one name on a nested part)
+  const row = component('row', { set: null, name: 'Row', props: {} });
+  const holds = (key, ids, two) => component(key, { set: null, name: 'Card', props: {}, kids: (id) => [F('INSTANCE', 'Row', 'I' + id + ';' + key, { comp: row, componentProperties: { ['Icon#' + ids[0]]: { type: 'BOOLEAN', value: true }, ['Icon#' + ids[1]]: two ? { type: 'BOOLEAN', value: true } : { type: 'INSTANCE_SWAP', value: 'x' } } })] });
+  const card = (two) => { const i = instance('1:2', holds('old', [1, 2], two)); i.children[0].componentProperties['Icon#1'].value = false; i.overrides = [{ id: i.children[0].id, overriddenFields: ['componentProperties'] }]; return i; };
+  const i = card(), t = setUp([i], [holds('new', [3, 4])]), r = await t.run({ write: true });
+  ok('a nested part\'s boolean beside a swap of the same name: its change is a loss, named', !r.written && /^property Icon on/.test((first(r).lost || [])[0] || '') && i.comp.key === 'old', JSON.stringify(r));
+  const two = await setUp([card(true)], [holds('new', [3, 4], true)]).run();
+  ok('…two of one name and kind: not judged, said', !two.swapped.length && /two of its properties are named Icon/.test(first(two).why), JSON.stringify(two));
+}
+{
+  const panel = (key, more = {}) => component(key, { set: null, name: 'Panel', props: {}, kids: (id) => [F('SLOT', 'Body', 'I' + id + ';s' + key, { children: [F('RECTANGLE', 'Note', id + 'n' + key, { visible: false, fills: solid(0), ...more })] })] });
+  const same = await setUp([instance('1:2', panel('old'))], [panel('new')]).run();
+  ok('a slot\'s hidden layer the same in both: swapped', same.swapped.length === 1 && same.swapped[0].take === 'new' && same.swapped[0].mark === 'same', JSON.stringify(same));
+  const i = instance('1:2', panel('old')); i.children[0].children[0].fills = solid(1);
+  const r = await setUp([i], [panel('new')]).run({ write: true });
+  ok('…its own fill set on the screen: a loss, said', !r.written && /^content on/.test((first(r).lost || [])[0] || ''), JSON.stringify(r));
+}
+{
+  const i = instance('1:2', component('old')); i.children[0].ranges[0].openTypeFeatures = { TNUM: true };
+  const r = await setUp([i], [component('new')]).run({ write: true });
+  ok('a text\'s OpenType features the official one does not have: offered with them', !r.written && first(r).differs.some((d) => d.field === 'features'), JSON.stringify(r));
+}
 console.log(`pass — ${n} of ${n} assertions`);

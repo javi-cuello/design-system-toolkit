@@ -70,6 +70,7 @@ const btn = () => component('btn');
 {
   const before = F('RECTANGLE', 'Before', '1:8'), after = F('RECTANGLE', 'After', '1:9'), f = detached('1:2'), t = setUp([before, f, after], [btn()]), d = await t.run();
   ok('dry: an exact one would be replaced, nothing on the screen touched', d.dry && d.replaced.length === 1 && d.replaced[0].to === 'Button' && !d.offered.length && t.screen.children[1] === f && f.visible === true && t.clean(), JSON.stringify(d));
+  ok('…its row says what it takes, for the write to be held to', d.replaced[0].take === 'btn' && d.replaced[0].mark === 'same', JSON.stringify(d));
   const w = await t.run({ write: true }), i = t.screen.children[1];
   ok('write: an instance of it in the frame\'s place, the frame gone', w.written && w.replaced.length === 1 && i.type === 'INSTANCE' && i.comp.key === 'btn' && i.x === 20 && i.y === 30 && t.screen.children.map((c) => c.name).join() === 'Before,Button,After' && f.removed && t.clean(), JSON.stringify(w));
   const again = await t.run();
@@ -349,7 +350,7 @@ const btn = () => component('btn');
 {
   // (every property the typings give a layer the table covers: compared, or named with why in layer-properties.json.
   // The list is kept beside the test, so it is held to the table where the typings are not installed, as on CI)
-  const src = script('relink-detached.js'), list = (name) => new Function('return ' + new RegExp('const ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(src)[1])();
+  const src = script('relink-look.js'), list = (name) => new Function('return ' + new RegExp('const ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(src)[1])();
   const file = path.join(HERE, 'layer-properties.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
   const table = new Set(list('TABLE')), compared = new Set([...table, ...list('TYPE'), ...OVERRIDES.TEXT_RANGES]);
   // (a text's own lists settle only what no other kind has: a fill style is compared by the table on every shape)

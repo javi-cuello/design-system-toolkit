@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.24 (2026-12-22): the result names every screen read, by id (`screenIds`), one with no finding too, so a move to another library passes none by.
 - 0.9.23 (2026-12-22): a file read as a library because a page holds components says so, naming the page (`notRead`), and any screen a run left unread is named. It came back as a clean audit with no screen read (report 26562d0e).
 - 0.9.22 (2026-12-22): a throwaway page an older version left, with no mark, is never read as screens and never removed; `olderPages` counts them.
 - 0.9.21 (2026-12-14): screen-raw passes a shape drawn wholly in tokens (a divider whose stroke and weight are bound), the person's point on the copy.

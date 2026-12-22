@@ -11,6 +11,7 @@
 //   saidOf({ why } | { all, lost }) → what a row says of one judged replacement: { why } or { lost?, differs?, more?, mark? }
 //   placedAs(host, before, after) → whether a layer must stand where it stood: not where its own parent lays it out and it
 //     takes another size
+//   wholeOf(root, { mains, names }, which) → every property a layer holds (TABLE), layer by layer, hidden ones too; layersOf, same, TABLE, KNOWN
 //   shown, setOf, nameOf, baseOf, OWN, COMPARED, MAX_DIFFS
 
 const MAX_DIFFS = 8;
@@ -31,7 +32,7 @@ const TEXT = ["textAlignHorizontal", "textAlignVertical", "textAutoResize", "tex
 const UNSEEN = ["boundVariables", "textStyleId", "fillStyleId"];
 // (the listed fields the look compares, a text's as its ranges give them: any other the screen set would be lost unseen)
 const COMPARED = [...LOOKS, ...RADII, ...SIDE_STROKES, ...STROKE, ...TEXT, "cornerRadius", "strokeWeight", "fills", "strokes", "relativeTransform", "rotation", "name", "visible",
-  "componentProperties", "characters", "styledTextSegments", "textRanges", "fontName", "fontSize", "textCase", "textDecoration", "textDecorationStyle", "textDecorationOffset", "textDecorationThickness",
+  "componentProperties", "characters", "openTypeFeatures", "styledTextSegments", "textRanges", "fontName", "fontSize", "textCase", "textDecoration", "textDecorationStyle", "textDecorationOffset", "textDecorationThickness",
   "textDecorationColor", "textDecorationSkipInk", "lineHeight", "letterSpacing", "listOptions", "listSpacing", "indentation", "paragraphIndent", "paragraphSpacing", "textWrapStyle", "hyperlink"];
 
 // (the instance's own, compared on it alone and only where the screen set them: a resize lists its sizing and bindings,
@@ -80,6 +81,8 @@ function fieldsOf(x, unread) {
       if (parts.length === 1) { delete parts[0].start; delete parts[0].end; }
       out.text = JSON.parse(JSON.stringify(parts, (k, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)));
     }
+    // (Figma gives a text's features by its parts alone, none of them where none is set)
+    try { const s = x.getStyledTextSegments(["openTypeFeatures"]).map((p) => [p.start, p.end, p.openTypeFeatures || {}]); if (s.some((p) => Object.keys(p[2]).length)) out.features = shown(s.length === 1 ? s[0][2] : s); } catch (e) { unread.push("openTypeFeatures"); }
   } else { const f = get("fills", PAINTED.includes(x.type)); if (f !== undefined) out.fills = shown(seenOnly(f)); }
   if (SHAPES.includes(x.type)) { const g = get("fillGeometry", true); if (g) out.fillGeometry = shown(paths(g)); }
   // (a stroke's weight and shape only where it has a stroke to show)
@@ -113,7 +116,7 @@ function lookNow(root, target, own, mains) {
     if (inSlot && x.type === "INSTANCE" && x.id !== target.id) { const m = mains.get(x.id); if (m) fields.component = m; else miss.push("component"); }
     if (own && x.id === target.id) {
       for (const f of own.fields) { let v; try { v = x[f]; } catch (e) { v = undefined; } if (v === undefined) miss.push(f); else fields[f] = shown(v); }
-      for (const f of own.bound) fields["binding of " + f] = (x.boundVariables || {})[f] || null;
+      for (const f of own.bound) fields["binding of " + f] = bindingOf(x, f);
     }
     for (const f of miss) unread.push(path + " " + f);
     layers.push({ id: x.id, path, at: within && within.join(" / "), depth, type: x.type, name: x.name, inSlot, fields });
@@ -142,6 +145,8 @@ function differencesOf(a, b, placed) {
 
 // (a property's name before "#": the id after it is each library's own)
 const baseOf = (k) => k.replace(/#[^#]*$/, "");
+// (what a field is bound to; an instance's bound properties by their base names)
+const bindingOf = (x, f) => { const b = (x.boundVariables || {})[f] || null; return f === "componentProperties" && b ? Object.entries(b).map(([k, v]) => baseOf(k) + " " + (v && v.id)).sort() : b; };
 // (properties set by key and read back → those that did not take, as differences)
 async function setProps(node, want) {
   await W.setPropsBack(node, want);
@@ -158,6 +163,75 @@ async function cloneOn(page, host) {
   for (const [c, m] of Object.entries(modes)) if (!((clone.explicitVariableModes || {})[c])) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (col) clone.setExplicitVariableModeForCollection(col, m); }
   return clone;
 }
+
+// ---- all a layer holds
+// Every property a designer can set on a layer (Figma's typings of the nodes a component can hold), seen or not: the
+// frame and the instance must hold the same in each, on every layer, hidden ones too. A property missing from this
+// table passes unseen, so every other one the typings give is named with why in tests/layer-properties.json, and a
+// test fails on one in neither.
+const TABLE = ["name", "visible", "locked", "opacity", "blendMode", "isMask", "maskType", "effects", "effectStyleId", "fills", "fillStyleId", "strokes", "strokeStyleId",
+  "strokeWeight", "strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight", "strokeAlign", "strokeCap", "strokeJoin", "strokeMiterLimit", "dashPattern", "variableWidthStrokeProperties", "complexStrokeProperties",
+  "cornerRadius", "cornerSmoothing", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius",
+  "x", "y", "width", "height", "rotation", "relativeTransform", "transform3d", "transformOrigin", "scene3d", "targetAspectRatio", "constraints", "minWidth", "maxWidth", "minHeight", "maxHeight",
+  "layoutAlign", "layoutGrow", "layoutPositioning", "layoutSizingHorizontal", "layoutSizingVertical", "primaryAxisSizingMode", "counterAxisSizingMode",
+  "layoutMode", "layoutWrap", "primaryAxisAlignItems", "counterAxisAlignItems", "counterAxisAlignContent", "itemSpacing", "counterAxisSpacing", "itemReverseZIndex", "strokesIncludedInLayout", "paddingLeft", "paddingRight", "paddingTop", "paddingBottom",
+  "gridRowCount", "gridColumnCount", "gridRowGap", "gridColumnGap", "gridRowSizes", "gridColumnSizes", "gridAutoTracks", "gridItemsPositioning", "gridRowSpan", "gridColumnSpan", "gridRowAnchorIndex", "gridColumnAnchorIndex", "gridChildHorizontalAlign", "gridChildVerticalAlign",
+  "clipsContent", "overflowDirection", "numberOfFixedChildren", "overlayPositionType", "overlayBackground", "overlayBackgroundInteraction", "reactions", "animations", "animationStyles", "manualKeyframeTracks", "timelines",
+  "layoutGrids", "gridStyleId", "guides", "exportSettings", "annotations", "devStatus", "boundVariables", "explicitVariableModes", "pluginData",
+  "textAlignHorizontal", "textAlignVertical", "textAutoResize", "textTruncation", "maxLines", "leadingTrim", "hangingPunctuation", "hangingList", "autoRename", "textRanges", "openTypeFeatures",
+  "vectorNetwork", "vectorPaths", "fillGeometry", "arcData", "pointCount", "innerRadius", "booleanOperation", "textPathStartData", "transformModifiers", "scaleFactor", "componentProperties", "component"];
+// (the kinds of layer the table covers whole: any other holds what is not in it, so its frame is offered)
+const KNOWN = ["FRAME", "GROUP", "INSTANCE", "SLOT", "RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "LINE", "VECTOR", "BOOLEAN_OPERATION", "TRANSFORM_GROUP", "SLICE", "TEXT", "TEXT_PATH"];
+const TEXTS = ["TEXT", "TEXT_PATH"];
+// (what the instance carries in another field: a frame's axis modes are its layoutSizing, listed too, in its own terms)
+const CARRIED = ["primaryAxisSizingMode", "counterAxisSizingMode"];
+const TYPE = ["fontName", "fontSize", "textCase", "textDecoration", "textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk", "letterSpacing", "lineHeight", "listOptions", "listSpacing",
+  "indentation", "paragraphIndent", "paragraphSpacing", "textWrapStyle", "hyperlink", "fills", "fillStyleId", "textStyleId"];
+// (a value as compared: numbers rounded for float noise, keys in one order, nothing and none the same)
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
+const bare = (v) => (v === undefined || v === null || v === "" || (typeof v === "object" && !Object.keys(v).length) ? null : sorted(v));
+// (one property, read; it throws where it cannot be. Mixed is a value only where its parts are listed: each side, each
+// corner, a vector's points)
+function heldIn(x, f, root, side) {
+  if (f === "component") { if (root || x.type !== "INSTANCE") return null; const m = side.mains.get(x.id); if (!m) throw new Error("no component"); return m; }
+  if (f === "componentProperties" || f === "scaleFactor") return root || x.type !== "INSTANCE" ? null : f === "scaleFactor" ? x[f] : Object.fromEntries(Object.entries(x[f] || {}).map(([k, p]) => [k, { value: p.value, boundVariables: p.boundVariables }]));
+  if (f === "pluginData") return W.readValue(x, f);
+  if (f === "name" && side.names.has(x.id)) return side.names.get(x.id);
+  if (TEXTS.includes(x.type)) {
+    if (TYPE.includes(f)) return null;
+    if (f === "openTypeFeatures") return x.getStyledTextSegments([f]).map((s) => [s.start, s.end, s[f]]);
+    if (f === "textRanges") {
+      const { characters, ranges } = W.readValue(x, f), parts = [];
+      for (const { start, end, ...style } of ranges) { const last = parts[parts.length - 1], s = sorted(style); if (last && last.end === start && same(last.style, s)) last.end = end; else parts.push({ start, end, style: s }); }
+      return { characters, parts };
+    }
+  } else if (f === "textRanges" || f === "openTypeFeatures") return null;
+  const v = x[f];
+  // (every layer reads its top frame's timeline as one of its own, by that frame's id: the screen's, not the
+  // layer's, figma-fact:timelines-name-the-top-frame)
+  if (f === "timelines" && Array.isArray(v)) { const over = []; for (let p = x.parent; p; p = p.parent) over.push(p.id); return v.filter((t) => !over.includes(t.id)); }
+  if (typeof v !== "symbol") return v;
+  if (x.vectorNetwork || (f === "cornerRadius" && x.topLeftRadius !== undefined) || (f === "strokeWeight" && x.strokeTopWeight !== undefined)) return "mixed";
+  throw new Error("mixed");
+}
+// every layer under a root, itself first, each by its place in the tree, never by its name
+function layersOf(root, nested) {
+  const out = [];
+  const go = (x, spot, path, at, hidden) => {
+    out.push({ node: x, spot, path, at, hidden });
+    if (nested || x === root || x.type !== "INSTANCE") (x.children || []).forEach((c, k) => go(c, spot + "/" + k, path + " / " + c.name, at ? at + " / " + c.name : c.name, hidden || c.visible === false));
+  };
+  go(root, "", root.name, "", false);
+  return out;
+}
+// → [{ spot, on, at, held }], `held` each property's value; it throws on the first that cannot be read. `which`, the layers to read
+const wholeOf = (root, side, which = () => true) => layersOf(root, true).filter(which).map(({ node, spot, path, at, hidden }) => {
+  const held = { type: spot ? node.type : null }, on = path + (hidden ? ", hidden" : "");
+  for (const f of TABLE) if (spot || !CARRIED.includes(f)) try { held[f] = bare(heldIn(node, f, !spot, side)); } catch (e) { throw new Error(on + " " + f + " cannot be read"); }
+  return { spot, on, at, hidden, held };
+});
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // (`mark`, all the differences as one short string, those past the eighth too. Where a layer outside the part stands and
 // how it is sized is the layout's: another part picked beside it moves that before this one's turn comes)
@@ -176,4 +250,4 @@ function placedAs(host, before, after) {
   return !(p && p.layoutMode && p.layoutMode !== "NONE" && host.layoutPositioning !== "ABSOLUTE" && (a.width !== b.width || a.height !== b.height));
 }
 
-return { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, lookNow, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs };
+return { MAX_DIFFS, OWN, COMPARED, TABLE, KNOWN, layersOf, wholeOf, same, setOf, nameOf, baseOf, bindingOf, shown, lookOf, lookNow, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs };

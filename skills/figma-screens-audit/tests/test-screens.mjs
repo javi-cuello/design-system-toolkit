@@ -397,9 +397,10 @@ const screenFile = (opts = {}) => {
   ok('the same change on copied screens is one distinct change, with its instance and screen counts; the stale touches the same', d.counts.changes === 1 && d.counts.changeInstances === 3 && d.changes[0].screens === 2 && d.changes[0].component === 'Card' && d.changes[0].layer === 'Title' && d.counts.stale === 1 && d.counts.staleInstances === 3, JSON.stringify(d));
   // (counted one screen a call and merged, --file: equal to one count over both screens)
   const { mergeParts } = await import('../scripts/session.mjs');
-  const part = (sid, ids) => ({ distinct: load(undefined).distinctOf([on(sid, ids)]) });
+  const part = (sid, ids) => ({ screenIds: [sid], distinct: load(undefined).distinctOf([on(sid, ids)]) });
   const m = mergeParts([part('s:1', ['71:1', '72:1']), part('s:2', ['73:1'])]);
   ok('…counted one screen a call and merged, equal to one count over both', JSON.stringify(m.distinct) === JSON.stringify(d), JSON.stringify(m.distinct) + ' | ' + JSON.stringify(d));
+  ok('…and every screen read is named by id, one with no finding too', JSON.stringify(m.screenIds) === '["s:1","s:2"]', JSON.stringify(m.screenIds));
 }
 // missing libraries, as the live file's: a duplicate of the published library, publishing nothing, still lends the
 // screens its variable collections and components; a hidden variable a published style carries is not one

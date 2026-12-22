@@ -15,11 +15,14 @@
 //     given on a field (a value) holds for that field, any other for the whole layer in every step, save a field given its own
 //     pick, the nearer answer; KEPT, why
 //   holds(picks, node) → why a layer cannot be swapped away: it or one inside it was answered "keep", else null
-//   listed(rule, row) → [layer, what it takes], how a dry run's planned row is known again; unlisted(opts, rule, row) → why a
+//   listed(rule, row) → [layer, what it takes], how a dry run's planned row is known again: by its name and collection, `take` its key
+//     and `mark` the value or look it brings, null for a row that says no `take`, never an approval; unlisted(opts, rule, row) → why a
 //     write may not make that change: `opts.approved` (session.mjs approvedRelinks, this screen's) lacks it, else null. A
 //     dry run, or a step run with no `approved`, is held to nothing here
 //   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
+//   held(ask, ms, tidy) → one answer of Figma's, waited for so: one that never comes throws, `late`, in words. `tidy`, a write being
+//     put back: it may use the time spared for that too
 
 const SPARE_MS = 10000;
 const LATE = "not reached in the call's time: run again";
@@ -30,13 +33,15 @@ const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadl
 let spent = null;
 const over = () => timeLeft() <= 0 || (spent !== null && spent === globalThis.__toolkitDeadline);
 
-async function within(load, ms) {
+async function within(load, ms, spare = 0) {
   // (no limit of either kind: a timer takes no Infinity, it fires at once)
-  const rest = timeLeft(), by = globalThis.__toolkitDeadline;
+  const rest = timeLeft() + spare, by = globalThis.__toolkitDeadline;
   if (Math.min(ms, rest) === Infinity) return load();
-  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => { if (rest <= ms) spent = by; no(Object.assign(new Error("timed out"), { late: true })); }, Math.max(0, Math.min(ms, rest))); });
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => { if (rest <= ms && !spare) spent = by; no(Object.assign(new Error("timed out"), { late: true })); }, Math.max(0, Math.min(ms, rest))); });
   try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
 }
+
+const held = (ask, ms, tidy) => within(ask, ms, tidy ? SPARE_MS : 0).catch((e) => { throw e && e.late ? Object.assign(new Error(over() ? LATE : "Figma did not answer in time"), { late: true }) : e; });
 
 const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { throw e && e.late ? new Error(LATE + "; if it is late again, a component on this screen does not answer") : e; } };
 
@@ -89,12 +94,13 @@ function holds(picks, node) {
   const x = ids.size ? [node, ...(node.findAll ? node.findAll(() => true) : [])].find((n) => ids.has(n.id)) : null;
   return !x ? null : x === node ? "a value of it is kept, as picked" : "holds " + x.name + ", kept as picked";
 }
-// (the go was given on the dry run's list: a match that arose since is offered, never written unseen)
-const listed = (rule, row) => [[rule, row.id, row.field || ""].join("|"), [row.to, row.collection || ""].join("|")];
+// (the go was given on the dry run's list: a match that arose since, or one of the same name that is another or brings
+// another value, is offered, never written unseen)
+const listed = (rule, row) => [[rule, row.id, row.field || ""].join("|"), row.take ? [row.to, row.collection || "", row.take, row.mark].join("|") : null];
 function unlisted(opts, rule, row) {
   if (!opts || !opts.write || !opts.approved) return null;
   const [at, to] = listed(rule, row);
-  return opts.approved[at] === to ? null : "not in the dry run the go was given on: run it again, dry";
+  return to !== null && opts.approved[at] === to ? null : "not in the dry run the go was given on: run it again, dry";
 }
 function unused(picks, id, rows) {
   const out = [];
@@ -111,4 +117,4 @@ function unused(picks, id, rows) {
   return out;
 }
 
-return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, over, said, LATE };
+return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, over, said, LATE };

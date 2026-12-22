@@ -21,7 +21,7 @@ const F = FAKE.L;
 
 // (a live text style, as an import returns it: every property a TextStyle sets)
 const live = (key, o = {}) => ({ id: 'S:' + key, key, fontName: { family: 'Inter', style: 'Semi Bold' }, fontSize: 16, lineHeight: { unit: 'PIXELS', value: 24 }, letterSpacing: { unit: 'PERCENT', value: 0 },
-  paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: 'NONE', textCase: 'ORIGINAL', textDecoration: 'NONE', ...o });
+  paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: 'NONE', textCase: 'ORIGINAL', textDecoration: 'NONE', textWrapStyle: 'AUTO', ...o });
 // (the same style as the stored snapshot holds it: only what narrows)
 const snap = (name, key) => ({ name, key, family: 'Inter', weight: 'Semi Bold', size: 16, lineHeight: 24, letterSpacing: 0, authored: { lineHeight: { unit: 'PIXELS', value: 24 }, letterSpacing: { unit: 'PERCENT', value: 0 } } });
 
@@ -245,5 +245,22 @@ const farOf = (o = {}, lives = {}, more = {}) => {
   const h = farOf({}, { k1: live('k1') }), set = h.t.setTextStyleIdAsync; h.t.setTextStyleIdAsync = async (id) => { await set(id); h.t.width = id === 'S:k1' ? 99 : 80; };
   const r = await h.run([snap('Body/Strong', 'k1')], { write: true });
   ok('a write that moves the text: its old style given back, said', !r.written && r.restored && !r.stop && /put back/.test(r.offered[0].why) && h.t.textStyleId === 'S:far' && h.t.width === 80, JSON.stringify(r));
+}
+{
+  const t = textOf('1:2', { textWrapStyle: 'BALANCE' }), { screen, L } = setup([t], { k1: live('k1') }), r = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a balanced text is not given a style that breaks its lines otherwise', !r.written && t.textStyleId === '' && r.offered[0].look.more.textWrapStyle === 'BALANCE', JSON.stringify(r));
+}
+{
+  const figures = { ranges: [{ start: 0, end: 5, openTypeFeatures: { TNUM: true } }] }, styles = [snap('Body/Strong', 'k1')];
+  const t = textOf('1:2', figures), { screen, L } = setup([t], { k1: live('k1') }), r = await L.relinkTexts(screen, styles, { write: true }), o = r.offered[0] || {};
+  ok('a text with OpenType features: offered, naming them, never applied', !r.written && t.textStyleId === '' && /TNUM/.test(o.why) && o.look.more.openTypeFeatures === 'TNUM' && o.candidates.join() === 'Body/Strong', JSON.stringify(r));
+  const h = farOf(figures, { k1: live('k1') }), q = await h.run(styles, { write: true });
+  ok('…nor swapped from another library\'s style', !q.written && /TNUM/.test((q.offered[0] || {}).why) && h.t.textStyleId === 'S:far', JSON.stringify(q));
+}
+{
+  // (a style whose write Figma never answers may still land: the run stops there)
+  let timer; const t = textOf(), { screen, L } = setup([t], { k1: live('k1') }), set = t.setTextStyleIdAsync; t.setTextStyleIdAsync = (id) => (id ? new Promise(() => {}) : set(id));
+  const r = await Promise.race([L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true, importMs: 20 }), new Promise((no) => { timer = setTimeout(() => no({ offered: [], hung: true }), 1500); })]); clearTimeout(timer);
+  ok('a style write that is never answered: said, and the run stops', !r.hung && r.stop && r.restored === false && /did not answer in time/.test(r.offered[0].why), JSON.stringify(r));
 }
 console.log(`pass — ${n} of ${n} assertions`);

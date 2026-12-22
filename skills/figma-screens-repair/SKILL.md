@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.25.0** — history in CHANGELOG.md.
+**Version 1.26.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -25,19 +25,19 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
 
 ## The run
 
-1. **Start from the audit's findings, dry, always first.** The repair never runs on its own (*Decisions*). Give it the screens audit's result from this session, saved as JSON, where it is newer than the file's last change. Otherwise run the audit first (figma-screens-audit, with `--go`), save its result and give it. Print the script and pass it to the Figma bridge's execute tool (`figma_execute`) with a timeout of 20000–30000. Add `--selection` to repair only the selected screens.
+1. **Start from the audit's findings, dry, always first.** The repair never runs on its own (*Decisions*). Give it the screens audit's result from this session, saved as JSON, where it is newer than the file's last change. Otherwise run the audit first (figma-screens-audit, with `--go`), save its result and give it. Print the script and pass it to the Figma bridge's execute tool (`figma_execute`) with a timeout of 20000–30000. For the selected screens alone, give `--selection` in place of `--findings`.
 
    ```sh
-   node skills/figma-screens-repair/scripts/session.mjs [--findings <audit result.json>] --exempt "Cover" [--selection]
+   node skills/figma-screens-repair/scripts/session.mjs --findings <audit result.json> [--screen <id>]
    ```
 
    It lists the visible reverts first, distinct changes first, so the person sees exactly what will look different. Each names the field, the screen's value, the component's and where. It is the plan the write is held to, from the same function. It writes nothing on a screen; the shared judge (`tools/shared/screens-walk.js`) clones each screen onto a throwaway page it removes. Show the findings and the dry run together.
 2. **Show the plan and ask for the go**, once per file. Name the file, the count of screens, and anything it leaves.
 3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. A restore that does not bring everything back stops the run.
-   - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`.
-   - `--go` then audits the file again. It names any change the write introduced, and fails if there is one.
+   - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`. It writes from a dry run of its own made just before, never from the one shown.
+   - `--go` then audits the file again and names any change the write introduced. It fails on one, on an error in either run, and on a screen an audit left out.
    - Then compare every written screen with the version saved before the first write. This check stands outside the repair's own read back. `node tools/shared/screens-diff.mjs --file <fileKey> --versions` names that version, and `--version <id> --screen <id>…` lists each difference. Every row is a change the audit asked for, or a defect to report.
-   - **One screen a call.** `--write --screen <id>` prints one screen's script. `--write --findings <json> --file <fileKey>` runs every screen through the file's service, its rows kept as they land. With no service of this checkout holding the file, `--file` starts one, as the draws do, and waits for the Desktop Bridge to find it.
+   - **One screen a call.** `--write --approved <dry run result.json> --screen <id>` prints one screen's script. For every screen, `--write --approved <dry run result.json> --findings <json> --file <fileKey>` runs each through the file's service, its rows kept as they land. With no service of this checkout holding the file, `--file` starts one, as the draws do, and waits for the Desktop Bridge to find it.
 4. **Report.** Distinct reverts first, from the run's `distinct`. The same change on copied screens is one: its component, layer, field, the screen's value → the component's. Then how many instances each covers, then a table: screen · changes reverted · set alone · stale cleared · kept listed · not judged. Kept listed is what stays listed, stale or set alone, with its step by hand (`keptStep`); a dry run's `alonePredicted` is a prediction. Report each restore and why.
 
 ## What it repairs
@@ -82,7 +82,8 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **The frame goes last.** It is hidden while its instance is read back in its place, and removed only once the two are equal. That is one step with no wait in it, so a closed plugin should leave no hidden frame (unproven in Figma). On a miss the frame is shown first, then the instance goes. A miss after the frame is gone stops the run, and the version saved before the write holds the frame.
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
 - **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
-- **The write.** `--write` needs `--approved <the dry run's result>`, and makes only the changes that run listed. A match that arose since is offered, for another dry run. The run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
+- **The write.** `--write` needs `--approved <the dry run's result>`, of the same file, and makes only the changes that run listed. Each keeps the same variable, style or component, showing the same. A match that arose since is offered, for another dry run. The run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there, or stops the run.
+- **What was left out is said.** The result's last batch names each screen the audit could not judge and why. It names each kind of the library's keys not read too.
 - **One row a screen and step.** Each carries the audit's own key, so the audit after it can be read against it. A step whose library was not given is a row that says so.
 - **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
 - **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A variable or text style from another library takes the official one of its name, read back on the layer. One that would show anything else is offered.
@@ -119,7 +120,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 
 `--to-library <file key>` in place of `--library` moves the audited screens to that library, save what *Limits* says gets no row. The tokens given with `--relink` are the new library's own; those of another are refused.
 
-1. Audit the screens against the new library: the audit's `--library` takes its key. What was official before is now from another library.
+1. Audit the screens against the new library: the audit's `--library` takes its key. What was official before is now from another library. The move reads every screen that audit read, one with no finding too.
 2. Run `--relink <the new library's tokens.json> --to-library <its key> --findings <that audit> --file <fileKey>`, dry. Each part, variable and text style that shows the same under its own name is a relink.
 3. Rank the rest with `offers.mjs`. A group with one official match of its name already carries it as its `pick`, marked `filled`. Show the person what each one changes.
 4. The person edits the picks: another alternative, or `"keep"`. A `filled` pick only taken out is filled again at the next ranking.

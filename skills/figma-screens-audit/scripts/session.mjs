@@ -23,8 +23,8 @@
 //                clone of each screen (a page it removes, and sweeps if a run stopped). Without it, the check does not
 //                run and the result says so.
 //
-// The script returns { audited, screens, names, pages, failed, scope, notRead? }: audited is one entry per screen with
-// candidates, in the audit's shape ({ set, id, page, candidates }); scope says whether a selection scoped it,
+// The script returns { audited, screens, names, screenIds, pages, failed, scope, notRead? }: audited is one entry per
+// screen with candidates, in the audit's shape ({ set, id, page, candidates }), screenIds every screen read; scope says whether a selection scoped it,
 // and notRead why the screens it names, or all, were not read: a component page in the file, or a screen gone.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,7 +73,7 @@ export function mergeParts(parts) {
   const stopped = ok.find((p) => p.overrides && p.overrides.stopped);
   const notRun = ok.find((p) => p.overrides && p.overrides.notRun);
   return {
-    audited: ok.flatMap((p) => p.audited || []), screens: ok.reduce((n, p) => n + (p.screens || 0), 0), names: ok.flatMap((p) => p.names || []), pages: pageIds.size,
+    audited: ok.flatMap((p) => p.audited || []), screens: ok.reduce((n, p) => n + (p.screens || 0), 0), names: ok.flatMap((p) => p.names || []), screenIds: ok.flatMap((p) => p.screenIds || []), pages: pageIds.size,
     failed: ok.flatMap((p) => p.failed || []),
     ...(ok.some((p) => p.olderPages) && { olderPages: Math.max(...ok.map((p) => p.olderPages || 0)) }),
     distinct: { changes, stale, counts: { changes: changes.length, changeInstances: total(changes), stale: stale.length, staleInstances: total(stale) } },

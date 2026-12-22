@@ -338,4 +338,19 @@ for (const write of [false, true]) {
   globalThis.__toolkitDeadline = Date.now() + 10000 + 300; const r = await runs(fig, code); delete globalThis.__toolkitDeadline;
   ok('…a late answer is counted in no other step', asked >= 2 && r.rows.length === 4 && r.rows.slice(0, 2).every((x) => x.left && !('found' in x)) && r.rows[2].found === 0 && r.rows[3].found === 1 && !r.short, JSON.stringify({ asked, r }));
 }
+{
+  // (two of one name: the first on a paint that does not show, which the finder passes over)
+  const ours = [{ key: 'kline', name: 'Line/soft', collection: 'Global', type: 'COLOR', value: '#eeeeee', scopes: ['ALL_SCOPES'] }], bound = (id, more) => ({ ...solid, ...more, boundVariables: { color: alias(id) } });
+  const box = pad('1:2', 0, { fills: [bound('V:farHid', { visible: false })], strokes: [bound('V:farSeen')], strokeWeight: 1 });
+  const h = abroad(box, [['farHid', 'Line/soft', 'COLOR', rgb('#eeeeee')], ['farSeen', 'Line/soft', 'COLOR', rgb('#eeeeee')]], { ours }), r = await h.run({ write: true });
+  ok('two variables of one name, the first on a hidden paint: the one that shows is rebound', r.rebound.length === 1 && r.rebound[0].field === 'strokes[0]' && box.strokes[0].boundVariables.color.id === 'V:kline' && box.fills[0].boundVariables.color.id === 'V:farHid' && r.rebound[0].take === 'kline', JSON.stringify([r, box.fills, box.strokes]));
+}
+for (const [what, takes] of [['the value picked', true], ['another value', false], ['no number', null]]) {
+  const ours = [{ key: 'klh', name: 'Line/body', collection: 'Global', type: 'FLOAT', value: 28, scopes: ['LINE_HEIGHT'] }], font = { family: 'Inter', style: 'Regular' };
+  const t = F('TEXT', 'Title', '1:2', { characters: 'Hello', fontName: font, fontSize: 16, textStyleId: '', fills: [], strokes: [], lineHeight: { unit: 'PIXELS', value: 24 }, boundVariables: { lineHeight: alias('V:farlh') } });
+  const h = abroad(t, [['farlh', 'Line/body', 'FLOAT', 24]], { ours, onBind: (x, p, v) => { x.lineHeight = v.id === 'V:farlh' ? { unit: 'PIXELS', value: 24 } : takes === null ? { unit: 'AUTO' } : { unit: 'PIXELS', value: takes ? 28 : 99 }; } });
+  const { offersOf, picksOf } = await import('../scripts/offers.mjs'), offers = offersOf({ rows: [{ rule: 'screen-foreign', ...await h.run() }] }, { variables: ours, styles: [] }); offers.groups[0].pick = 'Line/body';
+  const w = await h.run({ write: true, picks: picksOf(offers) });
+  ok('a line height\'s variable picked, read back as ' + what + ': ' + (takes ? 'done' : 'a miss, put back'), takes ? w.written && t.lineHeight.value === 28 : !w.written && w.restored && /put back/.test(w.offered[0].why) && t.lineHeight.value === 24, JSON.stringify([offers.groups, w]));
+}
 console.log(`pass — ${n} of ${n} assertions`);

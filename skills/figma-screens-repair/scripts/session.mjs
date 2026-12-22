@@ -56,6 +56,20 @@ const stopping = (run, state, what) => async (...a) => {
   return r;
 };
 
+// (a go is given for one file: its dry run says which, and a write on another refuses it: notFor)
+const ofFile = (file, batches) => batches.map((b) => ({ file, ...b }));
+export function notFor(dry, fileKey) {
+  const other = [].concat(dry || []).map((b) => b && b.file).find((f) => f && f !== fileKey);
+  return other ? `--approved is the dry run of another file (${other}): run it dry on this one` : null;
+}
+/* What a run from these findings never reaches, handed on with its result so it never reads as whole: why the audit left
+   screens out, the screens it could not judge, and each kind of the library's keys not read. → a batch, or null */
+export function gapsOf(findings, unread = []) {
+  const failed = (findings && findings.failed) || [], notRead = findings && findings.notRead;
+  if (!failed.length && !notRead && !unread.length) return null;
+  return { ...(notRead && { notRead }), ...(unread.length && { unread }), rows: failed.map((f) => ({ id: f.id, screen: f.screen, left: { key: "audit|" + f.id, why: "not run: the audit could not judge this screen" + (f.why ? " (" + f.why + ")" : "") } })) };
+}
+
 /* The repair as one call per screen (services.mjs figmaBatches: each batch's rows kept in `state` as it lands, a run
    taken up where it stopped): `screens` the screen ids, `exec` any bridge call (figmaExec, the cloud runner's). A
    screen whose restore did not bring everything back stops the run there, its rows kept beside the state file
@@ -66,9 +80,9 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   // (a version in the file's history, once, before its first write: a run taken up where it stopped already saved one.
   // Not a clean undo: Figma may title its last autosave, older than the call, figma-fact:save-version-labels-last-checkpoint;
   // a screen's own undo is its snapshot)
-  if (write && !fs.existsSync(state)) await run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000);
+  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000) : null;
   const source = repairSource();
-  return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) });
+  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) }));
 }
 
 /* Each library variable the file binds anywhere → its id in the file, from the file's REST JSON: a remote variable's
@@ -177,11 +191,11 @@ export function relinkRules(findings) {
   for (const s of (findings && findings.audited) || []) for (const c of s.candidates || []) if (s.id && RELINK_RULES.includes(c.rule)) { const r = out[s.id] || (out[s.id] = []); if (!r.includes(c.rule)) r.push(c.rule); }
   return out;
 }
-/* The steps of a move to another library: every screen audited looks for what is not that library's, whatever library
-   the audit was run against, since a part of the old one was official then. → { screen id: [rule] } */
+/* The steps of a move to another library: every screen the audit read looks for what is not that library's, one with no
+   finding too (`screenIds`), since a part of the old library was official then. → { screen id: [rule] } */
 export function moveRules(findings) {
-  const had = relinkRules(findings), out = {};
-  for (const s of (findings && findings.audited) || []) if (s.id) out[s.id] = [...new Set(['screen-foreign', ...(had[s.id] || [])])];
+  const had = relinkRules(findings), out = {}, f = findings || {};
+  for (const id of [...(f.screenIds || []), ...(f.audited || []).map((s) => s.id)]) if (id) out[id] = [...new Set(['screen-foreign', ...(had[id] || [])])];
   return out;
 }
 /* Whether the stored tokens are the library's own: they name no file, and another library's would bind the screens to
@@ -191,7 +205,7 @@ export function moveRules(findings) {
 export function tokensOf(given, got, own = given.candidates) {
   const read = (kind) => !got.unread.some((u) => u.kind === kind) && got[kind].length, held = [['variables', given.candidates], ['styles', given.styles]].filter(([kind, list]) => read(kind) && list.length);
   if (!held.length && own.length && got.unread.some((u) => u.kind === 'variables')) return 'whose the stored tokens are cannot be told: the library\'s variables could not be read, and there is no text style of both to compare';
-  return held.length && !held.some(([kind, list]) => { const keys = new Set(got[kind]); return list.some((x) => keys.has(x.key)); }) ? 'the stored tokens given are another library\'s: none of their variables or text styles is published by the one to move to' : null;
+  return held.length && !held.some(([kind, list]) => { const keys = new Set(got[kind]); return list.some((x) => keys.has(x.key)); }) ? 'the stored tokens given are another library\'s: none of their variables or text styles is published by the library given' : null;
 }
 /* What a relink's dry run planned, for the write to hold to → { screen id: { layer: what it takes } } (relink-book.js
    listed), or null where the result is no relink run's. */
@@ -203,9 +217,9 @@ export function approvedRelinks(dry) {
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
-  if (write && !fs.existsSync(state)) await run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000);
+  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000) : null;
   const source = relinkSource();
-  return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
+  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) }));
 }
 
 /* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the
@@ -218,7 +232,7 @@ export function compareAudits(before, after) {
   const counts = (a) => (a && a.distinct && a.distinct.counts) || {};
   // (a screen the audit after could not judge hides what it holds: counted, and the run fails on any more than before)
   const failed = (a) => ((a && a.failed) || []).length;
-  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], ...(after && after.notRead && { notRead: after.notRead }), introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
+  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], ...(((after && after.notRead) || (before && before.notRead)) && { notRead: (after && after.notRead) || before.notRead }), introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
 }
 
 /* The screens --go writes, from its dry run's rows: each the dry run passed, held to its plan, and each a write left
@@ -231,9 +245,11 @@ export function writeList(rows) {
 }
 
 // One line for the run: what was written, what was left and why, and what the audit after the write says.
-export function summaryOf(write, check) {
-  const rows = (Array.isArray(write) ? write.flatMap((b) => b.rows || []) : write.rows || []);
-  const why = {}; for (const r of rows) if (r.left || r.error) { const k = String(r.left || r.error).slice(0, 90); why[k] = (why[k] || 0) + 1; }
+// (`dry`, the dry run's rows: a screen it left or failed on was never written, and is counted with the rest)
+export function summaryOf(write, check, dry = []) {
+  const wrote = (Array.isArray(write) ? write.flatMap((b) => b.rows || []) : write.rows || []), ids = new Set(wrote.map((r) => r.id));
+  const rows = [...wrote, ...dry.filter((r) => (r.left || r.error) && !ids.has(r.id))];
+  const why = {}; for (const r of rows) if (r.left || r.error) { const k = String(r.error || r.left.why || r.left).slice(0, 90); why[k] = (why[k] || 0) + 1; }
   return { written: rows.filter((r) => r.written).length, left: rows.filter((r) => r.left).length, leftChanges: rows.reduce((n, r) => n + ((r.written && r.leftChanges) || []).length, 0), errors: rows.filter((r) => r.error).length, notRestored: rows.filter((r) => r.restored === false).length, why, ...check, introduced: check.introduced.length, introducedChanges: check.introduced.slice(0, 20) };
 }
 // Whether a --go run failed: something the write introduced, broke or left unproven, a screen the audit after never read
@@ -245,6 +261,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   // (an exit cuts a pipe at 64 KB: what was said is handed over first)
   const printed = (text) => new Promise((done) => { process.stdout.write(text + '\n', done); });
   const fail = (why) => { console.error(why); process.exit(2); };
+  const jsonOf = (flag, f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return fail(`${flag}: ${f} is not a JSON file this can read (${e.message}); a run that failed leaves an empty one`); } };
   let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, dryRun = null, tokens = null, picked = null;
   const libraries = []; let to = null;
   for (let i = 0; i < args.length; i++) {
@@ -256,13 +273,13 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     // (step 2: each detached frame, unbound value, unstyled text and part from another library given its one exact match)
     else if (a === '--library') { const k = args[++i]; if (!k || k.startsWith('--')) fail('--library needs a file key'); libraries.push(k); }
     else if (a === '--to-library') { to = args[++i]; if (!to || to.startsWith('--')) fail('--to-library needs the file key of the library to move to'); }
-    else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = JSON.parse(fs.readFileSync(f, 'utf8')); }
+    else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = jsonOf(a, f); }
     // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
     // the dry run made of it, a moment before)
-    else if (a === '--picks') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--picks needs the offers with a `pick` on each group answered (offers.mjs)'); picked = JSON.parse(fs.readFileSync(f, 'utf8')); }
+    else if (a === '--picks') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--picks needs the offers with a `pick` on each group answered (offers.mjs)'); picked = jsonOf(a, f); }
     else if (a === '--go') go = true;
-    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = dryRun = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
-    else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = JSON.parse(fs.readFileSync(f, 'utf8')); }
+    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = dryRun = jsonOf(a, f); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
+    else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = jsonOf(a, f); }
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
   }
@@ -271,11 +288,20 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     if (!(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.notRead}`);
     console.error(`the audit left screens out, so this run does too: ${findings.notRead}`);
   }
+  if (selection && (findings || fileKey || tokens)) fail('--selection prints a script for the screens selected in Figma: give neither --findings, --file nor --relink beside it');
+  if (go && tokens) fail('--relink has no --go: run it dry, then with --write --approved <that result>');
+  if (libraries.length && !tokens) fail('--library goes with --relink');
+  if (screen && findings && ![...(findings.screenIds || []), ...(findings.audited || []).map((s) => s.id)].includes(screen)) fail(`--screen ${screen} is not among the screens these findings read`);
+  if (dryRun && fileKey) { const other = notFor(dryRun, fileKey); if (other) fail(other); }
   if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
   if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');
   if (to) { libraries.push(to); tokens = ownTokens(tokens); }
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
+    if (!keysOf(tokens).length && !(tokens.textStyles || []).some((s) => s.key)) fail('the stored tokens hold no variable or text style with its key, so nothing could be matched: give the library\'s tokens.json');
+    // (an audit before 0.9.24 names only the screens it found something on, so a move would pass the rest by)
+    if (to && findings && !findings.screenIds) fail('--to-library needs an audit that names every screen it read: run figma-screens-audit again and give that result');
+    let unread = [];
     const rules = findings ? (to ? moveRules : relinkRules)(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
     if (write && !dryRun) fail('--relink --write needs --approved <the dry run\'s result>: only what it listed is written');
@@ -287,7 +313,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
       const own = to ? keysOf(tokens) : [];
       for (const u of got.unread) console.error(own.length && u.kind === 'variables' ? `not read, so its variables are known from the stored tokens given: ${u.why}` : `not read, so its kind is not judged: ${u.why}`);
-      const wrong = to && tokensOf(given, got, own); if (wrong) fail(wrong);
+      unread = got.unread.filter((u) => !(own.length && u.kind === 'variables'));
+      const wrong = tokensOf(given, got, own); if (wrong) fail(wrong);
       Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }
@@ -300,6 +327,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => [...(b.short || []), ...(b.unused || []).map((u) => ({ ...u, why: `the pick "${u.pick}" was not used: ${u.why}` }))])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
+      const gaps = gapsOf(screen ? null : findings, unread); if (gaps) out.push(gaps);
       await printed(JSON.stringify(out, null, 1));
     } finally { await got.stop(); }
     process.exit(0);
@@ -309,7 +337,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   if (write && !approved) fail('--write needs --approved <the dry run\'s result>: each screen is held to the plan the go was given on');
   if (write && !fileKey && !screen) fail('--write writes one screen a call: give --screen <id> for one script, or --file <fileKey> to run every screen through the file\'s service');
   if (fileKey) {
-    const screens = findings ? (findings.audited || []).map((s) => s.id).filter(Boolean) : null;
+    const screens = findings ? screen ? [screen] : (findings.audited || []).map((s) => s.id).filter(Boolean) : null;
     if (!screens) fail('--file runs from the audit\'s findings: give --findings <audit result.json>');
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
@@ -319,7 +347,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (go) {
         const dryState = state, writeState = state.replace(/-dry\.json$/, '-write.json');
         const dry = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state: dryState, exempt, findings });
-        const { ids, plan } = writeList(Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []);
+        const dryRows = [...dry, gapsOf(screen ? null : findings) || {}].flatMap((b) => b.rows || []), { ids, plan } = writeList(dryRows);
         console.error(`dry run: ${Object.keys(plan).length} of ${screens.length} screens to write, ${ids.length - Object.keys(plan).length} interrupted to restore`);
         const out = await repairBatches({ svc, fileKey, screens: ids, state: writeState, write: true, exempt, findings, approved: plan });
         // (then the audit again, and what the write introduced, if anything: the run's own check)
@@ -328,12 +356,13 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
         const afterState = state.replace(/-dry\.json$/, '-after.json');
         for (const f of [afterState, afterState + '.parts.json']) fs.rmSync(f, { force: true });
         const after = await A.auditBatches({ svc, fileKey, state: afterState, ...(exempt && { exempt }), go: true, screens: [...new Set(screens)] });
-        const summary = summaryOf(out, compareAudits(findings, after));
+        const summary = summaryOf(out, compareAudits(findings, after), dryRows);
         console.error(`written ${summary.written}, left ${summary.left} (and ${summary.leftChanges} swaps on written screens), errors ${summary.errors}, not restored ${summary.notRestored}; changes ${summary.before.changeInstances} → ${summary.after.changeInstances}, stale ${summary.before.staleInstances} → ${summary.after.staleInstances}; introduced by the write: ${summary.introduced}; not judged ${summary.notJudged[0]} → ${summary.notJudged[1]}${summary.notRead ? `; the audit after is not whole, so its counts prove nothing of what it left out: ${summary.notRead}` : ''}`);
         process.stdout.write(JSON.stringify({ summary, dry, write: out, after }, null, 1) + '\n');
         if (runFailed(summary)) process.exitCode = 1;
       } else {
         const out = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state, write, exempt, findings, approved });
+        const gaps = gapsOf(screen ? null : findings); if (gaps) out.push(gaps);
         process.stdout.write(JSON.stringify(out, null, 1) + '\n');
       }
     } finally { await got.stop(); }

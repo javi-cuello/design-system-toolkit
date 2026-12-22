@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.130] - 2026-12-22
+### Changed
+- Synced with figma-screens-audit 0.9.24: the result names every screen read by id.
+
 ## [0.25.129] - 2026-12-22
 ### Changed
 - Synced with figma-components-audit 2.72.1: a part of a text with no text style, bound to a type variable of another library, is named.

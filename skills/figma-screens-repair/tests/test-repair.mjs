@@ -7,7 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { repairScript, repairBatches, compareAudits, summaryOf, runFailed, writeList } from '../scripts/session.mjs';
+import { repairScript, repairBatches, compareAudits, gapsOf, moveRules, notFor, summaryOf, runFailed, writeList } from '../scripts/session.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 
@@ -972,6 +972,28 @@ for (const refuse of [false, true]) {
   finally { fs.readFileSync = readFile; globalThis.figma = prev; }
   ok('--file reads repair.js once a run, for all its calls', reads === 1, String(reads));
 }
+// the whole-work review of 2026-12-22: what a run leaves out is in its result, and no flag is passed over
+{
+  const os = await import('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), at = (name, x) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(x)); return f; };
+  const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), ...args], { encoding: 'utf8' });
+  const audit = at('audit.json', { audited: [{ id: '1:1', candidates: [] }], screenIds: ['1:1', '1:2'], screens: 2 }), old = at('old.json', { audited: [{ id: '1:1', candidates: [] }], screens: 2 });
+  const tokens = at('tokens.json', { collections: { C: { modes: ['M'], values: { M: { 'Space/2': 8 } }, keys: { 'Space/2': 'k1' } } } }), bare = at('bare.json', {}), dry = at('dry.json', [{ file: 'OTHER', rows: [{ id: '1:1', hash: 'h' }] }]);
+  const empty = path.join(dir, 'empty.json'); fs.writeFileSync(empty, '');
+  const refused = [[['--selection', '--findings', audit], /--selection prints/], [['--relink', tokens, '--findings', audit, '--go'], /no --go/], [['--library', 'L', '--findings', audit], /goes with --relink/], [['--findings', audit, '--screen', '9:9'], /not among the screens/],
+    [['--findings', audit, '--file', 'F', '--write', '--approved', dry], /dry run of another file \(OTHER\)/], [['--relink', bare, '--findings', audit], /hold no variable or text style/], [['--relink', tokens, '--to-library', 'L', '--findings', old], /names every screen it read/],
+    ...['--approved', '--picks', '--relink', '--findings'].map((flag) => [[flag, empty], new RegExp(`${flag}: .*not a JSON file`)])]
+    .filter(([args, why]) => { const r = cli(...args); return r.status !== 2 || !why.test(r.stderr); });
+  ok('a flag the run would pass over, another file\'s approval, tokens with no key and a move from an older audit are each refused, saying why', !refused.length, JSON.stringify(refused.map((r) => String(r[1]))));
+  ok('a move names every screen the audit read, one with no finding too', JSON.stringify(Object.keys(moveRules(JSON.parse(fs.readFileSync(audit, 'utf8'))))) === '["1:1","1:2"]');
+  ok('an approval is refused on another file only', notFor([{ file: 'A' }], 'B') && !notFor([{ file: 'A' }], 'A') && !notFor([{ rows: [] }], 'B'));
+  const gaps = gapsOf({ failed: [{ id: '3:3', screen: 'Pay', why: 'late' }], notRead: 'one left out' }, [{ kind: 'styles', why: '500' }]);
+  ok('what the audit could not judge or read, and a kind of key not read, are in the result', gaps.rows[0].id === '3:3' && /could not judge.*late/.test(gaps.rows[0].left.why) && gaps.notRead === 'one left out' && gaps.unread.length === 1 && gapsOf({ audited: [] }) === null, JSON.stringify(gaps));
+  const whole = compareAudits({}, {}), s = summaryOf([{ rows: [{ id: 'a', written: true }] }], whole, [{ id: 'a', dry: true, hash: 'h' }, { id: 'b', error: 'boom' }, { id: 'c', left: 'too large' }]);
+  ok('--go counts the screens its dry run left or failed on, and fails on an error there', s.left === 1 && s.errors === 1 && runFailed(s) && s.why.boom === 1, JSON.stringify(s));
+  ok('…and on an audit before it that left a screen out', runFailed(summaryOf([], compareAudits({ notRead: 'x' }, {}))));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // a write run saves one version in the file's history before its first write (the review of 2026-12-13), and a run
 // taken up where it stopped saves none again
 {
@@ -981,11 +1003,13 @@ for (const refuse of [false, true]) {
   const AF = Object.getPrototypeOf(async function () {}).constructor;
   const prev = globalThis.figma; globalThis.figma = fig;
   const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), 's.json');
+  // (what another write left there, stopped: this one is its own, so it saves its own version)
+  fs.writeFileSync(state, JSON.stringify({ id: 'another run', results: [{ rows: [] }] }));
   const dry = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig);
   const approved = Object.fromEntries(dry.rows.map((r) => [r.id, { hash: r.hash, judged: r.judged }]));
   try { await repairBatches({ svc: null, fileKey: 'F', screens: ['105:0'], state, write: true, approved, exec: async (svc, key, code) => new AF('figma', code)(fig), say: () => {} }); }
   finally { globalThis.figma = prev; }
-  ok('a write run saves one version before its first write, and writes', fig.versions.length === 1 && /before the write/.test(fig.versions[0]) && a.card.resets, JSON.stringify(fig.versions));
+  ok('a write run saves one version before its first write, whatever another run left, and writes', fig.versions.length === 1 && /before the write/.test(fig.versions[0]) && a.card.resets, JSON.stringify(fig.versions));
 }
 // the review of d7574e73: every listed field nothing reverts is put back, seen or not (H1); a snapshot a restore did not
 // bring back is kept (M1); the write held to the approved plan (M3); a binding beside the root's own size is the
