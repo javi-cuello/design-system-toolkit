@@ -311,7 +311,7 @@ function copyOfNow(c, id) {
    one test every reader of pointer states asks (to-markup's pointerWords too). */
 export const pointerAt = (c, k, v) => ((c.props || {})[k] || {}).role === 'interaction' && (((c.props || {})[k] || {}).pointer || []).includes(v);
 
-/* The step each of partsOf's adds and removes was made at, its variant's index (a when, held aside so the contract's own
+/* The step each of partsOf's adds and removes was made at, its variant's place in the order expand applies them (a when, held aside so the contract's own
    when is never written on): to-markup's conditionOf reads a put-back as an add after the removal it covers, never one
    before it. A when stepped twice keeps its first, as one variant's when is one step. */
 export const stepOf = new WeakMap();
@@ -342,9 +342,9 @@ export function partsOf(c, t = HOUSE) {
   const vs = c.variants || [], order = [...vs.filter((x) => !x.combination), ...stacked(vs.filter((x) => x.combination))];
   const parentsOf = (id) => [c.anatomy || {}, ...vs.map((x) => x.add || {})].map((a) => (a[id] || {}).parent).filter(Boolean);
   const landedAt = (vi, id) => {
-    const v = vs[vi], chain = new Set(), todo = parentsOf(id);
+    const v = order[vi], chain = new Set(), todo = parentsOf(id);
     while (todo.length) { const x = todo.pop(); if (!chain.has(x)) { chain.add(x); todo.push(...parentsOf(x)); } }
-    const prefix = order.slice(0, order.indexOf(v) + 1).filter((x) => x === v || (x.remove || []).some((k) => chain.has(k)) || Object.keys(x.add || {}).some((k) => chain.has(k)));
+    const prefix = order.slice(0, vi + 1).filter((x) => x === v || (x.remove || []).some((k) => chain.has(k)) || Object.keys(x.add || {}).some((k) => chain.has(k)));
     if (!prefix.some((x) => x !== v) && [...chain].every((k) => (c.anatomy || {})[k] && !(v.remove || []).some((r) => r === k))) return [];
     const OTHER = Symbol('other'), named = new Map();
     for (const x of prefix) for (const [k, val] of Object.entries(x.when || {})) (named.get(k) || named.set(k, new Set()).get(k)).add(val);
@@ -372,7 +372,8 @@ export function partsOf(c, t = HOUSE) {
     cubes = out.filter((w, i) => !out.some((o, j) => j !== i && Object.keys(o).length < Object.keys(w).length && Object.entries(o).every(([k, val]) => w[k] === val)));
     return cubes.filter((w) => !Object.values(w).includes(OTHER));
   };
-  for (const [vi, v] of (c.variants || []).entries()) {
+  // (in expand's order, never the list's: of two combinations, the one naming fewer props is applied first wherever it stands)
+  for (const [vi, v] of order.entries()) {
     const when = v.when || {};
     const byPointer = Object.entries(when).some(([k, x]) => pointer(k, x));
     if (!byPointer) for (const id of Object.keys(v.add || {})) (addedAt.get(id) || addedAt.set(id, []).get(id)).push([when, vi]);

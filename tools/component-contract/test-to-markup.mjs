@@ -2199,7 +2199,15 @@ else {
     for (const [i, x] of named.entries()) ok(`a named contract's parts (${i + 1}) are drawn by the markup where expand draws them`, !wrong(x).length, wrong(x).join('; '));
     const N = 1500, bad = [];
     for (let i = 0; i < N; i++) { const x = random(), w = wrong(x); if (w.length) bad.push(`${JSON.stringify(x.anatomy)} ${JSON.stringify(x.variants)}: ${w.slice(0, 3).join('; ')}`); }
-    ok(`every part of ${N} random contracts is drawn by the markup where expand draws it`, !bad.length, `${bad.length} disagree, the first: ${bad[0]}`); }
+    ok(`every part of ${N} random contracts is drawn by the markup where expand draws it`, !bad.length, `${bad.length} disagree, the first: ${bad[0]}`);
+    // (and with combination entries, applied after the rest and the one naming fewest props first, wherever each stands:
+    // a mark a pair adds, listed before a broader combination that takes it away)
+    const combined = (x, p) => ({ ...x, variants: x.variants.map((v) => (R() < p ? { ...v, combination: true } : v)) });
+    const listed = combined(barOf(ALL, menu, [{ when: { sm: true, tip: true }, add: { 'menu/mark': box('menu/mark') } }, { when: { sm: true }, remove: ['menu/mark'] }]), 1);
+    ok('a part a narrower combination adds is drawn where a broader one listed after it takes it away, as expand applies them', !wrong(listed).length, wrong(listed).join('; '));
+    const badly = [];
+    for (let i = 0; i < N; i++) { const x = combined(random(), 0.6), w = wrong(x); if (w.length) badly.push(`${JSON.stringify(x.anatomy)} ${JSON.stringify(x.variants)}: ${w.slice(0, 3).join('; ')}`); }
+    ok(`every part of ${N} random contracts with combinations is drawn by the markup where expand draws it`, !badly.length, `${badly.length} disagree, the first: ${badly[0]}`); }
   // a narrower removal stacked on the put-back still takes it away
   const bar3 = { ...bar, props: { ...bar.props, busy: { type: 'boolean', default: false, figma: 'Busy' } }, variants: [...bar.variants, { when: { sm: true, end: true, busy: true }, remove: ['menu'] }] };
   ok('a removal narrower than a put-back still takes the part away', /\(sm && end\) && !\(sm && end && busy\)/.test(toReact(bar3, 'bar', { naming: CLASS, library: { Bar: { ...bar3, folder: 'bar' } } })));
