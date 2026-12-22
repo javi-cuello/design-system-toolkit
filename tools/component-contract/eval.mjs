@@ -3493,6 +3493,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), panel ? readPanel(where.projectDir) : [], held || []);
     for (const line of said) console.log(line);
     if (refused.length) { console.error(`no such component: ${refused.join(', ')} (one folder name per argument)`); process.exit(2); } }
+  // a trial copy's reading stands for its original only where both hold the same stored specs: said before any is read
+  if (self || second) { const x = req('../shared/trial.cjs').specsApart(where.paths.components, argv.length ? argv : null);
+    if (x && x.apart.length) console.log(`warning: ${x.apart.length} stored spec(s) asked for here differ from those of the copy this trial was made from (${x.from}), so a reading here says nothing of one there: ${x.apart.join(', ')}`); }
   // the official contracts as today's derive.cjs writes them: one written by an older derive (a change to it since, the
   // store not rewritten) holds the design side to yesterday's rules while the reading takes today's, so the long legs
   // refuse, and the short ones say so

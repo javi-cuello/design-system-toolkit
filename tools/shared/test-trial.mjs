@@ -348,6 +348,22 @@ try {
   const madeC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(made)} })`], { TMPDIR: fakeTmp });
   const madeW = writeContracts(path.join(made, 'px'), { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
   ok('TOOLKIT_WRITE_PROJECT=1: a copy trial.cjs copy made there (its .trial-copy) is written', madeC.status === 0 && madeW.status === 0 && fs.existsSync(path.join(compsOf(path.join(made, 'px')), 'button', 'contract.json')), said(madeC) + said(madeW));
+  // (which specs a trial holds otherwise than its original, through a trial of a trial too: report 1a74bc64)
+  const apartOf = (at) => { const r = node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).specsApart(${JSON.stringify(compsOf(at))}, ['button', 'gone'])))`], { TMPDIR: fakeTmp }); return r.status === 0 ? JSON.parse(r.stdout) : said(r); };
+  const same = apartOf(path.join(made, 'px')), again = path.join(tmp, 'temp', 'made-again');
+  const spec = path.join(compsOf(path.join(made, 'px')), 'button', 'figma.json'), was = fs.readFileSync(spec, 'utf8');
+  fs.writeFileSync(spec, was + '\n');
+  const retaken = apartOf(path.join(made, 'px'));
+  // (copied with git's own list of files, so the copy is made a repo first, as a trial's source must be)
+  spawnSync('git', ['-C', path.join(made, 'px'), 'init', '-q']); spawnSync('git', ['-C', path.join(made, 'px'), 'add', '.']);
+  const againC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(again)} })`], { TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
+  const line = (...names) => node([path.join(cc, 'eval.mjs'), '--project', 'px', '--self', ...names], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock-apart') });
+  const lineR = line('button');
+  const chained = apartOf(path.join(again, 'px'));
+  fs.writeFileSync(spec, was);
+  ok('specsApart: a fresh copy holds its original\'s specs, one retaken since is named, and a copy of that copy is held to the first original', same && same.apart.length === 0 && retaken.apart.join() === 'button' && againC.status === 0 && chained.apart.join() === 'button' && fs.realpathSync(chained.from) === fs.realpathSync(compsOf(repo)), JSON.stringify({ same, retaken, chained }) + said(againC));
+  ok('eval.mjs --self in a trial names the spec that differs from the original\'s before it reads', /^warning: 1 stored spec\(s\) asked for here differ .*: button$/m.test(lineR.stdout), said(lineR));
+  ok('specsApart: the original itself is no trial copy', apartOf(repo) === null);
   // (a copy cp'd into the marked root beside it, and a cp -r of the whole copy, which carries its mark: report 3ebe0805's
   // review, both written before the mark named its root and the folders copy() made)
   fs.cpSync(repo, path.join(made, 'foo-copy'), { recursive: true });

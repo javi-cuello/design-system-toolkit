@@ -46,7 +46,9 @@
  *   node tools/shared/trial.cjs copy <label>   copies the tracked files of every repo the project's paths lie in to
  *                                              <projects root>/temp/trial/<branch>/, points the copy's routing at them,
  *                                              and prints the TOOLKIT_PROJECTS_ROOT to run under; the copy is marked
- *                                              with its branch, and each marked copy whose branch is gone goes
+ *                                              with its branch, and each marked copy whose branch is gone goes;
+ *                                              .trial-from there says what it was copied from, so a reading in it is
+ *                                              told from one of the original's specs (specsApart, eval.mjs)
  */
 const fs = require('fs');
 const os = require('os');
@@ -459,6 +461,27 @@ function sweepTrial() {
   return gone;
 }
 
+/* Which of the components asked for (all, with none named) have a stored figma.json that differs between a trial copy and its original (retaken since, in the
+   one or the other): a reading in the copy says nothing of the original's there. Report 1a74bc64, 2026-12-22: two units
+   read clean in a trial whose library had been taken again, and the measured copy, still on the older specs, was then
+   measured for a batch landed on that reading. The original is the first that is no trial copy itself (a trial of a
+   trial). null outside a trial copy; one made before this mark, or in the machine's temp folder, says nothing. */
+const FROM = '.trial-from';
+const fromOf = (comps) => {
+  for (let at = real(comps); path.dirname(at) !== at; at = path.dirname(at)) {
+    try { return JSON.parse(fs.readFileSync(path.join(at, FROM), 'utf8'))[path.relative(at, real(comps))] || null; } catch { /* no mark here */ }
+  }
+  return null;
+};
+function specsApart(comps, asked) {
+  let from = null;
+  for (let c = comps, n = 0; n < 9 && (c = fromOf(c)); n++) from = c;
+  if (!from || !fs.existsSync(from)) return null;
+  const names = asked || [...new Set([comps, from].flatMap((d) => fs.readdirSync(d)))].sort();
+  const spec = (dir, n) => { try { return fs.readFileSync(path.join(dir, n, 'figma.json')); } catch { return null; } };
+  return { from, apart: names.filter((n) => { const a = spec(comps, n), b = spec(from, n); return a && b ? !a.equals(b) : a !== b; }) };
+}
+
 function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const branch = standing().branch;
@@ -524,6 +547,11 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
     return `${k}${JSON.stringify(path.join(tops.get(top), path.relative(top, real(at))))}`;
   }) + z));
   const at = (p) => { const top = [...tops.keys()].find((t) => inside(t, p)); return top ? path.join(tops.get(top), path.relative(top, real(p))) : null; };
+  const comps = !inside(os.tmpdir(), root) && where.paths.components, copied = comps && at(comps);
+  if (copied) {
+    const file = path.join(root, FROM); let had = {}; try { had = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the first */ }
+    fs.writeFileSync(file, JSON.stringify({ ...had, [path.relative(real(root), real(copied))]: real(comps) }, null, 1) + '\n');
+  }
   return { root, dest, judged: taken, at };
 }
 
@@ -733,7 +761,7 @@ const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.ma
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */
 const frozenShort = (f) => [!f.commits.length && 'no reference copy is judged: none is registered here, or none could be frozen', f.unfrozen.length && `${f.unfrozen.length} reference copy(ies) not frozen, so not judged`, f.rederived.why && 'the copies\' contracts were not re-derived under the base, so they are judged as committed'].filter(Boolean).join('; ') || null;
 
-module.exports = { sweep, FREEZE_BUDGET_S, release, refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, freeze, freezePlan, frozenLine, frozenShort, metaOf, summaryOf, judgedDir, committedAt, judgedAt, judgedNote, judgedRead, offDefault, real, inside, underTemp, DEFAULT_ROOT };
+module.exports = { sweep, FREEZE_BUDGET_S, release, refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, specsApart, freeze, freezePlan, frozenLine, frozenShort, metaOf, summaryOf, judgedDir, committedAt, judgedAt, judgedNote, judgedRead, offDefault, real, inside, underTemp, DEFAULT_ROOT };
 
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);
