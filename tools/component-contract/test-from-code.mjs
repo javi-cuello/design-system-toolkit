@@ -6296,6 +6296,25 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: on a page that may draw an empty slot nowhere, content that may be either slot\'s is untold and said by each; one for every slot is read, and where empty slots are drawn both are',
     hid === '[{},["head","body","foot"]]' && all3(trio, [...two, { ...top, id: 'p/z' }], { 'Show body': false }, [], [], false) === '[{"head":"Top","body":"Mid","foot":"Top"},[]]'
     && all3(trio, two, { 'Show body': false }) === '[{"head":"Top","foot":"Mid"},[]]', hid);
+  // (every pair: a slot alone in its box or one of three sharing it, its boolean on, off or unread, and what stands there
+  // fitting one way, more than one, or none. A hidden slot is given nothing, and a component added beside it is not its)
+  const names = ['head', 'body', 'foot'], boxed = (ns) => ({ component: 'Boxed', props: { ...Object.fromEntries(ns.map((n) => [n, swap(n, `s${n}`)])), showHead: shows('Show head', 'shead') }, anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ns.slice(1).map((n, i) => [`s${n}`, L(i + 1)])) }, variants: [{ when: { showHead: true }, add: { shead: L(0) } }] });
+  const mid = { ...top, id: 'p/y', slug: 'b' }, more = { ...top, id: 'p/z' }, reads = { on: { 'Show head': true }, off: { 'Show head': false }, unread: {} };
+  const table = {
+    'alone on one': '[{"head":"Top"},[]]', 'alone on several': '[{},["head"]]', 'alone on none': '[{},[]]',
+    'alone off one': '[{},["head"]]', 'alone off several': '[{},["head"]]', 'alone off none': '[{},[]]',
+    'alone unread one': '[{},["head"]]', 'alone unread several': '[{},["head"]]', 'alone unread none': '[{},[]]',
+    'shared on one': '[{"head":"Top","body":"Mid","foot":"Top"},[]]', 'shared on several': '[{},["head","body","foot"]]', 'shared on none': '[{},[]]',
+    'shared off one': '[{"body":"Top","foot":"Mid"},[]]', 'shared off several': '[{},["head","body","foot"]]', 'shared off none': '[{},[]]',
+    'shared unread one': '[{"body":"Top","foot":"Mid"},[]]', 'shared unread several': '[{},["head","body","foot"]]', 'shared unread none': '[{},[]]',
+  };
+  const page = (box, b, fits) => (fits === 'none' ? [] : box === 'alone' ? (fits === 'one' ? [top] : [top, mid]) : fits === 'several' ? [top] : b === 'on' ? [top, mid, more] : [top, mid]);
+  const wrong = Object.entries(table).map(([k, want]) => { const [box, b, fits] = k.split(' '), got = all3(boxed(box === 'alone' ? ['head'] : names), page(box, b, fits), reads[b]); return got === want ? null : `${k}: ${got}`; }).filter(Boolean);
+  ok('passedSwaps: a slot alone in its box or sharing it, its boolean on, off or unread: content is read where it fits one way, else untold and said, and a hidden slot takes none', !wrong.length, wrong.join('; '));
+  // (of the slots sharing a box, the hidden one alone placed at these props: it takes no other's content either)
+  const sole = { ...boxed(names), anatomy: { root: { kind: 'container' } }, variants: [{ when: { showHead: true }, add: { shead: L(0) } }, { when: { size: 'l' }, add: { sbody: L(1), sfoot: L(2) } }] };
+  const solo = all3(sole, [top, mid], { 'Show head': false }), stood = all3(boxed(['head']), [{ id: 'p/shead', kind: 'instance', parent: 'p', slug: 'slot' }, top], { 'Show head': true });
+  ok('passedSwaps: a hidden slot, the only one its box draws at these props, takes no content placed there; nor does one whose own layer stands there', solo === '[{},["head"]]' && stood === '[{},[]]', `${solo} ${stood}`);
 }
 { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is

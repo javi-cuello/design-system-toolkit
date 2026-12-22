@@ -5663,8 +5663,11 @@ export function swapLayerOf(design, at, k, fc, prop, under) {
   });
   return hits.some((h) => h && h.mine) && !hits.some((h) => h && h.other);
 }
+/* Whether the layer `l` may be drawn or not, by the booleans that show it at the props `w`: one reads off, or is not read;
+ * null where none shows it. */
+const maybeShown = (fc, l, w) => { const by = Object.values(fc.props || {}).filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).includes(l)); return by.length ? by.some((p) => String((w || {})[p.figma]) !== 'true') : null; };
 /** Which of the read layers (`raw`, in the page's order) stands in the place of the layer `sp` a swap of `fc`'s swaps, in
- * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose place needs no telling;
+ * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose content passedSwaps tells;
  * null where the place cannot be told, false where nothing passed stands there: its own layer does, or it is not drawn at
  * these props. Several in one box (a navigation's header,
  * content and footer slots) are matched by their order, what is left at its default holding its place: a layer found by
@@ -5698,7 +5701,7 @@ function slotPlace(fc, all, id, sp, raw, w0, here, emptyDrawn) {
   const open = between(line, line.indexOf(before), line.indexOf(after));
   const there = between(page, at(before), at(after)).filter((e) => !all[layer(e)] || slots.has(layer(e)));
   // (`free`: how many of the slots nothing says are drawn; none or all of them is one way, any other several)
-  const showsOf = (l) => shows.filter((p) => (p.shows || []).includes(l)), maybe = (l) => (showsOf(l).length ? showsOf(l).some((p) => String((w0 || {})[p.figma]) !== 'true') : !emptyDrawn), some = open.filter(maybe), free = there.length - (open.length - some.length);
+  const maybe = (l) => maybeShown(fc, l, w0) ?? !emptyDrawn, some = open.filter(maybe), free = there.length - (open.length - some.length);
   if (maybe(sp) && free === 0) return false;
   if (free < 0 || free > some.length || (maybe(sp) && free < some.length)) return null;
   const ahead = open.slice(0, open.indexOf(sp)), first = ahead.filter(maybe).length;
@@ -5737,17 +5740,22 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       const own = new Set(Object.keys(all).filter((k) => k !== sp && all[k] && all[k].kind === 'instance' && (all[k].parent === 'root' ? '' : all[k].parent || '') === dir).map((k) => `${id}/${k}`));
       const fit = raw.filter((e) => e.kind === 'instance' && e.parent === under && e.slug && !own.has(e.id)).map((e) => [e, bySlug(e.slug)]).filter(([e, x]) => x && x.component !== layer.component && (!isDrawing(x) || e.id === `${id}/${sp}` || swapped(e.id, q.figma, under)));
       // (the one known by its own layer, its id or, a drawing's, what the design says swaps there; else by its place)
-      const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x)), place = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here, emptyDrawn);
-      const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
-      if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
+      const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x));
       // (content: a library component that is no drawing, or another library's; an icon's mark is a glyph's own)
       const content = (e) => fit.some(([f]) => f === e) || (e.foreign && e.kind !== 'graphic' && !own.has(e.id));
-      // (a slot alone in its box, `undefined`: whatever content stands there is its, unless its own layer does)
-      const alone = place === undefined && !raw.some((e) => e.id === `${id}/${sp}`);
+      // (a slot alone in its box holds what stands there where that is one way only: one content, and no boolean of its
+      // reading off or unread, under which the slot may be hidden and the content another's, added beside it; none of it
+      // where its own layer stands there)
+      const at = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here, emptyDrawn), held = raw.filter((e) => e.parent === under && content(e));
+      const place = known || at !== undefined || !held.length ? at : raw.some((e) => e.id === `${id}/${sp}`) ? false : held.length > 1 || maybeShown(fc, sp, w0) ? null : at;
+      const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
+      if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
+      // (a slot alone in its box, `undefined`: the one content standing there is its)
+      const alone = !known && place === undefined;
       // (an icon's mark standing in that box beside the content, no part of the component's own: the one glyph there that
       // is not the content's)
       const marks = alone ? raw.filter((e) => e.parent === under && e.kind === 'graphic' && e.asset && !own.has(e.id)).map((e) => e.asset) : [];
-      if (!m && (place ? content(place) : (place !== undefined || alone) && raw.some((e) => e.parent === under && content(e)))) { untold.set(q.figma, marks); if (place !== false) doubt = true; }
+      if (!m && (place ? content(place) : (place !== undefined || alone) && held.length)) { untold.set(q.figma, marks); if (place !== false) doubt = true; }
     }
     if (doubt && w[q.figma] === undefined) say(q.figma);
   }
