@@ -277,12 +277,13 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
    `a11y`, parity/ax.mjs a11yRead) judged against the specs (axe-core, Tab, the combination's states) and the knowledge base's kind of the component's
    name (ax.mjs judge). A component no kind is named for is judged by the specs alone and its kind counted unmeasured;
    one read before the leg is unmeasured (§D 15). `readings` { leg: dir },
-   `folders` the scope. `waiversOf(folder)` gives its parity mapping's waivers, a variant's own under its name. Returns { leg: { met, judged, rows: { rule: n }, noKind, noFact: { kind: n }, unread, elsewhere, look, waived, failing: [folder] } }. Tested by
-   test-eval.mjs. */
+   `folders` the scope. `waiversOf(folder)` gives its parity mapping's waivers, a variant's own under its name. Returns { leg: { met, judged, rows: { rule: n }, noKind, noFact: { kind: n }, unread, elsewhere, look, waived, failing: [folder],
+   quality: { folder: { rule: n } } } }: `quality` holds each component read at every combination, {} where it breaks nothing;
+   one with a combination unread is left out, its count unknown. Tested by test-eval.mjs. */
 export async function accessibilityOf(readings, folders, contractOf = () => null, waiversOf = () => null) {
   const AX = await import('../parity/ax.mjs'), { a11yWaiver } = await import('../parity/waivers.mjs'), blocks = AX.blocks(), out = {};
   for (const [leg, dir] of Object.entries(readings)) {
-    const o = out[leg] = { met: 0, judged: 0, rows: {}, noKind: 0, unread: 0, failing: [], noFact: {}, elsewhere: 0, look: 0, waived: 0 };
+    const o = out[leg] = { met: 0, judged: 0, rows: {}, noKind: 0, unread: 0, failing: [], noFact: {}, elsewhere: 0, look: 0, waived: 0, quality: {} };
     for (const f of folders) {
       let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, `${f}.json`), 'utf8')); } catch { continue; }
       const kind = AX.kindOf((contractOf(f) || {}).component || f, blocks) || AX.kindOf(f, blocks);
@@ -300,6 +301,7 @@ export async function accessibilityOf(readings, folders, contractOf = () => null
       // (what axe could not decide is counted apart, needing a look, and never makes a component failing: AX.splitRows)
       const { blocking, look } = AX.splitRows(rows);
       o.look += look.length;
+      if (!r.a11y.some((x) => x.unread)) { const by = o.quality[f] = {}; for (const x of blocking) by[x.rule] = (by[x.rule] || 0) + 1; }
       if (!blocking.length) { o.met++; continue; }
       o.failing.push(f);
       for (const x of blocking) o.rows[x.rule] = (o.rows[x.rule] || 0) + 1;
@@ -307,6 +309,15 @@ export async function accessibilityOf(readings, folders, contractOf = () => null
   }
   return out;
 }
+/* A leg's accessibility as rounds-ledger lines, one per set (ledgerSets, setLines), in the self line's shape: `sameSet` the
+   components breaking no rule, `quality` each read one's findings by rule, which the land holds to the base's
+   (reading-gate.mjs qualityWorse). `o` is accessibilityOf's of that leg, over every name in `sets`; `stale` the components
+   whose reading today's inputs call stale: counted, their findings left out. A set with nothing read has no line. Pure. */
+export const qualityLines = (label, o, { commit, date }, sets, stale = []) => setLines(sets, (names, set) => {
+  const staleSet = names.filter((c) => stale.includes(c)).sort(byCodePoint), read = names.filter((c) => Object.hasOwn(o.quality, c) && !stale.includes(c)).sort(byCodePoint);
+  if (!read.length) return [];
+  return [{ commit, date, library: label, leg: 'a11y', ...(set && { set }), sameSet: read.filter((c) => !Object.keys(o.quality[c]).length), quality: Object.fromEntries(read.map((c) => [c, o.quality[c]])), measured: read.length, stale: staleSet.length, of: names.length, staleSet }];
+});
 export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}${o.waived ? `; ${o.waived} waived (the mapping's a11y: waivers)` : ''}${o.look ? `; ${o.look} need a look (axe could not decide)` : ''}${o.elsewhere ? `; ${o.elsewhere} judged elsewhere (an item whose context is its container's, a kind that takes no node)` : ''}`;
 
 export function report(label, { legs }, fields, byCause) {

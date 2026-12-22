@@ -3411,6 +3411,20 @@ if (installedChrome() != null) {
   const wr = (await accessibilityOf({ self: dir }, ['icon-button'], () => null, () => ({ 'State=Rest :: a11y:axe:button-name': { reason: 'r', decision: true } }))).self;
   ok('accessibility: a row the mapping\'s a11y: waiver names at its combination is waived and said; at another combination it stays', wr.waived === 1 && wr.met === 1 && !wr.failing.length && / 1 waived/.test(accessibilityLine('acme', 'self', wr))
     && w.waived === 0 && w.failing.join() === 'icon-button' && wn.waived === 0, JSON.stringify([wr, w, wn]));
+  // (S3's first gate: each reading's findings by component and rule, and its line per set in the rounds ledger)
+  {
+    const { qualityLines } = await import('./eval-report.mjs');
+    fs.writeFileSync(path.join(dir, 'half.json'), JSON.stringify({ a11y: [{ when: {}, unread: 'no tree' }, { when: { State: 'Hover' }, nodes: [node({ name: '', text: '' })], tab: stop, axe: [{ id: 'button-name', paths: ['button:nth-of-type(1)'] }] }] }));
+    const all = ['button', 'icon-button', 'switch', 'gizmo', 'half', 'missing'], o = (await accessibilityOf({ self: dir }, all)).self;
+    ok('accessibility: its findings are kept by component and rule, none for one that breaks nothing; one with no accessibility read, or not at every combination, is left out, never clean', JSON.stringify(o.quality) === JSON.stringify({ button: {}, 'icon-button': { 'axe:button-name': 1 }, gizmo: {} }) && Object.keys(wr.quality['icon-button']).length === 0, JSON.stringify([o.quality, wr.quality]));
+    const at = { commit: 'c1', date: 'd1' }, sets = [{ set: null, names: ['button', 'icon-button', 'switch', 'half'], whole: true }, { set: 'held-out', names: ['gizmo'], whole: false }];
+    const [panel, held, ...more] = qualityLines('acme', o, at, sets);
+    ok('qualityLines: one a11y line per set, in the self line\'s shape, each component in its own set, a part of a set marked', !more.length && JSON.stringify(panel) === JSON.stringify({ commit: 'c1', date: 'd1', library: 'acme', leg: 'a11y', sameSet: ['button'], quality: { button: {}, 'icon-button': { 'axe:button-name': 1 } }, measured: 2, stale: 0, of: 4, staleSet: [] })
+      && held.set === 'held-out' && held.partial === true && held.sameSet.join() === 'gizmo', JSON.stringify([panel, held]));
+    const [old] = qualityLines('acme', o, at, sets.slice(0, 1), ['icon-button']);
+    ok('qualityLines: a stale reading is counted stale and says nothing of its component; a set with nothing read has no line', old.stale === 1 && old.measured === 1 && old.staleSet.join() === 'icon-button' && !old.quality['icon-button'] && qualityLines('acme', o, at, [{ set: null, names: ['switch'], whole: true }]).length === 0, JSON.stringify(old));
+    fs.rmSync(path.join(dir, 'half.json'));
+  }
   ok('accessibility: the line says met of judged, the rows by rule and each unmeasured count', /2 of 3 judged break no rule .*1 axe:button-name \(icon-button\).*kind unmeasured for 1, no KB fact for gizmo.*unmeasured 1 read before/.test(accessibilityLine('acme', 'self', r)), accessibilityLine('acme', 'self', r));
   fs.rmSync(dir, { recursive: true, force: true });
 }
