@@ -891,7 +891,7 @@ const { aliasOf } = req('../shared/privacy.cjs');
    names by its label a library `aliasOnly` says is named by its alias alone. `key`: the trailer read, Figma-shape here,
    Reading for the self legs' gate (reading-gate.mjs), one grammar for both. */
 export const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
-export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false, key = 'Figma-shape') {
+export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false, key = 'Figma-shape', between = '; ') {
   const excused = new Map(), refused = [], sets = new Map();
   let out = '';
   try { out = git(repo, 'log', `--format=%(trailers:key=${key},valueonly,unfold)%x00`, `${base}..HEAD`); } catch { /* none */ }
@@ -912,7 +912,7 @@ export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) =
     const held = names.filter((x) => { const [lib, c] = x.split('/'); return setOf(lib).includes(c); });
     if (held.length) { refused.push(`${key}: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
     // (a component two trailers name is excused by each: newest first, neither hiding the other)
-    for (const n of names) excused.set(n, excused.has(n) ? `${excused.get(n)}; ${why}` : why);
+    for (const n of names) excused.set(n, excused.has(n) ? `${excused.get(n)}${between}${why}` : why);
   }
   return { excused, refused };
 }

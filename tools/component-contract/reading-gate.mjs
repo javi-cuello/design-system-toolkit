@@ -647,12 +647,13 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // (a held-out component's fall is judged by the kinds of the rows it moved by, never named: judgeHeld)
     const heldSet = new Set(held), named = falls.filter((f) => !heldSet.has(f.component));
     const h = judgeHeld(name, falls.filter((f) => heldSet.has(f.component)), (baseSide || {}).held, now.held, causes, named.length ? '' : took);
-    const unsaid = named.filter((f) => !excused.has(`${label}/${f.component}`));
+    const unsaid = named.filter((f) => !rowMeant(excused.get(`${label}/${f.component}`)));
     if (named.length) lines.push(`${name}: this change moves ${named.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
     // (a reading not measured says why, where eval's own record of this change's refusal holds it: a read lost under load
     // and a mapping refused read alike as "not measured" otherwise, 2026-12-06)
     const refusedNow = (f) => (((now.refusals || {})[legOf(f.leg)] || {})[f.component] || {}).message;
-    for (const f of named) { const why = excused.get(`${label}/${f.component}`), lost = f.now == null && refusedNow(f); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${lost ? ` (${sentence(lost)})` : ''}${why ? `, as the change says: ${why}` : ''}`); }
+    for (const f of named) { const why = rowMeant(excused.get(`${label}/${f.component}`)), lost = f.now == null && refusedNow(f); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${lost ? ` (${sentence(lost)})` : ''}${why ? `, as the change says: ${why}` : ''}`); }
+    for (const c of new Set(unsaid.map((f) => f.component))) if (excused.has(`${label}/${c}`)) lines.push(`  the Reading trailer of ${name}/${c} ${RULES_ALONE}`);
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
     lines.push(...h.lines);
     return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed, skipped: skipped || q.unjudged > 0, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
@@ -782,15 +783,20 @@ export function qualityWorse(base, now) {
 }
 /* The why of a `Reading:` or `Reading-held-out:` trailer (`said`) that means every one of the accessibility `rules`, or null:
    each named exactly, `<rule>[, <rule>]: <why>`, a why of its own after it. One written for a row that moved names no
-   rule and excuses no finding. Several trailers' whys come joined by "; " (shapeExcuses). */
+   rule and excuses no finding. Several trailers' whys come one to a line, which no trailer's value holds (shapeExcuses). */
+const RULES_WHY = /^([^\s,]+(?:,\s*[^\s,]+)*):\s+(\S.*)$/;
 export function rulesMeant(said, rules) {
   const why = new Map();
-  for (const part of String(said || '').split('; ')) {
-    const m = /^([^\s,]+(?:,\s*[^\s,]+)*):\s+(\S.*)$/.exec(part.trim());
+  for (const part of String(said || '').split('\n')) {
+    const m = RULES_WHY.exec(part.trim());
     if (m && m[2].length >= 4 && !PLACEHOLDER.test(m[2])) for (const r of m[1].split(',')) if (!why.has(r.trim())) why.set(r.trim(), m[2]);
   }
   return rules.length && rules.every((r) => why.has(r)) ? [...new Set(rules.map((r) => why.get(r)))].join('; ') : null;
 }
+/* The why of such a trailer that means a reading that moved, or null: each trailer's that is not written as one naming
+   accessibility rules (rulesMeant), which says nothing of a row. Its mirror: one grammar, each why excusing one kind. */
+export const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !RULES_WHY.test(x)).join('; ') || null;
+const RULES_ALONE = 'names accessibility rules alone (<rule>[, …]: <why>), which excuses no reading that moved: write a why that is of the reading, with no "<word>: " before it';
 const rulesOf = (worse, cs) => [...new Set(cs.flatMap((c) => Object.keys(worse[c])))].sort();
 /* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an
    outside library's is: the counts say nothing of it. `base`, `now`: { component: { rule: n } }, none where that side judged
@@ -887,20 +893,22 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     const unsaid = (cs, said, told = (c) => b && !dark.includes(c)) => { failed = true; if (!now[set].cut || now[set].stopped || cs.some(told)) whole = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
     const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again${dark.length ? ' where it could be read' : ''}` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
-      const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
-      for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
+      const row = (c) => rowMeant(excused.get(`${name}/${c}`)), bare = fell.filter((c) => !row(c));
+      for (const c of fell.filter(row)) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${row(c)}`);
+      for (const c of bare) if (excused.has(`${name}/${c}`)) lines.push(`  the Reading trailer of ${name}/${c} ${RULES_ALONE}`);
       if (bare.length) { unsaid(bare, bare.join(', ')); lines.push(`outside: ${name}: ${bare.length} panel component(s) the same at ${at}, no longer the same: ${bare.join(', ')}`); }
       const said = (c) => `${c} (${q.worse[c]})`, meant = (c) => rulesMeant(excused.get(`${name}/${c}`), Object.keys(q.rules[c])), open = worse.filter((c) => !meant(c));
       for (const c of worse.filter(meant)) lines.push(`outside: ${name}/${c}: worse on accessibility (${q.worse[c]}), as the change says: ${meant(c)}`);
       if (open.length) { unsaid(open, `worse on accessibility: ${open.map(said).join(', ')}`, q.told); lines.push(`outside: ${name}: ${open.length} panel component(s) worse on accessibility than ${q.at}: ${open.map(said).join(', ')}`); for (const c of open) lines.push(`  the trailer, where it is meant: Reading: ${name}/${c}: ${Object.keys(q.rules[c]).join(', ')}: <why>`); }
     } else if (lost.length) {
-      const e = heldExcused.get(name), rules = rulesOf(q.rules, worse), named = !worse.length || !!(e && rulesMeant(e.why, rules));
+      const e = heldExcused.get(name), rules = rulesOf(q.rules, worse), named = !!e && !!(worse.length ? rulesMeant(e.why, rules) : rowMeant(e.why));
+      // (one trailer counts them all: where some are worse it names their rules, and its count holds those that moved too)
       // (of a reading cut short, the count that fell is at least this and at most this and those not read)
       const what = !worse.length ? 'no longer the same' : fell.length ? 'no longer the same or worse on accessibility' : 'worse on accessibility';
       if (e && named && e.n >= lost.length && e.n <= lost.length + unread.length) lines.push(`outside: ${name}: ${lost.length} held-out component(s) ${what}, as the change says${e.n === lost.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
       else {
         const says = e ? ` (its Reading-held-out trailer says ${e.n}${worse.length ? `, ${lost.length} fell or are worse` : ''})` : '';
-        if (fell.length) { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${says}`); }
+        if (fell.length) { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${says}`); if (e && !worse.length && !named) lines.push(`  the Reading-held-out trailer of ${name} ${RULES_ALONE}`); }
         if (worse.length) { unsaid(worse, `${worse.length} held-out worse on accessibility`, q.told); lines.push(`outside: ${name}: ${worse.length} held-out component(s) worse on accessibility than ${q.at}${says}`, `  the trailer, where it is meant: Reading-held-out: ${name}: ${lost.length}: ${rules.join(', ')}: <why>`); }
       }
     }
@@ -1137,7 +1145,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       const privateLabels = new Set(all.map((h) => h.name));
       // (a private project is named by its alias, never its label)
       const aliases = new Map(labels.map((l) => [aliasOf(l), l])), named = (l) => aliasOf(l);
-      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); if (!w.error) return readHeldOut(w.projectDir); try { return (w.projectDir && readHeldOut(w.projectDir)) || []; } catch { return []; } }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading');
+      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); if (!w.error) return readHeldOut(w.projectDir); try { return (w.projectDir && readHeldOut(w.projectDir)) || []; } catch { return []; } }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading', '\n');
       // (a refused trailer is said without the held-out names it gave: maskHeld, every project's set under this root)
       const heldHere = labels.flatMap((l) => { try { return readHeldOut(projects.layout(null, l).projectDir) || []; } catch { return []; } });
       for (const r of refused) say(maskHeld(`refused: ${r}`, heldHere));
@@ -1180,7 +1188,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     const excusedRoots = new Map();
     const excusedOf = (root) => excusedRoots.get(root) || excusedRoots.set(root, underRoot(root, () => {
       const hs = projects.homes(), heldAll = hs.flatMap((h) => { try { return readHeldOut(h.home) || []; } catch { return []; } });
-      const e = shapeExcuses(repo, base, (lib) => readHeldOut(projects.layout(null, lib).projectDir) || [], (lib) => lib, () => false, 'Reading');
+      const e = shapeExcuses(repo, base, (lib) => readHeldOut(projects.layout(null, lib).projectDir) || [], (lib) => lib, () => false, 'Reading', '\n');
       for (const r of e.refused) if (hs.some((h) => r.includes(` ${h.name}/`))) say(maskHeld(`refused: ${r}`, heldAll));
       return e.excused;
     })).get(root);
