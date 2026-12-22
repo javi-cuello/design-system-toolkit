@@ -466,6 +466,21 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         if (pt.boundVariables && pt.boundVariables.color && pt.boundVariables.color.id) boundIds.push({ vid: pt.boundVariables.color.id, path: at(t), id: n.id });
       });
     };
+    // (every other variable and text style a layer drawn here takes, for a caller asking what is outside its library: a
+    // text's colours, a width, an effect, a gradient's stop, each part of a text styled in parts. A type field of a text
+    // with a style is the style's own binding, and the style is the part named)
+    const TYPE = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "paragraphSpacing", "paragraphIndent"];
+    const takes = (n, t) => {
+      if (!(opts && opts.sources)) return;
+      const add = (o) => { for (const a of [].concat(o || [])) if (a && a.id) boundIds.push({ vid: a.id, path: at(t), id: n.id }); };
+      const inPaints = (arr) => { for (const p of isArr(arr) ? arr : []) if (p && p.visible !== false && p.opacity !== 0) { add((p.boundVariables || {}).color); for (const g of p.gradientStops || []) add((g.boundVariables || {}).color); } };
+      const styled = n.type === "TEXT" && n.textStyleId !== "";
+      for (const [k, b] of Object.entries(n.boundVariables || {})) if (!["fills", "strokes", "componentProperties", "textRangeFills"].includes(k) && !(styled && TYPE.includes(k))) add(b);
+      inPaints(n.fills); inPaints(n.strokes);
+      if (n.type !== "TEXT" || (isArr(n.fills) && typeof n.textStyleId === "string")) return;
+      let parts = []; try { parts = n.getStyledTextSegments(["fills", "textStyleId"]); } catch (e) { parts = []; }
+      for (const s of parts) { if (!isArr(n.fills)) inPaints(s.fills); if (typeof n.textStyleId !== "string" && s.textStyleId) styleIds.push({ sid: s.textStyleId, path: at(t), id: n.id }); }
+    };
     // (a shape drawn wholly in tokens, a divider whose stroke and weight are bound, follows the system as a frame does:
     // every visible paint a solid bound to a variable or a style, at least one, and any stroke weight bound. A picture,
     // a gradient or a raw colour keeps it drawn by hand)
@@ -497,6 +512,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type, styled: typeof n.textStyleId !== "string" || !!n.textStyleId });
         if (typeof n.textStyleId === "string" && n.textStyleId) styleIds.push({ sid: n.textStyleId, path: at(t), id: n.id });
       } else if (n.type !== "SECTION" && !tokenised(n)) findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type });
+      takes(n, t);
       for (const c of n.children || []) await authored(c, t, false);
     };
     // a placed instance: checked itself, then only what was put in its slots

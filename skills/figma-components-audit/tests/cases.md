@@ -2218,3 +2218,9 @@ Fixture: the same slice with a raw gap on a nested layer, and a stored row filed
 Assert: the candidate has `layer` "Header › Days" and that layer's `node`, found by the node itself: a finding gathered over the variants sits on the first node that has it, and a layer name holding a / or a | keeps its place; the stored row is found again by its key, takes the layer, and the queue's Where cell reads component › layer, linked to the layer.
 Negative: before, a row named and linked only the set, so whoever fixed it searched for the layer (report a1baaaad). The layer is never part of what a row is matched on: a renamed layer would mint a second row.
 Runs: node tests/test-audit.mjs and tools/figma-audit/test-fix-queue.mjs; control: on 2.70.0 both fail.
+
+## A163 · Every part a drawn layer takes from another library is named — WALKED 2026-12-22
+
+Fixture: a frame whose minimum width and shadow are bound to another library's variables. Inside it, a text with a bound colour, one with that library's text style, one styled and coloured in parts, and a shape with a bound gradient stop. A hidden paint is bound too.
+
+Expected: one finding a layer and part, whatever field takes it. The hidden paint is left out, and so is the type binding a text style brings: the style is the part named. A caller that gives no sources pays no lookup.

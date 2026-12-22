@@ -481,6 +481,25 @@ expect("live calls are defined", ["locate", "discover", "nameSpaces", "detachedS
   delete globalThis.figma;
 }
 
+// every variable and text style a drawn layer takes from another library is named, not a frame's paddings and fills alone
+{
+  const alias = (id) => ({ type: "VARIABLE_ALIAS", id }), paint = (id, o) => ({ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, ...(id && { boundVariables: { color: alias(id) } }), ...o });
+  globalThis.figma = { variables: { getVariableByIdAsync: async (id) => ({ id, key: id, name: id, remote: true }) }, getStyleByIdAsync: async (id) => ({ id, key: id, name: id, remote: true }) };
+  const mixed = Symbol("mixed"), text = (id, o) => ({ id, type: "TEXT", name: "Note", fills: [], strokes: [], textStyleId: "", ...o });
+  const root = { id: "1:1", type: "FRAME", name: "Home", fills: [], strokes: [], boundVariables: { minWidth: alias("width"), effects: [alias("shadow")] }, children: [
+    text("1:2", { fills: [paint("ink"), paint("hidden", { visible: false })] }),
+    text("1:3", { textStyleId: "body", boundVariables: { fontSize: [alias("the style's own")] } }),
+    text("1:4", { fills: mixed, textStyleId: mixed, getStyledTextSegments: () => [{ fills: [paint("red")], textStyleId: "strong" }, { fills: [paint("ours")], textStyleId: "" }] }),
+    { id: "1:5", type: "VECTOR", name: "Wave", strokes: [], fills: [{ type: "GRADIENT_LINEAR", visible: true, gradientStops: [{ boundVariables: { color: alias("stop") } }] }] },
+  ] };
+  const named = async (o) => (await FCA.composedFindings(root, async () => null, [], o)).findings.filter((f) => f.kind === "foreign").map((f) => f.id + " " + f.what + " " + f.name).sort();
+  expect("a text's colour, a width, an effect, a gradient's stop and each part of a styled text are named; a hidden paint and a style's own binding are not",
+    await named({ sources: { variables: new Set(["ours"]), styles: new Set() } }),
+    ["1:1 variable shadow", "1:1 variable width", "1:2 variable ink", "1:3 text style body", "1:4 text style strong", "1:4 variable red", "1:5 variable stop"]);
+  expect("…and nothing is looked up for a caller that never asks", await named(undefined), []);
+  delete globalThis.figma;
+}
+
 // one owner: the probes' prop-field map is tools/shared/overrides.mjs PROP_FIELD, key for key (the sandbox cannot import it)
 {
   const { PROP_FIELD } = await import(new URL("../../../tools/shared/overrides.mjs", import.meta.url));
