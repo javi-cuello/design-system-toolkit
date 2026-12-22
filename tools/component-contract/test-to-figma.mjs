@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
+import { lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -821,7 +821,7 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   // private, is read from that once, and written shared; where private plugin data is refused (the cloud) it is none
   root = file(['Chip']);
   const old = root.children[0]; old.getPluginData = (k) => (k === 'drawings' ? JSON.stringify({ by: {}, all: ['kept:7:7'] }) : '');
-  figma.getNodeByIdAsync = async (id) => (id === '7:7' ? { id } : null);
+  figma.getNodeByIdAsync = async (id) => (id === '7:7' ? { id, type: 'COMPONENT', name: 'Chip', getInstancesAsync: async () => [{}] } : null);
   const moved = await run(BEFORE('Chip') + 'return __rec;');
   ok('a page whose record is private (drawn before the move) is read from it, and the record written shared', JSON.stringify(moved.all) === '["kept:7:7"]' && JSON.parse(old.getSharedPluginData(DATA_NS, 'drawings')).all.includes('kept:7:7'), moved);
   root = file(['Chip']);
@@ -1128,6 +1128,19 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     answers = 'used'; fresh();
     const tagged = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', 'kept:1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
     ok('…a superseded drawing\'s tag is recorded once, though the record already held it', tagged !== 'held' && JSON.stringify(tagged.all) === '["kept:1:1","9:9"]' && tagged.by.Chip === '9:9', tagged);
+    // one kept as in use (a run stopped before its reading was written leaves it so too): asked again by its recorded id,
+    // removed once nothing uses it, left where something still does or Figma does not say
+    for (const [how, all] of [[true, '["9:9"]'], ['used', '["kept:1:1","9:9"]'], [false, '["kept:1:1","9:9"]'], ['refused', '["kept:1:1","9:9"]']]) {
+      reset(); answers = 'used'; fresh(); await superseded();
+      root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+      answers = how; fresh(); const settled = await next();
+      ok(`…a superseded drawing kept as in use is asked again by the next one: ${how === true ? 'no longer used, removed' : how === 'used' ? 'still used, kept' : `${how || 'silent'}, kept`}`, settled !== 'held' && asked.has('1:1/c0') === false && asked.has('1:1') && JSON.stringify(settled.all) === all && gone.includes('1:1') === (how === true), { settled, gone, asked: [...asked] });
+    }
+    // the drawing its page records is found by that record, though another set there has its name
+    reset(); answers = 'used'; fresh(); await superseded();
+    { const page = root.children.find((p) => p.name === 'Chip'); page.children.unshift({ id: '7:7', type: 'COMPONENT_SET', name: 'Chip' });
+      const found = await run(`const n = ${DRAWN_SET('Chip')}; return n && n.id;`), none = await run(`return ${DRAWN_SET('Alpha')};`);
+      ok('the drawn set is the one its page records, never one of its name', found === '9:9' && none === null, { found, none }); }
     answers = true;
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
 }
@@ -5169,7 +5182,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('DELIBERATE (the command line\'s own walk of a drawing, no bridge offline): the walk\'s page-qualified name of a drawing on the round trip page is the component\'s own, that exact prefix only; the readback is derived under the library\'s options, never the file drawn into\'s',
     src.includes('if (comp && comp.name === `${pageName}/${p.name}`) comp.name = p.name;') && !/deriveOptions\(contractRouter\.auditContext\(where\.doc\), into/.test(src));
   ok('DELIBERATE (a command-line reader, no bridge offline): the look reader asks for the library\'s own page of a drawing by its drawing page',
-    /DRAWN\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
+    /DRAWN_SET\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
   ok('DELIBERATE (a Figma busy answer the stand-in never gives): the drawing\'s own catch removes what it made before it records the page (FAILED)',
     src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
 }

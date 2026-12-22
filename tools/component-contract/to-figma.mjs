@@ -4789,17 +4789,17 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
     const kept = Array.isArray(ns) ? ids.filter((x, i) => ns[i] === __FAIL) : ids;
     if (Array.isArray(ns)) for (const n of ns) if (n && n !== __FAIL && !n.removed) n.remove();
     __rec.all = __rec.all.filter((x) => Object.values(__rec.by).includes(x) || /^(kept|unsure):/.test(x) || kept.includes(x)); }
-  // a superseded drawing whose use Figma left unanswered (unsure:): asked again, removed once it has no instances, kept
-  // for good once it has, so superseded drawings never pile up; the first batch Figma leaves silent ends the asking for
+  // a superseded drawing, kept as in use (kept:) or its use left unanswered (unsure:): asked again by its recorded id,
+  // removed once it has no instances, so superseded drawings never pile up; the first batch Figma leaves silent ends the asking for
   // this run (one wait at most), and a run a newer one took over from while it waited changes nothing; one whose read
   // Figma refuses is left as it is, and the rest still asked
-  for (const x of __rec.all.filter((y) => y.startsWith('unsure:'))) {
-    const n = await __within(figma.getNodeByIdAsync(x.slice(7))), used = n === __SILENT ? null : n === __FAIL ? undefined : n ? await __inUse(n) : false;
+  for (const x of __rec.all.filter((y) => /^(kept|unsure):/.test(y))) {
+    const id = x.replace(/^(kept|unsure):/, ''), n = await __within(figma.getNodeByIdAsync(id)), used = n === __SILENT ? null : n === __FAIL ? undefined : n ? await __inUse(n) : false;
     if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
     if (used === null) break;
     if (used === undefined) continue;
     if (used === false) { if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x); }
-    else if (used) __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + x.slice(7) : y));
+    else __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + id : y));
   }
   // an instance of one of this tool's drawings, placed to look at it, is a person's and stays; anything else refuses
   const __mine = (id) => __rec.all.includes(id) || __rec.all.includes('kept:' + id) || __rec.all.includes('unsure:' + id);
@@ -5415,6 +5415,15 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   // a prop or value Figma cannot draw: the library's combinations at it stay a difference, said by the caller
   return { res, p, ms: Date.now() - t0, notes: [...p.notDrawn.map((x) => `not drawn: ${x}`), ...p.unplaced] };
 }
+
+/* The set last drawn for a component, as code Figma runs: the one its page's record names, or null. Never found by its
+   name, which any set on the page may have. */
+export const DRAWN_SET = (name, pageName = name) => `(await (async () => {
+  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+  const page = figma.root.children.find((p) => p.name === ${JSON.stringify(pageName)});
+  const id = page && JSON.parse(page.getSharedPluginData(${DQ}, 'drawings') || ${PRIVATE('page', 'drawings')} || '{"by":{}}').by[${JSON.stringify(name)}];
+  return id ? figma.getNodeByIdAsync(id) : null;
+})())`;
 
 export const READBACK = async (name, id = null, pageName = name) => {
   try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
@@ -6108,7 +6117,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const copies = JSON.stringify(p).includes('"modes":{') ? modeCopiesCode(p.name) : '';
       const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
-        const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
+        const id = drew || await read('the drawn set, as its page records it')(`const s = ${DRAWN_SET(p.name, pageName)}; return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
         return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };

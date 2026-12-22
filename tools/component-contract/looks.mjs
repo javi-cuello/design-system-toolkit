@@ -102,10 +102,8 @@ export function compare(a, b, { within = false, threshold = JND } = {}) {
 // One export setting for both sides, the library's and the drawing's: each image is its node's render bounds (effects
 // included, `useAbsoluteBounds: false`), so a shadow's tail is cut by one rule on both and differs only where the shadows do
 const PNG = "{ format: 'PNG', useAbsoluteBounds: false, constraint: { type: 'SCALE', value: 1 } }";
-const DRAWN = (name, pageName = name) => `
-await figma.loadAllPagesAsync();
-const page = figma.root.children.find((p) => p.name === ${JSON.stringify(pageName)});
-const drawn = page && page.children.find((n) => (n.type === 'COMPONENT_SET' || n.type === 'COMPONENT') && n.name === ${JSON.stringify(name)});
+const DRAWN = (set) => `
+const drawn = ${set};
 if (!drawn) return { error: 'not drawn in this file' };
 const out = {};
 // (an instance of each, off the canvas, as the library's imported side is: a set that clips would cut what overflows a
@@ -137,7 +135,7 @@ async function main() {
   const no = drawRefusal(label, scratch) || await targetFileRefusal(scratch, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) });
   if (no) { console.error(`refused: ${no}`); process.exit(2); }
   // the drawing's page as to-figma chose it: apart from the library's own page where the scratch file is the library
-  const { drawingPage } = await import('./to-figma.mjs');
+  const { drawingPage, DRAWN_SET } = await import('./to-figma.mjs');
   const own = (await import('../parity/project.mjs')).libraryOf(label).libKey === scratch;
   const dir = where.paths.components;
   const folders = args.length ? args : fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'figma.json'))).sort();
@@ -152,7 +150,7 @@ async function main() {
   for (const folder of folders) {
     let spec; try { spec = JSON.parse(fs.readFileSync(path.join(dir, folder, 'figma.json'), 'utf8')); } catch { continue; }
     const run = async (file, code) => { try { return await figmaExec(svc, file, code, 120000); } catch (e) { return { error: String(e.message || e).slice(0, 160) }; } };
-    const drawn = await run(scratch, DRAWN(spec.name, drawingPage(spec.name, own)));
+    const drawn = await run(scratch, DRAWN(DRAWN_SET(spec.name, drawingPage(spec.name, own))));
     if (!drawn || drawn.error) { rows.push([folder, null, (drawn && drawn.error) || 'no answer']); continue; }
     // an instance of the published component first: a variant exported where it sits in the library's set is cut by
     // the set's frame (an open menu below a dropdown); the library file where the bridge has it open (a private
