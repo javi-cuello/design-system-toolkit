@@ -18,12 +18,21 @@ export function axisDefault(fc, ax, vals) {
   return w !== undefined && w in vals ? w : Object.keys(vals).find((o) => squash(o) === squash(p.default)) ?? null;
 }
 
+/* The argument the toolkit's markup renamed a prop to, or null where it renamed none: the one its module records for the
+   prop's key (to-markup's `export const figma` `renamed`), so code an older version wrote is read by the name it has;
+   where none is recorded, or two are, the one propsOf writes today. Tested by test-from-code.mjs. */
+export function writtenArg(x, recorded = {}) {
+  const said = Object.keys(recorded).filter((a) => recorded[a] === x.key);
+  return said.length === 1 ? said[0] : x.renamed ? x.name : null;
+}
+
 /* A mapping's axes with each arg named as the attribute the toolkit's markup writes it as on its host: a prop renamed in
    code (to-markup's `renamed`, Type as typeOption, as type is the element's own) keeps its contract name there, so a
-   placed one's attributes are read by that name. `props`: to-markup's propsOf. Tested by test-from-code.mjs. */
-export function attrsByArg(axes, props) {
+   placed one's attributes are read by that name. `props`: to-markup's propsOf; `recorded`: what the module written says it
+   renamed (argument to key), asked first (writtenArg). Tested by test-from-code.mjs. */
+export function attrsByArg(axes, props, recorded = {}) {
   if (!axes) return axes;
-  const by = new Map(props.filter((x) => x.attr && x.renamed).map((x) => [x.name, x.key]));
+  const by = new Map(props.filter((x) => x.attr).map((x) => [writtenArg(x, recorded), x.key]).filter(([a, k]) => a && a !== k));
   if (!by.size) return axes;
   return Object.fromEntries(Object.entries(axes).map(([ax, vals]) => [ax, Object.fromEntries(Object.entries(vals).map(([v, a]) => [v, a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).map(([k, x]) => [by.get(k) ?? k, x])) : a]))]));
 }
@@ -118,16 +127,16 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
 }
 
 /* A design prop the engine's rule joined to no arg, where the toolkit's own markup renamed it off an HTML attribute's name
-   (to-markup's propsOf: title as titleOption, type as typeOption), of the design prop's kind: that arg, as the code's for it. `own`: to-markup's propsOf, which says each rename. Else the prop read as
+   (to-markup's propsOf: title as titleOption, type as typeOption), of the design prop's kind: that arg, as the code's for it. `own`: to-markup's propsOf, which says each rename; `recorded`: the renames the module written records, asked first (writtenArg). Else the prop read as
    one the code lacks, and its text as another prop under the house's name (a flag's ✏️ title read as Title). Changes
    `props` in place. Tested by test-from-code.mjs. */
-export function renamedJoins(props, argTypes = {}, design = {}, own = []) {
+export function renamedJoins(props, argTypes = {}, design = {}, own = [], recorded = {}) {
   // (of the design prop's own kind: an arg offering options is an enum, a flag a boolean, the rest take text)
   const kindOf = (a) => (Array.isArray(a && a.options) && a.options.length ? 'enum' : a && (a.control === 'boolean' || typeof a.default === 'boolean') ? 'boolean' : 'string');
   for (const [k, v] of Object.entries(props)) {
     if (!v || typeof v !== 'object' || !v.missing) continue;
-    const x = own.find((y) => y.key === k && y.renamed), arg = x && argTypes[x.name];
-    if (arg && (design[k] || {}).type === kindOf(arg)) props[k] = { code: x.name, fixed: v.fixed };
+    const x = own.find((y) => y.key === k), name = x && writtenArg(x, recorded), arg = name && argTypes[name];
+    if (arg && (design[k] || {}).type === kindOf(arg)) props[k] = { code: name, fixed: v.fixed };
   }
   return props;
 }

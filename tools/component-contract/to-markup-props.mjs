@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -412,8 +412,9 @@ export const elementsOf = (c) => {
 /* What a prop's name would take from the elements this component's props reach (code-names.mjs takenFrom), or null. */
 export const takenBy = (c, x, lang = JS) => takenFrom(x, elementsOf(c), lang);
 /* Whether the component's names are code's own: read from the library's own code (toolkit-standard §D 27), where code
-   built from the design is read back under the source's names (from-code readFrom). */
-export const namedByCode = (c) => !!c.code && c.code.from === 'code' && !c.code.governed;
+   built from the design is read back under the source's names (from-code readFrom, `governed`). A contract read before
+   that was recorded is judged by its library's own source setting: ruled Figma's, the names are Figma's. */
+export const namedByCode = (c) => !!c.code && c.code.from === 'code' && !(c.code.governed ?? settingsOfContract(c).source === 'figma');
 /* The name code itself gave a prop, or null: one read from code is code's own, whatever Figma spells it. A name two props
    carry, a swap and the boolean that shows it, names neither; a pointer state's is the reading's own marker, `__state`, no
    name of code's. */

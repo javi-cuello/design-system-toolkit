@@ -10,6 +10,7 @@ import { CLEARED } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { cacheOff, pageKey, recorder } from './read-cache.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
+import { langOf } from '../shared/code-names.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
 import { sourceParts, variantDefaults, clearValue, atProps, partsById, isSlotMark, markStandIns } from './from-code-boxes.mjs';
 import { mappingArgs, librarySettings, placedLooks, inDesignStates } from './from-code-looks.mjs';
@@ -20,6 +21,18 @@ import { noFirstReading } from './from-code-paint.mjs';
 const req = createRequire(import.meta.url);
 
 /* ---- where the code is opened ---- */
+
+/* The names the toolkit's markup gives a component's props in a project's code, as its writer decides them: under the
+   language of its `framework` (snapshot.config.json), the whole library (`library`, asked once) and the component's own
+   settings (`settingsOf`); and `recorded`, the renames its module on disk says it was written with. (folder, contract)
+   to { props, recorded }. Tested by test-from-code.mjs. */
+export function markupNames({ framework, components, library, settingsOf }) {
+  let all = null;
+  return (folder, c) => {
+    const file = path.join(components, folder, `${folder}.js`), said = fs.existsSync(file) ? codeFigma(fs.readFileSync(file, 'utf8')) : null;
+    return { props: propsOf(c, all ||= library(), langOf(framework), settingsOf(folder)), recorded: (said && said.renamed) || {} };
+  };
+}
 
 /*
  * A component's code, opened the one way for every project (tools/parity:
@@ -323,6 +336,10 @@ export async function governedSource(project, name) {
       await forceAt(tab, src.pseudoOf[__state]);
     };
   };
+  // (every placed component's names and its own, one library built for the run)
+  const { contracts } = await import('./official.mjs');
+  const namesIn = markupNames({ framework: project.config.framework, components: project.paths.components, settingsOf: librarySettings(project.paths.components),
+    library: () => contractLibrary(contracts(req('../snapshot/projects.cjs').layout(null, project.config.project)).map(({ folder, contract }) => [folder, contract])) });
   const src = {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
     // (the component's own parity mapping: what its markup holds, to-code ringSettings)
@@ -338,7 +355,7 @@ export async function governedSource(project, name) {
     partsOf: sourceParts(project, 'governed', false, (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x : null; }),
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
     // (`fc`, its contract: an arg the toolkit's markup renamed read by the attribute it is written as, attrsByArg)
-    axesOf: (slug, fc) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug), axes = x && x.mapping ? x.mapping.axes || null : null; return axes && fc ? attrsByArg(axes, propsOf(fc, {}, undefined, librarySettings(project.paths.components)(slug))) : axes; },
+    axesOf: (slug, fc) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug), axes = x && x.mapping ? x.mapping.axes || null : null; if (!axes || !fc) return axes; const n = namesIn(slug, fc); return attrsByArg(axes, n.props, n.recorded); },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
     combosOf: (slug) => combosFor(project.targets.find((y) => y.kind === 'component' && y.folder === slug)),
     // its contract's defaults, by the contract's own keys (defaultsByArg): a governed mapping lists args only for the values
@@ -352,7 +369,7 @@ export async function governedSource(project, name) {
     api: async () => api || S.PAGE.api(tab),
     elements: async () => elements,
     // the mapping's joins, and the engine's one rule (effectiveProps) for a prop the mapping's variants do not move (a text)
-    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, propsOf(figma, {}, undefined, librarySettings(project.paths.components)(t.folder))) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
+    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, ...((n) => [n.props, n.recorded])(namesIn(t.folder, figma))) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
     argsOf: (all) => G.argsOf(all) || {},
     close: () => S.close(),
   };

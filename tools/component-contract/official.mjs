@@ -41,7 +41,7 @@ export function sourceOf(where) {
   const { libKey } = libraryOf(where.label);
   const lib = libKey && projects.auditContext(where.doc).libraries[libKey];
   if (!lib) return 'figma';
-  return lib.source === 'figma' ? 'figma' : 'contract';
+  return projects.sourceIn(lib);
 }
 
 /* A checkout's own project, for its official contracts: the checkout's home where the home is in the repo, so a

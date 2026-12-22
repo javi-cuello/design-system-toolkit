@@ -942,6 +942,9 @@ function undrawnPointerStates(t) {
   return t.pointerStates.filter((s) => !drawn.has(key(s)));
 }
 const undrawnPointerSaid = (s) => (`settings: pointer state ${s} has no pseudoClasses entry, so it is drawn as the state attribute the product sets, never a pseudo-class taken by its name; rule it in the context document's audit-settings pseudoClasses`);
+/* A components library's source by its audit settings (toolkit-standard §D 27): 'figma' where the project rules it so,
+   else 'contract'. The one reading of `source`: official.mjs sourceOf, and the settings a contract carries. */
+const sourceIn = (lib) => (lib && lib.source === 'figma' ? 'figma' : 'contract');
 function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
@@ -951,6 +954,8 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
   // the project's Component kinds table (tools/shared/kb-facts.mjs componentKinds), so the audit gives a set the kind
   // figma-component-descriptions gives it
   if (kinds && typeof kinds === 'object' && Object.keys(kinds).length) t.componentKinds = kinds;
+  // (a library ruled Figma's says so with its settings, so a contract alone tells whose its names are: to-markup namedByCode)
+  if (sourceIn(lib) === 'figma') t.source = 'figma';
   // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
   t.stated = Object.keys(lib.components || {});
   if (typeof t.a11yTarget === 'string') {
@@ -1515,7 +1520,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
