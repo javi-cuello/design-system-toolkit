@@ -255,14 +255,17 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
    * 8 and 13 add to a name, the marker and the private `_`, and only when a
    * run that read the whole file no longer has the old name: `_Calendar` and
    * `Calendar` can both exist. Two rows that answer are told apart by the ruling.
+   * A run of the stored snapshot renames nothing: the store may be older than the
+   * file, and would put the old name back. Two parts of one component are two things.
    */
   const names = payload.exhaustive && Array.isArray(payload.scope) ? new Set(payload.scope.map(norm)) : null;
   const plain = (n) => norm(fullName(norm(n)).replace(/(^|\/)\s*_/g, "$1"));
   const about = (key, where) => String(key).split("|").map((s) => (norm(s) === where ? "\0" : s)).join("|");
   const renamed = (where, key, node) => {
+    if (payload.unjudged) return undefined;
     const hits = Object.entries(rows).filter(([id, r]) => {
       const was = norm(r && r.where);
-      if (!mine(r) || !r.key || raised.has(id) || was === where || about(r.key, was) !== about(key, where)) return false;
+      if (!mine(r) || !r.key || raised.has(id) || was === where || componentOf(was) === componentOf(where) || about(r.key, was) !== about(key, where)) return false;
       if (node && r.node) return r.node === node;
       return !!names && names.size > 0 && !names.has(was) && !names.has(componentOf(was)) && plain(was) === plain(where);
     });
@@ -271,6 +274,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     rows[hit[0]] = Object.assign({}, hit[1], { where, key });
     return [hit[0], rows[hit[0]]];
   };
+  const nameNow = new Map([...findings, ...(Array.isArray(payload.dismissed) ? payload.dismissed : [])].filter((f) => f && f.node).map((f) => [f.node, norm(f.where)]));
   const find = (where, check, rule, key, node) => {
     /*
      * BY KEY FIRST. Prose is not an identity: three fallbacks below exist
@@ -281,8 +285,12 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      * is still found by its wording, and takes the key then.
      */
     if (key) {
-      const byKey = Object.entries(rows).find(([, r]) => mine(r) && norm(r.where) === where && r.key === key);
-      if (byKey) return byKey;
+      // (a name can pass from one component to another: the row of this node first, then this node's row under its
+      // old name; a row of another node only where no finding of this run says that node has another name now)
+      const same = Object.entries(rows).filter(([, r]) => mine(r) && norm(r.where) === where && r.key === key);
+      const hit = same.find(([, r]) => !node || !r.node || r.node === node) || renamed(where, key, node)
+        || same.find(([, r]) => !(nameNow.has(r.node) && nameNow.get(r.node) !== where));
+      if (hit) return hit;
     }
     /*
      * …AND A ROW THAT HAS A KEY IS FOUND BY IT ALONE. Two keys that differ
@@ -295,8 +303,6 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      * no key.
      */
     const wordable = (r) => !(key && r.key);
-    const moved = key && renamed(where, key, node);
-    if (moved) return moved;
     const exact = Object.entries(rows).find(([, r]) => mine(r) && wordable(r) && norm(r.where) === where && wordingMatches(r, check));
     if (exact) return exact;
     // Only where BOTH carry a rule: without one there is nothing to hold the
@@ -445,7 +451,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
          * ruling still stands. Delete ruling on its card puts it back in the queue.
          */
         const said = "Still raised by " + owner + " on " + day + ", and still closed by your ruling.";
-        rows[id] = Object.assign({}, r, { updatedAt: now, check, ...(key ? { key } : {}),
+        rows[id] = Object.assign({}, r, { updatedAt: now, check, ...(key ? { key } : {}), ...(f.node ? { node: f.node } : {}),
           verifyNote: /^Still raised by/.test(r.verifyNote || "") ? said : said + (r.verifyNote ? " " + r.verifyNote : "") });
         // unchanged (the same day's re-raise, a restart): it keeps its time, as an open row does
         if (JSON.stringify({ ...rows[id], updatedAt: r.updatedAt }) === JSON.stringify(r)) rows[id].updatedAt = r.updatedAt;
@@ -509,6 +515,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     if (!hit || raised.has(hit[0])) continue;
     const note = "Dismissed by the judgement pass on " + day + (norm(d.why) ? ": " + esc(norm(d.why)) : " against the recorded rulings and conventions, with no reason given") + ". The check still raises it.";
     raised.add(hit[0]);
+    // a ruled row is mostly met here: without the node it would not follow the next rename
+    if (d.node) hit[1] = rows[hit[0]] = Object.assign({}, hit[1], { node: d.node });
     if (hit[1].done) {
       // Already closed: the row keeps its state, but a note that claimed the
       // check stopped raising it is replaced by what actually happened.

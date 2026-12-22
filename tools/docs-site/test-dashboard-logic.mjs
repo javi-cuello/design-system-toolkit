@@ -128,6 +128,15 @@ ok('a refused write takes back only its own keys, and only where they still hold
 ok('every row write goes through that one helper', (queue.match(/store\.doc\("rows\/"/g) || []).length === 1);
 ok('no row write sends undefined, which the merge would read as "keep the old value"',
   !/\b(verified|verifiedAt|verifyNote|noteAnswer|noteAnsweredAt|failedWhy|failedAt)\s*[:=][^\n]*\bundefined\b/.test(queue));
+{
+  // report 341cc9c6: Fix all took every row of a category, so one row's note went to 40 rows of other checks
+  const rows = { a: ['structure', 'structure|hidden|/Badge'], b: ['structure', 'structure|hidden|/Icon'], c: ['structure', 'structure|dead-spread|/Card'], d: ['W12', 'W12|Content slot'], e: ['W12', 'W12|Rows slot'],
+    f: ['tokens-unused', 'tokens-unused|Primitives'], g: ['tokens-unused', 'tokens-unused|Semantic'], h: ['tokens', null], i: ['tokens', null], j: ['tokens', 'tokens|fill|/A'], k: ['structure', 'structure|hidden|/Done'] };
+  const st = Object.fromEntries(Object.entries(rows).map(([id, [rule, key]]) => [id, { rule, key, bucket: 1, done: id === 'k' }]));
+  const Q2 = run(queue, ['checkOf', 'siblingsOf'], 'queue.js', { state: st, rowsIn: () => Object.keys(st), String });
+  ok('Fix all runs the open rows of the same check, never its whole category', Q2.siblingsOf('a').join() === 'a,b' && Q2.siblingsOf('c').join() === 'c', Q2.siblingsOf('a').join());
+  ok('…and where the rule is the check itself, every layer or variable it names', Q2.siblingsOf('d').join() === 'd,e' && Q2.siblingsOf('f').join() === 'f,g' && Q2.siblingsOf('h').join() === 'h,i');
+}
 const fixRows = lift(queue, 'fixRows', 'queue.js'), planFix = lift(queue, 'planFix', 'queue.js');
 ok('a fix that ran clears the last failure, and the result counts only the rows their re-check cleared',
   /failedWhy: null, failedAt: null/.test(fixRows) && /if \(still === false\) \{ fixed\+\+;/.test(fixRows));

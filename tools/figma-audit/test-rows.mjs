@@ -849,6 +849,34 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   rec = start(fill("Chip", "1:6"), {});
   u = applyRows(rec, Object.assign({}, base, { scope: ["Pill"], findings: [], dismissed: [{ where: "Pill", node: "1:6", key: "tokens|fill|/A", check: "A has a raw fill colour", why: "ruled" }] }), NOW);
   expect("a dismissal finds the renamed row, and keeps the name it has now", [all(rec).length, all(rec)[0].dismissedRuns, all(rec)[0].where], [1, 1, "Pill"]);
+
+  // (the review of the fix)
+  rec = start(fill("Card", "1:4"), ruled);
+  u = run(rec, ["_Card"], [fill("_Card", "1:4")], { unjudged: true, exhaustive: false });
+  expect("a stored snapshot older than the rename puts no old name back", [all(rec).length, all(rec)[0].where, all(rec)[0].done], [1, "Card", true]);
+  for (const flip of [false, true]) {
+    rec = start(fill("Button", "1:1"), ruled);
+    run(rec, ["Button", "\u{1F6A7} Button"], [fill("Button", "1:1"), fill("\u{1F6A7} Button", "1:2")]);
+    const now = [fill("Button old", "1:1"), fill("Button", "1:2")];
+    u = run(rec, ["Button old", "Button"], flip ? now.reverse() : now);
+    const of = (node) => all(rec).filter((r) => r.node === node).map((r) => [r.where, r.done]);
+    expect("a name that passes to another component takes no ruling with it" + (flip ? ", in either order" : ""), [u.added, of("1:1"), of("1:2")], [0, [["Button old", true]], [["Button", false]]]);
+  }
+  rec = start(fill("Button", "1:1"), ruled);
+  u = run(rec, ["Button old", "Button"], [fill("Button", "1:2"), fill("Button old", "1:1")]);
+  expect("…nor to a component new to the file", [u.added, all(rec).filter((r) => r.done).map((r) => [r.where, r.node])], [1, [["Button old", "1:1"]]]);
+  rec = start(fill("Button", "1:1"), ruled);
+  u = run(rec, ["Button"], [fill("Button", "1:9")]);
+  expect("a component drawn again under its name keeps its ruling", [u.added, all(rec)[0].done, all(rec)[0].node], [0, true, "1:9"]);
+  for (const [how, more] of [["raised", (f) => ({ findings: [f] })], ["dismissed", (f) => ({ findings: [], dismissed: [f] })]]) {
+    rec = start(fill("Chip"), ruled);
+    const [one, two] = [fill("Chip", "1:7"), fill("Pill", "1:7")].map(more);
+    run(rec, ["Chip"], one.findings, one); u = run(rec, ["Pill"], two.findings, two);
+    expect("a ruled row filed before rows had a node takes it when " + how + ", and follows the next rename", [all(rec).length, all(rec)[0].where, all(rec)[0].done, all(rec)[0].note], [1, "Pill", true, "Meant so."]);
+  }
+  rec = start(fill("Button — A", "1:1"), ruled);
+  u = run(rec, ["Button"], [fill("Button — B", "1:1")]);
+  expect("two parts of one component are two findings, not a rename", [u.added, all(rec).length], [1, 2]);
 }
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");

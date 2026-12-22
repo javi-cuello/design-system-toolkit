@@ -1779,9 +1779,9 @@ if (!TRANSIENT) {
         const components = [];
         for (const [folder, e] of mine) {
           try {
-            components.push({ name: e.name,
-              contract: JSON.parse(await readFile(join(P.components, folder, "contract.json"), "utf8")),
-              raw: JSON.parse(await readFile(join(P.components, folder, "figma.json"), "utf8")).props });
+            const spec = JSON.parse(await readFile(join(P.components, folder, "figma.json"), "utf8"));
+            // (its id, so a renamed component keeps its rows)
+            components.push({ name: e.name, id: spec.id, contract: JSON.parse(await readFile(join(P.components, folder, "contract.json"), "utf8")), raw: spec.props });
           } catch { /* a component with no contract yet is not compared */ }
         }
         if (!components.length) continue;

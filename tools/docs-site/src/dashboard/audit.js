@@ -318,7 +318,7 @@ async function fileRows(judged, scan) {
   for (const e of scan.audited) {
     if (!answered.has(e.set)) continue;
     (e.candidates || []).forEach((c, i) => {
-      if (!keptIds.has(candidateId(e.set, c))) dismissed.push({ where: e.set, check: c.text, key: c.key, why: why[e.set + "\n" + i] || "" });
+      if (!keptIds.has(candidateId(e.set, c))) dismissed.push({ where: e.set, node: e.id || null, check: c.text, key: c.key, why: why[e.set + "\n" + i] || "" });
     });
   }
   // A scan that skipped nothing returns measures; one that skipped anything
@@ -608,7 +608,7 @@ async function otherStages(scan, rules, runId) {
     const seen = judged ? new Set(judged) : null;
     const out = [];
     for (const e of entries) (seen && !seen.has(e.set) ? [] : (e.candidates || [])).forEach((c, i) => {
-      if (!held.has(candidateId(e.set, c))) out.push({ where: e.set, check: c.text, key: c.key, why: (judgeAll.why || {})[e.set + "\n" + i] || "" });
+      if (!held.has(candidateId(e.set, c))) out.push({ where: e.set, node: e.id || null, check: c.text, key: c.key, why: (judgeAll.why || {})[e.set + "\n" + i] || "" });
     });
     return out;
   };

@@ -44,12 +44,16 @@ const WHOLE_FILE_CHECK = new Set(["figma-foundations-audit", "figma-variable-aud
 // the SAME CHECK. The note on the row the maintainer pressed becomes the
 // instruction for all of them, which is what makes one note — "add a
 // description to all components missing one" — mean what it plainly says.
+// A row's rule is often a category ("structure"), and its key's second part the check ("structure|hidden|…"). Where
+// that part is a layer or a variable, the rule is the check itself: those are capitalised names, a check's never is.
+// One that reads as a check by chance only makes the batch smaller.
+const checkOf = (r) => { const [family, part] = String(r.key || "").split("|"); return r.rule + "|" + (/^[a-z][A-Za-z-]*$/.test(part || "") ? family + "|" + part : ""); };
 const siblingsOf = (id) => {
   const r = state[id];
   if (!r || !r.rule) return [];
   return rowsIn(r.bucket).filter((x) => {
     const s = state[x];
-    return s && !s.done && s.rule === r.rule;
+    return s && !s.done && checkOf(s) === checkOf(r);
   });
 };
 // A row's name as its card shows it: its number and its component.

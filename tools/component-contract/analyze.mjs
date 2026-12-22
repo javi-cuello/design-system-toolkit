@@ -37,9 +37,9 @@ const list = (xs, n = 4) => (xs.length > n ? `${xs.slice(0, n).join(', ')} and $
 export const RAN = ['consistency-form', 'consistency-spelling', 'consistency-scale', /* withdrawn 2026-10-05: */ 'consistency-default'];
 
 export function consistency(components) {
-  const findings = [];
+  const findings = [], ids = new Map(components.map((c) => [c.name, c.id]));
   const add = (where, rule, subject, check, fix, rec) => findings.push({
-    where, key: `consistency|${rule}|${where}|${subject}`, rule: `consistency-${rule}`, bucket: 3, sev: 'warn', check, fix: [fix], rec,
+    where, ...(ids.get(where) && { node: ids.get(where) }), key: `consistency|${rule}|${where}|${subject}`, rule: `consistency-${rule}`, bucket: 3, sev: 'warn', check, fix: [fix], rec,
   });
   const props = components.flatMap(({ name, contract, raw }) => Object.entries((contract && contract.props) || {})
     .filter(([, p]) => p.role !== 'interaction')

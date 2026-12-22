@@ -29,6 +29,10 @@ ok('a finding names its component in its key, so two components\' rows never col
   (() => { const f = consistency([C('A', { v: b('Value') }, { Value: ['False', 'True'] }), C('B', { v: b('Value') }, { Value: ['False', 'True'] }), C('C', { v: b('Value') }, { Value: 'BOOLEAN' }), C('D', { v: b('Value') }, { Value: 'BOOLEAN' })]);
     return f.length === 4 && new Set(f.map((x) => x.key)).size === 4; })());
 
+ok('a finding carries its component\'s id where the store has one, so its row follows a rename',
+  (() => { const f = consistency([{ ...C('A', { v: b('Value') }, { Value: ['False', 'True'] }), id: '1:1' }, C('B', { v: b('Value') }, { Value: 'BOOLEAN' })]);
+    return f.find((x) => x.where === 'A').node === '1:1' && !('node' in f.find((x) => x.where === 'B')); })());
+
 ok('a run says every check it makes, the withdrawn one too, so the record closes rows only those checks raised',
   ['form', 'spelling', 'scale', 'default'].every((r) => RAN.includes(`consistency-${r}`)));
 
