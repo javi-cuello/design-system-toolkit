@@ -787,7 +787,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   else if (control === 'textarea') gaps.push(`its text entry: audit-settings variants.textEntry names no texts for it; ${held}`);
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
-  for (const x of props.filter((y) => y.renamed)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is ${clashSaid(x.clash)}, so it is ${x.name} here; name it for what it means`);
+  for (const x of props.filter((y) => y.clash || y.callerName)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is ${clashSaid(x.clash)}, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js

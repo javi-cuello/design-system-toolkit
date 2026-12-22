@@ -444,13 +444,16 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const entry = entryOf(c), dis = disabledKey(c, settings);
   // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
   const disables = !!entry || takes(controlOf(c), 'disabled');
-  const out = [];
+  const out = [], own = !!c.code && c.code.from === 'code';
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
     // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
     if (!IDENT.test(key)) continue;
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
-    const base = { key, p, name: argId(key) };
+    // (one read from code is code's own, whatever Figma spells it; a name two props carry, a swap and the boolean that
+    // shows it, names neither)
+    const word = own && typeof p.code === 'string' && IDENT.test(p.code) && Object.values(c.props).filter((q) => q.code === p.code).length === 1 ? p.code : argId(key);
+    const base = { key, p, name: word, ...(word !== argId(key) && { renamed: argId(key) }) };
     if (p.role === 'interaction') {
       // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
       // condition's attribute, toParity's axis)
@@ -508,9 +511,10 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     out.splice(out.indexOf(x), 1);
   }
   for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
-  // one that clashes is <name>Option, for every name alike (code-standard rule 9): its hook stays the attribute the sheet keys on
+  // one that clashes is <name>Option, for every name alike (code-standard rule 9), but one code
+  // already has, which is never renamed (only a name the generated function itself binds is): its hook stays the attribute the sheet keys on
   const names = new Set(out.map((x) => x.name));
-  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash) continue; x.renamed = x.name; x.clash = clash; x.name = optionName(x.name, names); names.add(x.name); }
+  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash || (own && !lang.own.has(x.name))) continue; x.renamed = x.name; x.clash = clash; x.name = optionName(x.name, names); names.add(x.name); }
   // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
   // labelOption, never taken for the name)
   const callers = new Set(callerNamesOf(c, library).map((x) => x.name));

@@ -492,15 +492,10 @@ export function addedIn(c, mainOf) {
 
 /* The code's contract in the house's Figma conventions (figma-standard), so
    that it reads as the one derive.cjs would read from a Figma component:
-   - an enum's values and name take the token vocabulary (figma-standard rule 22): where each
-     value's tokens share one path segment no other value's do (Danger, Info,
-     Neutral), that segment is the value, and the segment the most of them
-     share just before it the prop (Feedback). Not where that segment is a
-     token's leaf (primary, secondary: an emphasis, never a category), and
-     not otherwise: the code's words stay;
+   - an enum's name and values are the code's own words, never its tokens' (code is the source: code-standard rule 9);
    - names in sentence case (figma-standard rule 18): showAvatar → Show avatar;
    - a swap that can show nothing is a boolean that shows the element and,
-     beside it, the swap (figma-standard rule 5);
+     beside it, the swap (figma-standard rule 5), `<code name>` and `<code name> swap`;
    - props first, then the axes in the order the house settings give (axisOrder, figma-standard rule 1).
    `renamed` lists every change, so a reader can see what the code said. `foreign`: the instances foreignAsInstance gave
    back (another library's, drawn open), whose glyph scaling both ways keeps its point, as derive keeps it there.
@@ -508,39 +503,13 @@ export function addedIn(c, mainOf) {
 export function asFigma(contract, { axisOrder = [], foreign = new Set(), added = new Set(), figmaNames = {} } = {}) {
   const renamed = [];
   const props = {}, valueMap = {}, joined = [];
-  // (a raw colour with an alpha carries a slash too: no token, colour.js isColourFunction)
-  const tokenish = (t) => typeof t === 'string' && t.includes('/') && !isColourFunction(t);
-  const tokensOf = (anatomy) => Object.values(anatomy).flatMap((e) => [e.background, e.color].filter(tokenish));
   for (const [k, p] of Object.entries(contract.props)) {
-    // one that took the design's name (and so its values) keeps them: the token words are the code's guess at them
-    if (p.type === 'enum' && p.role !== 'interaction' && !p.figma) {
-      // each value's tokens: the default's from the anatomy, the others' from what their layer sets
-      const of = (v) => (v === p.default ? tokensOf(contract.anatomy) : contract.variants.filter((x) => Object.keys(x.when).length === 1 && x.when[k] === v).flatMap((x) => Object.values(x.set || {}).filter(tokenish)));
-      const segs = Object.fromEntries(p.values.map((v) => [v, of(v)]));
-      const common = Object.fromEntries(p.values.map((v) => [v, segs[v].length ? segs[v].map((t) => new Set(t.split('/'))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set()]));
-      const own = Object.fromEntries(p.values.map((v) => [v, [...common[v]].filter((x) => p.values.filter((u) => u !== v).every((u) => !common[u].has(x)))]));
-      // a value that is a token's leaf is an emphasis (primary, secondary), not a vocabulary word:
-      // Brand/primary against Brand/secondary names no category, and the code's words stay
-      const leaf = p.values.some((v) => segs[v].some((t) => t.split('/').at(-1) === own[v][0]));
-      if (p.values.every((v) => own[v].length === 1) && !leaf) {
-        const before = {};
-        for (const v of p.values) for (const t of segs[v]) { const parts = t.split('/'); const i = parts.indexOf(own[v][0]); if (i > 0) before[parts[i - 1]] = (before[parts[i - 1]] || 0) + 1; }
-        const name = Object.entries(before).sort((a, b) => b[1] - a[1])[0]?.[0] || sentence(k);
-        valueMap[k] = Object.fromEntries(p.values.map((v) => [v, own[v][0].toLowerCase()]));
-        for (const v of p.values) if (valueMap[k][v] !== v) renamed.push(`${k} ${v} → ${name} ${valueMap[k][v]}`);
-        const key = name[0].toLowerCase() + name.slice(1).replace(/\s+(.)/g, (_, c) => c.toUpperCase());
-        if (key !== k) renamed.push(`${k} → ${name}`);
-        props[key] = { type: 'enum', values: p.values.map((v) => valueMap[k][v]), default: valueMap[k][p.default], figma: name, code: p.code };
-        valueMap[k].__key = key;
-        continue;
-      }
-    }
     if (p.type === 'swap' && p.shows) {
-      // the design's names where it shows and swaps the same layer (Show icon, Icon (20)), else the layer's
+      // the design's names where it shows and swaps the same layer (Show icon, Icon (20)), else code's own
       // a design name another prop already holds is not taken: two props under one key lose one
       const free = (key) => !props[key] && !(key !== k && contract.props[key]);
       const keyOf = (n) => n[0].toLowerCase() + n.slice(1).replace(/\s+(.)/g, (_, c) => c.toUpperCase());
-      const own = sentence(p.shows[0].split('/').pop());
+      const own = sentence(k);
       const shown = p.showName && free(keyOf(p.showName)) ? p.showName : own;
       const bkey = keyOf(shown);
       const adopted = p.swapName && camel(p.swapName.replace(/[()]/g, ' ').trim());

@@ -19,6 +19,7 @@ import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
   const { lockDir } = await import('../shared/lock.mjs'), { execFileSync } = await import('node:child_process');
   const real = execFileSync('git', ['-C', path.dirname(new URL(import.meta.url).pathname), 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
   assert.notEqual(fs.realpathSync(lockDir()), fs.realpathSync(real), 'the suite\'s from-code runs take a lock of their own, never the real measuring lock'); }
+import { propsOf } from './to-markup-props.mjs';
 import { judge, shadowKey } from '../parity/external.mjs';
 
 let n = 0;
@@ -597,28 +598,35 @@ const code = { contract: 1, component: 'chip',
 const ORDER = { axisOrder: ['Size', 'Role', 'Feedback', 'Disabled', 'State'] };
 const shaped = asFigma(code, ORDER);
 // covers from-code: variant instance-swap
-ok("in the house's conventions: an enum named and valued by its tokens' words, a swap that can show nothing a boolean beside its swap, sentence case, props before axes",
-  JSON.stringify(shaped.contract.props.feedback) === '{"type":"enum","values":["danger","success","neutral"],"default":"danger","figma":"Feedback","code":"variant"}'
-  && shaped.contract.props.icon.type === 'boolean' && shaped.contract.props.icon.default === true && shaped.contract.props.iconSwap.figma === 'Icon swap'
-  && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'feedback'
-  && shaped.renamed.includes('variant positive → Feedback success'));
-// (a raw colour with an alpha, rgb(r g b / a), is no token: its pieces never vote on an enum's words)
-ok('an enum valued by its tokens\' words where one value also paints a raw colour with an alpha', asFigma({ ...code, variants: code.variants.map((v) => (v.when.variant === 'neutral' ? { ...v, set: { ...v.set, 'icon.color': 'rgb(0 0 0 / 0.5)' } } : v)) }, ORDER).contract.props.feedback?.figma === 'Feedback');
+ok("in the house's conventions, in code's words: an enum keeps its name and values whatever its tokens say, a swap that can show nothing a boolean beside its swap, sentence case, props before axes",
+  JSON.stringify(shaped.contract.props.variant) === '{"type":"enum","values":["danger","positive","neutral"],"default":"danger","code":"variant","figma":"Variant"}'
+  && shaped.contract.props.iconName.type === 'boolean' && shaped.contract.props.iconName.default === true && shaped.contract.props.iconName.figma === 'Icon name' && shaped.contract.props.iconNameSwap.figma === 'Icon name swap'
+  && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'variant'
+  && !shaped.renamed.some((r) => /^variant/.test(r)), JSON.stringify(shaped.contract.props));
+// a name from code comes back as code has it (toolkit-standard §D 27): Figma's spelling is of the same words, the link is `code`
+{ const named = { isDisabled: { type: 'boolean', default: false }, URLText: { type: 'string', default: 'a' }, level2: { type: 'string', default: 'a' }, type: { type: 'enum', values: ['a', 'b'], default: 'a' } };
+  const props = Object.fromEntries(Object.entries(named).map(([k, p]) => [k, { ...p, code: k }]));
+  const made = (from, more = {}) => asFigma({ contract: 1, component: 'Go', code: { from }, props: { ...props, ...more }, anatomy: { root: { kind: 'container' } }, variants: [] }).contract;
+  const back = propsOf(made('code'));
+  ok('a name from code is the same after Figma: Is disabled, an acronym, a digit, and one HTML has too', made('code').props.isDisabled.figma === 'Is disabled' && back.map((x) => x.name).sort().join() === Object.keys(named).sort().join(), JSON.stringify(back.map((x) => [x.key, x.name])));
+  const keyed = made('code'); keyed.props = { urlText: keyed.props.URLText };
+  ok('a contract keyed by another spelling of it still gives code\'s name, by the recorded one', propsOf(keyed)[0].name === 'URLText');
+  ok('and one Figma or the contract names is still moved off what every element keeps', propsOf({ ...made('figma'), props: { title: { type: 'string', default: 'a', figma: 'Title' } } })[0].name === 'titleOption'); }
 { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
   const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');
   // covers from-code: boolean-visibility
   ok('a swap\'s boolean shows where the reading found the value shows something, whatever it is called: a none it draws in full shows, a blank it empties hides',
-    r.props.icon.default === true && r.variants.find((v) => v.remove).when.icon === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.icon === true
-    && read(['none'], 'none').props.icon.default === false && read(undefined, 'none').props.icon.default === false);
+    r.props.iconName.default === true && r.variants.find((v) => v.remove).when.iconName === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.iconName === true
+    && read(['none'], 'none').props.iconName.default === false && read(undefined, 'none').props.iconName.default === false);
   // a design read that draws its None in full: the reading's empty list is there, empty, and None shows; with no design
   // read the name decides, said as a guess
   const drawn = read([], 'None'), guessed = read(undefined, 'None');
   console.warn = warn;
   ok('a design that draws its None value shows it; with no design read, the name decides and the guess is said',
-    drawn.props.icon.default === true && guessed.props.icon.default === false
+    drawn.props.iconName.default === true && guessed.props.iconName.default === false
     && heard.filter((l) => /^guess: chip's iconName shows nothing at a value named none, by its name/.test(l)).length === 1); }
-ok('a swap the design does not name stays a swap prop, not an instance one', shaped.contract.props.iconSwap.type === 'swap');
+ok('a swap the design does not name stays a swap prop, not an instance one', shaped.contract.props.iconNameSwap.type === 'swap');
 const both = asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, showName: 'Icon', swapName: 'Icon' } } }, ORDER);
 ok('a design swap name that equals the boolean\'s key is not taken: the two props stay apart', both.contract.props.icon.type === 'boolean' && both.contract.props.iconSwap && both.contract.props.iconSwap.type === 'swap');
 const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' }, iconSize: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, variants: [] }, ORDER);
@@ -644,10 +652,10 @@ const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm
 { const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
   ok('only a placed component the store named apart as another library\'s, or as a deleted main, maps back to its Figma name', JSON.stringify(m) === JSON.stringify({ 'Checkbox (remote de4880)': 'Checkbox', 'Resizer (deleted k0ldre)': 'Resizer' }), JSON.stringify(m)); }
 ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
-ok('…and it still rebuilds what the code drew, in the new words',
-  expand(shaped.contract, { feedback: 'success' }).root.background === 'Color/Background/Feedback/Success/primary'
-  && !expand(shaped.contract, { icon: false }).icon && expand(shaped.contract, {}).icon);
-ok('an enum whose tokens share no word of their own keeps the code\'s words',
+ok('…and it still rebuilds what the code drew, in Figma\'s shape',
+  expand(shaped.contract, { variant: 'positive' }).root.background === 'Color/Background/Feedback/Success/primary'
+  && !expand(shaped.contract, { iconName: false }).icon && expand(shaped.contract, {}).icon);
+ok('an enum whose tokens share no word keeps the code\'s words',
   asFigma({ ...code, props: { size: { type: 'enum', values: ['large', 'small'], default: 'large', code: 'size' } }, variants: [{ when: { size: 'small' }, set: { 'label.color': 'Color/Text/Feedback/Danger/primary' } }] }).contract.props.size.values.join() === 'large,small');
 
 ok('an emphasis is not a category: values whose own word is the token\'s leaf keep the code\'s names',
