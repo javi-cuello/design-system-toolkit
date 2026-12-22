@@ -3250,7 +3250,9 @@ if (installedChrome() != null) {
   // (report 08cc3b82: written and tested, the order was called by no leg; the seconds are the last reading's own file's)
   { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-queue-')), at = (folder, seconds) => { const file = path.join(dir, `${folder}.json`); if (seconds != null) fs.writeFileSync(file, JSON.stringify({ seconds })); return { folder, contract: c(1), file }; };
     const q = legQueue([at('quick', 5), at('slow', 500), at('never', null)]).map((x) => x.folder).join(' ');
-    ok('a leg reads its components by their last readings\' own time, longest first, and readSelf takes its queue so', q === 'never slow quick' && /const queue = legQueue\(todo\)/.test(readSelf.toString()), q);
+    ok('a leg reads its components by their last readings\' own time, longest first, and readSelf takes its queue so', q === 'never slow quick' && /const queue = legQueue\(todo, took\)/.test(readSelf.toString()), q);
+    const gone = legQueue([at('fast', null), at('long', null), at('now', 50)], { fast: 5, long: 500, now: 900 }).map((x) => x.folder).join(' ');
+    ok('…a reading cleared before it is read again (readTwice) is ordered by the seconds taken first, a file still there by its own', gone === 'long now fast', gone);
     fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

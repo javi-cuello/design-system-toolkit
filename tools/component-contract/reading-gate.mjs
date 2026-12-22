@@ -244,14 +244,15 @@ const live = new Set();
 const run = (args, { env, timeout }) => new Promise((done) => {
   const c = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   live.add(c.pid);
-  let out = '', err = '', over = false;
+  // (`before`: what it had said when it was stopped, so nothing the stop itself broke is read as its own)
+  let out = '', err = '', over = false, before = null;
   c.stdout.on('data', (d) => { out += d; if (out.length > 1 << 20) out = out.slice(-(1 << 19)); });
   c.stderr.on('data', (d) => { err += d; if (err.length > 1 << 20) err = err.slice(-(1 << 19)); });
   const stop = (sig) => { try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch { /* gone */ } } };
   let kill = null;
-  const t = setTimeout(() => { over = true; stop('SIGTERM'); kill = setTimeout(() => stop('SIGKILL'), GRACE_MS()); }, timeout);
+  const t = setTimeout(() => { over = true; before = out; stop('SIGTERM'); kill = setTimeout(() => stop('SIGKILL'), GRACE_MS()); }, timeout);
   // (the group, not the child: a child that left on SIGTERM can leave its own children ignoring it)
-  c.on('close', (status) => { live.delete(c.pid); clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, stdout: out, stderr: err }); });
+  c.on('close', (status) => { live.delete(c.pid); clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, before, stdout: out, stderr: err }); });
 });
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], t0 = Date.now() }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own)
@@ -653,9 +654,9 @@ export function limiter(n) {
 export const OUTSIDE_LEG = 'self';
 /* One outside library's whole budget, the copy's re-derive and both its eval runs: TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S,
    and never past what is left of the step's own ceiling (stepLeftMs): the deadline judgeOutside sets. */
+export const OUTSIDE_TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S) || 1800;
 // the time kept back from an outside leg for the round that judges it (readOutside), at most a fifth of what is left
 const ROUND_RESERVE_MS = 120000;
-export const OUTSIDE_TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S) || 1800;
 /* The newest line of `leg` per set in a ledger's text: { panel, 'held-out' }, each a line or absent. With `onBase`
    (commit → bool), only a line a whole, judged round wrote on the base, as eval.mjs figmaBase takes a Figma round's: a
    branch's or a trial's line, a part of the set (`partial`), one whose flips went unjudged, or one holding stale readings
@@ -703,10 +704,10 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     const b = onBase && onBase[set] ? new Set(onBase[set].sameSet) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
     if (b) { const mains = last[set].sameSet.filter((c) => !b.has(c)); if (mains.length) lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already moved on main since ${since}: main's, re-read owed (eval.mjs --refresh)${set === 'panel' ? `: ${mains.join(', ')}` : ''}`); }
     // (a reading stopped for its time, `cut`: a component it did not get to, its reading an older one's or none, is
-    // neither the same nor fallen; said, a skip, the panel's named)
-    const has = new Set(now[set].sameSet), old = new Set(now[set].staleSet || []), unread = now[set].cut ? ref.filter((c) => old.has(c) || !Object.hasOwn(now[set].read || {}, c)) : [];
+    // neither the same nor fallen; said, a skip, the panel's named; one it tried and could not read, `broke`, fell)
+    const has = new Set(now[set].sameSet), old = new Set(now[set].staleSet || []), unread = now[set].cut ? ref.filter((c) => !(now[set].broke || []).includes(c) && (old.has(c) || !Object.hasOwn(now[set].read || {}, c))) : [];
     if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
-    const fell = ref.filter((c) => !has.has(c) && !unread.includes(c));
+    const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     falls += fell.length;
     const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
@@ -715,7 +716,8 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
       if (open.length) { failed = true; lines.push(`outside: ${name}: ${open.length} panel component(s) the same at ${at}, no longer the same: ${open.join(', ')}`); }
     } else if (fell.length) {
       const e = heldExcused.get(name);
-      if (e && e.n === fell.length) lines.push(`outside: ${name}: ${fell.length} held-out component(s) no longer the same, as the change says: ${e.why}`);
+      // (of a reading cut short, the count that fell is at least this and at most this and those not read)
+      if (e && e.n >= fell.length && e.n <= fell.length + unread.length) lines.push(`outside: ${name}: ${fell.length} held-out component(s) no longer the same, as the change says${e.n === fell.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
       else { failed = true; lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${e ? ` (its Reading-held-out trailer says ${e.n})` : ''}`); }
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
@@ -750,6 +752,9 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   let b;
   try { b = await readBase(); } catch (e) { b = { error: sentence(e.message) }; }
   const why = b.error || baseUsable(last, b.now);
+  // (a reading cut short leaves the base little time: what fell cannot be told from main's own move, so it is a skip, never a
+  // red the change may not own)
+  if (why && r.failed && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: stopped for its time and not read on the base too (${why}): what fell is not told from main's own moves: not judged`, ...r.lines] };
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   return outsideFalls(name, last, now, excused, heldExcused, b.now);
 }
@@ -807,6 +812,9 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
   for (const r of await Promise.all(jobs)) { lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
   return { lines, failed, skipped, judged };
 }
+/* The components a leg's output says it could not read (eval.mjs readSelf's "<folder>: not read — <why>"): of a leg stopped
+   for its time, tried and failed, never "not reached". Pure. */
+export const brokeIn = (said) => [...new Set(String(said || '').split('\n').map((l) => /^(.+?): not read — /.exec(l)?.[1]).filter(Boolean))];
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
    ({ now }), or { error } to say. `whole`: the base's reading, where exit 1 (a component not read) is an error too,
    since a component missing from its line would excuse the change's fall. */
@@ -817,18 +825,18 @@ async function readOutside(evalFile, root, label, ledger, { left, budget, whole 
   // (the leg stopped for its time: the round is still taken, in the time kept for it, over what was read, eval noting each
   // reading as it is taken; its lines are `cut`, so outsideFalls judges the components read and says the rest. The base's
   // reading is whole or none. Report 08cc3b82: 29 minutes' reading thrown away for one component)
-  let read = true, cut = false;
+  let read = true, cut = false, broke = [];
   const leg = [`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())];
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
-    if (r.over && args === leg && !whole) { read = false; cut = true; continue; }
+    if (r.over && args === leg && !whole) { read = false; cut = true; broke = brokeIn(r.before); continue; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
     if (r.status !== 0) read = false;
   }
   const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
-  if (cut) for (const o of Object.values(now)) o.cut = budget;
+  if (cut) for (const o of Object.values(now)) Object.assign(o, { cut: budget, broke });
   return { now, whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they

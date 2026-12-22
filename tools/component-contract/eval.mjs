@@ -2676,14 +2676,15 @@ export function queueLongestFirst(todo) {
   return todo.sort((a, b) => (time(b) === time(a) ? 0 : time(b) > time(a) ? 1 : -1) || combinationCount(b.contract) - combinationCount(a.contract) || at.get(a) - at.get(b));
 }
 /* A leg's queue as readSelf takes it: each { folder, contract, file } with its last reading's seconds, longest first. The
-   order had been written and tested and no leg used it (2026-12-22, report 08cc3b82). Tested by test-eval.mjs. */
-export const legQueue = (todo) => queueLongestFirst(todo.map((x) => ({ ...x, seconds: lastSeconds(x.file) })));
+   order had been written and tested and no leg used it (2026-12-22, report 08cc3b82). `took`: { folder: seconds } where the
+   last reading's file is gone (readTwice clears each before it reads). Tested by test-eval.mjs. */
+export const legQueue = (todo, took = {}) => queueLongestFirst(todo.map((x) => ({ ...x, seconds: lastSeconds(x.file) ?? took[x.folder] ?? null })));
 
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
    trip: since the first reading it goes round from, too). */
-export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false, outcomes = null } = {}) {
+export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false, outcomes = null, took = {} } = {}) {
   // the browser leg: the project's own code as its host renders it (from-code with no flag, written to parity/from-code),
   // with no inputs of the toolkit's own to key it by: fingerprinted by its contract and Chrome in the reading itself
   const { inputs, own } = browser ? { inputs: {}, own: {} } : await selfKeys(label, where, only);
@@ -2748,7 +2749,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // between components, with none running, the measuring lock goes to whoever waits for it and comes back (lock.mjs
   // yieldIfWanted): a run never keeps a slot for hours while a land or another measure queues
   const lock = await import('../shared/lock.mjs');
-  const queue = legQueue(todo);
+  const queue = legQueue(todo, took);
   let running = 0, pausing = null;
   const pause = () => pausing || (pausing = (async () => {
     while (running) await new Promise((r) => setTimeout(r, 500));
@@ -2828,10 +2829,12 @@ async function readTwice(where, label, only, opts) {
   const clear = () => { for (const f of Object.keys(snap())) fs.rmSync(path.join(dir, `${f}.json`), { force: true }); };
   // both passes read through Chrome (no read cache, read-cache.mjs): it is Chrome's readings this holds to each other
   const was = process.env.TOOLKIT_READ_CACHE; process.env.TOOLKIT_READ_CACHE = 'off';
+  // (each component's last seconds, taken before the first clear: they order both passes)
+  const took = Object.fromEntries(Object.keys(snap()).map((f) => [f, lastSeconds(path.join(dir, `${f}.json`))]));
   let first, second;
   try {
-    clear(); await readSelf(where, label, only, false, opts); first = snap();
-    clear(); await readSelf(where, label, only, false, opts); second = snap();
+    clear(); await readSelf(where, label, only, false, { ...opts, took }); first = snap();
+    clear(); await readSelf(where, label, only, false, { ...opts, took }); second = snap();
   } finally { if (was === undefined) delete process.env.TOOLKIT_READ_CACHE; else process.env.TOOLKIT_READ_CACHE = was; }
   const differ = Object.keys(first).filter((f) => first[f] === null || second[f] === null || first[f] !== second[f]);
   for (const f of differ) console.log(`  ${f}: ${first[f] === null || second[f] === null ? 'not read' : 'read differently the second time'}`);

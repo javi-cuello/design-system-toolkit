@@ -189,13 +189,17 @@ export function settingsBehind(copy, main, at = []) {
 /* A measured project's line where its audit settings are not the project's own on origin/main, as last fetched; null
    where they are not, or where the default root holds no project of that name. `P`: projects.cjs. */
 export function settingsLine(P, p, copyDoc, show = (doc) => execFileSync('git', ['-C', path.dirname(doc), 'show', `origin/main:./${path.basename(doc)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })) {
-  const was = process.env.TOOLKIT_PROJECTS_ROOT;
-  let own;
-  try { delete process.env.TOOLKIT_PROJECTS_ROOT; own = P.layout(null, p).doc; } finally { if (was !== undefined) process.env.TOOLKIT_PROJECTS_ROOT = was; }
-  if (!own || path.resolve(own) === path.resolve(copyDoc)) return null;
   const of = (md) => JSON.parse(P.fenced(md, 'audit-settings') || '{}');
   try {
-    const behind = settingsBehind(of(fs.readFileSync(copyDoc, 'utf8')), of(show(own)));
+    const was = process.env.TOOLKIT_PROJECTS_ROOT;
+    let own;
+    try { delete process.env.TOOLKIT_PROJECTS_ROOT; own = P.layout(null, p).doc; } finally { if (was !== undefined) process.env.TOOLKIT_PROJECTS_ROOT = was; }
+    if (!own || path.resolve(own) === path.resolve(copyDoc)) return null;
+    // (each by its section and setting alone, never what it is keyed by under them: a component there may be held out)
+    const behind = [...new Set(settingsBehind(of(fs.readFileSync(copyDoc, 'utf8')), of(show(own))).map((l) => {
+      const [, at, how] = /^(.*) \((lacks it|differs)\)$/s.exec(l), keys = at.split('.'), k = keys[0] === 'libraries' ? keys.slice(2) : keys;
+      return `${k.slice(0, 2).join('.') || 'a library'} (${k.length > 2 ? 'differs' : how})`;
+    }))];
     return behind.length ? `${p} measured with ${behind.length} audit setting${behind.length > 1 ? 's' : ''} not as its own origin/main records them: ${behind.join(', ')}` : null;
   } catch (e) { return `${p} audit settings not compared with its own origin/main: ${String(e && e.message || e).split('\n')[0]}`; }
 }

@@ -34,6 +34,9 @@ ok('stepsOf: a project with no repo has its token build said skipped', stepsOf('
   fs.writeFileSync(doc, md({ components: {} })); process.env.TOOLKIT_PROJECTS_ROOT = '/copies';
   const P = { ...createRequire(import.meta.url)('../snapshot/projects.cjs'), layout: () => (process.env.TOOLKIT_PROJECTS_ROOT ? {} : { doc: '/own/design-system-context.md' }) };
   const l = settingsLine(P, 'lib-a', doc, () => md(main));
+  const doc2 = path.join(tmp, 'keyed.md'); fs.writeFileSync(doc2, md({ libraries: { K1: { components: { rootWidth: { other: 'fill' } } } } }));
+  const keyed = settingsLine(P, 'lib-a', doc2, () => md({ libraries: { K1: { components: { rootWidth: { 'held-thing': 'fill', other: 'hug' } } } } }));
+  ok('settingsLine: a setting keyed by component names its setting alone, never the component; a layout that throws is said', keyed === 'lib-a measured with 1 audit setting not as its own origin/main records them: components.rootWidth (differs)' && /not compared .*: broken$/.test(settingsLine({ ...P, layout: () => { throw new Error('broken'); } }, 'lib-a', doc)), String(keyed));
   ok('settingsLine: said against the project\'s own under the default root, the copies\' root put back; the same, nothing; unreadable, said; none of that name, nothing', l === 'lib-a measured with 3 audit settings not as its own origin/main records them: components.rootWidth (lacks it), components.elements (lacks it), modes (lacks it)' && process.env.TOOLKIT_PROJECTS_ROOT === '/copies'
     && settingsLine(P, 'lib-a', doc, () => md({ components: {} })) === null && /^lib-a audit settings not compared .*: no ref$/.test(settingsLine(P, 'lib-a', doc, () => { throw new Error('no ref'); })) && settingsLine({ ...P, layout: () => ({ error: 'none' }) }, 'lib-a', doc) === null, String(l));
   if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
