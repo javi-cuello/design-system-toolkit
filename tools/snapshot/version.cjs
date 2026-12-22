@@ -16,6 +16,7 @@
  * project's, and the other project recorded `version: null` for want of it.
  */
 const { execSync } = require('child_process');
+const { createHash } = require('crypto');
 const { limited } = require('../shared/figma-rest.cjs');
 
 /* Every read is bounded: with none, a Figma that took the connection and never
@@ -67,6 +68,14 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
       if (!versions.versions) throw new Error(versions.err || versions.message || 'no versions');
     }
   }
+  const last = await publishedLists(fileKey, token, { timeout });
+  return last && { id: last.at, label: 'published', at: last.at, editedSince: editedSince(last.at) };
+}
+
+/* What a file has published: { at, id } or null for nothing. `at` is the newest stamp. `id` is that and a hash of every
+   published component's and style's key and stamp: a publish that only removed something stamps nothing, so the newest
+   stamp alone read as the publish before it. */
+async function publishedLists(fileKey, token, { timeout = TIMEOUT } = {}) {
   const [c, s] = await Promise.all([get(`/v1/files/${fileKey}/components`, token, timeout), get(`/v1/files/${fileKey}/styles`, token, timeout)]);
   // (a list Figma would not give is a refusal, said as one with Figma's own words: never read as "never published",
   // which is only a file whose lists are both empty)
@@ -74,18 +83,18 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
   // (null: the file lists no published component or style, so it was never published. A publish of variables alone
   // stamps neither list and goes unseen here: Figma's published-variables list, GET /v1/files/:key/variables/published,
   // needs the file_variables:read scope, which the project's token does not carry; developers.figma.com/docs/rest-api/variables-endpoints/)
-  const at = [...c.meta.components, ...s.meta.styles].map((x) => x.updated_at).sort().pop();
-  return at ? { id: at, label: 'published', at, editedSince: editedSince(at) } : null;
+  const all = [...c.meta.components, ...s.meta.styles], at = all.map((x) => x.updated_at).sort().pop();
+  return at ? { at, id: `${at} ${createHash('sha256').update(JSON.stringify(all.map((x) => [x.key, x.updated_at]).sort((a, b) => (`${a}` < `${b}` ? -1 : 1)))).digest('hex').slice(0, 16)}` } : null;
 }
 
 /* Each of `files`' last publish, { [key]: { id } | { why } }, never thrown: `why` is what stopped the read. A file that
-   lists nothing published has no known version: a library of variables alone publishes unseen (`released`), so no two
+   lists nothing published has no known version: a library of variables alone publishes unseen (`publishedLists`), so no two
    reads of it are the same publish. Where a file lists some, a publish of its variables alone is still unseen. `read`
-   is `released` (a stand-in in the tests). */
-async function publishedOf(files, token, { read = released } = {}) {
+   is `publishedLists` (a stand-in in the tests). */
+async function publishedOf(files, token, { read = publishedLists } = {}) {
   const one = async (key) => {
     if (!token) return { why: 'no Figma token: bin/set-key figma' };
-    try { const v = await read(key, 'published', token); return v ? { id: v.id } : { why: 'Figma lists no published component or style in it, and a publish of variables alone would not show' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
+    try { const v = await read(key, token); return v ? { id: v.id } : { why: 'Figma lists no published component or style in it, and a publish of variables alone would not show' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
   };
   return Object.fromEntries(await Promise.all(files.map(async (key) => [key, await one(key)])));
 }

@@ -3,7 +3,7 @@
    figma-fact:<id> and browser-fact:<id> cited in the toolkit's code and standards an entry there, so an assumption about Figma or the browser is never
    written from memory and left to drift. A fact a stored-state set-aside cites (STORED_GAPS) keeps a probe that runs
    (probes/<id>.mjs) and its last run (probed); a run older than the newest Figma any probe ran under is warned of:
-   re-run them all after a Figma release, node tools/component-contract/probes/probe.mjs --record. */
+   re-run them all after a Figma release, node tools/component-contract/probes/probe.mjs --file <fileKey> --record. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -800,6 +800,21 @@ test('the edit after a release is read from saves before the run began, never th
   } finally { globalThis.fetch = saved; }
 });
 
+test('publishedOf: a publish that only removed something is another one, whatever was removed; the same lists in any order are the same', async () => {
+  const { createRequire } = await import('node:module');
+  const { publishedOf } = createRequire(import.meta.url)('./version.cjs');
+  const saved = globalThis.fetch, c = (key, updated_at) => ({ key, updated_at });
+  const at = async (components, styles) => { globalThis.fetch = async (url) => ({ json: async () => ({ meta: new URL(url).pathname.endsWith('/styles') ? { styles } : { components } }) }); return (await publishedOf(['LIBP'], 't')).LIBP.id; };
+  try {
+    const A = c('a', '2026-12-01'), B = c('b', '2026-12-09'), S = c('s', '2026-12-03'), was = await at([A, B], [S]);
+    assert.ok(was);
+    assert.notEqual(await at([B], [S]), was, 'an older component removed, the newest kept');
+    assert.notEqual(await at([A, B], []), was, 'a style removed');
+    assert.notEqual(await at([A, c('b', '2026-12-10')], [S]), was, 'one published again');
+    assert.equal(await at([B, A], [S]), was, 'the same lists, given in another order');
+  } finally { globalThis.fetch = saved; }
+});
+
 // a library whose lists are empty is never published, said so; a list Figma refuses is a refusal, said once as
 // "unavailable" and never as "never published": the store's line said "never published, or the token cannot read it" of
 // both (2026-12-15: three libraries' versions, components, component_sets and styles all answered 200 with 0 entries)

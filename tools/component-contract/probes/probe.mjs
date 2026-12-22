@@ -3,13 +3,13 @@
  * The Figma facts' probes (figma-facts.json): each `<fact id>.mjs` beside this file builds its fact's smallest case in
  * a fresh Figma file through the Desktop Bridge, reads back what Figma did, holds it to the fact's claim, and removes
  * what it made. This file runs them: it waits while a round trip draws, starts a bridge service of this checkout's own
- * for the run (eval.mjs startService), finds the probe file among the files the bridge connects, runs each probe on a
+ * for the run (eval.mjs startService), runs each probe in the probe file on a
  * page of its own (removed after, whatever happened), and prints the Figma version beside each verdict.
  *
- *   node tools/component-contract/probes/probe.mjs [<fact id> …] [--file <fileKey>] [--record]
+ *   node tools/component-contract/probes/probe.mjs [<fact id> …] --file <fileKey> [--record]
  *
- * The probe file: --file, else the one open file named "Toolkit probes", a blank design file kept for probes and
- * written by nothing else. --record writes each probe's run into its fact (probe, probed: { result, figma, on }); a fact
+ * The probe file: a blank design file kept for probes and written by nothing else, open in the Figma app with the
+ * Desktop Bridge running, named by its key: a file is never picked by its name, which any file can have. --record writes each probe's run into its fact (probe, probed: { result, figma, on }); a fact
  * a probe does not hold to its claim is recorded so and its status left for a person to change. Run it again after
  * every Figma release: test-figma-facts.mjs warns on a fact probed under an older Figma than the newest run here.
  *
@@ -25,7 +25,6 @@ const { tokenFor } = createRequire(import.meta.url)('../../snapshot/version.cjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FACTS = path.join(HERE, '..', 'figma-facts.json');
-export const FILE_NAME = 'Toolkit probes';
 
 /* The Figma desktop app's version, or null where it cannot be read (not macOS, not installed there). */
 export function figmaVersion({ read = (p) => execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', p], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } = {}) {
@@ -60,22 +59,15 @@ try { return await (async () => { ${code}\n })(); }
 catch (e) { return { error: String(e && e.message || e) }; }
 finally { page.remove(); }`;
 
-/* Why no probe runs in a file, or null: never a project's own, by --file or by its name (draw-target.mjs). */
+/* Why no probe runs in a file, or null: never a project's own (draw-target.mjs). */
 const refusal = async (key) => { const no = await probeRefusal(key, { token: tokenFor(null, null) }); return no && `refused: ${no}`; };
 
-/* The probe file opened for a run, once no round trip draws: { exec(id, code), stop() }, or { error }. */
-export async function openProbeFile(fileArg = null) {
+/* The probe file opened for a run, once no round trip draws: { exec(id, code), stop() }. */
+export async function openProbeFile(fileKey) {
   for (let said = false; drawing(); await new Promise((ok) => setTimeout(ok, 5000))) if (!said) { said = true; console.log('a round trip is drawing: waiting for it to end'); }
   const { startService } = await import('../eval.mjs');
-  const { statusOf, figmaExec } = await import('../../figma-audit/services.mjs');
+  const { figmaExec } = await import('../../figma-audit/services.mjs');
   const svc = await startService();
-  let fileKey = fileArg;
-  for (const t0 = Date.now(); !fileKey; await new Promise((ok) => setTimeout(ok, 1000))) {
-    const files = ((await statusOf(svc).catch(() => ({}))).files || []).filter((f) => f.fileName === FILE_NAME);
-    if (files.length > 1) { await svc.stop(); return { error: `${files.length} open files are named "${FILE_NAME}": name one with --file` }; }
-    if (files.length) { fileKey = files[0].fileKey; const no = await refusal(fileKey); if (no) { await svc.stop(); return { error: no }; } }
-    else if (Date.now() - t0 > 45000) { await svc.stop(); return { error: `no open file named "${FILE_NAME}" connected to the bridge in 45 s: open it in the Figma app and run the Desktop Bridge plugin there` }; }
-  }
   return {
     // (each probe waits again: a round trip may have started since the last)
     exec: async (id, code) => { for (; drawing(); await new Promise((ok) => setTimeout(ok, 5000))); return figmaExec(svc, fileKey, wrapped(id, code), 60000); },
@@ -89,11 +81,11 @@ async function main(argv) {
   const known = probeIds(), unknown = ids.filter((x) => !known.includes(x));
   if (unknown.length) { console.error(`no probe for ${unknown.join(', ')}: probes are ${known.join(', ')}`); return 2; }
   const run = ids.length ? ids : known;
-  if (fileArg) { const no = await refusal(fileArg); if (no) { console.error(no); return 2; } }
+  if (!fileArg || fileArg.startsWith('--')) { console.error('name the probe file by its key: --file <fileKey>, a blank design file kept for probes'); return 2; }
+  const no = await refusal(fileArg); if (no) { console.error(no); return 2; }
   const figma = figmaVersion();
   if (!figma) { console.error('the Figma desktop app\'s version cannot be read here: a probe\'s result is kept with the version it ran under'); return 2; }
   const probes = await openProbeFile(fileArg);
-  if (probes.error) { console.error(probes.error); return 2; }
   try {
     const on = new Date().toISOString().slice(0, 10), results = {};
     let failed = 0;

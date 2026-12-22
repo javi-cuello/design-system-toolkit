@@ -249,6 +249,9 @@ syncBuiltinESMExports();
       refused(looks('kitted'), /PUBLISHEDKIT is a published library/); refused(bridge('good', 'PUBLISHEDKIT'), /PUBLISHEDKIT is a published library/); refused(probes('PUBLISHEDKIT'), /PUBLISHEDKIT is a published library/);
       refused(probes('GOODLIB'), /refused: GOODLIB is a file a project registers/); refused(probes('https://www.figma.com/design/GOODLIB/x'), /write the file's key alone/); refused(probes('ABRANCH'), /ABRANCH is a branch of OTHERLIB/);
     });
+    ok('the facts\' probes run only in the file named by its key: without --file, or with no key after it, nothing is started', () => {
+      for (const args of [[], ['--file'], ['--file', '--record']]) refused(run(args, projects, FACTS), /--file <fileKey>/);
+    });
     ok('control: they go on in a scratch file, a toolkit copy drawn in place, and an unpublished file no project registers', () => {
       for (const [r, key] of [[looks('good'), 'GOODSCRATCH'], [looks('kit', open), 'KITLIB'], [bridge('good'), 'GOODSCRATCH'], [bridge('kit', null, open), 'KITLIB'], [bridge('good', 'PROBEFILE'), 'PROBEFILE'], [probes('PROBEFILE'), 'PROBEFILE']]) { assert.match(r.said, new RegExp(`READ ${key}\\n`)); assert.doesNotMatch(r.said, /refused/); }
     }); }

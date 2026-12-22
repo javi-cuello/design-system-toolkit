@@ -1995,9 +1995,9 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   // the libraries a drawing takes from, as the settings and the store name them, each read once
   { const { publishedNow } = await import('./eval-today.mjs'), tokens = where.paths.tokens, asked = [];
     fs.writeFileSync(tokens, JSON.stringify({ _meta: { sources: { L: {}, ICONS: {} }, unreadKeys: { k1: { status: 200, file: 'OTHER' }, k2: { status: 404 }, k3: { status: 200, file: 'ICONS' } } } }));
-    const at = { projectDir: home, paths: { ...where.paths, tokens } }, read = async (f, mode) => { asked.push(`${f} ${mode}`); if (f === 'OTHER') throw new Error('Not found\nmore'); return f === 'L' ? { id: 'p1' } : null; };
+    const at = { projectDir: home, paths: { ...where.paths, tokens } }, read = async (f) => { asked.push(f); if (f === 'OTHER') throw new Error('Not found\nmore'); return f === 'L' ? { id: 'p1' } : null; };
     const got = await publishedNow(at, 'x', { settings: S, token: 't', read });
-    ok('publishedNow: the settings\' library, each file the store is read from and each its unread keys name, asked once; a failed read is its reason', JSON.stringify(got) === '{"L":{"id":"p1"},"ICONS":{"why":"Figma lists no published component or style in it, and a publish of variables alone would not show"},"OTHER":{"why":"Not found"}}' && JSON.stringify(asked) === '["L published","ICONS published","OTHER published"]', { got, asked });
+    ok('publishedNow: the settings\' library, each file the store is read from and each its unread keys name, asked once; a failed read is its reason', JSON.stringify(got) === '{"L":{"id":"p1"},"ICONS":{"why":"Figma lists no published component or style in it, and a publish of variables alone would not show"},"OTHER":{"why":"Not found"}}' && JSON.stringify(asked) === '["L","ICONS","OTHER"]', { got, asked });
     // (a library that publishes only variables lists nothing: never the same as last time, its publish unseen)
     const vars = { L: { id: 'p1' }, ICONS: got.ICONS }; go(vars); said = go(vars);
     ok('draw: …a library that lists nothing published is an unknown version, never one that has not moved: drawn again, said why', runs.length === 2 && /library file ICONS is unknown \(Figma lists no published component or style/.test(said), { runs, said });
@@ -2032,7 +2032,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const r = spawnSync(process.execPath, ['--import', stand, path.join(path.dirname(fileURLToPath(import.meta.url)), 'eval.mjs'), '--project', 'good', '--draw', 'GOODSCRATCH', 'tag'],
     { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', TOOLKIT_DRAW_ROUTE: '', FIGMA_TOKEN: 't' } });
   const lines = r.stdout.split('\n'), draws = lines.filter((l) => l.startsWith('DRAW ')), asked = lines.filter((l) => /^ASKED GOODLIB\/versions/.test(l));
-  ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && JSON.stringify(draws) === JSON.stringify(Array(2).fill('DRAW {"GOODLIB":{"id":"p1"}}')) && asked.length === 1, r.stdout + r.stderr);
+  ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && draws.length === 2 && draws[0] === draws[1] && /^DRAW \{"GOODLIB":\{"id":"p1 [0-9a-f]{16}"\}\}$/.test(draws[0]) && asked.length === 1, r.stdout + r.stderr);
   const given = lines.filter((l) => l.startsWith('SCRATCH '));
   ok('eval --draw: the cloud\'s draw is told, as the bridge\'s is, that the file could not be read and what this run drew', given.length === 2 && given[0] === given[1] && /"why":"Figma answered 403.*true$/.test(given[1]), r.stdout + r.stderr);
   fs.rmSync(R, { recursive: true, force: true }); }
