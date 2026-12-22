@@ -1688,6 +1688,26 @@ export const turnedBox = (e) => {
   const bounds = Object.fromEntries([['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth]].filter(([, v]) => v !== undefined));
   return { position: 'absolute', absolute: at, constraints: e.constraints, width: e.height, height: e.width, ...bounds };
 };
+/* The contract cut to what decides placedTurn for part `id`: it and the boxes above it, and of each variant what it adds,
+   takes away or moves of those and sets of the fields placedTurn reads. So `combinations` of it are those of the props
+   that say where the part stands, however many variants say it together, never the component's whole grid. */
+const PLACING = ['rotation', 'position', 'absolute', 'constraints', 'width', 'height'];
+function placingOf(c, id) {
+  const vs = c.variants || [], chain = new Set([id]);
+  // (every parent a record gives one of them, a set growing as it is walked)
+  for (const x of chain) for (const p of [c.anatomy || {}, ...vs.map((v) => v.add || {})].map((a) => a[x] && a[x].parent).concat(vs.map((v) => (v.set || {})[`${x}.parent`]))) if (p) chain.add(p);
+  const pick = (o, keep) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => keep(k)));
+  const says = new Set([...PLACING.map((f) => `${id}.${f}`), ...[...chain].map((x) => `${x}.parent`)]), held = (k) => chain.has(k);
+  const variants = vs.map((v) => ({ ...v, add: pick(v.add, held), remove: (v.remove || []).filter(held), set: pick(v.set, (k) => says.has(k)) }))
+    .filter((v) => v.remove.length || Object.keys(v.add).length || Object.keys(v.set).length);
+  return { props: c.props || {}, anatomy: pick(c.anatomy, held), variants, invalid: c.invalid };
+}
+/* Whether the contract draws some combination holding `m`: one the entries it never draws leave, over the props they name
+   beside m's. */
+function drawnSomewhere(c, m) {
+  const left = (c.invalid || []).filter((w) => Object.entries(w).every(([k, x]) => !(k in m) || m[k] === x)).map((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !(k in m))));
+  return !left.length || combinations({ props: c.props || {}, variants: left.map((when) => ({ when })), invalid: left }).length > 0;
+}
 export function turnedParts(c) {
   // (kept per contract under the settings it was read with, as entryOf keeps its answer: settings recorded on it since
   // are read again)
@@ -1696,15 +1716,9 @@ export function turnedParts(c) {
   const all = allOf(c), ids = new Set(), out = new Set();
   for (const a of [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) if (e && quarter(e.rotation)) ids.add(id);
   for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) { const m = /^(.+)\.rotation$/.exec(k); if (m && quarter(x)) ids.add(m[1]); }
-  // (placed in some combination: drawn in a wrapper only where a combination places it turned and stretched or scaled,
-  // placedTurn, as expand draws that combination. The combinations tried: those the base and each pair of the records
-  // that say the part (a variant adding it or setting its fields) hold at together, their props never at two values,
-  // every other prop at its default, each drawn whole (a third layer undoing the stretch there undoes it): one turning
-  // it, one stretching it (a vertical orientation, a fill). A combination the contract says is never drawn is left out)
-  const says = (id) => [{}, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => v.when || {})];
-  const meet = (a, b) => Object.entries(a).every(([k, x]) => !(k in b) || b[k] === x);
-  const drawnNever = (m) => { const full = { ...variantDefaults(c), ...m }; return (c.invalid || []).some((w) => Object.entries(w).every(([k, x]) => full[k] === x)); };
-  const turnsPlaced = (id) => { const W = says(id); return W.some((a, i) => W.slice(i).some((b) => { if (!meet(a, b)) return false; const m = { ...a, ...b }; if (drawnNever(m)) return false; const e = expand(c, m)[id]; return !!e && placedTurn(e); })); };
+  // (placed in some combination: drawn in a wrapper only where a combination the contract draws places it turned and
+  // stretched or scaled, placedTurn)
+  const turnsPlaced = (id) => { const cut = placingOf(c, id); return combinations(cut).some((m) => { const e = expand(cut, m)[id]; return !!e && placedTurn(e) && drawnSomewhere(c, m); }); };
   const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
     || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]))
     && !turnsPlaced(id);

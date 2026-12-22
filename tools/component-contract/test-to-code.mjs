@@ -570,7 +570,23 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   // (and where a third variant, holding at both, undoes the stretch, the combination drawn whole is not stretched: no
   // wrapper, the part's rules where markup with none reaches them; review of 2026-12-17)
   const undone = { ...rail('stretch'), variants: [...rail('stretch').variants, { when: { orientation: 'vertical', fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical: 'min' } } }] };
-  ok('…a third variant undoing the stretch where both hold: no wrapper', !sheetRules(toCss(undone, 'rail')).some((r) => /data-turn/.test(r.sel))); }
+  ok('…a third variant undoing the stretch where both hold: no wrapper', !sheetRules(toCss(undone, 'rail')).some((r) => /data-turn/.test(r.sel)));
+  // (the turn, the place and the stretch each said by a variant of its own: the one combination holding all three draws the
+  // wrapper, as it does where a fourth undoes the stretch at another value alone; never where the contract says that
+  // combination is not drawn, and still where it says so of one value of a prop that has nothing to do with the part;
+  // report a5ed64d7)
+  const { position, absolute, constraints, ...flowing } = stops, over = { x: 20, y: 27, end: -276, bottom: 323 };
+  const three = { ...rail('stretch'), props: { ...props, place: { type: 'enum', values: ['flow', 'over'], default: 'flow', figma: 'Place' }, tone: { type: 'enum', values: ['plain', 'loud'], default: 'plain', figma: 'Tone' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 354, height: 44 }, stops: { ...flowing, width: 300 } },
+    variants: [{ when: { orientation: 'vertical' }, set: { 'root.width': 44, 'root.height': 354, 'stops.rotation': 90 } },
+      { when: { place: 'over' }, set: { 'stops.position': 'absolute', 'stops.absolute': over, 'stops.constraints': { horizontal: 'center', vertical: 'min' } } },
+      { when: { fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical: 'stretch' } } },
+      { when: { tone: 'loud' }, set: { 'root.background': 'C/y' } }] };
+  const wraps = (c) => sheetRules(toCss(c, 'rail', N)).some((r) => /data-turn/.test(r.sel)), all3 = { orientation: 'vertical', place: 'over', fit: 'fill' };
+  const w3 = ruleAt(toCss(three, 'rail', N), '.ds-rail:where([data-fit="fill"]):where([data-orientation="vertical"]):where([data-place="over"]) > [data-turn="stops"]');
+  ok('…turned, placed and stretched each by a variant of its own: the combination holding all three draws the wrapper', w3.position === 'absolute' && w3['inset-block-end'] === '1.6875rem' && selfCheck(three).length === 0, JSON.stringify(w3));
+  ok('…and none where the contract never draws that combination, whatever another prop says', !wraps({ ...three, invalid: [all3] }) && !wraps({ ...three, invalid: [{ ...all3, tone: 'plain' }, { ...all3, tone: 'loud' }] }));
+  ok('…but one where it is left out at the default of a prop that says nothing of the part, and drawn at its other value', wraps({ ...three, invalid: [{ ...all3, tone: 'plain' }] })); }
 // 2026-12-20: a holder that resizes a placed component's part turned a quarter, scaled across and centred down (a
 // button's spinner arc drawn 21.76 where its component's is 14.5): the wrapper is the box that lays the part out, so its
 // sizes read the part's hooks, the holder's value on the parent's axes (turnedBox, its own width the wrapper's height),
