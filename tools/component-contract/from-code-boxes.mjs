@@ -348,16 +348,50 @@ export function stackOf(n, style, liftsAlone, boxes) {
    white-space-collapse where computed, else white-space (an older browser). Runs in the page (passed as source);
    tested by test-from-code.mjs. */
 export function wordsAsDrawn(n, s, nodes = wordNodes) {
+  // (the words a text reads back as where they are not the ones drawn: markStandIns)
+  const said = (e) => { const x = e && e.getAttribute && e.getAttribute('data-stand-in'); return (x && JSON.parse(x).words) || {}; };
+  const wordsIn = (x) => { const p = x.parentElement, w = said(p); return 'all' in w ? (x === p.firstChild ? w.all : '') : w[p ? [...p.childNodes].indexOf(x) : -1] ?? x.textContent; };
   // (words drawn one block per paragraph, to-markup's data-paragraph: each block's words as it draws them, a newline
   // between, as Figma holds a text's paragraphs)
   const blocks = nodes(n, true).filter((x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-paragraph'));
   if (blocks.length) return blocks.map((b) => wordsAsDrawn(b, getComputedStyle(b), nodes)).join('\n');
-  const texts = nodes(n).filter((x) => x.nodeType === 3).map((x) => x.textContent);
+  const own = said(n), texts = 'all' in own ? [own.all] : nodes(n).filter((x) => x.nodeType === 3).map(wordsIn);
   const collapse = s.whiteSpaceCollapse || ({ pre: 'preserve', 'pre-wrap': 'preserve', 'break-spaces': 'break-spaces', 'pre-line': 'preserve-breaks' })[s.whiteSpace] || 'collapse';
   const kept = collapse === 'preserve' || collapse === 'break-spaces';
   // (the nodes joined first, as the browser collapses across them: a node of white space alone between words is a space)
   const x = texts.join('').replace(/\r\n?/g, '\n');
   return (kept ? x : collapse === 'preserve-breaks' ? x.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n') : x.replace(/[ \n\t]+/g, ' ')).replace(/^[ \n\t]+|[ \n\t]+$/g, '');
+}
+
+/* What a self render's texts read back as, marked on the tree drawn (`drawn`, laid out in the default's own words) from
+   the same markup built with each default's stand-in (`other`, never laid out): on each element whose words or
+   attributes differ, data-stand-in, JSON of `words` (`all` of an element with no element in it, else by child node) and
+   `attrs` by name. In the markup, not beside it, so the read cache's page state holds it. An id made for each drawing
+   (to-markup's uid) is no word. Two trees not built alike throw. Runs in the page (passed as source); tested by
+   test-from-code.mjs. */
+export function markStandIns(drawn, other) {
+  const unlike = (a) => { throw new Error(`the markup is built otherwise with its texts' stand-in words, at <${(a.tagName || 'text').toLowerCase()}>: what each text is bound to cannot be read`); };
+  const uid = (v) => /^ds-id-\d+$/.test(v);
+  const walk = (a, b) => {
+    if (a.tagName !== b.tagName || a.attributes.length !== b.attributes.length) unlike(a);
+    const words = {}, attrs = {};
+    for (const { name, value } of a.attributes) {
+      const v = b.getAttribute(name); if (v == null) unlike(a);
+      if (v !== value && !(uid(v) && uid(value))) attrs[name] = v;
+    }
+    if (!a.children.length && !b.children.length) { if (a.textContent !== b.textContent) words.all = b.textContent; } else {
+      const as = [...a.childNodes], bs = [...b.childNodes]; if (as.length !== bs.length) unlike(a);
+      as.forEach((x, i) => { if (x.nodeType !== bs[i].nodeType) unlike(a); if (x.nodeType === 1) walk(x, bs[i]); else if (x.textContent !== bs[i].textContent) words[i] = bs[i].textContent; });
+    }
+    if (Object.keys(words).length || Object.keys(attrs).length) a.setAttribute('data-stand-in', JSON.stringify({ words, attrs }));
+  };
+  walk(drawn, other);
+}
+/* An element's attributes as they read back: each a text prop is carried in as its stand-in (markStandIns), the mark
+   itself left out. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function standInAttrs(n) {
+  const { 'data-stand-in': said, ...attrs } = Object.fromEntries([...n.attributes].map((a) => [a.name, a.value]));
+  return said ? { ...attrs, ...JSON.parse(said).attrs } : attrs;
 }
 
 /* What a placed instance's boolean is read as from the layer it shows: on where a copy of the layer found in it is drawn

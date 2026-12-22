@@ -7,7 +7,7 @@ import { ringOf, ownPointerOf } from './to-code.mjs';
 import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
 import { createHash } from 'node:crypto';
-import { atProps, variantDefaults, expand, drawnChildren, changedPaths, NONE, noneGuess, isSlotMark } from './from-code-boxes.mjs';
+import { atProps, variantDefaults, expand, drawnChildren, changedPaths, NONE, noneGuess, isSlotMark, markStandIns } from './from-code-boxes.mjs';
 import { JOINED, compatible, standIn } from './from-code-props.mjs';
 import { statedIn, restOf } from './from-code-places.mjs';
 const req = createRequire(import.meta.url);
@@ -716,15 +716,17 @@ export function forwardedAt(c, combo, mainOf, pseudoFor) {
 export const pageReusable = () => !!window.ready && document.body.childElementCount === window.bodyAt;
 
 /* What a self render draws at `all` (a combination's args, its pointer state as `__state`), from the contract `c` and
-   the markup's props `own` (to-markup's propsOf): `args`, the story's, each string the reading leaves unsaid at its
-   stand-in, a state no pointer reaches as the markup's own prop (`stateArg`), the has-value `flag` folded into its
-   input's value (on, the sample where none is given); `at`, the pointer state forced (`pseudoOf[__state]`), and `also`,
-   the placed components forced with it (`forwarded(combo)`); `combo`, the design's combination it draws. The read cache
-   keeps a render by it (planLabel), never by `all`: a contract change that alters what is drawn (a string's default, a
-   forwarded state) misses. Tested by test-from-code.mjs. */
+   the markup's props `own` (to-markup's propsOf): `args`, the story's, each string the reading leaves unsaid, or sends
+   as its stand-in, at its default's own words, so what is measured is what the design holds; `words`, by arg, the
+   stand-in each of those reads back as (standIn), which the page never lays out; a state no pointer reaches as the
+   markup's own prop (`stateArg`), the has-value `flag` folded into its input's value (on, the sample where none is
+   given); `at`, the pointer state forced (`pseudoOf[__state]`), and `also`, the placed components forced with it
+   (`forwarded(combo)`); `combo`, the design's combination it draws. The read cache keeps a render by it (planLabel),
+   never by `all`: a contract change that alters what is drawn (a string's default, a forwarded state) misses. Tested by
+   test-from-code.mjs. */
 export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}, stateArg = null, forwarded = () => [] }) {
-  const { __state, ...args } = all;
-  for (const x of own) if (x.type === 'string' && args[x.name] === undefined) args[x.name] = standIn(x.default);
+  const { __state, ...args } = all, words = {};
+  for (const x of own) if (x.type === 'string' && (args[x.name] === undefined || args[x.name] === standIn(x.default))) { args[x.name] = x.default; if (x.default) words[x.name] = standIn(x.default); }
   const combo = Object.fromEntries(own.filter((x) => x.key && args[x.name] !== undefined).map((x) => [x.key, args[x.name]]));
   if (flag && flag.name in args && entry) combo[entry.flag] = args[flag.name];
   const pk = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
@@ -735,23 +737,24 @@ export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}
   // the has-value flag is the input's: on, it holds its value (the sample where none is given); off, it is left as given,
   // empty unless the mapping's own has-value state gives it one (the story's value starts empty)
   if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }
-  return { __state, args, combo, at, also };
+  return { __state, args, words, combo, at, also };
 }
-/* A planned render as the read cache keeps it: what reaches the page (args, the state forced, the components forced with
-   it), an arg left undefined said so (the render tells it from one not given only by its value). */
-export const planLabel = ({ args, at, also }) => JSON.stringify([args, at, also], (k, v) => (v === undefined ? '\u0000undefined' : v));
+/* A planned render as the read cache keeps it: what reaches the page (args, the words they read back as, the state
+   forced, the components forced with it), an arg left undefined said so (the render tells it from one not given only by
+   its value). */
+export const planLabel = ({ args, words, at, also }) => JSON.stringify([args, words, at, also], (k, v) => (v === undefined ? '\u0000undefined' : v));
 /* A self render through the read cache (`rec`, read-cache.mjs recorder): planned once (`planOf`), kept by its plan's
    label, and drawn from that same plan on a miss. Tested by test-from-code.mjs. */
 export const cachedRender = (rec, planOf, draw) => (all) => { const plan = planOf(all); return rec.reset(planLabel(plan), () => draw(plan)); };
 
 /* The node code a self reading's page key holds beside read-cache's pageCode: what draws a render and forces its state
-   (`draw`, forceAt, pageReusable), what launches the page (`live`), the test of which text is the reader's own that the
-   faces check is given (isSlotMark: it moves the faces-lack answer, report 23c3d2bb), the faces that check reads, by
-   their bytes (siteFiles serves them too, so the files' key holds them already: kept here as the check's own input),
-   and the colour scheme `live` pins the tab to (hosts.mjs schemeOf of the tier and the project's modes: the modes are
-   the project's, in no file served); then the component, its tier and its container. A function the page's answers
-   depend on and this leaves out is a stale answer kept as current. Tested by test-from-code.mjs. */
-export const selfPageCode = ({ draw, live, faces, scheme, name, tier, container }) => [pageCode(), forceAt.toString(), pageReusable.toString(), isSlotMark.toString(), draw.toString(), live.toString(),
+   (`draw`, markStandIns, forceAt, pageReusable), what launches the page (`live`), the test of which text is the
+   reader's own that the faces check is given (isSlotMark: it moves the faces-lack answer, report 23c3d2bb), the faces
+   that check reads, by their bytes (siteFiles serves them too, so the files' key holds them already: kept here as the
+   check's own input), and the colour scheme `live` pins the tab to (hosts.mjs schemeOf of the tier and the project's
+   modes: the modes are the project's, in no file served); then the component, its tier and its container. A function
+   the page's answers depend on and this leaves out is a stale answer kept as current. Tested by test-from-code.mjs. */
+export const selfPageCode = ({ draw, live, faces, scheme, name, tier, container }) => [pageCode(), forceAt.toString(), pageReusable.toString(), isSlotMark.toString(), markStandIns.toString(), draw.toString(), live.toString(),
   JSON.stringify({ name, tier, container, scheme, faces: Object.keys(faces.files || {}).sort().map((f) => [f, createHash('sha1').update(faces.files[f]).digest('hex')]) })].join('\0');
 /* The read cache's line for one reading (a recorder's stats), and its numbers read back from a reading's output, or null
    where it says none: one format, which eval.mjs sums over a leg (cacheLine). */

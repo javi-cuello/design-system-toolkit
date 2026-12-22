@@ -11,7 +11,7 @@ import { variantValues } from '../shared/names.js';
 import { cacheOff, pageKey, recorder } from './read-cache.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
-import { sourceParts, variantDefaults, clearValue, atProps, partsById, isSlotMark } from './from-code-boxes.mjs';
+import { sourceParts, variantDefaults, clearValue, atProps, partsById, isSlotMark, markStandIns } from './from-code-boxes.mjs';
 import { mappingArgs, librarySettings, placedLooks, inDesignStates } from './from-code-looks.mjs';
 import { axisDefault, defaultsByArg, renamedJoins, compatible, standIn, selfControl, attrsByArg } from './from-code-props.mjs';
 import { sheetOwner, sheetsOf, codeFigma } from './from-code-parts.mjs';
@@ -689,7 +689,8 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     return tab;
   };
   // the code's props as a story's controls say them: to-markup's own, at their defaults, a string's at its stand-in
-  // (standIn), so a reading tells the words a prop gives from a literal equal to them
+  // (standIn), so a reading tells the words a prop gives from a literal equal to them: what a text reads back as, never
+  // what is laid out (selfPlan)
   // (under the library's settings, as its markup is written: which pointer states are the browser's, to-markup propsOf)
   const own = propsOf(c, library, undefined, settingsOf(c.folder)).filter((x) => x.type !== 'event');
   // a text entry's has-value is its input's, no prop of the markup's (to-markup folds it): the story says it as a
@@ -698,7 +699,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const flag = valueProp && !own.some((x) => x.name === camel(entry.flag)) && { name: camel(entry.flag), on: entry.on, value: valueProp.name, sample: entrySample(c, entry) };
   const api = { args: { ...Object.fromEntries(own.map((x) => [x.name, x.type === 'string' ? standIn(x.default) : x.default])), ...(flag && { [flag.name]: !flag.on, [flag.value]: '' }) }, argTypes: { ...(flag && { [flag.name]: { control: 'boolean', type: 'boolean', default: !flag.on } }), ...Object.fromEntries(own.map((x) => [x.name, selfControl(x, flag)])) } };
   // the design's combination a render at these args draws, and the args with every text the reading leaves unsaid at its
-  // stand-in (the markup's own default is the design's): each of the markup's props by its contract key, the has-value
+  // default, its stand-in beside it: each of the markup's props by its contract key, the has-value
   // flag by its own, the state by the design's value; what forwardedAt and drawnAsOf read
   // (selfPlan's: what a render at these args draws, read when it is asked, src.stateArg being set after)
   const planOf = (all) => selfPlan(all, { c, own, flag, entry, pseudoOf: src.pseudoOf, stateArg: src.stateArg,
@@ -750,9 +751,10 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     seenAs: (targets) => (src.cache ? src.cache.step('drawn-as', `${drawnAsSeen}\0${JSON.stringify(targets)}`, (t) => drawnAsSeen(t, targets)) : drawnAsSeen(src.tab, targets)),
     // (it gives the render's glyphs the project's faces lack, for the reading's notes: draw sets them)
     render: async (all) => { await src.draw(planOf(all)); return src.lacks; },
-    // a render as planned (selfPlan): the args the story is given, the pointer state forced and the placed components
+    // a render as planned (selfPlan): the args the story is given, the words its texts read back as (the same markup built
+    // once more with them and marked on the one drawn, markStandIns), the pointer state forced and the placed components
     // forced with it
-    async draw({ args, at, also }) {
+    async draw({ args, words, at, also }) {
       // a page loaded once serves the next read, unless the last one left anything outside the stage (a popover on the
       // body): then it is loaded again, so nothing a read did reaches the next. A forced pointer state is let go instead
       // of reloading (shared/cdp.mjs releaseStates), before the next render goes in, so no ancestor still held hovered or
@@ -768,13 +770,15 @@ async function selfSource(project, name, { second = false, shared = null } = {})
         src.clean = true;
       }
       if (at) src.forced = true;
-      await call(tab, ([folder, a, theme]) => {
+      await call(tab, ([folder, a, theme, words, mark]) => {
         document.documentElement.setAttribute('data-theme', theme);
         const s = document.createElement('section'); s.setAttribute('data-parity', 'c'); s.style.cssText = 'display:flow-root;inline-size:max-content;padding:24px';
-        s.append(window.R[folder](Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined))));
+        const given = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)), drawn = window.R[folder](given);
+        if (Object.keys(words).length) new Function(`return ${mark}`)()(drawn, window.R[folder]({ ...given, ...words }));
+        s.append(drawn);
         document.getElementById('stage').replaceChildren(s);
         return true;
-      }, [name, args, String(tier).toLowerCase()]);
+      }, [name, args, String(tier).toLowerCase(), words, markStandIns.toString()]);
       // the stage drawn as a settle waits for any page: its fonts, its pictures, the stage's DOM quiet and its animations
       // run out, each failing at its cap (hosts.mjs), then the pointer state forced
       { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what);

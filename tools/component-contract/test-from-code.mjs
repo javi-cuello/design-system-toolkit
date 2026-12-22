@@ -3758,7 +3758,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const before = (all, stateArg = 'state') => JSON.stringify([all, pseudoOf[all.__state] || null, stateArg]);
   const all = { __state: 'rest' };
   ok('a contract whose string default changed renders other words at the same combination, and its label moves (the combination\'s did not)',
-    plan(all).args.label === 'evaS' && planLabel(plan(all)) !== planLabel(plan(all, { own: own('Send') })) && before(all) === before({ ...all }));
+    plan(all).args.label === 'Save' && plan(all).words.label === 'evaS' && planLabel(plan(all)) !== planLabel(plan(all, { own: own('Send') })) && before(all) === before({ ...all }));
   const hover = { __state: 'hover' }, a = plan(hover, { forwarded: () => [{ selector: '.icon', pseudo: 'hover' }] }), b = plan(hover, { forwarded: () => [] });
   ok('a placed component forced with the state (forwarded) is in the label: a design that stops forwarding it misses', a.at === pseudoOf.hover && a.also.length === 1 && planLabel(a) !== planLabel(b));
   ok('a state no pointer reaches is the markup\'s own prop, and the label says it; at rest it is not given', plan({ __state: 'loading' }).args.state === 'loading' && plan({ __state: 'loading' }).at === null && !('state' in plan(all).args));
@@ -3770,6 +3770,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   { const { selfControl } = await import('./from-code.mjs');
     ok('a text entry\'s value control has the has-value sample as its words, its default where one is stated; another text its own default',
       selfControl({ name: 'value', type: 'value', default: '' }, flag).default === 'Value' && selfControl({ name: 'label', type: 'string' }, flag).default === '' && selfControl({ name: 'value', type: 'value', default: 'Ada' }, { ...flag, sample: 'Ada' }).default === 'Ada'); }
+  // (report 75ea7e06: the words measured are the default's own, the stand-in only what a bound text reads back as)
+  const words = (all, d) => { const p = plan(all, { own: own(d) }); return JSON.stringify([p.args.label, p.words]); };
+  ok('a text left unsaid, or sent as its stand-in, is drawn in its default\'s own words, its stand-in beside them; one given other words has none, nor an empty default',
+    words(all, 'Save') === '["Save",{"label":"evaS"}]' && words({ label: 'evaS' }, 'Save') === '["Save",{"label":"evaS"}]' && words({ label: 'Go' }, 'Save') === '["Go",{}]'
+    && words({ label: '' }, 'Save') === '["",{}]' && words(all, '') === '["",{}]' && words(all, 'abba') === '["abba",{"label":"bbaa"}]' && words(all, '*') === '["*",{"label":"**"}]', words(all, 'Save'));
+  ok('the stand-ins are in the label: a render that reads back as other words misses', planLabel({ ...plan(all), words: {} }) !== planLabel(plan(all)));
   ok('an arg left undefined is told from one not given', planLabel(plan({ x: undefined })) !== planLabel(plan({})));
   // the render through the cache: kept by its plan's label (never the combination asked), drawn from that same plan
   const { cachedRender } = await import('./from-code.mjs');
@@ -3781,10 +3787,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // the node code the self reading's page key holds beside read-cache's pageCode (selfPageCode): a function the page's answers
 // depend on and the key leaves out is a stale answer kept as current (report 23c3d2bb: isSlotMark decides which text the
 // faces check passes over, and a change to it kept every reading's faces answer)
-{ const { selfPageCode, isSlotMark } = await import('./from-code.mjs');
+{ const { selfPageCode, isSlotMark, markStandIns } = await import('./from-code.mjs');
   const parts = { draw: async function draw() { return 1; }, live: async function live() { return 2; }, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } }, name: 'n', tier: 'Light', container: '#stage' };
   const code = selfPageCode(parts);
-  ok('the self page key holds what draws a render and launches the page, and the reader\'s own-text test the faces check is given (isSlotMark)', code.includes(parts.draw.toString()) && code.includes(parts.live.toString()) && code.includes(isSlotMark.toString()));
+  ok('the self page key holds what draws a render and launches the page, and the reader\'s own-text test the faces check is given (isSlotMark)', code.includes(markStandIns.toString()) && code.includes(parts.draw.toString()) && code.includes(parts.live.toString()) && code.includes(isSlotMark.toString()));
   ok('and the faces the check reads, by their bytes: another face moves it, the same holds', selfPageCode({ ...parts, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 4]) } } }) !== code && selfPageCode({ ...parts, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } } }) === code);
   ok('and the component, its tier and its container', ['name', 'tier', 'container'].every((k) => selfPageCode({ ...parts, [k]: 'x' }) !== code));
   ok('and the colour scheme the tab is pinned to (the project\'s modes map a tier to dark: every light answer kept before misses)', selfPageCode({ ...parts, scheme: 'dark' }) !== selfPageCode({ ...parts, scheme: 'light' }));
@@ -4804,6 +4810,49 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const live = read('off'), first = read('on'), kept = read('on');
       ok('a glyph the project\'s served face lacks is read, not refused, and said on the reading by the character it lacks', live.r.status === 0 && live.notes.length === 1 && /no face the project serves of .*Kit Sans.* has a glyph for "●" \(U\+25CF\)/.test(live.notes[0]), JSON.stringify([live.r.status, live.notes, live.r.stderr.slice(-400)]));
       ok('…said the same where the read cache answered the render and the page never drew it', first.r.status === 0 && kept.r.status === 0 && /0 combination\(s\) asked of the page/.test(kept.r.stdout) && JSON.stringify(kept.notes) === JSON.stringify(live.notes) && JSON.stringify(first.notes) === JSON.stringify(live.notes), JSON.stringify([first.notes, kept.notes, kept.r.stdout.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (report 75ea7e06, 2026-12-22: a default's stand-in words were measured too: "baT" loses the T-a kerning pair, so a tab
+// 55.34 wide read 56.25; here a "*", said twice by its stand-in, read twice as wide)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs'), { serveSite } = await import('./served.mjs');
+  const { markStandIns, standInAttrs, wordsAsDrawn, wordNodes } = await import('./from-code.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-words-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
+    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    // a ripple laid out by the root's width, so its own is the words' (12px a character)
+    put(path.join(comps, 'mark', 'contract.json'), { contract: 1, component: 'Mark', props: { label: { type: 'string', default: '*', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 16, background: '#000000' },
+      label: { kind: 'text', parent: 'root', order: 0, content: '{label}', typography: 'literal 12/16 regular Kit Sans' },
+      ripple: { kind: 'graphic', parent: 'root', order: 1, shape: 'ellipse', width: 12, height: 16, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ff0000' } }, variants: [] });
+    put(path.join(comps, 'mark', 'figma.json'), { name: 'Mark', id: '1:2', page: 'P', description: '', props: { Label: { type: 'TEXT', default: '*' } }, key: 'k2', default: { name: 'Mark', type: 'COMPONENT', w: 12, h: 16, children: [{ name: 'Label', type: 'TEXT', characters: '*' }, { name: 'Ripple', type: 'ELLIPSE', w: 12, h: 16 }] }, variants: [] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to measure a text\'s own words in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'mark', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'mark.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, A = (j && j.asFigma.anatomy) || {};
+      ok('the self leg measures a text\'s default in its own words, never its stand-in\'s, and still reads it bound to its prop', r.status === 0 && A.ripple && A.ripple.width === 12 && A.label && A.label.content === '{label}', JSON.stringify([r.status, A.ripple, A.label, r.stderr.slice(-400)]));
+      // the stand-in's words marked on the drawn tree, beside words laid out as they are
+      const browser = await launch({}), site = await serveSite({ 'index.html': '<!doctype html><body></body>' });
+      try {
+        const tab = await attach(await newPage(browser.endpoint)); await navigate(tab, `${site.url}index.html`);
+        const got = await call(tab, ([mark, attrsOf, words, nodes]) => {
+          const [markStandIns, attrs, wordsOf, wordNodes] = [mark, attrsOf, words, nodes].map((x) => new Function(`return ${x}`)());
+          const tree = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+          const both = (a, b) => { const d = tree(a); markStandIns(d, tree(b)); return d; }, read = (e) => wordsOf(e, getComputedStyle(e), wordNodes);
+          const d = both('<p>Tab<i></i>Save</p><p>Save</p><input placeholder="Name" aria-labelledby="ds-id-1"><b><span data-paragraph>ab</span><span data-paragraph></span></b>', '<p>baT<i></i>Save</p><p>Save</p><input placeholder="emaN" aria-labelledby="ds-id-2"><b><span data-paragraph></span><span data-paragraph>ba</span></b>');
+          let odd = null; try { both('<p>a</p>', '<p>a<i></i></p>'); } catch (e) { odd = e.message; }
+          return { read: [...d.children].map(read), shown: d.textContent, attrs: attrs(d.querySelector('input')), marked: d.querySelectorAll('[data-stand-in]').length, odd };
+        }, [markStandIns, standInAttrs, wordsAsDrawn, wordNodes].map(String));
+        ok('a bound text reads back as its stand-in where it stands, a literal beside it as itself, paragraph by paragraph, with the drawn words left in place', JSON.stringify(got.read) === JSON.stringify(['baTSave', 'Save', '', '\nba']) && got.shown === 'TabSaveSaveab', JSON.stringify(got));
+        ok('…an attribute that carries a text prop too, an id made for each drawing never, and the mark itself is no attribute read', JSON.stringify(got.attrs) === '{"placeholder":"emaN","aria-labelledby":"ds-id-1"}' && got.marked === 4, JSON.stringify(got));
+        ok('…and where the two are not drawn alike, the read stops, never pairs them by guess', /stand-in/.test(got.odd || ''), String(got.odd));
+      } finally { await browser.close(); await site.close(); }
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -6806,9 +6855,9 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   // (and where the design takes the mode away, none, though another mode computes alike)
   n.own['--ink'] = 'root'; blocks.r = { '--ink': 'root' }; doc.styleSheets[0].cssRules[0].cssRules.push({ selectorText: '[data-ink="r"]', style: ['--ink'] });
   ok('stateModes: none where the design takes the mode away and the element computes what it inherits', JSON.stringify(stateModes({ ink: ['r'] }, doc, style)(n, { ink: 'a' }, { ink: null })) === '{}' && JSON.stringify(stateModes({ ink: ['r'] }, doc, style)(n, { ink: 'a' })) === '{"ink":"r"}'); }
-// the self story's words for a string prop: as long as its default and never equal to it, so a literal equal to the
+// what a string prop's text reads back as in the self story: never equal to its default, so a literal equal to the
 // default reads back as that literal and a bound text as the prop (boundText)
-ok('standIn: a default\'s own characters in another order, so as wide, never the same; empty stays empty',
+ok('standIn: a default\'s own characters in another order, never the same; empty stays empty',
   standIn('Label') === 'lebaL' && standIn('0/100') === '001/0' && standIn('Tag') === 'gaT' && standIn('abba') === 'bbaa' && standIn('') === '' && standIn(undefined) === undefined && standIn('*') === '**'
   && [...standIn('Label')].sort().join('') === [...'Label'].sort().join('')
   && boundText('Label', 't', { labelText: { type: 'string', code: 'labelText', sample: standIn('Label') } }, {}, null) === undefined

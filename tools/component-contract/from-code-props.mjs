@@ -831,11 +831,13 @@ export function onlyInCode(props, design, joins = {}) {
 /* A slot control in the toolkit's own story (the self leg): to-markup's swap of a library component (`placed`) says so,
    with the component it draws where the caller passes nothing. Only this story sets `placed`: a docgen default (a real
    Storybook's `icon = <ChevronDown />`) is no such mark. Tested by test-from-code.mjs. */
-/* The words the self story gives a string prop: its default's own characters in another order, reversed, else turned
-   by one (a palindrome), so they take the same advance widths and lay out as wide as the default (a font's kerning
-   pairs aside), and a text the markup binds to the prop reads back as the prop while a literal the design unbinds it
-   to, its default's own words, reads back as that literal. Empty stays empty (a text that shows only when given
-   words); one character, or one repeated, has no other order and is said twice. Tested by test-from-code.mjs. */
+/* The words a string prop's text reads back as in the self story: its default's own characters in another order,
+   reversed, else turned by one (a palindrome), so a text the markup binds to the prop reads back as the prop while a
+   literal the design unbinds it to, its default's own words, reads back as that literal. They are never laid out: they
+   measure otherwise (another order has other kerning pairs, "Tab" 23.34px and "baT" 24.25, and another line break), so
+   the page draws the default's own words and these are marked beside them (selfPlan, markStandIns). Empty stays empty (a
+   text that shows only when given words); one character, or one repeated, has no other order and is said twice. Tested by
+   test-from-code.mjs. */
 export function standIn(w) {
   if (typeof w !== 'string' || !w) return w;
   const cs = [...w], back = cs.slice().reverse().join('');
