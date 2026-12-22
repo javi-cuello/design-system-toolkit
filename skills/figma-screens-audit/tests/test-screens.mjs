@@ -240,6 +240,9 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
     const mixed = { ...fig, root: { children: [...fig.root.children, link({ type: 'PAGE', name: 'Parts', id: 'PP', children: [n2('COMPONENT', 'Chip')] }, null)] } }, told = [];
     const one = await new AF('figma', sessionScript())(mixed), file = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(mixed), say: (m) => told.push(m) });
     ok('a file of screens with a component page says that no screen was read, in one call and by --file; one without says nothing', one.screens === 0 && /page "Parts"/.test(one.asLibrary) && file.asLibrary === one.asLibrary && told.includes(one.asLibrary) && !('asLibrary' in whole) && !('asLibrary' in parted), JSON.stringify([one.asLibrary, file.asLibrary, told]));
+    // (the page made while the run read: the first screen is in, the rest are named, never "no screen was read")
+    let at = 0; const late = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(++at > 2 ? mixed : fig), say: () => {} });
+    ok('--file: a component page made mid-run leaves the screens after it named as not read', late.screens === 1 && /^1 of 2 screens were not read \([^)]+\): .*page "Parts"/.test(late.asLibrary), JSON.stringify([late.screens, late.asLibrary]));
   }
   // (screens.js read once a run: a file edited mid-run never mixes versions across its calls)
   const readFile = fs.readFileSync; let reads = 0;

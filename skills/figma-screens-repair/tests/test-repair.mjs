@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { repairScript, repairBatches, compareAudits, writeList } from '../scripts/session.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
@@ -941,6 +942,14 @@ for (const refuse of [false, true]) {
     const wrote = await new AF('figma', repairScript({ exempt: ['Cover'], write: true, approved }))(fig);
     ok('…a write whose read back fails is restored and stops the run: the next screen is never written', wrote.stopped && wrote.rows.length === 1 && wrote.rows[0].restored && !b.card.resets && a.card.children[0].fills[0].color.r === 1, JSON.stringify(wrote));
   } finally { globalThis.figma = prev; }
+}
+// (findings that read no screen are no clean file: the repair says why, whichever way it runs)
+{
+  const os = await import('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), f = path.join(dir, 'f.json');
+  fs.writeFileSync(f, JSON.stringify({ audited: [], screens: 0, asLibrary: 'no screen was read: the file is taken as a library, because its page "Parts" holds components' }));
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--findings', f, '--file', 'F'], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok('findings that read no screen are refused, saying why', r.status === 2 && /nothing to repair.*page "Parts"/.test(r.stderr), r.stderr);
 }
 // a run of many calls reads repair.js once: a file edited mid-run never mixes versions across its calls
 {

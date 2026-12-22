@@ -107,7 +107,11 @@ export async function auditBatches({ svc, fileKey, state, exempt = houseExempt()
   if (lib.entry) merged.audited.push(lib.entry);
   merged.libraries = lib.libraries;
   // (nothing read is said, or a file of screens with one component page looks clean)
-  if (lib.asLibrary) { merged.asLibrary = lib.asLibrary; say(lib.asLibrary); }
+  // (a component page made while the run read leaves the screens after it unread: those are named, never "no screen")
+  const unread = ids.filter((_, i) => !(parts[i] && (parts[i].screens || (parts[i].failed || []).length)));
+  if (lib.asLibrary && unread.length === ids.length) merged.asLibrary = lib.asLibrary;
+  else if (lib.asLibrary && unread.length) merged.asLibrary = lib.asLibrary.replace('no screen was read', `${unread.length} of ${ids.length} screens were not read (${unread.join(', ')})`);
+  if (merged.asLibrary) say(merged.asLibrary);
   fs.rmSync(kept, { force: true });
   return merged;
 }

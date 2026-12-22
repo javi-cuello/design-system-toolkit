@@ -225,6 +225,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
   }
+  // (an audit that read no screen is no clean file)
+  if (findings && !screen && findings.asLibrary && !(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.asLibrary}`);
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
