@@ -41,28 +41,28 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const rows = [
     // css-flexbox-1 §5.1: a flex container's main axis is the row unless flex-direction says column; §8.2, §8.3: packed at the start
     ['auto-layout-frame', () => [flex({}), flex({ 'flex-direction': 'column' })], [{ direction: 'row', ...start }, { direction: 'column', ...start }]],
-    // css-display-3 §2.1: a block box is no flex container; css-position-3 §3.1: left and top are offsets from those edges, Figma's MIN constraints
+    // css-display-3 §2.2: a flow box is a block container, no flex container; css-position-3 §3.1: left and top are offsets from those edges, Figma's MIN constraints
     ['layout-none', () => [R.layoutFromCss({ display: css('layout-none').display }), R.placeFromCss({ position: css('layout-none').position, left: '10px', top: '20px' })],
       [null, { constraints: { horizontal: 'min', vertical: 'min' }, offsets: { x: '10px', y: '20px' } }]],
     // css-align-3 §4.3: space-evenly has equal space at the ends, space-around half of it: two words, neither the other nor space-between
     ['main-align-space-evenly', () => flex(css('main-align-space-evenly')).align, 'space-evenly'],
     ['main-align-space-around', () => flex(css('main-align-space-around')).align, 'space-around'],
-    // css-flexbox-1 §5.2: wrap is multi-line, its lines row-gap apart (css-align-3 §8.1); nowrap, the initial value, single-line
+    // css-flexbox-1 §5.2: wrap is multi-line, its lines row-gap apart (css-gaps-1 §2.1); nowrap, the initial value, single-line
     ['wrap', () => [flex({ ...css('wrap'), 'column-gap': '4px', 'row-gap': '8px' }), flex({ 'flex-wrap': 'nowrap' })], [{ direction: 'row', gap: '4px', ...start, wrap: true, crossGap: '8px' }, { direction: 'row', ...start }]],
-    // css-box-4 §3: a negative margin is allowed and pulls the next child over the last, as Figma's itemSpacing below 0 does
+    // css-box-4 §3.1: a negative margin is allowed and pulls the next child over the last, as Figma's itemSpacing below 0 does
     ['negative-gap', () => [R.layoutFromCss({ display: 'flex' }, { 'margin-inline-start': '-8px' }).gap, R.layoutFromCss({ display: 'flex', 'flex-direction': 'column' }, { 'margin-top': '-8px' }).gap], ['-8px', '-8px']],
     // css-overflow-3 §5.1: an inline overflow past the edge ends in an ellipsis, with no count of lines stated
     ['text-autoresize-truncate', () => R.linesFromCss({ ...css('text-autoresize-truncate'), 'white-space': 'normal' }, 'text'), { truncate: true }],
-    // css-overflow-4 §5.4: the legacy line-clamp shows N lines, the last ending in an ellipsis
+    // css-overflow-4 §5.1.1: the legacy line-clamp shows N lines, the last ending in an ellipsis
     ['max-lines', () => R.linesFromCss({ display: '-webkit-box', '-webkit-box-orient': 'vertical', overflow: 'hidden', [caps.get('max-lines').css.match(/-webkit-line-clamp/)[0]]: '3' }, 'text'), { maxLines: 3, truncate: true }],
     // css-backgrounds-3 §4.1: one length on every corner, Figma's one cornerRadius
     ['radius-uniform', () => cornersOf(['8px', '8px', '8px', '8px'], 100, 50, cornerOf), { radius: 8 }],
     // css-text-decor-3 §2.1: line-through is a line through the middle, none is no line
     ['decoration-strikethrough', () => [text(camel(css('decoration-strikethrough'))).textDecoration, text({}).textDecoration], ['strikethrough', undefined]],
-    // css-color-4 §4.2: an alpha of 0.5 is that colour half through; §6.1: transparent paints nothing, no layer of it
+    // css-color-4 §4.2: an alpha of 0.5 is that colour half through; §6.3: transparent paints nothing, no layer of it
     ['fill-opacity', () => fills('rgba(255, 0, 0, 0.5)'), ['rgba(255, 0, 0, 0.5)']],
     ['fill-visible', () => [fills('transparent'), fills('rgb(255, 0, 0)')], [[], ['rgb(255, 0, 0)']]],
-    // css-color-4 §10: a colour in display-p3 or oklch is outside what an rgb() of it says, so its space is kept
+    // css-color-4 §10.4 and §9.4: a colour in display-p3 or oklch is outside what an rgb() of it says, so its space is kept
     ['color-space', () => [fills('color(display-p3 1 0 0)'), fills('oklch(0.6 0.2 30)')], [['color(display-p3 1 0 0)'], ['oklch(0.6 0.2 30)']]],
     // compositing-1 §3.4.1: normal is the initial value, no blend of its own, unlike multiply
     ['blend-pass-through', () => [R.blendFromCss(css('blend-pass-through')['mix-blend-mode']), R.blendFromCss('multiply')], [undefined, 'multiply']],

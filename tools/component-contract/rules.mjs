@@ -923,7 +923,7 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
   const per = (v, i, n) => { const xs = v ? splitTop(v).map((x) => x.trim()) : []; return xs.length ? xs[(n - 1 - i) % xs.length] : ''; };
   for (const [i, l] of layers.entries()) {
     // an image: Figma's image fill, by how it is sized (fillCss writes it so)
-    // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §3.9,
+    // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §2.9,
     // https://drafts.csswg.org/css-backgrounds-3/#background-size), is no scale mode Figma has: said, never FILL taken)
     if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) fills.push('IMAGE:TILE'); else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized ${sz || 'auto'}, no scale mode Figma has)`); continue; }
     // (a repeating gradient is stripes, never one Figma gradient)

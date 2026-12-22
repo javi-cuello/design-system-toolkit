@@ -274,7 +274,7 @@ export function walkPage({
               e.layout = { ...flowOf(s, px), align: A[s.justifyContent] || s.justifyContent, crossAlign: A[s.alignItems] || s.alignItems };
             }
             // a grid (css.mjs: Figma's grid layout), never a text's blocks of paragraphs (css.mjs's grid of them, whose row gap
-            // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-align-3 §8.1), its tracks
+            // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-gaps-1 §2.1), its tracks
             // read in from-code-run.mjs from the sheet as written (rules.mjs gridFromSheet), never the browser's resolved list, which holds
             // implicit tracks too (css-grid-1 §7.2.6)
             else if (/grid/.test(s.display) && e.kind !== 'text' && !n.querySelector(':scope > [data-paragraph]')) {
