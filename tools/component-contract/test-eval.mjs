@@ -1905,7 +1905,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
 // (a drawing is kept only where its reading names its set and the file drawn into still holds it: a stored walk of a set
 // with this id, and a file that holds every one)
 const { packWalked: packSet } = await import('./to-figma.mjs');
-const walkOf = (id) => ({ walked: packSet({ id }) }), HOLDS = { stands: new Proxy({}, { get: () => true }), version: 'v1' };
+const walkOf = (id) => ({ walked: packSet({ id, variants: [{ id: `${id}/v` }] }) }), HOLDS = { stands: new Proxy({}, { get: () => true }), version: 'v1' };
 const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeFileSync(f, JSON.stringify({ collections: {} })); return f; };
 
 // draw: a reading that kept its walked drawing is kept while what it would draw and the walk are its
@@ -2052,15 +2052,16 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
 const say = (l) => fs.writeSync(1, l + '\\n'), as = (src) => 'data:text/javascript,' + encodeURIComponent(src), state = () => JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 globalThis.fetch = async (u) => { u = String(u); const s = state(), json = (b, status = 200) => new Response(JSON.stringify(b), { status });
   if (/\\/versions/.test(u)) return json({ versions: [{ id: 'v1', created_at: '2026-01-01' }] });
+  if (/plugin_data=shared/.test(u)) return s.status ? json({}, s.status) : json({ version: s.version, document: { children: ['chip', 'tag'].map((f) => ({ name: f, sharedPluginData: { 'toolkit.roundtrip': { drawings: JSON.stringify({ by: { [f]: (s.superseded || []).includes('9:' + f) && !globalThis.redrew?.has('9:' + f) ? '8:' + f : '9:' + f }, all: [] }) } } })) } });
   if (/\\?depth=1&/.test(u)) { say('TARGET ' + u); return json({ document: {} }); }
   if (!/\\/nodes\\?/.test(u)) return json({ meta: { components: [{ updated_at: 'p1' }], styles: [] } });
   say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, ''));
   if (s.status) return json({}, s.status);
-  return json({ version: s.version, nodes: Object.fromEntries(new URL(u).searchParams.get('ids').split(',').filter((id) => id !== s.omits).map((id) => [id, (s.gone || []).includes(id) && !globalThis.redrew?.has(id) ? null : { document: { id } }])) }); };
+  return json({ version: s.version, nodes: Object.fromEntries(new URL(u).searchParams.get('ids').split(',').filter((id) => id !== s.omits).map((id) => [id, (s.gone || []).includes(id) && !globalThis.redrew?.has(id) ? null : { document: { id, type: 'COMPONENT_SET', children: (s.moved || []).includes(id) && !globalThis.redrew?.has(id) ? [] : [{ id: id + '/v' }] } }])) }); };
 globalThis.toFigma = (args) => { const at = (k) => args[args.indexOf(k) + 1], f = at('--folder');
   if (args.includes('--lookup')) { fs.writeFileSync(at('--lookup'), '{}'); return { ok: true, out: 'keys looked up once\\n' }; }
   if (args.includes('--run')) { say('DREW ' + f); say('PASSED ON ' + process.env.TOOLKIT_TARGET_READ); (globalThis.redrew ||= new Set()).add('9:' + f); return { ok: true, out: 'drawn set 9:' + f + '\\n' }; }
-  fs.writeFileSync(path.join(${JSON.stringify(path.join(home, 'round-trip'))}, f + '.roundtrip.json'), JSON.stringify({ rows: [], combinations: 1, geometry: [], walked: gzipSync(JSON.stringify({ id: '9:' + f })).toString('base64') }));
+  fs.writeFileSync(path.join(${JSON.stringify(path.join(home, 'round-trip'))}, f + '.roundtrip.json'), JSON.stringify({ rows: [], combinations: 1, geometry: [], walked: gzipSync(JSON.stringify({ id: '9:' + f, variants: [{ id: '9:' + f + '/v' }] })).toString('base64') }));
   return { ok: true, out: f + " as drawn, against the library's own: the same\\n" }; };
 const stands = {
   './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; import { draw as real } from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => real(w, l, into, only, { ...o, run: toFigma });"),
@@ -2087,6 +2088,10 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   ok('eval --draw: …nor does an answer that leaves a drawing out, neither there nor gone', r.rc === 1 && r.drew === '' && /leaves out 9:tag/.test(r.out), r.out);
   r = go({ version: 'v3', gone: ['9:tag'] }, 'tag');
   ok('eval --draw: a drawing deleted from the file is drawn again, said why, and its version noted once it stands', r.rc === 0 && r.drew === 'tag' && r.asked.length === 2 && /drawn again, deleted from the scratch file: tag/.test(r.out) && !/tag: unchanged since/.test(r.out), r.out);
+  r = go({ version: 'v3', moved: ['9:tag'] }, 'tag');
+  ok('eval --draw: a set one of whose variants was deleted or moved out by hand is drawn again, said why', r.rc === 0 && r.drew === 'tag' && /drawn again, its variants in the scratch file are not those drawn: tag/.test(r.out), r.out);
+  r = go({ version: 'v3', superseded: ['9:tag'] }, 'tag');
+  ok('eval --draw: a set still in the file that its page no longer records as current, a redraw stopped before its reading was kept, is drawn again', r.rc === 0 && r.drew === 'tag' && /drawn again, superseded in the scratch file by a later drawing: tag/.test(r.out), r.out);
   r = go({ version: 'v3', status: 403 }, '--redraw');
   ok('eval --draw: --redraw draws every one again, the file unread before it', r.rc === 0 && r.drew === 'chip,tag' && /^2 drawn again, --redraw: chip, tag$/m.test(r.out) && r.asked.length === 1, r.out);
   r = go({ version: 'v3' }, '--keep-unchanged');
@@ -2097,18 +2102,22 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
 
 // noteScratch, scratchNow and the REST read under them (rest-read.mjs nodesStand)
 { const { noteScratch, scratchNow } = await import('./eval-today.mjs'), { nodesStand } = await import('./rest-read.mjs');
-  const asked = [], fetch = async (u) => { asked.push(decodeURIComponent(String(u).split('ids=')[1].split('&')[0]).split(',').length); return new Response(JSON.stringify({ version: 'v', nodes: Object.fromEntries(new URL(String(u)).searchParams.get('ids').split(',').map((id) => [id, id === '1:7' ? null : {}])) })); };
-  const got = await nodesStand({ fileKey: 'F', token: 't', ids: Array.from({ length: 45 }, (_, i) => `1:${i}`), fetch });
-  ok('nodesStand: asked twenty at a time; null is gone, the rest stand', JSON.stringify(asked) === '[20,20,5]' && got.version === 'v' && Object.entries(got.stands).filter(([, v]) => !v).map(([k]) => k).join() === '1:7', { asked, got });
+  const asked = [], sets = Array.from({ length: 45 }, (_, i) => ({ id: `1:${i}`, variants: [`2:${i}`, `3:${i}`] })), RECORD = { 'toolkit.roundtrip': { drawings: JSON.stringify({ by: Object.fromEntries(sets.filter((x) => x.id !== '1:9').map((x) => [`S${x.id}`, x.id])), all: ['kept:1:9'] }) } };
+  const doc = (id) => { const i = id.split(':')[1]; return id === '1:7' ? null : { document: { id, type: 'COMPONENT_SET', children: [`2:${i}`, ...(id === '1:8' ? [] : [`3:${i}`]), ...(id === '1:10' ? ['4:1'] : [])].map((v) => ({ id: v })) } }; };
+  const fetch = async (u) => { u = String(u); if (/plugin_data=shared/.test(u)) return new Response(JSON.stringify({ version: 'v', document: { children: [{ name: 'P' }, { name: 'Q', sharedPluginData: RECORD }] } })); const ids = new URL(u).searchParams.get('ids').split(','); asked.push(ids.length); return new Response(JSON.stringify({ version: 'v', nodes: Object.fromEntries(ids.map((id) => [id, doc(id)])) })); };
+  const got = await nodesStand({ fileKey: 'F', token: 't', sets, fetch });
+  ok('nodesStand: asked twenty at a time; a set stands only as its page\'s current drawing, there, with the variants drawn and no other', JSON.stringify(asked) === '[20,20,4]' && got.version === 'v' && JSON.stringify(Object.entries(got.stands).filter(([, v]) => v !== true)) === JSON.stringify([['1:7', 'deleted from the scratch file'], ['1:8', 'its variants in the scratch file are not those drawn'], ['1:9', 'superseded in the scratch file by a later drawing'], ['1:10', 'its variants in the scratch file are not those drawn']]), { asked, got });
+  const one = await nodesStand({ fileKey: 'F', token: 't', sets: [{ id: '1:1', variants: ['1:1'] }], fetch: async (u) => new Response(JSON.stringify(/plugin_data/.test(String(u)) ? { document: { children: [{ sharedPluginData: RECORD }] } } : { nodes: { '1:1': { document: { id: '1:1', type: 'COMPONENT', children: [{ id: '5:5' }] } } } })) });
+  ok('nodesStand: a component alone is its own one variant, its layers never taken for variants', one.stands['1:1'] === true, one);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-noted-')), lockWas = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = path.join(home, 'lock');
   const where = { projectDir: home }; fs.mkdirSync(path.join(home, 'round-trip'));
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { into: 'F' }, chip: { into: 'G' }, old: { into: 'F' } } }));
   for (const [f, w] of [['tag', walkOf('1:1')], ['chip', walkOf('1:2')], ['old', {}]]) fs.writeFileSync(path.join(home, 'round-trip', `${f}.roundtrip.json`), JSON.stringify({ rows: [], ...w }));
-  const ids = []; await scratchNow(where, 'F', [], { token: 't', read: async (o) => { ids.push(...o.ids); return HOLDS; } });
-  ok('scratchNow: asks for the sets recorded in this file alone, one with no stored walk not asked', ids.join() === '1:1', ids);
-  const answers = [{ stands: { '1:1': false }, version: 'v8' }, { stands: { '1:1': true }, version: 'v9' }], opt = { token: 't', sleep: async () => {}, read: async () => answers.shift() };
+  const ids = []; await scratchNow(where, 'F', [], { token: 't', read: async (o) => { ids.push(...o.sets.map((x) => `${x.id} ${x.variants}`)); return HOLDS; } });
+  ok('scratchNow: asks for the sets recorded in this file alone, one with no stored walk not asked', ids.join() === '1:1 1:1/v', ids);
+  const answers = [{ stands: { '1:1': 'deleted from the scratch file' }, version: 'v8' }, { stands: { '1:1': true }, version: 'v9' }], opt = { token: 't', sleep: async () => {}, read: async () => answers.shift() };
   ok('noteScratch: the version is noted once the saved copy holds what was drawn, not before', await noteScratch(where, 'F', ['tag'], opt) === null && readTimes(home).files.F.version === 'v9', readTimes(home));
-  ok('noteScratch: a copy that never holds it, or cannot be read, notes nothing and says why', /did not hold every drawing/.test(await noteScratch(where, 'F', ['tag'], { ...opt, within: 0, read: async () => ({ stands: { '1:1': false }, version: 'v10' }) })) && await noteScratch(where, 'F', ['tag'], { ...opt, read: async () => ({ why: 'Figma answered 500' }) }) === 'Figma answered 500' && readTimes(home).files.F.version === 'v9');
+  ok('noteScratch: a copy that never holds it, or cannot be read, notes nothing and says why', /did not hold every drawing/.test(await noteScratch(where, 'F', ['tag'], { ...opt, within: 0, read: async () => ({ stands: { '1:1': 'deleted from the scratch file' }, version: 'v10' }) })) && await noteScratch(where, 'F', ['tag'], { ...opt, read: async () => ({ why: 'Figma answered 500' }) }) === 'Figma answered 500' && readTimes(home).files.F.version === 'v9');
   if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
