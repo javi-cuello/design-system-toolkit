@@ -27,8 +27,8 @@ const NUMBERS = /^(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*(\{\s*(?:(?:[\w$
 const DATE = /\b20\d\d-\d\d-\d\d\b/g, NOT_OURS = /(^|\/)(test-[^/]+|tests?|node_modules|vendor|fixtures?|sample)(\/|$)|\.min\.js$/;
 const LISTS = new Set(['waivers', 'exceptions', 'allowed', 'exempt']);
 const git = (root, args, input) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', input, maxBuffer: 1 << 29, stdio: ['pipe', 'pipe', 'inherit'] });
-const comment = (l) => /^\s*(\/\/|\/?\*)/.test(l) || /\*\/\s*$/.test(l);
-const unit = (name) => !bare(`const ${name} = 1;`).length; // (a unit or a version says itself, by its owner's rule)
+// (by their owner's rule: a line that says where the number under it comes from, and a unit or a version, which says itself)
+const comment = (l) => !bare(`${l}\nconst KEPT = 1;`).length, unit = (name) => !bare(`const ${name} = 1;`).length;
 
 /* The named numbers a line declares: [[name, value]]. */
 export function numbersOf(line) {
@@ -106,10 +106,10 @@ function revisions(root, file) {
 export function read(root) {
   if (git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true') throw new Error(`${root} has no whole history, so no change can be dated`);
   const tracked = git(root, ['ls-files', '-z']).split('\0').filter((f) => f && !NOT_OURS.test(f) && fs.existsSync(path.join(root, f)));
-  const text = (f) => fs.readFileSync(path.join(root, f), 'utf8'), log = changes(root), today = git(root, ['log', '-1', '--format=%as']).trim();
+  const log = changes(root), today = git(root, ['log', '-1', '--format=%as']).trim();
   const items = [], why = [], push = (item, lack) => { items.push({ ...item, bad: lack ? 1 : 0 }); if (lack) why.push(`${item.file} · ${item.what}: ${lack}`); };
   for (const file of tracked.filter((f) => /\.[mc]?js$/.test(f))) {
-    const seen = new Set(), src = text(file);
+    const seen = new Set(), src = fs.readFileSync(path.join(root, file), 'utf8');
     for (const b of boundsOf(src)) {
       if (seen.has(b.name)) continue;
       seen.add(b.name);
@@ -120,8 +120,10 @@ export function read(root) {
     }
   }
   const bounds = items.length;
-  for (const file of tracked.filter((f) => f.endsWith('.json') && /"(reason|waivers|exceptions|allowed|exempt)"/.test(text(f)))) {
-    const now = waiversOf(text(file)), first = new Map();
+  for (const file of tracked.filter((f) => f.endsWith('.json'))) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    if (!/"(reason|waivers|exceptions|allowed|exempt)"/.test(src)) continue;
+    const now = waiversOf(src), first = new Map();
     if (now.some((w) => w.date && w.reason)) for (const r of revisions(root, file)) {
       let was; try { was = waiversOf(r.text); } catch { continue; } // (a revision that never parsed holds no waiver)
       for (const w of was) { if (!first.has(w.key)) first.set(w.key, new Map()); for (const c of w.covers) if (!first.get(w.key).has(c)) first.get(w.key).set(c, r.day); }
