@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.114.3 (2026-12-22): §D 13's review row: a third round's prompt carries a `Class:` line beside its `Root cause:` line, whoever made the fixes.
 - 2.114.2 (2026-12-21): §D 15 *Checked:* says what discovery finds, and that the rest is listed by hand.
 - 2.114.1 (2026-12-21): §D 15 *Checked:* for the list of translators, `translators.json`; what each writes stays *Reviewed:*.
 - 2.114.0 (2026-12-21): §D 15 widened from a token or name to every fact a translator writes: a gap named or a value marked, both counted and kept out of done.

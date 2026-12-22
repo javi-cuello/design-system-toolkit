@@ -551,7 +551,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const rv = (id, prompt, msg) => { const rec = at(withId(review({ prompt }), id)); if (msg) rec.message.id = msg; return rec; };
   const on = (t, id, extra = '', msg) => rv(id, `Review the diff in ${W(t)}${extra}`, msg);
   const next = (prompt, id = 'next') => ({ id, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt } });
-  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.';
+  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
   // a session the test feeds a step at a time, the tree changed on disk between steps
   const flow = () => { const s = session([user('fix it')]); return { ...s, add: (...recs) => { fs.appendFileSync(s.file, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return advance(s.id, s.file, RS); }, gate: (prompt, cwd = R) => planGate(s.id, s.file, RS, next(prompt), cwd) }; };
 
@@ -568,7 +568,11 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   touch('w1');
   assert.match(String(s.gate(`Review ${W('w1')}`)), /^Third review round of w1:[\s\S]*Root cause:/, 'two rounds, the tree changed, a third without a root cause: refused');
   assert.match(String(s.gate(`Review ${W('w1')}\nRoot cause: tbd`)), /^Third review round/, 'a placeholder is not a root cause');
-  assert.equal(s.gate(`Review ${W('w1')}${ROOT}`), null, 'with its root cause named, the third round runs');
+  // report a26788bc: fixes made in the session have no fix brief, so the review itself names every reader of the fact
+  const [cause, cls] = ROOT.trim().split('\n');
+  assert.match(String(s.gate(`Review ${W('w1')}\n${cause}`)), /^Third review round of w1:[\s\S]*Class:/, 'a root cause without its class: refused');
+  assert.match(String(s.gate(`Review ${W('w1')}\n${cls}`)), /^Third review round of w1:/, 'a class without its root cause: refused');
+  assert.equal(s.gate(`Review ${W('w1')}${ROOT}`), null, 'with its root cause and its class named, the third round runs');
   assert.equal(s.gate(`Review ${W('w2')}`), null, 'another tree has its own rounds');
   assert.equal(s.gate(`Review ${W('w1', R2)}`), null, 'one name in another repo is another tree');
   assert.match(String(s.gate('Review branch worktree-w1')), /^Third review round of w1:/, 'a tree named by its branch is the same tree');
@@ -1897,7 +1901,7 @@ test('review cap: after the Root-cause round, a further review is refused until 
   let clock = Date.now() - 3600 * 1000, k = 0;
   const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
   const touch = () => fs.appendFileSync(path.join(W, 'a.mjs'), `x${k++}\n`);
-  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.';
+  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
   const on = (id, extra = '') => at(withId(review({ prompt: `Review the diff in ${W}${extra}` }), id));
   const s = session([user('fix it')]);
   const add = (rec) => { fs.appendFileSync(s.file, JSON.stringify(rec) + '\n'); return advance(s.id, s.file, [R]); };

@@ -173,6 +173,8 @@ export function reviewLaunch(input = {}) {
    never counted as a review, until its prompt carries a "Root cause:" line: what the earlier rounds' findings share,
    and why the change now addresses it. Refused rather than said, as every gate here: a note beside the call is read and
    passed, as the rounds' own findings were.
+   It carries a "Class:" line too (CLASS below): fixes made in the session itself have no fix brief to ask for one, and
+   three reviews in a row each found the mirror of the fix before it (2026-12-22, report a26788bc).
    A round opens with the tree's state read from the tree itself (treeSig: its HEAD, its status and the content of each
    changed file, one git call), and a later review opens the next round only if that state has changed since: a failed
    edit, a refused call, a script's write, a subagent's and a commit are all seen or not as the tree shows them, never
@@ -269,9 +271,9 @@ export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
 }
 // the review joins the tree's open round: it is in it, launched in the same message, or the tree has not changed since
 const joins = (st, t, c, msg, sigs) => { const r = st.rounds[t]; return !!r && ((c.id && r.ids.includes(c.id)) || (msg && r.msgs.includes(msg)) || !moved(st, t, sigs)); };
-// the trees whose third (or later) round this review would open, its prompt naming no root cause
+// the trees whose third (or later) round this review would open, its prompt lacking its root cause or its class
 export function rootless(st, c, trees, msg, sigs = {}) {
-  if (ROOT_CAUSE.test(promptOf(c))) return [];
+  if (ROOT_CAUSE.test(promptOf(c)) && CLASS.test(promptOf(c))) return [];
   return trees.filter((t) => st.rounds[t]?.n >= ROUNDS && !joins(st, t, c, msg, sigs));
 }
 /* A fix brief after a tree's second review round names the fact's whole class. Four review rounds on one fact
@@ -321,7 +323,7 @@ export function messageOf(transcript, id) {
 const isRound = (r) => !!r && !Array.isArray(r) && Number.isFinite(r.n) && Array.isArray(r.ids) && Array.isArray(r.msgs) && typeof r.sig === 'string';
 const shown = (keys) => [...new Set(keys.map((k) => path.basename(k)))].join(', ');
 export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${ROUNDS} rounds already reviewed it, the tree changed after each, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
-  + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Until then the review is refused and never counted as one.';
+  + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Under it put a line "Class: <the fact the findings are about; each reader or state of it, file:line, and whether it is fixed or why not; for a comparison, every pair of its two sides\' states>", found by grep, whoever made the fixes. Until it has both, the review is refused and never counted as one.';
 // the refused reviews' trees, those of the repo a push names
 const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
 /* The plan's brief is its own UserPromptSubmit entry (hooks.mjs brief): where prompt is wired and brief not, a start
@@ -349,7 +351,7 @@ export function reviewHookGap(files) {
       if (ok) return '';
     }
   }
-  return found ? 'The edit hook\'s PreToolUse matcher leaves out Agent, so a third review round without a "Root cause:" line is not refused, only left uncounted (gates.mjs rootless). Add Agent|Task|Skill|Workflow to its matcher, as tools/claude-hooks/README.md (Install) shows.' : '';
+  return found ? 'The edit hook\'s PreToolUse matcher leaves out Agent, so a third review round without its "Root cause:" and "Class:" lines is not refused, only left uncounted (gates.mjs rootless). Add Agent|Task|Skill|Workflow to its matcher, as tools/claude-hooks/README.md (Install) shows.' : '';
 }
 
 const lineCount = (s) => (s ? String(s).split('\n').length : 0);
