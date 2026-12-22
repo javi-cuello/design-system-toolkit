@@ -465,7 +465,7 @@ function sweepTrial() {
    in the one or the other): a reading in the copy says nothing of the original's there. Report 1a74bc64, 2026-12-22: two
    units read clean in a trial whose library had been taken again, and the measured copy, still on the older specs, was
    then measured for a batch landed on that reading. The original is the first that is no trial copy itself, which copy()
-   records, so a trial of a trial outlives the one between. null outside a trial copy; one made before this mark, or in
+   records, so a trial of a trial outlives the one between; a source trial with no mark is taken for the original. null outside a trial copy; one made before this mark, or in
    the machine's temp folder, says nothing; a spec that is there and does not read is not called different. */
 const FROM = '.trial-from';
 const fromOf = (comps) => {

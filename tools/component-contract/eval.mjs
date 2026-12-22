@@ -3496,10 +3496,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const line of said) console.log(line);
     if (refused.length) { console.error(`no such component: ${refused.join(', ')} (one folder name per argument)`); process.exit(2); } }
   // a trial copy's reading stands for its original only where both hold the same stored specs, those of the components it
-  // places included: said before any is read (figma.json alone: a contract kept apart from its spec is not compared)
+  // places included: said before any is read (figma.json alone: a contract kept apart from its spec
+  // is not compared, and a placed component with no contract.json is not found)
   if ((self || second || refreshing) && where.paths.components && fs.existsSync(where.paths.components)) {
     const x = req('../shared/trial.cjs').specsApart(where.paths.components, argv.length ? withPlaced(where.paths.components, argv) : contracts(where).map(({ folder }) => folder));
-    if (x && x.apart.length) console.log(`warning: ${x.apart.length} stored figma.json read here differ(s) from the original's (${x.from}), so a reading of one, or of what places it, says nothing of the one there: ${x.apart.join(', ')}`); }
+    if (x && x.apart.length) console.log(`warning: ${x.apart.length} stored figma.json, among those asked for and what they place, differ(s) from the original's (${x.from}), so a reading of one, or of what places it, says nothing of the one there: ${x.apart.join(', ')}`); }
   // the official contracts as today's derive.cjs writes them: one written by an older derive (a change to it since, the
   // store not rewritten) holds the design side to yesterday's rules while the reading takes today's, so the long legs
   // refuse, and the short ones say so

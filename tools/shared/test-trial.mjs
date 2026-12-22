@@ -357,18 +357,25 @@ try {
   // (copied with git's own list of files, so the copy is made a repo first, as a trial's source must be)
   spawnSync('git', ['-C', path.join(made, 'px'), 'init', '-q']); spawnSync('git', ['-C', path.join(made, 'px'), 'add', '.']);
   const againC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(again)} })`], { TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
-  const line = (...names) => node([path.join(cc, 'eval.mjs'), '--project', 'px', '--self', ...names], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock-apart') });
+  const leg = (flag, ...names) => node([path.join(cc, 'eval.mjs'), '--project', 'px', flag, ...names], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock-apart') });
   // (and a component that places the retaken one, its own spec in neither copy)
   const holder = path.join(compsOf(path.join(made, 'px')), 'holder'); fs.mkdirSync(holder);
   fs.writeFileSync(path.join(holder, 'contract.json'), JSON.stringify({ contract: 1, component: 'Holder', figma: { name: 'Holder' }, props: {}, anatomy: { root: { kind: 'container' }, act: { kind: 'instance', component: 'Button', parent: 'root', order: 0 } }, variants: [] }));
-  const lines = [line('button'), line('holder'), line()];
+  const lines = [leg('--self', 'button'), leg('--self', 'holder'), leg('--self'), leg('--second', 'button'), leg('--refresh', 'button')];
+  // (a spec only the original holds is no reading of this copy's, and one that is there and does not read is not called different)
+  const alone = path.join(compsOf(repo), 'alone'); fs.mkdirSync(alone); fs.writeFileSync(path.join(alone, 'figma.json'), '{}');
+  const lineAlone = leg('--self'); fs.rmSync(alone, { recursive: true });
+  fs.rmSync(spec); fs.mkdirSync(spec);
+  const unread = apartOf(path.join(made, 'px'));
+  fs.rmdirSync(spec); fs.writeFileSync(spec, was + '\n');
   fs.rmSync(holder, { recursive: true });
   fs.renameSync(path.join(made, 'px'), path.join(made, 'px-swept'));
   const chained = apartOf(path.join(again, 'px')); // (the copy between them gone)
   fs.renameSync(path.join(made, 'px-swept'), path.join(made, 'px'));
   fs.writeFileSync(spec, was);
   ok('specsApart: a fresh copy holds its original\'s specs, one retaken since is named, and a copy of that copy is held to the first original', same && same.apart.length === 0 && retaken.apart.join() === 'button' && againC.status === 0 && chained.apart.join() === 'button' && fs.realpathSync(chained.from) === fs.realpathSync(compsOf(repo)), JSON.stringify({ same, retaken, chained }) + said(againC));
-  ok('eval.mjs --self in a trial names the spec that differs from the original\'s: asked for, placed by the one asked for, and with none named', lines.every((r) => /^warning: 1 stored figma\.json read here differ.*: button$/m.test(r.stdout)), lines.map(said).join('\n'));
+  ok('eval.mjs --self in a trial names the spec that differs from the original\'s: asked for, placed by the one asked for, with none named, by --second and by --refresh, and none this copy lacks', [...lines, lineAlone].every((r) => /^warning: 1 stored figma\.json, among .*: button$/m.test(r.stdout)), [...lines, lineAlone].map(said).join('\n'));
+  ok('specsApart: a spec that is there and does not read is not called different', unread.apart && unread.apart.length === 0, JSON.stringify(unread));
   ok('specsApart: the original itself is no trial copy, nor is a project with no store', apartOf(repo) === null && node(['-e', `process.exit(require(${JSON.stringify(trialCjs)}).specsApart(undefined, []) === null ? 0 : 1)`]).status === 0);
   // (a copy cp'd into the marked root beside it, and a cp -r of the whole copy, which carries its mark: report 3ebe0805's
   // review, both written before the mark named its root and the folders copy() made)
