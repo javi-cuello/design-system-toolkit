@@ -119,7 +119,7 @@ export const FIELDS = [
   { contract: 'visible', rest: 'boundVariables.visible', how: 'bound' },
   { spec: 'modes', rest: 'explicitVariableModes', how: 'bound' },
   { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, linear gradient, image), styles.fill', how: 'value' },
-  { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap', how: 'value' },
+  { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap, strokeJoin', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap, strokeJoin', how: 'value' },
   { spec: 'strokesInLayout', contract: 'border.inLayout', rest: 'strokesIncludedInLayout', how: 'where-stated' },
   { spec: 'effect, effects', contract: 'shadow', rest: 'styles.effect, effects', how: 'value' },
   { spec: 'arc', contract: 'arc', rest: 'arcData', how: 'value' },
@@ -301,6 +301,9 @@ export const UNNAMED = '@unnamed';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
 // (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
 const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
+// a stroke's join, which REST leaves out at MITER, Figma's default: null there, and against a walk before 0.144.0, which
+// recorded none
+const joinOf = (n, ctx) => (n.strokeJoin && n.strokeJoin !== 'MITER' && (!ctx.walk || !versionLess(ctx.walk, '0.144.0')) ? n.strokeJoin : null);
 // REST's names for an overridden field where the plugin API's differ
 const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID: 'reactions', transitionDuration: 'reactions', transitionEasing: 'reactions' };
 // (the overrides that open an instance, as the walk that stored it reads them: since 0.101.0 its own props, name and
@@ -360,6 +363,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   if (Array.isArray(n.strokeDashes) && n.strokeDashes.length) o.dashed = n.strokeDashes.map(r2);
   const strokes = (n.strokes || []);
   if (n.strokeCap && n.strokeCap !== 'NONE' && strokes.length) o.strokeCap = n.strokeCap;
+  if (strokes.length && joinOf(n, ctx)) o.strokeJoin = joinOf(n, ctx);
   if (n.type === 'ELLIPSE' && n.arcData) {
     const a = n.arcData, deg = (r) => Math.round((r * 180) / Math.PI * 100) / 100;
     if (a.innerRadius || Math.abs(a.endingAngle - a.startingAngle - 2 * Math.PI) > 1e-6) o.arc = { start: deg(a.startingAngle), end: deg(a.endingAngle), inner: Math.round(a.innerRadius * 1000) / 1000 };
@@ -715,6 +719,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (n.strokeAlign === 'CENTER') e.border.align = 'center'; else if (n.strokeAlign === 'OUTSIDE') e.border.align = 'outside';
     if (Array.isArray(n.strokeDashes) && n.strokeDashes.length) e.border.dash = n.strokeDashes.map(r2);
     if (n.strokeCap && n.strokeCap !== 'NONE') e.border.cap = n.strokeCap.toLowerCase();
+    if (joinOf(n, ctx)) e.border.join = joinOf(n, ctx).toLowerCase();
     if ('strokesIncludedInLayout' in n) e.border.inLayout = n.strokesIncludedInLayout || undefined;
   }
   const radii = n.rectangleCornerRadii;

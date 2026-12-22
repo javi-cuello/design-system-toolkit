@@ -402,6 +402,11 @@ const capped = await walk({ ...box("Line", "VECTOR"), strokes: [{ type: "SOLID",
 // covers walk: stroke-cap
 ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's rounded ends", JSON.stringify(half.arc) === '{"start":0,"end":180,"inner":0.5}' && !("arc" in whole) && capped.strokeCap === "ROUND");
 
+// 0.144.0: how a stroke turns its corners was not read, so a rounded or cut join drew back square
+{ const ink = [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], join = async (j, strokes = ink) => (await walk({ ...box("Line", "VECTOR"), strokes, strokeJoin: j }, 1)).strokeJoin;
+  ok("a stroke's join is kept where it is not Figma's default, never where no stroke is drawn, and one that varies along a vector is said",
+    await join("ROUND") === "ROUND" && await join("BEVEL") === "BEVEL" && await join("MITER") === undefined && await join("ROUND", []) === undefined && await join(Symbol("mixed")) === "MIXED"); }
+
 // 0.85.0: a vector's outline was not read, so a dot drawn back as a square of its size compared the same
 {
   const shape = (data, windingRule = "NONZERO") => walk({ ...box("Dot", "VECTOR"), width: 8, height: 8, vectorPaths: [{ windingRule, data }] }, 1);

@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.132] - 2026-12-22
+### Changed
+- Synced with design-system-snapshot 0.144.0: a stroke's join is kept where it is not Figma's default.
+
 ## [0.25.131] - 2026-12-22
 ### Changed
 - Synced with design-system-snapshot 0.143.0: a variable only an unplaced variant of another library's placed component binds counts as bound; a component whose bindings could not be read is said.

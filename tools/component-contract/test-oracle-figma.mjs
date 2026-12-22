@@ -130,6 +130,12 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, undefined, 'all hidden, walk 0.99.1: no effect');
   assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.0' }, 1, parent, 0).effect, 'literal', 'all hidden, walk 0.99.0: the word, as it stored it');
   assert.equal(restWalk(fx(true), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, 'literal', 'one shown: the word');
+  // a stroke's join, which REST leaves out at MITER: held from walk 0.144.0 on, which began recording it; never of an earlier one
+  const joined = { ...frame, strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], strokeWeight: 2, strokeAlign: 'CENTER', strokeJoin: 'ROUND' };
+  assert.equal(restWalk(joined, { ...ctx, walk: '0.144.0' }, 1, parent, 0).strokeJoin, 'ROUND', 'walk 0.144.0: the join is held');
+  assert.equal(restWalk(joined, { ...ctx, walk: '0.143.0' }, 1, parent, 0).strokeJoin, undefined, 'walk 0.143.0: it recorded none, so none is held against it');
+  assert.equal(restPart(joined, parent, { ...ctx, walk: '0.144.0' }, {}).border.join, 'round', 'the contract side too');
+  assert.ok(!('join' in restPart(joined, parent, { ...ctx, walk: '0.143.0' }, {}).border), 'and not of a contract derived from an earlier walk');
   const ring = { ...frame, effects: [{ type: 'DROP_SHADOW', visible: true, radius: 0, spread: 0, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { spread: { type: 'VARIABLE_ALIAS', id: 'v' } } }] };
   // covers oracle: bound-effect shadow-spread
   assert.deepEqual(restWalk(ring, ctx, 1, parent, 0).effects, ['DROP_SHADOW:spread'], 'a bound spread a colour re-bind stored as 0 is a spread, as the walk tags it');
@@ -223,7 +229,7 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
 {
   const said = FIELDS.map((f) => `${f.spec || ''}, ${f.contract || ''}`).join(', ');
   const words = new Set(said.split(/[^A-Za-z.]+/).filter(Boolean));
-  const walkKeys = ['name', 'type', 'w', 'h', 'x', 'y', 'index', 'visual', 'layout', 'pad', 'gap', 'wrap', 'crossGap', 'firstOnTop', 'align', 'sizing', 'absolute', 'constraints', 'minWidth', 'radius', 'smoothing', 'mask', 'opacity', 'bindings', 'modes', 'clips', 'blendMode', 'dashed', 'strokeCap', 'arc', 'flip', 'rotation', 'fills', 'fillStyle', 'strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'effect', 'effects', 'text', 'textStyle', 'fontSize', 'textAlign', 'textAutoResize', 'truncate', 'maxLines', 'textCase', 'textDecoration', 'textAlignVertical', 'letterSpacing', 'lineHeight', 'instanceOf', 'instanceOfKey', 'props', 'overrides'];
+  const walkKeys = ['name', 'type', 'w', 'h', 'x', 'y', 'index', 'visual', 'layout', 'pad', 'gap', 'wrap', 'crossGap', 'firstOnTop', 'align', 'sizing', 'absolute', 'constraints', 'minWidth', 'radius', 'smoothing', 'mask', 'opacity', 'bindings', 'modes', 'clips', 'blendMode', 'dashed', 'strokeCap', 'strokeJoin', 'arc', 'flip', 'rotation', 'fills', 'fillStyle', 'strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'effect', 'effects', 'text', 'textStyle', 'fontSize', 'textAlign', 'textAutoResize', 'truncate', 'maxLines', 'textCase', 'textDecoration', 'textAlignVertical', 'letterSpacing', 'lineHeight', 'instanceOf', 'instanceOfKey', 'props', 'overrides'];
   for (const k of walkKeys.filter((x) => x !== 'name')) assert.ok(words.has(k), `FIELDS lists the walk's ${k}`);
   for (const k of ['kind', 'width', 'height', 'background', 'color', 'border', 'radius', 'overflow', 'position', 'content', 'typography', 'autoResize', 'verticalAlign', 'component', 'key', 'with', 'swappedBy', 'shadow', 'blend', 'visible']) assert.ok(words.has(k) || said.includes(k), `FIELDS lists the contract's ${k}`);
   const nc = NOT_CHECKABLE.map((x) => x.field).join(' ');

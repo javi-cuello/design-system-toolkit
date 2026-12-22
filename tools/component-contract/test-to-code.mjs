@@ -904,6 +904,18 @@ ok('a stroke whose weight the contract does not record is said, never drawn at 1
   ['outline', 'border', 'border-top', 'stroke-width', 'box-shadow'].every((p) => !(p in decl({ border: { color: 'C/line' } }))) && declarations({ border: { color: 'C/line' } }, {}, names).unread.some((u) => /weight the contract does not record/.test(u))
   && !('stroke-width' in decl({ kind: 'graphic', border: { color: 'C/line' } }, { vector: true })) && declarations({ kind: 'graphic', border: { color: 'C/line' } }, { vector: true }, names).unread.some((u) => /weight/.test(u))
   && decl({ border: { color: 'C/line', sides: { top: 2, end: 2, bottom: 2, start: 2 } } })['box-shadow'] === 'inset 0 0 0 2px var(--c-line)');
+// a stroke's join (snapshot 0.144.0, report 469ef619): on a vector the path's own; on a box it shows only where a square
+// corner's stroke reaches outside it, ROUND drawn by the outline of a corner all but square, any other said; none
+// recorded, or Figma's default, writes what it did
+{ const at = (border, more = {}, how = {}) => declarations({ kind: 'graphic', width: 80, height: 40, ...more, border: { color: 'C/line', width: 2, ...border } }, how, names);
+  const d = (r) => Object.fromEntries(r.decls), said = (r) => r.unread.filter((u) => /^border\.join/.test(u)).length, same = (b, more, how) => JSON.stringify(at({ ...b, join: 'round' }, more, how)) === JSON.stringify(at(b, more, how));
+  const v = (join) => at({ join }, {}, { vector: true });
+  ok('a vector\'s stroke turns its corners as the design\'s do, and a join no one word says is said', d(v('round'))['stroke-linejoin'] === 'round' && d(v('bevel'))['stroke-linejoin'] === 'bevel' && !('stroke-linejoin' in d(v('miter'))) && !('stroke-linejoin' in d(v('mixed'))) && said(v('mixed')) === 1 && !said(v('round')));
+  const round = at({ align: 'center', join: 'round' });
+  ok('a round join on a square box is its outline round a corner all but square', d(round)['border-radius'] === '0.01px' && d(round).outline === '2px solid var(--c-line)' && !said(round), JSON.stringify(round));
+  ok('…a stroke inside, a round corner and an ellipse draw no join, so say none', same({}) && same({ align: 'outside' }, { radius: 4 }) && same({ align: 'outside' }, { shape: 'ellipse' }) && same({ align: 'outside' }, { radius: [1, 2, 3, 4] }));
+  ok('…and one CSS draws otherwise is said, the stroke drawn as it was', [at({ align: 'outside', join: 'bevel' }), at({ align: 'center', width: 1.5, join: 'round' }), at({ align: 'outside', join: 'round' }, { radius: [0, 4, 4, 0] }), at({ align: 'outside', join: 'round' }, { radius: 'Radius/s' }), at({ align: 'outside', dash: [2, 2], join: 'round' })].every((r) => said(r) === 1 && !/0\.01px/.test(JSON.stringify(r.decls)))
+    && JSON.stringify(at({ align: 'outside', join: 'bevel' }).decls) === JSON.stringify(at({ align: 'outside' }).decls) && JSON.stringify(at({ align: 'outside', join: 'miter' })) === JSON.stringify(at({ align: 'outside' }))); }
 // (2026-12-11, S2 NG-b review: an absolute part with neither constraints nor a point was drawn centred; none, said)
 { const free = declarations({ kind: 'container', position: 'absolute' }, {}, names);
   ok('a part out of the flow with neither constraints nor a point is placed at no inset and said, never centred',
@@ -1267,6 +1279,17 @@ ok('a bare box that clips what it holds keeps its corners at focus', !/calc\(var
         if (diff) off.push(`${JSON.stringify([root, ring])}: ${diff} channels off`);
       }
       ok('in Chrome the ring drawn at focus is the design\'s layer pixel for pixel: corner 4 or 2 clear 4 of a square box, bare or painted; square about a rounded box; the box\'s own corner 4 clear; across or outside its edge, a border at the stroke\'s outer edge grown by its reach', !off.length, off.join('; '));
+      // a round join on a square box: Figma's outer corner a quarter circle of the stroke's reach, its inner square
+      // (figma-fact:ring-stroke-corner-grows)
+      const turned = [];
+      for (const [align, edge] of [['outside', 8], ['center', 4]]) {
+        const { decls } = declarations({ kind: 'graphic', width: 80, height: 40, border: { color: '#000000', width: 8, align, join: 'round' } }, {}, names);
+        const got = await pixels(`.ds-sq{width:80px;height:40px;${decls.filter(([p]) => /^(outline|border)/.test(p)).map(([p, v]) => `${p}:${v}`).join(';')}}`, false);
+        const want = await pixels('', false, `.ref{position:absolute;left:${40 - edge}px;top:${40 - edge}px;width:${80 + 2 * edge}px;height:${40 + 2 * edge}px;box-sizing:border-box;border:8px solid #000;border-radius:${edge}px}`);
+        const diff = got.reduce((t, v, i) => t + (Math.abs(v - want[i]) > 8 ? 1 : 0), 0);
+        if (diff) turned.push(`${align}: ${diff} channels off`);
+      }
+      ok('in Chrome a square box\'s stroke with a round join is round outside by its reach and square inside, across its edge and outside it', !turned.length, turned.join('; '));
     } finally { await browser.close(); }
   } }
 // (2026-12-11, S2 NG-b, no-guess row 91: a ring stroked at a weight per side, all one, and no one width said was drawn

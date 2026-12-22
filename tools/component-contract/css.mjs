@@ -353,6 +353,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       if (b.cap === 'round' || b.cap === 'square') put('stroke-linecap', b.cap);
       // (Figma's NONE is SVG's butt, its default: nothing written)
       else if (b.cap && b.cap !== 'none') unread.push(`border.cap (${b.cap}: no SVG line cap draws it)`);
+      if (b.join === 'round' || b.join === 'bevel') put('stroke-linejoin', b.join);
+      // (Figma's MITER is SVG's default: nothing written)
+      else if (b.join && b.join !== 'miter') unread.push(`border.join (${b.join}: no one SVG line join draws it)`);
       if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '));
       else if (b.dash) unread.push('border.dash (no pattern recorded)');
     }
@@ -365,6 +368,16 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (angular) unread.push(...(angular.unread || ['border (an angular gradient stroke on a part whose ::after is not its own)']));
   else if (listed) unread.push('border (a list of stroke paints, which no one CSS stroke channel draws)');
   const ch = vector || angular || listed ? null : strokeChannel(e);
+  // how a box's stroke turns its corners, where that shows: a square corner whose stroke reaches outside it
+  // (figma-fact:ring-stroke-corner-grows). ROUND is a quarter circle of the reach, which Chrome's outline draws round any
+  // corner not square, so the box's is written all but square; its box-shadow stays square there, and an outline's corner
+  // is each browser's own (CSS UI 4, https://drafts.csswg.org/css-ui-4/#outline-props). BEVEL is a straight cut, which
+  // only corner-shape draws, not in every browser (https://developer.mozilla.org/docs/Web/CSS/corner-shape): said
+  if (ch && b.join && b.join !== 'miter' && (b.align || 'inside') !== 'inside' && ch !== 'line' && shape !== 'ellipse') {
+    const corners = Array.isArray(radius) ? radius : [radius ?? 0], square = corners.every((r) => r === 0);
+    if (b.join === 'round' && square && ch === 'outline') put('border-radius', '0.01px');
+    else if (!corners.every((r) => typeof r === 'number' && r > 0)) unread.push(`border.join (${b.join}: ${b.join === 'round' ? 'drawn only by a solid outline on a box square at every corner' : 'no CSS every browser has draws it'})`);
+  }
   if (ch === 'gradient') {
     const g = gradientStroke(e, (f) => (raw(f) ? f : names.token(f)));
     // (a stop whose colour names no token leaves gradientCss saying nothing: said here, the border never dropped silently)

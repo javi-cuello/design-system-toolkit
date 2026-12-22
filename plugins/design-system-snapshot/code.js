@@ -1,4 +1,4 @@
-// Design system snapshot — v0.143.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.144.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1369,7 +1369,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.143.0';
+const VERSION = '0.144.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1837,6 +1837,9 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // (a progress indicator at 50%), in degrees, left out where it is whole: neither was read, so a half circle drawn
   // back whole compared the same (0.62.0)
   if ('strokeCap' in n && typeof n.strokeCap === 'string' && n.strokeCap !== 'NONE' && Array.isArray(n.strokes) && n.strokes.length) o.strokeCap = n.strokeCap;
+  // how it turns its corners where that is not Figma's default, MITER (0.144.0): MIXED where a vector's own corners
+  // differ. An earlier walk recorded none, so its silence is no MITER
+  if ('strokeJoin' in n && n.strokeJoin !== 'MITER' && Array.isArray(n.strokes) && n.strokes.length) o.strokeJoin = typeof n.strokeJoin === 'string' ? n.strokeJoin : 'MIXED';
   if (n.type === 'ELLIPSE' && n.arcData) {
     const a = n.arcData, deg = (r) => Math.round((r * 180) / Math.PI * 100) / 100;
     if (a.innerRadius || Math.abs(a.endingAngle - a.startingAngle - 2 * Math.PI) > 1e-6) o.arc = { start: deg(a.startingAngle), end: deg(a.endingAngle), inner: Math.round(a.innerRadius * 1000) / 1000 };
@@ -2473,7 +2476,7 @@ const RENDERABLE = [
   'textTruncation', 'maxLines', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing',
   'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList',
   'strokeAlign', 'strokeWeight', 'cornerRadius', 'itemSpacing', 'counterAxisSpacing',
-  'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'layoutWrap', 'strokeCap',
+  'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'layoutWrap', 'strokeCap', 'strokeJoin',
 ];
 /** @type {Record<string, unknown>} */
 const DEFAULTS = { rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: false,
@@ -2481,7 +2484,7 @@ const DEFAULTS = { rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsCont
   textDecoration: 'NONE', textTruncation: 'DISABLED', maxLines: 0, paragraphSpacing: 0, listSpacing: 0,
   paragraphIndent: 0, textWrapStyle: 'AUTO', hangingPunctuation: false, hangingList: false,
   strokeAlign: 'INSIDE', cornerRadius: 0, itemSpacing: 0, counterAxisSpacing: null,
-  layoutWrap: 'NO_WRAP', strokeCap: 'NONE' };
+  layoutWrap: 'NO_WRAP', strokeCap: 'NONE', strokeJoin: 'MITER' };
 /** @param {SceneNode} n @param {Record<string, unknown>} o */
 function unrecorded(n, o) {
   const missing = [];
