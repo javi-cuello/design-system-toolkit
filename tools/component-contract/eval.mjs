@@ -927,16 +927,18 @@ export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPL
 export const rewriteHint = (dir, root = process.env.TOOLKIT_PROJECTS_ROOT) =>
   `${root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : ''}node tools/component-contract/write.cjs ${dir}`;
 
+/* `only` and every component those place, transitively: a reading draws them too, so a stale one nested in a component asked
+   for moves its rows as its own would (2026-12-19: a front read 0 rows on a store whose nested contracts were stale, 10
+   once rewritten, report f6851cc3). */
+const withPlaced = (dir, only) => {
+  const pairs = fs.readdirSync(dir).flatMap((f) => { try { return [[f, JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8'))]]; } catch { return []; } });
+  return [...new Set([...only, ...closureOf(contractLibrary(pairs), only)])];
+};
+
 export function staleContracts(dir, only = null) {
   if (!dir || !fs.existsSync(dir)) return [];
   const { checkSpecs } = req('../snapshot/check-specs.cjs');
-  // and every component those place, transitively: a reading draws them too, so a stale one nested in a component asked
-  // for moves its rows as its own would (2026-12-19: a front read 0 rows on a store whose nested contracts were stale, 10
-  // once rewritten, report f6851cc3)
-  if (only) {
-    const pairs = fs.readdirSync(dir).flatMap((f) => { try { return [[f, JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8'))]]; } catch { return []; } });
-    only = [...new Set([...only, ...closureOf(contractLibrary(pairs), only)])];
-  }
+  if (only) only = withPlaced(dir, only);
   return (checkSpecs(dir, { only, contracts: true }).bad || []).filter((b) => /contract\.json is not what the spec derives|no contract\.json beside the spec|no contract can be derived/.test(b)).map((b) => b.split(':')[0].trim());
 }
 
@@ -3493,9 +3495,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), panel ? readPanel(where.projectDir) : [], held || []);
     for (const line of said) console.log(line);
     if (refused.length) { console.error(`no such component: ${refused.join(', ')} (one folder name per argument)`); process.exit(2); } }
-  // a trial copy's reading stands for its original only where both hold the same stored specs: said before any is read
-  if (self || second) { const x = req('../shared/trial.cjs').specsApart(where.paths.components, argv.length ? argv : null);
-    if (x && x.apart.length) console.log(`warning: ${x.apart.length} stored spec(s) asked for here differ from those of the copy this trial was made from (${x.from}), so a reading here says nothing of one there: ${x.apart.join(', ')}`); }
+  // a trial copy's reading stands for its original only where both hold the same stored specs, those of the components it
+  // places included: said before any is read (figma.json alone: a contract kept apart from its spec is not compared)
+  if ((self || second || refreshing) && where.paths.components && fs.existsSync(where.paths.components)) {
+    const x = req('../shared/trial.cjs').specsApart(where.paths.components, argv.length ? withPlaced(where.paths.components, argv) : contracts(where).map(({ folder }) => folder));
+    if (x && x.apart.length) console.log(`warning: ${x.apart.length} stored figma.json read here differ(s) from the original's (${x.from}), so a reading of one, or of what places it, says nothing of the one there: ${x.apart.join(', ')}`); }
   // the official contracts as today's derive.cjs writes them: one written by an older derive (a change to it since, the
   // store not rewritten) holds the design side to yesterday's rules while the reading takes today's, so the long legs
   // refuse, and the short ones say so

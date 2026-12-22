@@ -358,12 +358,18 @@ try {
   spawnSync('git', ['-C', path.join(made, 'px'), 'init', '-q']); spawnSync('git', ['-C', path.join(made, 'px'), 'add', '.']);
   const againC = node(['-e', `require(${JSON.stringify(trialCjs)}).copy('px', { into: ${JSON.stringify(again)} })`], { TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp });
   const line = (...names) => node([path.join(cc, 'eval.mjs'), '--project', 'px', '--self', ...names], { TOOLKIT_WRITE_PROJECT: '1', TOOLKIT_PROJECTS_ROOT: made, TMPDIR: fakeTmp, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock-apart') });
-  const lineR = line('button');
-  const chained = apartOf(path.join(again, 'px'));
+  // (and a component that places the retaken one, its own spec in neither copy)
+  const holder = path.join(compsOf(path.join(made, 'px')), 'holder'); fs.mkdirSync(holder);
+  fs.writeFileSync(path.join(holder, 'contract.json'), JSON.stringify({ contract: 1, component: 'Holder', figma: { name: 'Holder' }, props: {}, anatomy: { root: { kind: 'container' }, act: { kind: 'instance', component: 'Button', parent: 'root', order: 0 } }, variants: [] }));
+  const lines = [line('button'), line('holder'), line()];
+  fs.rmSync(holder, { recursive: true });
+  fs.renameSync(path.join(made, 'px'), path.join(made, 'px-swept'));
+  const chained = apartOf(path.join(again, 'px')); // (the copy between them gone)
+  fs.renameSync(path.join(made, 'px-swept'), path.join(made, 'px'));
   fs.writeFileSync(spec, was);
   ok('specsApart: a fresh copy holds its original\'s specs, one retaken since is named, and a copy of that copy is held to the first original', same && same.apart.length === 0 && retaken.apart.join() === 'button' && againC.status === 0 && chained.apart.join() === 'button' && fs.realpathSync(chained.from) === fs.realpathSync(compsOf(repo)), JSON.stringify({ same, retaken, chained }) + said(againC));
-  ok('eval.mjs --self in a trial names the spec that differs from the original\'s before it reads', /^warning: 1 stored spec\(s\) asked for here differ .*: button$/m.test(lineR.stdout), said(lineR));
-  ok('specsApart: the original itself is no trial copy', apartOf(repo) === null);
+  ok('eval.mjs --self in a trial names the spec that differs from the original\'s: asked for, placed by the one asked for, and with none named', lines.every((r) => /^warning: 1 stored figma\.json read here differ.*: button$/m.test(r.stdout)), lines.map(said).join('\n'));
+  ok('specsApart: the original itself is no trial copy, nor is a project with no store', apartOf(repo) === null && node(['-e', `process.exit(require(${JSON.stringify(trialCjs)}).specsApart(undefined, []) === null ? 0 : 1)`]).status === 0);
   // (a copy cp'd into the marked root beside it, and a cp -r of the whole copy, which carries its mark: report 3ebe0805's
   // review, both written before the mark named its root and the folders copy() made)
   fs.cpSync(repo, path.join(made, 'foo-copy'), { recursive: true });

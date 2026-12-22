@@ -461,11 +461,12 @@ function sweepTrial() {
   return gone;
 }
 
-/* Which of the components asked for (all, with none named) have a stored figma.json that differs between a trial copy and its original (retaken since, in the
-   one or the other): a reading in the copy says nothing of the original's there. Report 1a74bc64, 2026-12-22: two units
-   read clean in a trial whose library had been taken again, and the measured copy, still on the older specs, was then
-   measured for a batch landed on that reading. The original is the first that is no trial copy itself (a trial of a
-   trial). null outside a trial copy; one made before this mark, or in the machine's temp folder, says nothing. */
+/* Which of the named components have a stored figma.json that differs between a trial copy and its original (retaken since,
+   in the one or the other): a reading in the copy says nothing of the original's there. Report 1a74bc64, 2026-12-22: two
+   units read clean in a trial whose library had been taken again, and the measured copy, still on the older specs, was
+   then measured for a batch landed on that reading. The original is the first that is no trial copy itself, which copy()
+   records, so a trial of a trial outlives the one between. null outside a trial copy; one made before this mark, or in
+   the machine's temp folder, says nothing; a spec that is there and does not read is not called different. */
 const FROM = '.trial-from';
 const fromOf = (comps) => {
   for (let at = real(comps); path.dirname(at) !== at; at = path.dirname(at)) {
@@ -473,13 +474,11 @@ const fromOf = (comps) => {
   }
   return null;
 };
-function specsApart(comps, asked) {
-  let from = null;
-  for (let c = comps, n = 0; n < 9 && (c = fromOf(c)); n++) from = c;
+function specsApart(comps, names) {
+  const from = comps ? fromOf(comps) : null;
   if (!from || !fs.existsSync(from)) return null;
-  const names = asked || [...new Set([comps, from].flatMap((d) => fs.readdirSync(d)))].sort();
-  const spec = (dir, n) => { try { return fs.readFileSync(path.join(dir, n, 'figma.json')); } catch { return null; } };
-  return { from, apart: names.filter((n) => { const a = spec(comps, n), b = spec(from, n); return a && b ? !a.equals(b) : a !== b; }) };
+  const spec = (dir, n) => { try { return fs.readFileSync(path.join(dir, n, 'figma.json'), 'latin1'); } catch (e) { return e.code === 'ENOENT' ? null : undefined; } };
+  return { from, apart: names.filter((n) => { const a = spec(comps, n), b = spec(from, n); return a !== undefined && b !== undefined && a !== b; }) };
 }
 
 function copy(label, { into = null, judged = false, committed = false } = {}) {
@@ -550,7 +549,7 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
   const comps = !inside(os.tmpdir(), root) && where.paths.components, copied = comps && at(comps);
   if (copied) {
     const file = path.join(root, FROM); let had = {}; try { had = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the first */ }
-    fs.writeFileSync(file, JSON.stringify({ ...had, [path.relative(real(root), real(copied))]: real(comps) }, null, 1) + '\n');
+    fs.writeFileSync(file, JSON.stringify({ ...had, [path.relative(real(root), real(copied))]: fromOf(comps) || real(comps) }, null, 1) + '\n');
   }
   return { root, dest, judged: taken, at };
 }
