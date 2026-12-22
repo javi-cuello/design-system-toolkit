@@ -120,7 +120,7 @@ export async function readPaint({
         let boxFill;
         // its fills bottom up (rules.mjs fillsFromCss): the colour, then each layer over it, every colour named by its token
         if (x.paint) {
-          const { fills, unread: lost } = fillsFromCss(x.background, x.paint.image, { w: x.paint.w, h: x.paint.h }, (c) => !c, { size: x.paint.size, repeat: x.paint.repeat });
+          const { fills, unread: lost, unsaid = [] } = fillsFromCss(x.background, x.paint.image, { w: x.paint.w, h: x.paint.h }, (c) => !c, { size: x.paint.size, repeat: x.paint.repeat });
           const named = [];
           // (each layer's colour a token only where a var the code wrote names it, tok: written raw, it stays raw)
           for (const [i, f] of fills.entries()) named.push(typeof f === 'string' && /^IMAGE:/.test(f) ? f : typeof f === 'string' ? await tok('background', f, `${id}.background`, ['background-color', 'background', 'background:base', 'background-image'])
@@ -128,7 +128,7 @@ export async function readPaint({
               return { ...f, stops: await Promise.all(f.stops.map(async (st) => ({ ...st, color: await tok('background', st.color, `${id}.background`, ['background-image', 'background']) }))) };
             })());
           // (once, however many renders read it)
-          for (const why of lost) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
+          for (const why of [...lost, ...unsaid]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
           // a layer over the colour that is not read: what shows is not the colour alone
           if (lost.length) layered.add(id);
           delete x.paint;
@@ -185,9 +185,9 @@ export async function readPaint({
         // a text's fills stacked, as css.mjs writes them (background layers clipped to its glyphs,
         // browser-fact:background-clip-text-unprefixed): read back bottom up as a box's are (fillsFromCss), each named by its token
         if (x.textPaint) {
-          const { fills, unread: lost } = fillsFromCss(x.color, x.textPaint.image, { w: x.textPaint.w, h: x.textPaint.h }, undefined, { size: x.textPaint.size, repeat: x.textPaint.repeat });
+          const { fills, unread: lost, unsaid = [] } = fillsFromCss(x.color, x.textPaint.image, { w: x.textPaint.w, h: x.textPaint.h }, undefined, { size: x.textPaint.size, repeat: x.textPaint.repeat });
           delete x.textPaint;
-          for (const why of lost) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
+          for (const why of [...lost, ...unsaid]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
           const named = [];
           for (const f of fills) named.push(typeof f === 'string' && !/^IMAGE:/.test(f) ? await tok('text', f, `${id}.color`, ['background-color', 'background', 'background-image']) : f);
           x.color = named.length === 1 ? named[0] : named.length ? named : null;
@@ -210,6 +210,7 @@ export async function readPaint({
         for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
         // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
         // fullest radius, nor a token found by its number)
+        if (x.radiusUnread) { const why = `${id}: border-radius \`${x.radiusUnread}\`: an elliptical corner, Figma's is one radius`; if (!notes.includes(why)) notes.push(why); }
         if (Array.isArray(x.radius)) {
           // a radius per corner (cornersOf), each corner its own token as to-code writes each (css.mjs), a square one 0
           const CORNER = ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'];
@@ -218,8 +219,8 @@ export async function readPaint({
         // a square box the code writes with a token (var(--corner-radius-0)): that token, read from its words, where the walk
         // reads corners (a box, never a text or an svg) and all four name it (a corner left unset or written a raw 0 stays
         // unsaid, as cornersOf has it)
-        else if (x.radius === undefined && e.kind !== 'text' && (e.kind !== 'graphic' || mark.has(id))) { const t = await squareCorner((c) => tok('radius', 0, `${id}.radius`, [c])); if (t) x.radius = t; }
-        delete x.full;
+        else if (x.radius === undefined && !x.radiusUnread && e.kind !== 'text' && (e.kind !== 'graphic' || mark.has(id))) { const t = await squareCorner((c) => tok('radius', 0, `${id}.radius`, [c])); if (t) x.radius = t; }
+        delete x.full; delete x.radiusUnread;
         // an opacity the code writes with a token (var(--state-disabled-opacity)): that token, read from its words, as the
         // percentage its token holds (0.5 is 50); written raw, the number stays
         if (typeof x.opacity === 'number') x.opacity = await opacityRead(x.opacity, async (pct, at) => tok('opacity', pct, `${id}.opacity`, ['opacity'], at), [styledAt(id), flowAt(id)]);

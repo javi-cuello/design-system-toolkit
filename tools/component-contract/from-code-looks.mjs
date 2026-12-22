@@ -639,6 +639,9 @@ export function cornerOf(css, w, h) {
    that one is 0; else the four, each in pixels, a full one cornerOf's marked object. `corner`: cornerOf, passed in so
    the page runs the one rule. Tested by test-from-code.mjs. */
 export function cornersOf(cs, w, h, corner) {
+  // (a corner of two radii, "20px 10px", is an ellipse's, CSS Backgrounds 3 §4.1; Figma's is one number: none taken, the
+  // corners said as written, for from-code-paint.mjs to note)
+  if (cs.some((c) => /\s/.test(String(c).trim()))) return { radiusUnread: [...new Set(cs)].length === 1 ? cs[0] : cs.join(', ') };
   // (all four corners one percentage, 50 or more: CSS's ellipse, said beside the radius for drawnShape)
   const ellipse = cs.every((c) => c === cs[0]) && /^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%$/.test(String(cs[0]).trim()) && parseFloat(cs[0]) >= 50 ? { ellipse: true } : {};
   if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? { ...corner(cs[0], w, h), ...ellipse } : {};

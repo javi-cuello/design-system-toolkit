@@ -178,7 +178,7 @@ const fileFor = (url) => {
   // the contract says (component-contract), and a value read as the parity engine reads it (a font weight, a colour, through shared/colour.js)
   if (['/component-contract/layers.mjs', '/component-contract/css.mjs', '/component-contract/rules.mjs', '/parity/values.mjs', '/parity/schema.mjs' /* rules.mjs's stop positions */, '/shared/colour.js', '/shared/slug.mjs' /* layers.mjs's slug */, '/shared/overrides.mjs' /* layers.mjs's hiddenFromPublishing */,
     // the names HTML, ARIA, CSS and a framework keep, and the published lists they are read from
-    '/shared/web-names.mjs', '/shared/code-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json'].includes(url)) return path.join(HERE, '..', url.slice(1));
+    '/shared/web-names.mjs', '/shared/code-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json', '/component-contract/capabilities.json' /* rules.mjs's blend modes */].includes(url)) return path.join(HERE, '..', url.slice(1));
   const name = url.slice(1);
   // one name in this folder, never a path out of it, and never the tests
   return /^[a-z-]+\.(html|js|mjs|css)$/.test(name) && !name.startsWith('test-') ? path.join(HERE, name) : null;

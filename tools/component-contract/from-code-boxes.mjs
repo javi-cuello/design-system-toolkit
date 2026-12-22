@@ -792,8 +792,9 @@ export function roomTaken(e, room, own = false) {
    room like none. A var() inside anything else (calc(var(--pct))) is resolved by no one here, so it is the room's.
    Tested by test-from-code.mjs. */
 export function rootSaysWidth(own, resolved = null) {
-  const v = sizeFromCss('width', own, {}, { root: true }).value;
-  if (v === 'fill' || v === 'hug') return false;
+  const { value: v, lossy } = sizeFromCss('width', own, {}, { root: true });
+  // (a share of the viewport is the page's width, not the code's)
+  if (v === 'fill' || v === 'hug' || lossy) return false;
   if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && new RegExp(`^(${NUMBER}(px|rem|em)|0)$`).test(resolved.trim());
   // (a guard, not a reading: sizeFromCss already turns a bare percentage away, so only a calc() holding one gets here)
   return !/%/.test(v);

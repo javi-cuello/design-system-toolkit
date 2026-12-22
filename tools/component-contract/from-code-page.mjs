@@ -222,7 +222,7 @@ export function walkPage({
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
             // (and what of its own spills past it, as its parts out of the flow: spilledBoxes; its box clipping by any value too)
             { const sp = placedSpills(bx, getComputedStyle, spillingParts, clipsOverflow); if (sp.length) ie.spill = sp; if (clipsOverflow(getComputedStyle(bx).overflow)) ie.clipped = true; }
-            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; else if (cs.overflow === 'visible') ie.openBox = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true; delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; else if (cs.overflow === 'visible') ie.openBox = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } if (ie.radius === undefined && !ie.radiusUnread && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true; delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -558,6 +558,7 @@ export async function readSizes({
         const next = second ? Object.fromEntries(await Promise.all(['margin-inline-start', 'margin-block-start', 'margin-left', 'margin-top'].map(async (p) => [p, await authoredWidth(L.tab, nextSel, p, { raw: true, cache: styles })]))) : null;
         const lay = e.layout && layoutFromCss(own, next);
         if (lay) {
+          if (lay.lossy && !notes.includes(`${e.id}: ${lay.lossy}`)) notes.push(`${e.id}: ${lay.lossy}`);
           Object.assign(e.layout, { direction: lay.direction, align: lay.align, crossAlign: lay.crossAlign }); if (lay.wrap) e.layout.wrap = true;
           // a gap below 0, said as the second child's pull back: its length, or, written as a token, the length it
           // renders at (the token named from the margin below)
@@ -593,7 +594,8 @@ export async function readSizes({
           }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
-          const v = sizeFromCss(axis, own, up, { root: e.parent == null }).value;
+          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
+          if (lossy && !notes.includes(`${e.id}: ${axis} ${lossy}`)) notes.push(`${e.id}: ${axis} ${lossy}`);
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }
           e[axis] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[i] : e[axis]);
           // a root sized by the room it is read in (the room's own width, which from-code set): what it renders at, never

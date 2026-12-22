@@ -37,6 +37,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   // (a text's computed style, as Chrome gives one with nothing set: CSSOM §9, camel case)
   const text = (o) => typedText(textTypeOf({ children: [], ownerDocument: { styleSheets: [] } }, { position: 'static', display: 'block', fontFamily: 'Inter', fontSize: '16px', fontWeight: '400', fontStyle: 'normal', lineHeight: '24px',
     letterSpacing: 'normal', textTransform: 'none', fontVariantCaps: 'normal', textDecorationLine: 'none', textDecorationSkipInk: 'auto', hangingPunctuation: 'none', ...o }, { 400: 'regular' })).fields;
+  // (the CSS value a named gap quotes, the first between backticks; a gap that names none is null)
+  const quoted = (why) => (/`([^`]+)`/.exec(why || '') || [null, null])[1];
+  const sized = (own) => { const r = R.sizeFromCss('width', own, {}); return [r.value, ...(r.lossy ? [quoted(r.lossy)] : [])]; };
   const camel = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/-(\w)/g, (_, c) => c.toUpperCase()), v]));
   const rows = [
     // css-flexbox-1 §5.1: a flex container's main axis is the row unless flex-direction says column; §8.2, §8.3: packed at the start
@@ -66,10 +69,25 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['color-space', () => [fills('color(display-p3 1 0 0)'), fills('oklch(0.6 0.2 30)')], [['color(display-p3 1 0 0)'], ['oklch(0.6 0.2 30)']]],
     // compositing-1 §3.4.1: normal is the initial value, no blend of its own, unlike multiply
     ['blend-pass-through', () => [R.blendFromCss(css('blend-pass-through')['mix-blend-mode']), R.blendFromCss('multiply')], [undefined, 'multiply']],
+    // Figma's BlendMode page: LINEAR_DODGE is its Plus lighter and LINEAR_BURN its Plus darker, CSS's plus-lighter and plus-darker
+    // (MDN mix-blend-mode); read as the snapshot spells a mode, and written back as the CSS it was read from, in either case
+    ...[['blend-plus-lighter', 'linear_dodge'], ['blend-plus-darker', 'linear_burn']].map(([id, mode]) => [id, () => { const v = css(id)['mix-blend-mode']; return [R.blendFromCss(v), R.blendToCss(mode) === v, R.blendToCss(mode.toUpperCase()).toLowerCase() === v]; }, [mode, true, true]]),
+    // css-backgrounds-3 §4.1: two lengths are a corner's horizontal and vertical radii, an ellipse; Figma's cornerRadius is one
+    // number: no radius taken, the corners said; a circular one is that radius, with nothing to say
+    ['css-elliptical-radius', () => [cornersOf(Array(4).fill('20px 10px'), 100, 50, cornerOf), cornersOf(['8px', '20px 10px', '8px', '8px'], 100, 50, cornerOf), 'radiusUnread' in cornersOf(['8px', '4px', '8px', '8px'], 100, 50, cornerOf)],
+      [{ radiusUnread: '20px 10px' }, { radiusUnread: '8px, 20px 10px, 8px, 8px' }, false]],
+    // css-values-4 §6.1.1, §6.1.2: rem and em are lengths of a font size, vw a share of the viewport, which no fill, hug or pixel says
+    ['css-relative-units', () => ['2rem', '1.5em', '50vw', 'calc(50vw - 8px)'].map((v) => sized({ width: v })), [['2rem'], ['1.5em'], ['50vw', '50vw'], ['calc(50vw - 8px)', 'calc(50vw - 8px)']]],
+    // css-sizing-3 §3.2: min-content and max-content are the content's own sizes, Figma's hug; fit-content(<length>) is the content's up to that length
+    ['css-intrinsic-keywords', () => ['min-content', 'max-content', 'fit-content(200px)'].map((v) => sized({ width: v })), [['hug'], ['hug'], ['hug', 'fit-content(200px)']]],
+    // css-flexbox-1 §5.1: a -reverse direction is the same axis with its start and end swapped; Figma has no such direction
+    ['css-direction-reverse', () => ['row', 'row-reverse', 'column', 'column-reverse'].map((v) => { const l = flex({ 'flex-direction': v }); return [l.direction, quoted(l.lossy)]; }), [['row', null], ['row', 'row-reverse'], ['column', null], ['column', 'column-reverse']]],
+    // css-backgrounds-3 §2.9: background-size is the tile's size, auto the image's own; Figma's is TILE at a scalingFactor, which the contract has no field for
+    ['fill-image-tile', () => ['auto', '24px 24px'].map((size) => { const r = R.fillsFromCss('transparent', 'url("a.png")', null, undefined, { size, repeat: css('fill-image-tile')['background-repeat'] }); return [r.fills, r.unread, (r.unsaid || []).map(quoted)]; }), [[['IMAGE:TILE'], [], []], [['IMAGE:TILE'], [], ['24px 24px']]]],
   ];
   for (const [id, read, want] of rows) {
     const got = JSON.stringify(read()), again = JSON.stringify(read());
-    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through
+    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile
     ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }

@@ -5,7 +5,8 @@
  * A row reads what CSS means, never what a render measured (CSSOM gives a width as used pixels, so hug and fill are
  * gone from a computed style): the authored declarations of the element and of its parent, as the cascade chose them.
  *
- *   sizeFromCss(axis, own, parent, at) → { value: 'hug' | 'fill' | <authored length> } | { lossy: <why> }
+ *   sizeFromCss(axis, own, parent, at) → { value: 'hug' | 'fill' | <authored length> }, with `lossy` where
+ *   the value alone says less than the CSS did: why, the CSS value quoted, for the caller to note
  *   axis    'width' | 'height'
  *   own     the element's declarations, { property: value } (inline-size or width, flex, align-self…)
  *   parent  its parent's, the same way ({} for the root)
@@ -21,6 +22,7 @@ export { radialOf };
 import { stopPositions } from '../parity/schema.mjs';
 import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
 import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
+import capabilities from './capabilities.json' with { type: 'json' };
 
 // a pin, and a size, no longer set: auto, a content keyword, or a CSS-wide keyword that comes to auto (inherit takes the
 // parent's, so it is not one)
@@ -273,6 +275,8 @@ export function layoutFromCss(own, next = null) {
   if (!/flex/.test(word(own.display))) return null;
   const column = /column/.test(word(own['flex-direction']));
   const l = { direction: column ? 'column' : 'row' };
+  // (the same axis, its start and end swapped, css-flexbox-1 §5.1: Figma has no reversed direction)
+  if (/-reverse$/.test(word(own['flex-direction']))) l.lossy = `flex-direction \`${word(own['flex-direction'])}\`: Figma has no reversed direction, read as ${l.direction}`;
   const both = word(own.gap).match(/(?:[^\s(]+|\([^)]*\))+/g) || [];
   // gap is row-gap then column-gap: along a row the gap between children is the column gap
   const gap = own[column ? 'row-gap' : 'column-gap'] ?? (both.length ? both[column ? 0 : both.length - 1] : null);
@@ -750,9 +754,11 @@ export function unroundPaths(paths) {
 }
 
 /* A blend mode: Figma's (the snapshot's, lower case, color_dodge) is CSS's mix-blend-mode with a hyphen (color-dodge);
-   normal draws none, as the walk records none. */
-export const blendToCss = (b) => String(b).replace(/_/g, '-');
-export const blendFromCss = (v) => (v && v !== 'normal' ? String(v).replace(/-/g, '_') : undefined);
+   normal draws none, as the walk records none. The modes the two name apart (linear_dodge is plus-lighter) are
+   capabilities.json's: each entry whose figma is one blendMode and whose css is one mix-blend-mode of another name. */
+const BLENDS = capabilities.filter((c) => c.relation === 'synonym').map((c) => [/^blendMode: ([A-Z_]+)$/.exec(c.figma || ''), /^mix-blend-mode: ([a-z-]+)$/.exec(c.css || '')]).filter(([f, c]) => f && c).map(([f, c]) => [f[1].toLowerCase(), c[1]]);
+export const blendToCss = (b) => { const own = BLENDS.find(([f]) => f === String(b).toLowerCase()); return own ? own[1] : String(b).replace(/_/g, '-'); };
+export const blendFromCss = (v) => { if (!v || v === 'normal') return undefined; const own = BLENDS.find(([, c]) => c === v); return own ? own[0] : String(v).replace(/-/g, '_'); };
 
 // (to six decimals of a percent, so a share of a parent read back (from-code shareOf) is the design's six-decimal length
 // to within a millionth of a pixel at any size a component reaches: four moved one across the half hundredth a reading rounds at)
@@ -916,7 +922,7 @@ export function radialFromCss(css) {
   return { type: 'GRADIENT_RADIAL', transform: [[n(1 / (2 * rx)), 0, n(-(x - rx) / (2 * rx))], [0, n(1 / (2 * ry)), n(-(y - ry) / (2 * ry))]], stops: g.stops.map((st) => ({ position: +(st.position / 100).toFixed(4), color: st.raw })) };
 }
 export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transparent|rgba\(0, 0, 0, 0\))$/.test(c), { size = '', repeat = '' } = {}) {
-  const fills = [], unread = [];
+  const fills = [], unread = [], unsaid = [];
   if (!clear(color)) fills.push(color);
   const layers = !image || image === 'none' ? [] : splitTop(image).map((x) => x.trim()).reverse();
   // each layer's size and repeat, bottom up as the layers are (CSS repeats a shorter list)
@@ -925,7 +931,7 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
     // an image: Figma's image fill, by how it is sized (fillCss writes it so)
     // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §2.9,
     // https://drafts.csswg.org/css-backgrounds-3/#background-size), is no scale mode Figma has: said, never FILL taken)
-    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) fills.push('IMAGE:TILE'); else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized ${sz || 'auto'}, no scale mode Figma has)`); continue; }
+    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); } else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized ${sz || 'auto'}, no scale mode Figma has)`); continue; }
     // (a repeating gradient is stripes, never one Figma gradient)
     // a radial one at a centre and two radii in percentages, as gradientCss writes it (and Chrome computes it)
     if (/^radial-gradient\(/.test(l)) { const p = radialFromCss(l); if (p) fills.push(p); else unread.push(`background (${l.slice(0, 40)}…: a layer no Figma paint reads)`); continue; }
@@ -935,7 +941,7 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
     const p = g && gradientFromCss(g, box);
     if (p) fills.push(p); else unread.push(/^url\(/.test(l) ? 'background (an image: content, the template\'s)' : `background (${l.slice(0, 40)}…: a layer no Figma paint reads)`);
   }
-  return { fills, unread };
+  return { fills, unread, ...(unsaid.length && { unsaid }) };
 }
 
 /* A CSS number as the tokenizer reads one (CSS Syntax 3 §4.3.13, https://www.w3.org/TR/css-syntax-3/#consume-number):
@@ -956,6 +962,13 @@ export function lengthPx(v, remPx) {
 }
 const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`), STOP = new RegExp(`^(${NUMBER}%)?$`);
 const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|calc\\(.+\\))$`);
+// a size that is a length: LENGTH's, or a number in any other unit but a percentage (50vw, 20ch), never taken as no size
+const isLength = (v) => LENGTH.test(v) || (DIMENSION.test(v) && !/%$/.test(v));
+/* What of a size the contract has no word for, the value quoted: a share of the viewport (css-values-4 §6.1.2) or of a
+   query container (css-conditional-5 §7), whose pixels are one screen's; fit-content(<length>), the content's size up to a
+   length (css-sizing-3 §3.2), read as a hug. */
+const SHARE = new RegExp(`(?:^|[^\\w-])${NUMBER}(?:[sld]?v|cq)(?:w|h|i|b|min|max)\\b`);
+const sized = (value, css) => ({ value, ...(SHARE.test(css) ? { lossy: `\`${css}\`: a share of the viewport or a container, no fill, hug or pixel size` } : /^fit-content\(/.test(css) && { lossy: `\`${css}\`: the content's size up to that length, read as hug` }) });
 const word = (v) => (v == null ? '' : String(v).trim());
 const grows = (flex, grow) => {
   const g = word(grow);
@@ -979,12 +992,12 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
     // its values, a var() or calc() with spaces inside kept whole
     const parts = word(own.flex).match(/(?:[^\s(]+|\([^)]*\))+/g) || [];
     // a basis that is a length, not growing: flex: 0 0 24px, or flex: 0 24px
-    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && LENGTH.test(parts[1]) && !BARE.test(parts[1]) ? parts[1] : '');
+    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && isLength(parts[1]) && !BARE.test(parts[1]) ? parts[1] : '');
     // (a zero basis is no size: the item is its content's)
-    if (LENGTH.test(basis) && !/%/.test(basis) && !/^0(px|rem|em)?$/.test(basis)) return { value: basis };
+    if (isLength(basis) && !/%/.test(basis) && !/^0(px|rem|em)?$/.test(basis)) return sized(basis, basis);
   }
-  if (LENGTH.test(size) && !/%/.test(size)) return { value: size };
-  if (/^(fit-content|max-content|min-content)$/.test(size)) return { value: 'hug' };
+  if (isLength(size) && !/%/.test(size)) return sized(size, size);
+  if (/^(fit-content(\(.+\))?|max-content|min-content)$/.test(size)) return sized('hug', size);
   const upSize = word(parent[inline ? 'inline-size' : 'block-size'] ?? parent[axis]);
   // the outer box filling a frame that sets its size (a story's frame at 550 px) is that size: the frame stands where
   // Figma's component sets its own
