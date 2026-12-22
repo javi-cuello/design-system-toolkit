@@ -28,15 +28,17 @@ const textOf = (id = '1:2', o = {}) => {
   const t = F('TEXT', 'Title', id, { characters: 'Hello', width: 80, height: 24, textStyleId: '', fills: [{ type: 'SOLID', visible: true, color: { r: 0, g: 0, b: 0 } }], ...live('x', { id: undefined, key: undefined }), ...o });
   delete t.key; delete t.id2;
   t.id = id;
-  // (as Figma: a style drops the bindings of the type fields it sets, and a write to a text whose font is not loaded throws)
+  // (as Figma, read live 2026-12-22: a style puts its own bindings in place of the type fields', taken off it leaves them
+  // behind, and a write to a text whose font is not loaded throws)
   t.setTextStyleIdAsync = async (sid) => {
     if (!globalThis.figma.loaded.includes(t.fontName.family + ' ' + t.fontName.style)) throw new Error('in set_textStyleId: unloaded font ' + t.fontName.family);
     t.textStyleId = sid;
-    if (sid) t.boundVariables = Object.fromEntries(Object.entries(t.boundVariables || {}).filter(([k]) => !TEXT_BINDABLE.includes(k)));
+    if (sid) t.boundVariables = { ...Object.fromEntries(Object.entries(t.boundVariables || {}).filter(([k]) => !TEXT_BINDABLE.includes(k))), ...Object.fromEntries(Object.entries((t.lives[sid.slice(2)] || {}).boundVariables || {}).map(([k, a]) => [k, [a]])) };
   };
   return t;
 };
 const setup = (texts, lives, { hangs = false, wrote } = {}) => {
+  for (const t of texts) t.lives = lives;
   const screen = F('FRAME', 'Home', '1:1', { fills: [], strokes: [], children: texts });
   const fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]);
   fig.importStyleByKeyAsync = (key) => (hangs ? new Promise(() => {}) : lives[key] ? Promise.resolve(lives[key]) : Promise.reject(new Error('no style ' + key)));
@@ -108,6 +110,25 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const t = textOf('1:2', { boundVariables: { fontSize: [{ type: 'VARIABLE_ALIAS', id: 'V1' }] } }), { screen, L } = setup([t], { k1: live('k1') });
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a text whose size is bound to a variable: offered, its binding kept', w.applied.length === 0 && w.offered.length === 1 && /bound to a variable \(fontSize\)/.test(w.offered[0].why) && t.boundVariables.fontSize && t.textStyleId === '', JSON.stringify(w));
+}
+// ---- the first live run, 2026-12-22: Figma leaves a style's own bindings on a text it is taken off
+{
+  const of = (id) => ({ type: 'VARIABLE_ALIAS', id }), s = live('k1', { boundVariables: { fontSize: of('V1'), lineHeight: of('V2') } });
+  const t = textOf('1:2', { boundVariables: { fontSize: [of('V1')], lineHeight: [of('V2')] } }), { screen, L } = setup([t], { k1: s });
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a text bound to the very variables its style binds: styled, the bindings kept', w.applied.length === 1 && t.textStyleId === 'S:k1' && t.boundVariables.fontSize[0].id === 'V1', JSON.stringify(w));
+  const u = textOf('1:2', { boundVariables: { fontSize: [of('V9')], lineHeight: [of('V2')] } }), o = setup([u], { k1: s });
+  const x = await o.L.relinkTexts(o.screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('…one field bound to another variable: offered with the style named, its bindings kept', x.applied.length === 0 && /the text style would replace/.test(x.offered[0].why) && x.offered[0].candidates.join() === 'Body/Strong' && u.boundVariables.fontSize[0].id === 'V9', JSON.stringify(x));
+  const two = textOf('1:2', { boundVariables: { fontSize: [of('V1')] } }), k = setup([two], { k1: s, k2: live('k2', { boundVariables: { fontSize: of('V7') } }) });
+  const y = await k.L.relinkTexts(k.screen, [snap('Body/Strong', 'k1'), snap('Twin', 'k2')], { write: true });
+  ok('…two styles of one look: the one that binds the same variable', y.applied.length === 1 && y.applied[0].to === 'Body/Strong', JSON.stringify(y));
+}
+{
+  const s = live('k1', { boundVariables: { fontSize: { type: 'VARIABLE_ALIAS', id: 'V1' } } }), a = textOf('1:2'), { screen, L } = setup([a], { k1: s }), set = a.setTextStyleIdAsync;
+  a.setTextStyleIdAsync = async (sid) => { await set(sid); a.height = sid ? 30 : 24; };
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a write put back takes off the bindings the style left behind', w.restored && a.textStyleId === '' && !(a.boundVariables || {}).fontSize, JSON.stringify([w, a.boundVariables]));
 }
 {
   // (finding 5)

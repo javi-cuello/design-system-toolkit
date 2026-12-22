@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.16.4** — history in CHANGELOG.md.
+**Version 1.16.5** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -72,7 +72,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 ```
 
 - **Exact or offered.** What nothing matches, or several things match, is never relinked. It is offered with its candidates, for step 3. So is a value on a layer showing another mode of the variable's collection: the match is made in the default mode.
-- **Offered, so nothing is undone.** A text with a type field bound to a variable is offered, since a style would replace the binding. So is a part the screen changed where the comparison cannot see. A hidden layer's words and a prototype link are two such changes.
+- **Offered, so nothing is undone.** A text with a type field bound to a variable is offered, unless its style binds that field to the same variable. So is a part the screen changed where the comparison cannot see. A hidden layer's words and a prototype link are two such changes.
 - **A detached frame.** Its component comes from the key Figma keeps on the frame, never from its name. When that key is a set's, every variant is tried, and exactly one must look the same.
 - **What it carries.** The instance takes the frame's place, name, sizing and modes. Each text, boolean and swap property takes what the frame's own layer at the same place shows.
 - **A detached frame that is offered.** One with a prototype link on it, in it or to it. One inside an instance, a component drawn on the screen or a grid, fixed while its parent scrolls, or holding another detached frame. One a comment is pinned to, a text's link points at, a measurement is drawn on, or a dev resource is attached in. One holding a kind of layer the comparison does not cover.
@@ -122,14 +122,14 @@ Landed in three steps, each proven on a copy of a screens file first:
 
 ## Limits
 
-- Whether the key Figma keeps on a detached frame is the variant's or the set's is unprobed. Both are handled, and any other key is offered.
+- The key Figma keeps on a detached frame is the variant's, read live. A set's key is handled too, and any other key is offered.
 - A set's key reaches a variant through the node ids Figma's REST lists give. Where they do not join, the frame is offered.
 - Comments are read over Figma's REST when a run names its file. Where they cannot be read, a dry run says so in `unchecked` and a write offers every detached frame. A comment on the bare canvas names no layer, so one beside a detached frame is not seen.
-- Data another plugin keeps on a detached frame cannot be listed, so it is not checked and does not carry over. Text links to it, and prototype links that open its address, are looked for in the whole file. Measurements are looked for on the frame's own page, where Figma keeps them. Whether Figma gives dev resources and measurements to a plugin outside Dev Mode is unprobed; where it does not, the frame is offered.
+- Data another plugin keeps on a detached frame cannot be listed, so it is not checked and does not carry over. Text links to it, and prototype links that open its address, are looked for in the whole file. Measurements are looked for on the frame's own page, where Figma keeps them. Dev resources and measurements were read through the bridge on a file holding none. Where Figma does not give them, the frame is offered.
 - The part relink (`relink-foreign.js`) keeps its own narrower comparison: what the instance lists as changed, and what shows.
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
 - A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Whether a library swap keeps them in Figma is unprobed.
-- The text, part and detached frame relinks are tested on a stand-in for Figma, and have met no real file yet. Show the person the dry run on a copy before any other file.
+- The value, text, part and detached frame relinks have run on one real file, the drawn case file: each exact case was fixed and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 

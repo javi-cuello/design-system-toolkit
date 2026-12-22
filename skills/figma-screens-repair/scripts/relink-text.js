@@ -12,7 +12,8 @@
 
 const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "listSpacing",
   "hangingPunctuation", "hangingList", "leadingTrim", "textCase", "textDecoration"];
-// (the type fields a variable can bind on a text, OVERRIDES.TEXT_BINDABLE: a text style takes the binding's place)
+// (the type fields a variable can bind on a text, OVERRIDES.TEXT_BINDABLE: a text style puts its own bindings in their
+// place. A text whose style was taken off keeps the style's own bindings, so equal ones are no loss: figma-fact:style-off-keeps-its-bindings)
 const BINDABLE = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "paragraphSpacing", "paragraphIndent"];
 const isMixed = (v) => typeof v === "symbol" || (figma.mixed !== undefined && v === figma.mixed);
 const num = (x) => (typeof x === "number" ? String(Math.fround(x)) : null);
@@ -29,10 +30,15 @@ function canon(v) {
   }
   return null;
 }
+const idsOf = (v) => [].concat(v || []).map((a) => a && a.id);
+// (each type field a variable is bound to: { field: [variable ids] }, one id a range)
+const boundOf = (x) => Object.fromEntries(BINDABLE.map((p) => [p, idsOf((x.boundVariables || {})[p])]).filter(([, ids]) => ids.length));
+// (whether a style binds every bound field of the text to the same one variable, so nothing bound is lost to it)
+const keeps = (style, bound) => { const own = boundOf(style); return Object.entries(bound).every(([p, ids]) => own[p] && own[p].length === 1 && ids.every((id) => id && id === own[p][0])); };
 const stateOf = (node) => {
   const o = {};
   for (const p of PROPS) o[p] = node[p];
-  return { props: o, raw: PROPS.map((p) => canon(node[p])).join("\n"), characters: node.characters, width: node.width, height: node.height, fills: JSON.stringify(node.fills), styleId: node.textStyleId };
+  return { props: o, raw: PROPS.map((p) => canon(node[p])).join("\n"), characters: node.characters, width: node.width, height: node.height, fills: JSON.stringify(node.fills), styleId: node.textStyleId, bound: boundOf(node) };
 };
 // (the text against a style, property by property: "same", "differs" or "unjudged")
 function judge(node, style) {
@@ -51,10 +57,11 @@ async function loadFonts(node, extra) {
   if (extra && extra.fontName) fonts.push(extra.fontName);
   for (const f of fonts) await figma.loadFontAsync(f);
 }
-// (put back: the style cleared, each property as it was)
+// (put back: the style cleared, the bindings it leaves behind taken off, each property as it was)
 async function putBack(node, was) {
   await loadFonts(node, { fontName: was.props.fontName });
   await node.setTextStyleIdAsync("");
+  for (const p of Object.keys(boundOf(node))) if (!was.bound[p]) node.setBoundVariable(p, null);
   for (const p of PROPS) if (was.props[p] !== undefined && canon(node[p]) !== canon(was.props[p])) node[p] = was.props[p];
 }
 const same = (node, was) => { const now = stateOf(node); return now.raw === was.raw && now.characters === was.characters && now.width === was.width && now.height === was.height && now.fills === was.fills; };
@@ -71,20 +78,20 @@ async function relinkTexts(screen, styles, opts) {
       if (!node) { offer("its layer can no longer be found"); continue; }
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
-      const tied = BINDABLE.filter((p) => [].concat((node.boundVariables || {})[p] || []).length);
-      if (tied.length) { offer("bound to a variable (" + tied.join(", ") + "), which a text style would replace"); continue; }
+      const bound = boundOf(node), tied = Object.keys(bound);
       // (the snapshot narrows: exact family, weight and size, as a number to float noise)
       const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));
-      const exact = [], unjudged = []; let failed = null;
+      const exact = [], unjudged = [], losing = []; let failed = null;
       for (const s of near) {
         const got = await imported(s.key);
         if (got.hung) end.left = { key, why: got.why };
         if (!got.value) { failed = got.why; continue; }
         const v = judge(node, got.value);
-        if (v === "same") exact.push({ s, style: got.value }); else if (v === "unjudged") unjudged.push({ s, style: got.value });
+        if (v !== "differs" && !keeps(got.value, bound)) losing.push(s.name); else if (v === "same") exact.push({ s, style: got.value }); else if (v === "unjudged") unjudged.push({ s, style: got.value });
       }
       const names = exact.concat(unjudged).map((x) => x.s.name);
       if (failed) { offer(failed, near.map((s) => s.name)); continue; }
+      if (tied.length && !names.length) { offer("bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same"), losing); continue; }
       if (exact.length !== 1 || unjudged.length) { offer(!names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", names); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
       try { await RELINK.within(() => loadFonts(node, exact[0].style), ms); }
@@ -102,12 +109,12 @@ async function relinkTexts(screen, styles, opts) {
         p.was = stateOf(p.node);
         done.push(p);
         await p.node.setTextStyleIdAsync(p.style.id);
-        if (p.node.textStyleId !== p.style.id || !same(p.node, p.was)) throw new Error(p.row.layer + ": not styled as planned");
+        if (p.node.textStyleId !== p.style.id || !same(p.node, p.was) || !keeps(p.node, p.was.bound)) throw new Error(p.row.layer + ": not styled as planned");
         book.done(p.f, p.row);
       }
     } catch (e) {
       for (const p of done.slice().reverse()) { try { await putBack(p.node, p.was); } catch (err) { /* read below */ } }
-      const held = (p) => { try { return p.node.textStyleId === p.was.styleId && same(p.node, p.was); } catch (err) { return false; } };
+      const held = (p) => { try { return p.node.textStyleId === p.was.styleId && same(p.node, p.was) && JSON.stringify(boundOf(p.node)) === JSON.stringify(p.was.bound); } catch (err) { return false; } };
       const back = done.every(held), why = RELINK.said(e);
       for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"));
       return { left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };

@@ -1,5 +1,5 @@
 // Prints one script for the Figma bridge's execute tool: it draws, on a scratch page, screens holding a known case of
-// every rule the screens repair fixes (exact: it must fix it; near: it must offer, never apply; none: nothing in the
+// every rule the screens repair fixes (exact: it must fix it; near: it must offer, never apply, save a foreign part's; none: nothing in the
 // library matches, offered or left), so each repair is proven on every kind whatever a project's own files hold.
 // Everything is given by key (components, styles, variables), none is named here, so any library works.
 //   node case-file.mjs --tokens <the library's stored tokens.json> --component <published component key>
@@ -97,14 +97,15 @@ for (const k of ["exact", "near", "none"]) {
   if (PLAN.text[k] && todo("screen-text", k)) await run("screen-text", k, k === "exact" ? "fixed" : "offered", "screen-text (" + k + ")", texted(PLAN.text[k]));
   if (PLAN.pad[k] != null && todo("screen-unbound", k)) await run("screen-unbound", k, k === "exact" ? "fixed" : "offered", "screen-unbound (" + k + ")", padded(PLAN.pad[k]));
 }
-// (near: the library's match by name, but a layer inside changed by hand, which the swap would lose)
+// (near: the library's match, with a layer inside changed by hand. Figma's swap keeps that change, so it is fixed, the
+// change still on it: figma-fact:swap-keeps-a-nested-change)
 const faded = (i) => {
   const layer = i.findAll((n) => n.id !== i.id && "opacity" in n && n.opacity === 1)[0];
   if (!layer) throw new Error("the component has no layer to change inside");
   layer.opacity = 0.4;
 };
 if (PLAN.foreign) for (const k of ["exact", "near", "none"]) if (todo("screen-foreign", k))
-  await run("screen-foreign", k, k === "exact" ? "fixed" : "offered", "screen-foreign (" + k + ")", async (f) => { const i = await place(f, PLAN.foreign); if (k === "near") faded(i); });
+  await run("screen-foreign", k, k === "none" ? "offered" : "fixed", "screen-foreign (" + k + ")", async (f) => { const i = await place(f, PLAN.foreign); if (k === "near") faded(i); });
 // override: a change by hand on a layer inside a placed instance that no property sets
 await run("screen-override", "exact", "fixed", "screen-override (exact)", async (f) => { faded(await place(f, PLAN.component)); });
 await run("move", "exact", "fixed", "to move", async (f) => { for (let n = 0; n < 3; n++) await place(f, PLAN.component); });

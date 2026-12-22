@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.16.5 (2026-12-22): `--relink` fixes detached frames and unstyled texts in Figma itself, as the first live run showed it did not. It asks Figma for nothing it refuses, leaves the screen's own timeline out, and takes a style that binds the same variables as the text.
 - 1.16.4 (2026-12-22): `--relink` under `--file` holds the finder to the call's time. A part that never answers leaves its screen as a row to run again; earlier rows are kept, and a late answer is counted in no other step (report 3357aa0a).
 - 1.16.3 (2026-12-22): `--relink` also offers a detached frame whose address a prototype link opens. An answer Figma never gives ends that frame's judging, so a write made before it is told. The file's links are read once a run.
 - 1.16.2 (2026-12-22): `--relink` also offers a detached frame inside a component drawn on the screen, or one a text on any page links to. Dev resources that never answer are waited for once, within the call's time. A write is told even when its frame is gone.

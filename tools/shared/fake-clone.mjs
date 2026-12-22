@@ -5,6 +5,10 @@
 import * as OV from './overrides.mjs';
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
+// the types findAllWithCriteria takes, as Figma's own refusal lists them (read live 2026-12-22): TEXT_PATH and
+// TRANSFORM_GROUP are layer types it refuses
+export const CRITERIA_TYPES = 'DOCUMENT PAGE SLICE FRAME GROUP COMPONENT COMPONENT_SET INSTANCE BOOLEAN_OPERATION VECTOR RECTANGLE LINE ELLIPSE POLYGON STAR TEXT STICKY SHAPE_WITH_TEXT CONNECTOR CODE_BLOCK WIDGET STAMP LINK_UNFURL EMBED HIGHLIGHT SECTION MEDIA SECTION_OVERLAY WASHI_TAPE TABLE TABLE_CELL VARIABLE VARIABLE_SET SLIDE SLOT SPEC_BLOCK'.split(' ');
+
 export const L = (type, name, id, extra = {}) => ({ type, name, id, visible: true, children: [], ...extra });
 
 export function tree(n, parent = null) {
@@ -13,10 +17,14 @@ export function tree(n, parent = null) {
   if ('annotations' in n && !Object.getOwnPropertyDescriptor(n, 'annotations').set) { let a = n.annotations; Object.defineProperty(n, 'annotations', { configurable: true, enumerable: true, get() { return a; }, set(v) { if ((v || []).some((x) => x.label !== undefined && x.labelMarkdown !== undefined)) throw new Error('in set_annotations: Property "annotations" failed validation: Only one of label or labelMarkdown should be given.'); a = (v || []).map((x) => ({ label: x.labelMarkdown || x.label, ...x })); } }); }
   for (const c of n.children || []) tree(c, n);
   const all = (x) => (x.children || []).flatMap((c) => [c, ...all(c)]);
+  // (each layer reads the timeline of the frame at the top of its page or section, by that frame's id, met live 2026-12-22)
+  if (!('timelines' in n) && !['DOCUMENT', 'PAGE'].includes(n.type)) Object.defineProperty(n, 'timelines', { configurable: true, enumerable: false, get() { let t = this; while (t.parent && !['PAGE', 'SECTION', 'DOCUMENT'].includes(t.parent.type)) t = t.parent; return [{ id: t.id, duration: 2 }]; }, set(v) { Object.defineProperty(this, 'timelines', { configurable: true, enumerable: true, writable: true, value: v }); } });
+  // (mainComponent read at once, refused as Figma does where pages load on demand, met live 2026-12-22)
+  if (n.type === 'INSTANCE') Object.defineProperty(n, 'mainComponent', { configurable: true, enumerable: false, get() { throw new Error('in get_mainComponent: Cannot call with documentAccess: dynamic-page. Use node.getMainComponentAsync instead.'); } });
   // (an instance's override list read back frozen, as Figma's is: "object is not extensible" on a push, met live)
   if (n.type === 'INSTANCE') { let ov = n.overrides; delete n.overrides; Object.defineProperty(n, 'overrides', { configurable: true, enumerable: true, get() { return ov === undefined ? undefined : Object.freeze([...ov]); }, set(v) { ov = v; } }); }
   n.findAll = function (pred = () => true) { return all(this).filter(pred); };
-  n.findAllWithCriteria = function ({ types }) { return all(this).filter((x) => types.includes(x.type)); };
+  n.findAllWithCriteria = function ({ types }) { const no = types.find((t) => !CRITERIA_TYPES.includes(t)); if (no) throw new Error(`in findAllWithCriteria: Property "criteria" failed validation: Invalid option: ${no}`); return all(this).filter((x) => types.includes(x.type)); };
   n.findOne = function (pred) { return all(this).find(pred) || null; };
   n.getPluginData = function (k) { return (this.pluginData || {})[k] || ''; };
   n.setPluginData = function (k, v) { const d = { ...(this.pluginData || {}) }; if (v) d[k] = v; else delete d[k]; this.pluginData = d; };

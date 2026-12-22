@@ -883,6 +883,41 @@
         "figma": "126.13.5",
         "on": "2026-12-19"
       }
+    },
+    {
+      "id": "criteria-search-refuses-text-path",
+      "fact": "findAllWithCriteria throws a validation error when `types` names TEXT_PATH or TRANSFORM_GROUP, though layers of both types exist: a search for either uses findAll with a test of the type.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: the call throws \"Invalid option\" and lists the types it takes, neither among them. No script kept; tools/shared/fake-clone.mjs refuses the same",
+      "on": "2026-12-22"
+    },
+    {
+      "id": "style-off-keeps-its-bindings",
+      "fact": "Taking a text style off a text (setTextStyleIdAsync(\"\")) leaves the variables the style binds bound on the text itself, field by field (fontSize, fontStyle, fontFamily, lineHeight); setting the style again keeps the same bindings. On the text each field reads as a list of aliases, on the style as one alias, with the same ids.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: a text in a library style, the style taken off, its boundVariables read beside the style's, the style set again. No script kept",
+      "on": "2026-12-22"
+    },
+    {
+      "id": "timelines-name-the-top-frame",
+      "fact": "A layer's `timelines` reads the timeline of the frame at the top of its page or section, by that frame's id ({ id, duration }), on every layer beneath it: it names the screen, not the layer, so equal layers on two screens read different timelines.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: a frame on a page, one in a section and a frame inside it, and the layers of a drawn screen. No script kept",
+      "on": "2026-12-22"
+    },
+    {
+      "id": "detached-info-names-the-variant",
+      "fact": "The detachedInfo of a frame detached from a library component in a set is { type: \"library\", componentKey }, the key the variant's own, never the set's.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: an instance of one variant of a published Button detached, its detachedInfo read. No script kept",
+      "on": "2026-12-22"
+    },
+    {
+      "id": "swap-keeps-a-nested-change",
+      "fact": "swapComponent from one library's icon to another's keeps a change made by hand on the layer inside (opacity 0.4 on the vector, both named Icon), the layer then holding the new component's id.",
+      "status": "checked",
+      "source": "the screens repair's own write on a scratch file, 2026-12-22, its layers read before and after. One component pair, one property. No script kept",
+      "on": "2026-12-22"
     }
   ]
 }

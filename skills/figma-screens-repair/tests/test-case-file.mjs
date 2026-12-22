@@ -80,7 +80,7 @@ const IS = {
   const got = r.drawn.map((d) => d.rule + '/' + d.kind).sort();
   const want = ['screen-detached', 'screen-text', 'screen-unbound'].flatMap((x) => ['exact', 'near', 'none'].map((k) => x + '/' + k)).concat(['screen-foreign/exact', 'screen-foreign/near', 'screen-override/exact', 'move/exact']).sort();
   ok('every rule drawn in its kinds, the foreign one with a match but none without said missing', JSON.stringify(got) === JSON.stringify(want) && r.missing.map((m) => m.rule + '/' + m.kind).join() === 'screen-foreign/none' && r.page === PAGE, JSON.stringify(r));
-  ok('each drawn screen carries its expected outcome in shared plugin data (fca / case)', r.drawn.every((d) => { const s = cases(fig).find((x) => x.id === d.id), v = JSON.parse(s.getSharedPluginData('fca', 'case')); return v.rule === d.rule && v.kind === d.kind && v.expect === d.expect && (d.kind === 'exact' ? d.expect === 'fixed' : d.expect === 'offered'); }));
+  ok('each drawn screen carries its expected outcome in shared plugin data (fca / case)', r.drawn.every((d) => { const s = cases(fig).find((x) => x.id === d.id), v = JSON.parse(s.getSharedPluginData('fca', 'case')); return v.rule === d.rule && v.kind === d.kind && v.expect === d.expect && d.expect === (d.kind === 'exact' || (d.rule === 'screen-foreign' && d.kind === 'near') ? 'fixed' : 'offered'); }));
   for (const d of r.drawn) {
     const s = cases(fig).find((x) => x.id === d.id), f = await defects(s);
     if (d.rule === 'move') ok('the screen to move holds three plain instances and no defect', s.children.length === 3 && !f.length, JSON.stringify(f));

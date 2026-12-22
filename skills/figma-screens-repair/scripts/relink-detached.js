@@ -77,6 +77,9 @@ function heldIn(x, f, root, side) {
     }
   } else if (f === "textRanges" || f === "openTypeFeatures") return null;
   const v = x[f];
+  // (every layer reads its top frame's timeline as one of its own, by that frame's id: the screen's, not the
+  // layer's, figma-fact:timelines-name-the-top-frame)
+  if (f === "timelines" && Array.isArray(v)) { const over = []; for (let p = x.parent; p; p = p.parent) over.push(p.id); return v.filter((t) => !over.includes(t.id)); }
   if (typeof v !== "symbol") return v;
   if (x.vectorNetwork || (f === "cornerRadius" && x.topLeftRadius !== undefined) || (f === "strokeWeight" && x.strokeTopWeight !== undefined)) return "mixed";
   throw new Error("mixed");
@@ -124,7 +127,8 @@ async function valuesFrom(frame, instance) {
   for (const l of layersOf(instance, false)) for (const [ref, key] of Object.entries((l.spot && l.node.componentPropertyReferences) || {})) {
     const at = theirs.get(l.spot);
     if (!REFS[ref] || !props[key] || props[key].type !== REFS[ref] || !at || at.type !== l.node.type) continue;
-    let v = at[ref];
+    // (mainComponent is a name to compare here, never a property to read: Figma refuses the read, only the async one answers)
+    let v = ref === "mainComponent" ? null : at[ref];
     if (ref === "mainComponent") {
       const m = await held(() => at.getMainComponentAsync()); if (!m) continue; v = m.id;
       // (the editor names a swapped layer as its component, a write does not, figma-fact:editor-swap-name-unlisted: that
@@ -224,11 +228,13 @@ function linked() {
   const all = new Map(), add = (id, by) => { if (id && !all.has(id)) all.set(id, by); };
   for (const p of figma.root.children) {
     if (RELINK.over()) throw new Error(RELINK.LATE);
-    for (const x of p.findAllWithCriteria({ types: TEXTS })) {
+    // (figma-fact:criteria-search-refuses-text-path: found by the walk the links need anyway)
+    const walked = p.findAll((x) => linksOf(x) || x.type === "TEXT_PATH");
+    for (const x of [...p.findAllWithCriteria({ types: ["TEXT"] }), ...walked.filter((x) => x.type === "TEXT_PATH")]) {
       const links = typeof x.hyperlink === "symbol" ? x.getStyledTextSegments(["hyperlink"]).map((s) => s.hyperlink) : [x.hyperlink];
       for (const h of links) if (h) add(h.type === "NODE" ? h.value : addressed(h.value), "a text's link");
     }
-    for (const x of p.findAll(linksOf)) eachIn(x.reactions, (k, v) => { if (k === "url") add(addressed(v), "a prototype link's address"); });
+    for (const x of walked) eachIn(x.reactions, (k, v) => { if (k === "url") add(addressed(v), "a prototype link's address"); });
   }
   return (named = all);
 }

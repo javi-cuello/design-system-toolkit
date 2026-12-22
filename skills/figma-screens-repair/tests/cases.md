@@ -305,7 +305,7 @@ Three values, texts or parts on a screen, and one of: a write that misses, an im
 
 Pass: each layer is relinked or offered with why, in the dry run as in the write. The script's own count finds a step that returns fewer. What the screen set and the look does not show (a hidden layer's words, a prototype link) is offered. A screen the finder cannot read in the call's time is one row a step, to run again, and the screens before it keep theirs.
 
-Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Not run on a real file.
+Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Run on the drawn case file in Figma, 2026-12-22: each exact case relinked, the others offered.
 
 ## P32 · Exact relinks: a detached frame replaced by its component's instance
 
@@ -313,4 +313,4 @@ A screen holds a button detached from the official library's component, with its
 
 Pass: the first is replaced only when a clone shows the same, its place, words and sizing kept, and the frame goes last. The others are offered with why, the frame untouched. A key the library lacks, or a set's key with two equal variants, is offered, never matched by name. A read back that misses leaves the frame as it was. Any property of any layer that differs or cannot be read, hidden layers too, offers it. So does a comment, a text's link, a measurement or a dev resource on it, a layer of an unknown kind, or being fixed while its parent scrolls. A write with the comments unread replaces nothing. No wait falls while the frame is hidden.
 
-Runs: node tests/test-relink-detached.mjs. Not run on a real file.
+Runs: node tests/test-relink-detached.mjs. Run on the drawn case file in Figma, 2026-12-22: the exact frame replaced, the near and unmatched ones offered.
