@@ -207,7 +207,7 @@ export function walkPage({
             // its own styling over its component's root (a toggle's fill on its toggle item), folded back where it is that root's
             // (ownStyling); drawn over its parent where it paints, as a box is
             // (no arc: its component's drawing; an outline is its own stroke where this component writes it (css.mjs draws an
-            // outside or centred stroke as one), kept below only so, INSTANCE_CSS, never a ring of a box of its own, ::after)
+            // outside or centred stroke as one), kept only so, from-code-paint.mjs by INSTANCE_CSS, never a ring of a box of its own, ::after)
             // (off the box it draws: a host that draws none, display: contents, draws it through its control, where to-code
             // writes this component's override on it, `> button`)
             // (all read off the box it draws, ownBoxOf, decided once the walk is done: whether its one child is a layer read as
@@ -215,7 +215,7 @@ export function walkPage({
             // (or the box its own mapping names its root under its host, ownRoots: a fieldset a custom element draws on)
             // (or the box its own mapping names its root under its host, ownRoots: a fieldset a custom element draws on), chosen
             // once, placedBoxOf, and recorded for the reads after the walk, which find its declarations on it (boxAt, styledAt)
-            // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS)
+            // (its opacity as a box's: kept only where this component's own rule writes it, from-code-paint.mjs by INSTANCE_CSS)
             { const ie = out[out.length - 1]; afterWalk.push(() => { const pb = placedBox(n, getComputedStyle, ownRoots && ownRoots[other], ownBox, boxOpacity), bx = pb.box, op = pb.opacity; if (pb.at) ie.boxAt = pb.at; if (pb.flow) ie.flowAt = pb.flow; if (pb.unread) ie.rootUnread = pb.unread;
             if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
             // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
@@ -230,7 +230,7 @@ export function walkPage({
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
-          // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
+          // paths, its fill and its stroke as the sheet gives them to the path, read in from-code-paint.mjs (`x.vectorSvg`); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
           else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') { e.mark = true; if (n.querySelector('svg')) e.svgInside = true; } const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(standInAttrs(n)['data-with'] || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
@@ -251,7 +251,7 @@ export function walkPage({
           // component's part has a fill (to-code's background none there), never a fill merely unread
           if (paintedClear(inside, kind, e.mark, e.background, s, clear)) e.fillless = true;
           // its blurs, on any kind css.mjs writes them on but a placed component, whose own sheet's they are: filter and
-          // backdrop-filter, read back below (blurLayers)
+          // backdrop-filter, read back in from-code-paint.mjs (blurLayers)
           if (kind !== 'instance' && s.filter && s.filter !== 'none') e.filterCss = s.filter;
           if (kind !== 'instance' && s.backdropFilter && s.backdropFilter !== 'none') e.backdropCss = s.backdropFilter;
           if (kind === 'container' || kind === 'text' || kind === 'slot') {
@@ -275,7 +275,7 @@ export function walkPage({
             }
             // a grid (css.mjs: Figma's grid layout), never a text's blocks of paragraphs (css.mjs's grid of them, whose row gap
             // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-align-3 §8.1), its tracks
-            // read below from the sheet as written (rules.mjs gridFromSheet), never the browser's resolved list, which holds
+            // read in from-code-run.mjs from the sheet as written (rules.mjs gridFromSheet), never the browser's resolved list, which holds
             // implicit tracks too (css-grid-1 §7.2.6)
             else if (/grid/.test(s.display) && e.kind !== 'text' && !n.querySelector(':scope > [data-paragraph]')) {
               const g = (v) => (v === 'normal' ? 0 : px(v));
@@ -285,10 +285,10 @@ export function walkPage({
             const pad = paddingOf(s, px);
             // (one on a box no flex or grid lays out is its own, as css.mjs writes a frame's with no auto layout: ownPaddingRead)
             if (Object.values(pad).some(Boolean)) { if (e.layout) e.layout.padding = pad; else e.padding = pad; }
-            // (its direction, which side is its start: its padding's and its border's, read below and at the tokens)
+            // (its direction, which side is its start: its padding's and its border's, read in from-code-paint.mjs, at the tokens)
             if (s.direction === 'rtl') e.rtl = true;
             if (!clear(s.backgroundColor)) e.background = s.backgroundColor;
-            // its background's layers above the colour (a gradient, a colour laid over another): read back as Figma's fills below
+            // its background's layers above the colour (a gradient, a colour laid over another): read back as Figma's fills in from-code-paint.mjs
             if (s.backgroundImage && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.paint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; }
             { const r = n.getBoundingClientRect(); Object.assign(e, corners([s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], r.width, r.height, corner)); }
             // an arc drawn as a mask (css.mjs): a conic sweep from the top, back to Figma's angle from the x axis, and a
@@ -297,13 +297,13 @@ export function walkPage({
               const c = m.match(/conic-gradient\((?:from (-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)deg,\s*)?C (-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)deg/);
               if (c) { const turn = (a) => +((((a % 360) + 360) % 360).toFixed(2)), from = +(c[1] || 0), r = m.match(/radial-gradient\([^,]*,\s*C ([\d.]+)%/);
                 e.arc = { start: turn(from - 90), end: +(turn(from - 90) + +c[2]).toFixed(2), inner: r ? +(+r[1] / 100).toFixed(4) : 0 }; } }
-            // a vector's own outline drawn as the box's clip (css.mjs, rules.mjs pathsToCss), read back below as its paths
+            // a vector's own outline drawn as the box's clip (css.mjs, rules.mjs pathsToCss), read back in from-code-paint.mjs as its paths
             // (where the box is one the markup draws a vector as: empty, hidden from readers; rules.mjs pathsOfBox)
             // (or as a mask of an SVG of its paths, where no one clip says them: rules.mjs pathsToMask)
             if (/^path\(/.test(String(s.clipPath || '')) || /^url\("data:image\/svg\+xml,/.test(String(s.maskImage || ''))) e.clipBox = { clipPath: s.clipPath, maskImage: s.maskImage, width: px(s.width), height: px(s.height), ariaHidden: n.getAttribute('aria-hidden') === 'true', children: n.children.length, text: n.textContent, icon: n.hasAttribute('data-icon') };
-            // its blend (css.mjs mix-blend-mode), read back below in Figma's spelling
+            // its blend (css.mjs mix-blend-mode), read back in from-code-paint.mjs in Figma's spelling
             if (s.mixBlendMode && s.mixBlendMode !== 'normal') e.mixBlend = s.mixBlendMode;
-            // a focus ring drawn as the box's outline (taking no room): read, and drawn below as the layer the design has;
+            // a focus ring drawn as the box's outline (taking no room): read, and drawn in from-code-paint.mjs as the layer the design has;
             // the browser's own, style auto, is painted too, at any width (outlineDrawn), so it is read as the ring it draws
             { const o = outlineDrawn(s, n); if (o) e[o.dashed ? 'ownOutline' : 'outline'] = { color: s.outlineColor, ...o, ...(() => { const r = n.getBoundingClientRect(), c = corner(s.borderTopLeftRadius, r.width, r.height); return { radius: c.radius, full: !!c.full }; })() }; }
             // or as the outline of a box of its own over this one (::after, to-code's ring where this box keeps its corners):
@@ -313,11 +313,11 @@ export function walkPage({
             // (beside its own outline too: then that outline is the box's own stroke, as css.mjs draws one outside, centred or dashed)
             { const o = afterRing(s, getComputedStyle(n, '::after'), n.getBoundingClientRect(), corner, outlineDrawn); if (o) { if (e.outline) e.ownOutline = e.outline; e.outline = o; } }
             // a ::after drawing a conic ring (css.mjs, an angular gradient stroke: rules.mjs angularRingCss): what
-            // angularRingRead takes back to the stroke, below
+            // angularRingRead takes back to the stroke, in from-code-paint.mjs
             { const f = getComputedStyle(n, '::after');
               if (f.content && f.content !== 'none' && /conic-gradient/.test(f.backgroundImage) && /^exclude(, exclude)*$/.test(f.maskComposite)) e.conicRing = { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height) }; }
             // a ::before over the whole box drawing a shadow under a blend (css.mjs, a blended effect layer no box-shadow
-            // carries): its layers, read below as the shadow's top ones in that blend, as the page renders them
+            // carries): its layers, read in from-code-paint.mjs as the shadow's top ones in that blend, as the page renders them
             { const f = getComputedStyle(n, '::before');
               if (f.content && f.content !== 'none' && f.position === 'absolute' && f.boxShadow && f.boxShadow !== 'none' && f.mixBlendMode && f.mixBlendMode !== 'normal' && ['top', 'right', 'bottom', 'left'].every((k) => parseFloat(f[k]) === 0)) e.blendShadow = { css: f.boxShadow, blend: f.mixBlendMode }; }
             // a css border takes room, as a Figma stroke in the layout does: each side's width, one where all are alike
@@ -362,7 +362,7 @@ export function walkPage({
             // (with where each stands among the computed layers: shadowDrops)
             const drops = shadowDrops(layers, isBorder);
             if (drops) Object.assign(e, drops);
-            // the side rings taken as a border, with the shadow they came from: a style that draws them itself takes them back (below)
+            // the side rings taken as a border, with the shadow they came from: a style that draws them itself takes them back (from-code-paint.mjs)
             if (ss) { e.shadowAll = layers.join(','); e.ringsUsed = ss.used.map((i) => layers[i]); }
           }
           // what it is drawn over: the nearest ancestor that paints, for a translucent colour's token

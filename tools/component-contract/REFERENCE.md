@@ -241,7 +241,7 @@ A line's `stale` is what was stale when it was written. A reader that judges a s
 
 The self and second legs' held-out set: `--held-out` beside `--panel` reads it with the panel (`--self`, `--second`) and gives the report's round its own lines (`--diff --round`, `reportRound`, `reportRoundLines`: each set by `ledgerSets`, the held-out set's lines marked `set: held-out`, with no Figma line, the held-out Figma reading being the draw's). `--projects … --legs self,second` passes it at every step; a library with no held-out set reads its panel alone, said. It is never accepted or checked, and refused anywhere else (a plain report, `--diff` without `--round`, `--browser`, `--refresh`), where it would fold into the panel's headline. Under `--diff --round --held-out` the report, its diff and its accessibility line cover the panel alone (`reportView`); the held-out set goes to its own lines only. The readings' keys are taken just before the measure (`readingKeysNow`), and a reading that moved before the line was written binds none.
 
-Compare two lines only when their `definition` is the same. A change to what counts (the inputs, the complement, the guess rule, the gaps, the verdicts or the stale rules) adds a version to `DEFINITIONS` in `eval.mjs`, and `test-eval.mjs` fails until it does.
+Compare two lines only when their `definition` is the same. A change to what counts (the inputs, the complement, the guess rule, the gaps, the verdicts or the stale rules) adds a version to `DEFINITIONS` in `eval-compare.mjs`, and `test-eval.mjs` fails until it does.
 
 ## Coverage
 

@@ -2,7 +2,7 @@
    gaps): what Figma itself will not draw again, and what draws nothing that a contract could say.
    Each predicate reads the library's stored spec (snapshot `figma.json`) and its contract alone, and holds only where a
    probed Figma fact says no drawing through the plugin API can give the library's value, and the drawing gave the
-   value Figma gives instead. A row it excuses is counted apart, beside the count, never in it (eval.mjs LIBRARY). */
+   value Figma gives instead. A row it excuses is counted apart, beside the count, never in it (eval-compare.mjs LIBRARY). */
 import { createRequire } from 'node:module';
 import { seg } from './geometry.mjs';
 import { layerName } from './layers.mjs';
@@ -187,5 +187,5 @@ const inSlot = (els, id, props = {}) => {
   for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot' && native.has(layerName(up, els[up], props))) return true;
   return false;
 };
-/* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
+/* Every predicate's own text, for the measure's definition hash (eval-compare.mjs definitionSource). */
 export const STORED_SOURCE = [storedGap, staleBound, corners, boundValues, atDefault, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String);
