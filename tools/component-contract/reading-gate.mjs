@@ -708,7 +708,9 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     // (a reading stopped for its time, `cut`: a component it did not get to, its reading an older one's or none, is
     // neither the same nor fallen; said, a skip, the panel's named; one it tried and could not read, `broke`, fell)
     const has = new Set(now[set].sameSet), old = new Set(now[set].staleSet || []), unread = now[set].cut ? ref.filter((c) => !(now[set].broke || []).includes(c) && (old.has(c) || !Object.hasOwn(now[set].read || {}, c))) : [];
-    if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
+    // (a leg that stopped itself, `stopped`, is broken: what it left unread is refused, never a skip)
+    if (unread.length && now[set].stopped) { failed = broken = skipped = true; lines.push(`outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: refused, not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
+    else if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     falls += fell.length;
     // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all, `whole` where
@@ -753,7 +755,7 @@ export function baseUsable(last, b) {
    the change held to the ledger's lines alone, said with why. A run where nothing fell reads no base. */
 export async function judgeFalls(name, last, now, { excused = new Map(), heldExcused = new Map(), readBase = null } = {}) {
   const r = outsideFalls(name, last, now, excused, heldExcused);
-  if (!r.falls || !readBase) return r;
+  if (!(r.falls || r.failed) || !readBase) return r;
   let b;
   try { b = await readBase(); } catch (e) { b = { error: sentence(e.message) }; }
   const why = b.error || baseUsable(last, b.now);
@@ -822,9 +824,11 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
 /* The components a leg's output says it could not read (eval.mjs readSelf's "<folder>: not read — <why>"): of a leg stopped
    for its time, tried and failed, never "not reached". Pure. */
 export const brokeIn = (said) => [...new Set(String(said || '').split('\n').map((l) => /^(.+?): not read — /.exec(l)?.[1]).filter(Boolean))];
-/* A cut reading's lines, each set's: `cut` (its budget) and `broke` on it, and a set the round wrote no line for one that
+/* Whether a leg's output says it stopped itself (eval.mjs readSelf), as measure.mjs reads it. Pure. */
+const stoppedItself = (said) => /^three failures in a row: stopped/m.test(String(said || ''));
+/* A cut reading's lines, each set's: `cut` (its budget, or that it stopped itself, `stopped`) and `broke` on it, and a set the round wrote no line for one that
    holds nothing read, so a component that broke is still said and red, the rest not judged (outsideFalls). Pure. */
-export const cutLines = (now, cut, broke) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke }]));
+export const cutLines = (now, cut, broke, stopped = false) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke, ...(stopped && { stopped }) }]));
 /* A base's own reading taken only with a minute of the step's ceiling (`until`) left; a kept one never asks (readKept). */
 export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : read());
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
@@ -837,12 +841,12 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   // (the leg stopped for its time: the round is still taken, in the time kept for it, over what was read, eval noting each
   // reading as it is taken; its lines are `cut`, so outsideFalls judges the components read and says the rest. The base's
   // reading is whole or none. Report 08cc3b82: 29 minutes' reading thrown away for one component)
-  let read = true, cut = false, broke = [];
+  let read = true, cut = false, broke = [], stopped = false;
   const leg = [`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())];
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
-    if (args === leg && !whole) broke = brokeIn(r.over ? r.before : r.stdout);
-    if (r.over && args === leg && !whole) { read = false; cut = budget; continue; }
+    if (args === leg && !whole) { const said = r.over ? r.before : r.stdout; broke = brokeIn(said); stopped = stoppedItself(said); if (stopped) cut = 'reading, which stopped itself after three failures in a row'; }
+    if (r.over && args === leg && !whole) { read = false; cut ||= budget; continue; }
     // (why a step died: one stopped or killed says it by its name, since the last line it printed is not the reason)
     const step = args === leg ? 'its leg' : 'its round', why = r.over ? `${step} was stopped at its ${budget}` : r.status == null ? `${step} was killed${r.stderr.trim() ? `: ${sentence(r.stderr)}` : ''}` : sentence(r.stderr || r.stdout);
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
@@ -855,7 +859,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
   // (a round that lived and wrote a set no line, nothing in it read: what broke is said there too, never a bare skip)
   const said = cut || !broke.length ? null : cutLines({}, 'reading, which broke', broke);
-  return { now: cut ? cutLines(now, cut, broke) : { ...said, ...now }, whole: read };
+  return { now: cut ? cutLines(now, cut, broke, stopped) : { ...said, ...now }, whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
