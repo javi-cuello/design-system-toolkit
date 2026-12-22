@@ -38,13 +38,43 @@ const { owned } = JSON.parse(readFileSync(join(HERE, 'owned.json'), 'utf8'));
 
 const files = walkRepo(repo, ['.js', '.mjs', '.cjs', '.ts'], { reject: (_, name) => /\.(test|stories)\./.test(name) });
 
-// each file is read once, not once per job; one a build swapped out between the walk and this read is no definition
-// (the docs site rebuilds beside this check)
-const texts = new Map();
-const textOf = (file) => {
-  if (!texts.has(file)) { let t = null; try { t = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } texts.set(file, t); }
-  return texts.get(file);
-};
+// each file is read once, not once per job, and only one that defines an owned name is read further; one a build swapped
+// out between the walk and this read is no definition (the docs site rebuilds beside this check)
+const NAMES = new Set(owned.flatMap((entry) => entry.names || []));
+const definers = [];
+for (const file of files) {
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; continue; }
+  const defined = new Set([...text.matchAll(/(?:function|const|let|var)\s+(\w+)/g)].map((m) => m[1]).filter((n) => NAMES.has(n)));
+  if (!defined.size) continue;
+  // The names this file takes from the toolkit: used, not re-implemented. A project names the toolkit in the path;
+  // a file inside the toolkit takes an owner by a relative path, which counts once it resolves into the toolkit
+  // (without it, every module that imported an owner and handed its code on was flagged as defining it)
+  const toolkitPath = (spec) => /toolkit|skills\/|\/snapshot\//.test(spec) || (/^['"`]?\.\.?\//.test(spec) && resolve(dirname(file), spec.replace(/^['"`]|['"`]$/g, '')).startsWith(OWNERS + '/'));
+  const imported = new Set();
+  for (const m of text.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\s*\(([^)]*)\)/g)) {
+    if (!toolkitPath(m[2].trim())) continue;
+    for (const part of m[1].split(',')) imported.add(part.split(':')[0].trim());
+  }
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]*)['"]/g)) {
+    if (!toolkitPath(m[2].trim())) continue;
+    for (const part of m[1].split(',')) imported.add(part.split(/\s+as\s+/)[0].trim());
+  }
+  // A whole module taken under one name (`const store = require(…toolkit…)`,
+  // `import * as V from …`) is a use too, and what a wrapper calls through.
+  for (const m of text.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*(?:await\s+)?(?:require|import)\s*\(([^)]*)\)/g)) {
+    if (toolkitPath(m[2].trim())) imported.add(m[1]);
+  }
+  for (const m of text.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s*['"]([^'"]*)['"]/g)) {
+    if (toolkitPath(m[2].trim())) imported.add(m[1]);
+  }
+  // A sync-generated block (`/* <name> generated start … <name> generated end */`) is the owner's code copied in,
+  // where a file can import nothing (a Figma plugin's main file), and its sync's --check fails on a copy that differs
+  // from the owner (toolkit-standard §D 23): a use, not a second implementation. Only a block conformance.mjs's
+  // GENERATORS names is blanked, so a hand-typed marker hides nothing and a definition outside a block still counts.
+  const own = blankGenerated(text);
+  definers.push({ file, defined, imported, own });
+}
 
 const findings = [];
 for (const entry of owned) {
@@ -53,30 +83,7 @@ for (const entry of owned) {
       findings.push([entry.job, `${f} exists — that job is ${entry.module}`]);
     }
   }
-  for (const file of files) {
-    const text = textOf(file);
-    if (text === null || !(entry.names || []).some((name) => text.includes(name))) continue;
-    // The names this file takes from the toolkit: used, not re-implemented. A project names the toolkit in the path;
-    // a file inside the toolkit takes an owner by a relative path, which counts once it resolves into the toolkit
-    // (without it, every module that imported an owner and handed its code on was flagged as defining it)
-    const toolkitPath = (spec) => /toolkit|skills\/|\/snapshot\//.test(spec) || (/^['"`]?\.\.?\//.test(spec) && resolve(dirname(file), spec.replace(/^['"`]|['"`]$/g, '')).startsWith(OWNERS + '/'));
-    const imported = new Set();
-    for (const m of text.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\s*\(([^)]*)\)/g)) {
-      if (!toolkitPath(m[2].trim())) continue;
-      for (const part of m[1].split(',')) imported.add(part.split(':')[0].trim());
-    }
-    for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]*)['"]/g)) {
-      if (!toolkitPath(m[2].trim())) continue;
-      for (const part of m[1].split(',')) imported.add(part.split(/\s+as\s+/)[0].trim());
-    }
-    // A whole module taken under one name (`const store = require(…toolkit…)`,
-    // `import * as V from …`) is a use too, and what a wrapper calls through.
-    for (const m of text.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*(?:await\s+)?(?:require|import)\s*\(([^)]*)\)/g)) {
-      if (toolkitPath(m[2].trim())) imported.add(m[1]);
-    }
-    for (const m of text.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s*['"]([^'"]*)['"]/g)) {
-      if (toolkitPath(m[2].trim())) imported.add(m[1]);
-    }
+  for (const { file, defined, imported, own } of definers) {
     // The owner is not a duplicate of itself. Without this the check could
     // never be pointed at the toolkit — where every owner lives — so the one
     // gate for "one job, one owner" ran everywhere except the repo that holds
@@ -84,13 +91,8 @@ for (const entry of owned) {
     // flagging themselves and 2 real third copies nobody had seen.
     const rel = relative(repo, file);
     if ((entry.owners || []).some((o) => rel.startsWith(o))) continue;
-    // A sync-generated block (`/* <name> generated start … <name> generated end */`) is the owner's code copied in,
-    // where a file can import nothing (a Figma plugin's main file), and its sync's --check fails on a copy that differs
-    // from the owner (toolkit-standard §D 23): a use, not a second implementation. Only a block conformance.mjs's
-    // GENERATORS names is blanked, so a hand-typed marker hides nothing and a definition outside a block still counts.
-    const own = blankGenerated(text);
     for (const name of entry.names || []) {
-      if (imported.has(name)) continue;
+      if (!defined.has(name) || imported.has(name)) continue;
       const defines = new RegExp(`(?:^|\\n)[^\\n]*(?:export\\s+)?(?:async\\s+)?(?:function\\s+${name}\\b|(?:const|let|var)\\s+${name}\\s*=)[^\\n]*`, 'g');
       for (const m of own.matchAll(defines)) {
         // A wrapper over the toolkit's own is a use: a project may name its

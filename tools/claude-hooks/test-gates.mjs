@@ -1990,6 +1990,11 @@ const lastStart = (s) => fs.readFileSync(startFile(), 'utf8').trim().split('\n')
 test('plan gate: a toolkit piece names the numbers it moves before its first edit, and what cannot be held is refused', () => {
   const s = session([user('build it')]);
   assert.match(bigEdit(s, 'm0'), /moves: <id> to <n>.*Today: A1 4 of 33, C1 0 of 24, H1 not measured \(broken\)/, 'today\'s numbers are in the ask');
+  counter.run = () => ({ A1: { n: 2, of: 33 } });
+  try {
+    fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 3'));
+    assert.match(String(bigEdit(s, 'm1')), /A1 to 3, no better than its 2 now/, 'counted again at each ask, never kept from the last');
+  } finally { counter.run = () => COUNTS; }
   for (const [line, want] of [['', /lacks a "moves: <id> to <n>"/], ['moves: fewer hacks', /"fewer hacks" is not/], ['moves: none', /"none" is not/], ['moves: B1 to 0', /B1, which no counter has/],
     ['moves: A1 to 4', /A1 to 4, no better than its 4 now/], ['moves: C1 to 0', /C1 to 0, no better than its 0 now/], ['moves: H1 to 0', /H1, not measured \(broken\)/], ['moves: A1 to 2, B1 to 0', /B1, which no counter has/]]) {
     fs.writeFileSync(planPath(s.id), MOVES(line));

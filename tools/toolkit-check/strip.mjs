@@ -12,10 +12,15 @@ const valueMayBegin = (before) => !/(\+\+|--)\s*$/.test(before) && /(^|[(,=:[!&|
 // Templates nest through ${}: a stack of what each level is, "`" in a template's text or a number (the open braces) in
 // a ${}; the inner backtick of `x${b ? `${p}/*` : id}` ended the outer template, and its /* blanked 65 lines of code
 // as a comment (to-code.mjs, 2026-11-24).
+const IN_QUOTE = /[^\\'"\n]+/y, IN_TEMPLATE = /[^\\`$]+/y, IN_CODE = /[^/`'"{}]+/y;
 export function code(src) {
   let out = "", q = null;
   const stack = [];
+  // a run of characters that mean nothing here is copied whole
+  const run = (re, i) => { re.lastIndex = i; const m = re.exec(src); if (m) out += m[0]; return m ? re.lastIndex : i; };
   for (let i = 0; i < src.length; i++) {
+    i = run(q ? IN_QUOTE : stack[stack.length - 1] === "`" ? IN_TEMPLATE : IN_CODE, i);
+    if (i >= src.length) break;
     const ch = src[i], two = src.slice(i, i + 2), top = stack[stack.length - 1];
     if (q) { out += ch; if (ch === "\\") { out += src[++i] || ""; } else if (ch === q || ch === "\n") q = null; continue; }
     if (top === "`") {

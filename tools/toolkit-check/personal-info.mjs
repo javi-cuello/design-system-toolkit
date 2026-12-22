@@ -18,7 +18,8 @@ import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const PLACEHOLDER_MAIL = /@(?:[a-z0-9-]+\.)*example\.(?:com|org|net)$|^noreply@anthropic\.com$|@\d+x\.|^git@/i;
 const PLACEHOLDER_HOME = new Set(['u', 'me', 'you', 'user', 'username', 'name', 'first.last', 'example', 'runner']);
-const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '');
+// (plain ASCII has no accent to drop)
+const fold = (s) => /^[\x00-\x7f]*$/.test(s) ? s : s.normalize('NFD').replace(/\p{M}/gu, '');
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const git = (args, cwd) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
@@ -35,7 +36,8 @@ export function patterns(cwd = process.cwd()) {
 
 export function findings(line, { nameRe, owner }) {
   const out = [];
-  for (const m of line.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g)) {
+  // (an address is looked for only where there is an @: the search is slow on a long line without one)
+  if (line.includes('@')) for (const m of line.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g)) {
     if (!PLACEHOLDER_MAIL.test(m[0])) out.push(`an email address (${m[0]})`);
   }
   for (const m of line.matchAll(/(?<![\w.\/])\/users\/([A-Za-z0-9._-]+)\//gi)) {

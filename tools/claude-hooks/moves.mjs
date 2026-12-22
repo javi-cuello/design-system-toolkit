@@ -1,7 +1,8 @@
 /*
  * The principles' numbers in a full-size toolkit piece (toolkit-standard §D 0, §D 28), for gates.mjs: the plan's
  * `moves:` line asked before the first edit, held at the close, and the review's hand-over and its two set answers.
- * The numbers are principles.mjs's, counted on the work's own tree once and kept on the piece's start record.
+ * The numbers are principles.mjs's, counted on the work's own tree when one is needed, and kept only on the piece's
+ * start record, as what it began from.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +15,11 @@ const main = (dir) => { try { return fs.realpathSync(dir).replace(/\/\.claude\/w
 export const isToolkit = (repo) => !!repo && main(repo) === main(HERE);
 
 const COUNT_MS = 8000; // under the edit hook's 15 s: a hook killed at its timeout lets the call through
+const LIST = 'tools/toolkit-check/principles.mjs';
 /* Every number of the tree at `root` → { <id>: { n, of } | { why } }, or null where the tree has no reader.
    An object, so a test counts nothing it does not mean to. */
 export const counter = { run(root) {
-  const file = path.join(root, 'tools/toolkit-check/principles.mjs');
+  const file = path.join(root, LIST);
   if (!fs.existsSync(file)) return null;
   const r = spawnSync(process.execPath, [file, '--json', '--root', root], { encoding: 'utf8', timeout: COUNT_MS });
   try { return JSON.parse(r.stdout); } catch { return { '*': { why: r.error?.code === 'ETIMEDOUT' ? `the count took over ${COUNT_MS / 1000} s` : String(r.stderr || 'principles.mjs printed no numbers').trim().split('\n')[0] } }; }
@@ -34,27 +36,26 @@ export function movesOf(measure) {
   const parts = line.split(/[,;]\s*/).filter(Boolean).map((p) => p.match(/^([A-Z]\d+) to (\d+)\.?$/));
   return parts.length && parts.every(Boolean) ? { to: Object.fromEntries(parts.map((m) => [m[1], Number(m[2])])) } : { bad: line };
 }
-const SHAPE = '"moves: <id> to <n>" (several, comma-separated) or "moves: none — <why>"';
+export const SHAPE = '"moves: <id> to <n>" (several, comma-separated) or "moves: none — <why>"';
 
 /* What the plan lacks of its promise, [] when nothing: asked of a piece begun since this line exists, never of one already
    open (its start record carries no `asks`; a plan with no duration keeps no record, so begun edits, `settled`, say it is open). */
 export function movesGaps(text, { plan, goal, measure, budget, root, st }) {
-  if (!root) return [];
+  if (!root || !fs.existsSync(path.join(root, LIST))) return []; // no toolkit file, or a tree from before the list
   const piece = openPiece(plan, goal);
   if (piece ? !piece.asks : Object.keys(st.settled || {}).length) return [];
   if (!piece && appetiteMs(budget) === null) return ['a duration in its "appetite:" line (the piece keeps its numbers on the clock that starts)'];
   const said = movesOf(measure);
   if (said?.none) return [];
-  const now = piece?.before || (st.numbers ||= counter.run(root));
-  if (!now) return []; // a tree from before the list
   if (!said || said.bad) return [`a ${SHAPE} line under Measure, the principles' numbers this piece moves (§D 0)${said ? `, which "${said.bad.slice(0, 60)}" is not` : ''}`];
+  const now = piece?.before || counter.run(root);
   const wrong = Object.entries(said.to).flatMap(([id, n]) => {
     const c = now[id] || now['*'];
     if (!c) return [`${id}, which no counter has (a part with no check has no number): one of ${Object.keys(now).join(', ')}`];
     if (c.why) return [`${id}, ${say(c)}`];
     return n < c.n ? [] : [`${id} to ${n}, no better than its ${c.n} now`];
   });
-  if (wrong.length) { if (Object.values(now).some((c) => c.why)) delete st.numbers; return [`a "moves:" line that can be held; it names ${wrong.join('; ')}`]; }
+  if (wrong.length) return [`a "moves:" line that can be held; it names ${wrong.join('; ')}`];
   if (piece && !piece.before) keepOnPiece(plan, goal, { before: now, root, promised: said.to });
   return [];
 }

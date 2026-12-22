@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
 import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, outcomeLines } from './stages.mjs';
-import { isToolkit, movesGaps, movesOwed, movesBrief, answered, unanswered, exempt, setQuestions, numbers, counter } from './moves.mjs';
+import { isToolkit, movesGaps, movesOwed, movesBrief, answered, unanswered, exempt, setQuestions, numbers, counter, SHAPE } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1410,8 +1410,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; if (st.counted[call.id]) uncount(st, call.id); } // a refused call never ran, so it never counts
   save(session, st);
   const files = Object.keys(sessionsOwn(pending, pending.total, repos).files); // the session's own, never an agent's tree
-  const tree = work.find(isToolkit), today = tree && !sub ? (st.numbers ||= counter.run(tree)) : null;
-  if (today) save(session, st);
+  // counted only for an ask that has no moves: line to go on: a line that names a wrong number is told it in the gap
+  const tree = work.find(isToolkit), today = tree && !sub && (!gaps || gaps.some((g) => g.includes(SHAPE))) ? counter.run(tree) : null;
   return `This work is full-size (${s.why.join(', ')}), so it is planned before it is built (toolkit-standard §D 13).${theirs(st, session)} ${gaps ? `The plan at ${plan} lacks ${gaps.join(' and ')}; complete it` : `Write the plan to ${plan}`}, then retry this call. Sections, each a heading:\n`
     + `  ## Aim — the main goal this work serves, as agreed with the person, kept as it is from piece to piece unless they agree to change it: what every Goal and course is held to\n`
     + `  ## Goal — what done means, in plain words; in a staged plan, a \"Stage: Sx\" line naming the stage it moves\n`
@@ -1430,7 +1430,7 @@ function close(session, st, keepSince = false) {
   if (!keepSince) st.since = empty();
   st.total = empty(); st.docs = []; st.settled = {};
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
-  st.closedAt = new Date().toISOString(); delete st.numbers;
+  st.closedAt = new Date().toISOString();
   // the plan outlives a piece of work: it is put aside only once it says its whole goal is met (Status: done), so
   // each piece reviews and re-measures the same plan rather than starting a blank one (14 Nov)
   const plan = planPath(session);
