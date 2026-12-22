@@ -4,7 +4,7 @@ import { said, HOUSE, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ring
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, booleanRoles, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconOf, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
+import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
 const str = JSON.stringify;
@@ -385,7 +385,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const refusedIn = [];
   const n = namer(folder, naming);
   // each variant's args by the names its markup takes: a snippet's variables, where those differ
-  const props = propsOf(c, library, framework === 'kirby' ? PHP : JS, settings);
+  const props = propsOf(c, library, framework === 'kirby' ? PHP : JS, settings), ownIcons = new Set(ownIconParts(c, library, { framework, settings, placed: true }));
   const byKey = new Map(props.map((x) => [x.key, x]));
   const entry = entryOf(c);
   // the mapping's `pseudo` is the class without its colon (tools/parity/REFERENCE.md, The mapping format)
@@ -580,8 +580,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // one box)
     let iconUp = null;
     // (or drawn in place, its stored SVG, which a reading takes as one box: glyphBox)
-    const drawnBy = (o) => !!o && !!o.at && (framework === 'kirby' ? !!o.call.snippet : !!o.call.inline);
-    for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if (drawnBy(ownIconOf(c, up, library))) iconUp = up;
+    for (let up = x.e.parent; up && up !== 'root' && !iconUp; up = ((parts.get(up) || {}).e || {}).parent) if (ownIcons.has(up)) iconUp = up;
     const at = iconUp ? { skip: `drawn by the project's ${framework === 'kirby' ? 'icon component' : 'stored icon'}, in ${partName(iconUp)}` } : nested ? nested : own && own.startsWith(`${root} > `) ? `${root}${detachedWhere(c, n, x.id, { settings, mains, library })}${own.slice(root.length)}` : x.inside ? { skip: `drawn by ${((parts.get(x.inside) || {}).e || {}).component}, compared in its own mapping` }
       // (a sample in a placed component's slot, where this one puts nothing there: that component's to draw)
       : x.slotted && (parts.get(x.slotted) || {}).inside ? { skip: 'a sample of what a caller puts in the slot' }

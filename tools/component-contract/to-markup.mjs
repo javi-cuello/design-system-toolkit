@@ -39,7 +39,7 @@ import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStor
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
-export { FRAMEWORKS, NAMING, callerNamesOf, requiredIn, ICONS, ORIGINS, originsOf, projectIcons, withProjectIcons, SVG_TAGS, svgTree, ownIconOf, ownIconFiles, emptyShape, unsaidOf, storyIdOf, titleOf, hiddenSwap, propsOf, swapKeysOf, pointerWords, overrideHost, unexposed, givenOf, DOM } from './to-markup-props.mjs';
+export { FRAMEWORKS, NAMING, callerNamesOf, requiredIn, ICONS, ORIGINS, originsOf, projectIcons, withProjectIcons, SVG_TAGS, svgTree, ownIconOf, ownIconParts, ownIconFiles, emptyShape, unsaidOf, storyIdOf, titleOf, hiddenSwap, propsOf, swapKeysOf, pointerWords, overrideHost, unexposed, givenOf, DOM } from './to-markup-props.mjs';
 export { insideOf, keyOfSwap, unkeyedWhy, keysStated, heldByKey, LOCAL, UNKEYED, swappedIn, redrawnAsShape, detachedHost } from './to-markup-insides.mjs';
 export { toReact, unsaidIn, toElement, ringKeys, SLOT_SAID, glyphKeys, toSnippet, toGallery, partSelector, toParity, toStories, namingFault, storybookOf } from './to-markup-write.mjs';
 export { MARKUP_BANNER as BANNER } from './to-code.mjs';

@@ -4,7 +4,7 @@ import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, 
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconOf, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf, DISABLES } from './to-markup-props.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf, DISABLES } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, fnOf } from './to-markup-write.mjs';
 const str = JSON.stringify;
@@ -351,21 +351,12 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (unknown) gaps.push(`${partName(id)} is drawn by whether the field holds a value: the input's own :placeholder-shown, or frontend-build's to say`);
     if (when === 'false') return null;
     // (of two swaps of this layer, the one that drives it, as the layer says: an Icon (selected) on its own layer)
-    // (one alone, or the one the layer says drives it; several and none said, none taken: the mark's gap, no-guess row 81)
-    const icons = props.filter((x) => x.type === 'icon' && (x.p.swaps || []).includes(id)), icon = icons.length === 1 ? icons[0] : icons.find((x) => x.key === e.swappedBy) || null;
+    // (and the project's own icon, drawn through its icon component or in place where its markup says how: ownIconDrawn;
+    // where it cannot be, unsaidOf says why)
+    const { own, icons, icon, slot, toHeld, snippet: ownDrawn, inline: ownInline } = ownIconDrawn(c, part, library, props, !!lang.php);
     if (icons.length > 1 && !icon) refuse(id, 'ambiguous', `${partName(id)}: swapped by ${icons.map((x) => x.name).join(' and ')}, and the layer says which drives it by none: frontend-build's to say`);
-    const slot = props.find((x) => x.type === 'node' && ((x.slots || [x.slot]).includes(id) || (x.p.swaps || []).includes(id)));
     const tag = e.kind === 'text' || control || inline ? 'span' : 'div';
     let out;
-    // (a component the library does not hold that a variant swaps for one it holds: drawn as each alternative, the mark
-    // where none swaps it, the held one where its variant holds: instanceOut)
-    const toHeld = !icon && e.kind === 'instance' && !placedOf(library, e) && (c.variants || []).some((v) => { const sw = swapIn(v, id); return !!sw && placedOf(library, { ...e, component: sw.component, key: sw.key }); });
-    // (the project's own icon, drawn through its icon component where its markup says how: ownIconOf; where it cannot
-    // be, unsaidOf says why)
-    // (in place, the glyph the design places, each variant's: where a prop gives it, only while the caller passes the
-    // design's own, every variant placing that one component)
-    const own = ownIconOf(c, id, library), ownDrawn = !!lang.php && !!own && !!own.at && !!own.call.snippet && icons.length <= 1 && (icon ? icon.own === id : true);
-    const ownInline = !lang.php && !!own && !!own.at && !!own.call.inline && icons.length <= 1 && (!icon || own.at.every((x) => x.component === e.component));
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
       if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
@@ -405,8 +396,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
       const given = withCode ? { code: withCode } : base ? { lit: base } : null;
       out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
-      if (ownDrawn && !wrapped) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
-      if (ownInline && !wrapped) {
+      if (ownDrawn) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
+      if (ownInline) {
         // (its Size said where the mark says no props, a prop giving the glyph: each variant's)
         const { key, children } = ownIconInline(own, library[ICONS]), sized = out.attrs.some(([k]) => k === 'data-with') || own.at.every((x) => x.stated) ? [] : [['data-with', ownPick(own, (x) => JSON.stringify({ Size: x.size }))]];
         const drawn = { ...out, attrs: [...out.attrs, ...(key ? [['data-key', key]] : []), ...sized], children };
@@ -513,9 +504,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (each state's but the rest's hidden, which the sheet shows at its state: without the sheet, the rest's words alone)
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)
-      if (ownDrawn && e.foreign) { out = { tag, attrs: hook(id), children: [ownIconCall(own)] }; return when ? { when, node: out } : out; }
+      if (ownDrawn) { out = { tag, attrs: hook(id), children: [ownIconCall(own)] }; return when ? { when, node: out } : out; }
       // (drawn in place: its mark names the glyph (data-icon) where the frame says its component, the key and props kept)
-      if (ownInline && e.foreign) { out = { tag: 'span', attrs: hook(id).map(([k, v]) => (k === 'data-component' ? ['data-icon', v] : [k, v])), children: ownIconInline(own, library[ICONS]).children }; return when ? { when, node: out } : out; }
+      if (ownInline) { out = { tag: 'span', attrs: hook(id).map(([k, v]) => (k === 'data-component' ? ['data-icon', v] : [k, v])), children: ownIconInline(own, library[ICONS]).children }; return when ? { when, node: out } : out; }
       if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)

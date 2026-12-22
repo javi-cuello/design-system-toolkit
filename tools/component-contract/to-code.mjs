@@ -2647,6 +2647,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
   // icon's own rule, its colour, stays
   if (t && t.foreignLayers === false) for (const k of Object.keys(out)) if (standIn(a, k.split('::')[0].replace(/\/\*$/, ''))) delete out[k];
+  // the layers under a part the markup draws whole as the project's own icon (`ownIcons`, to-markup's ownIconParts): no
+  // rule for them, as no element carries their hook; the icon's own rule, its place and colour, stays
+  if (t && t.ownIcons && t.ownIcons.length) { const whole = new Set(t.ownIcons); for (const k of Object.keys(out)) { const id = k.split('::')[0].replace(/\/\*$/, ''); if (!whole.has(id) && underAbsent(a, id, whole)) delete out[k]; } }
   // a part the markup written by hand carries no hook of (ringSettings' absentParts), and every layer under it: no rule,
   // as none would match
   if (t && t.absentParts && t.absentParts.length) { const gone = new Set(t.absentParts); for (const k of Object.keys(out)) if (underAbsent(a, k.split('::')[0].replace(/\/\*$/, ''), gone)) delete out[k]; }
@@ -3489,6 +3492,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
   // (the parts the markup written by hand carries no hook of, ringSettings' absentParts: said, as no rule names them)
   if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
+  // (the parts the markup draws whole as the project's own icon, `ownIcons`: said, as no rule names the layers under them)
+  if (settings && (settings.ownIcons || []).length) lines.push(`/* Drawn whole as the project's own icon, so no rule for the layers under it: ${said(settings.ownIcons.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
   const signAt = lines.length;
@@ -3816,7 +3821,12 @@ if (isMain) (async () => {
   // written by hand holds, ringSettings; read only where some component's markup is (markupByHand), none declared none;
   // and each part's layer path the mapping keys, toParity's, which no framework moves)
   const parityMaps = Object.keys(library).some((k) => markupByHand(dir, library[k].folder, config.framework)) ? await (await import('../parity/project.mjs')).componentMappings(where.repo) : new Map();
-  const { toParity } = await import('./to-markup.mjs');
+  const { toParity, withProjectIcons, ownIconParts } = await import('./to-markup.mjs');
+  // (the project's own icons, as to-markup's run takes them: what the markup draws whole as one, the sheet writes no rule
+  // under (ownIconParts); a repo that names no framework says no way an icon is drawn, and markup written by hand is
+  // ringSettings' to read)
+  withProjectIcons(library, where, { framework: config.framework || null, naming: styles.naming });
+  const withIcons = (s, x) => { const ids = draft || !markupByHand(dir, x.folder, config.framework) ? ownIconParts(x, library, { framework: config.framework, settings: s }) : []; return ids.length ? { ...s, ownIcons: ids } : s; };
   const handMap = (x, s) => { const mapping = parityMaps.get(x.folder) || null; return { mapping, paths: mapping ? toParity(x, x.folder, { naming: styles.naming, library, settings: s }).paths : null }; };
   // the hooks each component reads, which its placers set (edgeHooks), each placer's under the settings its sheet is
   // written with; a placer written alone writes the components it sets hooks on too, so they read them (S2 F31)
@@ -3831,7 +3841,7 @@ if (isMain) (async () => {
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
     const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
-    const s = ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, settingsOf(f)) });
+    const s = withIcons(ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, settingsOf(f)) }), { ...c, folder: f });
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }

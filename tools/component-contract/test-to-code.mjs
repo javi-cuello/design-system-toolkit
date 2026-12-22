@@ -3086,6 +3086,63 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     ok('…and the command writes the hand-written markup\'s sheet so, reading the project\'s mapping', !/\.ds-card__status \{/.test(sheet) && /\.ds-card__title \{[^}]*color/.test(sheet) && /Not in the markup/.test(sheet), sheet);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
+{ // the project's own icon, drawn whole by the markup (its stored SVG, or its icon component): no element carries a hook of
+  // the layers under it, so the sheet writes no rule for them (report 577bd909), decided by the markup's own test
+  // (to-markup ownIconParts). Every rule the markup does hold stays: the icon's own, an empty image's (3112f751), and the
+  // layers of an icon whose place a holder's content can take, drawn open while nothing is passed
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const box = { width: 14, height: 13, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const icon = (component, key, Size = '16') => ({ kind: 'instance', parent: 'root', component, key, with: { Size }, width: 16, height: 16, order: 0 });
+  const glyph = { kind: 'graphic', parent: 'icon', background: 'Icon/soft', order: 0, ...box };
+  const one = (component, x) => ({ contract: 1, component, props: {}, variants: [], ...x, anatomy: { root: { kind: 'container', width: 48, height: 48, layout: { direction: 'row' } }, ...x.anatomy } });
+  const stored = {
+    avatar: one('Avatar', { props: { size: { type: 'enum', values: ['sm', 'md'], figmaValues: ['sm', 'md'], default: 'sm', figma: 'Size' } },
+      anatomy: { icon: icon('Icon/pin', 'kp'), 'icon/icon': glyph, image: { kind: 'graphic', parent: 'root', width: 48, height: 48, shape: 'rectangle', constraints: { horizontal: 'scale', vertical: 'scale' }, absolute: { x: 0, y: 0 }, order: 1 } },
+      variants: [{ when: { size: 'md' }, set: { 'icon.with': { Size: '20' }, 'icon/icon.background': 'Icon/strong' } }] }),
+    // (a file paths.icons does not hold: drawn from its layers)
+    badge: one('Badge', { anatomy: { icon: icon('Icon/pin', 'kp', '24'), 'icon/icon': glyph } }),
+    // (a swap a holder fills with a component of the library's: content, the design's own icon drawn open without it)
+    field: one('Field', { props: { iconSwap: { type: 'instance', figma: 'Icon swap', swaps: ['icon'] } }, anatomy: { icon: { ...icon('Icon/pin', 'kp'), swappedBy: 'iconSwap' }, 'icon/icon': glyph } }),
+    form: one('Form', { anatomy: { field: { kind: 'instance', parent: 'root', component: 'Field', key: 'kf', with: { 'Icon swap': 'Avatar' }, withKeys: { 'Icon swap': 'ka' }, order: 0 }, 'field/icon': { kind: 'instance', parent: 'field', component: 'Avatar', key: 'ka', order: 0 } } }),
+  };
+  stored.avatar.figma = { key: 'ka' }; stored.field.figma = { key: 'kf' };
+  const css = (repo, f) => fs.readFileSync(path.join(repo, 'styles', `${f}.css`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const run = (framework, naming, extra = () => {}) => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-own-icons-')), comps = path.join(repo, 'components');
+    const icons = path.join(comps, 'icon', 'icons');
+    fs.mkdirSync(icons, { recursive: true });
+    for (const s of ['16', '20']) fs.writeFileSync(path.join(icons, `pin-${s}.svg`), '<svg viewBox="0 0 16 16"><path d="M1 1h14v13H1z"/></svg>');
+    fs.writeFileSync(path.join(comps, 'icon', 'icon.php'), "<?php\n$size = (string)($size ?? '20');\n$name = (string)($name ?? '');\n$file = __DIR__ . '/icons/' . $name . '-' . $size . '.svg';\n?>\n");
+    fs.writeFileSync(path.join(repo, 'tokens.json'), JSON.stringify({ _meta: { sources: { L: { file: 'UI library', owns: { icons: ['pin'], iconPage: 'Icon' } } } } }));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ ...(framework && { framework }), paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'components/icon/icons' }, styles: { naming } }));
+    for (const [f, c] of Object.entries(stored)) { fs.mkdirSync(path.join(comps, f)); fs.writeFileSync(path.join(comps, f, 'contract.json'), JSON.stringify(c)); }
+    extra(comps);
+    const tool = (x) => execFileSync(process.execPath, [new URL(`./${x}.mjs`, import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' });
+    tool('to-code'); if (framework) tool('to-markup');
+    return repo;
+  };
+  const CLS = { kind: 'class', prefix: 'ds-', part: '__' }, EL = { kind: 'element', prefix: 'ds-' };
+  for (const [framework, naming, file] of [['react', CLS, (f) => `${f}.tsx`], ['web-components', EL, (f) => `${f}.js`], ['kirby', EL, (f) => `${f}.php`]]) {
+    const repo = run(framework, naming);
+    try {
+      const has = (f, id) => new RegExp(naming === CLS ? `ds-${f}__${id}(?![\\w-])` : `data-part["']?\\s*[=:,]\\s*["']${id}["']`);
+      const sheet = (f) => css(repo, f), markup = (f) => fs.readFileSync(path.join(repo, 'components', f, file(f)), 'utf8');
+      const all = (f) => (naming === CLS ? [...sheet(f).matchAll(new RegExp(`ds-${f}__([\\w-]+)`, 'g'))] : [...sheet(f).matchAll(/data-part=["']?([\w-]+)/g)]).map((m) => m[1]);
+      const glyphs = (f) => all(f).filter((id) => id === 'icon-icon');
+      ok(`${framework}: the sheet writes no rule under the project's own icon, which the markup draws whole; the icon's own and the empty image's stay`,
+        glyphs('avatar').length === 0 && has('avatar', 'icon').test(sheet('avatar')) && has('avatar', 'image').test(sheet('avatar'))
+        && all('avatar').every((id) => has('avatar', id).test(markup('avatar').replace(/\/\*[\s\S]*?\*\//g, ''))), sheet('avatar'));
+      ok(`${framework}: an icon paths.icons holds no file for is drawn from its layers, and keeps their rules`, glyphs('badge').length > 0 && has('badge', 'icon-icon').test(markup('badge')), sheet('badge') + markup('badge'));
+      if (framework !== 'kirby') ok(`${framework}: one whose place a holder's content takes is drawn open while nothing is passed, and keeps its layers' rules`, glyphs('field').length > 0 && has('field', 'icon-icon').test(markup('field')), sheet('field') + markup('field'));
+    } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+  }
+  const repo = run(null, CLS), hand = run('react', CLS, (comps) => fs.writeFileSync(path.join(comps, 'avatar', 'avatar.tsx'), 'export const Avatar = 1;\n'));
+  try {
+    ok('a repo that names no framework, and markup written by hand no mapping reads: nothing says the icon is drawn whole, so its layers\' rules stay',
+      /ds-avatar__icon-icon\b/.test(css(repo, 'avatar')) && /ds-avatar__icon-icon\b/.test(css(hand, 'avatar')), css(repo, 'avatar'));
+  } finally { for (const r of [repo, hand]) fs.rmSync(r, { recursive: true, force: true }); }
+}
 { // a layer scaled with its parent is written as shares of it (rules.mjs share); a variant whose shares differ from the
   // base's only by the design's float noise (1.9999994 of 24 against 2.6666667 of 32: 8.333331% and 8.333333%) is still
   // written at its own (rules.mjs sameDecl, exact), as is one that moves the box by more

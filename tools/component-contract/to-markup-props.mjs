@@ -229,6 +229,40 @@ export function ownIconOf(c, id, library) {
   const why = twice ? `${I.sizes.get(twice.set).length} components named ${twice.set} on the icon page and one ${slug(twice.set)}-${I.sizes.get(twice.set)[0]}.svg in paths.icons, which holds one of them, and no Size it is given says which` : unsized ? `no Size it is given${unsized.v ? ' at a variant' : ''} says which of its files draws it` : missing.length ? `no ${missing.join(', ')} in paths.icons` : unread.length ? `${unread.join(', ')} in paths.icons holds more than SVG elements the markup draws as they are` : I.call ? null : I.why;
   return why ? { why, files } : { at: list, call: I.call };
 }
+/* How the markup draws a part that may be the project's own icon (ownIconOf), `part` one of partsOf's: { own, icons, icon,
+   slot, toHeld, snippet, inline }. `icons`, the props that swap it by name, `icon` the one that drives it (one alone, or
+   the one the layer says); `slot`, the prop whose content it takes; `toHeld`, one the library does not hold that a variant
+   swaps for one it holds. `snippet` or `inline`, where the part is drawn whole as that icon, by the project's icon
+   component or in place, so none of its own layers is drawn: never where a caller's content takes its place, where a
+   prop of its own names the glyph (swapKeysOf), or where one drawing would not do for every variant. One owner for the
+   markup, its parity mapping and the sheet's rules (ownIconParts). `props`, propsOf's in the same language; `php`, a
+   snippet's. */
+export function ownIconDrawn(c, { id, e }, library, props, php = false) {
+  // (one alone, or the one the layer says drives it; several and none said, none taken: the mark's gap, no-guess row 81)
+  const icons = props.filter((x) => x.type === 'icon' && (x.p.swaps || []).includes(id)), icon = icons.length === 1 ? icons[0] : icons.find((x) => x.key === e.swappedBy) || null;
+  const slot = props.find((x) => x.type === 'node' && ((x.slots || [x.slot]).includes(id) || (x.p.swaps || []).includes(id))) || null;
+  const unheld = e.kind === 'instance' && !placedOf(library, e);
+  // (a component the library does not hold that a variant swaps for one it holds: drawn as each alternative, the mark
+  // where none swaps it, the held one where its variant holds: the markup's instanceOut)
+  const toHeld = !icon && unheld && (c.variants || []).some((v) => { const sw = swapIn(v, id); return !!sw && !!placedOf(library, { ...e, component: sw.component, key: sw.key }); });
+  const own = ownIconOf(c, id, library), taken = icon || unheld ? !toHeld : e.kind === 'container' && !!e.foreign && !slot;
+  const whole = !!own && !!own.at && taken && icons.length <= 1 && !(!icon && unheld && [...swapKeysOf(c, id)].some((k) => e.with && typeof e.with[k] === 'string'));
+  // (in place, the glyph the design places, each variant's: where a prop gives it, only while the caller passes the
+  // design's own, every variant placing that one component)
+  return { own, icons, icon, slot, toHeld, snippet: whole && php && !!own.call.snippet && (!icon || icon.own === id), inline: whole && !php && !!own.call.inline && (!icon || own.at.every((x) => x.component === e.component)) };
+}
+/* The parts of a component the markup draws whole as the project's own icon (ownIconDrawn), by id: no element carries a
+   hook of a layer under one, at any combination. One kept inside a placed component is that component's to draw, layers
+   and all (to-markup-insides), so one of them only where asked (`placed`: a mapping says what its page holds, not what
+   its own markup draws), wherever the project's icon component or file draws that glyph. Asked by to-code's command,
+   for the sheet's rules, and by toParity. */
+export function ownIconParts(c, library, { framework = null, settings = HOUSE, placed = false } = {}) {
+  if (!library || !library[ICONS]) return [];
+  c = opened(c, library);
+  const php = framework === 'kirby', props = propsOf(c, library, php ? PHP : JS, settings);
+  const whole = (x) => { if (!x.inside) { const d = ownIconDrawn(c, x, library, props, php); return d.snippet || d.inline; } const own = placed && ownIconOf(c, x.id, library); return !!own && !!own.at && !!(php ? own.call.snippet : own.call.inline); };
+  return [...partsOf(c, settings).values()].filter((x) => x.id !== 'root' && !x.ring && whole(x)).map((x) => x.id);
+}
 /* The project's own icon files a component draws in place (ownIconOf, `inline`), each { file, svg } as paths.icons
    holds it, by file: what of the project's a drawing of it reads beside its contract (eval.mjs selfKeys). */
 export function ownIconFiles(c, library) {
