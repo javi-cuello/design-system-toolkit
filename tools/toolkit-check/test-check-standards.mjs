@@ -343,6 +343,15 @@ const wOut = run(d).stdout;
 ok("an item with no weight is refused, a weighed one passes", /w\.md:7: an item carries no weight/.test(wOut) && !/w\.md:6:/.test(wOut));
 ok("…and one with a word that is not a weight", /w\.md:8: an item carries no weight/.test(wOut));
 ok("…but a Case and a fenced line are not items", !/w\.md:11:/.test(wOut) && !/w\.md:14:/.test(wOut));
+// 2026-12-22: an example is evidence or a consensus of two systems, never invented (toolkit-standard §D 21).
+{
+  const page = "# E\n\n## Made up\n\n**How**\n- [weak] **A schema.** `Size/Control/md` for every control.\n\n**Sources:** the sections above.\n\n## Linked\n\n**How**\n- [weak] Primer ships `control/medium/size` ([build](https://example.com/d.json)).\n- [weak] Elastic binds `Borders/Base/Subdued`.\n- [weak] Read `text/plain` from the clipboard.\n\n**Cases**\n- `Button/height-md` as a literal → alias the step.\n\n**Sources.** The Elastic kit, read 2026-12-22.\n\n## Tables\n\n**How**\n- [weak] **One system.**\n\n| Size | Systems |\n|---|---|\n| control | Primer 32 |\n| menu | Carbon 160, Fluent 138 |\n\n- [weak] **No column.**\n\n| Variable | Value |\n|---|---|\n| `control/xsmall/size` | 24 |\n\n**Sources:** [x](https://example.com/x).\n";
+  const eOut = run(tree({ files: { "knowledge/ui/e.md": page } })).stdout;
+  ok("an invented token name with no source is refused", /e\.md:6: an item names `Size\/Control\/md` with no source/.test(eOut));
+  ok("…but one linked, or sourced by its section, or a MIME type or a Case is not", !/e\.md:(12|13|14|17):/.test(eOut));
+  ok("an example row on one system is refused, one on two passes", /e\.md:\d+: an example row rests on one source \(Primer 32\)/.test(eOut) && !/rests on one source \(Carbon/.test(eOut));
+  ok("…and a table of tokens with no Systems column", /e\.md:\d+: an example table names tokens with no Evidence or Systems column/.test(eOut));
+}
 // 2026-10-26: naming preferences are their own standards file and a project's own block, never an audit setting.
 {
   const naming = { preferences: { booleanPrefix: "Show " }, keys: { booleanPrefix: "prefix every boolean property starts with (figma-standard rule 1)" } };

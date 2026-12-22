@@ -314,6 +314,34 @@ for (const f of knowledgePages) {
       if (!/^- \[(required|strong|moderate|weak|contested)\] /.test(l)) problems.push(`${f}:${i + 1}: an item carries no weight; start it with [required], [strong], [moderate], [weak] or [contested] (toolkit-standard §D 21)`);
     });
   }
+  // An example is evidence or a consensus of two systems, never invented (toolkit-standard §D 21, maintainer 2026-12-22):
+  // a weighed item naming a token path carries a source in itself or its section's Sources; a table's Evidence or
+  // Systems cell names two at least. Repo paths and MIME types are not token paths.
+  if (!f.endsWith("/README.md")) {
+    const L = read(f).split("\n");
+    const NAME = /`((?!(?:bin|tools|plugins|skills|scripts|knowledge|standards|react-dom|figma|text|application|image)\/)[A-Za-z][\w.-]*(?:\/[\w.<>…-]+)+)`/;
+    const SRC = /\]\(https?:\/\/|\bread \d{4}-\d\d-\d\d|\bthe [A-Z][\w. ]*? kits?\b|\b(?:figma|code|toolkit|design|snapshot|skill)-standard (?:rule|§)/;
+    let fence = false;
+    // the Sources line of the section an item sits in: the first one after it, before the next heading
+    const sourcesAfter = (i) => { for (let k = i; k < L.length && !/^#{1,3} /.test(L[k]); k++) if (/^\*\*Sources[.:]?\*\*/.test(L[k])) return L[k]; return ""; };
+    for (let i = 0; i < L.length; i++) {
+      if (/^\s*```/.test(L[i])) { fence = !fence; continue; }
+      if (fence) continue;
+      if (!/^- \[(required|strong|moderate|weak|contested)\] /.test(L[i])) continue;
+      let j = i + 1;
+      while (j < L.length && (/^\s+\S/.test(L[j]) || /^\|/.test(L[j]) || (L[j] === "" && /^\|/.test(L[j + 1] || "")))) j++;
+      const item = L.slice(i, j);
+      const name = item.join("\n").match(NAME);
+      if (name && !SRC.test(item.join("\n")) && !SRC.test(sourcesAfter(i))) problems.push(`${f}:${i + 1}: an item names \`${name[1]}\` with no source in it or its section's Sources; an example is what a cited system ships (toolkit-standard §D 21)`);
+      const rows = item.filter((l) => /^\|/.test(l));
+      if (rows.length > 2) {
+        const head = rows[0].split("|").map((c) => c.trim().toLowerCase());
+        const col = head.findIndex((c) => c === "evidence" || c === "systems");
+        if (col > 0) rows.slice(2).forEach((r) => { const cell = (r.split("|")[col] || "").trim(); if (cell.split(/,|;| and /).filter((x) => x.trim()).length < 2) problems.push(`${f}:${i + 1}: an example row rests on one source (${cell || "none"}); a consensus names two systems at least (toolkit-standard §D 21)`); });
+        else if (rows.some((r) => NAME.test(r))) problems.push(`${f}:${i + 1}: an example table names tokens with no Evidence or Systems column; each row names the systems it rests on (toolkit-standard §D 21)`);
+      }
+    }
+  }
   // Its relative links resolve: two profile pages pointed one level above the repo for a day.
   // And their anchors name a heading the page has (GitHub's slug: lower case, punctuation dropped, spaces to hyphens).
   const slugs = (md) => new Set([...md.matchAll(/^#{1,6} +(.+)$/gm)].map(([, h]) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replace(/ /g, "-")));

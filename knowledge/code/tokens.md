@@ -522,6 +522,29 @@ The widths components take (a field, a select, a combobox list, a modal, a menu,
 
 **Sources:** token files as linked, read 2026-11-24; kits and Primer's Figma build read 2026-12-22. Systems split three ways on the tier and agree on words above numbers and on literals; Figma's documentation is the evidence for scopes and bindings.
 
+## A Figma size schema, by consensus
+
+For consultation, not a house rule: the control and popup sizes as an approximate consensus of the systems the owner pages read, each row naming them. No figma-standard rule adopts it.
+
+**What good looks like**
+- [contested] **The sizes, each a consensus of the systems named.** Every variable scoped "Width and height" only ([width tokens](#width-tokens)); the row's weight is its owner page's.
+
+| Size | Consensus | Figma field | Weight | Systems |
+|---|---|---|---|---|
+| Control height | 24, 32, 40; 32 the default | `minHeight` | strong | Primer 24 to 48 (`control/medium/size` 32), Spectrum 20 to 64 on desktop (`base-height-medium` 32), Workday `size.md` 40, Codex `Size/32px` |
+| Select minimum width | about twice the field's height | `minWidth` | strong | Fluent 250px, GOV.UK 11.5em, Spectrum 2 times the field's height |
+| Menu width | minimum 112 to 160, maximum 280 to 320 | `minWidth`, `maxWidth` | contested | Material 112 and 280, Carbon 160 to 288, Fluent 138 to 300, SLDS 6rem to 20rem; Atlassian runs to 800 |
+| Popover maximum width | 300 to 480 | `maxWidth` | strong | Polaris 400, Carbon 368, Radix Themes 480, Cloudscape medium 310 |
+
+- [moderate] **Steps named in words, aliasing hidden numbered primitives.** Primer `control/medium/size` aliases `base/size/32`; Workday `size.md` aliases `{size.500}`; Spectrum `container-maximum-width-small` aliases `{size-1400}` ([height tokens](#height-tokens), [width tokens](#width-tokens)).
+
+**How**
+- [weak] **A compact mode re-points the control step.** Only Spectrum ships one as Figma modes (desktop 32, mobile 40 for `base-height-medium`, [height tokens](#height-tokens)); the [density](#density) section owns the rule.
+- [weak] **No variable** for a text input's width (it fills its column), a combobox list's (the field's width) or a text area's maximum height (code, in `lh`) ([control sizes at a glance](#control-sizes-at-a-glance)).
+- [weak] Binding these at all is the toolkit's rule (figma-standard rule 29), held by few kits ([height tokens](#height-tokens)).
+
+**Sources:** each row's owner page ([button](../ui/components/button.md#button-sizes), [select](../ui/components/select.md#select-dropdown), [popover](../ui/components/popover.md#placement)), and [Primer's Figma build](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/figma/dimension/dimension.json), read 2026-12-22. No naming consensus: Primer, Spectrum, Workday and Codex each name the step their own way, so the schema names no variable of its own.
+
 ## Density
 
 **What good looks like**

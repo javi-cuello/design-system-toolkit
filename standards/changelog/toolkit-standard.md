@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.122.0 (2026-12-22): §D 21: a knowledge example is evidence or a consensus of two or more systems, never invented; check-standards enforces it (case S44).
 - 2.121.1 (2026-12-22): §D 0: `J2` asks each tested change of each start to be followed to every side it goes to, never one change for all of them.
 - 2.121.0 (2026-12-22): §D 0: a tenth principle, J: work starts in Figma, the contract editor or code alike, counted from each start and to each side ("The whole point of roundtrip is that work can start from anywhere").
 - 2.120.0 (2026-12-22): §D 13: a review's answer cites a line the change touched, or says `Replaced: nothing — <why>`; a count that ran out of time holds the push and the close, never the edit.

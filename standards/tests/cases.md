@@ -511,3 +511,9 @@ Fixture: a throwaway repo with one skill holding a registered translator: its SK
 Assert: only the first passes; each other is refused by name with what it lacks; a skill neither listed nor holding a translator owes nothing.
 Walked: test-translators 35 passed; before the check, the SKILL.md of five of the nine skills holding a translator named no gap, and none had the case.
 Runs: `node tools/toolkit-check/test-translators.mjs`.
+
+## S44 · A knowledge example is evidence or a consensus of two systems, never invented — WALKED 2026-12-22
+Fixture: a knowledge page with an item naming `Size/Control/md` and no source; items naming a linked token, one sourced by its section's kit line, a MIME type and a *Cases* input; a Systems table with a one-system row and a two-system row; a token table with no Systems column.
+Assert: the invented name, the one-system row and the column-less table are refused with file and line; the rest pass (toolkit-standard §D 21). On the repo it flagged only the invented size schema in tokens.md, which was then rebuilt as a consensus table.
+Walked 2026-12-22 for toolkit-standard 2.122.0: the fixture above in the test run; the invented section as first written failed the check, the consensus section passes.
+Runs: node tools/toolkit-check/test-check-standards.mjs — "an invented token name with no source is refused", "…but one linked, or sourced by its section, or a MIME type or a Case is not", "an example row on one system is refused, one on two passes", "…and a table of tokens with no Systems column"
