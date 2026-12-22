@@ -204,24 +204,24 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
 
 /* What a library's published version does not show, said wherever a drawing is kept by it. */
 const UNSEEN = 'not seen by it: a publish of variables alone (Figma\'s REST API lists those only to a token with file_variables:read, on an Enterprise plan), or of a library whose file the store does not name';
+const NONE_YET = 'no drawing of it recorded'; // why a first drawing is drawn
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
-   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). With
-   `keepUnchanged`, a component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps
-   that reading, unless it is stale, kept no walked drawing, places (at any depth) a component drawn again in this run,
+   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). A
+   component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps that reading, unless it is stale, kept no walked drawing, places (at any depth) a component drawn again in this run,
    its set is gone from the file drawn into (`scratch`, scratchNow's answer), or a library was published since it was
    drawn, or that is unknown (`published`, publishedNow's answer); the caller reads both once, and each drawing records
    its publishes. A file that could not be read stops the run before anything is drawn, returning 'unread': keeping
-   would be on trust, and drawing a whole library again for one failed request costs an hour. Opt-in: a change a
-   publish does not show (UNSEEN) is seen only by drawing again. `run` is to-figma (a fake in the tests). `drawnNow` (a
+   would be on trust, and drawing a whole library again for one failed request costs an hour. `redraw`
+   (--redraw) keeps none: a change a publish does not show (UNSEEN), or a hand edit, is seen only so. `run` is to-figma (a fake in the tests). `drawnNow` (a
    Set) gets each drawn and read back this round (a kept one too), `redrawn` (a Set) only those drawn in it, `undrawn`
    (a Map) why each tried and not was not, its retry's answer the last (roundFlips says it).
    `fallBack` (cloudFallBack's answer, given where the probe passed the bridge with a warning): on the first pass, a
    drawing one of whose imports went unanswered on its retry too stops the run on the bridge and returns 'cloud' where
    the cloud can reach the file ({ cloud: true }), as chooseRoute sent such a bridge to the cloud before the probe passed
    it; where it cannot ({ why }), the run goes on on the bridge and says "cloud not tried: <why>", once. */
-export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, redrawn = null, undrawn = null, fallBack = null, published = null, scratch = null } = {}) {
+export function draw(where, label, into, only, { retry = true, redraw = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null, redrawn = null, undrawn = null, fallBack = null, published = null, scratch = null } = {}) {
   const dir = path.join(where.projectDir, 'round-trip');
   fs.mkdirSync(dir, { recursive: true });
   let fails = 0;
@@ -272,23 +272,31 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const asked = order.filter(({ folder }) => !only.length || only.includes(folder));
   // which are kept, decided for all before any is drawn: one whose own drawing is unchanged, until a component it places
   // is drawn again, whichever comes first in the order (to a fixed point)
-  const again = new Map(); // why → the components otherwise unchanged, drawn again for their library's version
-  const kept = new Set(!keepUnchanged ? [] : asked.filter(({ folder, contract }) => {
-    if (placedHidden.has(folder)) return false;
+  const again = new Map(); // folder → why it is drawn
+  const whyDrawn = ({ folder, contract }) => {
     const t = taken[folder];
+    if (redraw) return '--redraw';
+    if (!t) return NONE_YET;
+    if (placedHidden.has(folder)) return 'a private part a component asked for places';
     let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
     // (by what it would draw and the walk alone: the rest is measured at each report. A reading that kept no walked
     // drawing names no set to look for in the file, so it is never kept; a set the read was not asked for was drawn
     // after it, by this run's own first pass)
-    const set = drawnSetOf(back), same = t && !t.kept && t.hash === hashOf(contract) && t.into === into && t.drawnFrom && set && !drawingMoved(t.drawnFrom, from[folder]);
-    const why = same && (publishedMoved(t.published, published) || (!scratch ? 'the file drawn into was not read in this run' : !scratch.why && scratch.stands[set] === false ? 'deleted from the scratch file' : null));
-    if (why) again.set(why, [...(again.get(why) || []), folder]);
-    return same && !why;
-  }).map(({ folder }) => folder));
+    const set = drawnSetOf(back);
+    if (t.kept) return 'its last drawing was not finished or not read back';
+    if (t.into !== into) return `last drawn into ${t.into ? `another file (${t.into})` : 'a file not recorded'}`;
+    if (t.hash !== hashOf(contract)) return 'its contract changed since';
+    const moved = drawingMoved(t.drawnFrom, from[folder]);
+    if (moved) return moved;
+    if (!set) return 'its reading kept no walked drawing';
+    return publishedMoved(t.published, published) || (!scratch ? 'the file drawn into was not read in this run' : !scratch.why && scratch.stands[set] === false ? 'deleted from the scratch file' : null);
+  };
+  const kept = new Set();
+  for (const x of asked) { const why = whyDrawn(x); if (why) again.set(x.folder, why); else kept.add(x.folder); }
   const drawn = (f) => asked.some((x) => x.folder === f) && !kept.has(f);
-  for (let moved = true; moved;) { moved = false; for (const f of [...kept]) if ([...closureOf(lib, [f])].some((g) => g !== f && drawn(g))) { kept.delete(f); moved = true; } }
-  if (kept.size && scratch.why) { console.log(`stopped, nothing drawn: ${kept.size} drawing(s) would be kept, and whether they are still in ${into} could not be read (${scratch.why}): run again, or without --keep-unchanged to draw every one`); process.exitCode = 1; return 'unread'; }
-  for (const [why, folders] of again) console.log(`drawn again, ${why}: ${folders.join(', ')}`);
+  for (let moved = true; moved;) { moved = false; for (const f of [...kept]) { const g = [...closureOf(lib, [f])].find((g) => g !== f && drawn(g)); if (g) { kept.delete(f); again.set(f, `it places ${g}, drawn in this run`); moved = true; } } }
+  if (kept.size && scratch.why) { console.log(`stopped, nothing drawn: ${kept.size} drawing(s) would be kept, and whether they are still in ${into} could not be read (${scratch.why}): run again, or with --redraw to draw every one`); process.exitCode = 1; return 'unread'; }
+  for (const why of retry ? new Set(again.values()) : []) { const of = [...again].filter(([, w]) => w === why).map(([f]) => f); console.log(`${of.length} drawn${why === NONE_YET ? '' : ' again'}, ${why}: ${of.join(', ')}`); }
   if (kept.size) console.log(`${kept.size} kept: no library published since each was drawn; ${UNSEEN}${published[into] ? '; nor a change not published in the library\'s own file, which this run draws into' : ''}`);
   // (the whole file's version: what moved it is not known, a drawing of ours saved late or a hand edit)
   { const was = ((readTimes(where.projectDir).files || {})[into] || {}).version;
@@ -376,7 +384,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
         if (why) { fs.unlinkSync(file); undrawnAs(folder, `not measured: ${why}`); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
-      // (not drawn: its last reading stays, marked kept as an unanswered one's is, so --keep-unchanged draws it again)
+      // (not drawn: its last reading stays, marked kept as an unanswered one's is, so the next run draws it again)
       if (!d.ok && last) noteTaken(where.projectDir, 'figma', folder, contract, true);
       if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); undrawnAs(folder, whyOf(d.out)); console.log(`${folder}: not drawn — ${whyOf(d.out)}`); process.exitCode = 1; continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
@@ -408,7 +416,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       if (undrawn) undrawn.delete(folder);
     }
     inFlight = null;
-    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow, redrawn, undrawn, published });
+    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, redraw: true, run, looked, settings, runLookup, drawnNow, redrawn, undrawn, published });
   } catch (e) {
     // (a drawing cut off by a throw leaves its last reading whole, as a refused one does; taken.json still describes it)
     if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);

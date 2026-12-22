@@ -21,8 +21,8 @@
  *
  *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept [--lose <component,…>]]   an accept refuses to give up a component accepted as the same unless named (lostOf)
  *   node tools/component-contract/eval.mjs --project <label> --check --pinned   the push gate's: each reading held to the toolkit commit it was read on, stale only by the project's own inputs (measure `pinned`)
- *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]
- *   node tools/component-contract/eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]
+ *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--redraw] [--panel [--held-out]] [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]   every screen asked for is drawn at every run, none kept
  *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [--panel [--held-out]] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
  *   node tools/component-contract/eval.mjs --project <label> --causes
@@ -35,7 +35,7 @@
  *   node tools/component-contract/eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]   every stale reading read again, each said by whether its rows came back the same (refresh)
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
- *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after, up to N libraries at once (3 unless said, 4 at most), each into its own file (drawAll)
+ *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--redraw] [--jobs N] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after, up to N libraries at once (3 unless said, 4 at most), each into its own file (drawAll)
  *   node tools/component-contract/eval.mjs --project <label> --adopt-legacy <scratch fileKey>   (or --projects <label,label…> --adopt-legacy: each draw.scratch) what the Desktop Bridge kept in private plugin data of this tool's records (page records, node marks, the file's owner claim) copied to shared, so Figma's cloud reads them; through a service started for it, idempotent, copies nothing else
  *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape; --check, the land's gate, red where this change moves one unsaid (offline-figma.mjs)
  *
@@ -194,7 +194,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll), up
     // to --jobs (3 unless said, 4 at most) at once, each its own eval.mjs holding its file's lock
     flag('--draw');
-    const keep = flag('--keep-unchanged'), log = opt('--log'), jobsAt = argv.indexOf('--jobs'), jobs = jobsAt < 0 ? 3 : Number(opt('--jobs'));
+    const redraw = flag('--redraw'), log = opt('--log'), jobsAt = argv.indexOf('--jobs'), jobs = jobsAt < 0 ? 3 : Number(opt('--jobs'));
     if (!Number.isInteger(jobs) || jobs < 1 || jobs > 4) { console.error(`--jobs takes the number of libraries drawn at once, 1 to 4 (they share one measuring slot, four cores)\n${PROJECTS_USAGE}`); process.exit(2); }
     if (argv.length) { console.error(`${argv[0].startsWith('-') ? `${argv[0]} is not taken with --projects … --draw` : `--draw under --projects takes no file key: each library draws into its own draw.scratch (${argv[0]})`}\n${PROJECTS_USAGE}`); process.exit(2); }
     const projects = req('../snapshot/projects.cjs');
@@ -226,7 +226,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // one measure's load (lock.mjs: four cores a slot). Measured 2026-12-09, three libraries' panels drawn one at a time
     // (1154 s): Node 321 CPU-s, the three files' renderers 441, 174 and 137 CPU-s while each drew, 0.93 cores in all
     if (!cloudRoute) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`, { say });
-    process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, jobs, apart, extra: keep ? ['--keep-unchanged'] : [] }));
+    process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, jobs, apart, extra: redraw ? ['--redraw'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
@@ -238,7 +238,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
   const figmaStaleAsked = flag('--figma-stale'), staleTodayAsked = flag('--stale-today');
-  const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
+  const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), redraw = flag('--redraw');
   // (the screens leg's source library, where it is not the project's registered one: --library <fileKey>)
   const sourceLibrary = opt('--library');
   const screensAsked = flag('--screens'), reference = opt('--reference'), inPlace = flag('--in-place'), redrawTemplates = flag('--redraw-templates'), templatesAt = opt('--pictures-at');
@@ -262,7 +262,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --standing [--reader-only]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--redraw] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --standing [--reader-only]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--redraw] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   // (read only: each ledger set's Figma readings stale today, one JSON line last, for status.mjs --meets: figmaStaleToday)
@@ -277,6 +277,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   // the screens leg: each stored screen drawn into a copy of the screens file, read back and compared (drawScreens)
   if (screensAsked) {
+    if (redraw) { console.error('refused: --redraw is a component draw\'s; --screens keeps none, and draws every screen asked for at every run (--redraw-templates rebuilds a template)'); process.exit(2); }
     if (!into) { console.error('usage: eval.mjs --project <label> --screens --draw <fileKey of a copy of the screens file, or an empty file> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]'); process.exit(2); }
     req('../shared/trial.cjs').refuseProjectWrite(where);
     // (a production target refused before anything is read from or written to it: the probe, the lock, the lookups below)
@@ -545,13 +546,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each library's last publish, read once for the run: a drawing made at another is never kept, publishedMoved)
     const published = await publishedNow(where, label);
     // (and whether what would be kept still stands in the file drawn into, scratchNow)
-    const scratch = keepUnchanged ? await scratchNow(where, into, argv) : null;
+    const scratch = redraw ? null : await scratchNow(where, into, argv);
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
     let thrown = null, ended = null; const codeBefore = process.exitCode;
     try {
       // (an import unanswered on its retry too, the cloud able to reach the file: the run drawn again through the cloud,
       // whole, as chooseRoute sent it before the probe passed such a bridge; each reading on one route, routeMoved)
-      const given = { keepUnchanged, published, scratch, drawnNow, redrawn, undrawn };
+      const given = { redraw, published, scratch, drawnNow, redrawn, undrawn };
       ended = draw(where, label, into, argv, { ...given, fallBack });
       if (ended === 'cloud') {
         const taken = routeTaken({ route: 'cloud', said: "drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)" }, { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
@@ -582,6 +583,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (thrown) throw thrown;
     // (nothing drawn and nothing read: no round to record)
     if (ended === 'unread') process.exit(1);
+    console.log(`this run: ${redrawn.size} drawn, ${[...drawnNow].filter((f) => !redrawn.has(f)).length} kept, ${undrawn.size} not drawn`);
     { const why = await noteScratch(where, into, [...redrawn]); if (why) console.log(`${into}: its version after this run's draws not noted (${why})`); }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)

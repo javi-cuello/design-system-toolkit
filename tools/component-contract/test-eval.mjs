@@ -1908,7 +1908,7 @@ const { packWalked: packSet } = await import('./to-figma.mjs');
 const walkOf = (id) => ({ walked: packSet({ id }) }), HOLDS = { stands: new Proxy({}, { get: () => true }), version: 'v1' };
 const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeFileSync(f, JSON.stringify({ collections: {} })); return f; };
 
-// draw --keep-unchanged: a reading that kept its walked drawing is kept while what it would draw and the walk are its
+// draw: a reading that kept its walked drawing is kept while what it would draw and the walk are its
 // last drawing's, whatever else of the store moved (it is measured again at report time)
 { const req = createRequire(import.meta.url);
   const { derive } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
@@ -1930,22 +1930,22 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
     fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [], ...(walked && { walked: packWalked({ id: '1:1', ...spec(40) }) }) }));
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
-  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, scratch: HOLDS, settings: drawSettings({ libKey: 'L', lib: {} }), published: { L: { id: 'p1' } }, ...o }); } finally { console.log = log; } return calls.filter((a) => a.includes('--run')).length; };
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, redraw: true, scratch: HOLDS, settings: drawSettings({ libKey: 'L', lib: {} }), published: { L: { id: 'p1' } }, ...o }); } finally { console.log = log; } return calls.filter((a) => a.includes('--run')).length; };
   go();
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(44)));
-  ok('draw: --keep-unchanged keeps a reading that kept its walked drawing when only the store moved', go({ keepUnchanged: true }) === 0, calls);
-  ok('draw: …and draws it again under other draw settings', go({ keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) }) === 1, calls);
+  ok('draw: keeps a reading that kept its walked drawing when only the store moved', go({ redraw: false }) === 0, calls);
+  ok('draw: …and draws it again under other draw settings', go({ redraw: false, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) }) === 1, calls);
   // to-figma's lines: a lookup unanswered goes in what it was drawn from, what it did not find beside it
   lookup = 'lookup unanswered: the library file did not answer\nlookup unfound: components Chip, swaps star\n'; go(); lookup = '';
   { const t = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma.tag;
     ok('draw: a drawing whose lookup went unanswered records it in what it was drawn from, and what was not found beside it', t.drawnFrom.lookup === 'the library file did not answer' && t.unfound === 'components Chip, swaps star', t); }
-  ok('draw: …and --keep-unchanged draws it again; once answered, kept', go({ keepUnchanged: true }) === 1 && go({ keepUnchanged: true }) === 0, calls);
+  ok('draw: …and draws it again; once answered, kept', go({ redraw: false }) === 1 && go({ redraw: false }) === 0, calls);
   walked = false; go(); fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40)));
-  ok('draw: one stored before the walked drawing was kept is drawn again when the store moved, as before', go({ keepUnchanged: true }) === 1, calls);
+  ok('draw: one stored before the walked drawing was kept is drawn again when the store moved, as before', go({ redraw: false }) === 1, calls);
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
-// draw --keep-unchanged: a drawing is kept only while each library it takes from is at the publish it was drawn from
+// draw: a drawing is kept only while each library it takes from is at the publish it was drawn from
 { const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-')), lockWas = process.env.TOOLKIT_LOCK_DIR, lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-published-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
   for (const [f, component] of [['tag', 'Tag'], ['chip', 'Chip']]) { fs.mkdirSync(path.join(home, 'components', f), { recursive: true }); fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] })); }
   const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: noTokens(home) } }, S = drawSettings({ libKey: 'L', lib: {} });
@@ -1957,12 +1957,12 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
     fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [], ...walkOf(`1:${folder}`) }));
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
-  const go = (published, o = {}) => { const said = [], log = console.log; console.log = (l) => said.push(String(l)); runs = []; try { draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, published, scratch: HOLDS, ...o }); } finally { console.log = log; } return said.join('\n'); };
+  const go = (published, o = {}) => { const said = [], log = console.log; console.log = (l) => said.push(String(l)); runs = []; try { draw(where, 'x', 'F', [], { run: fake, settings: S, published, scratch: HOLDS, ...o }); } finally { console.log = log; } return said.join('\n'); };
   const file = path.join(home, 'round-trip', 'taken.json'), taken = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   const P = (id, more = {}) => ({ L: { id }, ...more });
   go(P('p1'));
   let said = go(P('p1'));
-  ok('draw: --keep-unchanged keeps a drawing whose library is at the publish it was drawn from, and says which publish it cannot see', !runs.length && /tag: unchanged since/.test(said) && /a publish of variables alone/.test(said), { runs, said });
+  ok('draw: keeps a drawing whose library is at the publish it was drawn from, and says which publish it cannot see', !runs.length && /tag: unchanged since/.test(said) && /a publish of variables alone/.test(said), { runs, said });
   said = go(P('p2'));
   ok('draw: …and draws it again once the library was published since, said with both', runs.length === 2 && /published since \(p1, now p2\): .*tag/.test(said) && !/unchanged since|variables alone/.test(said), { runs, said });
   ok('draw: …after which it is kept again', (go(P('p2')), !runs.length), runs);
@@ -2026,7 +2026,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && JSON.stringify(draws) === JSON.stringify(Array(2).fill('DRAW {"GOODLIB":{"id":"p1"}}')) && asked.length === 1, r.stdout + r.stderr);
   fs.rmSync(R, { recursive: true, force: true }); }
 
-// eval.mjs --draw --keep-unchanged itself: a drawing is kept only while the file drawn into still holds its set, read once
+// eval.mjs --draw itself, keeping what stands: a drawing is kept only while the file drawn into still holds its set, read once
 // per run over REST. The run is the real one, the real draw() in it, over a made-up project; stood in for: to-figma.mjs (its
 // answers), the bridge's probe and Figma's REST answers, which the case sets in state.json
 { const R = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-stands-')), home = path.join(R, 'projects', 'good', 'figma-design-system'), req = createRequire(import.meta.url), state = path.join(R, 'state.json');
@@ -2057,14 +2057,14 @@ const stands = {
 registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '') && stands[s] ? { url: stands[s], shortCircuit: true } : next(s, c)) });
 `);
   const go = (s, ...more) => { fs.writeFileSync(state, JSON.stringify(s));
-    const r = spawnSync(process.execPath, ['--import', stand, path.join(path.dirname(fileURLToPath(import.meta.url)), 'eval.mjs'), '--project', 'good', '--draw', 'GOODSCRATCH', ...KEEP, ...more],
+    const r = spawnSync(process.execPath, ['--import', stand, path.join(path.dirname(fileURLToPath(import.meta.url)), 'eval.mjs'), '--project', 'good', '--draw', 'GOODSCRATCH', ...more],
       { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', TOOLKIT_DRAW_ROUTE: '', FIGMA_TOKEN: 't' } });
     const lines = r.stdout.split('\n'); return { rc: r.status, drew: lines.filter((l) => l.startsWith('DREW ')).map((l) => l.slice(5)).join(), asked: lines.filter((l) => l.startsWith('ASKED ')), out: r.stdout + r.stderr }; };
-  const KEEP = ['--keep-unchanged'], ledger = () => { try { return fs.readFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length; } catch { return 0; } };
+  const ledger = () => { try { return fs.readFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length; } catch { return 0; } };
   let r = go({ version: 'v1' });
-  ok('eval --draw: a first run draws each, and asks the file only for what it drew, to note its version', r.rc === 0 && r.drew === 'chip,tag' && r.asked.length === 1, r.out);
+  ok('eval --draw: a first run draws each, and asks the file only for what it drew, to note its version', r.rc === 0 && r.drew === 'chip,tag' && r.asked.length === 1 && /^2 drawn, no drawing of it recorded: chip, tag$/m.test(r.out) && /^this run: 2 drawn, 0 kept, 0 not drawn$/m.test(r.out), r.out);
   r = go({ version: 'v1' });
-  ok('eval --draw: drawings the file still holds are kept, the file asked once for all of them, nothing said of its version', r.rc === 0 && r.drew === '' && JSON.stringify(r.asked) === '["ASKED GOODSCRATCH/nodes?ids=9%3Achip,9%3Atag&depth=1"]' && !/was changed since/.test(r.out), r.out);
+  ok('eval --draw: drawings the file still holds are kept, the file asked once for all of them, nothing said of its version', r.rc === 0 && r.drew === '' && JSON.stringify(r.asked) === '["ASKED GOODSCRATCH/nodes?ids=9%3Achip,9%3Atag&depth=1"]' && !/was changed since/.test(r.out) && /^this run: 0 drawn, 2 kept, 0 not drawn$/m.test(r.out), r.out);
   r = go({ version: 'v2' });
   ok('eval --draw: the file at another version than after the last draw is said once, claiming no more than that hand edits are not checked', r.drew === '' && r.out.match(/was changed since/g)?.length === 1 && /\(v1, now v2\): hand edits to the kept drawings are not checked/.test(r.out), r.out);
   r = go({ version: 'v2', status: 403 });
@@ -2074,6 +2074,12 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   ok('eval --draw: …nor does an answer that leaves a drawing out, neither there nor gone', r.rc === 1 && r.drew === '' && /leaves out 9:tag/.test(r.out), r.out);
   r = go({ version: 'v3', gone: ['9:tag'] }, 'tag');
   ok('eval --draw: a drawing deleted from the file is drawn again, said why, and its version noted once it stands', r.rc === 0 && r.drew === 'tag' && r.asked.length === 2 && /drawn again, deleted from the scratch file: tag/.test(r.out) && !/tag: unchanged since/.test(r.out), r.out);
+  r = go({ version: 'v3', status: 403 }, '--redraw');
+  ok('eval --draw: --redraw draws every one again, the file unread before it', r.rc === 0 && r.drew === 'chip,tag' && /^2 drawn again, --redraw: chip, tag$/m.test(r.out) && r.asked.length === 1, r.out);
+  r = go({ version: 'v3' }, '--keep-unchanged');
+  ok('eval --draw: --keep-unchanged is gone, refused as any flag not taken, nothing drawn', r.rc !== 0 && r.drew === '' && /--keep-unchanged/.test(r.out), r.out);
+  r = go({ version: 'v3' }, '--screens', '--redraw');
+  ok('eval --draw: --redraw is refused with --screens, which keeps none', r.rc === 2 && r.asked.length === 0 && /--redraw is a component draw's/.test(r.out), r.out);
   fs.rmSync(R, { recursive: true, force: true }); }
 
 // noteScratch, scratchNow and the REST read under them (rest-read.mjs nodesStand)
@@ -2151,8 +2157,8 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   try { draw(where, 'x', 'F', ['a-card'], { run: fake, retry: false, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
   ok('…not on the retry pass, which draws only what went unanswered', order.join() === 'a-card', order);
   order.length = 0; console.log = () => {};
-  try { draw(where, 'x', 'F', ['a-card'], { run: fake, keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
-  ok('…and one added is drawn again under --keep-unchanged, its own drawing on a page a drawing here may not find', order.includes('c-dot') && order.includes('d-pip'), order);
+  try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  ok('…and one added is drawn again, its own drawing on a page a drawing here may not find', order.includes('c-dot') && order.includes('d-pip'), order);
   // (report a8508840: a scoped run names the parts it adds, in the log)
   { const lines = []; order.length = 0; console.log = (l) => lines.push(String(l));
     try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
@@ -2240,16 +2246,16 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
   const S = drawSettings({ libKey: 'L', lib: {} });
-  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, published: { L: { id: 'p1' } }, scratch: HOLDS, ...o }); } finally { console.log = log; } };
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: S, published: { L: { id: 'p1' } }, scratch: HOLDS, ...o }); } finally { console.log = log; } };
   const reading = (f) => path.join(home, 'round-trip', `${f}.roundtrip.json`);
   let threw = null; try { go(); } catch (e) { threw = e; }
   const t = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma || {};
   ok('draw: a run stopped at the third component keeps the first two readings, each noted in taken.json', threw && fs.existsSync(reading('aa')) && fs.existsSync(reading('bb')) && !fs.existsSync(reading('cc')) && t.aa && t.bb && !t.cc, { threw: String(threw), t: Object.keys(t) });
   { // a throw mid-drawing leaves that component's last reading whole
-    fs.writeFileSync(reading('cc'), '{"old":1}\n'); boom = 'cc'; let again = null; try { go({ keepUnchanged: false }); } catch (e) { again = e; }
+    fs.writeFileSync(reading('cc'), '{"old":1}\n'); boom = 'cc'; let again = null; try { go({ redraw: true }); } catch (e) { again = e; }
     ok('draw: a throw while a component is drawn puts its last reading back', again && fs.readFileSync(reading('cc'), 'utf8') === '{"old":1}\n'); fs.rmSync(reading('cc')); }
   boom = null; go();
-  ok('draw: a re-run with --keep-unchanged draws only the component the stopped run did not finish', JSON.stringify(runs()) === '["cc"]', runs());
+  ok('draw: a re-run draws only the component the stopped run did not finish', JSON.stringify(runs()) === '["cc"]', runs());
   // a write interrupted between the temp file and the rename leaves the old reading whole
   const before = fs.readFileSync(reading('aa'), 'utf8');
   const rename = fs.renameSync; let killed = false;
@@ -2266,7 +2272,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   ok('writeKept: a killed write leaves no .tmp behind', !fs.readdirSync(path.join(home, 'round-trip')).some((f) => f.endsWith('.tmp')), fs.readdirSync(path.join(home, 'round-trip')));
   { // a .tmp a SIGKILL left in the round-trip folder is swept as a draw starts
     const stray = path.join(home, 'round-trip', 'aa.roundtrip.json.99999.tmp'); fs.writeFileSync(stray, '{"half');
-    go({ keepUnchanged: true });
+    go({ redraw: false });
     ok('draw: a *.tmp left by a killed write is swept as a draw starts', !fs.existsSync(stray)); }
   { // a plain failure draws nothing, so its reading stays (report d4c0f1e1), and a later throw in the retry pass leaves it so
     fs.mkdirSync(path.join(home, 'components', 'ee'), { recursive: true }); fs.mkdirSync(path.join(home, 'components', 'ff'), { recursive: true });
@@ -2274,7 +2280,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     fs.writeFileSync(reading('ff'), '{"old":1}\n');
     const was = fake, seen = {};
     const run = (args) => { const f = args[args.indexOf('--folder') + 1]; if (args.includes('--run') && f === 'ff') return { ok: false, out: 'ff: not drawn\n' }; if (args.includes('--run') && f === 'ee') { if (seen.ee) throw new Error('killed in the retry'); seen.ee = 1; return { ok: false, out: `ee: refused\n${UNANSWERED}["an icon"]\n` }; } return was(args); };
-    let again = null; try { go({ keepUnchanged: false, run }); } catch (e) { again = e; }
+    let again = null; try { go({ redraw: true, run }); } catch (e) { again = e; }
     const tf = (JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma || {}).ff;
     ok('draw: a plain failure keeps its last reading, marked kept, and a throw in the retry pass leaves it as it was', again && /retry/.test(again.message) && fs.existsSync(reading('ff')) && fs.readFileSync(reading('ff'), 'utf8') === '{"old":1}\n', { again: String(again), there: fs.existsSync(reading('ff')), tf }); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
@@ -2306,7 +2312,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const taken = () => JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8'));
   const retake = (f) => { const t = taken(); f(t); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify(t)); };
   const S = drawSettings({ libKey: 'L', lib: {} });
-  const go = (o = {}) => quiet(() => { calls.length = 0; draw(where, 'x', o.into || 'F', [], { run: fake, settings: S, published: { L: { id: 'p1' } }, scratch: HOLDS, ...o }); });
+  const go = (o = {}) => quiet(() => { calls.length = 0; draw(where, 'x', o.into || 'F', [], { run: fake, settings: S, redraw: true, published: { L: { id: 'p1' } }, scratch: HOLDS, ...o }); });
   let said = go();
   ok('draw: the keys are looked up once for every component, and each drawing is given them', calls.filter((a) => a.includes('--lookup')).length === 1 && runs().length === 2 && calls.filter((a) => a.includes('--run')).every((a) => a.includes('--looked')), calls);
   { const l = calls.find((a) => a.includes('--lookup')); ok('draw: the run\'s lookup is told the file drawn into, so a library that is not it is read over REST, never opened (libraryLookup)', l[l.indexOf('--into') + 1] === 'F', l); }
@@ -2317,16 +2323,16 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   { const was = fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8'); go();
     ok('draw: a second drawing of the same inputs leaves taken.json as it was; only times.json moves', fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8') === was); }
   ok('draw: times.json is the machine\'s, never in the project\'s folder', !fs.readdirSync(path.join(home, 'round-trip')).some((f) => /times/.test(f)) && fs.readdirSync(path.join(process.env.TOOLKIT_LOCK_DIR, 'round-trip-times')).length === 1);
-  go();
-  ok('draw: without --keep-unchanged every component is drawn again', runs().length === 2);
-  said = go({ keepUnchanged: true });
+  said = go();
+  ok('draw: --redraw draws every component again, said why', runs().length === 2 && said.includes('2 drawn again, --redraw: tag, chip'.replace('tag, chip', runs().join(', '))), said);
+  said = go({ redraw: undefined });
   const at = readTimes(home).figma.tag.at;
-  ok('draw: --keep-unchanged keeps a component whose contract and inputs are its last drawing\'s, said with when', !calls.length && said.includes(`tag: unchanged since ${at}`), { calls, said });
-  go({ keepUnchanged: true, into: 'G' });
-  ok('draw: a drawing into another file is drawn again', runs().length === 2, calls);
+  ok('draw: with nothing asked, a component is kept whose contract and inputs are its last drawing\'s, said with when', !calls.length && said.includes(`tag: unchanged since ${at}`) && said.some((l) => /^2 kept: /.test(l)), { calls, said });
+  said = go({ redraw: false, into: 'G' });
+  ok('draw: a drawing into another file is drawn again', runs().length === 2 && said.some((l) => /^2 drawn again, last drawn into another file \(F\): /.test(l)), said);
   go();
-  go({ keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) });
-  ok('draw: one drawn under other project settings (its axis order) is drawn again', runs().length === 2, calls);
+  said = go({ redraw: false, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) });
+  ok('draw: one drawn under other project settings (its axis order) is drawn again', runs().length === 2 && said.some((l) => /^2 drawn again, what it would draw changed since: /.test(l)), said);
   walks = false; go();
   for (const [lib, what] of [[{ draw: { iconContainer: 'Icons' } }, 'icon container'], [{ code: { parity: { tiers: ['dark'] } } }, 'mode'], [{ tokens: { sizeAxis: 'Size' } }, 'size axis']]) {
     const m = measure(where, [], { figma: figmaInputs(where, [], drawSettings({ libKey: 'L', lib })) });
@@ -2341,13 +2347,13 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   ok('measure: nor under another library file', /drawing settings/.test(measure(where, [], { figma: figmaInputs(where, [], drawSettings({ libKey: 'M', lib: {} })) }).legs.figma.tag.stale || ''));
   walks = true; go();
   retake((t) => { t.figma.chip.kept = true; });
-  go({ keepUnchanged: true });
-  ok('draw: a reading kept from an unanswered drawing is drawn again; the rest are not', JSON.stringify(runs()) === '["chip"]', calls);
+  said = go({ redraw: false });
+  ok('draw: a reading kept from an unanswered drawing is drawn again; the rest are not', JSON.stringify(runs()) === '["chip"]' && said.some((l) => /^1 drawn again, its last drawing was not finished or not read back: chip$/.test(l)) && said.some((l) => /^1 kept: /.test(l)), said);
   fs.writeFileSync(path.join(home, 'components', 'tag', 'contract.json'), JSON.stringify({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container' }, c: { kind: 'instance', component: 'Chip', parent: 'root' } }, variants: [] }));
-  go({ keepUnchanged: true });
-  ok('draw: a changed contract is drawn again', JSON.stringify(runs()) === '["tag"]', calls);
+  said = go({ redraw: false });
+  ok('draw: a changed contract is drawn again', JSON.stringify(runs()) === '["tag"]' && said.includes('1 drawn again, its contract changed since: tag'), said);
   retake((t) => { t.figma.chip.kept = true; });
-  go({ keepUnchanged: true });
+  go({ redraw: false });
   ok('draw: one that places a component drawn again in this run is drawn again too', JSON.stringify(runs().sort()) === '["chip","tag"]', calls);
   // the one placing sorts before the one it places: decided before any is drawn, whatever the order
   for (const [f, c] of [['apple', { contract: 1, component: 'Apple', props: {}, anatomy: { root: { kind: 'container' }, z: { kind: 'instance', component: 'Zebra', parent: 'root' } }, variants: [] }], ['zebra', { contract: 1, component: 'Zebra', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }]]) {
@@ -2355,16 +2361,16 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   }
   go();
   retake((t) => { t.figma.zebra.kept = true; });
-  go({ keepUnchanged: true });
-  ok('draw: one placing a component drawn again is drawn again though it comes first', JSON.stringify(runs().sort()) === '["apple","zebra"]', calls);
+  said = go({ redraw: false });
+  ok('draw: one placing a component drawn again is drawn again though it comes first', JSON.stringify(runs().sort()) === '["apple","zebra"]' && said.includes('1 drawn again, it places zebra, drawn in this run: apple'), said);
   { // the drawn set's id, said by --run (`drawn set <id>`), is handed to --verify as --drew, for it to wait for in Figma's saved copy
     const named = (args) => { const r = fake(args); return args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? { ...r, out: `${r.out}drawn set 9:41\n` } : r; };
     retake((t) => { t.figma.tag.kept = true; });
-    go({ keepUnchanged: true, run: named });
+    go({ redraw: false, run: named });
     const verify = (f) => calls.find((a) => a.includes('--verify') && a[a.indexOf('--folder') + 1] === f);
     ok('draw: the set id --run printed is passed to --verify as --drew', verify('tag') && verify('tag')[verify('tag').indexOf('--drew') + 1] === '9:41', calls);
     retake((t) => { t.figma.tag.kept = true; });
-    go({ keepUnchanged: true });
+    go({ redraw: false });
     ok('…and a run that printed none passes no --drew (control)', verify('tag') && !verify('tag').includes('--drew'), calls);
   }
   walks = false; go(); // (the readings below are measured, and a set of an id alone is no spec to derive)
