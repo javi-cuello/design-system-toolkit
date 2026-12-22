@@ -3892,9 +3892,9 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   for (const [id, source, write, expected, on = properties(id)] of [
     ['layout-none', `${mdn}position`, () => ({ ...decl({ kind: 'container', width: 40, height: 40 }, { root: true }), ...decl({ kind: 'graphic', position: 'absolute', absolute: { x: 4, y: 6 } }, {}) }), ['block', 'absolute']],
     ['counter-axis-spacing', `${mdn}row-gap`, row({ crossGap: 12 }), ['0.75rem', null]],
-    ['counter-axis-spacing', `${figma}FrameNode/ (counterAxisSpacing null: the rows take itemSpacing)`, row({}), ['0.5rem', null], ['gap', 'row-gap']],
+    ['counter-axis-spacing', `${figma}properties/nodes-counteraxisspacing (null syncs with itemSpacing)`, row({}), ['0.5rem', null], ['gap', 'row-gap']],
     ['max-width', `${mdn}max-inline-size`, box({ maxWidth: 240, maxHeight: 'Size/max' }), ['15rem', 'var(--size-max)']],
-    ['text-autoresize-none', `${figma}TextNode/ (textAutoResize NONE: the box keeps its size)`, text({ width: 80, height: 20, autoResize: 'none' }), ['5rem', '1.25rem', null]],
+    ['text-autoresize-none', `${figma}properties/TextNode-textautoresize (NONE: fixed size, independent of its content)`, text({ width: 80, height: 20, autoResize: 'none' }), ['5rem', '1.25rem', null]],
     ['align-justified', `${mdn}text-align`, text({ textAlign: 'justify' }), ['justify']],
     ['decoration-strikethrough', `${mdn}text-decoration-line`, text({ textDecoration: 'strikethrough' }), ['line-through']],
     ['css-decoration-double-dashed', `${mdn}text-decoration-style`, text({ textDecoration: 'underline', textDecorationStyle: 'double' }), ['double']],
