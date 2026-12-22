@@ -381,6 +381,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const root = process.env.TOOLKIT_PROJECTS_ROOT || '', head = root.endsWith(path.sep + 'head');
   // (BREAK_BASE: the base's own code cannot read the project's data, as a contract its derive no longer makes)
   if (process.env.BREAK_BASE === 'signal' && !head) process.kill(process.pid, 'SIGKILL');
+  if (process.env.BREAK_BASE === 'unopened' && !head) { console.error('eval.mjs: Error: /p/specs/ax.json could not be read: EMFILE: too many open files, open'); process.exit(2); }
   if (process.env.BREAK_BASE && !head) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
   const said = {};
@@ -772,6 +773,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // that moved the browser read)
     const broke = gate({ ...bcache('base-broke'), BREAK_BASE: '1' });
     ok('a base that cannot read the project (its own data) warns, naming the project, the cause and the fix, and never refuses the land', broke.status !== 1 && new RegExp(`^warn: ${aliasOf('p')}: the base \\([0-9a-f]{9}\\) cannot read it, the project's own .*not what their specs derive now.*: fix it in the project`, 'm').test(broke.stdout) && !/^refused:/m.test(broke.stdout) && !/as at the base/.test(broke.stdout), said(broke));
+    // (a file the system would not open at the base excused the whole project, whatever fell: gate-says' closing review, 2026-12-22)
+    const unopened = gate({ ...bcache('base-unopened'), BREAK_BASE: 'unopened' });
+    ok('…while a base that could not open a file (the machine, not the project) is a skip, never the project\'s own red', unopened.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*could not be read: EMFILE`, 'm').test(unopened.stdout) && !/^warn:/m.test(unopened.stdout), said(unopened));
     const killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal' });
     ok('…while a base reading killed by a signal (the machine, not the project) stays a skip, and with the browser code moved, refused', killed.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*broke`, 'm').test(killed.stdout) && !/^warn:/m.test(killed.stdout), said(killed));
     // (report 37cce45b: a project whose routing does not parse, its browser readings accepted, with the browser read's code

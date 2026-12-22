@@ -274,8 +274,9 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
     // (1: a component not read, a finding its count says; 2 or more: the run broke. 2 is eval's own refusal of what the
     // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base; a signal or
-    // another code is the machine's, a skip)
-    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 };
+    // another code is the machine's, a skip, and so is a file the system would not open (eval's selfKeys, by its error
+    // code), which says nothing of the project)
+    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 && !/ could not be read: E[A-Z]+\b/.test(r.stderr) };
     // (none recorded, or none readable: unknown, so no gap of this leg is unmoved)
     try { refusals[leg] = records ? JSON.parse(fs.readFileSync(outcomes, 'utf8')) : null; } catch { refusals[leg] = null; }
     // (eval stopped after three failures in a row: what it left unread says nothing, so this leg's refusals are unknown)
