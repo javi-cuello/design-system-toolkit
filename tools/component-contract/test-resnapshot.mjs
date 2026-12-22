@@ -282,7 +282,7 @@ went = await edited((c) => {
   c.variants.unshift(v);
 }, {
   css: [[chosen('small|medium|large'), '.ds-chip:where([data-size="medium"]) {', 'gap: 0.5rem; /* no token in the design */', 'padding: var(--space-300);', '}'], [chosen('small|large')]],
-  tsx: [['size?: "small" | "medium" | "large";'], ['size?: "small" | "large";']],
+  tsx: [['export type ChipSize = "small" | "medium" | "large";'], ['export type ChipSize = "small" | "large";']],
   drawn: (rows) => { const [a, b] = definitions(rows), fresh = rows.filter((r) => r.field === '(node)').map((r) => r.at);
     return b.Size?.variantOptions.join() === 'Small,Medium,Large' && JSON.stringify({ ...a, Size: 0 }) === JSON.stringify({ ...b, Size: 0 })
       && fresh.sort().join() === ['', '/Icon', '/Label'].map((p) => `Chip/Size=Medium${p}`).join()
