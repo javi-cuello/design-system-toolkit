@@ -52,6 +52,7 @@ const load = (fig, { hangs = false } = {}) => {
   const to = (f) => (d.bound.find((b) => b.field === f) || {}).to;
   ok('dry: the padding of 40 bound to Spacing/40 alone (Font/Size/40 has no gap scope), the stroke to the one colour in its scope, nothing written', d.dry && d.bound.length === 2 && to('paddingTop') === 'Spacing/40' && to('strokes[0]') === 'Colour/Stroke/soft' && !(box.boundVariables || {}).paddingTop, JSON.stringify(d));
   ok('…the 24 offered with its two candidates, never bound to a guess', d.offered.length === 1 && d.offered[0].field === 'paddingBottom' && d.offered[0].candidates.length === 2, JSON.stringify(d.offered));
+  ok('…saying what offers.mjs ranks by: its value, type and scope', d.offered[0].value === 24 && d.offered[0].type === 'FLOAT' && d.offered[0].scope === 'GAP', JSON.stringify(d.offered));
   const w = await L.relinkScreen(screen, candidates, { write: true });
   ok('write: the padding and the stroke bound to their variables, read back, their values as they were; the 24 untouched', w.written && w.bound.length === 2 && box.boundVariables.paddingTop.id === 'V:k40' && box.paddingTop === 40 && !box.boundVariables.paddingBottom && box.strokes[0].boundVariables.color.id === 'V:kstroke', JSON.stringify(w));
 }

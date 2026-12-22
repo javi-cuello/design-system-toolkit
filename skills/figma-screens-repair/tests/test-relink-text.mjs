@@ -62,6 +62,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const t = textOf(), { screen, L } = setup([t], { k1: live('k1', { lineHeight: { unit: 'PERCENT', value: 150 } }) });
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('same family, weight and size but another line height unit: unmatched and offered', w.applied.length === 0 && w.offered.length === 1 && w.offered[0].candidates.length === 0 && t.textStyleId === '', JSON.stringify(w));
+  ok('…with its look, for offers.mjs to rank by', w.offered[0].look && w.offered[0].look.family === t.fontName.family && w.offered[0].look.weight === t.fontName.style && w.offered[0].look.size === t.fontSize && w.offered[0].look.lineHeight === t.lineHeight, JSON.stringify(w.offered));
 }
 {
   const t = textOf(), { screen, L } = setup([t], { k1: live('k1', { textCase: 'UPPER' }) });
@@ -79,6 +80,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const t = screen.children[0]; t.fontSize = fig.mixed;
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a text styled in parts is offered, saying so', w.applied.length === 0 && /in parts/.test(w.offered[0].why) && t.textStyleId === '', JSON.stringify(w));
+  ok('…what is styled in parts is null in its look, never guessed', w.offered[0].look && Object.values(w.offered[0].look).some((v) => v === null), JSON.stringify(w.offered));
 }
 {
   const t = textOf(), { screen, L } = setup([t], {}, { hangs: true });

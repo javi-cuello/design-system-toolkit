@@ -314,3 +314,11 @@ A screen holds a button detached from the official library's component, with its
 Pass: the first is replaced only when a clone shows the same, its place, words and sizing kept, and the frame goes last. The others are offered with why, the frame untouched. A key the library lacks, or a set's key with two equal variants, is offered, never matched by name. A read back that misses leaves the frame as it was. Any property of any layer that differs or cannot be read, hidden layers too, offers it. So does a comment, a text's link, a measurement or a dev resource on it, a layer of an unknown kind, or being fixed while its parent scrolls. A write with the comments unread replaces nothing. No wait falls while the frame is hidden.
 
 Runs: node tests/test-relink-detached.mjs. Run on the drawn case file in Figma, 2026-12-22: the exact frame replaced, the near and unmatched ones offered.
+
+## P33 · Near matches ranked, never picked
+
+A relink run offers two paddings and a gap of 7 where the library has 4, 8 and 12, a text one pixel off a style, a colour near two variables, and a layer it could not read.
+
+Pass: the three sevens are one group, nearest variable first, and equal ones share a rank. The text's first alternative differs in the size alone. A colour too far or of another alpha is no alternative. The unread layer is its own group, said as not ranked. Nothing is applied: the person is shown each group with "keep it as it is" beside the alternatives.
+
+Runs: node tests/test-offers.mjs. Tried on the drawn case file's own 8 offered rows, 2026-12-22, their look read over Figma's REST.

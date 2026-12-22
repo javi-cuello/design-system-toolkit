@@ -8,7 +8,8 @@
 // size, lineHeight, letterSpacing, authored }. The snapshot holds no text case, decoration, indent, trim or list
 // spacing, so it only narrows (family, weight, size); each remaining style is imported and compared on every property a
 // text style sets. A property missing on either side is not judged: that style is offered, never applied.
-// row: { key: "screen-text|" + screen.id, layer, id, to, why?, candidates? }; `left`: { key, why }.
+// row: { key: "screen-text|" + screen.id, layer, id, to, why?, look?, candidates? }; `left`: { key, why }. `look`, on an offered
+// row: what the text shows ({ family, weight, size, lineHeight, letterSpacing }, null where styled in parts), for offers.mjs.
 
 const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "listSpacing",
   "hangingPunctuation", "hangingList", "leadingTrim", "textCase", "textDecoration"];
@@ -43,6 +44,7 @@ const stateOf = (node) => {
   for (const p of PROPS) o[p] = node[p];
   return { props: o, raw: PROPS.map((p) => canon(node[p])).join("\n"), characters: node.characters, width: node.width, height: node.height, fills: JSON.stringify(node.fills), styleId: node.textStyleId, bound: boundOf(node) };
 };
+const lookOf = (node) => { const of = (p) => (isMixed(node[p]) || node[p] === undefined ? null : node[p]), font = of("fontName"); return { family: font && font.family, weight: font && font.style, size: of("fontSize"), lineHeight: of("lineHeight"), letterSpacing: of("letterSpacing") }; };
 // (the text against a style, property by property: "same", "differs" or "unjudged")
 function judge(node, style) {
   let unjudged = false;
@@ -76,10 +78,12 @@ async function relinkTexts(screen, styles, opts) {
   return RELINK.account(screen, key, "applied", found, async (book) => {
     const plan = [], end = {}, imported = RELINK.importer((k) => figma.importStyleByKeyAsync(k), ms, "text style");
     for (const f of found) {
-      const row = { key, layer: f.path, id: f.id }, offer = (why, candidates = []) => book.offer(f, { ...row, to: null, why, candidates });
+      const row = { key, layer: f.path, id: f.id }; let look = null;
+      const offer = (why, candidates = []) => book.offer(f, { ...row, to: null, why, ...(look && { look }), candidates });
       if (RELINK.over()) { offer(RELINK.LATE); continue; }
       const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found"); continue; }
+      look = lookOf(node);
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
       const some = partBound(node);

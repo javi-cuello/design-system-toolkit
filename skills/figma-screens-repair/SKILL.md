@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.16.5** — history in CHANGELOG.md.
+**Version 1.17.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -87,6 +87,23 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
 - **A hung import.** Each is held to 15 s, and the first that hangs is the last waited for on that step of the screen. What needed it is offered with the step by hand. Enable the library in the file, then run again.
 
+## Near matches
+
+`node skills/figma-screens-repair/scripts/offers.mjs <relink result.json> --relink <the library's stored tokens.json>` ranks what a relink run offered. Save the run's result to a file first. It changes nothing in Figma.
+
+- **One question, once.** Rows that one answer fits are a group: the same value for the same kind of field, the same type look, or the same part. The largest group comes first, with every layer it covers.
+- **Nearest first, by a stated measure.** `by` says which:
+
+| Offered | Ranked by |
+|---|---|
+| A number | Its distance to the variable's value |
+| A colour | How near it looks (OKLab), up to 0.03 and at the same alpha, as the components audit does |
+| A text | How many of family, weight, size, line height and letter spacing differ, then the size |
+| A part or a detached frame | The component it names, with what would differ |
+
+- **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
+- **The person picks.** Show each group with its alternatives, and "keep it as it is" beside them. Never apply the first one unasked. A group with no alternative says why in `none`.
+
 ## What it leaves
 
 What it cannot fix stays with figma-screens-audit as rows, never dropped:
@@ -104,7 +121,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 
    Moving to another library swaps each placed instance to that library's own component by its published key, then resets it.
 
-3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded.
+3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. The ranking is built (*Near matches*); recording and applying a pick is not.
 
 ## Decisions
 
@@ -145,8 +162,10 @@ Landed in three steps, each proven on a copy of a screens file first:
 | `scripts/relink.js` | `relinkScreen`: each unbound value bound to its one variable, read back |
 | `scripts/relink-text.js` | `relinkTexts`: each unstyled text given its one text style, read back |
 | `scripts/relink-foreign.js` | `relinkForeign`: each part from another library swapped for the official one its clone shows equal |
+| `scripts/offers.mjs` | Groups what a relink run offered, each group's alternatives ranked by a stated measure |
 | `tests/case-file.mjs` | Draws a scratch file holding an exact, a near and an unmatched case of each rule, to prove a relink on |
 | `tests/test-relink.mjs` | The value relink, and the script that runs the steps: exact, offered, scoped, an import that hangs, a variable taken by its id |
 | `tests/test-relink-text.mjs`, `tests/test-relink-foreign.mjs`, `tests/test-relink-detached.mjs`, `tests/test-case-file.mjs` | The text, part and detached frame relinks, the case file |
+| `tests/test-offers.mjs` | The near matches: each measure, ties, groups, what cannot be ranked |
 | `tests/test-repair.mjs` | One plan for the dry run and the write; the one rule beside slot content; a template's listing; a resume; a restore that stops |
 | `tests/cases.md` | The eval cases |

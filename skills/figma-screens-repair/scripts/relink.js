@@ -4,6 +4,7 @@
 // the collection's default mode is the same and whose scopes allow that field. None, or more than one, is never
 // guessed: the value is offered with its candidates, for step 3. A dry run unless `write`, with the same checks.
 //   relinkScreen(screen, candidates, { write, ids }) → { id, screen, bound: [row], offered: [row], left? }
+// An offered row says its `type`, `value` and `scope`, which offers.mjs ranks the alternatives by.
 // Each row, and `left` ({ key, why }), carries the audit's own key for it, "screen-unbound|" + the screen's id.
 // `candidates`: the library's variables, from its stored snapshot (session.mjs variablesOf): { name, key, collection,
 // type: "FLOAT" | "COLOR", value (a number, or a colour as #rrggbb or #rrggbbaa), scopes }, none hidden from publishing. `ids`: each variable key
@@ -93,7 +94,7 @@ async function relinkScreen(screen, candidates, opts) {
       const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found"); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
-      if (v) row.value = v.value;
+      if (v) Object.assign(row, { type: v.type, value: v.value, scope });
       if (matches.length !== 1) { offer(!v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", names); continue; }
       const got = await variableOf(matches[0].key);
       if (got.hung) end.left = { key, why: got.why };
@@ -131,4 +132,4 @@ async function relinkScreen(screen, candidates, opts) {
   });
 }
 
-return { relinkScreen, scopeOf, matchesOf };
+return { relinkScreen, scopeOf, matchesOf, fits, channelsOf };
