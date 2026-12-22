@@ -228,7 +228,7 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 
 **How**
 - [weak] Prefer showing the changed state in place (the new value, a "Saved" state beside the button, the item at the top of the list) over a separate message. Lightning's timely principle: skip feedback where it is not needed.
-- [weak] When a message is needed, choose its component by scope as in *Choosing the feedback*: inline next to the action, a success banner when the person continues a journey (GOV.UK, removed on the next page), a confirmation page at the end of a linear journey (GOV.UK).
+- [weak] When a message is needed, choose its component by scope as in *Choosing the feedback*: inline next to the action, a success banner when the person continues a journey (GOV.UK, removed on the next page), a confirmation page at the end of a linear journey (GOV.UK; see [Confirmation pages](#confirmation-pages)).
 - [moderate] Wording: name what happened to which object; one to two sentences; no "Success!", no "successfully", no exclamation marks ([Atlassian success messages](https://atlassian.design/foundations/content/designing-messages/success-messages)). Always dismissible (Atlassian).
 - [weak] Frequent confirmations get shorter and quieter (Atlassian: "Timing and repetition are critical").
 
@@ -253,6 +253,55 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 - *Judgement*: would the person know it worked without the message?
 
 **Sources.** Atlassian and GOV.UK agree on wording; Lightning's timely principle and NN/g's [visibility of system status](https://www.nngroup.com/articles/visibility-system-status/) pull apart on confirming what is already evident.
+
+## Confirmation pages
+
+The page a person lands on when a transaction is complete: an application sent, a survey finished, a booking made. A success message inside a continuing task is *Success confirmation* above; the feedback link and the contact details this page carries are [help and feedback](help-and-feedback.md).
+
+**Use when / don't use**
+- [strong] Use a page of its own at the end of a transaction: GOV.UK, to "let users know they've completed a transaction" ([GOV.UK confirmation pages](https://design-system.service.gov.uk/patterns/confirmation-pages/)); NHS, "at the end of a transactional journey" ([NHS confirmation page](https://service-manual.nhs.uk/design-system/patterns/confirmation-page)); ONS, at the end of a survey ([ONS confirmation page](https://service-manual.ons.gov.uk/design-system/patterns/confirmation-page)); Scotland, "at the end of a transaction or application form" ([Scottish Government form submission results page](https://designsystem.gov.scot/patterns/form-submission-results-page)); VA's form template ends on one ([VA confirmation page template](https://design.va.gov/templates/forms/confirmation)).
+- [weak] Not for a problem with the service: ONS sends those to its error and status pages ([*Error pages*](#error-pages)).
+- [weak] Not every ending is a success: Scotland's results page has three outcomes, successful, not successful and incomplete, and "Tone is very important on a 'not successful' page" (Scottish Government); an incomplete one says what happens next and when, how the person will hear the result and who to contact.
+
+**How**
+- [strong] Lead with a heading that says the transaction is done: GOV.UK's panel title, "Application complete" (GOV.UK confirmation pages); NHS's panel heading; ONS's "Thank you for completing the survey" (ONS confirmation page); Scotland's success notification panel. VA departs: its `h1` stays the form's title and a success alert below it confirms.
+- [strong] Give the reference number, set apart, and say what it is for: GOV.UK in its panel, NHS (explain it, and show it only if people need to keep it), ONS (may include a date and reference), VA (the confirmation number in its alert), USWDS (record the reference numbers, [USWDS keep a record](https://designsystem.digital.gov/patterns/complete-a-complex-form/keep-a-record/)).
+- [strong] Say what happens next and when: GOV.UK, NHS, "what will happen next and when" (NHS confirmation page); Scotland, "What happens next" (Scottish Government); VA (a process list), USWDS (next steps and timeframes). NHS also reassures where nothing more is needed.
+- [strong] Link to a feedback page ([help and feedback: *Service feedback and satisfaction*](help-and-feedback.md#service-feedback-and-satisfaction)): GOV.UK, NHS, "Tell us about your experience using this service" (NHS confirmation page); ONS (a call to action and link to the feedback form).
+- [strong] Give a way to reach a person ([help and feedback: *Contacting a person*](help-and-feedback.md#contacting-a-person)): GOV.UK's contact details, VA's Need help block, Scotland's who to contact on an incomplete result.
+- [strong] Let the person keep a record of what they sent: GOV.UK (a way to save it, such as a PDF), VA (a download link and a primary Print button, printing being the most-clicked action in its research), USWDS, "Include a complete recap of all questions and their submitted answers" (USWDS keep a record); and NHS shows a summary list of what was sent.
+- [moderate] Show a copy of the answers on the page, not only in a download: VA, "An HTML representation of a form submission is required in addition to a PDF download" ([VA keep a record](https://design.va.gov/patterns/help-users-to/keep-a-record-of-submitted-information)); USWDS, a complete recap.
+- [moderate] Mask identifiers in the record: VA masks social security numbers and the like; USWDS shows at most the last four digits.
+- [moderate] Link to what people are likely to need next: GOV.UK's links to likely next needs; VA's "Back to VA.gov" (VA confirmation page template) secondary action.
+- [weak] Keep the page sparse: NHS, "Avoid including too many different components on a confirmation page" (NHS confirmation page), after screen reader users were confused.
+- [weak] Never time the person out of the page: ONS.
+- [weak] No exclamation marks and no "Thanks!": ONS; Atlassian's wording guidance above says the same of success messages.
+
+**Cases**
+- A success toast after the last step of an application, on the form's own page → a confirmation page with a heading that names what was done, the reference, and what happens next.
+- A reference number in body text among other numbers → set it apart in the panel or heading area, in a monospaced face if it mixes letters and digits.
+- A confirmation that only offers a PDF → show the answers on the page too, and offer the PDF and Print beside them.
+- The full account number on the printed record → mask it to the last four digits.
+
+**Accessibility**
+- [required] The page has a title that says the transaction is complete, 2.4.2 Page Titled; it is a new page, so its `h1` is where reading starts (code-standard rule 1).
+- [required] A coloured panel keeps its text at 4.5:1 and anything interactive inside it visible on focus (1.4.3 Contrast (Minimum), 2.4.7 Focus Visible); NHS: "If you add any interactive elements, make sure the panel or focus state are still accessible" (NHS confirmation page).
+- [moderate] Keep links and buttons out of the coloured panel: GOV.UK warns interactive elements inside it are not accessible by default; NHS asks the same care.
+- [contested] **Whether the panel is announced.** ONS's success panel carries `role="alert"` and `tabindex="-1"` with a visually hidden "Completed:" (ONS confirmation page); GOV.UK and NHS use a plain heading on a new page, which a screen reader reads from the top.
+
+**Build**
+- [required] The page is reached by a redirect after the POST that completed the transaction, so it has its own address, a refresh resends nothing, and a bookmark returns to it (code-standard rule 20; [javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)). GOV.UK notes people bookmark it as a receipt; Scotland gives the results page its own URL apart from the form.
+- [moderate] The confirmation is a `div` holding the `h1` and the reference: GOV.UK's `govuk-panel govuk-panel--confirmation`, an `h1` and a body with the reference in `strong`; NHS's panel heading is an `h1` too.
+- [moderate] Identifiers that mix letters and digits are set in a fixed-width face or `pre`: USWDS; GOV.UK sets the reference on its own line in bold.
+- [moderate] The record of answers is a description list, the check-answers list without its change links ([forms: *Check answers before submitting*](forms.md#check-answers-before-submitting)); NHS uses a summary list without borders, VA an accordion.
+- [moderate] A print stylesheet: VA and USWDS drop the breadcrumbs and print at full width; USWDS uses 12pt type or more, half-inch margins, full link addresses and repeated table headers; VA prints accordion content even when closed ([CSS paged media](https://www.w3.org/TR/css-page-3/)).
+- [weak] The Print button is a `button type="button"` calling `window.print()`, shown only when script runs (code-standard rule 20); VA's is a primary button. A `beforeprint` listener opens closed `details` so they print, as VA's closed accordion content prints ([HTML `beforeprint`](https://html.spec.whatwg.org/multipage/indices.html#event-beforeprint)).
+
+**Check**
+- *Script* could: submit a transaction and assert the landing page has its own address, an `h1`, a reference, a feedback link and a contact link; reload it and assert nothing posts again; print-render it and assert the breadcrumbs are gone and closed sections print.
+- *Judgement*: does the page say what happens next, and when, in words the person can act on?
+
+**Sources.** GOV.UK, NHS, ONS, Scotland, VA (its confirmation template and its keep-a-record pattern) and USWDS as linked; Scotland's alone covers the not-successful and incomplete outcomes.
 
 ## Notifications centre
 
