@@ -252,8 +252,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!file || !version) { console.error('--css-from <mdn-data css/properties.json> <mdn-data version>'); process.exit(2); }
     const p = readJson(file);
     const properties = Object.keys(p).filter((k) => !k.startsWith('-') && p[k].status === 'standard').sort();
-    fs.writeFileSync(path.join(HERE, 'css-properties.json'), JSON.stringify({ source: `mdn-data ${version} css/properties.json: every property whose status is standard, unprefixed`, properties }, null, 1) + '\n');
-    console.log(`css-properties.json: ${properties.length} properties from mdn-data ${version}`);
+    const wide = p.all.syntax.split('|').map((k) => k.trim());
+    if (!wide.every((k) => /^[a-z-]+$/.test(k))) { console.error(`--css-from: the syntax of all is no list of keywords: ${p.all.syntax}`); process.exit(1); }
+    fs.writeFileSync(path.join(HERE, 'css-properties.json'), JSON.stringify({ source: `mdn-data ${version} css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of \`all\`, which takes them alone`, wide, properties }, null, 1) + '\n');
+    console.log(`css-properties.json: ${properties.length} properties and ${wide.length} CSS-wide keywords from mdn-data ${version}`);
     process.exit(0);
   }
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;

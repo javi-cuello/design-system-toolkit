@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// tools/shared/web-names.mjs: what the web platform and each framework keep of names, read from published data.
+// Run: node tools/shared/test-web-names.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
+
+let n = 0;
+const ok = (name, cond, got = '') => { n++; assert.ok(cond, `${name}${got && `: ${got}`}`); console.log('ok', name); };
+const same = (name, got, want) => { n++; assert.deepEqual(got, want, name); console.log('ok', name); };
+const said = (...a) => { const c = clashOf(...a); return c && `${c.of} ${c.name} on ${c.on}`; };
+
+same('type is a button\'s and an input\'s own, and no attribute of a div or a span', ['button', 'input', 'div', 'span'].map((e) => said('type', e)), ['HTML type on button', 'HTML type on input', null, null]);
+same('title, role and an aria- name are every element\'s; ariaLabel, no attribute as written, is not', ['title', 'role', 'aria-label', 'ariaLabel'].map((x) => said(x, 'div')), ['HTML title on div', 'ARIA role on div', 'ARIA aria-label on div', null]);
+same('size and placeholder are an input\'s, not a button\'s nor a div\'s', ['input', 'button', 'div'].flatMap((e) => [said('size', e), said('placeholder', e)]), ['HTML size on input', 'HTML placeholder on input', null, null, null, null]);
+same('a custom element: any attribute HTML has anywhere, and no name it has nowhere', [said('type', 'x-tag'), said('size', 'x-tag'), said('tone', 'x-tag')], ['HTML type on x-tag', 'HTML size on x-tag', null]);
+same('React keeps key and ref on any element; its spelling of an attribute is that attribute', [said('key', 'div', 'react'), said('ref', 'div', 'react'), said('className', 'div', 'react'), said('tabIndex', 'div', 'react'), said('key', 'div')], ['React key on div', 'React ref on div', 'HTML class on div', 'HTML tabindex on div', null]);
+same('children is React\'s, but for the prop that is the content', [said('children', 'div', 'react'), clashOf('children', 'div', 'react', { content: true })], ['React children on div', null]);
+same('Kirby keeps page and slots; React does not', [said('page', 'div', 'kirby'), said('slots', 'div', 'kirby'), said('page', 'div', 'react')], ['Kirby page on div', 'Kirby slots on div', null]);
+same('a word JavaScript alone reserves is no clash on a div', [said('new', 'div', 'react'), said('default', 'div', 'react')], [null, null]);
+assert.throws(() => clashOf('type', 'buton'), /no HTML element/); assert.throws(() => clashOf('type', 'div', 'none-such'), /no entry/);
+ok('an element HTML has not, and a framework with no entry, are refused, never read as no clash', true);
+ok('takes, isBoolean and isElement', takes('button', 'disabled') && !takes('div', 'disabled') && takes('div', 'hidden') && isBoolean('checked') && isBoolean('hidden') && !isBoolean('type') && isElement('dialog') && !isElement('dialogue'));
+{ const plain = cssWide(), more = cssWide(['none'], ['revert']);
+  ok('cssWide: the published words in any case, and a caller\'s own beside or without', CSS_WIDE.length > 0 && CSS_WIDE.every(plain) && plain(' Inherit ') && !plain('none') && more('none') && !more('revert')); }
+
+// the data is what the pins say
+const pins = JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/package.json', import.meta.url), 'utf8')).devDependencies, from = Object.entries(htmlNames().packages);
+ok('html-names.json was made at the versions vendor/package.json pins (Dependabot bumps it there; web-names.mjs --from remakes the file)', from.length === 3 && from.every(([k, v]) => pins[k] === v), JSON.stringify({ made: htmlNames().packages, pins }));
+ok('each framework\'s names say the pages they are read from and when', Object.entries(FRAMEWORK_NAMES).filter(([k]) => k !== '_note').every(([, f]) => f.source.length && f.source.every((u) => u.startsWith('https://')) && f.date));
+console.log(`${n}/${n} passed`);

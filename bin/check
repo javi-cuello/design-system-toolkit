@@ -951,6 +951,7 @@ tools/shared/test-stale-self.mjs                                 -
 tools/shared/test-text-units.mjs                                 -
 tools/shared/test-train.mjs                                      -
 tools/shared/test-trial.mjs                                      -
+tools/shared/test-web-names.mjs                                   -
 tools/shared/test-worktree.mjs                                   -
 tools/shared/test-status.mjs                                     -
 tools/shared/test-work-metrics.mjs                               -

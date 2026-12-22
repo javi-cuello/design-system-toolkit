@@ -1,5 +1,12 @@
 {
- "source": "mdn-data 2.27.1 css/properties.json: every property whose status is standard, unprefixed",
+ "source": "mdn-data 2.27.1 css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of `all`, which takes them alone",
+ "wide": [
+  "initial",
+  "inherit",
+  "unset",
+  "revert",
+  "revert-layer"
+ ],
  "properties": [
   "accent-color",
   "align-content",
