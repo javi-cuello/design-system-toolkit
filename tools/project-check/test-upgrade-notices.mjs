@@ -249,7 +249,9 @@ try {
     const t0 = Date.now(), hung = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/upgrade-notices.mjs')], { encoding: 'utf8', env: { ...env, GIT_SSH_COMMAND: fake, TOOLKIT_ORIGIN_TIMEOUT_MS: '1500', TOOLKIT_FETCH_TIMEOUT_MS: '1500' }, timeout: 25000 });
     git(tk, 'remote', 'set-url', 'origin', was);
     const sleeper = fs.existsSync(spid) ? +fs.readFileSync(spid, 'utf8') : 0, alive = (q) => { try { process.kill(q, 0); return true; } catch { return false; } };
-    ok('a toolkit origin that hangs: the run stops past its bounds, says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && Date.now() - t0 < 15000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0, sleeper, alive: sleeper > 0 && alive(sleeper) });
+    // (a SIGKILLed child stays listed until the system collects it, a moment longer on a busy machine: still red if it stays)
+    const took = Date.now() - t0; for (let i = 0; i < 100 && sleeper && alive(sleeper); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    ok('a toolkit origin that hangs: the run stops past its bounds, says origin could not be asked, ssh\'s child stopped too', hung.status === 2 && /could not be asked/.test(hung.stderr) && took < 15000 && sleeper > 0 && !alive(sleeper), { status: hung.status, stderr: hung.stderr, ms: Date.now() - t0, sleeper, alive: sleeper > 0 && alive(sleeper) });
   }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`${passed} passed`);
