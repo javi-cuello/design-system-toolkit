@@ -25,6 +25,56 @@ import { judge, shadowKey } from '../parity/external.mjs';
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
+// The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
+// contract's words for it. The property and value come from capabilities.json, the expected reading from the row's source,
+// never from a run; each is read twice, the same both times. Alone, with no browser: node test-from-code.mjs --capabilities
+{ const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf, textTypeOf } = await import('./from-code-looks.mjs'), { typedText } = await import('./from-code.mjs');
+  const caps = new Map(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c]));
+  // (the declarations an entry's css states, the first of its alternatives)
+  const css = (id) => Object.fromEntries([...caps.get(id).css.matchAll(/([a-z-]+): ([a-z-]+)/g)].map((m) => [m[1], m[2]]));
+  const flex = (o) => R.layoutFromCss({ display: 'flex', ...o }), start = { align: 'start', crossAlign: 'start' };
+  const fills = (color) => R.fillsFromCss(color, 'none').fills;
+  // (a text's computed style, as Chrome gives one with nothing set: CSSOM §9, camel case)
+  const text = (o) => typedText(textTypeOf({ children: [], ownerDocument: { styleSheets: [] } }, { position: 'static', display: 'block', fontFamily: 'Inter', fontSize: '16px', fontWeight: '400', fontStyle: 'normal', lineHeight: '24px',
+    letterSpacing: 'normal', textTransform: 'none', fontVariantCaps: 'normal', textDecorationLine: 'none', textDecorationSkipInk: 'auto', hangingPunctuation: 'none', ...o }, { 400: 'regular' })).fields;
+  const camel = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/-(\w)/g, (_, c) => c.toUpperCase()), v]));
+  const rows = [
+    // css-flexbox-1 §5.1: a flex container's main axis is the row unless flex-direction says column; §8.2, §8.3: packed at the start
+    ['auto-layout-frame', () => [flex({}), flex({ 'flex-direction': 'column' })], [{ direction: 'row', ...start }, { direction: 'column', ...start }]],
+    // css-display-3 §2.1: a block box is no flex container; css-position-3 §3.1: left and top are offsets from those edges, Figma's MIN constraints
+    ['layout-none', () => [R.layoutFromCss({ display: css('layout-none').display }), R.placeFromCss({ position: css('layout-none').position, left: '10px', top: '20px' })],
+      [null, { constraints: { horizontal: 'min', vertical: 'min' }, offsets: { x: '10px', y: '20px' } }]],
+    // css-align-3 §4.3: space-evenly has equal space at the ends, space-around half of it: two words, neither the other nor space-between
+    ['main-align-space-evenly', () => flex(css('main-align-space-evenly')).align, 'space-evenly'],
+    ['main-align-space-around', () => flex(css('main-align-space-around')).align, 'space-around'],
+    // css-flexbox-1 §5.2: wrap is multi-line, its lines row-gap apart (css-align-3 §8.1); nowrap, the initial value, single-line
+    ['wrap', () => [flex({ ...css('wrap'), 'column-gap': '4px', 'row-gap': '8px' }), flex({ 'flex-wrap': 'nowrap' })], [{ direction: 'row', gap: '4px', ...start, wrap: true, crossGap: '8px' }, { direction: 'row', ...start }]],
+    // css-box-4 §3: a negative margin is allowed and pulls the next child over the last, as Figma's itemSpacing below 0 does
+    ['negative-gap', () => [R.layoutFromCss({ display: 'flex' }, { 'margin-inline-start': '-8px' }).gap, R.layoutFromCss({ display: 'flex', 'flex-direction': 'column' }, { 'margin-top': '-8px' }).gap], ['-8px', '-8px']],
+    // css-overflow-3 §5.1: an inline overflow past the edge ends in an ellipsis, with no count of lines stated
+    ['text-autoresize-truncate', () => R.linesFromCss({ ...css('text-autoresize-truncate'), 'white-space': 'normal' }, 'text'), { truncate: true }],
+    // css-overflow-4 §5.4: the legacy line-clamp shows N lines, the last ending in an ellipsis
+    ['max-lines', () => R.linesFromCss({ display: '-webkit-box', '-webkit-box-orient': 'vertical', overflow: 'hidden', [caps.get('max-lines').css.match(/-webkit-line-clamp/)[0]]: '3' }, 'text'), { maxLines: 3, truncate: true }],
+    // css-backgrounds-3 §4.1: one length on every corner, Figma's one cornerRadius
+    ['radius-uniform', () => cornersOf(['8px', '8px', '8px', '8px'], 100, 50, cornerOf), { radius: 8 }],
+    // css-text-decor-3 §2.1: line-through is a line through the middle, none is no line
+    ['decoration-strikethrough', () => [text(camel(css('decoration-strikethrough'))).textDecoration, text({}).textDecoration], ['strikethrough', undefined]],
+    // css-color-4 §4.2: an alpha of 0.5 is that colour half through; §6.1: transparent paints nothing, no layer of it
+    ['fill-opacity', () => fills('rgba(255, 0, 0, 0.5)'), ['rgba(255, 0, 0, 0.5)']],
+    ['fill-visible', () => [fills('transparent'), fills('rgb(255, 0, 0)')], [[], ['rgb(255, 0, 0)']]],
+    // css-color-4 §10: a colour in display-p3 or oklch is outside what an rgb() of it says, so its space is kept
+    ['color-space', () => [fills('color(display-p3 1 0 0)'), fills('oklch(0.6 0.2 30)')], [['color(display-p3 1 0 0)'], ['oklch(0.6 0.2 30)']]],
+    // compositing-1 §3.4.1: normal is the initial value, no blend of its own, unlike multiply
+    ['blend-pass-through', () => [R.blendFromCss(css('blend-pass-through')['mix-blend-mode']), R.blendFromCss('multiply')], [undefined, 'multiply']],
+  ];
+  for (const [id, read, want] of rows) {
+    const got = JSON.stringify(read()), again = JSON.stringify(read());
+    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through
+    ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
+  }
+  if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
+}
+
 // a centred stroke read back as css.mjs draws one of a width not whole: an inset and an outer ring of one colour and one
 // spread, the stroke twice that spread (a spinner's 1.4933 arc read 1 off a snapped outline, 2026-11-28)
 { const C = 'rgb(23, 43, 77)';
@@ -233,6 +283,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       && iconHere(true, here, 'i', none, { color: true }) && iconHere(false, { ...here, 'i/v': { kind: 'graphic', parent: 'i', background: 'Tone/alert' } }, 'i', none, {}));
     // (review of 993cf8cd3, toolkit-standard §D 15: the keyword is the code's statement, read whatever the design names
     // there, never turned into a token by the colour it measures)
+    // covers from-code: css-currentcolor
     ok('a fill the code writes as currentColor reads the keyword where the page paints the colour the box inherits, whatever the design names; else the colour measured',
       keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', true) && !keywordFill('rgb(12, 102, 228)', 'rgb(0, 0, 0)', true)
       && !keywordFill('rgb(12, 102, 228)', 'rgb(12, 102, 228)', false) && !keywordFill('rgb(12, 102, 228)', null, true));
@@ -409,6 +460,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   // (2026-12-11, no guesses: a box measured at the middle is centred only where its declarations centre it: 50% and a
   // translate of -50% on that axis, or auto margins between two insets; a translate of another
   // length or another transform that happens to land it there is no centre)
+  // covers from-code: css-margin-auto
   ok('a box is centred on an axis only where CSS states it: 50% and -50% there, or auto margins between two insets; never by sitting there',
     statedCentre({ left: '50%', translate: '-50% 0' }, 'horizontal') && !statedCentre({ left: '50%', top: '4px', translate: '-50% 0' }, 'vertical')
     // (right to left, report a2920d15: the inline shift by the direction's sign, rules.mjs CENTRE_SHIFT; never on the block axis)
@@ -531,6 +583,7 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
 { // every field a style records: letter spacing, case and decoration
   const full = (x) => ({ letterSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE', ...x });
   const known = styles.map(full);
+  // covers from-code: line-height-percent
   ok('a tie the design settles: the style it names at that spot, every field of it known; one it does not hold, a tie as before',
     styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, known, 'Web app/Label/Quiet/sm').token === 'Web app/Label/Quiet/sm'
     && JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, known, 'Mobile app/Label/sm').tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
@@ -1218,6 +1271,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
           const c = o && +(o.offset + o.width).toFixed(2), r = o && (o.radius > 0 ? await ringRadius(o, c, tokOf(typeof ring.radius === 'string' ? ['--corner-radius-4'] : [])) : undefined);
           got.push([c, o && o.width, r, clear, corner]);
         }
+        // covers from-code: css-outline-focus
         ok('in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance, width and corner: 4, 2, 0 (none), 8; centred or outside, at its outer edge, its corner grown by its reach (5, 6; 1 to 2 and 3); over a border too; a corner token\'s by its token',
           got.every(([c, w, r, clear, corner]) => c === clear && w === 2 && r === corner), JSON.stringify(got));
       } finally { await browser.close(); }
@@ -1638,6 +1692,7 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
   // (the review of 654849a50: one axis whose values a control's flags name together; each pair of who states what)
   { const ax = { State: { Rest: {}, Checked: { checked: true }, Disabled: { disabled: true }, Hover: { pseudo: 'hover' } } }, takes = ['checked', 'disabled'];
     const at = (host, o) => placedAxes(ax, null, host, { takes, ...o }), got = [at({}, { inner: ['checked'], innerDisabled: true }), at({}, { inner: ['checked'] }), at({ checked: '' }, { innerDisabled: true }), at({ disabled: '' }, { inner: ['checked'] }), at({}, { innerDisabled: true }), at({}, {})].map((x) => x.w.State).join();
+    // covers from-code: state-checked
     ok('a checked control that is disabled reads disabled where one axis holds both, and checked were it not', got === 'Disabled,Checked,Checked,Disabled,Disabled,Rest' && at({}, { inner: ['checked'], innerDisabled: true }).enabledAs.State === 'Checked', got);
     // (report 7dd946d9: the same who-states-what, the mapping naming whole combinations)
     const whole = { 'Size=M, State=Rest': {}, 'Size=M, State=Checked': { checked: true }, 'Size=M, State=Disabled': { disabled: true }, 'Size=M, State=Busy': { loading: true }, 'Size=S, State=Rest': { size: 's' }, 'Size=S, State=Disabled': { size: 's', disabled: true }, 'Size=S, State=Busy': { size: 's', loading: true } };
@@ -3666,7 +3721,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const mains = (n) => (n === 'Box' ? B : n === 'Plain' ? P : null);
   const a = readCleared({ root: { kind: 'container' }, b: { kind: 'instance', component: 'Box', strokeless: true }, p: { kind: 'instance', component: 'Plain', strokeless: true }, s: { kind: 'instance', component: 'Box', border: { color: 'x', width: 1 } }, g: { kind: 'graphic', strokeless: true } }, mains);
-  // covers from-code: instance-overrides
+  // covers from-code: instance-overrides instance-cleared
   ok('a placed component drawing no stroke its component draws reads as the stroke cleared; nothing else does, and the mark is gone',
     a.b.border === 'none' && a.p.border === undefined && a.s.border.color === 'x' && !Object.values(a).some((x) => 'strokeless' in x));
   const src = sourceOf('from-code.mjs');
@@ -4669,6 +4724,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'hint.json');
       const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
       const label = got && Object.values(got.anatomy).find((e) => e.kind === 'text'), rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
+      // covers from-code: text-fill
       ok('the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list in its token: no row on its colour',
         r.status === 0 && !!label && Array.isArray(label.color) && label.color.length === 2 && label.color[1] === 'Text/disabled' && /^(#d9d9d9|rgba?\(217, 217, 217(, 1)?\))$/i.test(label.color[0]) && !rows.some((x) => /^label\.(color|background)$/.test(x.at)),
         JSON.stringify([r.status, label, rows, r.stderr.slice(-600)]));
@@ -5489,6 +5545,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const computed = await call(tab, () => getComputedStyle(document.getElementById('s')).outlineOffset);
       const said = await call(tab, lengthAt, ['#s', 'calc(var(--w) / -2)', CSS_WIDE]), none = await call(tab, lengthAt, ['#s', 'auto', CSS_WIDE]), kw = await call(tab, lengthAt, ['#s', 'inherit', CSS_WIDE]);
       const em = await call(tab, lengthAt, ['#s', '-0.05em', CSS_WIDE]);
+      // covers from-code: css-calc-tokens
       ok('a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says', computed === '-1px' && said === -0.5 && snappedOffset(said) === -1 && none === null && kw === null && em === -0.5, `${computed} ${said} ${none} ${kw} ${em}`);
     } finally { await browser.close(); }
   }
@@ -5622,6 +5679,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleSource(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleSource(), EMPTY_FORMS]);
+      // covers from-code: css-fallback css-has
       ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
         JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
       // two values, the cascade's taken: the last in sheet order (14px) is not the one it picks (.b:empty is 0,2,0,
@@ -5907,7 +5965,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: decoration-underline
       ok('an ancestor\'s underline is read where CSS draws it on the text (CSS Text Decoration 3 §2): in the flow, a flex item too, never out of it or inside an inline block',
         lines === 'underline,underline,-,-,-,underline,underline', lines);
-      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline decoration-skip-ink
+      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline decoration-skip-ink line-height-auto
       ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case, decoration and ink skipping', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
     } finally { await browser.close(); }
   }
