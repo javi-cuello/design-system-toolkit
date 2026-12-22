@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.116.0 (2026-12-22): §D 13, §D 28: a toolkit piece says in its plan which of §D 0's numbers it moves, and does not land with one missed; its push waits for the review's `Class:` and `Replaced:` answers, each at a line that exists.
 - 2.115.0 (2026-12-22): §D 0: nine principles, each part counted, held by a test, or "no check" with its stage; `bin/check` refuses a worse number or a lost check. Its questions lose what a number answers and gain two set ones. §C clause D: judgement rules may only fall.
 - 2.114.3 (2026-12-22): §D 13's review row: a third round's prompt carries a `Class:` line beside its `Root cause:` line, whoever made the fixes.
 - 2.114.2 (2026-12-21): §D 15 *Checked:* says what discovery finds, and that the rest is listed by hand.

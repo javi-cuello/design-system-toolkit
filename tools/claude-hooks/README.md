@@ -38,10 +38,10 @@ Small work committed as it goes meets no gate. Full-size work is measured by the
 | The edit that makes work full-size | a plan in the state folder |
 | A commit naming a knowledge page not read whole | reading every line of it |
 | The first write to a component without its knowledge page | opening the page |
-| A push or `bin/land` of full-size work | one fresh review, reported |
+| A push or `bin/land` of full-size work | one fresh review, reported; in the toolkit, its `Class:` and `Replaced:` answers |
 | A third review round | a `Root cause:` and a `Class:` line |
 | A fix brief after round two | a `Class:` line |
-| The end of reviewed work | the plan updated with its end lines |
+| The end of reviewed work | the plan updated with its end lines; in the toolkit, each promised number met |
 
 Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
 
@@ -91,6 +91,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 |---|---|
 | `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
+| `moves.mjs` | the numbers a toolkit piece moves, and its review's two set answers (§D 13) |
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `deadline.mjs` | a subagent past its `agent:` minutes, lock waits aside, starts no new work |
 | `events.mjs` | failures the Stop hook reads |
