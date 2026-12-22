@@ -769,6 +769,7 @@ skills/figma-project-audit/tests/test-stages.mjs                 -
 skills/figma-properties-table/tests/test-properties-table.js     -
 skills/figma-prototype/tests/test-feedback.mjs                   -
 skills/figma-tokens-examples/tests/test-tokens-mapping.mjs       -
+skills/figma-variable-audit/tests/test-copies.mjs                -
 skills/figma-variable-audit/tests/test-descriptions.mjs          -
 skills/figma-variable-audit/tests/test-extensions.mjs            -
 skills/figma-variable-audit/tests/test-links.mjs                 -

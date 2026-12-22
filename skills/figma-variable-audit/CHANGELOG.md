@@ -1,5 +1,6 @@
 # Changelog — figma-variable-audit
 
+- 1.29.0 (2026-12-22): a third source check, `scripts/copies.mjs`: a component bound to a same-valued copy of a variable (the token build's own dedupe) is a library finding naming its holder and the fix, a rebind or a library update (the person's ruling, 2026-12-20; code-standard rule 52). Case A15.
 - 1.28.5 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.28.4 (2026-12-04): an accepted orphan is a ruling in decisions.md beside the context document, not its §6 (report 76a11917).
 - 1.28.3 (2026-12-02): a script comment names an agent's skills folder, not Claude Code's.

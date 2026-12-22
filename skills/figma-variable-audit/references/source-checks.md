@@ -1,6 +1,6 @@
 # Checks in the source library
 
-Two checks that run in the **source library**, not the consumer. [SKILL.md](../SKILL.md) says when to run them. Neither rewrites anything without asking.
+Three checks that run in the **source library**, not the consumer. [SKILL.md](../SKILL.md) says when to run them. None rewrites anything without asking.
 
 ## Descriptions
 
@@ -39,3 +39,19 @@ Figma's extended collections make a brand a collection rather than a mode. The p
 **Why `inherits` matters more as brands are added:** the parent sits on one brand's ramps. Every other brand must then override every brand-backed token. Any token added to the parent later arrives wearing the parent's colour in all of them.
 
 It runs in node: `node tests/test-extensions.mjs`.
+
+## Copies
+
+A copy is another library's variable whose property a different variable already holds. Both have the same values in every mode. The holder is this library's own variable, else the first stored of the other libraries'. A second spelling of one name inside a single collection counts too.
+
+The token build writes the property once, for its holder, and lists the copy in its report (code-standard rule 52). A component bound to the copy points at a variable no code writes.
+
+Run `node scripts/copies.mjs <project>/figma-design-system/snapshot`. It reads the stored tokens and every stored component, its icons' colours included. It prints one JSON line per component and copy, then the counts.
+
+What counts as a copy comes from the build's own dedupe, never from names that look alike. A copy at another value in any mode is its own token, and no finding. Two collections of this library that share a property are not looked at.
+
+A binding stored with no collection is not reported. That is a name only one collection holds, or a component set's own frame. An older snapshot stores none at all.
+
+Report it as a library finding: component · the copy · its holder · the fix.
+
+`rebind` is to bind the holder instead. `update the library` means both have one key: the file holds one variable from two versions of its library. Either is the maintainer's call.

@@ -1,4 +1,6 @@
-# Eval cases — figma-variable-audit (v1.28.5)
+# Eval cases — figma-variable-audit (v1.29.0)
+
+**Walked: 2026-12-22 for 1.29.0** — A15 added for the copy check, run on a real library snapshot (27 bindings to a same-valued copy); A1–A14 read against it still hold, since the link scan and the report are unchanged.
 
 **Walked: 2026-12-04 for 1.28.5** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
 
@@ -199,3 +201,8 @@ Runs: node tests/test-report.mjs
 Fixture: the two batches of A13, handed the whole key set, and a third batch handed one of its two variables; a batch with no `keysRead`.
 Assert: `render(…, { keys })` over the whole-set batches prints the same bytes as without `--keys`; the trimmed batch is refused naming its counts and the saved answer's; a batch from before `keysRead` is refused, never trusted. SKILL.md Step 2 and Step 6 send every report through `--keys keys.json`.
 Runs: node tests/test-report.mjs — "--keys: batches handed the whole keys answer render as without it", "--keys: a batch handed a trimmed set is refused, naming both counts", "--keys: a batch from before keysRead is refused, never trusted"
+
+## A15 · A component bound to a same-valued copy is a library finding
+Fixture: a snapshot whose `Space (remote)` holds `⚠️ Space025` and `Space100` at `Space`'s values and `⚠️ Space050` at another; component A bound to `⚠️ Space025`, B to `⚠️ Space050` and to `Space025` itself, C to `Space`'s own `Space100`, D, in a variant, to `Space100` of both collections, E to a second spelling of `Space100` inside `Space` and, as an icon's colour, to a variable two remote collections store under one key; then the same components beside one collection with no second spelling; then no components folder.
+Assert: `findings(dir)` counts four copies and gives A's, D's and E's two, each with its holder and its fix (E's one-key copy: update the library; the others: rebind); a copy at other values, a binding to the holder and the same name bound from the holder's collection give none; a library with no copies gives none; a folder with no components is refused with exit 2.
+Runs: node tests/test-copies.mjs — "a binding to a same-valued copy is found with its holder", "a library with no copies has no finding", "a folder that is no snapshot is refused"
