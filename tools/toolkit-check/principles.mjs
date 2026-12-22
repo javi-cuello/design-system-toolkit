@@ -7,6 +7,7 @@
  *   node tools/toolkit-check/principles.mjs --check    the list is whole and no number is worse than origin/main's
  *   node tools/toolkit-check/principles.mjs --json     the numbers alone, for the plan gate (claude-hooks/moves.mjs)
  *   … --json --base                                    the same, of the tree this change began from
+ *   … --json --at <commit>                             the same, of that commit's tree, by this tree's counters
  *   … --root <dir>                                     another tree (the tests')
  *
  * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
@@ -58,14 +59,19 @@ export async function counts(root, { code = root, list = listOf(code) } = {}) {
   return Object.fromEntries(await Promise.all(countersOf(list).map(async (c) => [c.id, await run(code, c, root)])));
 }
 
-/* What is wrong with the list itself: a principle with no part, a part that is none of the three, a counter or a script twice or gone. */
-export function wrongs(list, root) {
+/* Whether a part that says "no check" is red. Off only while the counters of the last such parts are being written:
+   true from the commit that lists them, and never false again. */
+const NO_CHECK_IS_RED = false;
+/* What is wrong with the list itself: a principle with no part, a part that is none of the three, or one with no check;
+   a counter or a script twice or gone. */
+export function wrongs(list, root, noCheckIsRed = NO_CHECK_IS_RED) {
   const out = [], seen = new Set();
   if (!list.length) out.push(`${LIST} §D 0 lists no principle`);
   for (const p of list) {
     if (!p.parts.length) out.push(`${p.id}: has no part`);
     for (const x of p.parts) {
       if (x.bad) out.push(`${p.id}: "${x.text.slice(0, 80)}" is none of: \`<id>\` <sentence>: \`<script> <flags>\` · <sentence>. *Checked:* \`<test>\` "<case>" · no check (<the stage that builds it>): <sentence>`);
+      if (x.none && noCheckIsRed) out.push(`${p.id}: "${x.text.slice(0, 80)}" says "no check (${x.none})": every part is counted or held by a test. Write what checks it and its line in ${LIST} §D 0: \`<id>\` <sentence>: \`<script> <flags>\`, or <sentence>. *Checked:* \`<test>\` "<case>"`);
       if (!x.id) continue;
       if (x.id[0] !== p.id) out.push(`${x.id}: listed under ${p.id}`);
       if (seen.has(x.id)) out.push(`${x.id}: listed twice`);
@@ -133,9 +139,9 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
   return out;
 }
 
-/* The tree this change began from, in a clone of its own (the repo's worktrees and index are never written). */
-function baseTree(root) {
-  let sha; try { sha = git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
+/* The tree this change began from, or `at`'s, in a clone of its own (the repo's worktrees and index are never written). */
+function baseTree(root, at) {
+  let sha; try { sha = at ? git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`) : git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-'));
   git(root, 'clone', '-q', '--shared', '--no-checkout', root, dir);
   git(dir, 'checkout', '-q', '--detach', sha);
@@ -153,10 +159,11 @@ const NUMBERS = (k, v) => (['items', 'beside'].includes(k) ? undefined : v);
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const root = countRoot(ROOT), list = listOf(root);
-  if (process.argv.includes('--base')) {
-    const base = baseTree(root), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
+  const at = process.argv.includes('--at') ? process.argv[process.argv.indexOf('--at') + 1] || 'nothing' : null;
+  if (at || process.argv.includes('--base')) {
+    const base = baseTree(root, at), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
-    if (!base) { console.error('no origin/main here to count from'); process.exit(1); }
+    if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
     try { console.log(JSON.stringify(await counts(base.dir, { code: root, list }), NUMBERS)); } finally { clear(); }
     process.exit(0);
   }
