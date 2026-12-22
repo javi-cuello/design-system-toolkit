@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { BASE, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -189,11 +189,12 @@ const decl = (e, at) => Object.fromEntries(declarations(e, at, names).decls.map(
 
 // the translation, field by field (figma-handoff: auto layout to flex; code-standard rules 54 and 63)
 const box = decl({ layout: { direction: 'column', gap: 'Spacing/8', padding: { top: 'S/4', end: 'S/8', bottom: 'S/4', start: 'S/8' }, align: 'center', crossAlign: 'stretch' }, width: 'hug', minHeight: 24 }, { holds: true, root: false });
-// covers to-code: layout-direction item-spacing padding main-align-start-center-end cross-align size-hug var-float
+// covers to-code: layout-direction item-spacing padding main-align-start-center-end cross-align size-hug var-float auto-layout-frame
 ok('auto layout is flex: direction, gap, padding (shortest form), alignment, each a token; hug writes nothing; a number is rem',
   box.display === 'flex' && box['flex-direction'] === 'column' && box.gap === 'var(--spacing-8)' && box.padding === 'var(--s-4) var(--s-8)'
   && box['justify-content'] === 'center' && box['align-items'] === 'stretch' && !('inline-size' in box) && box['min-block-size'] === '1.5rem');
 { const a = toCss({ contract: 1, component: 'Pad', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 4, end: 12, bottom: 6, start: 8 } } } }, variants: [] }, 'pad', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  // covers to-code: css-logical-direction
   ok('padding that differs between start and end is written logically, so a right-to-left page keeps the design\'s start and end (a physical shorthand swapped them)',
     !sets(a, 'padding') && has(a, '.ds-pad', { 'padding-block': '0.25rem 0.375rem', 'padding-inline': '0.5rem 0.75rem' }), a); }
 // a frame with no auto layout keeps the padding bound on it (derive's element-level `padding`, a remove button's cross glyph
@@ -214,7 +215,7 @@ ok('auto layout is flex: direction, gap, padding (shortest form), alignment, eac
     && !rs.some((r) => ('padding-block' in r.d || 'padding-inline' in r.d) && ('padding' in r.d)), css); }
 // covers to-code: size-hug
 ok('a hugging outer box is inline-flex, as it sits in a line of text', decl({ layout: {}, width: 'hug' }, { holds: true, root: true }).display === 'inline-flex');
-// covers to-code: size-fill-main size-fill-cross
+// covers to-code: size-fill-main size-fill-cross css-flex-basis-shrink
 ok('fill grows along the parent\'s row and stretches across its column', decl({ width: 'fill' }, { row: true }).flex === '1 1 0' && decl({ width: 'fill' }, { row: false })['align-self'] === 'stretch');
 // Figma's fill takes its share of the parent and no more, what it holds overflowing (a state layer 40 tall with 10 padding
 // about a 24 icon): along a flex row CSS's automatic minimum (min-width: auto, css-flexbox-1 §4.5) would keep it its
@@ -249,6 +250,7 @@ ok('a text that hugs its width never wraps (Figma\'s WIDTH_AND_HEIGHT), one that
   decl({ kind: 'text', width: 'hug', height: 'hug' }, {})['white-space'] === 'nowrap' && decl({ kind: 'text', width: 'fill', height: 'hug' }, {})['white-space'] === undefined
   && decl({ kind: 'container', width: 'hug', height: 'hug' }, {})['white-space'] === undefined
   && decl({ kind: 'text', width: 'hug', height: 'hug', maxLines: 2, truncate: true }, {})['-webkit-line-clamp'] === '2');
+// covers to-code: text-autoresize-truncate
 ok('a text cut at its fixed box by no count of lines (Figma\'s truncation, no max lines) hides its overflow behind an ellipsis and stays wrapping; one that grows is not cut',
   ((d) => d.overflow === 'hidden' && d['text-overflow'] === 'ellipsis' && d['white-space'] === undefined && d['-webkit-line-clamp'] === undefined)(decl({ kind: 'text', width: 'fill', height: 20, autoResize: 'none', truncate: true }, {}))
   && decl({ kind: 'text', width: 'fill', height: 'hug', autoResize: 'height', truncate: true }, {})['text-overflow'] === undefined);
@@ -375,6 +377,7 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   const goneRules = [...gone.matchAll(/([^\n{}]*hover[^\n{}]*\.para-tag__label[^\n{]*)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
   // covers to-code: paragraph-spacing
   ok('…a part a pointer state takes away is none for hand-written markup and for the blocks alike', goneRules.some(([sel, d]) => !/:has/.test(sel) && /display: none/.test(d)) && goneRules.some(([sel, d]) => /:has\(> \[data-paragraph\]\)/.test(sel) && /display: none/.test(d)), gone);
+  // covers to-code: css-has css-pseudo-elements
   ok('…and an empty paragraph keeps its line', /:has\(> \[data-paragraph\]\) > \[data-paragraph\]:empty::before \{ content: "\\200b"; \}/.test(a), a);
   // (review: words a pointer state changes are a span per state, which no grid of blocks holds: one run, the spacing said unwritten)
   const worded = toCss({ ...lozenge, props: { ...lozenge.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, variants: [{ when: { state: 'hover' }, set: { 'label.content': 'Go' } }] }, 'para-tag', naming);
@@ -421,7 +424,7 @@ ok('…a length goes rem whole, every decimal the design gives it (127.405167 is
   decl({ width: 127.405167 })['inline-size'] === '7.9628229375rem' && decl({ width: 14.666667 })['inline-size'] === '0.9166666875rem' && decl({ width: 11.375 })['inline-size'] === '0.7109375rem' && decl({ radius: 6.123456 })['border-radius'] === '6.123456px'
   // (never in exponent form, which the readers' length patterns do not take)
   && decl({ width: 0.00001 })['inline-size'] === '0.000000625rem' && decl({ width: 1e-12 })['inline-size'] === '0rem' && decl({ width: -8 })['inline-size'] === '-0.5rem');
-// covers to-code: stroke-inside stroke-outside stroke-per-side strokes-in-layout
+// covers to-code: stroke-inside stroke-outside stroke-per-side strokes-in-layout var-color stroke-style
 ok('an inside stroke out of layout is an inset ring; in layout, a border per side; outside, an outline taking no room (rule 63)',
   decl({ border: { color: 'C/line', width: 'Stroke/1' } })['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--c-line)'
   && decl({ border: { color: 'C/line', width: [0, 0, 'Stroke/1', 0], sides: { top: 0, end: 0, bottom: 1, start: 0 }, inLayout: true } })['border-bottom'] === 'var(--stroke-1) solid var(--c-line)'
@@ -435,6 +438,7 @@ ok('one inside edge is one inset shadow shifted from that edge, beside the effec
 { const inset = decl({ border: { color: 'C/line', width: 'Stroke/1' } });
   const halves = decl({ kind: 'graphic', width: 20, height: 20, border: { color: 'C/arc', width: 1.4933, align: 'center' } }, {});
   const outer = decl({ border: { color: 'C/line', width: 2, align: 'outside' }, shadow: 'Elevation/Raised' });
+  // covers to-code: css-calc-tokens
   ok('a ring drawn as a box-shadow has a transparent outline of its width where it lands, for forced colours',
     inset.outline === 'var(--stroke-1) solid transparent' && inset['outline-offset'] === 'calc(-1 * var(--stroke-1))'
     && halves.outline === '1.4933px solid transparent' && halves['outline-offset'] === 'calc(1.4933px / -2)'
@@ -472,7 +476,7 @@ ok('smoothing is written to CSS as nothing, and is not unread either: a design-o
 ok('a box holding a part out of the flow is its containing block', decl({}, { anchors: true }).position === 'relative');
 const { unread } = declarations({ background: 'GRADIENT_RADIAL', mystery: 1, parent: 'root', order: 2 }, {}, names);
 ok('what CSS cannot say is named, the markup\'s own fields are not', unread.some((f) => /radial/.test(f)) && unread.includes('mystery') && !unread.includes('parent') && !unread.includes('order'));
-// covers to-code: fill-image-fill fill-image-fit fill-image-tile
+// covers to-code: fill-image-fill fill-image-fit fill-image-tile css-fallback
 ok('an image fill is the project\'s --image, sized as Figma fits it, over its colour; a clear pixel until it is given',
   /^var\(--image, url\("data:image\/gif;base64,[^"]+"\)\) center \/ contain no-repeat$/.test(decl({ background: 'IMAGE:FIT' }).background)
   && /cover no-repeat, var\(--c-soft\)$/.test(decl({ background: ['C/soft', 'IMAGE:FILL'] }).background) && / repeat$/.test(decl({ background: 'IMAGE:TILE' }).background));
@@ -2001,13 +2005,13 @@ const require = createRequire(import.meta.url);
 // gradient of itself, an image the project's --image; a linear gradient by its transform (parity's formula)
 {
   const tk = (x) => `var(--${x.toLowerCase().replace(/\W+/g, '-')})`;
-  // covers to-code: fill-multiple fill-image-fill
+  // covers to-code: fill-multiple fill-image-fill fill-opacity
   ok('stacked fills are background layers, top first, the bottom one a bare colour, an image the project\'s --image between',
     /^linear-gradient\(rgb\(0 0 0 \/ 0\.5\), rgb\(0 0 0 \/ 0\.5\)\), var\(--image, url\([^)]+\)\) center \/ cover no-repeat, var\(--c-soft\)$/.test(fillCss(['C/soft', 'IMAGE:FILL', 'rgb(0 0 0 / 0.5)'], {}, (f) => (f.startsWith('rgb') ? f : tk(f))).value));
   // covers from-code: fill-image-fill fill-image-fit
   ok('and back: an image layer is Figma\'s image fill by how it is sized', JSON.stringify(fillsFromCss('rgb(1, 2, 3)', 'url("a"), url("b")', {}, undefined, { size: 'contain, cover', repeat: 'no-repeat' }).fills) === '["rgb(1, 2, 3)","IMAGE:FILL","IMAGE:FIT"]');
   const g = (t) => ({ type: 'GRADIENT_LINEAR', transform: t, stops: [{ position: 0, color: 'A' }, { position: 1, color: 'B' }] });
-  // covers to-code: fill-linear
+  // covers to-code: fill-linear bound-gradient-stop
   ok('a top-to-bottom gradient is 180deg on any box', fillCss([g([[0, 1, 0], [-1, 0, 1]])], {}, tk).value === 'linear-gradient(180deg, var(--a) 0%, var(--b) 100%)');
   // covers to-code: fill-linear
   ok('a corner-to-corner one is a corner keyword, the same on any box', fillCss([g([[0.5, -0.5, 0.5], [0.5, 0.5, 0]])], {}, tk).value === 'linear-gradient(to top right, var(--a) 0%, var(--b) 100%)');
@@ -2268,6 +2272,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const page = { contract: 1, component: 'Page', folder: 'page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, host: { kind: 'instance', parent: 'root', component: 'Host', with: {} }, 'host/tip': { kind: 'instance', parent: 'host', component: 'Tip', with: {}, layout: { direction: 'column', padding: pad(2) } } }, variants: [] };
   const library = { Tip: tip, Prim: prim, Host: host, Page: page }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
   const rows = edgeDemandsOf(page, library), css = toCss(page, 'page', { naming, library });
+  // covers to-code: instance-swap
   ok('a host\'s part its page swaps to another held component is given that component\'s own hook, never the host\'s forward to the one it records',
     rows.some((r) => JSON.stringify(r) === '["part","tip","root","padding-block"]') && !rows.some((r) => r[0] === 'forward' || r[1] === 'prim')
       && /--ds-tip__root__padding-block: var\(--ds-page__host-tip-root__padding-block, 0\.125rem\)/.test(css) && !/--ds-host__tip-root__|--ds-prim__/.test(css), `${JSON.stringify(rows)}\n${css}`);
@@ -2807,6 +2812,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const sheet = (align, shadow) => { const B = box(align, shadow), mains = (n) => (n === 'Box' ? B : null); return { css: toCss(card, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains }), ok: selfCheck(card, rulesOf(card, mains).rules, mains).length === 0 }; };
   const rule = (css) => ruleAt(css, '.ds-card > .ds-card__box');
   const inside = sheet('inside', 'Effect/sm'), outside = sheet('outside');
+  // covers to-code: instance-cleared
   ok('a cleared stroke takes its channel back to none: an inside ring off the shadow, the component\'s effect kept; an outline unset',
     inside.ok && outside.ok && rule(inside.css)['box-shadow'] === 'var(--effect-sm)' && !('inset' in rule(inside.css))
     && rule(outside.css)['outline'] === 'unset' && ![...Object.values(rule(inside.css)), ...Object.values(rule(outside.css))].some((v) => /none|Clear/.test(v)));
@@ -3348,7 +3354,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
 // token where it names one; a blur its filter at half its radius (2026-12-11, S2 F26; said unread before)
 { const d = declarations({ kind: 'container', shadow: { layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'DROP_SHADOW', x: 0, y: 2.5, blur: 6, spread: 0, color: 'rgb(0 0 0 / 0.25)' }, { type: 'LAYER_BLUR', blur: 4 }] } }, {}, names);
   const v = Object.fromEntries(d.decls.map(([p, x]) => [p, x]));
-  // covers to-code: drop-shadow inner-shadow shadow-multiple
+  // covers to-code: drop-shadow inner-shadow shadow-multiple shadow-spread
   ok('an effect with no style is drawn layer by layer as box-shadow, a blur as its filter',
     v['box-shadow'] === '0 2.5px 6px 0 rgb(0 0 0 / 0.25), inset 0 1px 3px 2px var(--shadow-inner)' && v.filter === 'blur(2px)' && !d.unread.length, JSON.stringify(d)); }
 // a shadow layer blended other than NORMAL (snapshot 0.135.0's effect blendMode): drawn, and its blend said unread, as no
@@ -3422,7 +3428,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     variants: [{ when: { state: 'press' }, set: { 'root.modes': { ink: 'pressed' } } }, { when: { state: 'press', tone: 'b' }, set: { 'root.modes': null } }] };
   const t = { ...HOUSE, modeTokens: { ink: { link: [['--ink', 'var(--blue)']], pressed: [['--ink', 'var(--navy)']] } } };
   const css = toCss(c, 'lnk', { naming: ELEMENT, settings: t });
-  // covers to-code: explicit-mode state-pressed
+  // covers to-code: explicit-mode state-pressed var-alias
   ok('a mode a pointer state sets is the build\'s declarations under that state\'s pseudo-class; one it takes away, inherit',
     has(css, /:where\(:active\)$/, { '--ink': 'var(--navy)' }) && has(css, /:where\(:active\):where\(\[tone="b"\]\)$/, { '--ink': 'inherit' }) && !holds(css, '--ink', 'var(--blue)'), css);
   ok('…only where the build declares every mode the state sets', pointerModesOf(c, t).has('root') && !pointerModesOf(c, HOUSE).has('root')
@@ -3640,7 +3646,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const d = (sel) => (sheetRules(css).find((r) => r.sel === sel) || {}).d || {};
   // covers to-code: var-boolean
   ok('a part a boolean variable shows per mode takes its display from the variable, its own display the fallback', d('.bar > .bar__spacer').display === 'var(--breakpoint-xl-l-m--display, inline)' && d('.bar > .bar__end').display === 'var(--breakpoint-xl-l-m--display, flex)', css);
-  // covers to-code: var-boolean
+  // covers to-code: var-boolean var-modes
   ok('…declared none in each mode that hides it and initial where it shows, the base on :root too', d(':root').display === undefined && /:root \{\s*--breakpoint-xl-l-m--display: initial;\s*\}/.test(css) && /\[data-responsive="xl-1768"\] \{\s*--breakpoint-xl-l-m--display: initial;\s*\}/.test(css) && /\[data-responsive="s-768"\] \{\s*--breakpoint-xl-l-m--display: none;\s*\}/.test(css) && !/Not written[^\n]*visible/.test(css), css);
   // a variable no mode axis holds as a boolean the sheet can set (a page-wide switch moves its axis): said unwritten, as before
   const off = toCss(spec('Show/Glow'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
@@ -3718,6 +3724,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…each layer in its cell by its lines, a span said as one, and aligned in it where the design aligns it',
     d('.board > .board__a')['grid-row'] === '1' && d('.board > .board__a')['grid-column'] === '2 / span 2' && !('justify-self' in d('.board > .board__a'))
     && d('.board > .board__b')['grid-row'] === '2' && d('.board > .board__b')['grid-column'] === '1' && d('.board > .board__b')['justify-self'] === 'center' && d('.board > .board__b')['align-self'] === 'end', css);
+  // covers to-code: fill-in-grid
   ok('…a fill is 100% of its cell on any kind (normal does not stretch a box with an aspect ratio), a hug fit-content, never a flex item\'s sizing',
     d('.board > .board__a')['inline-size'] === '100%' && d('.board > .board__a')['block-size'] === '100%' && !Object.keys(d('.board > .board__a')).some((k) => /^(flex|min-inline-size|align-self)/.test(k)) && d('.board > .board__b')['inline-size'] === 'fit-content' && d('.board > .board__b')['block-size'] === '2.5rem' && !Object.keys(d('.board > .board__b')).some((k) => /^flex/.test(k)), css);
   // (a fill aligned in its cell keeps the cell's size, as Figma's fill does: 100% of the grid area, css-grid-1 §6.2)
@@ -3871,4 +3878,37 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const whole = JSON.parse(JSON.stringify(c)); whole.anatomy.dot.absolute.y = 2; whole.anatomy.dot.border.width = 1;
   const none = sheetAndGaps(whole, 'pin', {});
   ok('a contract that records them has no gap, and its sheet says none', !none.unstated.gaps.length && !/Not recorded by/.test(none.css) && /inset-block-start: 0\.125rem/.test(none.css), none.css); }
+// one row per capability the sheet writes and nothing above asserts: its id, the page its value is read from, what the
+// contract holds, and what a browser is to be given for each property the capability names (capabilities.json `css`, as the
+// logical property it is on a horizontal page, css-logical-1 §4.1); null, not declared. A last cell names the property where the
+// capability names none, or its longhands. Each is written twice and is the same both times
+{
+  const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const css = new Map(read('./capabilities.json').map((c) => [c.id, c.css])), standard = new Set(read('./css-properties.json').properties);
+  const properties = (id) => css.get(id).replace(/\([^)]*\)/g, '').match(/[a-z-]+/g).filter((p) => standard.has(p)).map((p) => p.replace(/width$/, 'inline-size').replace(/height$/, 'block-size'));
+  const mdn = 'https://developer.mozilla.org/en-US/docs/Web/CSS/', figma = 'https://developers.figma.com/docs/plugins/api/';
+  const row = (l) => () => decl({ kind: 'container', layout: { direction: 'row', wrap: true, gap: 8, ...l } }, { holds: true }), box = (e) => () => decl({ kind: 'container', ...e }, {}), text = (e) => () => decl({ kind: 'text', ...e }, {});
+  // covers to-code: layout-none counter-axis-spacing max-width text-autoresize-none align-justified decoration-strikethrough css-decoration-double-dashed radius-per-corner radius-full color-space css-color-mix css-cursor
+  for (const [id, source, write, expected, on = properties(id)] of [
+    ['layout-none', `${mdn}position`, () => ({ ...decl({ kind: 'container', width: 40, height: 40 }, { root: true }), ...decl({ kind: 'graphic', position: 'absolute', absolute: { x: 4, y: 6 } }, {}) }), ['block', 'absolute']],
+    ['counter-axis-spacing', `${mdn}row-gap`, row({ crossGap: 12 }), ['0.75rem', null]],
+    ['counter-axis-spacing', `${figma}FrameNode/ (counterAxisSpacing null: the rows take itemSpacing)`, row({}), ['0.5rem', null], ['gap', 'row-gap']],
+    ['max-width', `${mdn}max-inline-size`, box({ maxWidth: 240, maxHeight: 'Size/max' }), ['15rem', 'var(--size-max)']],
+    ['text-autoresize-none', `${figma}TextNode/ (textAutoResize NONE: the box keeps its size)`, text({ width: 80, height: 20, autoResize: 'none' }), ['5rem', '1.25rem', null]],
+    ['align-justified', `${mdn}text-align`, text({ textAlign: 'justify' }), ['justify']],
+    ['decoration-strikethrough', `${mdn}text-decoration-line`, text({ textDecoration: 'strikethrough' }), ['line-through']],
+    ['css-decoration-double-dashed', `${mdn}text-decoration-style`, text({ textDecoration: 'underline', textDecorationStyle: 'double' }), ['double']],
+    ['css-decoration-double-dashed', `${mdn}text-decoration-style`, text({ textDecoration: 'underline', textDecorationStyle: 'dashed' }), ['dashed']],
+    ['radius-per-corner', 'css-backgrounds-3 §4.1 (top-left, top-right, bottom-right, bottom-left)', box({ radius: [1, 2, 3, 'R/4'] }), ['1px 2px 3px var(--r-4)'], ['border-radius']],
+    ['radius-full', `${mdn}border-radius`, box({ radius: 9999 }), ['9999px']],
+    ['color-space', `${mdn}color_value/color`, box({ background: 'color(display-p3 1 0 0)' }), ['color(display-p3 1 0 0)'], ['background']],
+    ['color-space', `${mdn}color_value/oklch`, box({ background: 'oklch(0.7 0.1 200)' }), ['oklch(0.7 0.1 200)'], ['background']],
+    ['css-color-mix', `${mdn}color_value/color-mix`, box({ background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }), ['color-mix(in oklab, #ff0000 50%, #0000ff)'], ['background']],
+    ['css-color-mix', `${mdn}CSS_colors/Relative_colors`, box({ background: 'rgb(from #ff0000 r g b / 0.5)' }), ['rgb(from #ff0000 r g b / 0.5)'], ['background']],
+    ['css-cursor', `${mdn}cursor`, () => ruleAt(BASE, 'button'), ['pointer']],
+  ]) {
+    const got = write(), said = on.map((p) => got[p] ?? null);
+    ok(`${id} is written as ${source} says`, isDeepStrictEqual(said, expected) && isDeepStrictEqual(write(), got), JSON.stringify({ on, said, expected }));
+  }
+}
 console.log(`${n} passed`);
