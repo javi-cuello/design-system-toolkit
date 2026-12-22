@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { HTML_BOOLEAN } from '../component-contract/from-code-looks.mjs';
-import { VOID, booleans, clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
+import { VOID, booleans, handlers, handlersFrom, clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
 
 let n = 0;
 const ok = (name, cond, got = '') => { n++; assert.ok(cond, `${name}${got && `: ${got}`}`); console.log('ok', name); };
@@ -26,8 +26,13 @@ ok('takes, isBoolean and isElement', takes('button', 'disabled') && !takes('div'
   ok('cssWide: the published words in any case, and a caller\'s own beside or without', CSS_WIDE.length > 0 && CSS_WIDE.every(plain) && plain(' Inherit ') && !plain('none') && more('none') && !more('revert')); }
 ok('the subsets held by hand name nothing the published lists lack: the void elements, and the yes-or-no attributes a reading of code takes as off when absent', [...VOID].every(isElement) && [...HTML_BOOLEAN].every((a) => booleans().includes(a)));
 
+ok('the handlers are every one React types on every element, a paste as a click; a single element\'s own (a dialog\'s onClose) and a component\'s (onPress) are none', ['onPaste', 'onClick', 'onToggle', 'onSelect', 'onPasteCapture'].every((x) => handlers().includes(x)) && !['onClose', 'onCancel', 'onResize', 'onPress', 'children'].some((x) => handlers().includes(x)));
+{ const types = '    interface AriaAttributes {\n        onNever?: X;\n    }\n    interface DOMAttributes<T> {\n        children?: X;\n        inner?: {\n            __html: string;\n        } | undefined;\n        // onSaid?: a comment\n        onPaste?: H<T> | undefined;\n        onCut?: H<T> | undefined;\n    }\n    interface Dialog<T> {\n        onClose?: H<T>;\n    }\n';
+  same('they are read from DOMAttributes alone, past what it nests', handlersFrom(types), ['onCut', 'onPaste']);
+  assert.throws(() => handlersFrom(types.replace('DOMAttributes', 'Other')), /no DOMAttributes/); }
+
 // the data is what the pins say
 const pins = JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/package.json', import.meta.url), 'utf8')).devDependencies, from = Object.entries(htmlNames().packages);
-ok('html-names.json was made at the versions vendor/package.json pins (Dependabot bumps it there; web-names.mjs --from remakes the file)', from.length === 3 && from.every(([k, v]) => pins[k] === v), JSON.stringify({ made: htmlNames().packages, pins }));
+ok('html-names.json was made at the versions vendor/package.json pins (Dependabot bumps it there; web-names.mjs --from remakes the file)', from.length === 4 && from.every(([k, v]) => pins[k] === v), JSON.stringify({ made: htmlNames().packages, pins }));
 ok('each framework\'s names say the pages they are read from and when', Object.entries(FRAMEWORK_NAMES).filter(([k]) => k !== '_note').every(([, f]) => f.source.length && f.source.every((u) => u.startsWith('https://')) && f.date));
 console.log(`${n}/${n} passed`);

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
  * The names the web platform keeps, each read from a published source and held here once: HTML's elements, the
- * attributes each takes, the ones every element takes and the yes-or-no ones (ui-check/vendor/html-names.json),
+ * attributes each takes, the ones every element takes, the yes-or-no ones and the event handlers every element takes in
+ * React (ui-check/vendor/html-names.json),
  * WAI-ARIA's attributes (aria-roles.json beside it), CSS's words every property takes (component-contract's
  * css-properties.json), and what each framework keeps besides (framework-names.json). Any tool that asks "is this name
  * HTML's?" asks here; toolkit-check/test-outside-lists.mjs refuses a second copy.
@@ -12,7 +13,7 @@
  *   attributesOf('input'), takes('div', 'disabled'), isBoolean('checked')
  *
  * Made again, by hand, at the versions ui-check/vendor/package.json pins, from their unpacked npm packages:
- *   node tools/shared/web-names.mjs --from <html-element-attributes> <html-tag-names> <property-information>
+ *   node tools/shared/web-names.mjs --from <html-element-attributes> <html-tag-names> <property-information> <@types/react>
  */
 // (JSON modules, so a page imports this file as Node does: the contract editor's warning asks the same clashOf)
 import html from '../ui-check/vendor/html-names.json' with { type: 'json' };
@@ -48,6 +49,8 @@ export const attributesOf = (el) => (htmlNames().elements[el] || []);
 export const takes = (el, attr) => htmlNames().global.includes(attr) || attributesOf(el).includes(attr);
 // (`hidden` is yes-or-no with one more word, until-found: `overloaded`, off where it is absent as the others are)
 export const isBoolean = (attr) => htmlNames().boolean.includes(attr) || htmlNames().overloaded.includes(attr);
+// (React's name for each, onPaste and its onPasteCapture: one a single element takes, a dialog's onClose, is not here)
+export const handlers = () => htmlNames().handlers;
 export const booleans = () => [...htmlNames().boolean, ...htmlNames().overloaded];
 
 /* The name a prop would take from the element it is drawn on, or from the framework it is written for; null where none.
@@ -77,11 +80,18 @@ export function optionName(name, names = []) {
 export const clashSaid = (x) => `${x.of}'s ${x.name} on <${x.on}>`;
 
 /* The table, from the packages' own data. */
-export function htmlFrom({ attributes, names, info }) {
+export function htmlFrom({ attributes, names, info, types }) {
   const { '*': global, ...elements } = attributes, sorted = (x) => [...new Set(x)].sort();
   const flags = (k) => sorted(Object.values(info).filter((p) => p[k]).map((p) => low(p.attribute)));
   const known = new Set([...global, ...Object.values(elements).flat()]);
-  return { global: sorted(global), elements: Object.fromEntries(Object.keys(elements).sort().map((e) => [e, sorted(elements[e])])), boolean: flags('boolean').filter((a) => known.has(a)), overloaded: flags('overloadedBoolean').filter((a) => known.has(a)), names: sorted(names) };
+  return { global: sorted(global), elements: Object.fromEntries(Object.keys(elements).sort().map((e) => [e, sorted(elements[e])])), boolean: flags('boolean').filter((a) => known.has(a)), overloaded: flags('overloadedBoolean').filter((a) => known.has(a)), handlers: handlersFrom(types), names: sorted(names) };
+}
+/* The handlers React types on every element: the `on` members of its `DOMAttributes`, which every element's props extend.
+   A file without that interface, or with none in it, is refused, never read as no handler. */
+export function handlersFrom(types) {
+  const at = /^([ \t]*)interface DOMAttributes<T> \{\n([\s\S]*?)^\1\}/m.exec(types), out = at ? [...at[2].matchAll(/^\s*(on[A-Z]\w*)\??:/gm)].map((m) => m[1]) : [];
+  if (!out.length) throw new Error('web-names: no DOMAttributes with handlers in @types/react\'s index.d.ts');
+  return [...new Set(out)].sort();
 }
 
 // the table made again, in Node alone
@@ -89,11 +99,11 @@ if (typeof process !== 'undefined' && process.argv[2] === '--from') (async () =>
   const fs = (await import('node:fs')).default, path = (await import('node:path')).default, { fileURLToPath, pathToFileURL } = await import('node:url');
   if (!(() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })()) return;
   const dirs = process.argv.slice(3).map((d) => path.resolve(d));
-  if (dirs.length !== 3) { console.error('--from <html-element-attributes> <html-tag-names> <property-information> (package folders)'); process.exit(2); }
-  const [a, n, i] = await Promise.all(dirs.map((d) => import(pathToFileURL(path.join(d, 'index.js')).href)));
+  if (dirs.length !== 4) { console.error('--from <html-element-attributes> <html-tag-names> <property-information> <@types/react> (package folders)'); process.exit(2); }
+  const [a, n, i] = await Promise.all(dirs.slice(0, 3).map((d) => import(pathToFileURL(path.join(d, 'index.js')).href)));
   const packages = Object.fromEntries(dirs.map((d) => { const p = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')); return [p.name, p.version]; }));
   const infoOf = Object.fromEntries(Object.entries(i.html.property).map(([k, p]) => [k, { attribute: p.attribute, boolean: p.boolean, overloadedBoolean: p.overloadedBoolean }]));
-  const out = { source: 'Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard\'s index, with the obsolete ones browsers keep), html-tag-names (the elements) and property-information (the yes-or-no ones)', date: new Date().toISOString().slice(0, 10), packages, ...htmlFrom({ attributes: a.htmlElementAttributes, names: n.htmlTagNames, info: infoOf }) };
+  const out = { source: 'Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard\'s index, with the obsolete ones browsers keep), html-tag-names (the elements), property-information (the yes-or-no ones) and @types/react (the handlers every element takes, its DOMAttributes)', date: new Date().toISOString().slice(0, 10), packages, ...htmlFrom({ attributes: a.htmlElementAttributes, names: n.htmlTagNames, info: infoOf, types: fs.readFileSync(path.join(dirs[3], 'index.d.ts'), 'utf8') }) };
   fs.writeFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');
-  console.log(`html-names.json: ${out.names.length} elements, ${out.global.length} attributes on every one, ${out.boolean.length} yes-or-no`);
+  console.log(`html-names.json: ${out.names.length} elements, ${out.global.length} attributes on every one, ${out.boolean.length} yes-or-no, ${out.handlers.length} handlers`);
 })();

@@ -1273,6 +1273,8 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
   ok('a prop named as a word JavaScript keeps has that name to its caller, bound under another; one named as another prop\'s renamed name still parses', parsed && /new: new_ = false, default: default_ = true/.test(r) && /^  new\?: boolean;$/m.test(r) && /data-default=\{String\(default_\)\}/.test(r) && !/newOption|defaultOption/.test(r) && /titleOption2/.test(r));
   const php = toSnippet(words, 'w', { naming: KIRBY, library: {} });
   ok('Kirby: a word JavaScript keeps is a variable\'s name like any other', /\$new = \$new \?\? false;/.test(php) && /\$default = \$default \?\? true;/.test(php));
+  { const on = (name) => ({ component: 'W', props: { [name]: { type: 'event' } }, anatomy: { root: { kind: 'container' } } }), said = (name) => toReact(on(name), 'w', { naming: CLASS, library: {} });
+    ok('an event every element takes in React (onPaste, as onClick) is the element\'s own, passed with the rest: no argument, no gap; a single element\'s own (onClose) is a gap', ['onPaste', 'onClick', 'onToggle'].every((x) => !said(x).includes(x) && /\{\.\.\.rest\}/.test(said(x))) && /frontend-build: onClose: when it fires/.test(said('onClose'))); }
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
 }
 

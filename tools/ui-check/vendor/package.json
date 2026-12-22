@@ -1,12 +1,13 @@
 {
   "name": "ui-check-vendor",
   "private": true,
-  "description": "Never installed: names the version of each file vendored beside it, so Dependabot and the tests can read it. axe.min.js is axe-core's own, from its npm package at this version; aria-roles.json is made from aria-query's roles at this version (node tools/shared/kb-facts.mjs --aria-from <its package folder>); html-names.json from html-element-attributes, html-tag-names and property-information at these (node tools/shared/web-names.mjs --from <their package folders>).",
+  "description": "Never installed: names the version of each file vendored beside it, so Dependabot and the tests can read it. axe.min.js is axe-core's own, from its npm package at this version; aria-roles.json is made from aria-query's roles at this version (node tools/shared/kb-facts.mjs --aria-from <its package folder>); html-names.json from html-element-attributes, html-tag-names, property-information and @types/react at these (node tools/shared/web-names.mjs --from <their package folders>).",
   "devDependencies": {
     "axe-core": "4.14.0",
     "aria-query": "5.3.2",
     "html-element-attributes": "3.5.0",
     "html-tag-names": "2.1.0",
-    "property-information": "7.2.0"
+    "property-information": "7.2.0",
+    "@types/react": "19.3.4"
   }
 }

@@ -11,14 +11,13 @@
  * Tested by component-contract/test-to-markup.mjs, which generates a component with a prop of every name in `bound` and
  * `args` and parses it, and holds every name the generated files bind to these sets.
  */
-import { clashOf, isElement } from './web-names.mjs';
+import { clashOf, isElement, handlers } from './web-names.mjs';
 
 export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
 
-// the handlers React and the DOM both know, those a control's own use needs (https://react.dev/reference/react-dom/components/common#common-props):
-// one is the element's own, passed with the rest; another on- name (onPress, onOpenChange, a dialog's onClose) is the
-// component's own event, a gap
-export const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
+// the handlers every element takes in React (web-names.mjs handlers, from its published types): one is the element's own,
+// passed with the rest; another on- name (onPress, onOpenChange, a dialog's onClose) is the component's own event, a gap
+export const HANDLERS = new Set(handlers());
 
 const parses = (n) => { try { new Function(`"use strict"; return async (${n}) => {};`); return true; } catch { return false; } };
 // a name as the function binds it: one it cannot (`taken`) with an underscore after it. A name that is such a one with

@@ -4,8 +4,8 @@ the repository's LICENSE):
 - axe.min.js: axe-core, Mozilla Public License 2.0 (axe-LICENSE.txt).
 - aria-roles.json: made from aria-query's role data, Apache License 2.0
   (aria-query-LICENSE.txt).
-- html-names.json: made from html-element-attributes, html-tag-names and
-  property-information, MIT License (html-names/LICENSE).
+- html-names.json: made from html-element-attributes, html-tag-names,
+  property-information and @types/react, MIT License (html-names/LICENSE).
 - wcag-sc.json: made from W3C's wcag.json for Web Content Accessibility
   Guidelines (WCAG) 2.2, https://www.w3.org/WAI/WCAG22/wcag.json, under the W3C
   Software and Document License, whose notice follows.
