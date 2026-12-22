@@ -116,6 +116,28 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('two official parts of one name: by hand at once, never a key that is refused next', (() => { try { picksOf(two); return false; } catch (e) { return /replaced by hand/.test(e.message); } })());
 }
 {
+  // (a second ranking: what the dry run took, what it never reached and what stays open all come with it)
+  const rank = (r) => offersOf(r, { variables: candidates, styles }), picks = await answered('S/8', 'Body'), again = picksOf(rank(await go(world(), picks)));
+  ok('ranked again after a dry run, every pick still stands', JSON.stringify(Object.keys(again).sort()) === JSON.stringify(Object.keys(picks).sort()) && Object.values(again).every((p) => p.take !== 'keep'), again);
+  const w = world(), done = rank(await go(w, picks, true));
+  ok('…after the write, what it settled is no answer any more', !done.answered && !done.groups.length, done);
+  const back = rank(await go(world({ sticks: false }), picks, true)), g = back.groups.find((x) => x.rule === 'screen-unbound' && x.pick);
+  ok('…a write put back leaves its group answered, and taking the pick out asks again', g && g.pick === 'kS/8' && g.layers.length === 2 && (delete g.pick, !Object.values(picksOf(back)).some((p) => p.take === 'kS/8')), back);
+  const changed = world(); changed.box.paddingTop = 9; const c = rank(await go(changed, picks));
+  ok('…a layer changed since is asked again, unanswered', c.groups.length === 1 && c.groups[0].layers[0].field === 'paddingTop' && !c.groups[0].pick, c);
+  const keeps = await answered('keep', 'keep'); globalThis.__toolkitDeadline = Date.now();
+  let late; try { late = await go(world(), keeps); } finally { delete globalThis.__toolkitDeadline; }
+  const w2 = world(); await go(w2, picksOf(rank(late)), true);
+  ok('…and a keep on a layer the run never reached still holds', w2.box.paddingTop === 7 && w2.text.textStyleId === '', rank(late));
+  const fewer = offersOf(await go(world({ sticks: false }), picks, true), { variables: [], styles });
+  ok('…a pick the library no longer offers is said', fewer.groups.some((x) => /picked before, no longer near: S\/8/.test(x.note) && !x.pick), fewer);
+}
+{
+  // (the frame kept whole, one value of it given its own pick: the nearer answer)
+  const picks = { ...(await answered('S/8', 'Body')), 'screen-detached|1:2|': { take: 'keep', name: 'keep', shown: '', screen: '1:1' } }, w = world(), u = row(await go(w, picks, true), 'screen-unbound');
+  ok('a value picked on a layer kept takes its pick; the rest of the layer is kept', w.box.paddingTop === 8 && w.box.paddingBottom === 8 && !(w.box.boundVariables || {}).paddingLeft && u.offered.length === 1 && u.offered[0].pick === 'keep', u);
+}
+{
   // (met live 2026-12-22: the command waited on a module that waited on it, and ended with no result)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picks-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
   const o = await offers(); for (const g of o.groups) g.pick = 'keep';

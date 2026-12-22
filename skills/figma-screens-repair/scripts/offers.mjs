@@ -5,10 +5,12 @@
 //
 //   node skills/figma-screens-repair/scripts/offers.mjs <relink result.json> --relink <tokens.json>
 //
-// → { offered, groups: [{ id, rule, what, note?, why: [text], layers: [{ screen, id, layer, field? }], by, alternatives }], notJudged? }, the
+// → { offered, answered?, groups: [{ id, rule, what, note?, why: [text], layers: [{ screen, id, layer, field? }], by, alternatives }], notJudged? }, the
 //   largest group first. Rows are one group when one answer fits them all: the same value for the same kind of field, the
 //   same type look, the same part. `by` says the measure, `alternatives` are [{ rank, name, key?, collection?, off }]:
 //   `off` what taking it would change, equal ones sharing a rank. None near is an empty list, said in `none`.
+//   A group already answered carries its `pick` (a key, or "keep"): change it, or take it out to ask again. `answered`, the
+//   answers given before on no open row, handed on for the next run as they are.
 //   `note`, what the ranking could not see or left out; `notJudged`, each step of a screen that failed whole: { screen, rule, why }.
 // The measures are the components audit's own (audit.js): a number by its distance to the step, a colour by OKLab
 // distance, none past NEAR_COLOUR or at another alpha. A text style by how many of its five type properties differ, then by the size.
@@ -128,31 +130,39 @@ function alternativesOf(rule, r, given) {
 
 /* `run`: the relink's result, its batches or one; `given`: { variables (session.mjs variablesOf), styles } */
 export function offersOf(run, given) {
-  const groups = new Map(), notJudged = []; let offered = 0;
-  for (const s of [].concat(run).flatMap((b) => b.rows || [])) {
+  const groups = new Map(), notJudged = [], batches = [].concat(run); let offered = 0;
+  // (every answer given so far, less those a write settled: one on an open row goes to its group, the rest are handed on)
+  const answered = Object.assign({}, ...batches.map((b) => b.answers)), keyOf = (rule, r) => [rule, r.id, r.field || ''].join('|');
+  for (const b of batches) if (b.write) for (const s of b.rows || []) for (const list of Object.keys(s)) if (list !== 'offered' && Array.isArray(s[list])) for (const r of s[list]) if (r && r.id) delete answered[keyOf(s.rule, r)];
+  for (const s of batches.flatMap((b) => b.rows || [])) {
     const failed = s.error || (s.left && (s.left.why || s.left));
     // (`short`: layers the finder named that came back with no row)
     const lost = failed && !(s.offered || []).length ? failed : s.short;
     if (lost) notJudged.push({ screen: s.id, ...(s.rule && { rule: s.rule }), why: String(lost) });
     for (const r of s.offered || []) {
       offered++;
-      const ask = askOf(s.rule, r), id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(r.pick === 'keep' ? ['kept'] : [])].join('|');
+      const ask = askOf(s.rule, r), was = answered[keyOf(s.rule, r)];
+      // (a row that read nothing asks nothing: its answer stands. One that shows something else is asked again)
+      const read = !!ask && !!was; if (read) delete answered[keyOf(s.rule, r)];
+      const alternatives = ask ? alternativesOf(s.rule, r, given) : [], stands = read && was.take !== 'keep' && was.shown === shown(r);
+      const pick = r.pick === 'keep' ? 'keep' : stands && alternatives.some((a) => a.key === was.take) ? was.take : null;
+      const lapsed = stands && !pick ? `picked before, no longer near: ${was.name}` : null, note = [ask && ask.note, lapsed].filter(Boolean).join('; ');
+      const id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(pick === 'keep' ? ['kept'] : pick ? ['picked', pick] : lapsed ? [lapsed] : [])].join('|');
       if (!groups.has(id)) {
-        const alternatives = ask ? alternativesOf(s.rule, r, given) : [];
-        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(ask && ask.note && { note: ask.note }), why: [], layers: [], by: BY[s.rule], ...(r.pick === 'keep' && { pick: 'keep' }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
+        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(note && { note }), why: [], layers: [], by: BY[s.rule], ...(pick && { pick }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
       }
       const g = groups.get(id);
       if (!g.why.includes(r.why)) g.why.push(r.why);
       g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }), shown: shown(r) });
     }
   }
-  return { offered, groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length), ...(notJudged.length && { notJudged }) };
+  return { offered, ...(Object.keys(answered).length && { answered }), groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length), ...(notJudged.length && { notJudged }) };
 }
 
 /* The person's picks, one a layer: the offers with `pick` on each group answered, an alternative's name (or its key, where
    two share a name) or "keep". → { "rule|layer|field": { take: key | "keep", name, shown, screen } }; a pick that is no alternative throws */
 export function picksOf(offers) {
-  const picks = {};
+  const picks = { ...(offers.answered || {}) };
   for (const g of offers.groups || []) {
     if (g.pick === undefined || g.pick === null) continue;
     if (g.pick !== 'keep' && g.alternatives.length && !g.alternatives.some((a) => a.key)) throw new Error(`${g.what}: a part or a detached frame that differs is replaced by hand; pick "keep", or leave it open`);

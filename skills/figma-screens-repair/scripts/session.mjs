@@ -114,7 +114,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
-   relink-foreign.js, foreignGiven). → { write, swept?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
+   relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
@@ -146,7 +146,8 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
     // (every pick is answered for: on its layer's row, or here)
     'const unused = ids.flatMap((id) => RELINK.unused(given.picks, id, rows));',
-    'return { write, ...(swept && { swept }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
+    // (and handed on whole, so the next ranking starts from every answer given: offers.mjs)
+    'return { write, ...(swept && { swept }), ...(given.picks && { answers: given.picks }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
@@ -229,7 +230,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
     const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [] };
-    if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } const out = Object.values(given.picks).filter((p) => !ids.includes(p.screen)).length; if (out) console.error(`${out} pick(s) are on screens this run does not read, so they were not used`); }
+    if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } for (const [k, p] of Object.entries(given.picks)) if (!ids.includes(p.screen)) { const [rule, id, field] = k.split('|'); console.error(`${rule} on ${p.screen}: the pick "${p.name}" for ${id}${field ? ' ' + field : ''} was not used: this run does not read that screen`); } }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
