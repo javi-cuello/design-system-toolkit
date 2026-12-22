@@ -123,6 +123,15 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('…a held-out count that is not the count that fell stays red, the stated count said', wrong.failed && wrong.lines.some((l) => /2 held-out component\(s\).*its Reading-held-out trailer says 1/.test(l)), wrong.lines.join('\n'));
   const unwritten = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] } });
   ok('a set whose line the copy did not write is a skip, said, never a pass', unwritten.skipped && !unwritten.failed && unwritten.lines.some((l) => /^skip: outside: lib: its held-out set's self line was not written/.test(l)), unwritten.lines.join('\n'));
+  // (report 08cc3b82: a reading stopped for its time; each state a component can be in: the same, fallen, an older
+  // reading's, none)
+  const cutAt = (o) => ({ cut: '1736 s', staleSet: [], read: {}, ...o });
+  const cut = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['b'], read: { a: '1', b: '2' } }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1' } }) });
+  ok('a reading stopped for its time judges what it read: one not reached is said, the panel\'s named, and is no fall; the whole a skip, never a pass', !cut.failed && cut.skipped && cut.falls === 0 && cut.lines.includes('skip: outside: lib: 2 panel component(s) not read in its 1736 s: not judged: b, c') && cut.lines.includes('skip: outside: lib: 1 held-out component(s) not read in its 1736 s: not judged') && cut.lines.some((l) => /^outside: lib: panel: 1 the same/.test(l)) && !cut.lines.join().includes('h2'), cut.lines.join('\n'));
+  const cutFell = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) });
+  ok('…and one it read that fell is red all the same', cutFell.failed && cutFell.falls === 1 && cutFell.lines.some((l) => /no longer the same: b$/.test(l)), cutFell.lines.join('\n'));
+  const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
+  ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);
   // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:
   // the base read again holds what is main's apart, said, and the change is held to what is the same in both)
   const mainMoved = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map(), new Map(), { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
