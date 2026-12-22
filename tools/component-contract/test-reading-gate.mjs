@@ -138,7 +138,12 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     ok('…a held-out count is held between those fallen and those with the ones not read; outside that it is red', !by(1).failed && !by(2).failed && by(2).skipped && by(0).failed && by(3).failed, by(2).lines.join('\n')); }
   { const noBase = () => judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
     const r = await noBase(), whole = await judgeFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, { readBase: async () => ({ error: 'no time' }) });
-    ok('judgeFalls: cut short with no base reading, what fell is said and a skip, never a red nor a pass; a whole reading stays red', !r.failed && r.skipped && r.lines.some((l) => /no longer the same: b, c$/.test(l)) && whole.failed && !whole.skipped, r.lines.join('\n')); }
+    ok('judgeFalls: cut short with no base reading, what fell is said and a skip, never a red nor a pass; a whole reading stays red', !r.failed && r.skipped && /^skip: .*no longer the same: b, c$/.test(r.lines[0]) && whole.failed && !whole.skipped, r.lines.join('\n'));
+    const broke = (set) => judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1' }, broke: set === 'panel' ? ['b'] : [] }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1' }, broke: set === 'panel' ? [] : ['h2'] }) }, { readBase: async () => ({ error: 'no time' }) });
+    const p = await broke('panel'), h = await broke('held-out');
+    ok('…but one that could not be read at all is red, of either set, a held-out one never named', p.failed && h.failed && !h.lines.join().includes('h2'), [...p.lines, ...h.lines].join('\n'));
+    const heldCut = await judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a', 'b', 'c'] }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
+    ok('…and the skip line counts a held-out fall, never named', /^skip: .*no longer the same: 1 held-out$/.test(heldCut.lines[0]) && !heldCut.failed && !heldCut.lines.join().includes('h2'), heldCut.lines.join('\n')); }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);
   // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:

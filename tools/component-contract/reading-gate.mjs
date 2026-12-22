@@ -692,11 +692,13 @@ export function heldCountExcuses(repo, base) {
    already moved on main, whatever moved it (a reader commit since that line, the library's data retaken), said as
    main's and never the change's; the change is held to what is the same in both (report 71729e4e: carbon's four falls
    halved two batches, the move main's own). `onBase` is taken only as baseUsable passes it. { lines, failed, skipped,
+   open: the falls no trailer excuses, said, broken: whether one of them could not be read at all,
    falls: how many fell, excused or not, so a held-out trailer's count is held to the count that fell against the base
    read again, never the ledger's }. Pure. */
 export function outsideFalls(name, last, now, excused = new Map(), heldExcused = new Map(), onBase = null) {
   const lines = [];
-  let failed = false, skipped = false, falls = 0;
+  let failed = false, skipped = false, falls = 0, broken = false;
+  const open = [];
   for (const set of ['panel', 'held-out']) {
     if (!last[set]) continue;
     if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
@@ -709,20 +711,22 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     falls += fell.length;
+    // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all)
+    const unsaid = (cs, said) => { failed = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
     const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
-      const open = fell.filter((c) => !excused.has(`${name}/${c}`));
+      const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
       for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
-      if (open.length) { failed = true; lines.push(`outside: ${name}: ${open.length} panel component(s) the same at ${at}, no longer the same: ${open.join(', ')}`); }
+      if (bare.length) { unsaid(bare, bare.join(', ')); lines.push(`outside: ${name}: ${bare.length} panel component(s) the same at ${at}, no longer the same: ${bare.join(', ')}`); }
     } else if (fell.length) {
       const e = heldExcused.get(name);
       // (of a reading cut short, the count that fell is at least this and at most this and those not read)
       if (e && e.n >= fell.length && e.n <= fell.length + unread.length) lines.push(`outside: ${name}: ${fell.length} held-out component(s) no longer the same, as the change says${e.n === fell.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
-      else { failed = true; lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${e ? ` (its Reading-held-out trailer says ${e.n})` : ''}`); }
+      else { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${e ? ` (its Reading-held-out trailer says ${e.n})` : ''}`); }
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
-  return { lines, failed, skipped, falls };
+  return { lines, failed, skipped, falls, open, broken };
 }
 /* Why a base reading's lines (`b`, the base's own eval.mjs on a copy) cannot excuse a fall against the ledger's lines
    (`last`), or null: each set the ledger holds must have a line that is whole and judged, as lastBySet takes a base line
@@ -753,8 +757,9 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   try { b = await readBase(); } catch (e) { b = { error: sentence(e.message) }; }
   const why = b.error || baseUsable(last, b.now);
   // (a reading cut short leaves the base little time: what fell cannot be told from main's own move, so it is a skip, never a
-  // red the change may not own)
-  if (why && r.failed && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: stopped for its time and not read on the base too (${why}): what fell is not told from main's own moves: not judged`, ...r.lines] };
+  // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
+  // read at all stays red: it broke, which a moved reading on main does not do)
+  if (why && r.failed && !r.broken && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: stopped for its time and not read on the base too (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   return outsideFalls(name, last, now, excused, heldExcused, b.now);
 }
@@ -879,12 +884,12 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
       const intoBase = `${into}-base`;
       try {
         const tools = await baseTools(), cb = underRoot(root, () => T.copy(h.name, { into: intoBase, judged: true }));
-        if (until - Date.now() < 60000) return { error: 'too little of the step\'s ceiling is left' };
         if (d.folders.length) {
           const w = await run([path.join(tools, 'component-contract', 'write.cjs'), underRoot(cb.root, () => req('../snapshot/projects.cjs').layout(null, h.name)).paths.components, '--only', ...d.folders], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: cb.root }, timeout: left() });
           if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})` };
         }
-        const read = () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true });
+        // (the time asked of a fresh reading alone: a kept one needs none)
+        const read = async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true }));
         return baseCode ? await readKept(keyOf('base', baseCode, copyOf(cb.root, intoBase)), read) : await read();
       } finally { fs.rmSync(intoBase, { recursive: true, force: true }); }
     });

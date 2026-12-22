@@ -189,7 +189,8 @@ export function settingsBehind(copy, main, at = []) {
 /* A measured project's line where its audit settings are not the project's own on origin/main, as last fetched; null
    where they are not, or where the default root holds no project of that name. `P`: projects.cjs. */
 export function settingsLine(P, p, copyDoc, show = (doc) => execFileSync('git', ['-C', path.dirname(doc), 'show', `origin/main:./${path.basename(doc)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })) {
-  const of = (md) => JSON.parse(P.fenced(md, 'audit-settings') || '{}');
+  // (a parse error quotes the text it stopped at, which may be a component's name: said without it)
+  const of = (md) => { const t = P.fenced(md, 'audit-settings') || '{}'; try { return JSON.parse(t); } catch { throw new Error('an audit-settings block that does not parse'); } };
   try {
     const was = process.env.TOOLKIT_PROJECTS_ROOT;
     let own;
