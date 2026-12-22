@@ -513,7 +513,7 @@ async function step(main, me, state) {
 /* (`stopped`: only the measures a queued branch stopped and nothing started since, said by none where there is none) */
 function trainMeasure(main, stopped = false) {
   const train = trainOf(main), env = { ...process.env }; delete env.TOOLKIT_LOCK_HELD;
-  try { spawn(process.execPath, [train, 'measure', ...(stopped ? ['--stopped'] : [])], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); if (!stopped) say('the queue is empty: bin/train measure started'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
+  try { spawn(process.execPath, [train, 'measure', ...(stopped ? ['--stopped'] : [])], { cwd: main, detached: true, stdio: 'ignore', env }).unref(); if (!stopped) say('the queue is empty: bin/train measure asked, which starts what is due (bin/train status)'); } catch (e) { say(`bin/train measure not started: ${e.message}`); }
 }
 /* bin/train stop <branch>, as the branch queues, or once its --after is met: the train's own measures still running are stopped where it changes a
    file the reading gate reads (they would read main as it was, holding the lock slots this land waits on: report

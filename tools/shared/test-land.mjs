@@ -181,7 +181,7 @@ assert.equal(r.code, 0, r.out);
 assert.match(r.out, /landed worktree-e \(1 commit\)/, 'only the new commit');
 assert.equal(remoteHas('e.txt'), 'e2');
 { const t0 = Date.now(), n0 = trainCalled(); while (trainCalled() === n0 && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50));
-  assert.match(r.out, /the queue is empty: bin\/train measure started/, r.out);
+  assert.match(r.out, /the queue is empty: bin\/train measure asked, which starts what is due/, r.out);
   assert.ok(trainCalled() >= 1, 'a green land that empties the queue calls bin/train measure'); }
 
 // (f) a landed tree is recorded: pushing it again checks nothing
