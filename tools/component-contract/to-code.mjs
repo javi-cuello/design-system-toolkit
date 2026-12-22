@@ -123,9 +123,10 @@ export function namer(folder, naming = { kind: 'class', prefix: '', part: '__' }
    component is written (withTokenNames), a name the build writes with its collection takes the collection the layer
    records (an anatomy entry's `collections`, snapshot 0.96.0: `at`, which css.mjs declarations asks for each entry),
    and one it records none for is a finding. */
-let writing = null;
-// (a colour the design names currentColor is CSS's own keyword, the colour the box inherits: never a custom property)
-const tokenAt = (name, cols) => (/^currentcolor$/i.test(String(name)) ? 'currentColor' : `var(${writing ? writing(name, cols) : cssName('', name)})`);
+let writing = null, colourToken = null;
+// (a colour the design names currentColor is CSS's own keyword, the colour the box inherits, never a custom property;
+// save where the library holds a variable of that very name (the settings' currentColorToken), which is what it binds)
+const tokenAt = (name, cols) => (/^currentcolor$/i.test(String(name)) && name !== colourToken ? 'currentColor' : `var(${writing ? writing(name, cols) : cssName('', name)})`);
 export const tokenNames = {
   token: (name) => tokenAt(name, null),
   textStyle: (name) => textStyleFields(cssName('', name).slice(2)),
@@ -181,8 +182,9 @@ export function collectionsIn(c) {
    another's. */
 export function withTokenNames(c, settings, fn) {
   const kept = new Set((settings && settings.prefixedTokens) || []), missing = new Map();
-  if (!kept.size) return { out: fn(), missing };
-  const was = writing;
+  const was = writing, wasColour = colourToken;
+  if (settings) colourToken = settings.currentColorToken || null;
+  if (!kept.size) try { return { out: fn(), missing }; } finally { colourToken = wasColour; }
   const slugs = (settings && settings.collectionSlugs) || null;
   // (a layer's own record first; where a value is written with no layer to hand, the one collection the component binds
   // the name from anywhere, and two are said as two, never one picked)
@@ -193,7 +195,7 @@ export function withTokenNames(c, settings, fn) {
     if (r.missing) { missing.set(name, r.missing); return cssName('', name); }
     return r.css;
   };
-  try { return { out: fn(), missing }; } finally { writing = was; }
+  try { return { out: fn(), missing }; } finally { writing = was; colourToken = wasColour; }
 }
 /* What a component's sheet says of the tokens it could not name, and the fix. */
 export const missingSaid = (component, missing) => [...missing].map(([name, why]) => `${component} binds ${name}, which the token build writes per collection, and its stored spec says ${why === 'no collection recorded' ? 'no collection' : why}: take the snapshot again (plugin 0.96.0 on)`);

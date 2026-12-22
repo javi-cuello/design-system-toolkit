@@ -303,6 +303,8 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a mark whose colour, followed up its var chain, is a token set above, a part that is no mark, or an instance the design binds a token keeps the token',
       !markInherits(true, false, cur, 'i', false) && !markInherits(false, false, cur, 'i', true)
       && !markInherits(true, false, { ...cur, i: { ...cur.i, background: 'Color/icon' } }, 'i', true) && markInherits(true, false, { ...cur, i: { ...cur.i, background: 'currentColor' } }, 'i', true));
+    ok('markInherits: a mark the code paints with the keyword is no match for a design bound to the library\'s own variable of that name (report 205c4d61)',
+      markInherits(true, false, cur, 'i', true, null) && !markInherits(true, false, cur, 'i', true, 'currentColor'));
     // (the real page: a swapped icon drawn as a masked box, its colour on the box's background through the hooks, the
     // design's currentColor on the one glyph under it: the fill the box is compared with is that glyph's, for a mark only)
     ok('a mark\'s design fill is its own, else the one its glyphs share; a part that is no mark, or a mark over graphics of different fills, has none',
@@ -1105,6 +1107,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('boxFillKept: a mark whose box the code fills keeps it as its own colour; a glyph colour put over it, a part no mark, or no fill, does not',
     boxFillKept(true, 'Brand', 'Brand') && !boxFillKept(true, 'Brand', 'Ink') && !boxFillKept(false, 'Brand', 'Brand') && !boxFillKept(true, undefined, undefined)
     && boxFillKept(true, ['Brand', 'IMAGE:x'], ['Brand', 'IMAGE:x']));
+  ok('boxFillKept: a box filled with the library\'s own variable named currentColor is a surface of its own (report 205c4d61)', boxFillKept(true, 'currentColor', 'currentColor', 'currentColor'));
   ok('boxFillKept (review): a mark\'s box the code paints currentColor is the colour around it, no surface fill of its own', !boxFillKept(true, 'currentColor', 'currentColor'));
   // (review: one id holds every render, so a box fill kept at one combination and replaced by the glyph's colour at
   // another is no colour of its own; a colour the code authors stays its own)

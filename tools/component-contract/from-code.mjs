@@ -785,8 +785,9 @@ export function varWidthOn([q, v]) {
 /* An icon's colour as read: the token `tokOf` finds for the colour it is drawn in; none (undefined) for one coloured
    with nothing (transparent: to-code's icon whose glyph Figma paints with nothing, its fills emptied) or none read.
    Tested by test-from-code.mjs. */
-/* A colour named as CSS's currentColor keyword (the colour a box inherits), alone. */
-export const inheritsColour = (v) => typeof v === 'string' && /^\s*currentcolor\s*$/i.test(v);
+/* A colour named as CSS's currentColor keyword (the colour a box inherits), alone; never where it is the library's own
+   variable of that name (`token`, the settings' currentColorToken), a colour of its own (report 205c4d61). */
+export const inheritsColour = (v, token = null) => typeof v === 'string' && v !== token && /^\s*currentcolor\s*$/i.test(v);
 /* Whether a fill the page painted (`bg`, computed) reads as currentColor: where the code's fill, followed up its var
    chain, is the keyword (`says`, external.mjs saysCurrentColor: never a token set somewhere above that happens to match),
    and the box's computed `color` is that very colour, measured. The code's statement, whatever the design names there
@@ -811,7 +812,7 @@ export const setsColour = (v) => v != null && !/^\s*(currentcolor|inherit|unset|
    data-icon span around its inlined glyph) paints by that svg's fill, as an svg mark does; the tag alone never decides.
    Tested by test-from-code.mjs. */
 export const paintsAsBox = (isMark, svgInside) => !!isMark && !svgInside;
-export const markInherits = (isMark, own, here, id, says) => !own && says === true && inheritsColour(markDesignFill(isMark, here, id));
+export const markInherits = (isMark, own, here, id, says, token = null) => !own && says === true && inheritsColour(markDesignFill(isMark, here, id), token);
 /* The fill the design gives a part (`here`, its anatomy at this combination): its own; for a mark (a placed icon the code
    draws as one element, `isMark`) that sets none, the fill the graphics the design draws under it share. None (undefined)
    otherwise: a plain svg glyph that is no mark, or a mark over graphics of different fills. Tested by test-from-code.mjs. */
@@ -2501,7 +2502,7 @@ export function ownGlyphColour(fromCode, said, own = new Set(), inherited = new 
    background. Such a fill is no colour around a glyph, so ownGlyphColour keeps it; one the glyph's colour replaced
    (iconHere) is the glyph's, and one the code paints currentColor is the colour around it, no surface of its own.
    Tested by test-from-code.mjs. */
-export const boxFillKept = (mark, box, now) => !!mark && box != null && !inheritsColour(box) && JSON.stringify(box) === JSON.stringify(now);
+export const boxFillKept = (mark, box, now, token = null) => !!mark && box != null && !inheritsColour(box, token) && JSON.stringify(box) === JSON.stringify(now);
 /* The ids whose colour is the code's own (ownGlyphColour's `own`): those whose color or fill it authors (`ownIcon`), and
    each whose box fill was kept (`kept`, boxFillKept) at no render where its glyph's colour replaced it (`gone`): a mark
    kept at one combination and replaced at another keeps no colour as its own, as one id holds every render. Tested by
@@ -7120,7 +7121,8 @@ async function main() {
           const says = await authoredCurrentColor(L.tab, styledAt(id), 'background', styles);
           const byDesign = glyphKeywordByDesign(L.self, L.figmaOf ? (L.figmaOf(name) || {}).glyphs : null, x);
           const colour = says && !byDesign ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
-          x.background = keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
+          // (where the library holds a variable of that very name, the keyword is never said by it: the two would read alike)
+          x.background = !(settings && settings.currentColorToken) && keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
           boxFill = byDesign && says === true ? undefined : x.background;
         }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
@@ -7147,14 +7149,14 @@ async function main() {
           // to; a mark painted with a token stays that token: markInherits)
         if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf, byMark)) {
             const paint = figmaContract && await authoredPaintKeyword(L.tab, svgWrap.has(id) ? `${styledAt(id)} > svg` : styledAt(id), boxMark.has(id), styles);
-            const kw = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint);
+            const kw = markInherits(mark.has(id), own, figmaContract ? drawnHere() : null, id, paint, settings && settings.currentColorToken);
             x.background = kw ? 'currentColor' : icon;
             if (kw) inherited.add(id);
             if (boxFill != null) boxGone.add(id);
           }
           else if (boxFill != null && markOwnOnly(own, byMark)) boxGone.add(id);
         }
-        if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
+        if (boxFillKept(mark.has(id), boxFill, x.background, settings && settings.currentColorToken) && !boxGone.has(id)) boxKept.add(id);
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
         // (a text read from its ::placeholder, as the walk marked it, names its token from there too)
         // a text's fills stacked, as css.mjs writes them (background layers clipped to its glyphs,

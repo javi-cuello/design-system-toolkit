@@ -3159,7 +3159,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
 // a fill the design names `currentColor` is CSS's own keyword, the colour the box inherits, never a token's custom property
 { const { tokenNames } = await import('./to-code.mjs');
   // covers to-code: css-currentcolor
-  ok('a colour named currentColor is written as the keyword; a token as its custom property', tokenNames.token('currentColor') === 'currentColor' && tokenNames.token('color/currentcolor') === 'var(--color-currentcolor)'); }
+  ok('a colour named currentColor is written as the keyword; a token as its custom property', tokenNames.token('currentColor') === 'currentColor' && tokenNames.token('color/currentcolor') === 'var(--color-currentcolor)');
+  // (report 205c4d61: a filled button's chevron, bound to a library variable of that very name with a value per mode, drew black)
+  const { withTokenNames: under } = await import('./to-code.mjs'), { currentColorTokenOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const names = (s) => under({ anatomy: {} }, s, () => tokenNames.token('currentColor')).out;
+  ok('…but where the library holds a variable of that very name, it is that variable, and the next component is not told so',
+    names({ ...HOUSE, currentColorToken: 'currentColor' }) === 'var(--current-color)' && names({ ...HOUSE, currentColorToken: 'currentColor', prefixedTokens: ['x'] }) === 'var(--current-color)' && names(HOUSE) === 'currentColor' && tokenNames.token('currentColor') === 'currentColor');
+  ok('currentColorTokenOf: the variable of any collection named as the keyword, whole; none otherwise',
+    currentColorTokenOf({ collections: { a: { values: { m: { 'color/x': '#000' } } }, h: { values: { primary: { currentColor: '#fff' } } } } }) === 'currentColor' && currentColorTokenOf({ collections: { a: { values: { m: { 'color/currentcolor': '#000' } } } } }) === null && currentColorTokenOf(null) === null); }
 // a placeholder a slot swaps, a drawing alone the library holds (a Slot), is drawn as the mark to-markup leaves for it:
 // no sheet of the drawing's own lays that mark out, so the layout the instance states is written on it whole, its
 // direction and alignment beside its padding (a banner's slot read back with no direction, 2026-11-28)
