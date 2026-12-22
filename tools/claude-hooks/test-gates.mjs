@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
-import { counter, movesOf, answered } from './moves.mjs';
+import { counter, movesOf, movesOwed, answered } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -2011,6 +2011,8 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
     fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 3').replace('## Goal\nx', '## Goal\nx, and y'));
     assert.equal(bigEdit(s, 'm2'), null);
     assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'a Goal changed mid-piece keeps the first numbers and the first promise');
+    counter.run = () => ({ A1: { n: 3, of: 33 } });
+    assert.match(movesOwed(planPath(s.id), '\nx, and y\n', 'moves: A1 to 3', true).join(), /A1 from 4 of 33 to 2, now 3 of 33/, 'and a line rewritten to an easier number is held to the first');
   } finally { counter.run = () => COUNTS; }
   s.clean();
 });
@@ -2021,9 +2023,39 @@ test('plan gate: a piece already open when the moves: line came is never asked f
   const old = { plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() };
   fs.appendFileSync(startFile(), JSON.stringify(old) + '\n');
   assert.equal(bigEdit(s), null, 'open before: not asked');
+  // its review and its push owe nothing new either, before its close and after
+  const push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+  const more = (...x) => fs.appendFileSync(s.file, x.map((y) => JSON.stringify(y)).join('\n') + '\n');
+  more(edit('a.mjs', 200));
+  assert.doesNotMatch(String(push('p1')), /Class: What class|principles' numbers/, 'nor its reviewers the questions');
+  more(withId(review(), 'v1'), checkResult('v1', 'No High.'));
+  assert.equal(push('p2'), null, 'nor its push the answers');
+  fs.writeFileSync(planPath(s.id), MOVES('').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
+  assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null);
+  assert.equal(push('p3'), null, 'nor once it closed');
+  s.clean();
+});
+
+test('plan gate: a Goal changed in a piece already open is not asked, nor one open with no clock, nor a subagent', () => {
+  const s = session([user('build it')]);
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() }) + '\n');
   fs.writeFileSync(planPath(s.id), MOVES('').replace('## Goal\nx', '## Goal\nz'));
   assert.equal(bigEdit(s, 'm2'), null, 'nor once its Goal changes');
   pieceEnd(MOVES(''), planPath(s.id));
+  // a plan with no duration keeps no record: the edits it already covered say it is open
+  const o = session([user('build it')]), untimed = MOVES('moves: none — a test').replace('appetite: 1h, one review round', 'appetite: one review round');
+  fs.writeFileSync(planPath(o.id), untimed);
+  assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/);
+  const state = path.join(os.tmpdir(), `toolkit-gates-${o.id}.json`), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
+  fs.writeFileSync(state, JSON.stringify({ ...kept, settled: { [path.join(TOOLKIT, 'a.mjs')]: 200 } }));
+  assert.equal(bigEdit(o, 'm2'), null, 'open with no clock: not asked');
+  o.clean();
+  const a = session([user('build it'), edit('b.mjs', 5)]);
+  fs.writeFileSync(planPath(a.id), MOVES(''));
+  const agentEdit = { id: 'g1', name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } };
+  advance(a.id, a.file, REPOS);
+  assert.equal(planGate(a.id, a.file, REPOS, agentEdit, TOOLKIT, true), null, 'a subagent does not write the plan, so it is not asked');
+  a.clean();
   assert.match(String(bigEdit(session([user('x')]), 'm3')), /Write the plan/);
   s.clean();
   const dir = repo(), p = session([user('build it')]);
@@ -2039,8 +2071,17 @@ test('the closing gate counts the promised numbers again, and a missed one does 
   bigEdit(s);
   fs.writeFileSync(plan, text('outcome: land'));
   assert.match(String(stopGate(s.id, s.file, REPOS, close)), /A1 from 4 of 33 to 2, now 4 of 33/, 'the promise was missed');
+  fs.writeFileSync(plan, text('outcome: kill, the course does not lead to land'));
+  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a piece that does not land owes no number');
+  s.clean();
+});
+
+test('the closing gate lets a piece land once its promised number holds', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]), plan = planPath(s.id);
+  fs.writeFileSync(plan, MOVES('moves: A1 to 2').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
+  bigEdit(s);
   counter.run = () => ({ A1: { n: 2, of: 33 } });
-  try { assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'kept: it closes'); } finally { counter.run = () => COUNTS; }
+  try { assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'kept: it closes'); } finally { counter.run = () => COUNTS; }
   s.clean();
 });
 
@@ -2062,8 +2103,19 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   const replaced = (at) => more(harness(`<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: the count in\n- ${at}, removed</result>\n</task-notification>`));
   for (const at of [`bin/check:${lines + 1}`, 'bin/check:0', 'bin:1', '../../../CLAUDE.md:1']) replaced(at);
   assert.match(String(push(s, 'w5')), /no "Replaced:"[^]*the file is in the tree and has that line/, 'nor a line past the file\'s last, a folder, or a file outside the tree');
+  // words that are no reviewer's answer nothing, and a second review launched forgets nothing
+  more(harness(`<task-notification>\n<tool-use-id>other1</tool-use-id>\n<status>completed</status>\n<result>${ANSWERS}</result>\n</task-notification>`));
+  assert.match(String(push(s, 'w5b')), /no "Replaced:"/, 'another agent\'s report is not the review\'s');
+  more(edit('b.mjs', 200), withId(review(), 'v1b'), checkResult('v1b', 'No High.'));
+  assert.match(String(push(s, 'w5c')), /answered no "Replaced:"/, 'the first review\'s answer stands beside a second');
   replaced(`bin/check:${lines}`);
   assert.equal(push(s, 'w6'), null, 'both answered, over two reports');
+  // that push went through: the next batch's review answers for itself
+  more(withId(call('Bash', { command: 'git push' }), 'w7'), result('w7', false), edit('c.mjs', 200), withId(review(), 'v1c'), checkResult('v1c', 'No High.'));
+  assert.match(String(push(s, 'w8')), /no "Class:" and no "Replaced:"/, 'answers do not carry over a push');
+  const other = repo();
+  assert.equal(planGate(s.id, s.file, [TOOLKIT, other], { id: 'w9', name: 'Bash', input: { command: `git -C ${other} push` } }, TOOLKIT), null, 'a project\'s push owes the toolkit\'s review nothing');
+  fs.rmSync(other, { recursive: true, force: true });
   s.clean();
   // the piece closes before its push: the answers are still owed, and an agent's hand-back gives them
   const c = session([user('build it'), edit('a.mjs', 200), withId(review(), 'v2'), checkResult('v2', 'Async agent launched successfully.\nagentId: abc123def456')]);
