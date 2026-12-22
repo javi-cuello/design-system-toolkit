@@ -32,6 +32,8 @@ const ROLE = 'role';
 /* CSS's words every property takes (https://www.w3.org/TR/css-cascade-5/#defaulting-keywords), read from mdn-data's
    syntax of `all`, which takes them alone; `cssWide(...more)` a test that a written value is one, or one of `more`. */
 export const CSS_WIDE = Object.freeze(css.wide);
+/* The initial value of a CSS longhand, as mdn-data states it: what a property says where nothing sets it. */
+export const cssInitial = (p) => css.initial[p];
 export const cssWide = (more = [], less = []) => { const all = new Set([...CSS_WIDE.filter((k) => !less.includes(k)), ...more]); return (v) => all.has(String(v ?? '').trim().toLowerCase()); };
 
 /* The elements that have no content (https://html.spec.whatwg.org/multipage/syntax.html#void-elements: no published

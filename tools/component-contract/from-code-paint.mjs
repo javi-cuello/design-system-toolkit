@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { shadowOrder } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead } from './rules.mjs';
+import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
@@ -351,7 +351,10 @@ export async function readPaint({
           } }
         // a text style named by the declarations that say it (rules.mjs), else by its values
         // (several it names by one spelling: told apart by the values drawn below, codeStyled)
-        const namedHere = x.type && x.kind === 'text' ? namedStyles(Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))), (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : [];
+        const authored = x.type && x.kind === 'text' ? Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))) : null;
+        const namedHere = authored ? namedStyles(authored, (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : [];
+        const fluid = authored && shareOf(authored['font-size'] || '');
+        for (const w of [...((x.type && x.type.unsaid) || []), ...(fluid ? [`font-size ${fluid}; read as the px drawn at the width read`] : [])]) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
         const said = namedHere.length === 1 ? namedHere[0] : null;
         if (said) { x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {

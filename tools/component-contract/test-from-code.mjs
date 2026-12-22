@@ -35,8 +35,11 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const flex = (o) => R.layoutFromCss({ display: 'flex', ...o }), start = { align: 'start', crossAlign: 'start' };
   const fills = (color) => R.fillsFromCss(color, 'none').fills;
   // (a text's computed style, as Chrome gives one with nothing set: CSSOM §9, camel case)
-  const text = (o) => typedText(textTypeOf({ children: [], ownerDocument: { styleSheets: [] } }, { position: 'static', display: 'block', fontFamily: 'Inter', fontSize: '16px', fontWeight: '400', fontStyle: 'normal', lineHeight: '24px',
-    letterSpacing: 'normal', textTransform: 'none', fontVariantCaps: 'normal', textDecorationLine: 'none', textDecorationSkipInk: 'auto', hangingPunctuation: 'none', ...o }, { 400: 'regular' })).fields;
+  const typed = (o) => [{ children: [], ownerDocument: { styleSheets: [] } }, { position: 'static', display: 'block', fontFamily: 'Inter', fontSize: '16px', fontWeight: '400', fontStyle: 'normal', lineHeight: '24px',
+    letterSpacing: 'normal', textTransform: 'none', fontVariantCaps: 'normal', textDecorationLine: 'none', textDecorationSkipInk: 'auto', hangingPunctuation: 'none', ...o }, { 400: 'regular' }];
+  const text = (o) => typedText(textTypeOf(...typed(o))).fields;
+  // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
+  const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
   // (the CSS value a named gap quotes, the first between backticks; a gap that names none is null)
   const quoted = (why) => (/`([^`]+)`/.exec(why || '') || [null, null])[1];
   const sized = (own) => { const r = R.sizeFromCss('width', own, {}); return [r.value, ...(r.lossy ? [quoted(r.lossy)] : [])]; };
@@ -84,10 +87,28 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['css-direction-reverse', () => ['row', 'row-reverse', 'column', 'column-reverse'].map((v) => { const l = flex({ 'flex-direction': v }); return [l.direction, quoted(l.lossy)]; }), [['row', null], ['row', 'row-reverse'], ['column', null], ['column', 'column-reverse']]],
     // css-backgrounds-3 §2.9: background-size is the tile's size, auto the image's own; Figma's is TILE at a scalingFactor, which the contract has no field for
     ['fill-image-tile', () => ['auto', '24px 24px'].map((size) => { const r = R.fillsFromCss('transparent', 'url("a.png")', null, undefined, { size, repeat: css('fill-image-tile')['background-repeat'] }); return [r.fills, r.unread, (r.unsaid || []).map(quoted)]; }), [[['IMAGE:TILE'], [], []], [['IMAGE:TILE'], [], ['24px 24px']]]],
+    // css-text-decor-4 §2.2 to §2.4, §2.8: a line's style, colour and thickness are the box's that draws it, its offset a length
+    // or a share of the font; the initial values (solid, auto, the text's own colour) say nothing, as Figma's own defaults do
+    ['decoration-style', () => ['solid', 'wavy', 'dotted'].map((v) => faced({ textDecorationStyle: v })), [[{}, []], [{ textDecorationStyle: 'wavy' }, []], [{ textDecorationStyle: 'dotted' }, []]]],
+    ['decoration-offset', () => ['auto', '3px', '8%'].map((v) => faced({ textUnderlineOffset: v })), [[{}, []], [{ textDecorationOffset: '3px' }, []], [{ textDecorationOffset: '8%' }, []]]],
+    ['decoration-thickness', () => ['auto', '2px', '8%', 'from-font'].map((v) => faced({ textDecorationThickness: v })), [[{}, []], [{ textDecorationThickness: '2px' }, []], [{ textDecorationThickness: '8%' }, []], [{}, ['text-decoration-thickness: from-font']]]],
+    ['decoration-color', () => ['rgb(0, 0, 0)', 'rgb(255, 0, 0)', 'rgba(255, 0, 0, 0.5)'].map((v) => faced({ textDecorationColor: v })), [[{}, []], [{ textDecorationColor: '#ff0000' }, []], [{ textDecorationColor: 'rgb(255 0 0 / 0.5)' }, []]]],
+    // Figma's TextDecorationStyle has SOLID, WAVY and DOTTED alone: CSS's other two are said, never taken for one of them
+    ['css-decoration-double-dashed', () => ['double', 'dashed'].map((v) => faced({ textDecorationStyle: v })), ['double', 'dashed'].map((v) => [{}, [`text-decoration-style: ${v}`]])],
+    // css-text-3 §8.1: a length indents the first line by it, a percentage by a share of the box's width, which no number of px says
+    ['paragraph-indent', () => ['0px', '12px', '10%'].map((v) => faced({ textIndent: v })), [[{}, []], [{ paragraphIndent: 12 }, []], [{}, ['text-indent: 10%']]]],
+    // css-text-4 §5.4: balance and pretty are words of text-wrap-style, Figma's BALANCE and PRETTY; auto, the initial, is neither; stable has no word
+    ...['wrap-balance', 'wrap-pretty'].map((id) => [id, () => ['auto', css(id)['text-wrap-style'], 'stable'].map((v) => faced({ textWrapStyle: v })), [[{}, []], [{ textWrapStyle: id.slice(5) }, []], [{}, ['text-wrap-style: stable']]]]),
+    // css-fonts-4 §6.12, §8.1, §8.2 and css-inline-3 §6.2: a feature, an axis or a trimmed box changes what is drawn; the contract has no field for one
+    ['opentype', () => ['normal', '"tnum"'].map((v) => faced({ fontFeatureSettings: v })), [[{}, []], [{}, ['font-feature-settings: "tnum"']]]],
+    ['css-font-variation', () => [faced({ fontVariationSettings: 'normal', fontOpticalSizing: 'auto' }), faced({ fontVariationSettings: '"wdth" 80' }), faced({ fontOpticalSizing: 'none' })], [[{}, []], [{}, ['font-variation-settings: "wdth" 80']], [{}, ['font-optical-sizing: none']]]],
+    // css-values-4 §10.2, §6.1.2: clamp() between two lengths by a share of the viewport is no one size; between lengths alone it is
+    ['css-fluid-type', () => ['16px', 'clamp(1rem, 1.5em, 2rem)', 'clamp(1rem, 2.5vw, 2rem)'].map((v) => quoted(R.shareOf(v))), [null, null, 'clamp(1rem, 2.5vw, 2rem)']],
+    ['leading-trim', () => ['none', css('leading-trim')['text-box']].map((v) => faced({ textBoxTrim: v })), [[{}, []], [{}, ['text-box-trim: trim-both']]]],
   ];
   for (const [id, read, want] of rows) {
     const got = JSON.stringify(read()), again = JSON.stringify(read());
-    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile
+    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type
     ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }

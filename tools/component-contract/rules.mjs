@@ -968,7 +968,9 @@ const isLength = (v) => LENGTH.test(v) || (DIMENSION.test(v) && !/%$/.test(v));
    query container (css-conditional-5 §7), whose pixels are one screen's; fit-content(<length>), the content's size up to a
    length (css-sizing-3 §3.2), read as a hug. */
 const SHARE = new RegExp(`(?:^|[^\\w-])${NUMBER}(?:[sld]?v|cq)(?:w|h|i|b|min|max)\\b`);
-const sized = (value, css) => ({ value, ...(SHARE.test(css) ? { lossy: `\`${css}\`: a share of the viewport or a container, no fill, hug or pixel size` } : /^fit-content\(/.test(css) && { lossy: `\`${css}\`: the content's size up to that length, read as hug` }) });
+/* A length that is a share of the viewport or a container (50vw, clamp(1rem, 2cqi, 2rem)), said: Figma has no such unit. */
+export const shareOf = (css) => (SHARE.test(css) ? `\`${css}\`: a share of the viewport or a container, no fill, hug or pixel size` : undefined);
+const sized = (value, css) => ({ value, ...(shareOf(css) ? { lossy: shareOf(css) } : /^fit-content\(/.test(css) && { lossy: `\`${css}\`: the content's size up to that length, read as hug` }) });
 const word = (v) => (v == null ? '' : String(v).trim());
 const grows = (flex, grow) => {
   const g = word(grow);

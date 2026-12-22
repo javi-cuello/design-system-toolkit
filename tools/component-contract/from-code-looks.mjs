@@ -11,7 +11,7 @@ import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
 import { keepsName, unsetBy } from './from-code-props.mjs';
-import { CSS_WIDE } from '../shared/web-names.mjs';
+import { CSS_WIDE, cssInitial } from '../shared/web-names.mjs';
 const req = createRequire(import.meta.url);
 
 /* Whether a computed box-shadow draws no shadow: none, or only the rings a stroke is drawn in (each layer unblurred, as
@@ -840,11 +840,14 @@ export function styleFor(t, styles, designed = null) {
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
    inline (CSS Text Decoration 3 §2), so each ancestor's is taken up to the first such box. Runs in the page, so it
    names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
-export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)})`;
-export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE) {
+// (the properties that change how a text is drawn and that the contract has no field for, each with its initial value)
+const TEXT_UNSAID = Object.fromEntries(['font-feature-settings', 'font-variation-settings', 'font-optical-sizing', 'text-box-trim'].map((p) => [p, cssInitial(p)]));
+export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)})`;
+export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
-  const lines = new Set();
+  const lines = new Set(), drawers = [];
   for (let at = n, c = s; ;) {
+    if (c.textDecorationLine && c.textDecorationLine !== 'none') drawers.push(c);
     for (const l of String(c.textDecorationLine || '').split(' ')) if (l && l !== 'none') lines.add(l);
     // (a flex or grid item's display computes as a block's, so an inline one here is an atomic inline; its float does
     // nothing and is still computed as written, so a floated flex item wrongly stops the walk: known, not handled)
@@ -874,7 +877,29 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE) {
   const blocks = [...n.children].flatMap((x) => (x.hasAttribute('data-words') ? [...x.children] : [x])).some((x) => x.hasAttribute('data-paragraph'));
   const gap = /grid/.test(s.display) && blocks ? px(s.rowGap) : 0;
   if (gap > 0) (face || (face = {})).paragraphSpacing = gap;
-  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }) };
+  // the line's own face, as the box that draws it says it (CSS Text Decoration 4 §2.2 to §2.4, §2.8), and the indent and
+  // wrap: each in the snapshot's form, one at its initial value said by neither side; a value no field holds is `unsaid`
+  const unsaid = [], say = (p, v) => unsaid.push(`\`${p}: ${v}\`: the contract has no word for it`), put = (k, v) => { (face || (face = {}))[k] = v; };
+  const span = (v) => { const m = /^(-?[\d.]+(?:e[-+]?\d+)?)(px|%)$/i.exec(v); return m && px(m[1]) + m[2]; };
+  const faceOf = (c) => [c.textDecorationStyle, c.textUnderlineOffset, c.textDecorationThickness, c.textDecorationColor];
+  const [style, offset, thick, colour] = drawers.length ? faceOf(drawers[0]) : [];
+  if (drawers.some((c) => String(faceOf(c)) !== String(faceOf(drawers[0])))) unsaid.push('lines drawn by several boxes, each with a face of its own: the nearest one\'s read, the contract holding one');
+  if (style === 'wavy' || style === 'dotted') put('textDecorationStyle', style); else if (style && style !== 'solid') say('text-decoration-style', style);
+  for (const [k, p, v] of [['textDecorationOffset', 'text-underline-offset', offset], ['textDecorationThickness', 'text-decoration-thickness', thick]]) {
+    if (!v || v === 'auto') continue;
+    if (span(v)) put(k, span(v)); else say(p, v);
+  }
+  // (the text's own colour is what a line takes unasked, currentcolor: said only where it is another)
+  if (colour && colour !== s.color) {
+    const m = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(colour), a = m && m[4] !== undefined ? +m[4] : 1;
+    const rgb = m && m.slice(1, 4).map((v) => Math.round(+v));
+    put('textDecorationColor', !m ? colour : a >= 0.9995 ? `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}` : `rgb(${rgb.join(' ')} / ${+a.toFixed(3)})`);
+  }
+  const indent = s.textIndent && span(s.textIndent);
+  if (indent && /px$/.test(indent) && parseFloat(indent) > 0) put('paragraphIndent', parseFloat(indent)); else if (s.textIndent && !(indent && parseFloat(indent) === 0)) say('text-indent', s.textIndent);
+  if (s.textWrapStyle === 'balance' || s.textWrapStyle === 'pretty') put('textWrapStyle', s.textWrapStyle); else if (s.textWrapStyle && s.textWrapStyle !== 'auto') say('text-wrap-style', s.textWrapStyle);
+  for (const [p, initial] of Object.entries(noField)) { const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && v !== initial) say(p, v); }
+  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }), ...(unsaid.length && { unsaid }) };
 }
 
 /* A text's type (textTypeOf's) as the contract says it: the style that holds its values, else those values (`raw`: the
