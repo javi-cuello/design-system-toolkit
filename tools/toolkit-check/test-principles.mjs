@@ -63,6 +63,9 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   red('an item dropped while its file is still here is red', /A1: no longer counted, though data\/b is still here: data\/b/);
   back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   green('a changed counter is run by its new code on both sides');
+  back(); { const n = (...f) => JSON.parse(run('--json', ...f).out).A1.n, was = n(); put('data/worse', 'MARK');
+    ok('--base counts the tree the change began from, whatever this one holds now', n('--base') === was && n() > was, `${n('--base')} ${was} ${n()}`); }
+  back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   git('remote', 'add', 'origin', 'https://example.com/acme/kit.git');
   put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log(JSON.stringify([{ file: 'data/a', bad: /acme/.test(u) ? 5 : 1 }]));`);
   green('main\'s tree is read under the repo\'s own address');

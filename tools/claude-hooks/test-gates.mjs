@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
+import * as movesModule from './moves.mjs';
 import { counter, movesOf, movesOwed, answered } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
@@ -30,6 +31,9 @@ process.env.TOOLKIT_TRANSCRIPTS = path.join(process.env.TMPDIR, 'projects'); // 
 // no case counts the real tree but the one that says so
 const realCount = counter.run, COUNTS = { A1: { n: 4, of: 33 }, C1: { n: 0, of: 24 }, H1: { why: 'broken' } };
 counter.run = () => COUNTS;
+// the lines a change touched: here any line the tree has, so an answer can cite a file that stands; the real reader has its own case
+const touched = movesModule.touched || {}, realTouched = touched.of;
+touched.of = (tree) => ({ has: (ref) => { const [, f, n] = ref.match(/^(.*):(\d+)$/); try { return !f.startsWith('..') && n > 0 && n <= fs.readFileSync(path.join(tree, f), 'utf8').trimEnd().split('\n').length; } catch { return false; } } });
 
 let n = 0;
 /* A session: a transcript built from turns, and its own id so no state leaks.
@@ -2134,7 +2138,7 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   const lines = fs.readFileSync(path.join(TOOLKIT, 'bin/check'), 'utf8').trimEnd().split('\n').length;
   const replaced = (at) => more(harness(`<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: the count in\n- ${at}, removed</result>\n</task-notification>`));
   for (const at of [`bin/check:${lines + 1}`, 'bin/check:0', 'bin:1', '../../../CLAUDE.md:1']) replaced(at);
-  assert.match(String(push(s, 'w5')), /no "Replaced:"[^]*the file is in the tree and has that line/, 'nor a line past the file\'s last, a folder, or a file outside the tree');
+  assert.match(String(push(s, 'w5')), /no "Replaced:"[^]*a line the change touched/, 'nor a line past the file\'s last, a folder, or a file outside the tree');
   // words that are no reviewer's answer nothing, and a second review launched forgets nothing
   more(harness(`<task-notification>\n<tool-use-id>other1</tool-use-id>\n<status>completed</status>\n<result>${ANSWERS}</result>\n</task-notification>`));
   assert.match(String(push(s, 'w5b')), /no "Replaced:"/, 'another agent\'s report is not the review\'s');
@@ -2159,6 +2163,58 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   fs.appendFileSync(c.file, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="abc123def456">\n[Subagent hand-back]\n' + ANSWERS + '\n</agent-message>' }) + '\n');
   assert.equal(push(c, 'w6'), null, 'answered in its hand-back');
   c.clean();
+});
+
+const LATE = { '*': { late: true, why: 'the count took over 8 s' } };
+test('a count that ran out of time says "not counted": the edit passes, the push waits, and it is no pass at the close', () => {
+  const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+  fs.writeFileSync(plan, MOVES('moves: A1 to 2'));
+  counter.run = () => LATE;
+  try {
+    assert.equal(bigEdit(s), null, 'the edit is never held for a busy machine');
+    assert.deepEqual([lastStart(s).promised, lastStart(s).before], [{ A1: 2 }, undefined], 'the promise is recorded, its start is not');
+    fs.appendFileSync(s.file, [edit('a.mjs', 200), withId(review(), 'v1'), checkResult('v1', ANSWERS)].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    assert.match(String(push('p1')), /^Not pushed: [^]*A1[^;]*not counted \(the count took over 8 s\)/);
+    fs.writeFileSync(plan, ENDED('moves: A1 to 2', 'outcome: land\nlesson: none — a test'));
+    assert.match(String(stopGate(s.id, s.file, REPOS, CLOSE)), /A1[^;]*not counted \(the count took over 8 s\)/, 'nor a pass at the close');
+    // the start is counted late, on the tree the change began from, and the promise held to it
+    counter.run = (root, base) => (base ? { A1: { n: 2, of: 33 } } : { A1: { n: 1, of: 33 } });
+    assert.match(String(push('p2')), /A1 to 2, no better than its 2 at the start/, 'an easy promise nobody could check at the edit');
+    assert.deepEqual(lastStart(s).before, { A1: { n: 2, of: 33 } }, 'the start is recorded once counted');
+    fs.writeFileSync(plan, ENDED('moves: A1 to 2\nmoves changed (2026-12-22): A1 to 1 — it began at 2'));
+    assert.equal(push('p3'), null, 'a dated change frees it');
+  } finally { counter.run = () => COUNTS; }
+  s.clean();
+});
+
+test('counter: the counts of one hook share one limit, and each tree is counted once', () => {
+  const ms = counter.ms;
+  try {
+    counter.ms = 1;
+    assert.deepEqual(realCount(TOOLKIT), { '*': { late: true, why: 'the count took over 0.001 s' } });
+    counter.ms = 60000;
+    const got = realCount(TOOLKIT);
+    assert.ok(got.A1.of > 0, JSON.stringify(got));
+    counter.ms = 1;
+    assert.equal(realCount(TOOLKIT), got, 'counted once');
+    assert.ok(realCount(TOOLKIT, true)['*'].late, 'the time is spent');
+  } finally { counter.ms = ms; }
+});
+
+test('answers: "nothing" with its reason is one, and a cited line is one the change touched', () => {
+  const dir = repo(), g = (...a) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0, a.join(' '));
+  fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\ntwo\nthree\nfour\n'); fs.writeFileSync(path.join(dir, 'gone.mjs'), 'x\ny\n'); fs.writeFileSync(path.join(dir, 'README.md'), '# r\n');
+  g('add', '.'); g('commit', '-qm', 'base'); g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\nTWO\nthree\n'); fs.rmSync(path.join(dir, 'gone.mjs')); g('commit', '-qam', 'change');
+  fs.writeFileSync(path.join(dir, 'new.mjs'), 'n\n');
+  const stub = touched.of, says = (t) => answered(t, [dir]).join();
+  touched.of = realTouched;
+  try {
+    for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess, ${at}`), 'Class', `${at}: changed, removed or new`);
+    for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess, ${at}`), '', `${at}: not of this change`);
+    for (const t of ['Replaced: nothing — the check is new and no script did its job', '**Replaced:** nothing, because the check is new, README.md:1']) assert.equal(says(t), 'Replaced', t);
+    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
+  } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('moves: the line and the answers are read as written, and the real tree gives numbers', () => {

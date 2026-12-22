@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
 import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
-import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, numbers, counter, SHAPE } from './moves.mjs';
+import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1389,7 +1389,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is there: the file is in the tree and has that line (toolkit-standard §D 0). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${setQuestions(left)}`;
+      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${setQuestions(left)}`;
     }
   }
   if (planned) {

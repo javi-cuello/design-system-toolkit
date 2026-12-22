@@ -38,7 +38,7 @@ Small work committed as it goes meets no gate. Full-size work is measured by the
 | The edit that makes work full-size | a plan in the state folder |
 | A commit naming a knowledge page not read whole | reading every line of it |
 | The first write to a component without its knowledge page | opening the page |
-| A push or `bin/land` of full-size work | one fresh review, reported; in the toolkit, its two set answers |
+| A push or `bin/land` of full-size work | one fresh review, reported; in the toolkit, its two set answers and promised numbers |
 | A third review round | a `Root cause:` and a `Class:` line |
 | A fix brief after round two | a `Class:` line |
 | The end of reviewed work | the plan updated with its end lines |

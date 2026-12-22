@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.120.0 (2026-12-22): §D 13: a review's answer cites a line the change touched, or says `Replaced: nothing — <why>`; a count that ran out of time holds the push and the close, never the edit.
 - 2.119.0 (2026-12-22): §D 13: the promise recorded at the first edit is the one judged, at push and close, changed only by a dated reason the last message repeats; a piece that recorded none is asked for one.
 - 2.118.0 (2026-12-22): §D 0: `bin/check` accepts the one trade §C clause D allows, a new rule nothing checks in with an old one checked or retired, and prints both.
 - 2.117.0 (2026-12-22): §D 0: numbers are compared item by item with origin/main's, and parts one by one; every §D rule is on a principle's `Rules:` line, §D 3 and §D 20 added; A1, A2, A3 and C1 say what their command measures.

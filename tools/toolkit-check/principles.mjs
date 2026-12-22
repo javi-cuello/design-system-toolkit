@@ -6,6 +6,7 @@
  *   node tools/toolkit-check/principles.mjs            every part: its id and how many of how many, "by a test", or "no check"
  *   node tools/toolkit-check/principles.mjs --check    the list is whole and no number is worse than origin/main's
  *   node tools/toolkit-check/principles.mjs --json     the numbers alone, for the plan gate (claude-hooks/moves.mjs)
+ *   … --json --base                                    the same, of the tree this change began from
  *   … --root <dir>                                     another tree (the tests')
  *
  * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
@@ -145,8 +146,15 @@ export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, .
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
-  const root = countRoot(ROOT);
-  const list = listOf(root), now = await counts(root, { list });
+  const root = countRoot(ROOT), list = listOf(root);
+  if (process.argv.includes('--base')) {
+    const base = baseTree(root), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
+    process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
+    if (!base) { console.error('no origin/main here to count from'); process.exit(1); }
+    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list }), (k, v) => (k === 'items' ? undefined : v))); } finally { clear(); }
+    process.exit(0);
+  }
+  const now = await counts(root, { list });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, (k, v) => (k === 'items' ? undefined : v)));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
