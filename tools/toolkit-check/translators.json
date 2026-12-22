@@ -74,7 +74,7 @@
         "contract",
         "library"
       ],
-      "count": "the sheet's `unstated`: { gaps, assisted }, counted in its banner and a line per component on stderr",
+      "count": "the sheet's `unstated`: { gaps, assisted }; facts the contract lacks counted in its banner and a line per component on stderr, tokens no collection names (kind token-collection) in that list and on their own stderr line",
       "gapTests": {
         "contract": "tools/component-contract/test-to-code.mjs#a fact the contract does not record is a gap: not written, counted once in the banner whatever the variants, apart from what CSS cannot say, and returned in the one shape",
         "library": "tools/component-contract/test-to-code.mjs#…and a button, a Selected and a Placeholder with a Value are never taken by their names: each drawn without, its setting named"
