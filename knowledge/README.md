@@ -59,6 +59,6 @@ The pages hold evidence and how-to, never opinion. Evidence means a spec, shippe
 
 Every item opens with a weight (`[required]`, `[strong]`, `[moderate]`, `[weak]`, `[contested]`); toolkit-standard §D 21 defines them.
 
-[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) alone says what each weight means and what moves an item along the scale. It also says what each asks of an agent, and which lines carry none. `check-standards` refuses an item with no weight, and an example with no source: a token named with nothing cited, or a table row resting on fewer than two systems.
+[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) alone says what each weight means and what moves an item along the scale. It also says what each asks of an agent, and which lines carry none. `check-standards` refuses an item with no weight. It also refuses an example with no source: a token named with nothing cited, or a table row on fewer than two systems.
 
 `node tools/shared/kb-quotes.mjs <page.md> --from main` checks new quotes against their sources.
