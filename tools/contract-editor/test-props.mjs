@@ -295,6 +295,33 @@ ok('a name the element or the framework keeps is warned of, with what and the na
   assert.deepEqual(problems('Chip', [d('Title', { default: 'a' })]), [], 'a warning stops nothing');
 });
 
+// swaps of one part, one for each size, are one prop in code (code-names.mjs mergedSwaps): the merged name is the one that clashes
+ok('swaps that merge are warned of by the name code gives them, on the first in the order they stand, and never where each stays its own', () => {
+  const swap = (figma, on) => ({ type: 'instance', figma, swaps: [on] }), icon = (by) => ({ kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'plus', ...(by && { swappedBy: by }) });
+  const size = { type: 'enum', values: ['s', 'm'], default: 's', figma: 'Size' };
+  const made = (props, anatomy, variants = [], more = {}) => recordSettings({ contract: 1, component: 'It', props: { size, ...props }, anatomy: { root: { kind: 'container' }, ...anatomy }, variants, ...more }, HOUSE);
+  const said = (c, turn = (x) => x, framework = 'react') => { const drafts = turn(fromContract(c).drafts), facts = nameFactsOf(c); return Object.fromEntries(drafts.map((d) => [d.name, nameClash(d, drafts, { facts, framework, fromCode: facts.coded })]).filter(([, w]) => w)); };
+  const code = (c) => argsOf(c, {}, JS, contractSettings(c)).props.map((x) => x.name);
+  const warned = 'title is an HTML attribute of every element. Code will use titleOption.';
+  const by = [{ when: { size: 'm' }, set: { 'icon.swappedBy': 'title20' } }], both = { title16: swap('Title (16)', 'icon'), title20: swap('Title (20)', 'icon') }, c = made(both, { icon: icon('title16') }, by);
+  assert.deepEqual([code(c), said(c)], [['size', 'titleOption'], { 'Title (16)': warned }]);
+  assert.deepEqual(said(c, (ds) => [...ds].reverse()), { 'Title (20)': warned }, 'moved first, it is the one that stays');
+  // renamed as it is typed, before it is saved
+  const icons = made({ icon16: swap('Icon (16)', 'icon'), icon20: swap('Icon (20)', 'icon') }, { icon: icon('icon16') }, [{ when: { size: 'm' }, set: { 'icon.swappedBy': 'icon20' } }]);
+  assert.deepEqual([code(icons), said(icons)], [['size', 'icon'], {}]);
+  assert.deepEqual(said(icons, (ds) => ds.map((d) => ({ ...d, name: d.name.replace('Icon', 'Title') }))), { 'Title (16)': warned });
+  // the next name code has free
+  const taken = made({ ...both, titleOption: { type: 'string', default: 'x', figma: 'Title option' } }, { icon: icon('title16') }, by);
+  assert.deepEqual([code(taken).includes('titleOption2'), /titleOption2\.$/.test(said(taken)['Title (16)'])], [true, true]);
+  // each its own: another glyph where each drives, one alone, and a prop that has the bare name already
+  const glyphs = made(both, { icon: icon('title16') }, [{ when: { size: 'm' }, set: { 'icon.swappedBy': 'title20', 'icon.key': 'other' } }]);
+  assert.deepEqual([code(glyphs), said(glyphs)], [['size', 'title16', 'title20'], {}]);
+  const one = made({ title16: both.title16 }, { icon: icon('title16') });
+  assert.deepEqual([code(one), said(one)], [['size', 'title16'], {}]);
+  const has = made({ ...both, title: { type: 'string', default: 'x', figma: 'Title' } }, { icon: icon('title16') }, by);
+  assert.deepEqual([code(has), said(has)], [['size', 'title16', 'titleOption'], { Title: warned }]);
+});
+
 // every name an owner says HTML, ARIA, the DOM, a framework or the generated function keeps, on every shape of component,
 // in every framework: the editor warns of exactly those the converter renames, and says the name it gives
 ok('the editor warns of a name exactly where code renames it, and says the same name', () => {

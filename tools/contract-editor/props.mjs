@@ -24,7 +24,7 @@ export const ONLY = ['both', 'figma', 'code'];
 import { camel, kebab, interactionStates, propIds, propKey, argId, valueIds, spellValue } from '../component-contract/layers.mjs';
 export { camel, kebab, interactionStates };
 import { takes, optionName } from '../shared/web-names.mjs';
-import { takenFrom, langOf, HANDLERS, UNSTATED } from '../shared/code-names.mjs';
+import { takenFrom, mergedSwaps, langOf, HANDLERS, UNSTATED } from '../shared/code-names.mjs';
 
 let next = 0;
 export const draft = (fields) => ({ name: '', type: 'string', values: [], default: null, axis: false, only: 'both', ...fields, uid: 'p' + (++next) });
@@ -281,19 +281,28 @@ export function fromContract(c) {
  * (to-markup-props.mjs nameFactsOf, sent by serve.mjs); of a component with none, a new one, only a name every element
  * takes counts. `framework`: the library's; with none stated, no framework's names. A warning, never a problem: the
  * contract keeps the name, and code takes `<name>Option`, said unless the component's names are code's own (`fromCode`).
+ * Swaps of one part, one for each size, are one prop there (mergedSwaps), warned of on the first, by the name code gives it.
  * Not said of a prop that is its element's own (a button's Disabled, a text field's Placeholder and Value), of a handler
  * of the DOM's (On click), which code passes on, nor of a prop Figma alone has.
  */
 export function nameClash(d, drafts = [], { facts = null, framework = null, fromCode = false } = {}) {
   if (!d.name.trim() || d.only === 'figma') return '';
-  const { elements = ['span'], callers = [], disabled = null, input = {}, none = [] } = facts || {};
-  if (d.was && none.includes(d.was)) return '';
+  const { elements = ['span'], callers = [], disabled = null, input = {}, none = [], swaps = {}, apart = [] } = facts || {};
+  const silent = (x) => !!x.was && none.includes(x.was);
+  if (silent(d)) return '';
   const all = drafts.some((x) => x.uid === d.uid) ? drafts.map((x) => (x.uid === d.uid ? d : x)) : [...drafts, d];
-  const nameOf = (x) => argId(propKey(all, x)), name = nameOf(d), lang = framework ? langOf(framework) : UNSTATED;
-  if (d.type === 'event' && HANDLERS.has(name)) return '';
+  const own = (x) => argId(propKey(all, x)), lang = framework ? langOf(framework) : UNSTATED;
+  if (d.type === 'event' && HANDLERS.has(own(d))) return '';
+  // (every prop code has an argument for, a part's swaps of a size each one of them, under the name it takes: the first)
+  const args = all.filter((x) => !silent(x) && !(x.type === 'event' && HANDLERS.has(own(x))));
+  const swap = (x) => (x.type === 'instance' && x.was && swaps[x.was]) || {}, at = new Map(args.map((x) => [propKey(all, x), x]));
+  const merged = mergedSwaps(args.map((x) => ({ key: propKey(all, x), name: own(x), part: swap(x).part || null, coded: swap(x).coded })),
+    (a, b) => { const [x, y] = [at.get(a).was, at.get(b).was]; return apart.some((p) => p.includes(x) && p.includes(y)); });
+  if (merged.some((m) => m.others.includes(propKey(all, d)))) return '';
+  const gone = new Set(merged.flatMap((m) => m.others)), nameOf = (x) => (merged.find((m) => m.key === propKey(all, x)) || { name: own(x) }).name, name = nameOf(d);
   const role = d.was ? input[d.was] : null;
   const hit = takenFrom({ name, type: d.type === 'slot' ? 'node' : role === 'value' ? 'value' : d.type, input: role, native: d.type === 'boolean' && name.toLowerCase() === disabled }, elements, lang);
-  const will = () => ` Code will use ${optionName(name, [...callers, ...all.filter((x) => x.uid !== d.uid).map(nameOf)])}.`;
+  const will = () => ` Code will use ${optionName(name, [...callers, ...args.filter((x) => x.uid !== d.uid && !gone.has(propKey(all, x))).map(nameOf)])}.`;
   // (the name its caller gives it by is never a prop of another meaning, whoever named it)
   if (callers.includes(name) && (!hit || fromCode)) return `${name} is the accessible name whoever places it gives.${will()}`;
   if (!hit) return '';

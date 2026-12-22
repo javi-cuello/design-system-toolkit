@@ -8,7 +8,7 @@ import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement } from '../shared/web-names.mjs';
-import { JS, PHP, phpStr, HANDLERS, passable, takenFrom } from '../shared/code-names.mjs';
+import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -437,6 +437,32 @@ export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || 
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
 export const propsOf = (c, library = {}, lang = JS, settings = HOUSE) => argsOf(c, library, lang, settings).props;
+/* The part an icon's swap fills, by which two are one prop in code; null for any other prop. */
+const swapPart = (x) => (x.type === 'icon' && (x.p.swaps || [])[0]) || null;
+/* Which two swaps of one part each stay their own prop (code-names.mjs mergedSwaps), as a test of two contract keys.
+   Two that each drive a layer drawn at one combination (an Icon and an Icon (selected), each on its own layer, both drawn
+   there; the layers of a size each, drawn at their own sizes only, still merge), at every combination the variants make
+   (to-code's combinations, layers.mjs expand: where a layer is drawn and its swappedBy there). And two whose layers draw
+   different glyphs where each drives (an Icon and an Icon (selected) on one layer, the selected variant handing it a
+   filled glyph; one that drives no layer has no glyph to differ): one prop would draw the first's glyph where the
+   second's is the design's. Worked out only when asked, where two swaps share a part. */
+function swapsApart(c) {
+  let drivers = null, glyphs = null;
+  const read = () => {
+    drivers = []; glyphs = new Map();
+    for (const w of combinations(c)) {
+      const es = Object.values(expand(c, w)).filter((e) => e && e.swappedBy);
+      drivers.push(new Set(es.map((e) => e.swappedBy)));
+      for (const e of es) glyphs.set(e.swappedBy, (glyphs.get(e.swappedBy) || new Set()).add(e.key || e.component));
+    }
+  };
+  const glyphsOf = (k) => [...(glyphs.get(k) || [])].sort().join('|');
+  return (k1, k2) => {
+    if (!drivers) read();
+    const g1 = glyphsOf(k1), g2 = glyphsOf(k2);
+    return drivers.some((d) => d.has(k1) && d.has(k2)) || !!(g1 && g2 && g1 !== g2);
+  };
+}
 /* The same, with each prop no argument is written for because of its name (`left`): { key, p, name, by }, `by` the prop
    that has the name, or null where the language can take none by it. unsaidOf says each. */
 export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
@@ -482,33 +508,17 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // an event: a DOM handler (onClick) is the element's own, typed by it and passed with the rest; another is a gap
     else if (p.type === 'event') { if (!HANDLERS.has(word)) out.push({ ...base, type: 'event' }); }
   }
-  // one icon in code where Figma keeps a swap for each size of one part (Icon (16), Icon (20)): the first stays, named
-  // without its size, and answers to each one's Figma name; the sheet sizes the icon. Never two swaps that each drive
-  // a layer drawn at one combination (an Icon and an Icon (selected), each on its own layer, both drawn there; the
-  // layers of a size each, drawn at their own sizes only, still merge): each stays its own prop. Every combination the
-  // variants make (to-code's combinations, layers.mjs expand: where a layer is drawn and its swappedBy there), worked
-  // out only where two swaps share a part
-  const icons = new Map();
-  let drivers = null;
-  const together = (k1, k2) => (drivers || (drivers = combinations(c).map((w) => new Set(Object.values(expand(c, w)).map((e) => e && e.swappedBy).filter(Boolean))))).some((d) => d.has(k1) && d.has(k2));
-  // (nor two whose layers draw different glyphs where each drives (an Icon and an Icon (selected) on one layer, the
-  // selected variant handing it a filled glyph; one that drives no layer has no glyph to differ): one prop would draw the
-  // first's glyph where the second's is the design's)
-  let glyphs = null;
-  const glyphsOf = (k) => { if (!glyphs) { glyphs = new Map(); for (const w of combinations(c)) for (const e of Object.values(expand(c, w))) if (e && e.swappedBy) glyphs.set(e.swappedBy, (glyphs.get(e.swappedBy) || new Set()).add(e.key || e.component)); } return [...(glyphs.get(k) || [])].sort().join('|'); };
-  for (const x of [...out]) {
-    const part = x.type === 'icon' && (x.p.swaps || [])[0];
-    if (!part) continue;
-    const first = icons.get(part);
-    if (!first) { icons.set(part, x); continue; }
-    const g1 = glyphsOf(first.key), g2 = glyphsOf(x.key);
-    if (together(first.key, x.key) || (g1 && g2 && g1 !== g2)) continue;
-    first.figmas = [...(first.figmas || [first.p.figma]), x.p.figma];
+  // one icon in code where Figma keeps a swap for each size of one part (code-names.mjs mergedSwaps, the contract
+  // editor's warning asks it too): the first stays, answers to each one's Figma name, and the sheet sizes the icon
+  const byKey = new Map(out.map((x) => [x.key, x]));
+  for (const m of mergedSwaps(out.map((x) => ({ key: x.key, name: x.name, part: swapPart(x), coded: x.coded })), swapsApart(c))) {
+    const first = byKey.get(m.key), rest = m.others.map((k) => byKey.get(k));
+    first.figmas = [first, ...rest].map((x) => x.p.figma);
     // (each swap it stands for, by its contract key: what the module's label says it answers to)
-    first.merged = [...(first.merged || [{ key: first.key, p: first.p }]), { key: x.key, p: x.p }];
-    out.splice(out.indexOf(x), 1);
+    first.merged = [first, ...rest].map((x) => ({ key: x.key, p: x.p }));
+    first.name = m.name;
+    for (const x of rest) out.splice(out.indexOf(x), 1);
   }
-  for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && !x.coded && bare && !out.some((y) => y.name === bare)) x.name = bare; }
   // one that clashes is <name>Option, for every name alike (code-standard rule 9), but one code
   // already has, which is never renamed (one the function binds for itself is bound beside it, JS.ref): its hook stays the attribute the sheet keys on
   const names = new Set(out.map((x) => x.name));
@@ -528,16 +538,21 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
    contract editor's warning, props.mjs nameClash, which asks takenFrom with it): its `elements`; the names its `callers`
    give an accessible name by; the id a boolean disables it by, lower case (`disabled`), or null; the props that are a
    text entry's own words (`input`: id to `placeholder` or `value`); those no argument is written for whatever they are
-   named (`none`: a pointer state, an entry's flag, a swap merged into another); and whether its names are code's own.
+   named (`none`: a pointer state, an entry's flag); its icons' swaps (`swaps`: id to the `part` each fills, and `coded`
+   where code named it) and which two of one part each stay their own prop (`apart`), so the page merges them by the same
+   mergedSwaps, in the order its drafts are in; and whether its names are code's own.
    Its settings recorded on it. Tested by contract-editor/test-props.mjs, name by name against argsOf. */
 export function nameFactsOf(c, library = {}) {
   const settings = settingsOfContract(c), { props, left } = argsOf(c, library, JS, settings), all = [...props, ...left], elements = elementsOf(c);
-  const axis = settings.disabledAxis && camel(settings.disabledAxis).toLowerCase(), has = new Set(all.map((x) => x.key));
+  const icons = all.flatMap((x) => (x.merged || [x]).map(({ key, p }) => ({ key, part: swapPart({ type: x.type, p }), coded: !!codeWord(c, p) }))).filter((x) => x.part), apart = swapsApart(c);
+  const axis = settings.disabledAxis && camel(settings.disabledAxis).toLowerCase(), has = new Set([...all, ...all.flatMap((x) => x.merged || [])].map((x) => x.key));
   return {
     elements, callers: callerNamesOf(c, library).map((x) => x.name), coded: namedByCode(c),
     disabled: axis && (entryOf(c) || takes(controlOf(c), 'disabled')) ? axis : null,
     input: Object.fromEntries(all.filter((x) => x.input || x.type === 'value').map((x) => [x.key, x.input || 'value'])),
     none: Object.entries(c.props || {}).filter(([k, p]) => p.type !== 'event' && !has.has(k)).map(([k]) => k),
+    swaps: Object.fromEntries(icons.map(({ key, part, coded }) => [key, { part, coded }])),
+    apart: icons.flatMap((x, i) => icons.slice(i + 1).filter((y) => y.part === x.part && apart(x.key, y.key)).map((y) => [x.key, y.key])),
   };
 }
 /* The props of a placed instance whose value names the component placed straight inside it, in any variant (a wrapper's

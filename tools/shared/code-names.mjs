@@ -83,3 +83,23 @@ export function takenFrom(x, elements, lang = JS) {
   for (const el of elements) { const hit = clashOf(x.name, isElement(el) || el.includes('-') ? el : 'div', lang.framework, { content: x.type === 'node' }); if (hit) return hit; }
   return null;
 }
+
+/* The swaps that are one prop in code: Figma keeps one for each size of one part (Icon (16), Icon (20)), code one icon.
+   `all`: the component's props in order, { key, name, part, coded }, `part` the part an icon's swap fills, null for any
+   other prop; `apart`: whether two of one part each stay their own (to-markup-props.mjs swapsApart). Each group:
+   { key, others, name }, `key` the first, which stays, `others` those merged into it, `name` its name in code: without
+   the size, unless code named it or another prop has that name. */
+export function mergedSwaps(all, apart = () => false) {
+  const first = new Map(), others = new Map(), gone = new Set();
+  for (const x of all) {
+    if (!x.part) continue;
+    const f = first.get(x.part);
+    if (!f) { first.set(x.part, x); others.set(x, []); } else if (!apart(f.key, x.key)) { others.get(f).push(x.key); gone.add(x.key); }
+  }
+  const names = new Map(all.filter((x) => !gone.has(x.key)).map((x) => [x.key, x.name]));
+  return [...first.values()].filter((x) => others.get(x).length).map((x) => {
+    const bare = x.key.replace(/\d+$/, '');
+    if (!x.coded && bare && ![...names.values()].includes(bare)) names.set(x.key, bare);
+    return { key: x.key, others: others.get(x), name: names.get(x.key) };
+  });
+}
