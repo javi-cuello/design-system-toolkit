@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, combinationCount } from './eval.mjs';
+import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, legQueue, combinationCount } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
@@ -3247,6 +3247,11 @@ if (installedChrome() != null) {
   const finish = (q, lanes) => { const free = Array(lanes).fill(0); for (const x of q) { free.sort((a, b) => a - b); free[0] += x.seconds; } return Math.max(...free); };
   const leg = [...Array.from({ length: 12 }, (_, i) => ({ folder: `c${i}`, contract: c(1), seconds: 120 })), { folder: 'nav', contract: c(86), seconds: 544 }];
   ok('queueLongestFirst: four lanes, twelve of 120s and one of 544s listed last end at 544s, not 904s', finish(leg, 4) === 904 && finish(queueLongestFirst([...leg]), 4) === 544, `${finish(leg, 4)} ${finish(queueLongestFirst([...leg]), 4)}`);
+  // (report 08cc3b82: written and tested, the order was called by no leg; the seconds are the last reading's own file's)
+  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-queue-')), at = (folder, seconds) => { const file = path.join(dir, `${folder}.json`); if (seconds != null) fs.writeFileSync(file, JSON.stringify({ seconds })); return { folder, contract: c(1), file }; };
+    const q = legQueue([at('quick', 5), at('slow', 500), at('never', null)]).map((x) => x.folder).join(' ');
+    ok('a leg reads its components by their last readings\' own time, longest first, and readSelf takes its queue so', q === 'never slow quick' && /const queue = legQueue\(todo\)/.test(readSelf.toString()), q);
+    fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 console.log(`${n} passed`);

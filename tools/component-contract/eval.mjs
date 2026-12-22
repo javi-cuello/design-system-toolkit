@@ -2675,6 +2675,9 @@ export function queueLongestFirst(todo) {
   const at = new Map(todo.map((x, i) => [x, i]));
   return todo.sort((a, b) => (time(b) === time(a) ? 0 : time(b) > time(a) ? 1 : -1) || combinationCount(b.contract) - combinationCount(a.contract) || at.get(a) - at.get(b));
 }
+/* A leg's queue as readSelf takes it: each { folder, contract, file } with its last reading's seconds, longest first. The
+   order had been written and tested and no leg used it (2026-12-22, report 08cc3b82). Tested by test-eval.mjs. */
+export const legQueue = (todo) => queueLongestFirst(todo.map((x) => ({ ...x, seconds: lastSeconds(x.file) })));
 
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
@@ -2699,7 +2702,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
     if (only.length && !only.includes(folder)) continue;
     const file = browser ? path.join(where.projectDir, 'parity', 'from-code', `${folder}.json`) : path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self', 'from-code', `${folder}.json`);
     if (changed && !browser && taken[folder] && taken[folder].inputs === keyOf(folder) && fs.existsSync(file)) { console.log(`${folder}: unchanged since its last reading`); continue; }
-    todo.push({ folder, contract });
+    todo.push({ folder, contract, file });
   }
   // (each component's refusal by its kind, from-code's `[refused: kind]`, or null where it was read or broke the run)
   let fails = 0, stopped = false;
@@ -2745,7 +2748,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // between components, with none running, the measuring lock goes to whoever waits for it and comes back (lock.mjs
   // yieldIfWanted): a run never keeps a slot for hours while a land or another measure queues
   const lock = await import('../shared/lock.mjs');
-  const queue = [...todo];
+  const queue = legQueue(todo);
   let running = 0, pausing = null;
   const pause = () => pausing || (pausing = (async () => {
     while (running) await new Promise((r) => setTimeout(r, 500));
