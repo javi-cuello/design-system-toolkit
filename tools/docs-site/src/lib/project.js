@@ -38,6 +38,7 @@ export const tokens = tool('tokens.cjs');
 // from the two scripts that do it, so the docs cannot name a property the
 // build does not write.
 const DTCG = require(join(TOOLKIT, 'tools/tokens/dtcg.js'));
+const { faceWeight } = require(join(TOOLKIT, 'tools/parity/values.mjs'));
 const build = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/build-tokens.mjs')).href);
 const fromSnapshot = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/from-snapshot.mjs')).href);
 // What the code has and how a name meets it: the toolkit's one reading, which
@@ -54,8 +55,9 @@ const breakpointsAt = () => (breakpointGroup === undefined ? (breakpointGroup = 
 export const sassName = (collection, v) => { const b = build.breakpointOf(pathOf(collection, v.name), (v.modes || Object.keys(v.values)).map((m) => (v.aliases[m] ? NaN : v.values[m])), breakpointsAt()); return b ? '$' + b : null; };
 /** The mixin a text style becomes: its path, slugged the same way. */
 export const mixinName = (style) => build.nameOf(pathOf('text-style', style));
-/** A Figma weight name as the CSS number the export writes ("Heavy" is 900). */
-export const fontWeight = (w) => DTCG.fontWeight(w) ?? 400;
+/** A Figma weight name as the CSS number the export writes ("Heavy" is 900, "Bold Italic" 700). A name
+    none knows draws at 400: the specimen's table prints the name itself beside it. */
+export const fontWeight = (w) => DTCG.fontWeight(w) ?? faceWeight(w).weight ?? 400;
 /** The CSS angle a Figma gradient angle becomes, from the token build — the
     docs drew the same paint styles with plain degrees, so a swatch and the
     shipped CSS disagreed at every diagonal. */

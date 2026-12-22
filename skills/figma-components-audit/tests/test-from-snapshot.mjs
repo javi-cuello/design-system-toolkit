@@ -37,10 +37,12 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("an instance whose values fit no stored variant is a gap, never the first variant", [said.filter((x) => x.startsWith("variant ")).length, i.children], [1, undefined]); }
 { const fx = fresh(), v = fx.specs[0].variants[0]; v.effects = ["DROP_SHADOW:spread"];
   v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Glyph / Star", instanceOfId: "x:1", instanceOfKey: "k" });
-  for (const s of fx.tokens.textStyles) s.weight = "Book";
+  for (const s of fx.tokens.textStyles) s.weight = "Poster";
   const f = factsFromSnapshot(input(fx));
   expect("a value taken by a rule is under assisted: a spread's size, another library's set name", [f.unstated.assisted["shadow spread"], f.unstated.assisted["set name"]], [["Button | " + v.name + " | /"], ["Glyph / Star"]]);
-  expect("another library's variant count, and a weight no name gives, are gaps", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight", "variant count"]); }
+  expect("another library's variant count, and a weight no name gives, are gaps", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight", "variant count"]);
+  const read = (w) => { for (const s of fx.tokens.textStyles) s.weight = w; const g = factsFromSnapshot(input(fx)); return [g.unstated.gaps.some((x) => x.kind === "font weight"), JSON.stringify(g.facts).match(/"fontWeight":(\d+)/)?.[1]]; };
+  expect("a weight is read by the one table, a slanted face by its weight", ["Demi Bold", "Bold Italic", "Italic"].map(read), [[false, "600"], [false, "700"], [false, "400"]]); }
 { const fx = fresh(), v = fx.specs[1].variants[0], placed = v.children[0], path = (fx.specs[1].figmaName || fx.specs[1].name) + " | " + v.name + " | /";
   v.children.push({ ...placed, name: "Second" });
   placed.props = v.children.at(-1).props = {};

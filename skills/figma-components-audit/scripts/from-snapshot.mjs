@@ -43,7 +43,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseColour as readColour } from '../../../tools/parity/values.mjs';
+import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -78,7 +78,6 @@ export const plainNote = (md) => String(md || '')
 const parseColour = (s) => { const c = typeof s === 'string' ? readColour(s) : null; return c && { r: c[0] / 255, g: c[1] / 255, b: c[2] / 255, a: c[3] }; };
 const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('='))
   .map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
-const WEIGHT = { thin: 100, extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 };
 // what the store writes for a paint that has no variable name: Figma's own type, an image's with its scale mode
 const PAINT_TYPE = /^(IMAGE|VIDEO|PATTERN|SOLID|GRADIENT_[A-Z]+)(:|$)/;
 const BOXED = new Set(['FRAME', 'COMPONENT', 'INSTANCE', 'RECTANGLE']);
@@ -218,7 +217,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         // a styled text's font bindings are its style's, as Figma reports them on the layer
         const sb = Object.fromEntries(Object.entries(st.bound || {}).map(([k, x]) => [k, { id: x.name + SEP + x.collection }]));
         o.textStyle = { id: 'S:' + st.name, name: st.name, boundVariables: sb, remote: !!st.remote };
-        o.fontSize = st.size; o.fontWeight = WEIGHT[String(st.weight || '').toLowerCase().replace(/\s/g, '')];
+        o.fontSize = st.size; o.fontWeight = faceWeight(st.weight).weight;
         if (!o.fontWeight) gap(at, 'font weight', `the text style's weight \`${st.weight}\` is no known weight name`);
         o.fontName = { family: st.family, style: st.weight };
         if (sb.fontFamily) bv.fontFamily = [sb.fontFamily];

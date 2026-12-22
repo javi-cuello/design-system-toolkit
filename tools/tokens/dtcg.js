@@ -147,7 +147,7 @@
   // The font-weight names: the DTCG format's own aliases, the one table (tools/parity/values.mjs WEIGHTS, read with require of
   // an ES module). This file no longer runs in Figma's sandbox (token export retired 2026-11-05), so it reads the table,
   // not a copy. The table is frozen: a caller cannot change it, and DTCG.WEIGHTS is that same object.
-  var WEIGHTS = require('../parity/values.mjs').WEIGHTS;
+  var VALUES = require('../parity/values.mjs'), WEIGHTS = VALUES.WEIGHTS;
 
   // Figma stores weight as a display string ("Semi Bold"). DTCG accepts a
   // number in [1,1000] or one of its own keywords — and "Semi Bold" is neither,
@@ -373,17 +373,23 @@
     var value = {};
     var bound = style.bound || {};
 
-    value.fontFamily = bound.fontFamily
-      ? refFor(pathFor(bound.fontFamily.collection, bound.fontFamily.name))
-      : String(style.fontFamily);
+    // (a member the snapshot could not read is omitted and said: never "undefined", null or a zero nobody set)
+    var missing = function (kind, what) { gaps.push({ at: style.name, kind: kind, why: what + ' could not be read: omitted' }); };
 
-    value.fontSize = bound.fontSize
-      ? refFor(pathFor(bound.fontSize.collection, bound.fontSize.name))
-      : dimension(style.fontSize, unit, rootSize);
+    if (bound.fontFamily) value.fontFamily = refFor(pathFor(bound.fontFamily.collection, bound.fontFamily.name));
+    else if (style.fontFamily) value.fontFamily = String(style.fontFamily);
+    else missing('font-family', 'the font family');
 
-    var w = bound.fontWeight
-      ? refFor(pathFor(bound.fontWeight.collection, bound.fontWeight.name))
-      : fontWeight(style.fontWeight);
+    if (bound.fontSize) value.fontSize = refFor(pathFor(bound.fontSize.collection, bound.fontSize.name));
+    else if (typeof style.fontSize === 'number') value.fontSize = dimension(style.fontSize, unit, rootSize);
+    else missing('font-size', 'the font size');
+
+    // (a style's weight is its face's name, slant and all: the weight is written, and the slant, which a DTCG
+    // typography token has no member for, is said)
+    var face = VALUES.faceWeight(style.fontWeight), w = fontWeight(style.fontWeight);
+    if (w === null && face.weight !== undefined) w = face.weight;
+    if (face.slant) gaps.push({ at: style.name, kind: 'font-style', why: 'the face "' + style.fontWeight + '" is slanted, which a DTCG typography token cannot say: omitted' });
+    if (bound.fontWeight) w = refFor(pathFor(bound.fontWeight.collection, bound.fontWeight.name));
     if (w === null) {
       gaps.push({ at: style.name, kind: 'font-weight', why: 'font weight "' + style.fontWeight + '" is not a DTCG weight: omitted' });
     } else value.fontWeight = w;
@@ -400,12 +406,13 @@
       value.lineHeight = bound.lineHeight ? refFor(pathFor(bound.lineHeight.collection, bound.lineHeight.name)) : lineRatio(lh, style.fontSize);
     }
 
-    // DTCG's typography requires all five members (Format 2025.10 §9.8): a
-    // style with no tracking has none, which is zero. A line height the
-    // snapshot could not measure stays omitted and named, never invented.
+    // DTCG's typography requires all five members (Format 2025.10 §9.8). No
+    // tracking is stored as zero and written so; one the snapshot could not
+    // read stays omitted and named, as a line height does, never invented.
     var ls = style.letterSpacing;
-    var px = !ls ? 0 : ls.unit === 'PERCENT' ? (ls.value / 100) * style.fontSize : ls.value;
-    value.letterSpacing = dimension(px, unit, rootSize);
+    var px = !ls ? NaN : ls.unit === 'PERCENT' ? (ls.value ? (ls.value / 100) * style.fontSize : ls.value) : ls.value;
+    if (typeof px === 'number' && isFinite(px)) value.letterSpacing = dimension(px, unit, rootSize);
+    else missing('letter-spacing', 'the letter spacing');
 
     var token = { $type: 'typography', $value: value };
     if (style.description) token.$description = style.description;
@@ -452,7 +459,7 @@
       offsetX: ref(b.offsetX) || dimension(effect.offset.x, unit, rootSize),
       offsetY: ref(b.offsetY) || dimension(effect.offset.y, unit, rootSize),
       blur: ref(b.radius) || dimension(effect.radius, unit, rootSize),
-      spread: ref(b.spread) || dimension(effect.spread || 0, unit, rootSize)
+      spread: ref(b.spread) || dimension(effect.spread, unit, rootSize)
     };
     if (effect.type === 'INNER_SHADOW') layer.inset = true;
     return layer;
@@ -472,6 +479,9 @@
       }
       // (a stack short of a layer is another shadow: the style is not written)
       if (!e.color && !(e.bound && e.bound.color)) return { token: null, warnings: warnings, gap: { at: style.name, kind: 'colour', why: 'the colour of layer ' + i + ' could not be read: the style is not written' } };
+      var held = e.bound || {}, at = e.offset || {};
+      var unread = [['offsetX', at.x], ['offsetY', at.y], ['radius', e.radius], ['spread', e.spread]].filter(function (f) { return !held[f[0]] && typeof f[1] !== 'number'; });
+      if (unread.length) return { token: null, warnings: warnings, gap: { at: style.name, kind: 'shadow', why: 'the ' + unread.map(function (f) { return f[0]; }).join(', ') + ' of layer ' + i + ' could not be read: the style is not written' } };
       layers.push(shadowLayer(e, opts));
     }
     if (!layers.length) return { token: null, warnings: warnings };

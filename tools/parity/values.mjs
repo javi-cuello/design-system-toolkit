@@ -243,6 +243,13 @@ export function figmaWeight(style) {
   const key = style.replace(/[\s_-]+/g, '').toLowerCase();
   return Object.hasOwn(WEIGHTS, key) ? WEIGHTS[key] : undefined;
 }
+/* A face's weight by its name, with its slant said beside it (a face may join its words, BoldItalic or Bold_Italic; an italic
+   alone, or Roman, is the regular weight's): never the font file's own weight class (Lucida Grande's Regular says 500). */
+export function faceWeight(style) {
+  const face = String(style ?? '').trim().replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'), slant = /\b(italic|oblique)\b/i.test(face);
+  const rest = face.replace(/\b(italic|oblique)\b/gi, '').trim();
+  return { weight: style ? figmaWeight(!rest || /^roman$/i.test(rest) ? 'Regular' : rest) : undefined, slant };
+}
 
 /* Where a physical longhand's value is written when Chrome cannot report it: { prop, side }, the shorthand whose values
    hold it and its place there (top, right, bottom, left; a corner's from the top left; a gap's row then column), as a

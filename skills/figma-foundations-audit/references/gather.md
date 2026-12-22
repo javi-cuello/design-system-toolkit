@@ -68,6 +68,7 @@ Each limit is reported, never hidden:
 | A placed part's component is not recorded, or two stored components share its name | `unstated.gaps` names the part (kind `parent`), and no component is credited with that parent |
 | Mode pins are not stored | The pin checks go under *Not checked* |
 | Page section cards are not stored | The template check goes under *Not checked*, since `from-snapshot.mjs` builds no `templates` |
+| No `parents` given, so the name walk ran | Each part it credited is named in `unstated.assisted.parent` |
 | A store older than plugin 0.34.0 strips a page prefix from a name | The component is named in `unstated.assisted.name`, and a name check over it is unchecked, never clean |
 | A store older than plugin 0.35.0 records no icon page | `iconComponents` returns those sources under `unplaced`, and the run says how many icons it could not place |
 

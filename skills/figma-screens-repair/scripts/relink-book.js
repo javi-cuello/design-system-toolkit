@@ -27,6 +27,7 @@
 const SPARE_MS = 10000;
 const LATE = "not reached in the call's time: run again";
 // (a person edits while a run judges: what was judged is read again right before its write, and offered where it moved)
+const UNREAD = /not judged: |not reached|could not be imported/;
 const MOVED = "not judged: changed while it was being judged, run again";
 const said = (e) => String((e && e.message) || e).slice(0, 160);
 // (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
@@ -73,7 +74,10 @@ async function account(screen, key, name, named, work) {
   let end, why = "not reached: the step ended before it";
   try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
   const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
-  return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
+  const offered = rows.filter((r) => !r.done).map((r) => r.row);
+  // (an offer the person picks from is no gap; one made because something could not be read or reached is)
+  const gaps = offered.filter((r) => UNREAD.test(r.why || "")).map((r) => ({ at: r.id, kind: r.field || r.what || "layer", why: r.why }));
+  return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered, unstated: { gaps, assisted: {} }, ...end };
 }
 
 // (`mark` stands for every difference of a part, those past the eighth too; of several judged options, each by its key)

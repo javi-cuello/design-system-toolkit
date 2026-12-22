@@ -329,9 +329,10 @@ export function toDtcgSnapshot(t) {
     // a browser lays out short of the pixels; dtcg.js lineRatio)
     lineHeight: typeof s.lineHeight !== 'number' ? { unit: 'AUTO' } : s.authored?.lineHeight?.unit === 'PIXELS' && typeof s.authored.lineHeight.value === 'number' ? { ...s.authored.lineHeight }
       : { unit: 'PERCENT', value: +(s.lineHeight * 100).toFixed(4) },
-    // Always, zero included: a stylesheet reading `var(--…-letter-spacing)`
-    // where nothing defines it drops the whole declaration.
-    letterSpacing: { unit: 'PERCENT', value: +((s.letterSpacing || 0) * 100).toFixed(4) },
+    // A stored zero is written: a stylesheet reading `var(--…-letter-spacing)`
+    // where nothing defines it drops the whole declaration. None stored is one
+    // the snapshot could not read, which dtcg.js omits and says.
+    letterSpacing: typeof s.letterSpacing === 'number' ? { unit: 'PERCENT', value: +(s.letterSpacing * 100).toFixed(4) } : null,
     bound: boundOf(s),
   }));
 
@@ -340,7 +341,7 @@ export function toDtcgSnapshot(t) {
     description: e.description || '',
     effects: (e.layers || []).map((l) => ({
       type: l.type, visible: true, color: figmaRgba(l.color), // (none read: a gap in dtcg.js, never black)
-      offset: { x: l.x, y: l.y }, radius: l.blur, spread: l.spread || 0,
+      offset: { x: l.x, y: l.y }, radius: l.blur, spread: l.spread,
       // The snapshot's names for the layer's fields; DTCG's shadowLayer reads
       // Figma's (offsetX, offsetY, radius). A foreign variable keeps the literal.
       bound: Object.fromEntries([['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]

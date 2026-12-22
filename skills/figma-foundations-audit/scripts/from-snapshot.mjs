@@ -244,6 +244,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
   }
 
   for (const n of names) if (!components.some((c) => c.page === n)) gap(n, 'page', 'no component on it reached the store');
+  // (credited by matching display names, not by the relation's owner)
+  const byWalk = given ? [] : components.filter((c) => c.parents.length).map((c) => c.name);
   return {
     facts: { pages, components },
     // Which derivation stood behind `parents`. `names` is the weaker one and
@@ -252,7 +254,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
     parentsFrom: given ? 'given' : 'names',
     // `assisted.name`: re-snapshot with plugin >= 0.34.0 and it empties. Until
     // it does, a name check over these is unchecked, not clean.
-    unstated: { gaps: [...gaps.values()], assisted: stripped.size ? { name: [...stripped] } : {} },
+    unstated: { gaps: [...gaps.values()], assisted: { ...(stripped.size && { name: [...stripped] }), ...(byWalk.length && { parent: byWalk }) } },
   };
 }
 

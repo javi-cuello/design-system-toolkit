@@ -602,6 +602,15 @@ test("a line height bound to a variable per mode is that mode's px over its size
   assert.equal(toDtcgSnapshot(held).unstated.gaps.filter((u) => /line height/.test(u.why)).length, 1);
 });
 
+test('a letter spacing or a spread the snapshot does not hold is a gap; a stored zero is written', () => {
+  const style = (name, more) => ({ name, family: 'Example Sans', weight: 'Regular', size: 16, lineHeight: 1.5, bound: {}, ...more });
+  const layer = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, color: '#112233' }, dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const { report } = writeDtcg({ collections: { C: { modes: ['Value'], values: { Value: { Ink: '#112233' } }, alias: {}, scopes: { Ink: ['ALL_FILLS'] } } },
+    textStyles: [style('Zero', { letterSpacing: 0 }), style('None', { letterSpacing: null })],
+    effects: [{ name: 'Flat', layers: [{ ...layer, spread: 0 }] }, { name: 'Raised', layers: [layer] }], paintStyles: [] }, dir);
+  assert.deepEqual(report.unstated.gaps.map((g) => [g.at.split('/').pop(), g.kind]).sort(), [['None', 'letter-spacing'], ['Raised', 'shadow']]);
+});
+
 test('a shadow whose colour cannot be read and a paint naming a variable the snapshot does not hold are gaps, neither written, never black', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
   const { report } = writeDtcg({ collections: { C: { modes: ['Value'], values: { Value: { Ink: '#112233' } }, alias: {}, scopes: { Ink: ['ALL_FILLS'] } } }, textStyles: [],

@@ -167,7 +167,7 @@ ok('and omitting it was reported',
   built.report.unstated.gaps.some(function (w) { return /AUTO/.test(w.why); }), built.report.unstated);
 // DTCG 2025.10 §9.8: the five members, all required, nothing else
 var noTracking = DTCG.typographyToken({ name: 'Plain', fontFamily: 'Inter', fontWeight: 'Regular', fontSize: 16,
-  lineHeight: { unit: 'PERCENT', value: 150 } }, {}).token;
+  lineHeight: { unit: 'PERCENT', value: 150 }, letterSpacing: { unit: 'PERCENT', value: 0 } }, {}).token;
 eq('a style with no tracking still carries letterSpacing, as zero', noTracking.$value.letterSpacing, { value: 0, unit: 'px' });
 eq('and its value holds exactly the spec\'s five members', Object.keys(noTracking.$value).sort(),
   ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight']);
@@ -372,9 +372,20 @@ var unmeasured = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans'
   lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 } });
 ok('an AUTO the collector could not measure is omitted and says so',
   unmeasured.token.$value.lineHeight === undefined && /could not be measured/.test(unmeasured.gaps[0].why), unmeasured.gaps);
-var unweighed = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Poster', fontSize: 16, lineHeight: { unit: 'PERCENT', value: 150 } });
+var unweighed = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Poster', fontSize: 16, lineHeight: { unit: 'PERCENT', value: 150 }, letterSpacing: { unit: 'PERCENT', value: 0 } });
 ok('a weight that is none DTCG knows is a gap, and no weight is written in its place',
   !('fontWeight' in unweighed.token.$value) && unweighed.gaps.length === 1 && unweighed.gaps[0].at === 'Body' && unweighed.gaps[0].kind === 'font-weight', unweighed);
+var LS0 = { unit: 'PERCENT', value: 0 }, LH = { unit: 'PERCENT', value: 150 };
+var faced = function (w) { var t = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: w, fontSize: 16, lineHeight: LH, letterSpacing: LS0 }); return [t.token.$value.fontWeight, t.gaps.map(function (g) { return g.kind; }).join()]; };
+eq('a slanted face keeps its weight, and the slant the token cannot say is a gap', ['Italic', 'Bold Italic', 'SemiBoldItalic', 'Bold', 'Poster Italic'].map(faced),
+  [[400, 'font-style'], [700, 'font-style'], [600, 'font-style'], [700, ''], [undefined, 'font-style,font-weight']]);
+var bare = DTCG.typographyToken({ name: 'Body', fontWeight: 'Regular', lineHeight: LH, letterSpacing: null });
+eq('a family, size or tracking that could not be read is omitted and named, never "undefined", null or 0',
+  [Object.keys(bare.token.$value).filter(function (k) { return k !== 'lineHeight'; }), bare.gaps.map(function (g) { return g.kind; })], [['fontWeight'], ['font-family', 'font-size', 'letter-spacing']]);
+var cast = function (o) { return DTCG.shadowToken({ name: 'Raised', effects: [Object.assign({ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 1 }, radius: 2, spread: 0 }, o)] }, {}); };
+eq('a shadow number that could not be read leaves the style unwritten, named; a zero and a bound one do not',
+  [cast({}), cast({ spread: undefined, bound: { spread: { collection: 'C', name: 's' } } }), cast({ spread: undefined }), cast({ offset: { y: 1 } }), cast({ radius: null })].map(function (t) { return [!!t.token, t.gap ? t.gap.why.split(' of ')[0] : '']; }),
+  [[true, ''], [true, ''], [false, 'the spread'], [false, 'the offsetX'], [false, 'the radius']]);
 var valueless = DTCG.buildFiles({ collections: [{ name: 'Space', modes: ['A', 'B'], defaultMode: 'A', variables: [{ name: 'gap', type: 'FLOAT', values: { A: 4 } }] }] }, {});
 eq('a variable with no value in a mode is a gap naming both, and that mode holds no token for it',
   [valueless.report.unstated.gaps, JSON.stringify(valueless.files[1].tokens)], [[{ at: 'Space/gap', kind: 'no-value', why: 'no value in mode B' }], '{}']);

@@ -68,7 +68,13 @@ globalThis.__PT_FACTORY = function () {
   // or in Figma, and swallowing it would name a healthy node as unreadable.
   let unread = new Map();
   const skip = (n, kind, e) => { unread.set(kind + ' ' + n.id, { at: n.id, kind, why: String(e && e.message || e) }); };
-  const unstated = () => ({ gaps: [...unread.values()], assisted: {} });
+  // A page whose order or labels rest on a rule, by kind: the order where no
+  // component carries its name, the labels where its scan ran out of time.
+  const unstated = (ordered = []) => {
+    const assisted = {};
+    for (const o of ordered) if (o.primaryGuessed) (assisted['primary-by-order'] = assisted['primary-by-order'] || []).push(o.page);
+    return { gaps: [...unread.values(), ...ordered.filter(o => !o.containmentScanned).map(o => ({ at: o.page, kind: 'containment', why: 'the scan ran out of time' }))], assisted };
+  };
   const GONE = /does not exist/;
   const gone = e => GONE.test(String(e && e.message || e));
   const safe = (n, fn, fallback) => { try { return fn(); } catch (e) { if (!gone(e)) throw e; skip(n, 'layer', e); return fallback; } };
@@ -579,7 +585,7 @@ globalThis.__PT_FACTORY = function () {
       page: pageName,
       primaryGuessed: prep.primaryGuessed,
       containmentScanned: prep.containmentScanned,
-      unstated: unstated(),
+      unstated: unstated([{ ...prep, page: pageName }]),
       tables: prep.comps.map((comp, i) => ({
         component: comp.name,
         subcomponent: prep.isSub(comp, i),
@@ -644,7 +650,7 @@ globalThis.__PT_FACTORY = function () {
         notes: rows.filter(r => r.values[3] !== '-').map(r => r.values[0] + ': ' + r.values[3])
       });
     }
-    return { page: pageName, primaryGuessed: prep.primaryGuessed, containmentScanned: prep.containmentScanned, tables: report, unstated: unstated() };
+    return { page: pageName, primaryGuessed: prep.primaryGuessed, containmentScanned: prep.containmentScanned, tables: report, unstated: unstated([{ ...prep, page: pageName }]) };
   };
 
   // Resumable so a long file can't be lost to an execution timeout.
@@ -680,7 +686,13 @@ globalThis.__PT_FACTORY = function () {
         error: r.error,
         tables: r.tables && r.tables.map(t => t.component + ' (' + t.rows + ')'),
         notes: r.tables ? [].concat(...r.tables.map(t => t.notes || [])) : undefined
-      }))
+      })),
+      unstated: done.reduce((all, { unstated: u }) => {
+        if (!u) return all;
+        all.gaps.push(...u.gaps);
+        for (const k of Object.keys(u.assisted)) all.assisted[k] = [...(all.assisted[k] || []), ...u.assisted[k]];
+        return all;
+      }, { gaps: [], assisted: {} })
     };
   };
 
@@ -691,7 +703,7 @@ globalThis.__PT_FACTORY = function () {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
     unread = new Map();
-    const problems = [], orderDisagreements = [], labelsUnchecked = [];
+    const problems = [], orderDisagreements = [], labelsUnchecked = [], ordered = [];
     let pages = 0, tables = 0, rows = 0;
 
     for (const page of figma.root.children) {
@@ -718,6 +730,7 @@ globalThis.__PT_FACTORY = function () {
       pages++;
       tables += found.length;
       const ord = opts.labels && cfg.labelBoolProp ? await orderComponents(page, comps) : null;
+      if (ord) ordered.push({ page: page.name, containmentScanned: ord.containmentScanned });
       if (ord && !ord.containmentScanned) labelsUnchecked.push(page.name);
       if (found.length !== comps.length) {
         problems.push(page.name + ': ' + found.length + ' tables vs ' + comps.length + ' components');
@@ -758,7 +771,7 @@ globalThis.__PT_FACTORY = function () {
         }
       }
     }
-    return opts.labels ? { pages, tables, rows, problems, orderDisagreements, labelsUnchecked, unstated: unstated() } : { pages, tables, rows, problems, orderDisagreements, unstated: unstated() };
+    return opts.labels ? { pages, tables, rows, problems, orderDisagreements, labelsUnchecked, unstated: unstated(ordered) } : { pages, tables, rows, problems, orderDisagreements, unstated: unstated() };
   };
 
   globalThis.PT = PT;

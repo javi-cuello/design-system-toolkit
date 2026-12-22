@@ -62,6 +62,7 @@ const load = (fig, { hangs = false } = {}) => {
   const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig), get = fig.getNodeByIdAsync;
   fig.getNodeByIdAsync = async (id) => (id === box.id ? Object.create(box, { paddingTop: { value: undefined } }) : get(id));
   const w = await L.relinkScreen(screen, candidates, { write: true }), row = w.offered.find((o) => o.field === 'paddingTop');
+  ok('…and it alone is a gap of the run: a value with two candidates is the person\'s to pick', JSON.stringify(w.unstated) === JSON.stringify({ gaps: [{ at: box.id, kind: 'paddingTop', why: row.why }], assisted: {} }) && w.offered.length > 1, JSON.stringify(w));
   ok('a value the design does not give: offered as not judged, never bound', !!row && row.why === 'not judged: its value cannot be read' && !row.candidates.length && !w.bound.some((b) => b.field === 'paddingTop') && !(box.boundVariables || {}).paddingTop, JSON.stringify(w));
 }
 {

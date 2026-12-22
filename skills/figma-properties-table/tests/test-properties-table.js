@@ -83,7 +83,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
 (async () => {
   const gone = () => { throw new Error('in get_children: The node (instance sublayer or table cell) with id I1:2;3:4 does not exist'); };
   const node = (props, children = []) => {
-    const n = Object.assign({ children }, props);
+    const n = Object.assign({ children, setProperties(o) { for (const k of Object.keys(o)) n.componentProperties[k] = { ...n.componentProperties[k], value: o[k] }; } }, props);
     children.forEach(c => { if (!Object.getOwnPropertyDescriptor(c, 'parent')) c.parent = n; });
     return n;
   };
@@ -111,6 +111,14 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   try { out = await PT.audit(); } catch (e) { threw = e.message; }
   ok(!threw, 'a broken instance layer does not end PT.audit (' + threw + ')');
   ok(out && JSON.stringify(out.unstated.gaps.map(g => [g.at, g.kind])) === '[["I1:2;3:4","layer"]]' && /does not exist/.test(out.unstated.gaps[0].why), 'the skipped layer is named once in unstated.gaps, by its id');
+  {
+    // the page is applied through PT.apply: what applyPage could not read, and the order it took by rule, reach the caller
+    delete globalThis.PT;
+    const run = factory(); let n = 0;
+    run.applyPage = async (page) => ({ page, tables: [], unstated: { gaps: [{ at: 'g' + n++, kind: 'layer', why: 'x' }], assisted: { 'primary-by-order': [page] } } });
+    const all = await run.apply({ pages: ['A', 'B'] });
+    ok(JSON.stringify(all.unstated) === '{"gaps":[{"at":"g0","kind":"layer","why":"x"},{"at":"g1","kind":"layer","why":"x"}],"assisted":{"primary-by-order":["A","B"]}}', 'PT.apply carries every page\'s unstated (' + JSON.stringify(all.unstated) + ')');
+  }
   ok(out && out.tables === 1 && !out.problems.some(p => /no title|matches no component/.test(p)), 'the table beside it is still read and its title still matched');
   // Only "does not exist" is a broken layer (review S13): any other error is a
   // fault, and naming it as unreadable would hide it behind a green audit.
@@ -251,6 +259,24 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     const l3 = await factory().audit({ labels: true });
     delete globalThis.PT;
     const p3 = await factory().plan('Chip group');
+    ok(!('primary-by-order' in p3.unstated.assisted), 'a page whose component carries its name is not marked as ordered by rule');
+    {
+      const now = Date.now; let t = 0; Date.now = () => (t += 7000);
+      try {
+        delete globalThis.PT;
+        const late = await factory().plan('Chip group');
+        delete globalThis.PT;
+        const lateAudit = await factory().audit({ labels: true });
+        ok(late.containmentScanned === false && [late, lateAudit].every(r => r.unstated.gaps.some(g => g.at === 'Chip group' && g.kind === 'containment')), 'a containment scan that ran out of time is a gap on its page, by plan and by audit');
+      } finally { Date.now = now; }
+      const [chips] = globalThis.figma.root.children.filter(p => p.name === 'Chip group'); chips.name = 'Elsewhere';
+      delete globalThis.PT;
+      const by = await factory().plan('Elsewhere'); chips.name = 'Chip group';
+      ok(by.primaryGuessed && JSON.stringify(by.unstated.assisted) === '{"primary-by-order":["Elsewhere"]}', 'an order no component name settles is marked, by page (' + JSON.stringify(by.unstated) + ')');
+      delete globalThis.PT;
+      const w3 = await factory().applyPage('Chip group').catch(e => ({ threw: e.message }));
+      ok(w3.unstated && w3.unstated.gaps.some(g => g.at === '9:5' && g.kind === 'main component'), 'applyPage names it too (' + JSON.stringify(w3).slice(0, 200) + ')');
+    }
     ok([l3, p3].every(r => r.unstated && r.unstated.gaps.some(g => g.at === '9:5' && g.kind === 'main component')), 'a main the containment scan cannot read is named in unstated.gaps, by audit and by plan');
   }
   // A14: detect reads the slot it measured. A table holding an earlier slot of

@@ -16,7 +16,7 @@
  * normal (css-flexbox-1 §8.3); a block-level box's auto width fills its container, its auto height is its content's
  * (css2 §10.3.3, §10.6.3); an inline-level box (inline-flex) shrinks to fit.
  */
-import { splitTop, parseGradient, COLOUR, WEIGHTS, figmaWeight, weightName, radialOf, parseRadial } from '../parity/values.mjs';
+import { splitTop, parseGradient, COLOUR, WEIGHTS, faceWeight, weightName, radialOf, parseRadial } from '../parity/values.mjs';
 export { radialOf };
 import { stopPositions } from '../parity/schema.mjs';
 import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
@@ -404,13 +404,7 @@ export function typeOfValue(v) {
 }
 // (a value in the form's shape, parsed or not: never a style's name, so never written as one)
 export const looksLikeValue = (v) => /^literal \d+(?:\.\d+)?\/\d/.test(word(v));
-/* A face's weight by its name, as the contract says it (a face may join its words, BoldItalic or Bold_Italic; an italic
-   alone, or Roman, is the regular weight's): never the font file's own weight class (Lucida Grande's Regular says 500). */
-export function faceWeight(style) {
-  const face = word(style).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'), slant = /\b(italic|oblique)\b/i.test(face);
-  const rest = face.replace(/\b(italic|oblique)\b/gi, '').trim();
-  return { weight: style ? figmaWeight(!rest || /^roman$/i.test(rest) ? 'Regular' : rest) : undefined, slant };
-}
+export { faceWeight };
 export function typeFromFigma(n) {
   const size = n.fontSize;
   const { weight: w, slant } = faceWeight(n.fontStyle);

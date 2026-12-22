@@ -445,6 +445,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
 
   const walked = factsFromSnapshot(snap, T);
   expect('with nothing supplied it walks the names, and says so', walked.parentsFrom, 'names');
+  expect('and marks each part so credited', walked.unstated.assisted.parent, ['_Bit']);
   expect('and finds the parent that way',
     walked.facts.components.find((c) => c.name === '_Bit').parents, ['Card']);
 
@@ -452,6 +453,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   // credits a parent the names could not have reached.
   const supplied = factsFromSnapshot(snap, T, { parents: { '_Bit': ['Toolbar'] } });
   expect('a supplied relation is used as given', supplied.parentsFrom, 'given');
+  expect('and nothing is marked as taken by name', supplied.unstated.assisted, {});
   expect('and the name walk does not run beside it',
     supplied.facts.components.find((c) => c.name === '_Bit').parents, ['Toolbar']);
   expect('a component the caller said nothing about gets no parents',
