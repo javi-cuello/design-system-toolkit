@@ -1,6 +1,6 @@
 # Component contract
 
-This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it for intent, not pixels.
+This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it.
 
 ## Status
 
@@ -149,6 +149,7 @@ split by job: import the first name only
 to-markup.mjs   to-markup-props.mjs    what it reads off a contract
                 to-markup-insides.mjs  what a placed component draws
                 to-markup-build.mjs    the element tree
+                to-markup-when.mjs     when a part draws, simplified
                 to-markup-write.mjs    the tree written out
 eval.mjs        eval-causes.mjs        rows folded to causes
                 eval-compare.mjs       what counts as the same

@@ -1,6 +1,6 @@
 # Shared
 
-Small libraries that more than one tool imports, each defined once. A file one tool uses lives in that tool's folder.
+Small libraries more than one tool imports, each defined once. A file one tool uses lives in its folder.
 
 ## Status
 
@@ -59,12 +59,12 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
-| `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) makes work better, in numbers per land and per branch |
+| `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and still be one land. It has no imports, for folders a skill takes whole |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
 | `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks. Project work goes to main. |
-| `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
+| `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
 | `busy.mjs` | CPU load for a test or repro "under load", which never outlives its run |
@@ -89,8 +89,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `built.mjs` | what a test's copy of the tree leaves out |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |
-| `web-names.mjs` | the names HTML, ARIA, CSS and each framework keep, and whether a prop's name is one |
-| `code-names.mjs` | the names a generated component function binds, per language, and the name a prop gives way to |
+| `web-names.mjs` | names HTML, ARIA, CSS and frameworks keep |
+| `code-names.mjs` | names a generated component binds |
 | `text-units.js` | line height and spacing per font size |
 | `knowledge.mjs` | the knowledge pages for an interface file |
 | `kb-quotes.mjs` | each quote on a knowledge page, checked against the page it cites |

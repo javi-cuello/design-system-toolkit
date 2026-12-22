@@ -1,6 +1,6 @@
 # Toolkit check
 
-The checks that keep the toolkit itself honest. They make sure the standards stay consistent and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at the end of a piece of work. The commands `bin/check` and `bin/closing` run them.
+The checks that keep the toolkit itself honest. They make sure the standards stay consistent and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at a piece's end. `bin/check` and `bin/closing` run them.
 
 ## Use
 
@@ -17,13 +17,13 @@ bin/closing                                            # what is open across the
 |---|---|
 | `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
-| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red; each step is told when it began and its ceiling. Its flags, --workers, --limit, --durations and --state, are explained in its header. |
+| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red. Flags: --workers, --limit, --durations, --state (its header). |
 | `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part of a step skips before the kill. |
-| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red is the project's own, a warning; another blocks. |
+| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red only warns; another blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
 | `principles.mjs` | The principles' parts and numbers (§D 0). `--check` compares by item with main's, bar §C clause D's trade. |
-| `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work left untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills the headless Chromes the toolkit started whose run is gone. |
+| `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills headless Chromes left by a run that is gone. |
 | `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15). A debt main lacks fails. So does a round-trip converter with no same-output case (§D 23), or a translating skill with no gap case (skill-standard §A clause M). |
 | `twins.mjs` | Warns when two projects each wrote the same job, before the toolkit owns it. |
 | `readability.mjs` + `readability.json` | Every README and skill reads plainly (§D 22, skill-standard §A clause I). |
@@ -41,7 +41,7 @@ bin/closing                                            # what is open across the
 | `review.md` | What the fourteen-day independent review checks (§D 11), point by point. |
 | `closing.mjs` | The end-of-work pass (§D 13). `--queue` prints, as JSON, what was left for later since the last periodic review. Its slow reads (each project's gate plan, main's CI) start together, for the hook's 20 s. Other machines' `wip/*` branches it says from the daily review's list, never reading origin. Its `plansOwed` names what plans owe (§D 28): an owner, an estimate per stage, a done plan's removal. |
 | `route-callers.mjs` | The places that read the route to Figma themselves instead of asking `tools/shared/figma-route.mjs` (report 4067e459's R3 measure); exit 1 while any is left. |
-| `multigrep.mjs` | Which tracked files name which fixed strings, all needles in one pass. It says what `git grep -l -F` says for each; `closing.mjs` asks it which deleted files are still named. |
+| `multigrep.mjs` | Which tracked files name which fixed strings, as `git grep -l -F` says, in one pass; `closing.mjs` asks it which deleted files are still named. |
 | `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. Each daily start first runs `bin/status --machines` under its lock. It keeps the list for closing and notifies a new `wip/*` branch. |
 | `route-probe.mjs` | Which skill a request reaches (`review.md` point 22). |
 | `test-outside-lists.mjs` | No script types by hand a list of names the web platform keeps (§D 15). `--count` says how many it refuses. |
