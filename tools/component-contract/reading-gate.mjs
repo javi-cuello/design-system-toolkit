@@ -254,6 +254,10 @@ const run = (args, { env, timeout }) => new Promise((done) => {
   // (the group, not the child: a child that left on SIGTERM can leave its own children ignoring it)
   c.on('close', (status) => { live.delete(c.pid); clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, before, stdout: out, stderr: err }); });
 });
+/* A read the machine refused, by the system's own error code, whatever words its reader puts before it (selfKeys' "could
+   not be read", store.cjs' "does not parse", none): too many files open, an i/o fault, a file busy. A folder where a file
+   should be, or one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
+export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY): /.test(String(said || ''));
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], t0 = Date.now() }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own)
   const compsOf = (leg) => (Array.isArray(components) ? components : components[leg] || []);
@@ -274,9 +278,9 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
     // (1: a component not read, a finding its count says; 2 or more: the run broke. 2 is eval's own refusal of what the
     // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base; a signal or
-    // another code is the machine's, a skip, and so is a file the system would not open (eval's selfKeys, by its error
-    // code), which says nothing of the project)
-    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 && !/ could not be read: E[A-Z]+\b/.test(r.stderr) };
+    // another code is the machine's, a skip, and so is a file the system had no room or time to open, wherever eval read
+    // it (unopened), which says nothing of the project)
+    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 && !unopened(r.stderr) };
     // (none recorded, or none readable: unknown, so no gap of this leg is unmoved)
     try { refusals[leg] = records ? JSON.parse(fs.readFileSync(outcomes, 'utf8')) : null; } catch { refusals[leg] = null; }
     // (eval stopped after three failures in a row: what it left unread says nothing, so this leg's refusals are unknown)
