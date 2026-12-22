@@ -1981,6 +1981,13 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   ok('draw: …and the second one published alone draws it again', runs.length === 2 && /library file ICONS was published since/.test(said), { runs, said });
   unanswered = 'tag'; go(P('p3')); go(P('p3'));
   ok('draw: …a drawing made on the retry pass records the version too', !runs.length, runs);
+  // (kept only on a check that answered it stands: one it was not asked about is no answer, but one this run drew needs none)
+  said = go(P('p3'), { scratch: { stands: {}, version: null } });
+  ok('draw: a drawing whether it still stands was not asked of is drawn again, said so, never kept on trust', runs.length === 2 && /whether it is still in F was not checked: .*tag/.test(said), { runs, said });
+  said = go(P('p3'), { scratch: { stands: {}, version: null }, redrawn: new Set(['tag']) });
+  ok('draw: …one this run\'s own first pass drew is kept', JSON.stringify(runs) === '["chip"]', { runs, said });
+  said = go(P('p3'), { scratch: { why: 'Figma answered 403' }, redrawn: new Set(['tag']) }); process.exitCode = 0;
+  ok('draw: …and a file that could not be read stops the pass the run fell back to too, unless this run drew all it would keep', !runs.length && /stopped, nothing more drawn: 1 drawing\(s\)/.test(said) && (go(P('p3'), { scratch: { why: 'Figma answered 403' }, redrawn: new Set(['tag', 'chip']) }), !runs.length && process.exitCode !== 1), { runs, said });
   // the version is the keep's alone: a stored reading that holds none, or another, is no more stale than before it was recorded
   const stale = () => measure(where, [], { figma: figmaInputs(where, [], S) }).legs.figma.tag.stale;
   { const with_ = stale(), t = taken(); t.figma.tag.published = { L: 'other' }; fs.writeFileSync(file, JSON.stringify(t)); const other = stale(); delete t.figma.tag.published; fs.writeFileSync(file, JSON.stringify(t));
@@ -2008,13 +2015,15 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(spec), ['Tag'])));
   fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag', page: 'Tags' } } }));
   fs.writeFileSync(path.join(home, 'design-system-context.md'), `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { GOODLIB: { name: 'good', draw: { scratch: 'GOODSCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+  // (a drawing recorded there, so whether it stands is asked; Figma refuses that read)
+  fs.mkdirSync(path.join(home, 'round-trip')); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { into: 'GOODSCRATCH' } } })); fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], ...walkOf('9:1') }));
   const stand = path.join(R, 'stand.mjs');
   fs.writeFileSync(stand, `import { registerHooks } from 'node:module'; import fs from 'node:fs';
 const say = (l) => fs.writeSync(1, l + '\\n'), as = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 globalThis.said = say; globalThis.draws = 0;
-globalThis.fetch = async (u) => { u = String(u); if (/\\?depth=1&/.test(u)) return new Response('{"document":{}}'); say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')); return new Response(JSON.stringify(/\\/versions/.test(u) ? { versions: [{ id: 'v1', created_at: '2026-01-01' }] } : { meta: { components: [{ updated_at: 'p1' }], styles: [] } }), { status: 200 }); };
+globalThis.fetch = async (u) => { u = String(u); if (/\\/nodes\\?|plugin_data/.test(u)) return new Response('{}', { status: 403 }); if (/\\?depth=1&/.test(u)) return new Response('{"document":{}}'); say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')); return new Response(JSON.stringify(/\\/versions/.test(u) ? { versions: [{ id: 'v1', created_at: '2026-01-01' }] } : { meta: { components: [{ updated_at: 'p1' }], styles: [] } }), { status: 200 }); };
 const stands = {
-  './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => { said('DRAW ' + JSON.stringify(o.published || null)); if (++draws === 2) process.exit(0); return 'cloud'; };"),
+  './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => { said('DRAW ' + JSON.stringify(o.published || null)); said('SCRATCH ' + JSON.stringify(o.scratch) + ' ' + (o.redrawn instanceof Set)); if (++draws === 2) process.exit(0); return 'cloud'; };"),
   '../figma-audit/probe.mjs': as("export const world = () => ({}); export const probe = async () => [{ check: 'library', ok: true, warn: true, said: 'an import never answered' }];"),
   './cloud-draw.mjs': as("export const startBroker = async () => ({ port: 1, stop() {}, spent: async () => null }); export const brokered = () => null; export const cloudExec = () => async () => 1; export const productionFile = () => false;"),
 };
@@ -2024,6 +2033,8 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', TOOLKIT_DRAW_ROUTE: '', FIGMA_TOKEN: 't' } });
   const lines = r.stdout.split('\n'), draws = lines.filter((l) => l.startsWith('DRAW ')), asked = lines.filter((l) => /^ASKED GOODLIB\/versions/.test(l));
   ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && JSON.stringify(draws) === JSON.stringify(Array(2).fill('DRAW {"GOODLIB":{"id":"p1"}}')) && asked.length === 1, r.stdout + r.stderr);
+  const given = lines.filter((l) => l.startsWith('SCRATCH '));
+  ok('eval --draw: the cloud\'s draw is told, as the bridge\'s is, that the file could not be read and what this run drew', given.length === 2 && given[0] === given[1] && /"why":"Figma answered 403.*true$/.test(given[1]), r.stdout + r.stderr);
   fs.rmSync(R, { recursive: true, force: true }); }
 
 // eval.mjs --draw itself, keeping what stands: a drawing is kept only while the file drawn into still holds its set, read once

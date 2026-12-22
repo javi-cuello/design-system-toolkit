@@ -575,9 +575,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
         console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
         drawnNow.clear(); undrawn.clear(); process.exitCode = codeBefore; // (the bridge pass's failures are drawn again here, so only this pass's own count)
-        // (the first pass said what the file's version told, and stopped had it kept anything unread: what this one keeps
-        // beyond that pass was drawn by it)
-        ended = draw(where, label, into, argv, { ...given, scratch: scratch && { stands: scratch.stands || {} } });
+        // (the same answer on what stands, and what the first pass drew, `redrawn`, which that answer is from before)
+        ended = draw(where, label, into, argv, given);
       }
     } catch (e) { thrown = e; }
     if (fallBroker) { fallBroker.stop(); fallBroker = null; }

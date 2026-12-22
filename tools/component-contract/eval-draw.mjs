@@ -280,8 +280,8 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
     if (placedHidden.has(folder)) return 'a private part a component asked for places';
     let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
     // (by what it would draw and the walk alone: the rest is measured at each report. A reading that kept no walked
-    // drawing names no set to look for in the file, so it is never kept; a set the read was not asked for was drawn
-    // after it, by this run's own first pass)
+    // drawing names no set to look for in the file, so it is never kept. Kept only where the read answered that its set
+    // stands: one it was not asked about is drawn again, unless this run's own first pass drew it, after the read)
     const set = drawnSetOf(back);
     if (t.kept) return 'its last drawing was not finished or not read back';
     if (t.into !== into) return `last drawn into ${t.into ? `another file (${t.into})` : 'a file not recorded'}`;
@@ -289,18 +289,19 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
     const moved = drawingMoved(t.drawnFrom, from[folder]);
     if (moved) return moved;
     if (!set) return 'its reading kept no walked drawing';
-    return publishedMoved(t.published, published) || (!scratch ? 'the file drawn into was not read in this run' : !scratch.why && scratch.stands[set] === false ? 'deleted from the scratch file' : null);
+    return publishedMoved(t.published, published) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set] === true ? null : scratch.stands[set] === false ? 'deleted from the scratch file' : `whether it is still in ${into} was not checked`);
   };
-  const kept = new Set();
+  const ownDraw = (f) => !!redrawn && redrawn.has(f), kept = new Set();
   for (const x of asked) { const why = whyDrawn(x); if (why) again.set(x.folder, why); else kept.add(x.folder); }
   const drawn = (f) => asked.some((x) => x.folder === f) && !kept.has(f);
   for (let moved = true; moved;) { moved = false; for (const f of [...kept]) { const g = [...closureOf(lib, [f])].find((g) => g !== f && drawn(g)); if (g) { kept.delete(f); again.set(f, `it places ${g}, drawn in this run`); moved = true; } } }
-  if (kept.size && scratch.why) { console.log(`stopped, nothing drawn: ${kept.size} drawing(s) would be kept, and whether they are still in ${into} could not be read (${scratch.why}): run again, or with --redraw to draw every one`); process.exitCode = 1; return 'unread'; }
+  const unasked = scratch && scratch.why ? [...kept].filter((f) => !ownDraw(f)) : [];
+  if (unasked.length) { console.log(`stopped, nothing ${redrawn && redrawn.size ? 'more ' : ''}drawn: ${unasked.length} drawing(s) would be kept, and whether they are still in ${into} could not be read (${scratch.why}): run again, or with --redraw to draw every one`); process.exitCode = 1; return 'unread'; }
   for (const why of retry ? new Set(again.values()) : []) { const of = [...again].filter(([, w]) => w === why).map(([f]) => f); console.log(`${of.length} drawn${why === NONE_YET ? '' : ' again'}, ${why}: ${of.join(', ')}`); }
   if (kept.size) console.log(`${kept.size} kept: no library published since each was drawn; ${UNSEEN}${published[into] ? '; nor a change not published in the library\'s own file, which this run draws into' : ''}`);
   // (the whole file's version: what moved it is not known, a drawing of ours saved late or a hand edit)
   { const was = ((readTimes(where.projectDir).files || {})[into] || {}).version;
-    if (kept.size && was && scratch.version && scratch.version !== was) console.log(`${into} was changed since its version was last noted after a draw (${was}, now ${scratch.version}): hand edits to the kept drawings are not checked`); }
+    if (kept.size && was && scratch && scratch.version && scratch.version !== was) console.log(`${into} was changed since its version was last noted after a draw (${was}, now ${scratch.version}): hand edits to the kept drawings are not checked`); }
   // (a *.tmp a killed write left in the round-trip folder, swept: writeKept's temp files, <file>.<pid>.tmp)
   try { for (const f of fs.readdirSync(dir)) if (/\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
   // (what each drawing records: the versions read, one not read left out, so the next run takes it as unknown)
