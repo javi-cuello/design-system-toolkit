@@ -24,6 +24,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { registeredFiles } from './draw-target.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
@@ -48,20 +49,14 @@ export const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(
    is where the run draws (a library drawn in itself: the drawing writes its pages there anyway, and without kept parts
    no drawing fits a call; 2026-12-06, three libraries drawn in their own files refused every component). */
 export const keepsIn = (fileKey, { libKey, into }) => fileKey !== libKey || fileKey === into;
-/* Whether a file is one of a project's own registered files (its library, screens or docs file, under the projects
-   root): a run that kept its parts or answers there clears them when it ends, success or failure (§D 29; 2026-12-11:
+/* Whether a file is one of a project's own registered files (its library, screens or docs file, draw-target.mjs
+   registeredFiles): a run that kept its parts or answers there clears them when it ends, success or failure (§D 29; 2026-12-11:
    three runs left 289 and 298 entries in two screens files). Keeping during the run stays: the drawing's and the
    snapshot's code fits no single call without it. `registered` is the projects' keys, read once per process. */
 let productionKeys = null;
 export function productionFile(fileKey, registered = null) {
   if (registered) return registered.has(fileKey);
-  if (!productionKeys) {
-    productionKeys = new Set();
-    try {
-      const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
-      for (const p of P.projects().list) for (const f of Object.values(p.files || {})) for (const e of P.entries(f)) if (e && e.key) productionKeys.add(e.key);
-    } catch { /* no registry: nothing is known production, said by no file */ }
-  }
+  productionKeys ||= registeredFiles().registered;
   return productionKeys.has(fileKey);
 }
 /* A part ends after a line whose hash ends in this many zero bits, or at PART characters. */

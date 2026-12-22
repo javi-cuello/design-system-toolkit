@@ -68,7 +68,7 @@ import { hashOf, contracts } from './official.mjs';
 import { warnings } from '../shared/figma-route.mjs';
 import { drawRoute, chooseRoute } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { drawFacts, drawTargetRefusal } from './draw-target.mjs';
+import { drawFacts, drawRefusal } from './draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
@@ -86,8 +86,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* Ends the run, saying why, where `into` is not the file `label`'s components may be drawn into (draw-target.mjs). */
 function refuseDrawInto(label, into) {
-  const facts = drawFacts(label), why = facts.error || drawTargetRefusal({ into, ...facts });
-  if (why) { console.error(`refused: ${label}: ${why}`); process.exit(2); }
+  const no = drawRefusal(label, into);
+  if (no) { console.error(`refused: ${no}`); process.exit(2); }
 }
 export { fieldOf, accountSpent, ACCOUNT_RC, outputLines, failureLine, readingKey, withReadings, withKinds, readingKeysNow, reportView, markRepeated, readTimes, causes, mechanisms, shapeKey, stageCauses, PHASE_DETAIL_MAX, UNTOUCHED_NOT_COMPUTED, stagePhases, phaseLines, mechanismEntries, nearest, figmaGap, GAPS, unboundProps, notComparedOf, ownedRows, openedIn, openedFor, ownColourRows, gapOf, leftToCode } from './eval-causes.mjs';
 export { INPUTS, COMPLEMENT, assistClass, classified, unsaidNote, notStrictOf, notStrictWhy, identifiedNote, DEFINITIONS, DEFINITION_VERSION, definitionSource, rewriteHint, staleContracts, staleTokens, unknownNames, panelNames, reportScope, libraryBehind, behindRefusal, routeMoved, figmaStale, skippedAsInvalid, unofferedRows, measure, isSame, isSameApartFromSkipped, isStrict, isSameApartFromForeign, isSameApartFromLibrary, NAMED_GAPS, isSameApartFromGaps, ROW_KINDS, textWidthRounded, scaledTextWidthRounded, combinationAnatomies, rowKinds, counts, unaccepted } from './eval-compare.mjs';

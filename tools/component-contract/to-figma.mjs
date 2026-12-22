@@ -50,6 +50,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
+import { drawRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 
@@ -5354,15 +5355,15 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
 };
 /* Whether a screen may be drawn into `into`, the one gate of the screens leg (eval.mjs --screens and to-figma --screen
    both ask it): a project's library is never drawn into (the user, 2026-12-10); its registered screens file only in
-   place, asked so (--in-place, the screens skill's ask); any other file it registers never; a copy always. The refusal's
-   words, or null. */
-export function screenTargetRefusal(where, label, into, { inPlace = false } = {}) {
+   place, asked so (--in-place, the screens skill's ask); any other file it or another project registers never; a copy
+   always. `facts`: the registered files (draw-target.mjs). The refusal's words, or null. */
+export function screenTargetRefusal(where, label, into, { inPlace = false, facts = registeredFiles() } = {}) {
   const keysOf = (f) => [].concat(f || []).map((x) => x && x.key).filter(Boolean);
   const files = where.files || {};
   if (keysOf(files.library).includes(into)) return `${into} is ${label}'s library: the screens leg never draws into a library`;
   if (keysOf(files.screens).includes(into)) return inPlace ? null : `${into} is ${label}'s registered screens file (production): the screens leg draws into a copy of it; drawing in place is the screens skill's, asked with --in-place`;
   if (Object.values(files).flatMap(keysOf).includes(into)) return `${into} is one of ${label}'s registered files (production), not its screens file: never drawn into`;
-  return null;
+  return registeredRefusal(into, facts);
 }
 /* The scratch file's owner as a file claimed before the claim moved to shared plugin data (2026-12-04) holds it: its
    private plugin data, which only the bridge reads; the claim is written shared from then on. */
@@ -5974,6 +5975,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const where = contractRouter.layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (screenAt) { const no = screenTargetRefusal(where, label, into, { inPlace: inPlaceAsked }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+  // (a component drawn new, the scratch file's alone; --patch is the editor's confirmed update of the library)
+  if (run && !screenAt && !target) { const no = drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
   // version of the file first: drawn here it would overwrite with nothing to go back to)
   if (screenAt && sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
