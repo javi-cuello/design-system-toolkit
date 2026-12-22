@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
-import { offersOf } from '../scripts/offers.mjs';
+import { offersOf, picksOf } from '../scripts/offers.mjs';
 import { commentedNodes, foreignGiven, relinkRules, relinkScript } from '../scripts/session.mjs';
 import { publishedKeys } from '../../../tools/shared/screens-session.mjs';
 
@@ -18,6 +18,7 @@ const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const script = (f) => fs.readFileSync(path.join(HERE, '..', 'scripts', f), 'utf8');
 const walkSrc = fs.readFileSync(path.join(ROOT, 'tools/shared/screens-walk.js'), 'utf8');
+const RELINK = new Function(script('relink-book.js'))();
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
 const solid = (r) => [{ type: 'SOLID', visible: true, opacity: 1, color: { r, g: 0, b: 0 } }];
@@ -255,8 +256,52 @@ const btn = () => component('btn');
   ok('…one that throws: offered, naming it', !threw.replaced.length && /Button \/ Size=sm: .*broken/.test(first(threw).why), JSON.stringify(threw));
   const none = await setUp([detached('1:2', 'set')], [v('a', 'Size=sm', 0.1), v('b', 'Size=md', 0.2)]).run();
   const each = offersOf({ rows: [{ rule: 'screen-detached', ...none }] }, {}).groups[0].alternatives;
-  ok('…one alternative a variant, each with its own difference', each.map((x) => x.rank + ' ' + x.name).join() === '1 Button / Size=sm,1 Button / Size=md' && each.every((x) => /^fills .*the first of its differences$/.test(x.off)), JSON.stringify(each));
-  ok('…none: offered with how each differs', !none.replaced.length && first(none).differs.map((d) => d.variant + ' ' + d.field).join() === 'Button / Size=sm fills,Button / Size=md fills', JSON.stringify(none));
+  ok('…one alternative a variant, each with its own difference', each.map((x) => x.rank + ' ' + x.name + ' ' + x.key).join() === '1 Button / Size=md b,1 Button / Size=sm a' && each.every((x) => /^(Button )?fills /.test(x.off)), JSON.stringify(each));
+  ok('…none: offered with how each differs', !none.replaced.length && /none of the 2 variants looks the same/.test(first(none).why) && first(none).candidates.map((c) => c.name + ' ' + c.unlike + ' ' + c.differs[0].field).join() === 'Button / Size=md 1 fills,Button / Size=sm 1 fills', JSON.stringify(none));
+}
+{
+  // (one that differs, picked: the offer names the difference, the pick is held to it)
+  const near = (extra) => detached('1:2', 'btn', { fills: solid(0.51), ...extra });
+  const pickOn = (rows, take) => { const o = offersOf({ rows: [{ rule: 'screen-detached', ...rows }] }, {}); o.groups[0].pick = take; return picksOf(o); };
+  const go = async (make, comps, take, { then = () => {}, write = true, stale = null } = {}) => {
+    const dry = await setUp([make()], comps()).run(), picks = pickOn(dry, take), f = make(), t = setUp([f], comps()); if (stale) stale(f); then(t);
+    return { dry, f, t, r: await t.run({ write, picks }) };
+  };
+  const one = () => [btn()], d = await go(near, one, 'btn', { write: false });
+  ok('a near one picked, dry: would be replaced, saying what differs, nothing touched', d.r.dry && d.r.replaced.length === 1 && d.r.replaced[0].pick === 'Button' && d.r.replaced[0].differs[0].field === 'fills' && d.t.screen.children[0] === d.f && d.f.visible && d.t.clean(), JSON.stringify(d.r));
+  const w = await go(() => near({ children: layers({ words: 'Save' })('1:2') }), one, 'btn'), i = w.t.screen.children[0];
+  ok('…written: an instance in its place, the frame\'s words kept, its colour the component\'s', w.r.written && w.r.replaced[0].pick === 'Button' && i.type === 'INSTANCE' && i.children[0].characters === 'Save' && JSON.stringify(i.fills) === JSON.stringify(solid(0.5)) && w.f.removed && w.t.clean(), JSON.stringify(w.r));
+  const s = await go(near, one, 'btn', { stale: (f) => { f.opacity = 0.4; } });
+  ok('…the frame changed since: offered again, the pick refused', !s.r.replaced.length && /changed since the pick/.test(first(s.r).refused) && s.t.screen.children[0] === s.f && s.t.clean(), JSON.stringify(s.r));
+  const u = await go(near, one, 'btn', { then: (t) => { const put = t.screen.insertChild; t.screen.insertChild = function (k, c) { put.call(this, k, c); if (this === t.screen) c.opacity = 0.5; }; } });
+  ok('…one that shows more than was picked on the screen: undone, the frame back', u.r.restored === true && !u.r.written && !u.r.stop && /opacity/.test(u.r.left.why) && u.t.screen.children[0] === u.f && u.f.visible && u.t.clean(), JSON.stringify(u.r));
+  const lost = async (make) => { const dry = await setUp([make()], one()).run(), a = offersOf({ rows: [{ rule: 'screen-detached', ...dry }] }, {}).groups[0].alternatives; const f = make(), t = setUp([f], one()), r = await t.run({ write: true, picks: { 'screen-detached|1:2|': { take: 'btn', name: 'Button', shown: RELINK.shown(first(dry)), screen: '1:1' } } }); return { dry, a, f, t, r }; };
+  for (const [name, make, what] of [
+    ['words no property carries', () => { const f = near(); f.children[2] = text('Hint', '1:2;h', 'Typed', { visible: true }); return f; }, /Hint/],
+    ['a layer the component has not', () => { const f = near(); f.children.push(text('Extra', '1:2;x', 'Mine')); return f; }, /Extra/],
+    ['a hidden layer the component has not', () => { const f = near(); f.children.push(text('Extra', '1:2;x', 'Mine', { visible: false })); return f; }, /Extra/],
+  ]) {
+    const l = await lost(make);
+    ok('…' + name + ': offered with no key, said, and refused though picked by hand', first(l.dry).lost.some((x) => what.test(x)) && !l.a[0].key && /would lose/.test(l.a[0].off) && !l.r.replaced.length && /would lose what the frame holds/.test(first(l.r).refused) && l.t.screen.children[0] === l.f && l.f.visible && l.t.clean(), JSON.stringify([l.dry, l.a, l.r]));
+  }
+  const v = (key, name, fill) => component(key, { name, set: 'set', fill }), ofSet = () => detached('1:2', 'set');
+  // (its card hugs it and is centred by the screen: a wider component moves the card, which is no miss)
+  const inCard = () => {
+    const f = near({ x: 0, y: 0, layoutSizingHorizontal: 'HUG' }), wide = btn(); wide.look.width = 120; wide.look.layoutSizingHorizontal = 'HUG';
+    const lay = (c) => { Object.defineProperty(c, 'width', { configurable: true, enumerable: true, get() { return Math.max(0, ...this.children.filter((y) => y.visible !== false).map((y) => y.width)); }, set() {} }); Object.defineProperty(c, 'x', { configurable: true, enumerable: true, get() { return this.parent && this.parent.name === 'Home' ? (400 - this.width) / 2 : 0; }, set() {} }); c.cloneHook = lay; };
+    const card = F('FRAME', 'Card', '1:4', { layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', children: [f] }); lay(card);
+    return { card, t: setUp([card], [wide], { screenIs: { layoutMode: 'VERTICAL', width: 400 } }) };
+  };
+  const c1 = inCard(), c2 = inCard(), rc = await c2.t.run({ write: true, picks: pickOn(await c1.t.run(), 'btn') });
+  ok('…one that makes its hugging parent wider, which the screen then centres: written', rc.written && c2.card.width === 120 && c2.card.x === 140 && c2.card.children[0].type === 'INSTANCE', JSON.stringify(rc));
+  const far = await go(ofSet, () => [v('a', 'Size=sm', 0.1), v('b', 'Size=md', 0.2)], 'b');
+  ok('a variant picked from its set', far.r.written && far.t.screen.children[0].comp.key === 'b' && far.r.replaced[0].to === 'Button / Size=md' && !far.r.replaced[0].candidates, JSON.stringify(far.r));
+  const alike = await go(ofSet, () => [v('a', 'Size=sm', 0.5), v('b', 'Size=md', 0.5)], 'a');
+  ok('…one of several that look the same', alike.r.written && alike.t.screen.children[0].comp.key === 'a', JSON.stringify(alike.r));
+  const gone = setUp([ofSet()], [v('b', 'Size=md', 0.2)]), no = await gone.run({ write: true, picks: Object.fromEntries(Object.entries(pickOn(far.dry, 'a'))) });
+  ok('…a variant no longer published: refused, nothing written', !no.replaced.length && !!first(no).refused && gone.clean(), JSON.stringify(no));
+  const f = near(), t = setUp([f], one(), { hangs: true }), blind = await t.run({ write: true, importMs: 50, picks: pickOn(d.dry, 'btn') });
+  ok('…one Figma never answered on: the answer stands, unread, not refused', !blind.replaced.length && first(blind).to === null && !first(blind).refused && t.screen.children[0] === f, JSON.stringify(blind));
 }
 {
   // (the instance looks the same on the clone, and shifts on the screen)

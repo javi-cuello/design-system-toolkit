@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.21.0** — history in CHANGELOG.md.
+**Version 1.22.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -78,7 +78,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **A detached frame.** Its component comes from the key Figma keeps on the frame, never from its name. When that key is a set's, every variant is tried, and exactly one must look the same.
 - **What it carries.** The instance takes the frame's place, name, sizing and modes. Each text, boolean and swap property takes what the frame's own layer at the same place shows.
 - **A detached frame that is offered.** One with a prototype link on it, in it or to it. One inside an instance, a component drawn on the screen or a grid, fixed while its parent scrolls, or holding another detached frame. One a comment is pinned to, a text's link points at, a measurement is drawn on, or a dev resource is attached in. One holding a kind of layer the comparison does not cover.
-- **What the instance would lose.** Every property of every layer is compared, hidden layers too, from one table (`TABLE` in `relink-detached.js`). Any difference, or a property that cannot be read, offers the frame and names it.
+- **What the instance would lose.** Every property of every layer is compared, hidden layers too, from one table (`TABLE` in `relink-detached.js`). Any difference, or a property that cannot be read, offers the frame and names it. One that differs can be picked (*Near matches*).
 - **The frame goes last.** It is hidden while its instance is read back in its place, and removed only once the two are equal. That is one step with no wait in it, so a closed plugin should leave no hidden frame (unproven in Figma). On a miss the frame is shown first, then the instance goes. A miss after the frame is gone stops the run, and the version saved before the write holds the frame.
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
 - **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
@@ -101,7 +101,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 | A number | Its distance to the variable's value |
 | A colour | How near it looks (OKLab), up to 0.03 and at the same alpha, as the components audit does |
 | A text | How many of family, weight, size, line height and letter spacing differ, then the size |
-| A part or a detached frame | The component it names, with what would differ |
+| A part or a detached frame | The component it names, or its set's variants, by how many differences each has |
 | A variable or text style from another library | The official one of its name first, then as a number, a colour or a text |
 
 - **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
@@ -113,7 +113,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **Every pick is answered for.** It is on its layer's row, or in `unused` with why. Rank a run again and the picks still standing come with it: on their groups, or under `answered`. Leave that part as it is. The layer may be gone or already fixed, or its step did not run.
 - **A part from another library.** One that shows differently can be picked. Where no component has every property of its name, the nearest in the set of that name are offered, fewest unlike properties first. The write is held to what the clone showed in the dry run, and swapped back on any other result.
 - **Nothing set is lost.** The words, properties, slot content, bindings and prototype links the screen set must all come through the swap. An alternative that would lose one has no key to pick; its `off` names what goes, and the person replaces it by hand.
-- **By hand.** A detached frame that differs takes only "keep".
+- **A detached frame.** One that differs can be picked too, each variant with its own differences where the frame names a set. What a designer put in the frame must come through: words, added layers, links, a nested part's own properties, hidden layers among them. A replacement that would lose one has no key to pick, and a pick by hand is refused.
 
 ## Moving to another library
 
@@ -143,7 +143,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 1. The audit and this revert and report, in place.
 2. Exact relinks, and moving screens to another library (`--to-library`). Unbound values, texts, parts and detached frames are built (*Exact relinks*), and so is `--to-library` (*Moving to another library*). The move has run on stand-ins only.
 
-3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for values and texts (*Near matches*). A detached frame that differs can only be kept.
+3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for every relink (*Near matches*).
 
 ## Decisions
 
@@ -183,7 +183,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 | `scripts/session.mjs` | Prints the script a session runs through `figma_execute`: the shared walk and its judge (`tools/shared/screens-walk.js`), then the repair |
 | `scripts/relink-book.js` | What the relink steps share: one row for every layer the finder named, each import held to a time |
 | `scripts/relink-look.js` | What the two steps that replace a layer share: all a layer shows, how two looks differ, the clone they are judged on |
-| `scripts/relink-detached.js` | `relinkDetached`: each detached frame replaced by an instance of its component, when a clone shows it equal |
+| `scripts/relink-detached.js` | `relinkDetached`: each detached frame replaced by an instance of its component, when a clone shows it equal or the person picked it |
 | `scripts/relink.js` | `relinkScreen`: each unbound value bound to its one variable; `relinkForeignVariables`: each variable from another library swapped for the official one. Both read back |
 | `scripts/relink-text.js` | `relinkTexts`: each unstyled text given its one text style; `relinkForeignStyles`: each style from another library swapped for the official one. Both read back |
 | `scripts/relink-foreign.js` | `relinkForeign`: each part from another library swapped for the official one its clone shows equal |

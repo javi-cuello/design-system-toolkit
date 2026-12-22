@@ -327,7 +327,7 @@ Runs: node tests/test-offers.mjs. Tried on the offered rows of a dry run on the 
 
 The person answers the group of sevens with the 8 variable, the text with a style, and another group with "keep". One layer is edited before the run.
 
-Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a detached frame that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
+Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or one with no key, is refused before Figma is reached. A write that does not show the picked value is put back.
 
 A frame or a part holding a kept layer is offered, never swapped. A pick whose layer is gone, or fixed since, is listed in `unused`. One on a layer not reached in time says that. Ranked again, a kept group still says "keep".
 
@@ -358,3 +358,11 @@ A file whose screens use one library is moved to another with `--to-library`. So
 Pass: every audited screen is looked at, one with no finding included. A difference with one official match of its name comes back already picked, and says it was filled in. Two of one name, a near variant and a refused answer are left to the person. A "keep" stands. Tokens of another library, a second `--library` and a missing key are refused before anything runs.
 
 Runs: node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.
+
+## P38 · A detached frame that differs, picked
+
+Frames detached from the official button. One has another colour, one has words the component has no property for, one has a hidden layer added. One came from a set where no variant looks the same, another where two do. Source: "Leave screen repair perfect", 2026-12-22.
+
+Pass: the recoloured one is offered with its difference. Picked, it is planned in the dry run, then replaced, its words kept. The ones that would lose words or a layer have no key and say what goes; a pick given by hand is refused. A set's variants come with the fewest differences first, and each can be picked by its key. A frame changed since the pick is offered again. A write that shows anything else is undone, the frame back in its place. A library that does not answer leaves the pick standing. A wider component in an auto-layout parent may move, and is no miss.
+
+Runs: node tests/test-relink-detached.mjs, node tests/test-relink-foreign.mjs, node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.

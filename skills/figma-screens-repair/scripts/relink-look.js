@@ -8,6 +8,9 @@
 //   differencesOf(a, b, placed) → [{ layer, at, field, from, to, inSlot }] between two looks, empty when they are the same
 //   cloneOn(page, host) → a clone of `host` on the throwaway page, in the screen's mode context
 //   setProps(node, want) → the properties set on an instance; what did not take, as differences
+//   saidOf({ why } | { all, lost }) → what a row says of one judged replacement: { why } or { lost?, differs?, more?, mark? }
+//   placedAs(host, before, after) → whether a layer must stand where it stood: not where its own parent lays it out and it
+//     takes another size
 //   shown, setOf, nameOf, baseOf, OWN, COMPARED, MAX_DIFFS
 
 const MAX_DIFFS = 8;
@@ -156,4 +159,16 @@ async function cloneOn(page, host) {
   return clone;
 }
 
-return { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, lookNow, mainsIn, differencesOf, setProps, cloneOn };
+// (`mark`, all the differences as one short string, those past the eighth too)
+const markOf = (all) => { let h = 0x811c9dc5; for (const ch of JSON.stringify(all.map((d) => [d.at === null ? d.layer : d.at, d.field, d.from, d.to]))) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); };
+function saidOf(j) {
+  if (j.why) return { why: j.why };
+  const more = j.all.length - MAX_DIFFS;
+  return { ...(j.lost.length && { lost: j.lost.slice(0, MAX_DIFFS) }), ...(j.all.length && { differs: j.all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from: short(from), to: short(to) })), ...(more > 0 && { more }), mark: markOf(j.all) }) };
+}
+function placedAs(host, before, after) {
+  const p = host.parent, a = before.layers[0].fields, b = after.layers[0].fields;
+  return !(p && p.layoutMode && p.layoutMode !== "NONE" && host.layoutPositioning !== "ABSOLUTE" && (a.width !== b.width || a.height !== b.height));
+}
+
+return { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, lookNow, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs };

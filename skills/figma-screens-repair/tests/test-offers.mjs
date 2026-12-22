@@ -98,7 +98,15 @@ test('layers that came back with no row are said, and so are the differences pas
   assert.deepEqual(offersOf({ rows: [{ rule: 'screen-text', id: '1:0', offered: [], short: '2 of the 3 layers' }] }, given).notJudged, [{ screen: '1:0', rule: 'screen-text', why: '2 of the 3 layers' }]);
   const part = (o) => offersOf({ rows: [{ rule: 'screen-detached', id: '1:0', offered: [{ id: '1:1', layer: 'B', from: 'B', to: 'Button', why: 'w', more: 3, ...o }] }] }, given).groups[0].alternatives.at(-1).off;
   assert.match(part({ differs: [{ layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /, and 3 more$/);
-  assert.match(part({ differs: [{ variant: 'Size=sm', layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /3 more variants were tried/);
+});
+test('a detached frame that differs is picked by key; one that would lose words, by none; a long value is cut', () => {
+  const of = (o) => offersOf({ rows: [{ rule: 'screen-detached', id: '1:0', offered: [{ id: '1:1', layer: 'B', from: 'B', to: 'Button', why: 'w', ...o }] }] }, given).groups[0].alternatives;
+  const differs = [{ layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }], C = (name, unlike, o) => ({ name, key: name, unlike, differs, ...o });
+  assert.deepEqual(of({ take: 'k', differs }).map((a) => [a.key, a.off]), [['k', 'opacity 1 → 0']]);
+  assert.deepEqual(of({ candidates: [C('sm', 1), C('md', 1), C('lg', 2)] }).map((a) => [a.rank, a.key]), [[1, 'sm'], [1, 'md'], [3, 'lg']]);
+  const [lost] = of({ take: 'k', differs, lost: ['words on Label'] });
+  assert.ok(!lost.key && /would lose .*words on Label/.test(lost.off), lost.off);
+  assert.ok(of({ take: 'k', differs: [{ layer: 'B', at: '', field: 'text', from: 'x'.repeat(500), to: 'y' }] })[0].off.length < 120);
 });
 {
   const part = (o) => row({ from: 'Button', to: 'Button', why: 'the official one shows it differently', ...o }), C = (name, key, o) => ({ name, key, off: 'height 30 → 32', ...o });

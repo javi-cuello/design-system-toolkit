@@ -76,7 +76,7 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   const o = await offers(), bad = (pick, more) => { const c = JSON.parse(JSON.stringify(o)); c.groups[0].pick = pick; if (more) c.groups[0].alternatives.push(...more); try { picksOf(c); return ''; } catch (e) { return e.message; } };
   ok('a pick that is no alternative is refused', /none of its alternatives/.test(bad('S/99')));
   ok('a name two alternatives share is picked by its key', /pick one by its key/.test(bad('S/8', [{ name: 'S/8', key: 'other' }])) && bad('other', [{ name: 'S/8', key: 'other' }]) === '');
-  ok('a detached frame that differs is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
+  ok('a part whose replacement would lose something has no key, so is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
 }
 {
   // (met live 2026-12-22: a text bound to variables, and a picked style of another size that holds the very same ones)

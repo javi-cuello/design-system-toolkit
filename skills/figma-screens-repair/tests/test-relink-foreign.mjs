@@ -229,6 +229,14 @@ const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pic
   ok('a picked one that shows something else than its clone did: swapped back, said', !w.written && w.restored === true && i.comp.key === 'old' && i.width === 100 && i.children[0].x === 12, JSON.stringify(w));
 }
 {
+  // (the screen centres it: the picked one is wider, so it stands elsewhere, which is no miss)
+  const i = instance('1:2', component('old')), t = setUp([i], [component('new', { pad: 16 })]);
+  const lay = (x) => { Object.defineProperty(x, 'width', { configurable: true, enumerable: true, get() { return this.comp.key === 'new' ? 120 : 100; }, set() {} }); Object.defineProperty(x, 'x', { configurable: true, enumerable: true, get() { return this.parent === t.screen ? (400 - this.width) / 2 : 0; }, set() {} }); };
+  lay(i); i.cloneHook = (x) => { wireAll(x); lay(x); }; t.screen.layoutMode = 'VERTICAL';
+  const w = await t.run({ picks: pickOne(await t.run(), 'new'), write: true });
+  ok('a picked one of another size where the screen lays it out: written, moved by the layout', w.written && i.comp.key === 'new' && i.x === 140, JSON.stringify(w));
+}
+{
   const i = instance('1:2', component('old')), picks = pickOne(await setUp([i], [component('new', { pad: 16 })]).run(), 'new'), t = setUp([i], [component('new', { pad: 20 })]), w = await t.run({ picks, write: true });
   ok('the library\'s part changed since the pick: offered again, saying so', !w.swapped.length && /changed since the pick/.test(first(w).refused) && i.comp.key === 'old', JSON.stringify(w));
 }

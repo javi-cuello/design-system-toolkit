@@ -17,7 +17,7 @@
 // is back as it was, `stop` when it is not.
 
 const said = RELINK.said;
-const { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, mainsIn, differencesOf, setProps, cloneOn } = LOOK;
+const { OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
 
 // (the one official component of that name: the set's name and the same property=value pairs in any order, or the
 // component's own name where neither is in a set)
@@ -152,9 +152,6 @@ async function judge(page, host, node, component, props, own, set) {
     return { before, after, all: [...gone, ...differencesOf(before, after, false)], lost: [...gone.map((d) => d.field + " (" + d.from + ")"), ...await lostOn(twin, set)] };
   } finally { try { clone.remove(); } catch (e) { /* the page goes with it */ } }
 }
-// (a judged one as its row says it; `mark`, all its differences as one short string, those past the eighth too)
-const markOf = (all) => { let h = 0x811c9dc5; for (const ch of JSON.stringify(all.map((d) => [d.at === null ? d.layer : d.at, d.field, d.from, d.to]))) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); };
-const saidOf = (j) => (j.why ? { why: j.why } : { ...(j.lost.length && { lost: j.lost.slice(0, MAX_DIFFS) }), ...(j.all.length && { differs: j.all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })), ...(j.all.length > MAX_DIFFS && { more: j.all.length - MAX_DIFFS }), mark: markOf(j.all) }) });
 const whyOf = (j, nested) => (j.lost.length ? "the swap would lose what the screen set: " + j.lost[0] : j.all.some((d) => d.inSlot) ? "holds slot content the swap does not keep the same" : nested ? "nested inside another instance, and the swap changes what it shows" : "the swap changes what the screen shows");
 
 // (the outermost instance around a layer, itself where none; `slot`: false where the nearest one holds it as its own
@@ -220,7 +217,7 @@ async function relinkForeign(screen, official, opts) {
       // A miss is swapped back and ends the screen)
       try {
         const gone = await swapTo(node, component, props), now = await lookOf(host, node, own), m = await node.getMainComponentAsync();
-        const d = [...gone, ...differencesOf(j.after, now, true)][0], lost = (await lostOn(node, on.set))[0];
+        const d = [...gone, ...differencesOf(j.after, now, placedAs(host, j.before, j.after))][0], lost = (await lostOn(node, on.set))[0];
         if (!m || m.id !== component.id || now.unread.length || d || lost) throw new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")");
         book.done(f, taken); any = true;
       } catch (e) {

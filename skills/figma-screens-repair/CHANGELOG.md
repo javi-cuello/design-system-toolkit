@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.22.0 (2026-12-22): a detached frame that differs can be picked, a set's nearest variants included. The write is held to what the clone showed. One that would lose words, layers or links from the frame has no key. A picked part of another size may move where its parent lays it out.
 - 1.21.0 (2026-12-22): `--to-library <file key>` moves every audited screen to one library. What shows the same is relinked. Each other part, variable and text style with one official match of its name comes back already picked, to read and edit. Tokens of another library are refused.
 - 1.20.0 (2026-12-22): `--relink --library` also swaps a variable or text style from another library for the official one of its name, where the layer shows the same. Any other is offered with ranked alternatives, and can be picked.
 - 1.19.0 (2026-12-22): a part from another library that shows differently can be picked, nearest variants of its set included. The write is held to what the clone showed. An alternative that would lose anything the screen set cannot be picked, and says what goes.

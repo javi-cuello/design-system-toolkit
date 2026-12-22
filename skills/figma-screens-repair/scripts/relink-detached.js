@@ -1,22 +1,24 @@
 // figma-screens-repair — scripts/relink-detached.js (step 2, exact relinks: a frame detached from a component)
 // Runs inside the Figma plugin context after the screens prelude (FCA, figma, W: tools/shared/screens-walk.js),
 // relink-book.js (RELINK) and relink-look.js (LOOK): the audit's own finder (FCA.composedFrame) names each frame Figma
-// marks as detached. It is replaced by an instance of the component Figma says it came from, by key, only when a
-// throwaway clone shows that nothing on the screen changes and nothing the frame holds is lost. Anything else is
-// offered with why. A dry run unless `write`.
-//   relinkDetached(screen, official, { write, importMs, comments }) →
+// marks as detached. It is replaced by an instance of the component Figma says it came from, by key, when a throwaway
+// clone shows that nothing on the screen changes and nothing the frame holds is lost. Else it is offered with what would
+// differ, of a set the nearest variants. One the person picks is put in, held to the differences they were shown; one
+// that would lose what a designer put in the frame never is, picked or not. A dry run unless `write`.
+//   relinkDetached(screen, official, { write, importMs, comments, picks }) →
 //     { id, screen, replaced: [row], offered: [row], left?: { key, why }, unchecked?, dry | written, restored?, stop? }
 // `comments`: { ids: [the node each comment of the file is pinned to] }, or { why } where they could not be read: a dry
 // run then says so in `unchecked`, and a write offers the frame.
 // `official`: the official library's published components, [{ key, name, set: { key, name } | null }].
-// row: { key, layer, id, from, to, why?, differs?: [{ layer, at, field, from, to, variant? }], candidates? }, at most
-// eight differences, `at` as relink-look.js says it. Of a set, `variant` names whose first difference it is, and
-// `candidates` ({ name }) the variants that look the same.
+// row: { key, layer, id, from, to, why?, pick?, refused?, take?, differs?, more?, mark?, lost?, candidates? }, each as
+// relink-foreign.js says it; `lost`, what the frame holds that the replacement would lose. `candidates`, of a set: the
+// variants that look the same where several do, else the nearest, each { name, key, unlike, differs?, more?, mark?, lost? },
+// `unlike` how many differences it has.
 // `written`: whether any was replaced. `left`: an import that hung, or a write that missed; `restored` whether that
 // frame is back as it was, `stop` when it is not.
 
 const said = RELINK.said;
-const { MAX_DIFFS, OWN, nameOf, baseOf, lookNow, mainsIn, differencesOf, setProps, cloneOn } = LOOK;
+const { MAX_DIFFS, OWN, nameOf, baseOf, lookNow, mainsIn, differencesOf, setProps, cloneOn, saidOf, placedAs } = LOOK;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // (what the frame is to its parent, given to the instance and compared on it. Its axis sizing modes are what
@@ -26,7 +28,7 @@ const ownOf = (frame) => ({ fields: PLACED.filter((f) => frame[f] !== undefined)
 // (one answer of Figma's, waited for within the call's time: one that never comes ends that frame's judging, never the
 // run, so a write made before it is told)
 let wait = 15000;
-const held = (ask) => RELINK.within(ask, wait).catch((e) => { throw e && e.late ? new Error(RELINK.over() ? RELINK.LATE : "Figma did not answer in time") : e; });
+const held = (ask) => RELINK.within(ask, wait).catch((e) => { throw e && e.late ? Object.assign(new Error(RELINK.over() ? RELINK.LATE : "Figma did not answer in time"), { late: true }) : e; });
 // (what each side is read with: `mains`, its components; `names`, the name a swapped layer is compared by)
 const sideOf = async (root, names) => ({ mains: await held(() => mainsIn(root)), names: names || new Map() });
 // (the frame's own type differs by nature)
@@ -100,24 +102,41 @@ function layersOf(root, nested) {
 const wholeOf = (root, side) => layersOf(root, true).map(({ node, spot, path, at, hidden }) => {
   const held = { type: spot ? node.type : null }, on = path + (hidden ? ", hidden" : "");
   for (const f of TABLE) if (spot || !CARRIED.includes(f)) try { held[f] = bare(heldIn(node, f, !spot, side)); } catch (e) { throw new Error(on + " " + f + " cannot be read"); }
-  return { spot, on, at, held };
+  return { spot, on, at, hidden, held };
 });
-// what the two hold otherwise, as differences: [] when the instance holds all the frame does and nothing more
+// what the two hold otherwise, as differences: [] when the instance holds all the frame does and nothing more. A text is
+// told as its words (`characters`) and their type (`text`), as the look tells it
 function lossesOf(frame, instance) {
   const there = new Map(instance.map((l) => [l.spot, l])), here = new Set(frame.map((l) => l.spot)), out = [];
-  const cut = (v) => (v && typeof v === "object" ? JSON.stringify(v).slice(0, 300) : v);
+  const typeOf = (t) => (t && t.parts.length === 1 ? [{ style: t.parts[0].style }] : t && t.parts);
   for (const a of frame) {
-    const b = there.get(a.spot);
-    if (!b) out.push({ layer: a.on, at: a.at, field: "layer", from: a.on, to: null });
-    else for (const f of ["type", ...TABLE]) if (!same(a.held[f], b.held[f])) out.push({ layer: a.on, at: a.at, field: f, from: cut(a.held[f]), to: cut(b.held[f]) });
+    const b = there.get(a.spot), add = (field, from, to) => out.push({ layer: a.on, at: a.at, hidden: a.hidden, field, from, to });
+    if (!b) { add("layer", a.on, null); continue; }
+    for (const f of ["type", ...TABLE]) {
+      const from = a.held[f], to = b.held[f];
+      if (same(from, to)) continue;
+      if (f !== "textRanges" || !from || !to) { add(f, from, to); continue; }
+      if (from.characters !== to.characters) add("characters", from.characters, to.characters);
+      if (!same(typeOf(from), typeOf(to))) add("text", typeOf(from), typeOf(to));
+    }
   }
-  for (const b of instance) if (!here.has(b.spot)) out.push({ layer: b.on, at: b.at, field: "layer", from: null, to: b.on });
+  for (const b of instance) if (!here.has(b.spot)) out.push({ layer: b.on, at: b.at, hidden: b.hidden, field: "layer", from: null, to: b.on });
   return out;
 }
-function saidOf({ layer, field, from, to }) {
+const WORDS = { characters: "words", text: "type styles" };
+function lossOf({ layer, field, to }) {
   if (field === "layer") return layer + (to === null ? " is not in the component" : " is in the component and not in the frame");
-  const words = (v) => String(v).split('"parts"')[0], named = field !== "textRanges" ? field : same(words(from), words(to)) ? "type styles" : "words";
-  return layer + " holds other " + named + " than the component";
+  return layer + " holds other " + (WORDS[field] || field) + " than the component";
+}
+// (what a designer put in the frame that no look makes up for: its words and their links, a layer, a nested part and its
+// properties, and what is set on a layer without showing. In words, or null where the difference is one a person can take)
+const SET = ["type", "characters", "textRanges", "component", "componentProperties"];
+const UNSHOWN = ["reactions", "animations", "animationStyles", "manualKeyframeTracks", "timelines", "exportSettings", "annotations", "devStatus", "pluginData", "explicitVariableModes"];
+function lostIn({ at, hidden, field, from, to }) {
+  const on = (at || "the frame itself") + (hidden ? ", hidden" : "");
+  if (field === "layer") return to === null ? "the layer " + on : null;
+  const linked = field === "text" && (from || []).some((p) => p.style.hyperlink) && !same((from || []).map((p) => p.style.hyperlink || null), (to || []).map((p) => p.style.hyperlink || null));
+  return SET.includes(field) || linked || (UNSHOWN.includes(field) && from !== null) ? (linked ? "a link" : WORDS[field] || field) + " on " + on : null;
 }
 
 // (each property's value as the frame's counterpart layer shows it: the layer the instance's own reference names, and
@@ -174,27 +193,34 @@ function place(frame, i) {
   if (w !== i.width || h !== i.height) i.resize(w, h);
   if (!flow) { set("x"); set("y"); }
 }
-// (`was`, what the parent showed and the frame held before; `now`, the instance as `made` gives it. → null once the
-// frame is gone and all is the same, else { differs } or { why }, `gone` whether the frame already is)
-function swap(node, now, was, placed) {
+// (`now`, the instance as `made` gives it, put in the frame's place and the frame removed. `after`, what a clone showed
+// once it was done there; a trial has none yet. → { state: { look, whole } }, or { why } where it cannot be read or is not
+// `after`, `gone` whether the frame already is)
+function swap(node, now, was, after, placed) {
   const parent = node.parent, i = now.instance, fixed = parent.numberOfFixedChildren, side = { mains: new Map([...was.side.mains, ...now.side.mains]), names: now.side.names };
-  const check = () => {
-    const look = lookWith(parent, i, was.own, side), all = look.unread.length ? [] : differencesOf(was.look, look, placed);
+  const read = (like) => {
+    const look = lookWith(parent, i, was.own, side);
     if (look.unread.length) return { why: look.unread[0] + " cannot be read on the instance" };
-    if (all.length) return { differs: all };
     if (parent.numberOfFixedChildren !== fixed) return { why: "the number of layers " + parent.name + " keeps fixed when scrolling changes" };
-    const lost = lossesOf(was.whole, wholeOf(i, side));
-    return lost.length ? { why: saidOf(lost[0]) + ", which the replacement would lose", differs: lost } : null;
+    const state = { look, whole: wholeOf(i, side) }, d = like && (differencesOf(like.look, look, placed)[0] || lossesOf(like.whole, state.whole)[0]);
+    return d ? { why: d.layer + " " + d.field } : { state };
   };
-  if (now.lost.length) return { differs: now.lost };
+  if (after && now.lost.length) return { why: now.lost[0].layer + " " + now.lost[0].field };
   place(node, i);
-  const off = check(); if (off) return off;
+  const first = read(after); if (first.why) return first;
   node.remove();
-  const late = check(); return late && { ...late, gone: true };
+  const last = read(after || first.state); return last.why ? { ...last, gone: true } : last;
 }
-const plain = (all) => all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to }));
+// (every difference, each told once: what did not take, what shows elsewhere in the parent, and all the frame's layers hold)
+function judgedAs(was, after, unset) {
+  const seen = differencesOf(was.look, after.look, false), held = lossesOf(was.whole, after.whole), told = new Set(held.map((d) => d.at));
+  const all = [...unset, ...seen.filter((d) => typeof d.at !== "string" || !told.has(d.at)), ...held];
+  const lost = [...unset.map((d) => d.field + " (" + d.from + ")"), ...held.map(lostIn).filter(Boolean)];
+  return { all, lost, after, says: seen.length || unset.length || !held.length ? "the component does not look the same" : lossOf(held[0]) + ", which the replacement would lose" };
+}
 
-// One component tried on a clone of the frame's parent → { same: true } | { differs, why? } | { unjudged: why }
+// One component tried on a clone of the frame's parent → { all, lost, after, says }, `all` empty where nothing differs,
+// or { unjudged: why }
 async function trial(page, node, component, was) {
   const parent = node.parent, clone = await held(() => cloneOn(page, parent));
   let now = null;
@@ -205,8 +231,11 @@ async function trial(page, node, component, was) {
     const side = await sideOf(clone), start = lookWith(clone, twin, was.own, side), off = differencesOf(was.look, start, false)[0];
     if (start.unread.length || off) return { unjudged: "a clone does not show the same before the change (" + (start.unread[0] || off.layer + " " + off.field) + ")" };
     now = await made(page, twin, component);
-    const miss = swap(twin, now, { ...was, side }, false);
-    return !miss ? { same: true } : miss.differs ? { differs: plain(miss.differs), more: miss.differs.length - MAX_DIFFS, why: miss.why } : { unjudged: miss.why };
+    const got = swap(twin, now, { ...was, side }, null, true);
+    if (got.why) return { unjudged: got.gone ? "it shows something else once the frame is gone (" + got.why + ")" : got.why };
+    // (the clone stands elsewhere: the place is the screen's)
+    for (const f of ["x", "y"]) got.state.look.layers[0].fields[f] = was.look.layers[0].fields[f];
+    return judgedAs(was, got.state, now.lost);
   } finally {
     for (const x of [now && now.instance, clone]) if (x) { try { if (!x.removed) x.remove(); } catch (e) { /* the page goes with it */ } }
   }
@@ -299,29 +328,29 @@ async function relinkDetached(screen, official, opts) {
   return RELINK.account(screen, key, "replaced", found, async (book) => {
   if (found.length) await held(() => figma.loadAllPagesAsync());
   const imported = RELINK.importer((k) => figma.importComponentByKeyAsync(k), ms, "component");
-  // (the one component a clone proves, every other the mark names proved to look otherwise) → { component, before } | { why, differs? }
-  const proven = async (node, candidates, row) => {
+  // (each component the mark names, tried → { was, options, exact?, why }: `options` the ones to offer, `exact` the one
+  // alone that a clone shows the same. { why } where one could not be tried, `unread` where Figma never answered)
+  const judge = async (node, candidates) => {
     const parent = node.parent, own = ownOf(node), side = await sideOf(parent), look = lookWith(parent, node, own, side), many = candidates.length > 1;
     if (look.unread.length) return { why: "not judged: " + look.unread[0] + " cannot be read" };
-    const was = { own, side, look, whole: wholeOf(node, side) };
-    const matches = [], misses = [];
+    const was = { own, side, look, whole: wholeOf(node, side) }, all = [];
     for (const c of candidates) {
       const name = nameOf(c, c.set), at = many ? name + ": " : "";
-      if (RELINK.over()) { halted = RELINK.LATE; return { why: halted }; }
+      if (RELINK.over()) { halted = RELINK.LATE; return { why: halted, unread: true }; }
       const got = await imported(c.key);
       if (got.hung) end.left = { key, why: got.why };
-      if (!got.value) return { why: at + got.why };
+      if (!got.value) return { why: at + got.why, unread: !!got.hung || got.why === RELINK.LATE };
       if (!page) { page = W.throwaway(); }
       // (a variant that throws leaves the set unproven, and is named)
-      let t; try { t = await trial(page, node, got.value, was); } catch (e) { t = { unjudged: said(e) }; }
-      if (t.unjudged) return { why: "not judged: " + at + t.unjudged };
-      if (t.same) matches.push({ name, component: got.value }); else misses.push({ name, differs: t.differs, more: t.more, why: t.why });
-      if (matches.length > 1) return { why: "more than one variant looks the same (" + matches.map((m) => m.name).join(", ") + ")", candidates: matches.map((m) => ({ name: m.name })) };
+      let j, late = false; try { j = await trial(page, node, got.value, was); } catch (e) { j = { unjudged: said(e) }; late = !!(e && e.late); }
+      if (j.unjudged) return { why: "not judged: " + at + j.unjudged, unread: late };
+      all.push({ name, key: c.key, component: got.value, unlike: j.all.length, j });
     }
-    // (none of a set's variants: the first difference of each, never the nearest one picked)
-    if (!matches.length) return many ? { why: "none of the " + candidates.length + " variants looks the same", differs: misses.slice(0, MAX_DIFFS).map((m) => ({ variant: m.name, ...m.differs[0] })), more: misses.length - MAX_DIFFS } : { why: misses[0].why || "the component does not look the same", differs: misses[0].differs, more: misses[0].more };
-    row.to = matches[0].name;
-    return { component: matches[0].component, was };
+    const alike = all.filter((o) => !o.unlike);
+    if (alike.length === 1) return { was, options: alike, exact: alike[0] };
+    if (alike.length) return { was, options: alike, why: "more than one variant looks the same (" + alike.map((o) => o.name).join(", ") + ")" };
+    const near = all.sort((a, b) => a.unlike - b.unlike || (a.name < b.name ? -1 : 1)).slice(0, MAX_DIFFS);
+    return { was, options: near, why: many ? "none of the " + all.length + " variants looks the same: the nearest are offered" : near[0].j.says };
   };
   try {
     for (const f of found) {
@@ -339,37 +368,49 @@ async function relinkDetached(screen, official, opts) {
         let refused = why || refusedBy(node, found, targets, pinned);
         if (!refused && write && !notes.ids) refused = "whether a comment is pinned to it is not known: comments " + notes.why;
         if (!refused) refused = await resourceOn(node, ms, resources);
-        if (refused) { offer(refused); continue; }
-        j = await proven(node, candidates, row);
-      } catch (e) { j = { why: "not judged: " + said(e) }; }
-      if (!j.component) { offer(j.why, { ...(j.differs && { differs: j.differs }), ...(j.more > 0 && { more: j.more }), ...(j.candidates && { candidates: j.candidates }) }); continue; }
+        if (refused) { if (refused === RELINK.LATE || resources.hung) row.to = null; offer(refused); continue; }
+        j = await judge(node, candidates);
+      } catch (e) { j = { why: "not judged: " + said(e), unread: !!(e && e.late) }; }
+      // (nothing known of one Figma left unread: its row asks nothing, so an answer given stands)
+      if (!j.options) { if (j.unread) row.to = null; offer(j.why); continue; }
+      const { was, options, exact } = j, one = options.length === 1 ? options[0] : null;
+      if (exact) row.to = exact.name;
+      else if (one) Object.assign(row, { take: one.key }, saidOf(one.j));
+      else row.candidates = options.map((o) => ({ name: o.name, key: o.key, unlike: o.unlike, ...saidOf(o.j) }));
       if (RELINK.kept(opts && opts.picks, "screen-detached", row)) { offer(RELINK.KEPT); continue; }
+      // (a pick is taken on the differences it was given on, and never where something the frame holds would go)
+      const pick = exact ? null : RELINK.pickOf(opts && opts.picks, "screen-detached", row), chosen = exact || (pick && pick.take ? options.find((o) => o.key === pick.take) : null);
+      if (pick && pick.stale) row.refused = pick.stale;
+      else if (pick && !chosen) row.refused = "the picked component is not one of those offered";
+      else if (chosen && chosen.j.lost.length) row.refused = "the replacement would lose what the frame holds: " + chosen.j.lost[0];
+      if (!chosen || row.refused) { offer(j.why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
-      if (!write) { book.done(f, row); continue; }
-      // (the write: the instance made aside, then the same swap, read back against what was read before the trial)
+      const { candidates: _, ...rest } = row, taken = exact ? row : { ...rest, to: chosen.name, pick: chosen.name, ...saidOf(chosen.j) };
+      if (!write) { book.done(f, taken); continue; }
+      // (the write: the instance made aside, then the same swap, read back against what the clone showed after its own)
       let now = null, miss = null, parent = null, order = "", fixed;
       // (`changed`: someone may have edited the frame while it was judged; its components are asked again for it)
       let changed = false;
       try {
         parent = node.parent; order = parent.children.map((c) => c.id).join(); fixed = parent.numberOfFixedChildren;
-        now = await made(page, node, j.component);
-        changed = lossesOf(j.was.whole, wholeOf(node, await sideOf(parent))).length > 0;
+        now = await made(page, node, chosen.component);
+        changed = lossesOf(was.whole, wholeOf(node, await sideOf(parent))).length > 0;
       } catch (e) { offer("not judged: " + said(e)); continue; }
       if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
       if (changed) { offer("not judged: changed while it was being judged, run again"); continue; }
-      try { miss = swap(node, now, j.was, true); } catch (e) { miss = { why: said(e), gone: !!node.removed }; }
-      if (!miss) { book.done(f, row); any = true; continue; }
+      try { const got = swap(node, now, was, chosen.j.after, placedAs(parent, was.look, chosen.j.after.look)); miss = got.why ? got : null; } catch (e) { miss = { why: said(e), gone: !!node.removed }; }
+      if (!miss) { book.done(f, taken); any = true; continue; }
       // (undone in the same breath, the frame shown before anything else can fail)
       let back = false;
       if (!miss.gone) try {
         node.visible = true;
         now.instance.remove();
-        const look = lookWith(parent, node, j.was.own, j.was.side);
-        back = !look.unread.length && !differencesOf(j.was.look, look, true).length && !lossesOf(j.was.whole, wholeOf(node, j.was.side)).length && parent.children.map((c) => c.id).join() === order && parent.numberOfFixedChildren === fixed;
+        const look = lookWith(parent, node, was.own, was.side);
+        back = !look.unread.length && !differencesOf(was.look, look, true).length && !lossesOf(was.whole, wholeOf(node, was.side)).length && parent.children.map((c) => c.id).join() === order && parent.numberOfFixedChildren === fixed;
       } catch (e) { back = false; }
       // (not put back: the screen holds a change, and the run says so)
       if (!back) any = true;
-      const why = row.layer + ": not the same once " + (miss.gone ? "the frame was gone" : "replaced") + " (" + (miss.why || miss.differs[0].layer + " " + miss.differs[0].field) + ")" + (back ? ", the frame left as it was" : ", and not back as it was");
+      const why = row.layer + ": not the same once " + (miss.gone ? "the frame was gone" : "replaced") + " (" + miss.why + ")" + (back ? ", the frame left as it was" : ", and not back as it was");
       end.left = { key, why }; end.restored = back; if (!back) end.stop = true;
       offer(why); halted = "not reached: the write of another frame on this screen missed";
     }
