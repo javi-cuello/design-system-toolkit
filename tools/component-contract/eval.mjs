@@ -31,6 +31,7 @@
  *   node tools/component-contract/eval.mjs --project <label> --make-held-out 10 [--seed S], then --held-out beside --panel on a draw   a held-out set, measured on a line of its own, never accepted
  *   node tools/component-contract/eval.mjs --project <label> --mutate [--sample N] [--seed S] [--check]   the comparer proven: each leg's share of known changes caught, beside the headline (mutate.mjs)
  *   node tools/component-contract/eval.mjs --project <label> --second [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --standing [--reader-only]   read only: every component's self and second readings as they stand today, one JSON line (standing; --reader-only stale by reader code alone), what bin/train ready holds a front's to main's by (regressedOf)
  *   node tools/component-contract/eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]   every stale reading read again, each said by whether its rows came back the same (refresh)
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
@@ -2494,6 +2495,106 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
   }
   return { unchecked: unchecked.length ? unchecked.join('; ') : null, sets: out };
 }
+/* A run's answer as one JSON line, awaited before process.exit: a pipe takes 64 KB at a time, and an exit straight after
+   the print cuts the rest (2026-12-22: a library's standing reached bin/train ready cut, as no JSON). */
+export const answer = (x) => new Promise((done) => process.stdout.write(`${JSON.stringify(x)}\n`, done));
+/* The flags --standing takes beside it, what bin/train ready asks main's eval.mjs for before it asks main's side
+   (a capability read from the module, never its source text). */
+export const STANDING_FLAGS = ['--reader-only'];
+/* Each component of the library on the self and second legs as it stands today (eval.mjs --standing, what bin/train
+   ready judges a front by): per leg, per component read, { rows (its rows and rows left to code), rowKeys (where each is, `at`, sorted, one per row), assisted (the rules it
+   guessed from the design, rule:at, sorted), unsaid (what the generated code left unwritten, at:kind, sorted), predicted
+   (combinations predicted, not read: a count, 'unknown' or 0), cut, notCompared (sorted), tiers (the tiers it holds,
+   staleness aside: strict, gaps, same, foreign, library), stale (why, or null), offSet (true for one in no ledger set of a
+   library that has them: no measure keeps it current), nothingCompared (true for one that compared no combination, so
+   its 0 rows say nothing) }; a component of a ledger set not read,
+   { unread: why }. Beside the legs, `given`, what the project hands both sides and no toolkit code writes: { tokens
+   (its snapshot's tokens, less when they were taken), specs: { folder: its figma.json }, places: { folder: itself and what it places,
+   transitively } }, hashed: never the reading's own inputs key, which holds the reader's code and the contracts, so it
+   differs on every front that changes either. Every component read, not only the ledger sets', so a
+   library with no panel is judged whole. The readings measured as staleToday measures them (todayOf, then measure with
+   `older`), so a reading by other reader code is stale with why, never read again here. Read only. */
+export async function standing(where, label, legs = ['self', 'second'], { today = (names) => todayOf(label, where, names, () => {}, { figma: false }), readerOnly = false } = {}) {
+  const folders = contracts(where).map(({ folder }) => folder);
+  const named = new Set(ledgerSets(folders, librarySets(where.projectDir, folders)).flatMap((s) => s.names));
+  const out = Object.fromEntries(legs.map((l) => [l, {}]));
+  if (!folders.length) return { unchecked: null, given: null, legs: out };
+  // (readerOnly, main's side: stale by its reader code alone, today's inputs never made, most of the time a ready took)
+  const now = readerOnly ? { reader: readerCode() } : await today(folders), m = measure(where, folders, now, { legs, older: true });
+  const at = (x) => (typeof x === 'string' ? x : JSON.stringify(x));
+  const tierOf = { strict: isStrict, gaps: isSameApartFromGaps, same: isSame, foreign: isSameApartFromForeign, library: isSameApartFromLibrary };
+  for (const leg of legs) for (const c of folders) {
+    const x = m.legs[leg][c]; if (!x) continue;
+    if (!x.rows) { if (named.has(c)) out[leg][c] = { unread: x.skipped || 'not read' }; continue; }
+    // (the tiers judged as if current: a stale reading's are what it read, held to as main's, never counted)
+    const y = { ...x, stale: null, kinds: x.rows.length ? rowKinds(where, c, x.rows, x.unsaid || [], leg) : [] };
+    // (each guess as rule:at, so a rule spreading to another field is a gain; a reading with no tags said untagged)
+    out[leg][c] = { rows: x.rows.length + (x.left || []).length, rowKeys: [...x.rows, ...(x.left || [])].map((v) => (v && v.at) || at(v)).sort(byCodePoint), ...(x.untagged ? { untagged: true } : { assisted: Object.entries(x.assisted || {}).flatMap(([k, l]) => (l || []).map((v) => `${k}:${at(v)}`)).sort(byCodePoint) }),
+      unsaid: (x.unsaid || []).map((u) => `${u.at}:${u.kind}`).sort(byCodePoint), predicted: x.predicted || 0, cut: x.cut || 0, notCompared: [...(x.notCompared || [])].map(at).sort(byCodePoint),
+      tiers: Object.keys(tierOf).filter((t) => tierOf[t](y)), stale: x.stale || null, ...(x.combinations === 0 && { nothingCompared: true }), ...(named.size && !named.has(c) && { offSet: true }) };
+  }
+  return { unchecked: now.selfUnchecked || null, given: givenOf(where), legs: out };
+}
+function givenOf(where) {
+  const sha = (x) => createHash('sha1').update(x).digest('hex'), read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const pairs = contracts(where).map(({ folder, contract }) => [folder, contract]), placed = closuresOf(contractLibrary(pairs));
+  const tokens = where.paths.tokens ? read(where.paths.tokens) : '';
+  return { tokens: tokens && sha(JSON.stringify(tokensRead(JSON.parse(tokens), { has: () => true }))),
+    specs: Object.fromEntries(pairs.map(([f]) => [f, sha(read(path.join(where.paths.components, f, 'figma.json')))])),
+    places: Object.fromEntries(pairs.map(([f]) => [f, [...new Set([f, ...placed([f])])]])) };
+}
+/* A front's standing held to main's (standing's, each side read by its own code), over every component either side
+   names: { worse: [{ leg, component, was, now, gained, more?, unreadByMain?, mainStale? }] (more rows, an assisted rule:at main's
+   reading lacks, and in `more`: a row where main's has none, an unsaid at:kind or a field not compared main's lacks,
+   more combinations predicted or cut, none compared at all, a tier main's holds lost), stale: [{ leg, component, why, unread }] (the front's
+   reading not current, untagged, unread, or missing where main's was read), unheld: [{ leg, component, why, by }]
+   (main's reading no base for it, so nothing compared: `by` 'main', stale under main's code (one `offSet` is based instead); 'copy', the two sides'
+   `given` differs in its own figma.json, that of one it places, or the tokens, or one side lacks it), based: [{ leg, component, why }] (said: main's reading
+   untagged, its guesses not compared, unread, there or on both sides, or of no combination where the front's compared some, not compared, or stale and offSet, compared as it stands) }. A front's strict reading with no row is worse than no
+   reading there could be, so it is never unheld. A component main has no reading of at all is held to nothing: 0 rows,
+   no guess, nothing unsaid. `base` null, main not held to: the front's staleness alone. Pure; tested by test-eval.mjs. */
+export function regressedOf(base, front) {
+  const worse = [], stale = [], based = [], unheld = [], legOf = (x, leg) => ((x && x.legs && x.legs[leg]) || {});
+  const none = { rows: 0, assisted: [], unsaid: [], predicted: 0, cut: 0, notCompared: [], tiers: [] };
+  const count = (v) => (typeof v === 'number' ? v : v ? Infinity : 0), none0 = (x) => !!x.nothingCompared;
+  // (a key can stand twice in a list: each of a's past those b holds)
+  const past = (a, b) => { const left = [...(b || [])]; return (a || []).filter((k) => { const i = left.indexOf(k); if (i < 0) return true; left.splice(i, 1); return false; }); };
+  const A = (base && base.given) || null, B = (front && front.given) || null;
+  const apart = (c) => { if (!A || !B) return null; if (A.tokens !== B.tokens) return 'the tokens'; const x = [...new Set([...(A.places[c] || [c]), ...(B.places[c] || [c])])].filter((f) => A.specs[f] !== B.specs[f]).sort(byCodePoint); return x.length ? `the figma.json of ${x.join(', ')}` : null; };
+  const legs = [...new Set([...Object.keys((base && base.legs) || {}), ...Object.keys((front && front.legs) || {})])];
+  for (const leg of legs) for (const c of [...new Set([...Object.keys(legOf(base, leg)), ...Object.keys(legOf(front, leg))])].sort(byCodePoint)) {
+    const b = legOf(base, leg)[c], f = legOf(front, leg)[c];
+    // (read by neither side: main's gap, not the front's, said; one main's root has and the copy does not: copied again)
+    if (b && b.unread && (!f || f.unread)) { based.push({ leg, component: c, why: `unread on both sides (${b.unread})` }); continue; }
+    if (!f && b && B && !(c in B.specs)) { unheld.push({ leg, component: c, why: 'not in the front\'s copy', by: 'copy' }); continue; }
+    if (!f || f.unread) { if (f || (b && !b.unread)) stale.push({ leg, component: c, why: f ? `unread (${f.unread})` : 'not read by the front', unread: true }); continue; }
+    if (f.stale) { stale.push({ leg, component: c, why: f.stale }); continue; }
+    if (f.untagged) { stale.push({ leg, component: c, why: 'its reading carries no assisted tags (taken before them)', unread: true }); continue; }
+    // (main not held to at all, null: the front's staleness alone, said by the caller)
+    if (!base) continue;
+    // (main's reading there but unread: no count to hold to, said; only one main never read at all is held to none)
+    if (b && b.unread) { based.push({ leg, component: c, why: `unread (${b.unread})` }); continue; }
+    const read = !!b, was = read ? b : none;
+    if (!read && (base.given === null || (A && !(c in A.specs))) && (f.rows || !(f.tiers || []).includes('strict'))) { unheld.push({ leg, component: c, why: 'not in main\'s root', by: 'copy' }); continue; }
+    if (read && (f.rows || !(f.tiers || []).includes('strict'))) {
+      const other = apart(c);
+      const owed = b.stale && !b.offSet;
+      if (owed || other) { unheld.push({ leg, component: c, why: owed ? b.stale : `${other} not the same on both sides`, by: owed ? 'main' : 'copy' }); continue; }
+      // (one in no ledger set: no measure reads it again after a land, so held to as it stands, and said)
+      if (b.stale) based.push({ leg, component: c, why: `${b.stale}, held to as it stands` });
+    }
+    // (main's compared no combination and the front's did: main's few rows are no count to hold it to; where neither did, held as any)
+    if (none0(was)) { based.push({ leg, component: c, why: 'main\'s compared no combination' }); if (!none0(f)) continue; }
+    if (read && b.untagged) based.push({ leg, component: c, why: 'untagged' });
+    // (main's reading untagged carries no guesses to hold the front's to: its assisted rules not compared)
+    const gained = read && b.untagged ? [] : past(f.assisted, was.assisted);
+    const more = [...past(f.rowKeys, was.rowKeys).map((k) => `a row at ${k}`), ...past(f.unsaid, was.unsaid).map((k) => `unsaid ${k}`), ...past(f.notCompared, was.notCompared).map((k) => `not compared ${k}`),
+      ...(count(f.predicted) > count(was.predicted) ? [`predicted ${was.predicted || 0} → ${f.predicted}`] : []), ...(count(f.cut) > count(was.cut) ? [`cut ${was.cut || 0} → ${f.cut}`] : []),
+      ...(none0(f) && !none0(was) ? ['no combination compared'] : []), ...past(was.tiers, f.tiers).map((t) => `loses the ${t} tier`)];
+    if (f.rows > was.rows || gained.length || more.length) worse.push({ leg, component: c, was: was.rows, now: f.rows, gained, ...(more.length && { more }), ...(!read && { unreadByMain: true }), ...(was.stale && { mainStale: true }) });
+  }
+  return { worse, stale, based, unheld };
+}
 async function todayOfAll(label, where, only, log, figma = true) {
   const today = { chrome: installedChrome() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
@@ -3307,16 +3408,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --standing [--reader-only]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   // (read only: each ledger set's Figma readings stale today, one JSON line last, for status.mjs --meets: figmaStaleToday)
-  if (figmaStaleAsked) { console.log(JSON.stringify(await figmaStaleToday(where, label))); process.exit(0); }
+  if (figmaStaleAsked) { await answer(await figmaStaleToday(where, label)); process.exit(0); }
+  // (read only: each ledger set's self and second readings as they stand today, one JSON line last, for bin/train ready: standing)
+  if (flag('--standing')) { await answer(await standing(where, label, ['self', 'second'], { readerOnly: flag('--reader-only') })); process.exit(0); }
   // (read only: each ledger set's readings of the legs asked, stale, unread or unrepeated today, one JSON line last: staleToday)
   if (staleTodayAsked) {
     const legs = (legsAsked || 'figma,self,second').split(',');
     if (!legs.length || legs.some((l) => !['figma', 'self', 'second'].includes(l))) { console.error('--stale-today judges the figma, self and second legs: --legs names some of them'); process.exit(2); }
-    console.log(JSON.stringify(await staleToday(where, label, legs))); process.exit(0);
+    await answer(await staleToday(where, label, legs)); process.exit(0);
   }
   // the screens leg: each stored screen drawn into a copy of the screens file, read back and compared (drawScreens)
   if (screensAsked) {

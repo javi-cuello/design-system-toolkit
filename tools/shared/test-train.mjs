@@ -20,7 +20,7 @@ const SESSION = 'test-train-session';
 const env = {
   ...process.env, TOOLKIT_STATE_DIR: path.join(tmp, 'state'), TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1',
   TOOLKIT_TRAIN_LAND: path.join(tmp, 'land.mjs'), TOOLKIT_TRAIN_POLL: '200', CLAUDE_CODE_SESSION_ID: SESSION,
-  TOOLKIT_PROJECTS_ROOT: path.join(tmp, 'no-projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(tmp, 'roots'),
+  TOOLKIT_PROJECTS_ROOT: path.join(tmp, 'no-projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(tmp, 'roots'), TOOLKIT_TRAIN_TRIAL: path.join(tmp, 'trial'),
   TRAIN_T: tmp, TOOLKIT_TRAIN_MJS: TRAIN, GIT_AUTHOR_NAME: 't', GIT_COMMITTER_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_EMAIL: 't@t',
 };
 delete env.TOOLKIT_LOCK_HELD; // (the children's env: a lander would think the train's lock its own)
@@ -101,6 +101,109 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   git(pf, 'commit', '-q', '--amend', '-m', 'the driver\n\nBrowser-facts: none — a test driver');
   reviewed(pf); r = train(pf, 'ready'); assert.equal(r.code, 0, r.out);
   fs.rmSync(path.join(state, 'ready', 'worktree-pf.json')); }
+
+// ready holds the S2 legs to main's: each library in the front's trial copy read by the front's eval.mjs --standing
+// there and by main's --standing --reader-only at the root the copy was taken from (.trial-sources.json; stubs here:
+// each prints <its root>/<label>.standing.json, main's exits 1 where there is none, either hangs where <its root>/hang
+// is); a component that reads more rows or gains an assisted rule refuses it, as does a reading stale, unread or
+// missing under the front's code, each named with the eval command that reads it again; no trial copy, or a library
+// a copy that reads no component, main behind or dirty refuses; a library the copy holds no copy of, a copy that names
+// no root, said (2026-12-19: five components
+// worse on the S2 legs landed past the 95% floor)
+{ const gl = wt('gl'); edit(gl, 'tools/a/gl.txt', 'gl\n');
+  const stub = (main, flags = main) => `import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";${flags ? ' export const STANDING_FLAGS = ["--reader-only"];' : ''}
+if (process.argv[1] === fileURLToPath(import.meta.url)) { console.log("noise"); const root = process.env.TOOLKIT_PROJECTS_ROOT, f = path.join(root, process.argv[process.argv.indexOf("--project") + 1] + ".standing.json");
+  if (fs.existsSync(path.join(root, "hang"))) setTimeout(() => {}, 60000);
+  else {${main ? ` if (!process.argv.includes('--reader-only') || !fs.existsSync(f)) { console.error("main's side unread"); process.exit(1); }` : ''} process.stdout.write(fs.readFileSync(f, "utf8")); } }\n`;
+  const stubs = (flags = true) => { for (const d of [main, gl]) { fs.mkdirSync(path.join(d, 'tools', 'component-contract'), { recursive: true }); fs.writeFileSync(path.join(d, 'tools', 'component-contract', 'eval.mjs'), stub(d === main, d === main && flags)); } }; // not-shared: both are checkouts under tmp
+  stubs();
+  // (main's stub kept out of its status: ready judges main's readings only from a clean checkout at origin/main)
+  fs.appendFileSync(path.join(main, '.git', 'info', 'exclude'), 'tools/component-contract/\n'); // not-shared: the test's own repo
+  const lib = (root, standing, name = 'gatelib') => { const h = path.join(root, name, 'figma-design-system'); fs.mkdirSync(path.join(h, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), `# ${name}\n`); if (standing) fs.writeFileSync(path.join(root, `${name}.standing.json`), JSON.stringify(standing)); }; // not-shared: under tmp
+  const one = (rows, assisted = [], stale = null) => ({ rows, assisted, stale });
+  const base = { unchecked: null, legs: { self: { A: one(2), B: one(0), C: one(1), D: one(0), E: one(0) }, second: { A: one(0), B: one(0, ['radius:x']), C: one(1) } } };
+  const clean = { unchecked: null, legs: { self: { Z: one(0) }, second: {} } };
+  // (a root registered first holds the label too, read as no regression: the copy's own source, base, is the one held to)
+  lib(path.join(tmp, 'decoy'), { unchecked: null, legs: { self: { A: one(9) }, second: { B: one(0, ['radius:x', 'gap:y']) } } });
+  lib(path.join(tmp, 'base'), base); lib(path.join(tmp, 'base'), clean, 'otherlib');
+  fs.writeFileSync(path.join(tmp, 'roots'), `${path.join(tmp, 'decoy')}\n${path.join(tmp, 'base')}\n`);
+  reviewed(gl);
+  const ready = (extra = {}) => { const r = spawnSync(process.execPath, [TRAIN, 'ready'], { cwd: gl, env: { ...env, ...extra }, encoding: 'utf8' }); return { code: r.status, out: `${r.stdout}${r.stderr}` }; };
+  const marked = path.join(state, 'ready', 'worktree-gl.json');
+  // a front that moves readings with no trial copy is refused, never marked
+  let r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /not marked: the S2 legs \(self, second\) against main's:\nno trial copy with readings at .*trial\/worktree-gl, and the front moves what the reading gate reads/, r.out);
+  assert.ok(!fs.existsSync(marked), 'a front with no trial copy was marked');
+  // a copy named by the worktree's folder, not the branch, is found (the fronts' copies, 2026-12-19)
+  { const byFolder = path.join(tmp, 'trial', path.basename(gl)); lib(byFolder, clean); r = ready();
+    assert.doesNotMatch(r.out, /no trial copy with readings/, r.out); fs.rmSync(byFolder, { recursive: true }); }
+  // ...unless it touches no file the reading gate reads (a stub gate naming another file): not asked, marked
+  fs.writeFileSync(path.join(gl, 'tools', 'component-contract', 'reading-gate.mjs'), 'console.log("tools/b/x.txt");\n'); reviewed(gl); // not-shared: under tmp
+  r = ready(); assert.equal(r.code, 0, r.out); assert.match(r.out, /the S2 legs not asked: the front touches no file the reading gate reads/, r.out);
+  fs.rmSync(marked); fs.rmSync(path.join(gl, 'tools', 'component-contract', 'reading-gate.mjs')); reviewed(gl);
+  const trial = path.join(tmp, 'trial', 'worktree-gl');
+  const worse = { unchecked: null, legs: { self: { A: one(3), B: one(0), C: one(1, [], 'read by other reader code than today\'s'), D: { unread: 'not read' } }, second: { A: one(0), B: one(0, ['radius:x', 'gap:y']), C: one(1) } } };
+  lib(trial, worse);
+  // a library with readings the copy holds none of: named, the copy's own libraries judged (a trial copy holds the one
+  // library the front measured, 2026-12-19)
+  r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /the S2 legs not checked for otherlib: the front's trial copy holds no copy of it/, r.out); assert.match(r.out, /self D: unread \(not read\)/, r.out);
+  lib(trial, clean, 'otherlib');
+  // a copy that names no root it was taken from: main's not held to, said; the front's staleness still refuses
+  r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: main's readings not held to, the trial copy names no projects root it was copied from/, r.out);
+  assert.doesNotMatch(r.out, /worse than main's/, r.out); assert.match(r.out, /self D: unread \(not read\)/, r.out);
+  fs.writeFileSync(path.join(trial, '.trial-sources.json'), JSON.stringify({ gatelib: path.join(tmp, 'base') }));
+  r = ready();
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /not marked: the S2 legs \(self, second\) against main's:\ngatelib: worse than main's readings:\n  self A: 2 → 3 rows\n  second B: 0 rows, gains assisted gap:y\n  next: fix them, then read them again: TOOLKIT_PROJECTS_ROOT=\S+ node tools\/component-contract\/eval.mjs --project gatelib --self A; TOOLKIT_PROJECTS_ROOT=\S+ node tools\/component-contract\/eval.mjs --project gatelib --second B\n/, r.out);
+  // (an unread or missing reading is read by its leg, never --refresh, which passes one not read)
+  assert.match(r.out, /gatelib: not current under the front's code, judged by no reading:\n  self C: read by other reader code than today's\n  self D: unread \(not read\)\n  self E: not read by the front\n  next: TOOLKIT_PROJECTS_ROOT=\S+trial\/worktree-gl node tools\/component-contract\/eval.mjs --project gatelib --refresh --legs self,second C; TOOLKIT_PROJECTS_ROOT=\S+ node tools\/component-contract\/eval.mjs --project gatelib --self D E/, r.out);
+  assert.ok(!fs.existsSync(marked), 'a front worse on the S2 legs was marked');
+  // main's reading stale, or read over other project files than the copy's: no base, refused, each with the command that
+  // makes it one
+  { const at = path.join(tmp, 'base', 'gatelib.standing.json'), given = (a) => ({ tokens: 't', specs: { A: a }, places: { A: ['A'] } });
+    fs.writeFileSync(at, JSON.stringify({ unchecked: null, given: given('1'), legs: { self: { A: one(2, [], 'read by other reader code than today\'s') }, second: { A: one(1) } } })); // not-shared: under tmp
+    lib(trial, { unchecked: null, given: given('2'), legs: { self: { A: one(1) }, second: { A: one(1) } } }); r = ready();
+    assert.equal(r.code, 2, r.out); assert.ok(!fs.existsSync(marked), 'a front held to main\'s stale reading was marked');
+    assert.match(r.out, /gatelib: main's reading is not current under main's code, so the front's is held to nothing:\n  self A: read by other reader code than today's\n  next: TOOLKIT_PROJECTS_ROOT=\S+base node \S+tools\/component-contract\/eval.mjs --project gatelib --refresh --legs self,second A\n/, r.out);
+    assert.match(r.out, /gatelib: the front's copy and main's root do not hold the same project files, so the front's is held to nothing:\n  second A: the figma.json of A not the same on both sides\n  next: TOOLKIT_PROJECTS_ROOT=\S+base node tools\/shared\/trial.cjs copy gatelib, then the front's measure there/, r.out);
+    fs.writeFileSync(at, JSON.stringify(base)); } // not-shared: under tmp
+  // main's readings that cannot be read refuse; the front's inputs not checked refuse
+  fs.writeFileSync(path.join(trial, '.trial-sources.json'), JSON.stringify({ gatelib: path.join(tmp, 'otherbase') })); lib(path.join(tmp, 'otherbase'), null);
+  lib(trial, base); r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: main's readings could not be read: eval.mjs --standing exit 1: main's side unread/, r.out);
+  fs.writeFileSync(path.join(trial, '.trial-sources.json'), JSON.stringify({ gatelib: path.join(tmp, 'base') }));
+  lib(trial, { ...base, unchecked: 'no parity config' }); r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: today's inputs could not be checked \(no parity config\)/, r.out);
+  // an ask that hangs is killed at its timeout and refuses
+  lib(trial, base); fs.writeFileSync(path.join(trial, 'hang'), ''); r = ready({ TOOLKIT_TRAIN_STANDING_TIMEOUT_S: '1' });
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: the front's readings could not be judged: eval.mjs --standing did not finish in 1 s, killed/, r.out);
+  fs.rmSync(path.join(trial, 'hang'));
+  // a copy that reads no component on either leg refuses: nothing judged is no pass
+  lib(trial, { unchecked: null, legs: { self: {}, second: {} } }); r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: the front's copy reads no component on the S2 legs: nothing judged/, r.out);
+  // main behind origin/main, a tracked file of it edited, or its eval.mjs that does not load: refused, a front reading
+  // as main does too (main's readings could be judged by no code a front is held to); an untracked file is not main's
+  // code: held to as before
+  lib(trial, base);
+  edit(main, 'tools/c/ahead.txt', 'ahead\n'); r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /main's readings cannot be held to: the main checkout \S+ is not at origin\/main/, r.out);
+  git(main, 'reset', '-q', '--hard', 'origin/main');
+  fs.appendFileSync(path.join(main, 'tools', 'a', 'x.txt'), 'x\n'); r = ready(); // not-shared: the test's own repo
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /main's readings cannot be held to: the main checkout \S+ has uncommitted work/, r.out);
+  git(main, 'checkout', '-q', '--', 'tools/a/x.txt');
+  fs.writeFileSync(path.join(main, 'untracked.txt'), 'x\n'); r = ready(); // not-shared: the test's own repo
+  assert.equal(r.code, 0, r.out); fs.rmSync(path.join(main, 'untracked.txt')); fs.rmSync(marked); reviewed(gl);
+  fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'eval.mjs'), 'export const STANDING_FLAGS = [;\n'); r = ready(); // not-shared: the test's own repo
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /main's readings cannot be held to: main's eval.mjs does not load/, r.out);
+  // main's eval.mjs that loads without the capability: main's not held to, said, the front's staleness alone (a worse
+  // reading passes, a stale one refuses)
+  lib(trial, worse);
+  stubs(false); r = ready();
+  assert.equal(r.code, 2, r.out); assert.match(r.out, /gatelib: main's readings not held to, main's eval.mjs has no --standing --reader-only/, r.out); assert.doesNotMatch(r.out, /worse than main's/, r.out);
+  stubs(); lib(trial, base); r = ready(); assert.equal(r.code, 0, r.out);
+  fs.rmSync(marked); fs.rmSync(path.join(main, 'tools', 'component-contract'), { recursive: true }); fs.rmSync(path.join(tmp, 'roots')); }
 
 // ready: refused on main and without the push gate's review round; marked once it holds one, its evals stopped; a later
 // commit un-readies it
@@ -198,6 +301,7 @@ const until = async (f) => { for (let i = 0; i < 200; i++) { const v = f(); if (
   reviewed(b, c, d, e, f, g, h);
   for (const dir of [b, c, d, e, f, g, h]) assert.equal(train(dir, 'ready').code, 0);
   mode('c', 'red'); mode('h', 'unqueued');
+  fs.writeFileSync(path.join(d, 'left-untracked.txt'), 'no part of the front\n'); // an untracked file holds no squash back
   let r = train(main, 'run', '--max', '7');
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /worktree-d squashed onto origin\/main at [0-9a-f]{8} \(it holds a merge commit, which a replay drops; its merge with origin\/main is clean\)/, r.out);

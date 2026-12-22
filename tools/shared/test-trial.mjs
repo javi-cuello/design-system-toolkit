@@ -204,6 +204,8 @@ try {
   ok('copy: a marked copy whose branch is gone is removed; an unmarked one and a live branch\'s are kept', c.status === 0 && !fs.existsSync(path.join(trialDir, 'worktree-gone')) && fs.existsSync(path.join(trialDir, 'hand-named')) && fs.existsSync(path.join(trialDir, 'main')), fs.readdirSync(trialDir));
   ok('copy: a copy two branches wrote is kept while either lives; a detached HEAD\'s, unmarked, is kept', fs.existsSync(path.join(trialDir, 'shared')) && fs.existsSync(path.join(trialDir, 'HEAD')), fs.readdirSync(trialDir));
   ok('copy: a branch\'s copy is marked with its branch, once however often it copies', root && node([trialCjs, 'copy', 'pc']).status === 0 && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x\n', said(c));
+  { let from = null; try { from = JSON.parse(fs.readFileSync(path.join(root, '.trial-sources.json'), 'utf8')).pc; } catch { /* none written */ }
+    ok('copy: the projects root each label was copied from is recorded beside the mark (bin/train ready holds the copy to it)', !!from && from !== root && fs.existsSync(path.join(from, 'pc', 'figma-design-system')), String(from)); }
   const copied = root && fs.readFileSync(path.join(root, 'pc', 'figma-design-system', 'design-system-context.md'), 'utf8');
   ok('copy: the project goes under temp/trial/<branch>/, the root to run under is printed', c.status === 0 && root === path.join(tmp, 'temp', 'trial', 'trial-x'), said(c));
   ok('copy: its routed code repo is copied too, and the routing names the copy', fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'figma.json')) && copied.includes(JSON.stringify(path.join(root, '_repos', 'pc', 'code'))), copied);

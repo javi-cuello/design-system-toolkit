@@ -18,7 +18,18 @@
  *                                              go of their measuring-lock slots (never where that worktree is the main
  *                                              checkout). Refused first, exit 2, where a check bin/land runs on the
  *                                              front's commits is red: their messages (messages-check.sh) and the
- *                                              offline Figma gate (preflight)
+ *                                              offline Figma gate (preflight); then, once reviewed, where the S2 legs
+ *                                              read worse than main's (legsWhy): a component of a library in the
+ *                                              front's trial copy with more rows, a row where main has none, a new assisted rule:at, unsaid or
+ *                                              field not compared, more predicted or cut, or a tier lost against main's
+ *                                              reading at the root the copy was taken from (0 where main never read
+ *                                              it), or a reading stale, unread or missing under the front's code, or,
+ *                                              for a front's not strict, main's stale under main's code or read from
+ *                                              other project files than the copy's, each named with the command that
+ *                                              reads it again; main's readings
+ *                                              unreadable, an ask past its timeout, no trial copy, a copy reading no
+ *                                              component, main not clean at origin/main or its eval.mjs not loading
+ *                                              refuse; no contract leg, a library the copy lacks are said not checked
  *   bin/train run [--max 5] [--min 3] [--now] [--watch] [--plan <file>]
  *                                              one batch, oldest ready first, at most --max fronts; under --min it waits
  *                                              for more unless --now. Nothing while a bin/land is in flight or queued
@@ -84,7 +95,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { mainOf, link, fresh, pidAlive } from './worktree.mjs';
 import { queued, readsOf, replay, outcomeOf, worktreeOf, ownMessagesWhy, trainOf } from './land.mjs';
 import { holder, describe, hold, release } from './lock.mjs';
@@ -310,7 +322,104 @@ function preflight(main, wt, sha) {
   return `the Figma leg's drawing moved, as bin/land's offline gate reads it:\n${(said.length ? said : [all.at(-1) || (r.error ? `did not run: ${r.error.code || r.error.message}` : `exit ${r.status ?? r.signal}`)]).map((l) => `  ${l}`).join('\n')}\n`;
 }
 
-export function ready(from, branch) {
+/* The S2 legs held to main's (2026-12-19: five components read more rows or gained an assisted rule on the self and
+   second legs, each front declared done on a self reading alone, and the land's 95% floor let them through). Each library
+   in the front's trial copy (trial.cjs trialRoot) is read by the front's own eval.mjs --standing there, and by the main
+   checkout's eval.mjs --standing --reader-only at the root the copy was taken from (trial.cjs sourcesOf: main's
+   readings, which only main's code writes), main's only when it is clean at origin/main; two at a time, each its own
+   process, each bounded by a timeout; eval.mjs regressedOf judges the two. Never a read: eval's own measuring and
+   staleness rule. A front whose diff touches no file the reading gate reads (land.mjs readsOf) moves no reading: not
+   asked; one that does, with no trial copy, is refused; a library the copy lacks is said, the copy's own judged. { why } where it refuses (the
+   components named, and the eval command that reads them again), { said } of what it did not check.
+   TOOLKIT_TRAIN_TRIAL moves the trial copies' folder (tests). */
+// (each ask bounded: a hung eval refuses the ready, never hangs it. TOOLKIT_TRAIN_STANDING_TIMEOUT_S moves it, tests)
+const STANDING_TIMEOUT_S = +process.env.TOOLKIT_TRAIN_STANDING_TIMEOUT_S || 1200;
+async function standingAsk(dir, label, root, extra = []) {
+  // (imported here, not at the top: status.mjs imports this file under its top-level await, and a cycle there never settles)
+  const { spawnCollected } = await import('./status.mjs');
+  const r = await spawnCollected(process.execPath, [path.join(dir, 'tools', 'component-contract', 'eval.mjs'), '--project', label, '--standing', ...extra], { cwd: dir, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, timeout: STANDING_TIMEOUT_S * 1000 });
+  const last = String(r.stdout || '').trim().split('\n').pop();
+  if (r.error) return { error: `eval.mjs --standing ${r.error.message}` };
+  if (r.status !== 0) return { error: `eval.mjs --standing exit ${r.status}: ${String(r.stderr || '').trim().split('\n').pop() || 'no reason given'}` };
+  try { return JSON.parse(last); } catch { return { error: `eval.mjs --standing said no JSON (${String(last).slice(0, 80)})` }; }
+}
+// (each ask is one core's work: two at once, so a ready never fills the machine the measures share)
+const pooled = async (jobs, n = 2) => { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) { const k = i++; out[k] = await jobs[k](); } })); return out; };
+async function legsWhy(main, wt, branch) {
+  const req = createRequire(import.meta.url), P = req('../snapshot/projects.cjs'), T = req('./trial.cjs');
+  const evalAt = (d) => path.join(d, 'tools', 'component-contract', 'eval.mjs');
+  if (!wt || !fs.existsSync(evalAt(wt))) return { said: ['the S2 legs not checked: the front has no contract leg (tools/component-contract/eval.mjs)'] };
+  const fork = tryGit(wt, 'merge-base', 'HEAD', 'origin/main'), reads = fork.ok ? readsOf(wt, fork.out) : null;
+  if (reads && !git(wt, 'diff', '--name-only', fork.out, 'HEAD').split('\n').some((f) => reads.has(f))) return { said: ['the S2 legs not asked: the front touches no file the reading gate reads (reading-gate.mjs --reads), so it moves no reading'] };
+  // (a copy is named by the branch, or by the worktree's folder as fronts' briefs name it: the first holding readings)
+  const rootOf = (n) => process.env.TOOLKIT_TRAIN_TRIAL ? path.join(process.env.TOOLKIT_TRAIN_TRIAL, n.replace(/[^\w.-]+/g, '-')) : T.trialRoot(n);
+  const withReadings = (t) => P.homes(t).filter((h) => fs.existsSync(path.join(h.home, 'round-trip')));
+  const trial = [branch, path.basename(wt)].map(rootOf).find((t) => withReadings(t).length) || rootOf(branch);
+  const libs = withReadings(trial);
+  const said = [];
+  // (the libraries with readings under the projects roots the copy holds none of: never judged, so named)
+  // (each with the root it is copied from: trial.cjs copy finds a library only under TOOLKIT_PROJECTS_ROOT)
+  // (never a trial copy, which TOOLKIT_PROJECTS_ROOT may name: a copy is taken from the projects themselves)
+  const trials = path.dirname(rootOf('x'));
+  const held = new Map([P.root(), ...P.registeredRoots()].filter((r) => !T.inside(trials, r)).reverse().flatMap((r) => withReadings(r).map((h) => [h.name, r])));
+  const elsewhere = [...held.keys()].filter((n) => !libs.some((h) => h.name === n)).sort();
+  const copy = (n, at = held.get(n)) => `TOOLKIT_PROJECTS_ROOT=${at || '<its projects root>'} node tools/shared/trial.cjs copy ${n}`;
+  // (a front that moves readings and was never measured is refused: unmeasured is no pass. A copy holds the libraries the
+  // front measured, most often one: those judged, the rest named)
+  if (!libs.length) return { why: `no trial copy with readings at ${trial}, and the front moves what the reading gate reads.\n  next: ${elsewhere.length ? elsewhere.map((n) => copy(n)).join('; ') : copy('<label>')}, those the front moves, then the front's measure there`, said };
+  if (elsewhere.length) said.push(`the S2 legs not checked for ${elsewhere.join(', ')}: the front's trial copy holds no copy of ${elsewhere.length > 1 ? 'them' : 'it'} (${elsewhere.map((n) => copy(n)).join('; ')}, then the front's measure there)`);
+  // (main's readings judged by main's code only as origin/main has it: a checkout behind, a tracked file edited, or an
+  // eval.mjs that does not load would hold every front to rows no code it is held to wrote, so they refuse; untracked
+  // files are no code main runs)
+  const head = tryGit(main, 'rev-parse', 'HEAD'), tip = tryGit(main, 'rev-parse', 'origin/main'), dirty = tryGit(main, 'status', '--porcelain', '--untracked-files=no');
+  const cannot = (w) => ({ why: `main's readings cannot be held to: ${w}`, said });
+  if (!head.ok || !tip.ok || head.out !== tip.out) return cannot(`the main checkout ${main} is not at origin/main (git pull --ff-only there)`);
+  if (!dirty.ok || dirty.out) return cannot(`the main checkout ${main} has uncommitted work`);
+  // (main's capability read from its module, STANDING_FLAGS: a module that loads without it predates this check, the
+  // front then judged by staleness alone)
+  let flags;
+  try { flags = (await import(pathToFileURL(evalAt(main)).href)).STANDING_FLAGS || []; } catch (e) { return cannot(`main's eval.mjs does not load (${String(e.message).split('\n')[0]})`); }
+  const READER_ONLY = '--reader-only'; // an eval.mjs flag main's STANDING_FLAGS must offer, not one train reads
+  const mainWhy = !flags.includes(READER_ONLY) ? 'main\'s eval.mjs has no --standing --reader-only (it lands with this check)' : null;
+  const sources = T.sourcesOf(trial), jobs = [];
+  for (const h of libs) {
+    const at = sources[h.name] && P.homes(sources[h.name]).some((x) => x.name === h.name) ? sources[h.name] : null;
+    if (mainWhy) said.push(`${h.name}: main's readings not held to, ${mainWhy}: the front's judged by staleness alone`);
+    else if (!at) said.push(`${h.name}: main's readings not held to, the trial copy names no projects root it was copied from that holds it (${copy(h.name)} again): the front's judged by staleness alone`);
+    jobs.push({ label: h.name, front: () => standingAsk(wt, h.name, trial), base: !mainWhy && at ? () => standingAsk(main, h.name, at, [READER_ONLY]) : null });
+  }
+  const got = await pooled(jobs.flatMap((j) => [j.front, ...(j.base ? [j.base] : [])]));
+  const { regressedOf } = await import('../component-contract/eval.mjs');
+  const why = [];
+  let k = 0;
+  for (const j of jobs) {
+    const label = j.label, front = got[k++], base = j.base ? got[k++] : null;
+    if (front.error) { why.push(`${label}: the front's readings could not be judged: ${front.error}`); continue; }
+    if (base && base.error) { why.push(`${label}: main's readings could not be read: ${base.error}`); continue; }
+    if (front.unchecked) { why.push(`${label}: today's inputs could not be checked (${front.unchecked})`); continue; }
+    if (!Object.values(front.legs || {}).some((l) => Object.keys(l).length)) { why.push(`${label}: the front's copy reads no component on the S2 legs: nothing judged`); continue; }
+    const r = regressedOf(base, front), env = `TOOLKIT_PROJECTS_ROOT=${trial} node tools/component-contract/eval.mjs --project ${label}`;
+    const names = (xs) => [...new Set(xs.map((x) => x.component))].join(' ');
+    const read = (xs) => ['self', 'second'].filter((l) => xs.some((x) => x.leg === l)).map((l) => `${env} --${l} ${names(xs.filter((x) => x.leg === l))}`).join('; ');
+    if (r.based.length) said.push(`${label}: main's reading unread, of no combination, untagged (its guesses not compared) or stale off the measured sets: ${r.based.map((x) => `${x.leg} ${x.component} (${x.why})`).join(', ')}`);
+    // (main's reading no base for the front's: read again, on the side that is behind, never compared as it stands)
+    const again = (xs) => `TOOLKIT_PROJECTS_ROOT=${sources[label]} node ${evalAt(main)} --project ${label} --refresh --legs self,second ${names(xs)}`;
+    for (const [by, head, next] of [['main', 'main\'s reading is not current under main\'s code', again],
+      ['copy', 'the front\'s copy and main\'s root do not hold the same project files', () => `${copy(label, sources[label])}, then the front's measure there`]]) {
+      const xs = r.unheld.filter((x) => x.by === by);
+      if (xs.length) why.push(`${label}: ${head}, so the front's is held to nothing:\n${xs.map((x) => `  ${x.leg} ${x.component}: ${x.why}`).join('\n')}\n  next: ${next(xs)}`);
+    }
+    if (r.worse.length) why.push(`${label}: worse than main's readings:\n${r.worse.map((x) => `  ${x.leg} ${x.component}: ${x.now > x.was ? `${x.was} → ${x.now} rows` : `${x.now} rows`}${x.gained.length ? `, gains assisted ${x.gained.join(', ')}` : ''}${x.more ? `, ${x.more.join(', ')}` : ''}${x.unreadByMain ? ' (main never read it: held to none)' : ''}`).join('\n')}\n  next: fix them, then read them again: ${read(r.worse)}${r.worse.some((x) => x.mainStale) ? `\n  or, main's reading being stale there, read main's again: ${again(r.worse.filter((x) => x.mainStale))}` : ''}`);
+    if (r.stale.length) {
+      // (an unread one is read by its leg: --refresh reads only what is stale, and passes one not read, eval.mjs dueOf)
+      const un = r.stale.filter((x) => x.unread), st = r.stale.filter((x) => !x.unread);
+      why.push(`${label}: not current under the front's code, judged by no reading:\n${r.stale.map((x) => `  ${x.leg} ${x.component}: ${x.why}`).join('\n')}\n  next: ${[st.length && `${env} --refresh --legs self,second ${names(st)}`, un.length && read(un)].filter(Boolean).join('; ')}`);
+    }
+  }
+  return why.length ? { why: why.join('\n'), said } : { said };
+}
+
+export async function ready(from, branch) {
   const main = use(mainOf(from));
   branch = branch || git(from, 'rev-parse', '--abbrev-ref', 'HEAD');
   if (notFront(branch)) { say(`${branch} is not a front: run it from the front's worktree, or name its branch`); return 2; }
@@ -328,6 +437,9 @@ export function ready(from, branch) {
   const same = round.sig !== treeSig(wt) && round.diff && !git(wt, 'status', '--porcelain') && diffSig(wt) === round.diff;
   if (same) say(`${branch}: its diff against origin/main is the one review round ${round.n} read (diff ${short(round.diff)}): only commit messages or the base moved, no new review`);
   else if (round.sig !== treeSig(wt)) { say(`not marked: ${wt} has changed since its review round ${round.n} (${round.last}), its findings' build included: ready needs a review of the tree as it is now. next: review it again (a round on the built tree), then bin/train ready`); return 2; }
+  const legs = await legsWhy(main, wt, branch);
+  for (const l of legs.said || []) say(l);
+  if (legs.why) { say(`not marked: the S2 legs (self, second) against main's:\n${legs.why}`); return 2; }
   writeJSON(markFile(branch), { branch, sha, at: Date.now(), review: `round ${round.n}, ${round.last}` });
   // (never in the main checkout, where the branch may be checked out: its evals are every worktree's)
   for (const pid of real(wt) === real(main) ? [] : evalsIn(wt)) { try { process.kill(pid, 'SIGTERM'); say(`stopped its eval (pid ${pid}): it held a measuring-lock slot a finished front no longer needs`); } catch { /* gone */ } }
@@ -685,7 +797,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const [cmd, ...rest] = process.argv.slice(2), valued = ['--max', '--min', '--rank', '--plan'];
   const opt = (k) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : undefined; };
   const bare = rest.filter((a, i) => !a.startsWith('--') && !valued.includes(rest[i - 1])), cwd = process.cwd(), plan = opt('--plan') && path.resolve(opt('--plan'));
-  if (cmd === 'ready') process.exitCode = ready(cwd, bare[0]);
+  if (cmd === 'ready') process.exitCode = await ready(cwd, bare[0]);
   else if (cmd === 'run') process.exitCode = await run(cwd, { max: opt('--max'), min: opt('--min'), now: rest.includes('--now'), watch: rest.includes('--watch'), plan });
   else if (cmd === 'measure') process.exitCode = await measure(cwd, { plan, stopped: rest.includes('--stopped') });
   else if (cmd === 'stop') process.exitCode = await stop(cwd, bare[0]);

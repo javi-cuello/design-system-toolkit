@@ -62,6 +62,8 @@ const DEFAULT_ROOT = defaultRoot();
 // the trial copies' folder: the one place under the default root that is never a real project (round-trip libraries
 // kept in <default root>/temp/<x> and registered in round-trip-roots are real)
 const TRIAL = path.join(DEFAULT_ROOT, 'temp', 'trial');
+/* A branch's trial copy, where its measures read and write (copy's root; bin/train ready judges a front's readings there). */
+const trialRoot = (branch) => path.join(TRIAL, branch.replace(/[^\w.-]+/g, '-'));
 
 // (a library's file list runs to megabytes, past spawnSync's 1 MB default, which cut it without a word: a copy lacked
 // a third of its files, 2026-12-08)
@@ -449,6 +451,9 @@ const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
    of them, 57 GB, pruned by hand 2026-12-18). A copy with no mark (a hand-named one, `into`'s, a detached HEAD's) is
    never touched. Returns the names removed. */
 const MARK = '.trial-branch';
+/* The projects root each label of a copy was copied from, { label: root } (copy writes it; bin/train ready reads it). */
+const SOURCES = '.trial-sources.json';
+const sourcesOf = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, SOURCES), 'utf8')) || {}; } catch { return {}; } };
 function sweepTrial() {
   const refs = git(TOOLKIT, 'for-each-ref', '--format=%(refname:short)', 'refs/heads');
   if (refs.status !== 0) return [];
@@ -484,12 +489,15 @@ function specsApart(comps, names) {
 function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const branch = standing().branch;
-  const root = into || path.join(TRIAL, branch.replace(/[^\w.-]+/g, '-'));
+  const root = into || trialRoot(branch);
   if (!into && branch !== 'HEAD') {
     sweepTrial(); fs.mkdirSync(root, { recursive: true });
     const mark = path.join(root, MARK);
     let had = []; try { had = fs.readFileSync(mark, 'utf8').split('\n').filter(Boolean); } catch { /* the first mark */ }
     if (!had.includes(branch)) fs.writeFileSync(mark, [...had, branch].join('\n') + '\n');
+    // (and the projects root each label was copied from: bin/train ready holds the copy's readings to that root's)
+    const from = sourcesOf(root); from[label] = real(require('../snapshot/projects.cjs').root());
+    fs.writeFileSync(path.join(root, SOURCES), JSON.stringify(from, null, 2) + '\n');
   }
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
@@ -760,7 +768,7 @@ const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.ma
    out, or their contracts not re-derived), for bin/check's step to say as a skip. */
 const frozenShort = (f) => [!f.commits.length && 'no reference copy is judged: none is registered here, or none could be frozen', f.unfrozen.length && `${f.unfrozen.length} reference copy(ies) not frozen, so not judged`, f.rederived.why && 'the copies\' contracts were not re-derived under the base, so they are judged as committed'].filter(Boolean).join('; ') || null;
 
-module.exports = { sweep, FREEZE_BUDGET_S, release, refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, specsApart, freeze, freezePlan, frozenLine, frozenShort, metaOf, summaryOf, judgedDir, committedAt, judgedAt, judgedNote, judgedRead, offDefault, real, inside, underTemp, DEFAULT_ROOT };
+module.exports = { sourcesOf, trialRoot, sweep, FREEZE_BUDGET_S, release, refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, specsApart, freeze, freezePlan, frozenLine, frozenShort, metaOf, summaryOf, judgedDir, committedAt, judgedAt, judgedNote, judgedRead, offDefault, real, inside, underTemp, DEFAULT_ROOT };
 
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);

@@ -260,12 +260,14 @@ export async function staleAll(ps, legs, run = spawnCollected) {
   const got = await Promise.all(ps.map((p) => run(...staleAsk(p, legs)).then(staleSaid)));
   return new Map(ps.map((p, i) => [p, got[i]]));
 }
-// (spawnSync's { status, stdout, stderr, error }, without blocking: what staleAll runs each project with)
-const spawnCollected = (bin, args, { env }) => new Promise((resolve) => {
-  const c = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }), out = [], err = [];
+// (spawnSync's { status, stdout, stderr, error }, without blocking: what staleAll and bin/train ready run each ask with;
+// `timeout` ms, where given, kills it and answers an error, as spawnSync's does)
+export const spawnCollected = (bin, args, { env, cwd, timeout } = {}) => new Promise((resolve) => {
+  const c = spawn(bin, args, { env, cwd, stdio: ['ignore', 'pipe', 'pipe'] }), out = [], err = [];
+  const timer = timeout ? setTimeout(() => { c.kill('SIGKILL'); resolve({ status: null, error: Object.assign(new Error(`did not finish in ${Math.round(timeout / 1000)} s, killed`), { code: 'ETIMEDOUT' }), stdout: '', stderr: '' }); }, timeout) : null;
   c.stdout.on('data', (d) => out.push(d)); c.stderr.on('data', (d) => err.push(d));
-  c.on('error', (error) => resolve({ status: null, error, stdout: '', stderr: '' }));
-  c.on('close', (status) => resolve({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
+  c.on('error', (error) => { clearTimeout(timer); resolve({ status: null, error, stdout: '', stderr: '' }); });
+  c.on('close', (status) => { clearTimeout(timer); resolve({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }); });
 });
 
 // A stage takes the rounds ledger's measure only where its own Measure cell names eval, the ledger's writer: a plan whose
