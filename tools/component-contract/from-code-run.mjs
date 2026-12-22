@@ -522,7 +522,7 @@ export async function main() {
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
         Object.assign(w, shownRead(fc, w, x.shown));
         // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
-        const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner), swapSpelling, untold) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+        const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner, x.shown || {}), swapSpelling, untold) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
         Object.assign(w, given.w);
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the

@@ -401,10 +401,12 @@ export function standInAttrs(n) {
    (`found`, per copy [drawn, unseen only as a box around it is not drawn]); unknown (null) where every copy is unseen
    only so, or where none is found and a layer around it in its main is gone too (`aroundGone`, as its own reading finds it: this component took
    that layer away whole, as a design hides a checkbox's box and value, and the markup leaves it out, dom.js dressed), so
-   it says nothing of the boolean; else off. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   it says nothing of the boolean; false where a copy is found and hidden; 'gone' where none is, which a layer left out of
+   the page and one replaced by the content passed in its place both are (slotState). Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function shownState(found, aroundGone) {
   if (found.some(([drawn]) => drawn)) return true;
-  return (found.length ? found.every(([, boxed]) => boxed) : aroundGone) ? null : false;
+  if (!found.length) return aroundGone ? null : 'gone';
+  return found.every(([, boxed]) => boxed) ? null : false;
 }
 
 /* Whether a layer around a placed instance's boolean's layer is gone (shownState's `aroundGone`): only where this

@@ -363,34 +363,51 @@ export function swapLayerOf(design, at, k, fc, prop, under) {
   });
   return hits.some((h) => h && h.mine) && !hits.some((h) => h && h.other);
 }
-/* Whether the layer `l` may be drawn or not, by the booleans that show it at the props `w`: one reads off, or is not read;
- * null where none shows it. */
-const readsOff = (fc, l, w) => Object.values(fc.props || {}).some((p) => p.type === 'boolean' && p.figma && (p.shows || []).includes(l) && String((w || {})[p.figma]) === 'false');
-const maybeShown = (fc, l, w) => { const by = Object.values(fc.props || {}).filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).includes(l)); return by.length ? by.some((p) => String((w || {})[p.figma]) !== 'true') : null; };
+/** A slot's state in a placed instance: whether its layer `l` is drawn at the props read, asked here alone. `placed`:
+ * whether `fc` draws it at the props `w` with its booleans on.
+ * - 'elsewhere': it is not, whatever they read: another size's layer.
+ * - 'on': its booleans read on, or it has none on a page that draws each empty slot's placeholder (`emptyDrawn`).
+ * - 'off': one reads off and its layer is found hidden (`shown`, shownState's answers by boolean), on such a page.
+ * - 'untold': one reads off on a page made by hand, which may hide a placeholder or leave it out as it draws the content
+ *   passed in its place, or draw that content as another's beside a slot it hides: it does not state which.
+ * - 'unread': either way and nothing against it: a boolean not read, a slot with none on a page made by hand, or one
+ *   whose layer is gone on a page that draws every empty slot, which how many are drawn there then says (slotPlace).
+ * Tested by test-from-code.mjs. */
+export function slotState(fc, l, w, shown, placed, emptyDrawn) {
+  if (!placed) return 'elsewhere';
+  const by = Object.values(fc.props || {}).filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).includes(l)), says = by.map((p) => String((w || {})[p.figma]));
+  if (says.every((v) => v === 'true')) return by.length || emptyDrawn ? 'on' : 'unread';
+  if (!says.includes('false')) return 'unread';
+  if (!emptyDrawn) return 'untold';
+  return by.some((p) => (shown || {})[p.figma] === false) ? 'off' : 'unread';
+}
 /** Which of the read layers (`raw`, in the page's order) stands in the place of the layer `sp` a swap of `fc`'s swaps, in
  * its instance `id` at the props `w0`: undefined where it is the one such layer of its box, whose content passedSwaps tells;
  * null where the place cannot be told, false where nothing passed stands there: its own layer does, or it is not drawn at
  * these props. Several in one box (a navigation's header,
  * content and footer slots) are matched by their order, what is left at its default holding its place: a layer found by
  * its own id parts the box, and between two such the rest are matched by how many are drawn. Counted are the slots drawn
- * at these props (`here`), not another size's; one whose boolean reads on is drawn, and one whose boolean reads off, or
- * is not read, may be either (a placeholder replaced by what it is passed is found nowhere, so its boolean reads off,
- * shownState), so a slot is given
- * the place that is one in every way as many can be drawn, and null where two ways differ. A slot no boolean shows, found
- * by no layer of its own, is filled on a page that draws each empty slot's placeholder (`emptyDrawn`, a generated one:
- * to-markup writes every layer that stands); on any other it may as well be empty and drawn nowhere. A slot holds one component, a
- * swap's value. `all`:
- * the component's layers at any variant. Tested by test-from-code.mjs (passedSwaps). */
-function slotPlace(fc, all, id, sp, raw, w0, here, emptyDrawn) {
+ * at these props (`here`), not another size's, by each one's state (slotState): on is drawn, off is not, and one unread
+ * may be either, so a slot is given the place that is one in every way as many can be drawn, and null where two ways
+ * differ, or where it takes one untold as drawn. A slot alone in its box is undefined unless its state says no (untold,
+ * off, or on a page made by hand drawn only at other props: null) or its own layer stands there (false). `emptyDrawn`: a
+ * page that draws each empty slot's placeholder (a generated one: to-markup writes every layer that stands). A slot holds
+ * one component, a swap's value. `all`: the component's layers at any variant; `shown`: slotState's. Tested by test-from-code.mjs (passedSwaps). */
+function slotPlace(fc, all, id, sp, raw, w0, here, emptyDrawn, shown) {
   const boxOf = (l) => (l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : ''), dir = boxOf(sp), under = dir ? `${id}/${dir}` : id, props = Object.values(fc.props || {});
   const slotsOf = (p) => (p.type === 'instance' && p.figma ? p.swaps || [] : []).filter((l) => boxOf(l) === dir && all[l] && all[l].kind === 'instance');
   const slots = new Set(props.flatMap(slotsOf));
-  if (props.filter((p) => slotsOf(p).length).length === 1) return undefined;
   const shows = props.filter((p) => p.type === 'boolean' && p.figma && (p.shows || []).some((l) => slots.has(l)));
   const on = shows.length ? atProps(fc, { ...w0, ...Object.fromEntries(shows.map((p) => [p.figma, true])) }) : here;
-  const drawn = [...slots].filter((l) => on[l]);
-  if (!drawn.includes(sp)) return false;
-  if (drawn.length === 1) return undefined;
+  const state = new Map([...slots].map((l) => [l, slotState(fc, l, w0, shown, !!on[l], emptyDrawn)])), mine = state.get(sp);
+  const drawn = [...slots].filter((l) => !['elsewhere', 'off'].includes(state.get(l))), one = props.filter((p) => slotsOf(p).length).length === 1;
+  if (one || (drawn.length === 1 && drawn[0] === sp)) {
+    if (raw.some((e) => e.id === `${id}/${sp}`)) return false;
+    if (mine === 'elsewhere' && !emptyDrawn) return drawn.length ? false : null;
+    return mine === 'untold' || mine === 'off' ? null : undefined;
+  }
+  // (none of the box's slots drawn at these props, on a page made by hand: what stands there is no slot's it can tell)
+  if (!drawn.includes(sp)) return drawn.length || emptyDrawn ? false : null;
   // (what stands in a slot: an instance, another library's, an icon's mark, or a slot's own layer however it is drawn; the
   // component's own parts are none, kept only to part the box where they are drawn by their own id)
   const layer = (e) => (e.id.startsWith(`${id}/`) ? e.id.slice(id.length + 1) : null);
@@ -402,9 +419,9 @@ function slotPlace(fc, all, id, sp, raw, w0, here, emptyDrawn) {
   const open = between(line, line.indexOf(before), line.indexOf(after));
   const there = between(page, at(before), at(after)).filter((e) => !all[layer(e)] || slots.has(layer(e)));
   // (`free`: how many of the slots nothing says are drawn; none or all of them is one way, any other several)
-  const maybe = (l) => maybeShown(fc, l, w0) ?? !emptyDrawn, some = open.filter(maybe), free = there.length - (open.length - some.length);
+  const maybe = (l) => state.get(l) !== 'on', some = open.filter(maybe), free = there.length - (open.length - some.length);
   if (maybe(sp) && free === 0) return false;
-  if (free < 0 || free > some.length || (maybe(sp) && free < some.length)) return null;
+  if (free < 0 || free > some.length || (free > 0 && some.some((l) => state.get(l) === 'untold')) || (maybe(sp) && free < some.length)) return null;
   const ahead = open.slice(0, open.indexOf(sp)), first = ahead.filter(maybe).length;
   if (free > 0 && free < some.length && first > 0 && first < some.length) return null;
   return there[ahead.length - first + (first === some.length ? free : first && free ? first : 0)] || null;
@@ -419,8 +436,9 @@ function slotPlace(fc, all, id, sp, raw, w0, here, emptyDrawn) {
  * collects the swaps whose box holds a component passed that is not known to be theirs, or is no component the library
  * holds, each with the icon marks that stand beside it in a box the swap has alone: a glyph inside it is not their value,
  * such a mark is (swapsRead); `say` is given each of them that may hold it, so the reading
- * says what it leaves out (never one whose own layer stands there, or that is not drawn). `emptyDrawn`: slotPlace's. Tested by test-from-code.mjs. */
-export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false, untold = new Map(), say = () => {}, emptyDrawn = true) {
+ * says what it leaves out (never one whose own layer stands there, or that is not drawn). `emptyDrawn` and `shown` (what the page draws of
+ * each boolean's layer): slotState's. Tested by test-from-code.mjs. */
+export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () => false, untold = new Map(), say = () => {}, emptyDrawn = true, shown = {}) {
   const w = {}, all = { ...(fc.anatomy || {}), ...Object.assign({}, ...(fc.variants || []).map((v) => v.add || {})) }, here = atProps(fc, w0 || {});
   for (const q of Object.values(fc.props || {})) {
     if (q.type !== 'instance' || !q.figma) continue;
@@ -444,12 +462,9 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x));
       // (content: a library component that is no drawing, or another library's; an icon's mark is a glyph's own)
       const content = (e) => fit.some(([f]) => f === e) || (e.foreign && e.kind !== 'graphic' && !own.has(e.id));
-      // (a slot alone in its box holds what stands there where that is one way only: one content, and, on a page made by
-      // hand, no boolean of its reading off, under which the slot is hidden and the content another's, added beside it (one
-      // unread says nothing against it: the mapping may not name its layer). A generated page (`emptyDrawn`) puts a component in that box only as the slot's content, and its
-      // boolean reads off because the content replaced the layer it shows. None of it where its own layer stands there)
-      const at = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here, emptyDrawn), held = raw.filter((e) => e.parent === under && content(e));
-      const place = known || at !== undefined || !held.length ? at : raw.some((e) => e.id === `${id}/${sp}`) ? false : held.length > 1 || (!emptyDrawn && readsOff(fc, sp, w0)) ? null : at;
+      // (a slot alone in its box holds what stands there where that is one way only: one content, its state not against it)
+      const at = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here, emptyDrawn, shown), held = raw.filter((e) => e.parent === under && content(e));
+      const place = known || at !== undefined || held.length <= 1 ? at : null;
       const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
       // (a slot alone in its box, `undefined`: the one content standing there is its)
