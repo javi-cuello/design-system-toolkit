@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.26.0** — history in CHANGELOG.md.
+**Version 1.26.1** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -33,7 +33,7 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
 
    It lists the visible reverts first, distinct changes first, so the person sees exactly what will look different. Each names the field, the screen's value, the component's and where. It is the plan the write is held to, from the same function. It writes nothing on a screen; the shared judge (`tools/shared/screens-walk.js`) clones each screen onto a throwaway page it removes. Show the findings and the dry run together.
 2. **Show the plan and ask for the go**, once per file. Name the file, the count of screens, and anything it leaves.
-3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. A restore that does not bring everything back stops the run.
+3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. The approval names its file, and any other file refuses it. A restore that does not bring everything back stops the run.
    - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`. It writes from a dry run of its own made just before, never from the one shown.
    - `--go` then audits the file again and names any change the write introduced. It fails on one, on an error in either run, and on a screen an audit left out.
    - Then compare every written screen with the version saved before the first write. This check stands outside the repair's own read back. `node tools/shared/screens-diff.mjs --file <fileKey> --versions` names that version, and `--version <id> --screen <id>…` lists each difference. Every row is a change the audit asked for, or a defect to report.
@@ -88,6 +88,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
 - **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A variable or text style from another library takes the official one of its name, read back on the layer. One that would show anything else is offered.
 - **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
+- **Changed under the run.** A person may edit while a run judges. Each layer is read again right before its write. One whose value, binding, words or style moved is offered, to run again, and the edit stays.
 - **A hung import.** Each is held to 15 s, and the first that hangs is the last waited for on that step of the screen. What needed it is offered with the step by hand. Enable the library in the file, then run again.
 
 ## Near matches
@@ -107,9 +108,10 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 
 - **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
 - **What is not ranked is said.** A value that changes by mode has a `note`: one number cannot stand for it. A layer the run could not judge is in `notJudged`, to run again.
+- **A text with OpenType features** is offered with them named, and no pick is written. A text style holds none, so the person decides by hand.
 - **The person picks.** Show each group with its alternatives, and "keep it as it is" beside them. Never apply the first one unasked. A group with no alternative says why in `none`.
 - **A pick is written down, then applied.** Save the offers to a file. Give each group answered a `pick`: an alternative's name, its key where two share a name, or `"keep"`. Run the same `--relink` again with `--picks <that file>`, dry first.
-- **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why.
+- **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why. A stale pick is offered again, even where one exact match has appeared since.
 - **Kept means kept.** No step relinks a layer answered "keep", even one with an exact match or changed since. A keep on one value holds for that value; any other holds for the whole layer. A frame or part with a kept layer inside is offered, never swapped.
 - **Every pick is answered for.** It is on its layer's row, or in `unused` with why. Rank a run again and the picks still standing come with it: on their groups, or under `answered`. Leave that part as it is. The layer may be gone or already fixed, or its step did not run.
 - **A part from another library.** One that shows differently can be picked. Where no component has every property of its name, the nearest in the set of that name are offered, fewest unlike properties first. The write is held to what the clone showed in the dry run, and swapped back on any other result.
@@ -170,7 +172,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
 - A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Figma's swap kept them in two live probes, prototype links too; a part with a slot was not among them.
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
-- Picks ran on the same file: numbers, a colour, a text style, a detached frame, a part from another library and "keep". So did a move: a part, two number variables, a colour and a text style, with nothing of the other library found after it.
+- Picks ran on the same file: numbers, a colour, a text style, a detached frame, a part from another library and "keep". So did a move: a part, two number variables, a colour and a text style, with nothing of the other library found after it. A picked button whose label is bound to a variable kept that variable.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
 - Some things from another library get no row, in a move too. They are a hidden layer or paint, a value set on an instance or inside one, and a component property bound to a variable. Look for them by hand after a move.

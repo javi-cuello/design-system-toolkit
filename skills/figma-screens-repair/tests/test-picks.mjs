@@ -99,8 +99,8 @@ const answered = async (value, text) => { const o = await offers(); for (const g
 }
 {
   const picks = await answered('S/8', 'Body'), w = world(); w.box.paddingTop = 12; w.text.fontSize = 16;
-  const r = await go(w, picks), b = row(r, 'screen-unbound').bound.find((x) => x.field === 'paddingTop'), t = row(r, 'screen-text').applied[0];
-  ok('a layer with one exact match since the pick takes it, the dropped pick said', b.to === 'S/12' && t.to === 'Body' && [b, t].every((x) => /changed since the pick/.test(x.refused) && !x.pick), r);
+  const r = await go(w, picks), b = row(r, 'screen-unbound').offered.find((x) => x.field === 'paddingTop'), t = row(r, 'screen-text').offered[0];
+  ok('a layer with one exact match since the pick is offered again, never given what the person did not pick', !!b && !!t && !row(r, 'screen-unbound').bound.some((x) => x.field === 'paddingTop') && !row(r, 'screen-text').applied.length && [b, t].every((x) => /changed since the pick/.test(x.refused) && !x.pick), r);
 }
 {
   const picks = await answered('S/8', 'Body'); globalThis.__toolkitDeadline = Date.now();

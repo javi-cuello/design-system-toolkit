@@ -114,6 +114,8 @@ try {
     const again = [];
     const r = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, fresh: async () => { saved++; }, exec: async (s, k, code, per) => { again.push({ code, per }); return JSON.parse(code).map((x) => x * 10); } });
     ok('a call before the first batch is made once: never again by the run that takes it up', saved === 1, String(saved));
+    await figmaBatches({ port: 1 }, 'FILE-S', { items: [], size: 3, code: (b) => JSON.stringify(b), state: path.join(dir, 'none.json'), say: () => {}, fresh: async () => { saved++; }, exec: async () => 0 });
+    ok('…nor by a run with nothing to do', saved === 1, String(saved));
     ok('run again, it takes up at the batch that failed', again.map((x) => x.code).join('|') === '[7,8,9]|[10]', JSON.stringify(again));
     ok('…returns every batch\'s result in order, and removes its state file', JSON.stringify(r.flat()) === JSON.stringify(items.map((x) => x * 10)) && !fs.existsSync(state), JSON.stringify(r));
     ok('…each batch allowed a time under the budget', again.every((x) => x.per <= LONG_MS));

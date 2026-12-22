@@ -263,4 +263,16 @@ const farOf = (o = {}, lives = {}, more = {}) => {
   const r = await Promise.race([L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true, importMs: 20 }), new Promise((no) => { timer = setTimeout(() => no({ offered: [], hung: true }), 1500); })]); clearTimeout(timer);
   ok('a style write that is never answered: said, and the run stops', !r.hung && r.stop && r.restored === false && /did not answer in time/.test(r.offered[0].why), JSON.stringify(r));
 }
+// ---- a person edits while a run judges (the second review of 2026-12-22)
+{
+  const go = async (edit) => { const t = textOf('1:2'), { screen, fig, L } = setup([t], { k1: live('k1') }), get = fig.importStyleByKeyAsync; fig.importStyleByKeyAsync = async (k) => { edit(t); return get(k); }; return { t, w: await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true }) }; };
+  const words = await go((t) => { t.characters = 'New words'; }), size = await go((t) => { t.height += 6; });
+  ok('a text edited while it was being judged: offered, no style given', words.t.textStyleId === '' && words.t.characters === 'New words' && !words.w.applied.length && words.w.offered[0].why === RELINK.MOVED, JSON.stringify(words.w));
+  ok('…its size alone moved, as a neighbour\'s write may: still given its style', size.t.textStyleId === 'S:k1' && size.w.applied.length === 1, JSON.stringify(size.w));
+}
+{
+  const h = farOf({}, { k1: live('k1') }), get = h.fig.importStyleByKeyAsync; h.fig.importStyleByKeyAsync = async (k) => { h.t.textStyleId = 'S:theirs'; return get(k); };
+  const w = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  ok('another library\'s style changed by the person meanwhile: offered, theirs stays', h.t.textStyleId === 'S:theirs' && !w.restyled.length && w.offered[0].why === RELINK.MOVED, JSON.stringify(w));
+}
 console.log(`pass — ${n} of ${n} assertions`);

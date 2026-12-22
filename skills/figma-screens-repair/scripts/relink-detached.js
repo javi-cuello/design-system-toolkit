@@ -331,7 +331,7 @@ async function relinkDetached(screen, official, opts) {
         changed = lossesOf(was.whole, wholeOf(node, await sideOf(parent))).length > 0;
       } catch (e) { offer("not judged: " + said(e)); continue; }
       if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
-      if (changed) { offer("not judged: changed while it was being judged, run again"); continue; }
+      if (changed) { offer(RELINK.MOVED); continue; }
       try { const got = swap(node, now, was, chosen.j.after, placedAs(parent, was.look, chosen.j.after.look)); miss = got.why ? got : null; } catch (e) { miss = { why: said(e), gone: !!node.removed }; }
       if (!miss) { book.done(f, taken); any = true; continue; }
       // (undone in the same breath, the frame shown before anything else can fail)

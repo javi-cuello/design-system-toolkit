@@ -985,8 +985,27 @@ for (const refuse of [false, true]) {
     .filter(([args, why]) => { const r = cli(...args); return r.status !== 2 || !why.test(r.stderr); });
   ok('a flag the run would pass over, another file\'s approval, tokens with no key and a move from an older audit are each refused, saying why', !refused.length, JSON.stringify(refused.map((r) => String(r[1]))));
   ok('a move names every screen the audit read, one with no finding too', JSON.stringify(Object.keys(moveRules(JSON.parse(fs.readFileSync(audit, 'utf8'))))) === '["1:1","1:2"]');
-  ok('an approval is refused on another file only', notFor([{ file: 'A' }], 'B') && !notFor([{ file: 'A' }], 'A') && !notFor([{ rows: [] }], 'B'));
   const gaps = gapsOf({ failed: [{ id: '3:3', screen: 'Pay', why: 'late' }], notRead: 'one left out' }, [{ kind: 'styles', why: '500' }]);
+  ok('an approval holds for its own file, every batch naming it', /another file/.test(notFor([{ file: 'A' }], 'B')) && !notFor([{ file: 'A' }], 'A') && /does not say which file/.test(notFor([{ file: 'B' }, { rows: [] }], 'B')));
+  const halted = { audited: [{ id: '1:1' }], overrides: { stopped: 'out of time' } };
+  ok('an audit that stopped before its end left screens out: said in the result, and it fails a --go', /stopped before its end: out of time/.test(gapsOf(halted).notRead) && runFailed(summaryOf([], compareAudits({}, halted))), JSON.stringify(gapsOf(halted)));
+  const half = at('half.json', { ...halted, screenIds: ['1:1', '1:2'] }), mine = at('mine.json', [{ file: 'OTHER', rows: [{ id: '1:1', hash: 'h' }] }]), said = cli('--findings', half), held = cli('--findings', audit, '--screen', '1:1', '--write', '--approved', mine);
+  ok('…and the printed script carries it', said.status === 0 && /stopped before its end/.test(said.stdout) && /stopped before its end/.test(said.stderr), said.stderr);
+  ok('a printed write refuses any file but the one its go was given on', held.status === 0 && /figma\.fileKey !== "OTHER"/.test(held.stdout), held.stderr);
+  const more = [[['--selection', '--screen', '1:1'], /give no --screen/], [['--relink', tokens, '--findings', audit, '--exempt', 'Cover'], /--exempt chooses/], [['--screen', '1:1', '--exempt', 'Cover'], /--exempt chooses/], [['--findings', audit, '--exempt', 'Cover'], /--exempt chooses/],
+    [['--findings', audit, '--approved', mine], /--approved goes with --write/], [['--relink', tokens, '--to-library', 'L', '--findings', half], /ran to its end/]].filter(([args, why]) => { const r = cli(...args); return r.status !== 2 || !why.test(r.stderr); });
+  ok('a flag that would do nothing beside another is refused, and so is a move from an audit that stopped', !more.length, JSON.stringify(more.map((r) => String(r[1]))));
+  {
+    const a = cardScreen('105'), fig = fileOf(a.screen), AF = Object.getPrototypeOf(async function () {}).constructor, prev = globalThis.figma, page = fig.root.children.find((p) => p.children.includes(a.screen)); globalThis.figma = fig; fig.fileKey = 'F1';
+    try {
+      const r = await new AF('figma', repairScript({ only: [a.screen.id], gaps }))(fig), no = await new AF('figma', repairScript({ only: [a.screen.id], file: 'F2' }))(fig).then(() => '', (e) => e.message);
+      ok('a printed run names its file and what the audit left out', r.file === 'F1' && r.notRead === 'one left out' && r.rows.length === 2 && r.rows[1].id === '3:3', JSON.stringify(r).slice(0, 400));
+      ok('…and one whose go was given on another file writes nothing', /another file \(F2\)/.test(no), no);
+      fig.currentPage = page; page.selection = [a.screen];
+      const s = await new AF('figma', repairScript({ selection: true, exempt: [page.name] }))(fig);
+      ok('a selected screen on a page the run does not read is said, never passed over', s.dropped && s.dropped.length === 1, JSON.stringify(s).slice(0, 400));
+    } finally { globalThis.figma = prev; }
+  }
   ok('what the audit could not judge or read, and a kind of key not read, are in the result', gaps.rows[0].id === '3:3' && /could not judge.*late/.test(gaps.rows[0].left.why) && gaps.notRead === 'one left out' && gaps.unread.length === 1 && gapsOf({ audited: [] }) === null, JSON.stringify(gaps));
   const whole = compareAudits({}, {}), s = summaryOf([{ rows: [{ id: 'a', written: true }] }], whole, [{ id: 'a', dry: true, hash: 'h' }, { id: 'b', error: 'boom' }, { id: 'c', left: 'too large' }]);
   ok('--go counts the screens its dry run left or failed on, and fails on an error there', s.left === 1 && s.errors === 1 && runFailed(s) && s.why.boom === 1, JSON.stringify(s));

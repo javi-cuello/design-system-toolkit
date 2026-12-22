@@ -353,4 +353,31 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const w = await h.run({ write: true, picks: picksOf(offers) });
   ok('a line height\'s variable picked, read back as ' + what + ': ' + (takes ? 'done' : 'a miss, put back'), takes ? w.written && t.lineHeight.value === 28 : !w.written && w.restored && /put back/.test(w.offered[0].why) && t.lineHeight.value === 24, JSON.stringify([offers.groups, w]));
 }
+// ---- a person edits while a run judges (the second review of 2026-12-22)
+{
+  const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig), get = fig.variables.importVariableByKeyAsync;
+  fig.variables.importVariableByKeyAsync = async (k) => { box.paddingTop = 41; return get(k); };
+  const w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('a value changed while it was being judged: offered, the new value left alone, the rest bound', box.paddingTop === 41 && !(box.boundVariables || {}).paddingTop && w.bound.length === 1 && w.offered.some((o) => o.field === 'paddingTop' && o.why === RELINK.MOVED), JSON.stringify(w));
+}
+{
+  const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig), get = fig.variables.importVariableByKeyAsync;
+  fig.variables.importVariableByKeyAsync = async (k) => { box.boundVariables = { ...box.boundVariables, paddingTop: { type: 'VARIABLE_ALIAS', id: 'V:theirs' } }; return get(k); };
+  const w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('…bound by the person meanwhile: their variable stays', box.boundVariables.paddingTop.id === 'V:theirs' && w.offered.some((o) => o.why === RELINK.MOVED), JSON.stringify(w));
+}
+{
+  const box = farPad('1:2'), h = abroad(box, [FAR40]), get = h.fig.variables.importVariableByKeyAsync;
+  h.fig.variables.importVariableByKeyAsync = async (k) => { box.paddingTop = 12; box.boundVariables = {}; return get(k); };
+  const w = await h.run({ write: true });
+  ok('another library\'s variable taken off meanwhile: offered, the person\'s value left', box.paddingTop === 12 && !box.boundVariables.paddingTop && !w.rebound.length && w.offered[0].why === RELINK.MOVED, JSON.stringify(w));
+}
+{
+  // (the printed script: what the audit left out and the file are in its result; another file refuses)
+  const h = abroad(farPad('1:2'), [FAR40]), given = { official: [], sources: { variables: candidates.map((c) => c.key) }, candidates, styles: [] }; h.fig.fileKey = 'F1';
+  const gaps = { rows: [{ id: '3:3', left: { why: 'the audit could not judge it: late' } }], notRead: 'one left out' }, of = (file) => relinkScript({ only: ['1:1'], given, rules: { '1:1': ['screen-foreign'] }, file, gaps });
+  const r = await runs(h.fig, of('F1')), no = await runs(h.fig, of('F2')).then(() => '', (e) => e.message);
+  ok('a printed relink names its file and what the audit left out', r.file === 'F1' && r.notRead === 'one left out' && r.rows.at(-1).id === '3:3', JSON.stringify(r));
+  ok('…and refuses a file the go was not given on', /another file \(F2\)/.test(no), no);
+}
 console.log(`pass — ${n} of ${n} assertions`);

@@ -254,7 +254,7 @@ async function relinkForeign(screen, official, opts) {
       // (someone may have edited it while it was judged: read again, the look last, and nothing waited for from there to the swap)
       try {
         const m = await held(() => node.getMainComponentAsync()), again = await setOn(node, main), now = await held(() => lookOf(host, node, own));
-        if (!m || m.id !== main.id || now.unread.length || differencesOf(j.before, now, true).length || text([again, propsOf(node, main), ownOf(node, main)]) !== text([on, props, own])) { offer("not judged: changed while it was being judged, run again"); continue; }
+        if (!m || m.id !== main.id || now.unread.length || differencesOf(j.before, now, true).length || text([again, propsOf(node, main), ownOf(node, main)]) !== text([on, props, own])) { offer(RELINK.MOVED); continue; }
       } catch (e) { offer("not judged: " + said(e)); continue; }
       if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
       // (the write: the same swap, read back against what the clone showed after its own, and against what the screen set.

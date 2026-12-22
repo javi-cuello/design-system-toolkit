@@ -20,12 +20,14 @@
 //     write may not make that change: `opts.approved` (session.mjs approvedRelinks, this screen's) lacks it, else null. A
 //     dry run, or a step run with no `approved`, is held to nothing here
 //   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
-//   within(load, ms), held to the call's time too, over(), said(error), LATE
+//   within(load, ms), held to the call's time too, over(), said(error), LATE, MOVED
 //   held(ask, ms, tidy) → one answer of Figma's, waited for so: one that never comes throws, `late`, in words. `tidy`, a write being
 //     put back: it may use the time spared for that too
 
 const SPARE_MS = 10000;
 const LATE = "not reached in the call's time: run again";
+// (a person edits while a run judges: what was judged is read again right before its write, and offered where it moved)
+const MOVED = "not judged: changed while it was being judged, run again";
 const said = (e) => String((e && e.message) || e).slice(0, 160);
 // (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
 const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - SPARE_MS - Date.now() : Infinity);
@@ -117,4 +119,4 @@ function unused(picks, id, rows) {
   return out;
 }
 
-return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, over, said, LATE };
+return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, over, said, LATE, MOVED };

@@ -134,7 +134,7 @@ async function relinkScreen(screen, candidates, opts) {
       const one = matches.length === 1 ? matches[0] : null, pick = RELINK.pickOf(opts && opts.picks, "screen-unbound", row);
       if (RELINK.kept(opts && opts.picks, "screen-unbound", row)) { offer(RELINK.KEPT, names); continue; }
       const chosen = pick && pick.take ? candidates.find((c) => c.key === pick.take && v && c.type === v.type && fits(c, scope)) : null;
-      const to = chosen || (pick && pick.take ? null : one), got = to ? await usable(to, node) : { why: !v || !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
+      const to = chosen || (pick ? null : one), got = to ? await usable(to, node) : { why: !v || !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
       if (pick && !(chosen && got.value)) row.refused = pick.stale || (chosen ? got.why : "the picked variable is not in the library, or no longer fits this field");
       const again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
       if (!got.value) { again(got.why); continue; }
@@ -150,6 +150,7 @@ async function relinkScreen(screen, candidates, opts) {
     try {
       for (const p of plan) {
         if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
+        if (boundTo(p.node, p.v, p.prop) || !still(valueOf(p.node, p.prop), p.v)) { p.offer(RELINK.MOVED); continue; }
         p.was = p.v.paints ? p.node[p.v.paints].slice() : p.node[p.prop];
         done.push(p);
         await bind(p.node, p.v, p.prop, p.variable);
@@ -228,7 +229,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       if (!["FLOAT", "COLOR"].includes(old.resolvedType)) { offer("a " + String(old.resolvedType).toLowerCase() + " variable: the stored tokens hold numbers and colours only"); continue; }
       const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], coll = await read(() => figma.variables.getVariableCollectionByIdAsync(old.variableCollectionId));
       if (scopes.includes(null)) { offer("no variable kind fits this field"); continue; }
-      let was; try { was = resolved(old, node); for (const p of places) shownAt(node, p); } catch (e) { offer("not judged: " + RELINK.said(e)); continue; }
+      let was, had; try { was = resolved(old, node); had = places.map((p) => shownAt(node, p)); } catch (e) { offer("not judged: " + RELINK.said(e)); continue; }
       Object.assign(row, { type: old.resolvedType, value: was.value, scope: scopes.length > 1 ? scopes : scopes[0] });
       const modes = await otherModes(node); if (modes.length) row.modes = modes;
       const named = candidates.filter((c) => c.name === old.name && c.type === old.resolvedType && fits(c, scopes)), near = named.filter((c) => coll && c.collection === coll.name), options = near.length ? near : named;
@@ -250,7 +251,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       if (!to) { offer(why, asked); continue; }
       // (a text's own type fields are written with its font loaded)
       if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.held(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { offer("its font could not be loaded: " + RELINK.said(e), asked); continue; }
-      const p = { f, node, places, old, to, row: { ...row, to: to.c.name, collection: to.c.collection, take: to.c.key, mark: String(to.now.value), ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
+      const p = { f, node, places, old, to, was: had, row: { ...row, to: to.c.name, collection: to.c.collection, take: to.c.key, mark: String(to.now.value), ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
       const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
@@ -264,7 +265,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
     try {
       for (const p of plan) {
         if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
-        p.was = p.places.map((x) => shownAt(p.node, x));
+        if (!held(p)) { p.offer(RELINK.MOVED); continue; }
         done.push(p);
         bindAll(p, p.to.variable);
         if (!now(p)) throw new Error(p.row.layer + " " + p.row.field + ": not bound as planned");

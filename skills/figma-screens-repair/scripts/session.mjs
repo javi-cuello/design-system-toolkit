@@ -29,15 +29,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // (`source`, the repair and the prelude read once by a run of many calls, so a file edited mid-run never mixes versions)
 export const repairSource = () => ({ prelude: screensPrelude(), repair: fs.readFileSync(path.join(HERE, 'repair.js'), 'utf8') });
-export function repairScript({ exempt = houseExempt(), selection = false, write = false, findings = null, only = null, approved = null, source = repairSource() } = {}) {
+export function repairScript({ exempt = houseExempt(), selection = false, write = false, findings = null, only = null, approved = null, file = null, gaps = null, source = repairSource() } = {}) {
   return [
     ...source.prelude,
+    ...sameFile(file),
     `const R = (function () {\n${source.repair}\n})();`,
     `const exempt = ${JSON.stringify(exempt)};`,
     // (the screens: the audit's, given its findings; else those given, the selection's, or every screen the walk reads)
     findings ? `const ids = ${JSON.stringify([...new Set((findings.audited || []).map((s) => s.id).filter((id) => id && (!only || only.includes(id))))])};`
       : only ? `const ids = ${JSON.stringify(only)};`
-      : selection ? 'const ids = (await W.selected(figma.currentPage.selection, exempt)).screens.map((s) => s.id);'
+      : selection ? 'const sel = await W.selected(figma.currentPage.selection, exempt), ids = sel.screens.map((s) => s.id);'
       : 'const ids = []; for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) ids.push(s.id);',
     // (a write holds each screen to the plan of the dry run the go was given on, by its hash)
     `const approved = ${JSON.stringify(only && approved ? Object.fromEntries(only.filter((id) => approved[id]).map((id) => [id, approved[id]])) : approved || {})};`,
@@ -45,9 +46,14 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
     'figma.skipInvisibleInstanceChildren = false;',
     // (each screen judged, then, on the go, repaired; the first one's clone held to its lists; a stop ends the run)
     `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
-    `return { write: ${write ? 'true' : 'false'}, swept, ...(notRead && { notRead }), distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
+    // (a layer selected that is no screen the walk reads, or is hidden, is said: `dropped`)
+    `const gaps = ${JSON.stringify(gaps || {})};`,
+    `return { ...(figma.fileKey && { file: figma.fileKey }), write: ${write ? 'true' : 'false'}, swept, ...gaps, ...(notRead && { notRead }),${selection && !findings && !only ? ' ...(sel.dropped.length && { dropped: sel.dropped }),' : ''} distinct: R.distinct(rows), rows: rows.concat(gaps.rows || []), ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
   ].join('\n');
 }
+
+/* A script printed from a go refuses any other file it is run in: a copy holds the same layers under the same ids. */
+function sameFile(file) { return file ? [`if (figma.fileKey && figma.fileKey !== ${JSON.stringify(file)}) throw new Error("the go was given on another file (${file}): nothing was run");`] : []; }
 
 /* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
 const stopping = (run, state, what) => async (...a) => {
@@ -57,15 +63,18 @@ const stopping = (run, state, what) => async (...a) => {
 };
 
 // (a go is given for one file: its dry run says which, and a write on another refuses it: notFor)
-const ofFile = (file, batches) => batches.map((b) => ({ file, ...b }));
+const ofFile = (file, batches) => batches.map((b) => ({ ...b, file }));
 export function notFor(dry, fileKey) {
-  const other = [].concat(dry || []).map((b) => b && b.file).find((f) => f && f !== fileKey);
-  return other ? `--approved is the dry run of another file (${other}): run it dry on this one` : null;
+  const files = filesOf(dry), other = files.find((f) => f && f !== fileKey);
+  return other ? `--approved is the dry run of another file (${other}): run it dry on this one` : files.includes(null) ? '--approved does not say which file it was run on: run it dry again with --file' : null;
 }
+const filesOf = (dry) => [].concat(dry || []).map((b) => (b && b.file) || null);
 /* What a run from these findings never reaches, handed on with its result so it never reads as whole: why the audit left
    screens out, the screens it could not judge, and each kind of the library's keys not read. → a batch, or null */
+const stoppedAt = (findings) => (findings && findings.overrides && findings.overrides.stopped) || null;
+const unreadOf = (findings) => (findings && findings.notRead) || (stoppedAt(findings) ? `the audit stopped before its end: ${stoppedAt(findings)}` : null);
 export function gapsOf(findings, unread = []) {
-  const failed = (findings && findings.failed) || [], notRead = findings && findings.notRead;
+  const failed = (findings && findings.failed) || [], notRead = unreadOf(findings);
   if (!failed.length && !notRead && !unread.length) return null;
   return { ...(notRead && { notRead }), ...(unread.length && { unread }), rows: failed.map((f) => ({ id: f.id, screen: f.screen, left: { key: "audit|" + f.id, why: "not run: the audit could not judge this screen" + (f.why ? " (" + f.why + ")" : "") } })) };
 }
@@ -136,12 +145,13 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
    relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count. `given.to`, the library a move goes to, is handed on as `to` */
-export function relinkScript({ only, given: all, rules = null, write = false, source = relinkSource() }) {
+export function relinkScript({ only, given: all, rules = null, write = false, file = null, gaps = null, source = relinkSource() }) {
   const given = { ...all, ...(all.approved && { approved: Object.fromEntries(only.filter((id) => all.approved[id]).map((id) => [id, all.approved[id]])) }) };
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
   const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
   return [
     ...source.prelude,
+    ...sameFile(file),
     `const write = ${write ? 'true' : 'false'}, ids = ${JSON.stringify(only)}, rules = ${JSON.stringify(rules && Object.fromEntries(only.map((id) => [id, rules[id] || []])))}, given = ${JSON.stringify(given)}, rows = [];`,
     // (every layer read, hidden ones too, as the audit and the repair read them)
     'figma.skipInvisibleInstanceChildren = false;',
@@ -170,7 +180,8 @@ export function relinkScript({ only, given: all, rules = null, write = false, so
     // (every pick is answered for: on its layer's row, or here)
     'const unused = ids.flatMap((id) => RELINK.unused(given.picks, id, rows));',
     // (and handed on whole, so the next ranking starts from every answer given: offers.mjs)
-    'return { write, ...(given.to && { to: given.to }), ...(swept && { swept }), ...(given.picks && { answers: given.picks }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
+    `const gaps = ${JSON.stringify(gaps || {})};`,
+    'return { ...(figma.fileKey && { file: figma.fileKey }), write, ...(given.to && { to: given.to }), ...(swept && { swept }), ...(given.picks && { answers: given.picks }), ...gaps, rows: rows.concat(gaps.rows || []), ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
@@ -232,7 +243,7 @@ export function compareAudits(before, after) {
   const counts = (a) => (a && a.distinct && a.distinct.counts) || {};
   // (a screen the audit after could not judge hides what it holds: counted, and the run fails on any more than before)
   const failed = (a) => ((a && a.failed) || []).length;
-  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], ...(((after && after.notRead) || (before && before.notRead)) && { notRead: (after && after.notRead) || before.notRead }), introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
+  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], ...((unreadOf(after) || unreadOf(before)) && { notRead: unreadOf(after) || unreadOf(before) }), introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
 }
 
 /* The screens --go writes, from its dry run's rows: each the dry run passed, held to its plan, and each a write left
@@ -284,16 +295,22 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else fail(`unknown argument ${a}`);
   }
   // (an audit that read no screen is no clean file)
-  if (findings && !screen && findings.notRead) {
-    if (!(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.notRead}`);
-    console.error(`the audit left screens out, so this run does too: ${findings.notRead}`);
+  if (findings && !screen && unreadOf(findings)) {
+    if (!(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${unreadOf(findings)}`);
+    console.error(`the audit left screens out, so this run does too: ${unreadOf(findings)}`);
   }
   if (selection && (findings || fileKey || tokens)) fail('--selection prints a script for the screens selected in Figma: give neither --findings, --file nor --relink beside it');
+  if (selection && screen) fail('--selection takes the screens selected in Figma: give no --screen beside it');
+  // (--go's audit after the write takes the pages the audit before it did)
+  if (exempt && (tokens || screen || (findings && !go))) fail('--exempt chooses the pages of a run over the whole file: the findings, or --screen, already say which screens');
+  if (dryRun && !write && !go) fail('--approved goes with --write: a dry run is held to nothing');
   if (go && tokens) fail('--relink has no --go: run it dry, then with --write --approved <that result>');
   if (libraries.length && !tokens) fail('--library goes with --relink');
   if (screen && findings && ![...(findings.screenIds || []), ...(findings.audited || []).map((s) => s.id)].includes(screen)) fail(`--screen ${screen} is not among the screens these findings read`);
   if (dryRun && fileKey) { const other = notFor(dryRun, fileKey); if (other) fail(other); }
+  const goFile = write && dryRun ? filesOf(dryRun).find(Boolean) || null : null;
   if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
+  if (to && !screen && stoppedAt(findings)) fail(`--to-library needs an audit that ran to its end, and this one stopped: ${stoppedAt(findings)}`);
   if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');
   if (to) { libraries.push(to); tokens = ownTokens(tokens); }
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
@@ -317,7 +334,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       const wrong = tokensOf(given, got, own); if (wrong) fail(wrong);
       Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
-    if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }
+    const gaps = gapsOf(screen ? null : findings, unread);
+    if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, file: goFile, gaps })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
     const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
@@ -327,7 +345,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => [...(b.short || []), ...(b.unused || []).map((u) => ({ ...u, why: `the pick "${u.pick}" was not used: ${u.why}` }))])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
-      const gaps = gapsOf(screen ? null : findings, unread); if (gaps) out.push(gaps);
+      if (gaps) out.push({ ...gaps, file: fileKey });
       await printed(JSON.stringify(out, null, 1));
     } finally { await got.stop(); }
     process.exit(0);
@@ -362,9 +380,9 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
         if (runFailed(summary)) process.exitCode = 1;
       } else {
         const out = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state, write, exempt, findings, approved });
-        const gaps = gapsOf(screen ? null : findings); if (gaps) out.push(gaps);
+        const gaps = gapsOf(screen ? null : findings); if (gaps) out.push({ ...gaps, file: fileKey });
         process.stdout.write(JSON.stringify(out, null, 1) + '\n');
       }
     } finally { await got.stop(); }
-  } else process.stdout.write(repairScript({ ...(exempt && { exempt }), selection, write, findings, approved, ...(screen && { only: [screen] }) }) + '\n');
+  } else process.stdout.write(repairScript({ ...(exempt && { exempt }), selection, write, findings, approved, file: goFile, gaps: gapsOf(screen ? null : findings), ...(screen && { only: [screen] }) }) + '\n');
 }

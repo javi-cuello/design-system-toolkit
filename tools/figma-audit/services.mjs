@@ -343,7 +343,7 @@ export async function figmaBatches(svc, fileKey, { items, size, code, state, per
   if (st && st.id !== id) { say(`${state} was written for another list of items or another file: starting at the first batch`); st = null; }
   st = st || { id, fileKey, n, results: [] };
   // (`fresh`, a call before the first batch, whatever another run left in `state`: a write's saved version)
-  if (fresh && !st.results.length) await fresh();
+  if (fresh && n && !st.results.length) await fresh();
   if (st.results.length) say(`taking up at batch ${st.results.length + 1} of ${n} (${state})`);
   const save = () => { fs.mkdirSync(resolve(state, '..'), { recursive: true }); fs.writeFileSync(state, JSON.stringify(st)); };
   for (let i = st.results.length; i < n; i++) {
