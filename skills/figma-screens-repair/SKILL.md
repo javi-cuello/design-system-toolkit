@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.17.0** — history in CHANGELOG.md.
+**Version 1.18.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -103,6 +103,9 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 
 - **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
 - **The person picks.** Show each group with its alternatives, and "keep it as it is" beside them. Never apply the first one unasked. A group with no alternative says why in `none`.
+- **A pick is written down, then applied.** Save the offers to a file. Give each group answered a `pick`: an alternative's name, its key where two share a name, or `"keep"`. Run the same `--relink` again with `--picks <that file>`, dry first.
+- **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why.
+- **By hand.** A part or a detached frame that differs takes only "keep". Replacing it would lose what differs, so the person does that.
 
 ## What it leaves
 
@@ -121,7 +124,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 
    Moving to another library swaps each placed instance to that library's own component by its published key, then resets it.
 
-3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. The ranking is built (*Near matches*); recording and applying a pick is not.
+3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for values and texts (*Near matches*). A part or a detached frame that differs can only be kept.
 
 ## Decisions
 
@@ -167,5 +170,6 @@ Landed in three steps, each proven on a copy of a screens file first:
 | `tests/test-relink.mjs` | The value relink, and the script that runs the steps: exact, offered, scoped, an import that hangs, a variable taken by its id |
 | `tests/test-relink-text.mjs`, `tests/test-relink-foreign.mjs`, `tests/test-relink-detached.mjs`, `tests/test-case-file.mjs` | The text, part and detached frame relinks, the case file |
 | `tests/test-offers.mjs` | The near matches: each measure, ties, groups, what cannot be ranked |
+| `tests/test-picks.mjs` | A pick from the offers to the write: taken, kept, stale, refused, put back |
 | `tests/test-repair.mjs` | One plan for the dry run and the write; the one rule beside slot content; a template's listing; a resume; a restore that stops |
 | `tests/cases.md` | The eval cases |

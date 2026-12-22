@@ -3,7 +3,9 @@
 // (FCA.composedFrame) names each value a screen holds unbound; each is bound to the one library variable whose value in
 // the collection's default mode is the same and whose scopes allow that field. None, or more than one, is never
 // guessed: the value is offered with its candidates, for step 3. A dry run unless `write`, with the same checks.
-//   relinkScreen(screen, candidates, { write, ids }) → { id, screen, bound: [row], offered: [row], left? }
+//   relinkScreen(screen, candidates, { write, ids, picks }) → { id, screen, bound: [row], offered: [row], left? }
+// With `picks`, a value nothing matched, or several did, takes the variable the person picked: its row says `pick`, and
+// the read back holds the layer to that variable's own value. One that cannot be taken is offered again, `refused` saying why.
 // An offered row says its `type`, `value` and `scope`, which offers.mjs ranks the alternatives by.
 // Each row, and `left` ({ key, why }), carries the audit's own key for it, "screen-unbound|" + the screen's id.
 // `candidates`: the library's variables, from its stored snapshot (session.mjs variablesOf): { name, key, collection,
@@ -95,16 +97,21 @@ async function relinkScreen(screen, candidates, opts) {
       if (!node) { offer("its layer can no longer be found"); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
-      if (matches.length !== 1) { offer(!v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", names); continue; }
-      const got = await variableOf(matches[0].key);
+      const pick = matches.length !== 1 ? RELINK.pickOf(opts && opts.picks, "screen-unbound", row) : null;
+      const chosen = pick && pick.take && pick.take !== "keep" ? candidates.find((c) => c.key === pick.take && c.type === v.type && fits(c, scope)) : null;
+      if (pick && !chosen && pick.take !== "keep") row.refused = pick.stale || "the picked variable is not in the library, or no longer fits this field";
+      if (!chosen && matches.length !== 1) { offer(!v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", names); continue; }
+      const to = chosen || matches[0], again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
+      const got = await variableOf(to.key);
       if (got.hung) end.left = { key, why: got.why };
-      if (!got.value) { offer(got.why, names); continue; }
+      if (!got.value) { again(got.why); continue; }
       // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
       const coll = await figma.variables.getVariableCollectionByIdAsync(got.value.variableCollectionId).catch(() => null);
-      if (!coll) { offer("not judged: the variable's collection cannot be read", names); continue; }
+      if (!coll) { again("not judged: the variable's collection cannot be read"); continue; }
       const shown = node.resolvedVariableModes ? node.resolvedVariableModes[coll.id] : undefined;
-      if (shown && shown !== coll.defaultModeId) { offer("the layer shows another mode of " + coll.name, names); continue; }
-      const p = { f, node, v, prop: f.prop, variable: got.value, row: { ...row, to: matches[0].name, collection: matches[0].collection }, offer: (why) => offer(why, names) };
+      if (shown && shown !== coll.defaultModeId) { again("the layer shows another mode of " + coll.name); continue; }
+      const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };
+      const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, ...(chosen && { pick: to.name }) }, offer: again };
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -117,7 +124,7 @@ async function relinkScreen(screen, candidates, opts) {
         p.was = p.v.paints ? p.node[p.v.paints].slice() : p.node[p.prop];
         done.push(p);
         await bind(p.node, p.v, p.prop, p.variable);
-        if (boundTo(p.node, p.v, p.prop) !== p.variable.id || !still(valueOf(p.node, p.prop), p.v)) throw new Error(p.row.layer + " " + p.prop + ": not bound as planned");
+        if (boundTo(p.node, p.v, p.prop) !== p.variable.id || !still(valueOf(p.node, p.prop), p.want)) throw new Error(p.row.layer + " " + p.prop + ": not bound as planned");
         book.done(p.f, p.row);
       }
     } catch (e) {

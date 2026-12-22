@@ -322,3 +322,11 @@ A relink run offers two paddings and a gap of 7 where the library has 4, 8 and 1
 Pass: the three sevens are one group, nearest variable first, and equal ones share a rank. The text's first alternative differs in the size alone. A colour too far or of another alpha is no alternative. The unread layer is its own group, said as not ranked. Nothing is applied: the person is shown each group with "keep it as it is" beside the alternatives.
 
 Runs: node tests/test-offers.mjs. Tried on the drawn case file's own 8 offered rows, 2026-12-22, their look read over Figma's REST.
+
+## P34 · A pick applied, held to what was offered
+
+The person answers the group of sevens with the 8 variable, the text with a style, and another group with "keep". One layer is edited before the run.
+
+Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a part that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
+
+Runs: node tests/test-picks.mjs. Not run in Figma.

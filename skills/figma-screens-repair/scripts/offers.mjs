@@ -19,6 +19,7 @@ import { variablesOf } from './session.mjs';
 
 // (whether a variable's scopes allow a field, and a colour as four channels: the value relink's own)
 const { fits, channelsOf } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink.js'), 'utf8'))();
+const { shown } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink-book.js'), 'utf8'))();
 export const NEAR_COLOUR = 0.03, MOST = 3;
 const round = (n, to = 1000) => Math.round(n * to) / to;
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -95,9 +96,23 @@ export function offersOf(run, given) {
     }
     const g = groups.get(id);
     if (!g.why.includes(r.why)) g.why.push(r.why);
-    g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }) });
+    g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }), shown: shown(r) });
   }
   return { offered, groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length) };
+}
+
+/* The person's picks, one a layer: the offers with `pick` on each group answered, an alternative's name (or its key, where
+   two share a name) or "keep". → { "rule|layer|field": { take: key | "keep", name, shown } }; a pick that is no alternative throws */
+export function picksOf(offers) {
+  const picks = {};
+  for (const g of offers.groups || []) {
+    if (g.pick === undefined || g.pick === null) continue;
+    const named = g.alternatives.filter((a) => a.key === g.pick || a.name === g.pick);
+    if (g.pick !== 'keep' && named.length !== 1) throw new Error(`${g.what}: ${named.length ? `${named.length} alternatives are named "${g.pick}": pick one by its key` : `"${g.pick}" is none of its alternatives`}`);
+    if (g.pick !== 'keep' && !named[0].key) throw new Error(`${g.what}: a part or a detached frame that differs is replaced by hand; pick "keep", or leave it open`);
+    for (const l of g.layers) picks[[g.rule, l.id, l.field || ''].join('|')] = { take: g.pick === 'keep' ? 'keep' : named[0].key, name: g.pick === 'keep' ? 'keep' : named[0].name, shown: l.shown };
+  }
+  return picks;
 }
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {

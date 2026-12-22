@@ -72,6 +72,9 @@ async function putBack(node, was) {
 }
 const same = (node, was) => { const now = stateOf(node); return now.raw === was.raw && now.characters === was.characters && now.width === was.width && now.height === was.height && now.fills === was.fills; };
 
+// (a picked style read back: the text shows every property the style has, its words and its fills as they were; its size may move)
+const taken = (node, style, was) => { const now = stateOf(node); return judge(node, style) === "same" && now.characters === was.characters && now.fills === was.fills; };
+
 async function relinkTexts(screen, styles, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-text|" + screen.id;
   const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], {}))).filter((f) => f.kind === "raw" && f.type === "TEXT" && f.styled === false);
@@ -102,11 +105,21 @@ async function relinkTexts(screen, styles, opts) {
       const names = exact.concat(unjudged).map((x) => x.s.name);
       if (failed) { offer(failed, near.map((s) => s.name)); continue; }
       if (tied.length && !names.length) { offer("bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same"), losing); continue; }
-      if (exact.length !== 1 || unjudged.length) { offer(!names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", names); continue; }
+      const open = exact.length !== 1 || unjudged.length > 0, pick = open ? RELINK.pickOf(opts && opts.picks, "screen-text", { ...row, to: null, look }) : null;
+      let chosen = null;
+      if (pick && pick.stale) row.refused = pick.stale;
+      else if (pick && pick.take !== "keep") {
+        const s = styles.find((x) => x.key === pick.take), got = s ? await imported(s.key) : { why: "the picked text style is not in the library" };
+        if (got.hung) end.left = { key, why: got.why };
+        // (a binding the style does not hold would be lost to it, and a put back cannot name it again)
+        if (!got.value) row.refused = got.why; else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else chosen = { s, style: got.value };
+      }
+      if (open && !chosen) { offer(!names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", names); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
-      try { await RELINK.within(() => loadFonts(node, exact[0].style), ms); }
-      catch (e) { offer("its font " + node.fontName.family + " " + node.fontName.style + " could not be loaded: " + RELINK.said(e), names); continue; }
-      const p = { f, node, style: exact[0].style, row: { ...row, to: exact[0].s.name }, offer: (why) => offer(why, names) };
+      const to = chosen || exact[0], font = (chosen ? to.style : node).fontName;
+      try { await RELINK.within(() => loadFonts(node, to.style), ms); }
+      catch (e) { offer("its font " + font.family + " " + font.style + " could not be loaded: " + RELINK.said(e), names); continue; }
+      const p = { f, node, style: to.style, picked: !!chosen, row: { ...row, to: to.s.name, ...(chosen && { pick: to.s.name }) }, offer: (why) => offer(why, names) };
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -119,7 +132,7 @@ async function relinkTexts(screen, styles, opts) {
         p.was = stateOf(p.node);
         done.push(p);
         await p.node.setTextStyleIdAsync(p.style.id);
-        if (p.node.textStyleId !== p.style.id || !same(p.node, p.was) || !keeps(p.node, p.was.bound)) throw new Error(p.row.layer + ": not styled as planned");
+        if (p.node.textStyleId !== p.style.id || !(p.picked ? taken(p.node, p.style, p.was) : same(p.node, p.was)) || !keeps(p.node, p.was.bound)) throw new Error(p.row.layer + ": not styled as planned");
         book.done(p.f, p.row);
       }
     } catch (e) {

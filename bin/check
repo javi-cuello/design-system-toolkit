@@ -763,6 +763,7 @@ skills/figma-screens-repair/tests/test-relink-text.mjs           -
 skills/figma-screens-repair/tests/test-relink-foreign.mjs        -
 skills/figma-screens-repair/tests/test-relink-detached.mjs       -
 skills/figma-screens-repair/tests/test-offers.mjs                -
+skills/figma-screens-repair/tests/test-picks.mjs                 -
 skills/figma-plugin-creator/tests/test-conformance.mjs           -
 skills/figma-plugin-creator/tests/test-fetch-queue.mjs           -
 skills/figma-plugin-creator/tests/test-scaffold.mjs              -

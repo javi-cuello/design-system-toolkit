@@ -9,6 +9,8 @@
 //     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
 //   finds(find) → the finder's findings, held to the call's time: a layer that never answers throws LATE, so the screen is
 //     one row to run again and the rows before it are kept (report 3357aa0a). With no deadline set nothing holds it
+//   shown(row) → what an offered row was offered on, as one string; pickOf(picks, rule, row) → { take, name? } the person's
+//     pick for that layer (offers.mjs picksOf: rule|layer|field → { take, name, shown }), { stale } where it shows something else now, or null
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
 
 const SPARE_MS = 10000;
@@ -56,4 +58,10 @@ async function account(screen, key, name, named, work) {
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
 }
 
-return { account, importer, finds, within, over, said, LATE };
+const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.look, row.from, row.to, row.differs].map((x) => (x === undefined ? null : x)));
+function pickOf(picks, rule, row) {
+  const p = (picks || {})[[rule, row.id, row.field || ""].join("|")];
+  return !p ? null : p.shown === shown(row) ? { take: p.take, name: p.name } : { stale: "the layer has changed since the pick was made: rank it again" };
+}
+
+return { account, importer, finds, shown, pickOf, within, over, said, LATE };

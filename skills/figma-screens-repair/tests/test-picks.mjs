@@ -1,0 +1,69 @@
+// tests/test-picks.mjs — a person's picks, from the offers to the write: a dry run, its offers ranked, a pick, the write
+//   node skills/figma-screens-repair/tests/test-picks.mjs
+import assert from 'node:assert/strict';
+import * as FAKE from '../../../tools/shared/fake-clone.mjs';
+import { offersOf, picksOf } from '../scripts/offers.mjs';
+import { relinkScript } from '../scripts/session.mjs';
+
+let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + JSON.stringify(why) : '')); };
+const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
+const V = (name, value) => ({ name, key: 'k' + name, collection: 'Space', type: 'FLOAT', value, scopes: ['GAP'] });
+const candidates = [V('S/8', 8), V('S/12', 12), V('S/24', 24)];
+const type = { fontName: { family: 'Inter', style: 'Regular' }, lineHeight: { unit: 'PIXELS', value: 24 }, letterSpacing: { unit: 'PERCENT', value: 0 }, paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: 'NONE', textCase: 'ORIGINAL', textDecoration: 'NONE' };
+const styles = [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Regular', size: 16, authored: { lineHeight: type.lineHeight, letterSpacing: type.letterSpacing } }];
+// (as Figma: a bound field shows its variable's value, a styled text its style's properties)
+const world = ({ style = {}, sticks = true } = {}) => {
+  const box = F('FRAME', 'Box', '1:2', { layoutMode: 'VERTICAL', paddingTop: 7, paddingBottom: 7, paddingLeft: 24, fills: [], strokes: [] });
+  const text = F('TEXT', 'Title', '1:3', { ...type, characters: 'Hello', width: 80, height: 24, fontSize: 15, textStyleId: '', fills: [] });
+  const live = { id: 'S:kb', key: 'kb', ...type, fontSize: 16, ...style };
+  text.setTextStyleIdAsync = async (id) => { text.textStyleId = id; if (id) for (const p of [...Object.keys(type), 'fontSize']) text[p] = live[p]; };
+  const fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [F('FRAME', 'Home', '1:1', { fills: [], strokes: [], children: [box, text] })] })]);
+  const vars = new Map(), was = box.setBoundVariable;
+  box.setBoundVariable = function (p, v) { was.call(box, p, v); if (v && sticks) box[p] = candidates.find((c) => 'V:' + c.key === v.id).value; };
+  fig.variables = { ...(fig.variables || {}), importVariableByKeyAsync: async (key) => vars.get(key) || vars.set(key, { id: 'V:' + key, key }).get(key), getVariableByIdAsync: async (id) => [...vars.values()].find((v) => v.id === id) || null };
+  fig.importStyleByKeyAsync = async () => live; fig.loadFontAsync = async () => {};
+  return { box, text, fig };
+};
+const go = (w, picks, write = false) => run(w.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, picks }, write }));
+const row = (r, rule) => r.rows.find((x) => x.rule === rule);
+const offers = async () => offersOf(await go(world()), { variables: candidates, styles });
+const answered = async (value, text) => { const o = await offers(); for (const g of o.groups) g.pick = g.rule === 'screen-text' ? text : value; return picksOf(o); };
+
+{
+  const o = await offers();
+  ok('the two sevens are one question, the text another', o.groups.length === 2 && o.groups[0].layers.length === 2, o);
+  ok('no pick, no picks: an open group stays open', Object.keys(picksOf(o)).length === 0);
+}
+{
+  const picks = await answered('S/8', 'Body'), w = world(), d = await go(w, picks);
+  ok('dry: both sevens planned to the one pick, the text to its style, nothing written', row(d, 'screen-unbound').bound.filter((r) => r.pick === 'S/8').length === 2 && row(d, 'screen-text').applied[0].pick === 'Body' && w.box.paddingTop === 7 && w.text.textStyleId === '', d);
+  const r = await go(w, picks, true);
+  ok('write: bound to the pick, now showing its value; the exact 24 bound as ever, no pick on it', w.box.paddingTop === 8 && w.box.paddingBottom === 8 && w.box.boundVariables.paddingTop.id === 'V:kS/8' && row(r, 'screen-unbound').bound.length === 3 && row(r, 'screen-unbound').bound.filter((x) => x.pick).length === 2, r);
+  ok('…the text styled, its words as they were', w.text.textStyleId === 'S:kb' && w.text.fontSize === 16 && w.text.characters === 'Hello' && row(r, 'screen-text').offered.length === 0, r);
+}
+{
+  const picks = await answered('keep', 'keep'), w = world(), r = await go(w, picks, true), kept = [...row(r, 'screen-unbound').offered, ...row(r, 'screen-text').offered];
+  ok('keep: the layers untouched, each row saying the pick', w.box.paddingTop === 7 && w.text.textStyleId === '' && kept.length === 3 && kept.every((o) => o.pick === 'keep'), r);
+}
+{
+  const picks = await answered('S/8', 'Body'), w = world(); w.box.paddingTop = 9; w.text.fontSize = 14;
+  const r = await go(w, picks, true), open = [...row(r, 'screen-unbound').offered, ...row(r, 'screen-text').offered];
+  ok('a layer changed since the pick: offered again, saying so, the pick never taken', w.box.paddingTop === 9 && w.box.paddingBottom === 8 && w.text.textStyleId === '' && open.length === 2 && open.every((o) => /changed since the pick/.test(o.refused) && !o.pick), r);
+}
+{
+  const picks = await answered('S/8', 'keep'), w = world({ sticks: false }), r = await go(w, picks, true), u = row(r, 'screen-unbound');
+  ok('a write that does not show the picked value is put back and said', w.box.paddingTop === 7 && !(w.box.boundVariables || {}).paddingTop && u.bound.length === 0 && u.restored === true && u.offered.every((o) => !o.pick), r);
+}
+{
+  const picks = await answered('keep', 'Body'), w = world({ style: { boundVariables: {} } });
+  w.text.boundVariables = { fontSize: [{ id: 'V:own' }] };
+  const r = await go(w, picks, true), t = row(r, 'screen-text');
+  ok('a pick on a text bound to a variable is not taken, and says so', w.text.textStyleId === '' && t.offered.length === 1 && /bound to a variable/.test(t.offered[0].refused), r);
+}
+{
+  const o = await offers(), bad = (pick, more) => { const c = JSON.parse(JSON.stringify(o)); c.groups[0].pick = pick; if (more) c.groups[0].alternatives.push(...more); try { picksOf(c); return ''; } catch (e) { return e.message; } };
+  ok('a pick that is no alternative is refused', /none of its alternatives/.test(bad('S/99')));
+  ok('a name two alternatives share is picked by its key', /pick one by its key/.test(bad('S/8', [{ name: 'S/8', key: 'other' }])) && bad('other', [{ name: 'S/8', key: 'other' }]) === '');
+  ok('a part that differs is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
+}
+console.log(`pass — ${n} of ${n} assertions`);

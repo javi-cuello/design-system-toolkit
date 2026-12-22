@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.18.0 (2026-12-22): `--relink --picks` takes the person's answer on each offered group: a variable, a text style, or "keep". It is applied only where the layer still shows what was ranked, read back, and written on its row. One not taken says why in `refused`.
 - 1.17.0 (2026-12-22): `offers.mjs` groups what a relink run offered and ranks each group's alternatives by a stated measure: a number's distance, a colour's OKLab distance, a text's differing properties. Offered rows now carry what it ranks by. Picking stays the person's.
 - 1.16.5 (2026-12-22): `--relink` fixes detached frames and unstyled texts in Figma itself. It drops two reads Figma refuses, ignores the screen's own timeline and takes a style binding the same variables. A text bound in parts is offered; a put back removes the bindings a style left.
 - 1.16.4 (2026-12-22): `--relink` under `--file` holds the finder to the call's time. A part that never answers leaves its screen as a row to run again; earlier rows are kept, and a late answer is counted in no other step (report 3357aa0a).

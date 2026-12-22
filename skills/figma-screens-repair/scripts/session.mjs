@@ -122,8 +122,8 @@ export async function fileVariableIds(fileKey) {
 const RELINKS = [
   { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments })' },
   { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
-  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {} })' },
-  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write })' },
+  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {}, picks: given.picks })' },
+  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write, picks: given.picks })' },
 ];
 export const RELINK_RULES = RELINKS.map((r) => r.rule);
 export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), look: fs.readFileSync(path.join(HERE, 'relink-look.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
@@ -154,6 +154,9 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
     'const key = step.rule + "|" + id; let r; named = null; turn++; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
+    // (a pick to keep a layer as it is, on any step's offered row; a pick made on something else, or one the step
+    // could not take, is said on the row)
+    'for (const o of r.offered || []) { const p = RELINK.pickOf(given.picks, step.rule, o); if (p && p.stale) o.refused = p.stale; else if (p && p.take === "keep") o.pick = "keep"; else if (p && !o.refused) o.refused = o.why; }',
     'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
     'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
@@ -213,7 +216,7 @@ function summaryOf(write, check) {
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
   const fail = (why) => { console.error(why); process.exit(2); };
-  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null;
+  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null, picked = null;
   const libraries = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -226,16 +229,19 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = JSON.parse(fs.readFileSync(f, 'utf8')); }
     // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
     // the dry run made of it, a moment before)
+    else if (a === '--picks') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--picks needs the offers with a `pick` on each group answered (offers.mjs)'); picked = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--go') go = true;
     else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
     else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
   }
+  if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
     const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [] };
+    if (picked) { const { picksOf } = await import('./offers.mjs'); try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
