@@ -6762,6 +6762,18 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const still = { ...keyed, variants: [keyed.variants[0], { when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.foreignKey': null }, combination: true }] };
   foreignAsInstance(still);
   ok('…and where it is still drawn open, a frame saying no key has none, never the held one\'s', expand(still, { size: 'md', tone: 'warn' }).st.key === undefined && still.variants[2].set['st.key'] === null, JSON.stringify(still.variants[2].set));
+  // (its component too, as its key and props: opened as another library's of another name, and read again there)
+  const named = { ...keyed, anatomy: { ...keyed.anatomy, st: { ...keyed.anatomy.st, component: 'Base (remote kB)' } },
+    variants: [{ when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base', 'st.foreignKey': 'kX' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null, 'st.foreignKey': null }, combination: true }] };
+  foreignAsInstance(named);
+  const nw = expand(named, { size: 'md', tone: 'warn' }).st;
+  ok('…and its component is the held one\'s as read there, never the opener\'s', nw.component === 'Base (remote kB)' && nw.key === 'kB' && nw.kind === 'instance' && expand(named, { tone: 'warn' }).st.component === 'Base', JSON.stringify([named.variants[1].set, nw]));
+  // (and where the opener says a component alone, no key or props: the data-component gone is what says the held one is read again)
+  const alone = { ...named, variants: [{ when: { tone: 'warn' }, set: { 'st.kind': 'container', 'st.foreign': 'Base' } }, { when: { size: 'md', tone: 'warn' }, set: { 'st.kind': 'instance', 'st.foreign': null }, combination: true }] };
+  foreignAsInstance(alone);
+  ok('…and so where the opener said its component alone: the held one\'s again, its kind never restated', JSON.stringify(alone.variants[1].set) === '{"st.component":"Base (remote kB)"}', JSON.stringify(alone.variants[1].set));
+  // (a component the variants leave the held one's is not restated)
+  ok('…and a component that already stands there is not said again', !('st.component' in keyed.variants[2].set), JSON.stringify(keyed.variants[2].set));
   // (the drop is an invariant, so it is checked as one: over many contracts drawn at random (seeded), the restated
   // `instance` dropped from a variant that reads the held one again, put back, leaves what expand draws the same at every
   // combination: a hand-picked case found one layer order at a time, four review rounds of them, 2026-12-19)

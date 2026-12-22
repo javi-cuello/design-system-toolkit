@@ -836,16 +836,16 @@ export function foreignAsInstance(fromCode) {
     if (e.foreignWith && Object.keys(e.foreignWith).length) e.with = e.foreignWith;
     delete e.foreignKey; delete e.foreignWith;
   };
-  // (a variant that reads the held one again, no data-component there, says no data-key or data-with as the frame did: its
-  // key and props are the held one's as read there (expand of the reading as read, before any is turned, where the frame's
+  // (a variant that reads the held one again, no data-component there, says none of the frame's data-component, data-key or data-with: its
+  // component, key and props are the held one's as read there (expand of the reading as read, before any is turned, where the frame's
   // are its foreignKey and foreignWith, never its key and with), never null, so an earlier variant's props hold there)
   const heldAgain = new Map();
   for (const [i, v] of (fromCode.variants || []).entries()) {
     for (const k of Object.keys(v.set || {})) {
-      const m = /^(.+)\.(foreignKey|foreignWith)$/.exec(k);
+      const m = /^(.+)\.(foreign|foreignKey|foreignWith)$/.exec(k);
       if (!m || typeof v.set[`${m[1]}.foreign`] === 'string' || heldAgain.has(`${i} ${m[1]}`)) continue;
       const e = expand(fromCode, v.when || {})[m[1]];
-      if (e && typeof e.foreign !== 'string') heldAgain.set(`${i} ${m[1]}`, { key: e.key ?? null, with: e.with && Object.keys(e.with).length ? e.with : null });
+      if (e && typeof e.foreign !== 'string') heldAgain.set(`${i} ${m[1]}`, { component: e.component, key: e.key ?? null, with: e.with && Object.keys(e.with).length ? e.with : null });
     }
   }
   for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) one(id, e);
@@ -856,7 +856,7 @@ export function foreignAsInstance(fromCode) {
       if (!m) continue;
       const x = v.set[k]; delete v.set[k];
       // (a component that is no name (false, null: a variant that reads the held one again) says nothing of its own:
-      // dropped, the reading's own component kept; a key's null is no key there, said)
+      // dropped, the held one's component said below; a key's null is no key there, said)
       if ((m[2] === 'foreign' && typeof x !== 'string') || (m[2] === 'foreignKey' && typeof x !== 'string' && x !== null)) continue;
       ids.add(m[1]);
       // (one a variant opened over a held one, layers.mjs openForeign: that variant's frame is the instance again)
@@ -867,6 +867,11 @@ export function foreignAsInstance(fromCode) {
       else if (m[2] === 'foreignKey') v.set[`${m[1]}.key`] = x;
       else v.set[`${m[1]}.with`] = x && typeof x === 'object' && Object.keys(x).length ? x : null;
     }
+  }
+  // (and there its component is the held one's, said only where the opener's name would stand)
+  for (const [k, { component }] of heldAgain) {
+    const at = k.indexOf(' '), v = fromCode.variants[+k.slice(0, at)], id = k.slice(at + 1);
+    if (typeof component === 'string' && (expand(fromCode, v.when || {})[id] || {}).component !== component) v.set[`${id}.component`] = component;
   }
   // (and there its kind is the base's: the opener's container gone, a narrower variant's `instance` says nothing the
   // layers under it leave, and a sheet would unset the held one's own styling there for it; kept where another layer
