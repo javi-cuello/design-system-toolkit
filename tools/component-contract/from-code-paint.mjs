@@ -210,6 +210,8 @@ export async function readPaint({
         for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
         // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
         // fullest radius, nor a token found by its number)
+        for (const w of x.unsaid || []) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+        delete x.unsaid;
         if (x.radiusUnread) { const why = `${id}: border-radius \`${x.radiusUnread}\`: an elliptical corner, Figma's is one radius`; if (!notes.includes(why)) notes.push(why); }
         if (Array.isArray(x.radius)) {
           // a radius per corner (cornersOf), each corner its own token as to-code writes each (css.mjs), a square one 0

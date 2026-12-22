@@ -835,6 +835,42 @@ export function styleFor(t, styles, designed = null) {
   return tie(left);
 }
 
+/* What a box's computed style says that the contract has no field for, each as a note quoting it. BOX_UNSAID: the property,
+   its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's (cursor is
+   inherited), before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
+   an arc or a path; `text`, its align-content places its words, which alignedOf reads. Runs in the page, handed in as unsaidSource, so it names nothing outside itself. */
+const BOX_UNSAID = [['position', 'relative', 'absolute', 'fixed'], ['transition-duration'], ['animation-name'], ['background-blend-mode'], ['aspect-ratio']].map(([p, ...read]) => [p, cssInitial(p), read]);
+const GRID_UNSAID = ['grid-auto-rows', 'grid-auto-columns', 'grid-auto-flow', 'grid-template-areas'].map((p) => [p, cssInitial(p), []]);
+export const unsaidSource = () => `(s, up, more) => (${unsaidOf})(s, up, more, ${JSON.stringify(BOX_UNSAID)}, ${JSON.stringify(GRID_UNSAID)})`;
+export function unsaidOf(s, up, { shaped = false, text = false, before = null, after = null } = {}, box = BOX_UNSAID, grid = GRID_UNSAID) {
+  const out = [], say = (p, v) => out.push(`\`${p}${v === undefined ? '' : `: ${v}`}\`: the contract has no word for it`);
+  const of = (p) => s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())], isGrid = /grid/.test(s.display || '');
+  for (const [p, initial, read] of [...box, ...(isGrid ? grid : [])]) { const v = of(p); if (v && !v.split(', ').every((x) => x === initial || read.includes(x))) say(p, v); }
+  const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'auto' || v === 'scroll' ? v : null));
+  if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
+  if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));
+  const off = (n) => Math.abs(Math.abs(n) - 1) > 1e-4, m = /^matrix\(([^)]+)\)$/.exec(s.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];
+  if (s.scale && s.scale !== 'none' && s.scale.split(' ').some((v) => off(+v))) say('scale', s.scale);
+  if (off(Math.hypot(a, b)) || off(Math.hypot(c, d))) say('transform', s.transform);
+  if (s.zoom && off(+s.zoom)) say('zoom', s.zoom);
+  if (/^--/.test(s.positionAnchor || '')) say('position-anchor', s.positionAnchor);
+  if (s.cursor && s.cursor !== 'auto' && s.cursor !== up.cursor) say('cursor', s.cursor);
+  if (!text && s.alignContent && s.alignContent !== 'normal' && !(/flex/.test(s.display) && s.flexWrap === 'nowrap')) say('align-content', s.alignContent);
+  const SIDES = ['Top', 'Right', 'Bottom', 'Left'], wide = (x) => SIDES.filter((k) => parseFloat(x[`border${k}Width`]) > 0 && x[`border${k}Style`] !== 'none');
+  const one = (vs) => (new Set(vs).size === 1 ? vs[0] : vs.join(', ')), drawn = wide(s);
+  const styles = drawn.map((k) => s[`border${k}Style`]), colours = drawn.map((k) => s[`border${k}Color`]);
+  if (styles.some((v) => !['solid', 'dashed', 'hidden'].includes(v)) || new Set(styles).size > 1) say('border-style', one(styles));
+  if (new Set(colours).size > 1) say('border-color', colours.join(', '));
+  const shapes = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => s[`corner${k}Shape`]);
+  if (shapes.some((v) => v && v !== 'round')) say('corner-shape', one(shapes));
+  for (const [name, f] of [['::before', before], ['::after', after]]) {
+    if (!f || !f.content || f.content === 'none' || f.content === 'normal' || f.display === 'none') continue;
+    const paints = (f.backgroundColor && !/^rgba\(.*, 0\)$|^transparent$/.test(f.backgroundColor)) || (f.backgroundImage && f.backgroundImage !== 'none') || (f.boxShadow && f.boxShadow !== 'none') || wide(f).length > 0;
+    if (paints || f.content !== '""') say(name);
+  }
+  return out;
+}
+
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
    case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic

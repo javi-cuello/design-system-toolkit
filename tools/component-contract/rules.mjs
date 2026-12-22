@@ -931,8 +931,11 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
     // an image: Figma's image fill, by how it is sized (fillCss writes it so)
     // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §2.9,
     // https://drafts.csswg.org/css-backgrounds-3/#background-size), is no scale mode Figma has: said, never FILL taken)
-    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); } else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized ${sz || 'auto'}, no scale mode Figma has)`); continue; }
-    // (a repeating gradient is stripes, never one Figma gradient)
+    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); } else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized \`${sz || 'auto'}\`: neither cover nor contain, and the contract keeps no crop)`); continue; }
+    // (a gradient or a colour at a size of its own is a pattern of tiles, or a part of the box, never one fill over it)
+    const own = per(size, i, layers.length); if (own && !/^(auto|100%|cover|contain)( (auto|100%))?$/.test(own)) { unread.push(`background (${l.slice(0, 40)}… sized \`${own}\`: a tile or a part of the box, no fill over it)`); continue; }
+    // (a repeating gradient is stripes, never one Figma gradient; a conic, as gradientCss says of an angular fill)
+    if (/^conic-gradient\(/.test(l)) { unread.push(`background (${l.slice(0, 40)}…: a conic sweeps the box's own angles, Figma's angular gradient the layer's unit square, so no fill is read)`); continue; }
     // a radial one at a centre and two radii in percentages, as gradientCss writes it (and Chrome computes it)
     if (/^radial-gradient\(/.test(l)) { const p = radialFromCss(l); if (p) fills.push(p); else unread.push(`background (${l.slice(0, 40)}…: a layer no Figma paint reads)`); continue; }
     const g = /^linear-gradient\(/.test(l) ? parseGradient(l) : null;

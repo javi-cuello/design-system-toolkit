@@ -28,7 +28,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 // The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
 // contract's words for it. The property and value come from capabilities.json, the expected reading from the row's source,
 // never from a run; each is read twice, the same both times. Alone, with no browser: node test-from-code.mjs --capabilities
-{ const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf, textTypeOf } = await import('./from-code-looks.mjs'), { typedText } = await import('./from-code.mjs');
+{ const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf, textTypeOf, unsaidSource } = await import('./from-code-looks.mjs'), { typedText } = await import('./from-code.mjs');
   const caps = new Map(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c]));
   // (the declarations an entry's css states, the first of its alternatives)
   const css = (id) => Object.fromEntries([...caps.get(id).css.matchAll(/([a-z-]+): ([a-z-]+)/g)].map((m) => [m[1], m[2]]));
@@ -40,6 +40,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const text = (o) => typedText(textTypeOf(...typed(o))).fields;
   // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
   const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
+  const layer = (image, sized) => R.fillsFromCss('transparent', image, { w: 40, h: 40 }, undefined, sized);
+  // (what a box says that the contract has no field for; `up` its parent's style, before and after its generated boxes')
+  const unsaidOf = new Function(`return ${unsaidSource()}`)();
+  const gaps = (o, { up = {}, ...more } = {}) => unsaidOf(o, up, more).map(quoted);
+  const bare = { display: 'block', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px' };
+  const edges = (v) => Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`border${k}Style`, v], [`border${k}Width`, '2px'], [`border${k}Color`, 'rgb(0, 0, 0)']]));
   // (the CSS value a named gap quotes, the first between backticks; a gap that names none is null)
   const quoted = (why) => (/`([^`]+)`/.exec(why || '') || [null, null])[1];
   const sized = (own) => { const r = R.sizeFromCss('width', own, {}); return [r.value, ...(r.lossy ? [quoted(r.lossy)] : [])]; };
@@ -104,11 +110,50 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['css-font-variation', () => [faced({ fontVariationSettings: 'normal', fontOpticalSizing: 'auto' }), faced({ fontVariationSettings: '"wdth" 80' }), faced({ fontOpticalSizing: 'none' })], [[{}, []], [{}, ['font-variation-settings: "wdth" 80']], [{}, ['font-optical-sizing: none']]]],
     // css-values-4 §10.2, §6.1.2: clamp() between two lengths by a share of the viewport is no one size; between lengths alone it is
     ['css-fluid-type', () => ['16px', 'clamp(1rem, 1.5em, 2rem)', 'clamp(1rem, 2.5vw, 2rem)'].map((v) => quoted(R.shareOf(v))), [null, null, 'clamp(1rem, 2.5vw, 2rem)']],
+    // css-images-4 §3.3, §3.4: a conic sweeps the box's own angles and a repeating gradient is stripes, neither read as a fill, each said by what it is
+    ['fill-angular', () => { const r = layer('conic-gradient(rgb(0, 0, 0), rgb(255, 255, 255))'); return [r.fills, r.unread.length, /conic.*unit square/.test(r.unread[0])]; }, [[], 1, true]],
+    ['css-repeating-gradient', () => ['linear', 'radial', 'conic'].map((k) => { const r = layer(`repeating-${k}-gradient(rgb(0, 0, 0), rgb(255, 255, 255) 10px)`); return [r.fills, r.unread.length, /repeating/.test(r.unread[0])]; }), Array(3).fill([[], 1, true])],
+    // css-backgrounds-3 §2.9: a size of its own is no cover or contain; Figma's CROP places the image by a transform the contract does not keep
+    ['fill-image-crop', () => { const r = layer('url("a.png")', { size: '200% 150%', repeat: 'no-repeat' }); return [r.fills, r.unread.map(quoted)]; }, [[], ['200% 150%']]],
+    // css-backgrounds-3 §2.4, §2.9: any background layer repeats at its size, a gradient's too; one over the whole box is one fill
+    ['fill-pattern', () => ['20px 20px', 'auto', '100% 100%'].map((size) => { const r = layer('linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))', { size, repeat: 'repeat' }); return [r.fills.map((f) => f.type), r.unread.map(quoted)]; }), [[[], ['20px 20px']], [['GRADIENT_LINEAR'], []], [['GRADIENT_LINEAR'], []]]],
+    // The rest are values the contract has no field for: each is said, quoted, and its initial value (the property's definition
+    // in the spec named) is not. css-overflow-3 §3.1: scroll and auto give a scrolling box, hidden a clipped one, which is read
+    ['css-overflow-scroll', () => ['visible', 'hidden', 'auto', 'scroll'].map((v) => gaps({ overflowX: v, overflowY: v })), [[], [], ['overflow: auto'], ['overflow: scroll']]],
+    // css-masking-1 §7.1, §5.1: an image or a shape cuts the box; one the walk took as an arc or a path is not said twice
+    ['mask', () => [gaps({ maskImage: 'none', clipPath: 'none' }), gaps({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' }), gaps({ clipPath: 'circle(50%)' }), gaps({ clipPath: 'path("M0 0")' }, { shaped: true })], [[], ['mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))'], ['clip-path: circle(50%)'], []]],
+    // css-transforms-2 §5, css-transforms-1 §9.1: a factor other than 1 draws the box at another size; -1 is a mirror, which is read, and a turn or a move scales nothing; zoom, https://drafts.csswg.org/css-viewport/#zoom-property
+    ['instance-scale', () => [{ scale: '-1 1' }, { transform: 'matrix(0, 1, -1, 0, 5, 5)' }, { scale: '0.5' }, { transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { zoom: '2' }].map((o) => gaps(o)), [[], [], ['scale: 0.5'], ['transform: matrix(1.5, 0, 0, 1.5, 0, 0)'], ['zoom: 2']]],
+    // css-ui-4 §5.1.1: cursor is inherited, so it is the box's own only where its parent's is another
+    ['css-cursor', () => { const v = css('css-cursor').cursor; return [gaps({ cursor: 'auto' }), gaps({ cursor: v }), gaps({ cursor: v }, { up: { cursor: v } })]; }, [[], ['cursor: pointer'], []]],
+    // css-transitions-1 §2.2, css-animations-1 §3.2: 0s is no transition, none no animation
+    ['css-transition', () => [gaps({ transitionDuration: '0s, 0s', animationName: 'none' }), gaps({ transitionDuration: '0.2s' }), gaps({ animationName: 'spin' })], [[], ['transition-duration: 0.2s'], ['animation-name: spin']]],
+    // css-pseudo-4 §4.1: a ::before or ::after is made where its content is not none; one that shows words or paints is drawn, an empty bare one is not
+    ['css-pseudo-elements', () => { const at = (o) => gaps({}, { before: { content: '""', ...bare, ...o } }); return [at({ content: 'none' }), at({}), at({ content: '"*"' }), at({ backgroundColor: 'rgb(255, 0, 0)' })]; }, [[], [], ['::before'], ['::before']]],
+    // css-position-3 §2: sticky is in the flow until it is scrolled past, neither placed nor static
+    ['css-sticky', () => ['static', 'relative', 'absolute', css('css-sticky').position].map((v) => gaps({ position: v })), [[], [], [], ['position: sticky']]],
+    // css-anchor-position-1 §2.4: a dashed name is the box it is placed from
+    ['css-anchor', () => [undefined, 'auto', '--trigger'].map((v) => gaps({ positionAnchor: v })), [[], [], ['position-anchor: --trigger']]],
+    // css-backgrounds-3 §3.2, §3.1: a style and a colour are each side's own; one of no width draws neither
+    ['css-border-style', () => ['solid', 'dashed', css('css-border-style')['border-style'], 'dotted'].map((v) => gaps(edges(v))), [[], [], ['border-style: double'], ['border-style: dotted']]],
+    ['css-per-side-color', () => [gaps(edges('solid')), gaps({ ...edges('solid'), borderTopColor: 'rgb(255, 0, 0)' }), gaps({ ...edges('solid'), borderTopColor: 'rgb(255, 0, 0)', borderTopWidth: '0px' })], [[], ['border-color: rgb(255, 0, 0), rgb(0, 0, 0), rgb(0, 0, 0), rgb(0, 0, 0)'], []]],
+    // css-borders-4 §3.7: round is the initial corner, the one border-radius alone draws
+    ['css-corner-shape-other', () => ['round', css('css-corner-shape-other')['corner-shape']].map((v) => gaps({ cornerTopLeftShape: v, cornerTopRightShape: v, cornerBottomRightShape: v, cornerBottomLeftShape: v })), [[], ['corner-shape: bevel']]],
+    // compositing-1 §3.4.3: each background layer's own blend, normal the initial
+    ['fill-blend', () => ['normal, normal', 'multiply'].map((v) => gaps({ backgroundBlendMode: v })), [[], ['background-blend-mode: multiply']]],
+    // (a text's own places its words, alignedOf's to read)
+    // css-align-3 §5.1: the lines or tracks spread across a wrapped flex, a grid or a block container; css-grid-1 §7.6, §7.7, §7.3: the tracks and places a grid makes itself
+    ['align-content', () => [gaps({ display: 'flex', flexWrap: 'wrap', alignContent: 'normal' }), gaps({ display: 'flex', flexWrap: 'wrap', alignContent: 'space-between' }), gaps({ display: 'flex', flexWrap: 'nowrap', alignContent: 'space-between' }), gaps({ display: 'block', alignContent: 'center' }), gaps({ display: 'block', alignContent: 'center' }, { text: true })], [[], ['align-content: space-between'], [], ['align-content: center'], []]],
+    ['grid-auto-tracks', () => ['auto', '40px'].map((v) => gaps({ display: 'grid', gridAutoRows: v })), [[], ['grid-auto-rows: 40px']]],
+    ['grid-auto-flow', () => ['row', 'column'].map((v) => gaps({ display: 'grid', gridAutoFlow: v })), [[], ['grid-auto-flow: column']]],
+    ['css-grid-areas', () => ['none', '"a b"'].map((v) => gaps({ display: 'grid', gridTemplateAreas: v })), [[], ['grid-template-areas: "a b"']]],
+    // css-sizing-4 §4.1: auto is the box's own ratio, a number the one it keeps
+    ['aspect-ratio', () => ['auto', '16 / 9'].map((v) => gaps({ aspectRatio: v })), [[], ['aspect-ratio: 16 / 9']]],
     ['leading-trim', () => ['none', css('leading-trim')['text-box']].map((v) => faced({ textBoxTrim: v })), [[{}, []], [{}, ['text-box-trim: trim-both']]]],
   ];
   for (const [id, read, want] of rows) {
     const got = JSON.stringify(read()), again = JSON.stringify(read());
-    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type
+    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
     ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
