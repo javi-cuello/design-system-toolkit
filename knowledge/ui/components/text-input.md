@@ -27,7 +27,7 @@ A text input takes one line of free text: a name, an email address, a reference,
 ## Text input
 
 **Use when / don't use**
-- [strong] Use for a short free answer whose width is known or bounded: size it to the answer ([forms: field widths](../patterns/forms.md#field-widths)).
+- [strong] Use for a short free answer whose length is known or bounded.
 - [moderate] Don't use `type="number"` for identifiers or for a number someone could nudge by scrolling; use a text input with `inputmode` ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/): "Do not use `<input type="number">` unless your user research shows that there's a need for it").
 
 **How**

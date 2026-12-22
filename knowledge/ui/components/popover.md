@@ -132,7 +132,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 
 **Tokens**
 - [required] figma-standard rules 24, 28 and 29 apply; the caret takes the surface's fill and border.
-- [required] The maximum width is a token, so code reads the same number ([popovers](#popovers) keeps it small); component tokens, where the project has them, are `Component/Popover/<Element>/<property>` (figma-standard rule 49).
+- [required] The maximum width is a token, so code reads the same number ([popovers](#popovers) keeps it small; how Figma holds it is [tokens: width tokens](../../code/tokens.md#width-tokens)); component tokens, where the project has them, are `Component/Popover/<Element>/<property>` (figma-standard rule 49).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists every axis, property and slot for the parity report.
