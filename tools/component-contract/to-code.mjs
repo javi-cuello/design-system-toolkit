@@ -3858,7 +3858,7 @@ if (isMain) (async () => {
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner
-  const ours = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.css') && fs.readFileSync(path.join(d, x), 'utf8').includes(BANNER)) : []);
+  const ours = (d) => (fs.existsSync(d) ? fs.readdirSync(d).sort().filter((x) => x.endsWith('.css') && fs.readFileSync(path.join(d, x), 'utf8').includes(BANNER)) : []);
   // what became of a sheet's component the library no longer has, and what to do with the sheet
   const fate = (x) => { const to = gone.get(x.slice(0, -4)); return to ? `its component is renamed, now ${to}` : 'its component is deleted from the library'; };
   const fix = (x) => { const to = gone.get(x.slice(0, -4)); return to ? `move what it holds into ${to}.css` : 'delete it'; };

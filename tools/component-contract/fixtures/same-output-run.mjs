@@ -30,6 +30,16 @@ const repo = (dir, framework, naming) => {
 const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' };
 const chip = async () => { const { walkChip } = await import('./walked-chip.mjs'); return walkChip({ sizes: ['Small', 'Medium', 'Large'] }); };
 
+// a command's --check over a store that lost components, what it says kept: each file left behind is named, in one order
+const checked = (dir, tool, framework, naming, left) => {
+  const at = repo(dir, framework, naming), keep = folders[0];
+  json(dir, 'index.json', { components: { [keep]: {} } });
+  for (const [f, body] of Object.entries(left)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), body); }
+  const r = spawnSync(process.execPath, [path.join(ROOT, tool), ...at, '--check'], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (!Object.keys(left).filter((x) => !x.endsWith('figma.json')).every((x) => r.stderr.includes(path.basename(x)))) throw new Error(`${tool} --check named not every file left: ${r.stdout.slice(-300)}${r.stderr.slice(-1200)}`);
+  fs.writeFileSync(path.join(dir, 'said.txt'), r.stderr.split('\n').filter((l) => l.startsWith(`${tool.slice(0, -4)}: `)).join('\n'));
+};
+
 export const RUNS = {
   'derive.cjs': async (dir) => {
     const { centredGroupSpec } = await import('./centred-group-spec.mjs');
@@ -41,6 +51,9 @@ export const RUNS = {
     command('to-code.mjs', ...repo(dir, 'react', CLASS));
     // (the sample's components set too few hooks on one another to have an order: two given here)
     const { edgeHooks } = await import('../to-code.mjs');
+    const sheet = fs.readFileSync(path.join(dir, 'styles', `${folders[0]}.css`), 'utf8');
+    fs.mkdirSync(path.join(dir, 'left'));
+    checked(path.join(dir, 'left'), 'to-code.mjs', 'react', CLASS, { 'styles/old-a.css': sheet, 'styles/old-b.css': sheet });
     json(dir, 'hooks.json', [...edgeHooks({ card: {} }, null, () => [['part', 'tag', 'label', 'color'], ['part', 'tag', 'icon', 'fill']])]);
   },
   'css.mjs': async (dir) => {
@@ -49,11 +62,17 @@ export const RUNS = {
   },
   'to-markup.mjs': (dir) => {
     for (const [framework, naming] of [['react', CLASS], ['kirby', ELEMENT]]) { fs.mkdirSync(path.join(dir, framework)); command('to-markup.mjs', ...repo(path.join(dir, framework), framework, naming)); }
+    fs.mkdirSync(path.join(dir, 'left'));
+    checked(path.join(dir, 'left'), 'to-markup.mjs', 'react', CLASS, { [`components/${folders[1]}/figma.json`]: '{}', [`components/${folders[1]}/a.txt`]: 'by hand', [`components/${folders[1]}/b.txt`]: 'by hand' });
   },
   // (the drawing's lock is a time, given here as the caller gives it, runCode's `token`: the one value of the code that
   // is a run's own. Its other times are read inside Figma, by code that is the same text each run)
   'to-figma.mjs': async (dir) => {
-    const { runCode } = await import('../to-figma.mjs');
+    const { runCode, keyedNames } = await import('../to-figma.mjs');
+    // (one key under two names, a component's own and a placed main's: which is taken is no folder order's)
+    const icon = (name) => ({ children: [{ type: 'INSTANCE', instanceOf: `${name} / Size=16`, instanceOfKey: 'ki' }] });
+    for (const [d, name, main] of [['one', 'Card', 'Icon/x'], ['two', 'Card copy', 'x']]) { fs.mkdirSync(path.join(dir, 'store', d), { recursive: true }); json(path.join(dir, 'store', d), 'figma.json', { name, key: 'kc', default: icon(main) }); }
+    json(dir, 'names.json', keyedNames(path.join(dir, 'store')).names);
     json(dir, 'keys.json', {});
     for (const f of folders) {
       const contract = path.join(SAMPLE, 'components', f, 'contract.json');

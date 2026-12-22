@@ -113,7 +113,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   // what is in a gone folder besides the store's own record: generated (ours, by the banner) or the project's
   const rel = (f) => path.relative(where.repo, f);
   const generated = (f) => fs.readFileSync(f, 'utf8').includes(BANNER);
-  const leftIn = (g) => fs.readdirSync(path.join(dir, g), { recursive: true }).map((f) => path.join(dir, g, f))
+  const leftIn = (g) => fs.readdirSync(path.join(dir, g), { recursive: true }).sort().map((f) => path.join(dir, g, f))
     .filter((f) => fs.statSync(f).isFile() && !['figma.json', 'contract.json'].includes(path.relative(path.join(dir, g), f)));
   const fate = (g) => (gone.get(g) ? `its component is renamed, now ${gone.get(g)}` : 'its component is deleted from the library');
   const fix = (g) => (gone.get(g) ? `move it into ${rel(path.join(dir, gone.get(g)))}` : 'delete it');

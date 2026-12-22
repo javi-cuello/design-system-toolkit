@@ -5151,7 +5151,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
 export function keyedNames(dir) {
   const names = {}, placedOnly = new Set();
   let folders = [];
-  try { folders = fs.readdirSync(dir); } catch { return { names, placedOnly }; }
+  try { folders = fs.readdirSync(dir).sort(); } catch { return { names, placedOnly }; }
   // each component's own key, and each main its specs place (an icon, which has no spec of its own: Icon/x), named as
   // the library's walk names it there, where the main is the library's own and so has its page
   const placed = {};
