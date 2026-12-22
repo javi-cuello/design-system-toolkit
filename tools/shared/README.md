@@ -4,7 +4,7 @@ Small libraries that more than one tool imports, each defined once. A file one t
 
 ## Status
 
-A few files also run behind `bin/check`, `bin/worktree` and `bin/land`.
+`bin/check`, `bin/worktree` and `bin/land` run a few.
 
 ## The commands
 
@@ -52,7 +52,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
-| `count.mjs` | the form of a check's number: its items, and which are bad |
+| `count.mjs` | a check's items, and which are bad |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |

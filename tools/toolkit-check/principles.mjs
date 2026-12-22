@@ -15,7 +15,8 @@
  * tree's counters run on both trees, so a counter that changed judges both sides alike, and each list is read from its
  * own tree, so nothing leaves by being taken off a list. Red: a part of the base's list this one dropped, unchecked or
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
- * though what it names is still here; a counter with no number on either side, unless its part is new.
+ * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
+ * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -103,10 +104,11 @@ export function lost(old, list, now = (f) => f) {
   return out;
 }
 
+const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
-   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. */
-export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f } = {}) {
+   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `tell`: handed each trade accepted. */
+export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {} } = {}) {
   const out = [];
   for (const [id, a] of Object.entries(after)) {
     const b = before[id];
@@ -114,7 +116,11 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
     if (!was.includes(id)) continue;
     if (!b || b.why) { out.push(`${id}: not measured on origin/main's tree, so not compared: ${b?.why || 'no count'}`); continue; }
     const old = new Map(b.items.map((i) => [keyOf({ ...i, file: now(i.file) }), i])), here = new Map(a.items.map((i) => [keyOf(i), i])), bad = [];
-    for (const [key, i] of here) if (i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
+    // (still listed with nothing wrong: a rule that vanished was neither checked nor retired)
+    const come = id === TRADED ? [...here].filter(([key, i]) => i.bad && !old.has(key)).map(([key]) => key) : [], left = [...old].filter(([key, i]) => i.bad && here.get(key)?.bad === 0).map(([key]) => key);
+    const traded = come.length && come.length <= left.length ? come : [];
+    if (traded.length) tell(`${id}: ${traded.join(', ')} ${traded.length > 1 ? 'come' : 'comes'} in with nothing to check ${traded.length > 1 ? 'them' : 'it'}, for ${left.join(', ')}, now checked or retired`);
+    for (const [key, i] of here) if (!traded.includes(key) && i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
     for (const [key, i] of old) if (!here.has(key) && has(now(i.file), i.text)) bad.push(`${id}: no longer counted, though ${now(i.file)} ${i.text ? 'still holds it' : 'is still here'}: ${key}`);
     out.push(...bad.slice(0, SAID), ...(bad.length > SAID ? [`${id}: and ${bad.length - SAID} more`] : []));
   }
@@ -149,7 +155,7 @@ if (isMain) {
     let old = {}, was = [];
     if (base) try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
     const has = (file, text) => { const at = path.join(root, file); return fs.existsSync(at) && (!text || fs.readFileSync(at, 'utf8').includes(text)); };
-    bad.push(...worse(old, now, { was, has, now: base?.now }));
+    bad.push(...worse(old, now, { was, has, now: base?.now, tell: console.log }));
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
     console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : '; not compared: no origin/main here'}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);

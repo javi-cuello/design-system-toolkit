@@ -79,6 +79,17 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('one that has an id may move to another file', !worse(one([text]), one([{ ...text, file: 'g' }])).length);
   ok('a counter with much to say is cut, the rest counted', worse(one([]), one('abcdefg'.split('').map((file) => ({ file, bad: 1 })))).join().endsWith('A1: and 2 more'));
 
+  // the one trade the rules allow (§C clause D): a new rule nothing checks, with an old one checked or retired in the same change
+  const rule = (id, bad) => ({ file: 's.md', id, bad }), g1 = (id, was, now, has = () => true) => { const told = []; const c = (items) => ({ [id]: { n: 0, of: items.length, items } }); return { red: worse(c(was), c(now), { has, tell: (t) => told.push(t) }).join('\n'), told: told.join('\n') }; };
+  const swap = g1('G1', [rule('s 1', 1), rule('s 2', 1)], [rule('s 1', 0), rule('s 2', 1), rule('s 3', 1)]);
+  ok('a new rule nothing checks, in with an old one checked or retired, is accepted, both named', !swap.red && /^G1: s 3 comes in with nothing to check it, for s 1, now checked or retired$/.test(swap.told), JSON.stringify(swap));
+  ok('…alone it is red', /newly bad: s 3/.test(g1('G1', [rule('s 1', 1)], [rule('s 1', 1), rule('s 3', 1)]).red));
+  const two = g1('G1', [rule('s 1', 1)], [rule('s 1', 0), rule('s 3', 1), rule('s 4', 1)]);
+  ok('…two for one are red, and nothing is said accepted', /newly bad: s 3[^]*newly bad: s 4/.test(two.red) && !two.told, JSON.stringify(two));
+  ok('…an old rule that lost its check is no new one', /newly bad: s 2/.test(g1('G1', [rule('s 1', 1), rule('s 2', 0)], [rule('s 1', 0), rule('s 2', 1)]).red));
+  ok('…one gone, with its file or without, pays for nothing', [() => true, () => false].every((has) => /newly bad: s 3/.test(g1('G1', [rule('s 1', 1)], [rule('s 3', 1)], has).red)));
+  ok('…and no other counter trades', /newly bad: s 3/.test(g1('C1', [rule('s 1', 1)], [rule('s 1', 0), rule('s 3', 1)]).red));
+
   // the parts: each of the base's is matched to one of this list's
   const was = list([COUNTER, TEST, NONE]), gone = (...parts) => lost(was, list(parts)).join('\n');
   ok('the same parts lose nothing, and one added loses nothing', !gone(COUNTER, TEST, NONE) && !gone(COUNTER, TEST, NONE, '  - no check (S4): another'));
@@ -109,7 +120,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     C1: () => { const job = JSON.parse(readFileSync(at('tools/toolkit-check/owned.json'), 'utf8')).owned.find((o) => o.names?.length); writeFileSync(at('tools/planted.mjs'), `export function ${job.names[0]}() {}\n`); },
     E1: () => writeFileSync(at('tools/planted-end.mjs'), `// ${'TO' + 'DO'}: finish\n`),
     G1: () => writeFileSync(at('standards/toolkit-standard.md'), readFileSync(at('standards/toolkit-standard.md'), 'utf8').replace('\n### 1 · ', '\n### 99 · Planted\n\nA rule. *Reviewed:* at a review.\n\n### 1 · ')),
-    H1: () => appendFileSync(at('tools/shared/README.md'), `\n${'A plain word. '.repeat(900)}\n`),
+    H1: () => appendFileSync(at(before.H1.items.find((i) => !i.bad && i.file.endsWith('README.md')).file), // one still within its limit
+      `\n${'A plain word. '.repeat(900)}\n`),
     I1: () => writeFileSync(at('tools/planted.txt'), `/${'Users'}/planted-person/thing\n`),
   };
   const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
