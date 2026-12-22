@@ -77,14 +77,28 @@ ok('…and text that is no key is not spoken of', !/looks like a key/.test(r.out
 // (report 6374b87c: a provider changed its prefix, and the wait ended in silence)
 const other = 'new_' + 'Ab3dE'.repeat(5);
 r = run(['zz'], { clip: other + '\n' });
-ok('a key with another prefix is said once, with both prefixes and the file to change, never the key', r.code === 1 && r.out.split('starts new_, not zz_').length === 2 && r.out.includes("on zz's line in " + path.join(keys(), 'keys.conf')) && !r.out.includes('Ab3dE') && saved('zz') === 'zz_good');
+ok('a key with another prefix is said once, with both prefixes and the file to change, never the key', r.code === 1 && r.out.split('starts new_ and does not start zz_').length === 2 && r.out.includes("on zz's line in " + path.join(keys(), 'keys.conf')) && !r.out.includes('Ab3dE') && saved('zz') === 'zz_good');
 r = run(['zz'], { clip: 'Ab3dE'.repeat(5) });
 ok('one with no prefix to show is said without a character of it', /does not start zz_/.test(r.out) && !/Ab3/.test(r.out));
 r = run(['zz'], { clip: `my key is ${other}` });
 ok('a sentence, or a short word, is no key', !/copied text/.test(r.out) && !/copied text/.test(run(['zz'], { clip: 'new_1' }).out));
 { const conf = path.join(keys(), 'keys.conf'), was = fs.readFileSync(conf, 'utf8'); fs.writeFileSync(conf, was + 'zl  zz_long-\n');
   r = run(['zz'], { clip: 'zz_long-' + 'Ab3dE'.repeat(5) }); fs.writeFileSync(conf, was);
-  ok('a key a longer prefix owns is said to be that line\'s', r.code === 1 && /a key for zl, not zz/.test(r.out) && !/Ab3dE/.test(r.out)); }
+  ok('a key a longer prefix owns is said to be that line\'s', r.code === 1 && /starts zz_long-, which is zl's in .*, not zz's/.test(r.out) && !/Ab3dE|changed its prefix/.test(r.out)); }
+// whose key it is: the longest prefix in keys.conf, wherever its line stands, and one line's key is never a changed prefix
+fresh('aa sk-ant-\nrr sk-ant-oat-\noo sk-\nzz zz_\n');
+const body = 'Ab3dE'.repeat(5), wait = (name, clip) => run([name], { clip }).out;
+ok('the longest prefix names the line, whatever the order', /starts sk-ant-oat-, which is rr's/.test(wait('zz', 'sk-ant-oat-' + body)) && /starts sk-ant-, which is aa's/.test(wait('oo', 'sk-ant-' + body)));
+ok('a shorter prefix\'s key is that line\'s too, with no advice to change a prefix', /starts sk-, which is oo's/.test(wait('aa', 'sk-' + body)) && !/changed its prefix/.test(wait('aa', 'sk-' + body)));
+ok('a commit\'s hash, a file\'s name and a branch\'s are no key', ['ddd12e0650a1b2c3d4e5f60718293a4b5c6d7e8f', 'Shot-2026-12-22-at-10.04.png', 'fix-button-padding-2026'].every((c) => !/copied text/.test(wait('zz', c))));
+ok('a start that may be the secret\'s own is not shown', /looks like a key but does not start zz_/.test(wait('zz', 'kQzTw-9fJ2' + body)) && !/kQzTw/.test(wait('zz', 'kQzTw-9fJ2' + body)));
+{ // the clipboard changes under the wait: the key, a word, the key again, then the right one
+  const seq = path.join(home, 'seq'); fs.writeFileSync(seq, [other, 'hello', other, 'zz_' + body].join('\n') + '\n');
+  const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'pbpaste'), '#!/bin/sh\nn=$(cat "$HOME/n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$HOME/n"; sed -n "${n}p" "$HOME/seq"\n'); fs.chmodSync(path.join(bin, 'pbpaste'), 0o755);
+  r = run(['zz'], { env: { PATH: `${bin}:${stub}:/usr/bin:/bin` } });
+  ok('a text said once is not said again after a word between, and the right key then saves', r.code === 0 && r.out.split('looks like a key').length === 2 && saved('zz') === 'zz_' + body); }
+fresh(CONF); run(['zz'], { clip: 'zz_good' });
 
 r = run(['zz'], { clip: 'zz_good2', env: { CURL_RC: '7' } });
 ok('with no network a key is not saved (no answer is never a pass)', r.code === 1 && saved('zz') === 'zz_good' && /no network/.test(r.out));

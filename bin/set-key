@@ -140,29 +140,41 @@ if [ "$again" = --again ]; then
   [ -n "$old" ] || { echo "no saved $name to hand on" >&2; exit 1; }
   key=$old
 else
-echo "Copy the key now (waiting 2 minutes)…"
+echo "Copy the key now, one that starts $prefix (waiting 2 minutes)…"
 i=0
 told=
-# Copied text that looks like a key (one word, 20 characters or more, a digit in it) and is not the one awaited is said
-# once: a provider that changed its prefix left the wait silent to its end (2026-12-22). What it prints lands in a
-# chat, so it shows at most a short word before a _ or -, never more of the text.
-another_key() {
-  [ "$(printf '%s' "$1" | wc -w | tr -d ' ')" = 1 ] && [ ${#key} -ge 20 ] || return 0
-  case "$key" in *[!A-Za-z0-9_.-]*) return 0 ;; *[0-9]*) ;; *) return 0 ;; esac
-  if [ -n "$owned" ]; then echo "the copied text is a key for $owned, not $name: still waiting for one that starts $prefix"; return 0; fi
-  starts=$(printf '%s' "$key" | sed -n 's/^\([A-Za-z]\{1,5\}[_-]\).*/\1/p')
-  if [ -n "$starts" ]; then echo "the copied text looks like a key but starts $starts, not $prefix: still waiting"
-  else echo "the copied text looks like a key but does not start $prefix: still waiting"; fi
-  echo "(if the provider changed its prefix, stop this, change $prefix on $name's line in $conf, and run it again)"
+# whose key a text is: the line with the longest prefix it starts with, the awaited line where two share one
+owner_of() {
+  lines | awk -v n="$name" -v p="$prefix" -v k="$1" 'BEGIN { if (index(k, p) == 1) { best = length(p); who = n } }
+    $1 != "test" && length($2) > best && index(k, $2) == 1 { best = length($2); who = $1 }
+    END { if (who != "") print who, substr(k, 1, best) }'
+}
+# Copied text that is another line's key, or looks like one no line knows, is said: a provider that changed its prefix
+# left the wait silent to its end (2026-12-22). What it prints lands in a chat, so it shows a prefix keys.conf already
+# holds, or at most five small letters before a _ or -, never more of the text. "Looks like" is 20 characters or more
+# in one word with a capital, a small letter and a digit, and no dot: a commit's hash or a file's name is not spoken of.
+say_other() {
+  [ "$(printf '%s' "$copied" | wc -w | tr -d ' ')" = 1 ] || return 0
+  if [ -n "$owner" ]; then echo "the copied text starts ${owned#* }, which is $owner's in $conf, not $name's: still waiting"; told=$key; return 0; fi
+  [ ${#key} -ge 20 ] || return 0
+  case "$key" in *[!A-Za-z0-9_-]*) return 0 ;; esac
+  case "$key" in *[[:upper:]]*) ;; *) return 0 ;; esac
+  case "$key" in *[[:lower:]]*) ;; *) return 0 ;; esac
+  case "$key" in *[0-9]*) ;; *) return 0 ;; esac
+  starts=$(printf '%s' "$key" | LC_ALL=C sed -n 's/^\([[:lower:]]\{1,5\}[_-]\).*/\1/p')
+  echo "the copied text looks like a key but ${starts:+starts $starts and }does not start $prefix: still waiting"
+  echo "(if the provider changed its prefix, stop this, change $prefix on $name's line in $conf, and on its test line if it has one, and run it again)"
+  told=$key
 }
 while :; do
   copied=$(pbpaste || true)
   key=$(printf '%s' "$copied" | tr -d ' \n\r\t')
   # a stale clipboard, or the command itself, is never written
   # nor a key that a longer prefix of another line owns (an sk-ant- key while waiting for an sk- one)
-  owned=$(lines | awk -v p="$prefix" -v k="$key" '$1 != "test" && length($2) > length(p) && index(k, $2) == 1 { print $1; exit }')
-  case "$key" in "$prefix"*) [ "$key" != "$old" ] && [ -z "$owned" ] && break ;; esac
-  if [ "$key" != "$told" ] && [ "$key" != "$old" ]; then told=$key; another_key "$copied"; fi
+  owned=$(owner_of "$key")
+  owner=${owned%% *}
+  [ "$owner" = "$name" ] && [ "$key" != "$old" ] && break
+  if [ "$owner" != "$name" ] && [ "$key" != "$told" ]; then say_other; fi
   i=$((i + 1)); [ $i -ge 120 ] && { echo "no new key on the clipboard; nothing written" >&2; exit 1; }
   sleep 1
 done
