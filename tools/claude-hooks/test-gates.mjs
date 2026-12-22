@@ -2000,9 +2000,6 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
     fs.writeFileSync(planPath(s.id), MOVES(line));
     assert.match(String(bigEdit(s)), want, line || 'no line');
   }
-  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2').replace('appetite: 1h, one review round', 'appetite: one review round'));
-  fs.rmSync(startFile(), { force: true });
-  assert.match(String(bigEdit(s)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
   fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2'));
   assert.equal(bigEdit(s), null);
   assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'the start record keeps the numbers and the promise');
@@ -2045,7 +2042,7 @@ test('plan gate: a Goal changed in a piece already open is not asked, nor one op
   // a plan with no duration keeps no record: the edits it already covered say it is open
   const o = session([user('build it')]), untimed = MOVES('moves: none — a test').replace('appetite: 1h, one review round', 'appetite: one review round');
   fs.writeFileSync(planPath(o.id), untimed);
-  assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/);
+  assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
   const state = path.join(os.tmpdir(), `toolkit-gates-${o.id}.json`), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
   fs.writeFileSync(state, JSON.stringify({ ...kept, settled: { [path.join(TOOLKIT, 'a.mjs')]: 200 } }));
   assert.equal(bigEdit(o, 'm2'), null, 'open with no clock: not asked');

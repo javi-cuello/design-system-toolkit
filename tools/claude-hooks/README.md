@@ -38,18 +38,19 @@ Small work committed as it goes meets no gate. Full-size work is measured by the
 | The edit that makes work full-size | a plan in the state folder |
 | A commit naming a knowledge page not read whole | reading every line of it |
 | The first write to a component without its knowledge page | opening the page |
-| A push or `bin/land` of full-size work | one fresh review, reported; in the toolkit, its `Class:` and `Replaced:` answers |
+| A push or `bin/land` of full-size work | one fresh review, reported; in the toolkit, its two set answers |
 | A third review round | a `Root cause:` and a `Class:` line |
 | A fix brief after round two | a `Class:` line |
-| The end of reviewed work | the plan updated with its end lines; in the toolkit, each promised number met |
+| The end of reviewed work | the plan updated with its end lines |
 
 Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
 
-At every stop the hooks check four more things, each blocking the turn once. First, a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`).
+Every stop checks four more things, each once:
 
-Second, the session's uncommitted files ([The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends)). Third, in a project with a built docs site, the turn's code goes through the system's checker ([The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn)).
-
-Fourth, what a turn leaves open is named once under `Open:`, with its blocker ([The turn's last message](REFERENCE.md#the-turns-last-message)).
+- a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`)
+- [the session's uncommitted files](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends)
+- with a built docs site, the turn's code, through [the system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn)
+- what the turn leaves open, named once under `Open:` with its blocker ([the turn's last message](REFERENCE.md#the-turns-last-message))
 
 ## Reports from projects
 
@@ -91,7 +92,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 |---|---|
 | `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
-| `moves.mjs` | the numbers a toolkit piece moves, and its review's two set answers (§D 13) |
+| `moves.mjs` | a toolkit piece's `moves:` numbers and set answers (§D 13) |
 | `economy.mjs` | the token rules and advice (§D 28 Tokens) |
 | `deadline.mjs` | a subagent past its `agent:` minutes, lock waits aside, starts no new work |
 | `events.mjs` | failures the Stop hook reads |
