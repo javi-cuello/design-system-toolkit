@@ -72,9 +72,17 @@ export function movesOwed(plan, goal, measure, landed) {
 
 /* The two set questions, worded once in §D 0, and the line that opens each answer. */
 const SET = [['Class', /What class of fault[^?]*\?/], ['Replaced', /What did this add[^?]*\?/]];
-const FILE_LINE = /[\w./-]+\.[a-z]\w*:\d+/i;
+const FILE_LINE = /[\w.@/-]+:\d+/g;
+// a file:line that is there: a file of one of the work's trees, by its path from the tree's root or whole, with that many lines
+const there = (ref, trees) => {
+  const [, file, n] = ref.match(/^(.*):(\d+)$/);
+  return trees.some((t) => {
+    const at = path.resolve(t, file);
+    try { return at.startsWith(t + path.sep) && n > 0 && n <= fs.readFileSync(at, 'utf8').replace(/\n$/, '').split('\n').length; } catch { return false; /* no such file, or a folder */ }
+  });
+};
 // (a notification wraps the report in tags, its first line on the tag's own)
-export const answered = (text) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|(?![\\s\\S]))`, 'gim'))].some((m) => FILE_LINE.test(m[0])));
+export const answered = (text, trees) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|(?![\\s\\S]))`, 'gim'))].some((m) => (m[0].match(FILE_LINE) || []).some((ref) => there(ref, trees))));
 // a piece open since before this was asked owes no answer; one closed before its push still does
 export const exempt = (plan, goal) => { const p = openPiece(plan, goal); return !!p && !p.asks; };
 export const unanswered = (st, plan, goal) => (st.answers && !exempt(plan, goal) ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);

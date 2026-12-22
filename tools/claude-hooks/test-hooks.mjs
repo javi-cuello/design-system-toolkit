@@ -477,7 +477,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const push = { session_id, transcript_path, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed
-  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, tools/a.mjs:1\nReplaced: nothing, tools/a.mjs:1'));
+  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, bin/check:1\nReplaced: nothing, bin/check:1'));
   assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
   // 5. the plan measured again and marked done (a plan not done stays open for the next piece), the close said: the turn ends, and the push goes
   const planFile = path.join(tmp, `toolkit-plan-${session_id}.md`);

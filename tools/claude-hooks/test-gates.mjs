@@ -908,7 +908,7 @@ test('push gate: unreviewed full-size work is not pushed; reviewed or small work
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r9', content: 'Async agent launched successfully.' }] } };
   const r = session([user('build it'), edit('a.mjs', 200), withId(review(), 'r9'), launched]);
   assert.match(planGate(r.id, r.file, REPOS, { id: 'p2', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), /a review is still running/);
-  fs.appendFileSync(r.file, JSON.stringify({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>\n<tool-use-id>r9</tool-use-id>\n<result>Class: x a.mjs:1\nReplaced: y a.mjs:2</result>' } }) + '\n');
+  fs.appendFileSync(r.file, JSON.stringify({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>\n<tool-use-id>r9</tool-use-id>\n<result>' + ANSWERS + '</result>' } }) + '\n');
   assert.equal(planGate(r.id, r.file, REPOS, { id: 'p4', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), null, 'reviewed and reported: pushed');
   r.clean();
 });
@@ -2047,12 +2047,18 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   assert.match(said, /\(before, promised, now\): A1 4 of 33, 2, 4 of 33/);
   assert.match(said, /\n {2}Class: What class of fault is this[^\n]*\?\n {2}Replaced: What did this add[^\n]*\?/);
   const more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
-  more(withId(review(), 'v1'), checkResult('v1', 'No High.\nClass: a reader that skips nested rows; also opened tools/a.mjs:12'));
-  assert.match(String(push(s, 'w2')), /^Not pushed: the review answered no "Replaced:" line with a file:line[^]*Replaced: What did this add/);
+  more(withId(review(), 'v1'), checkResult('v1', 'No High.\nClass: a reader that skips nested rows; also opened tools/shared/count.mjs:12'));
+  assert.match(String(push(s, 'w2')), /^Not pushed: the review answered no "Replaced:" line naming a file:line[^]*Replaced: What did this add/);
   more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: nothing removed</result>\n</task-notification>'));
   assert.match(String(push(s, 'w3')), /no "Replaced:"/, 'an answer with no file:line is none');
   more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: the count in\n- tools/b.mjs:40, removed</result>\n</task-notification>'));
-  assert.equal(push(s, 'w4'), null, 'both answered, over two reports');
+  assert.match(String(push(s, 'w4')), /no "Replaced:"/, 'a file the tree does not have is no answer');
+  const lines = fs.readFileSync(path.join(TOOLKIT, 'bin/check'), 'utf8').trimEnd().split('\n').length;
+  const replaced = (at) => more(harness(`<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: the count in\n- ${at}, removed</result>\n</task-notification>`));
+  for (const at of [`bin/check:${lines + 1}`, 'bin/check:0', 'bin:1', '../../../CLAUDE.md:1']) replaced(at);
+  assert.match(String(push(s, 'w5')), /no "Replaced:"[^]*the file is in the tree and has that line/, 'nor a line past the file\'s last, a folder, or a file outside the tree');
+  replaced(`bin/check:${lines}`);
+  assert.equal(push(s, 'w6'), null, 'both answered, over two reports');
   s.clean();
   // the piece closes before its push: the answers are still owed, and an agent's hand-back gives them
   const c = session([user('build it'), edit('a.mjs', 200), withId(review(), 'v2'), checkResult('v2', 'Async agent launched successfully.\nagentId: abc123def456')]);
@@ -2061,7 +2067,7 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   fs.appendFileSync(c.file, JSON.stringify(harness('<task-notification>\n<task-id>abc123def456</task-id>\n<tool-use-id>v2</tool-use-id>\n<status>completed</status>\n</task-notification>')) + '\n');
   assert.equal(stopGate(c.id, c.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'closed');
   assert.match(String(push(c, 'w5')), /no "Class:" and no "Replaced:"/);
-  fs.appendFileSync(c.file, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="abc123def456">\n[Subagent hand-back]\nClass: x a.mjs:1\nReplaced: y a.mjs:2\n</agent-message>' }) + '\n');
+  fs.appendFileSync(c.file, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', content: '<agent-message from="abc123def456">\n[Subagent hand-back]\n' + ANSWERS + '\n</agent-message>' }) + '\n');
   assert.equal(push(c, 'w6'), null, 'answered in its hand-back');
   c.clean();
 });
@@ -2070,8 +2076,8 @@ test('moves: the line and the answers are read as written, and the real tree giv
   assert.deepEqual(movesOf('before: x\n**moves:** `A1` to 2; C1 to 0'), { to: { A1: 2, C1: 0 } });
   assert.deepEqual(movesOf('- moves: none — docs only'), { none: 'docs only' });
   assert.equal(movesOf('before: x'), null);
-  assert.deepEqual(answered('**Class:** x\n\ntools/a.mjs:3\nReplaced: y tools/a.mjs:4'), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
-  assert.deepEqual(answered('<result>Class: x a.mjs:1</result>'), ['Class'], 'an answer on its tag\'s line');
+  assert.deepEqual(answered('**Class:** x\n\nbin/check:3\nReplaced: y bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
+  assert.deepEqual(answered(`<result>Class: x ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
   const got = realCount(TOOLKIT);
   assert.ok(Object.keys(got).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n)), JSON.stringify(got));
 });

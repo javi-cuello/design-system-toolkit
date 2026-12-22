@@ -875,7 +875,7 @@ function personSpoke(rec) {
 }
 
 // a reviewer's words (its result, its notification, its answer when asked again): the set questions they answer
-const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, ...answered(text)])]; };
+const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, ...answered(text, st.answers.trees)])]; };
 
 function record(st, line, repos, sub) {
   if (!line) return;
@@ -951,7 +951,11 @@ function record(st, line, repos, sub) {
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
-      if (size(sessionsOwn(st, st.since, repos)).full) { st.owed = true; if (Object.keys(st.since.files).some((f) => isToolkit(where(f, repos)?.repo))) st.answers ||= { by: [], got: [] }; }
+      if (size(sessionsOwn(st, st.since, repos)).full) {
+        st.owed = true;
+        const tools = Object.keys(st.since.files).map((f) => where(f, repos)?.repo).filter(isToolkit);
+        if (tools.length) { st.answers ||= { by: [], got: [], trees: [] }; st.answers.trees = [...new Set([...st.answers.trees, ...tools])]; }
+      }
       if (st.answers && c.id) st.answers.by.push(c.id);
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
@@ -1376,7 +1380,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line with a file:line (toolkit-standard §D 0). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${setQuestions(left)}`;
+      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is there: the file is in the tree and has that line (toolkit-standard §D 0). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${setQuestions(left)}`;
     }
   }
   if (planned) {
