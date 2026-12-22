@@ -4833,11 +4833,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    // a ripple laid out by the root's width, so its own is the words' (12px a character)
-    put(path.join(comps, 'mark', 'contract.json'), { contract: 1, component: 'Mark', props: { label: { type: 'string', default: '*', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 16, background: '#000000' },
+    // a ripple laid out by the root's width, so its own is the words' (12px a character); and a text prop bound to no
+    // layer, which the markup carries as an attribute only where it is given otherwise than its default: so in the
+    // stand-in's build alone, where the read stopped (11 of carbon's components, 2026-12-22)
+    put(path.join(comps, 'mark', 'contract.json'), { contract: 1, component: 'Mark', props: { label: { type: 'string', default: '*', figma: 'Label', sets: ['label'] }, note: { type: 'string', default: 'Note', figma: 'Note' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 16, background: '#000000' },
       label: { kind: 'text', parent: 'root', order: 0, content: '{label}', typography: 'literal 12/16 regular Kit Sans' },
       ripple: { kind: 'graphic', parent: 'root', order: 1, shape: 'ellipse', width: 12, height: 16, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ff0000' } }, variants: [] });
-    put(path.join(comps, 'mark', 'figma.json'), { name: 'Mark', id: '1:2', page: 'P', description: '', props: { Label: { type: 'TEXT', default: '*' } }, key: 'k2', default: { name: 'Mark', type: 'COMPONENT', w: 12, h: 16, children: [{ name: 'Label', type: 'TEXT', characters: '*' }, { name: 'Ripple', type: 'ELLIPSE', w: 12, h: 16 }] }, variants: [] });
+    put(path.join(comps, 'mark', 'figma.json'), { name: 'Mark', id: '1:2', page: 'P', description: '', props: { Label: { type: 'TEXT', default: '*' }, Note: { type: 'TEXT', default: 'Note' } }, key: 'k2', default: { name: 'Mark', type: 'COMPONENT', w: 12, h: 16, children: [{ name: 'Label', type: 'TEXT', characters: '*' }, { name: 'Ripple', type: 'ELLIPSE', w: 12, h: 16 }] }, variants: [] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to measure a text\'s own words in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'mark', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: 'off' } });
@@ -4850,13 +4852,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         const got = await call(tab, ([mark, attrsOf, words, nodes]) => {
           const [markStandIns, attrs, wordsOf, wordNodes] = [mark, attrsOf, words, nodes].map((x) => new Function(`return ${x}`)());
           const tree = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
-          const both = (a, b) => { const d = tree(a); markStandIns(d, tree(b)); return d; }, read = (e) => wordsOf(e, getComputedStyle(e), wordNodes);
+          const both = (a, b, given) => { const d = tree(a); markStandIns(d, tree(b), given); return d; }, read = (e) => wordsOf(e, getComputedStyle(e), wordNodes);
           const d = both('<p>Tab<i></i>Save</p><p>Save</p><input placeholder="Name" aria-labelledby="ds-id-1"><b><span data-paragraph>ab</span><span data-paragraph></span></b>', '<p>baT<i></i>Save</p><p>Save</p><input placeholder="emaN" aria-labelledby="ds-id-2"><b><span data-paragraph></span><span data-paragraph>ba</span></b>');
           let odd = null; try { both('<p>a</p>', '<p>a<i></i></p>'); } catch (e) { odd = e.message; }
-          return { read: [...d.children].map(read), shown: d.textContent, attrs: attrs(d.querySelector('input')), marked: d.querySelectorAll('[data-stand-in]').length, odd };
+          const alone = attrs(both('<p id="x">a</p>', '<p id="x" note="etoN">a</p>', ['etoN']).firstChild); let other = null; try { both('<p>a</p>', '<p aria-invalid="true">a</p>', ['etoN']); } catch (e) { other = e.message; }
+          return { alone, other, read: [...d.children].map(read), shown: d.textContent, attrs: attrs(d.querySelector('input')), marked: d.querySelectorAll('[data-stand-in]').length, odd };
         }, [markStandIns, standInAttrs, wordsAsDrawn, wordNodes].map(String));
         ok('a bound text reads back as its stand-in where it stands, a literal beside it as itself, paragraph by paragraph, with the drawn words left in place', JSON.stringify(got.read) === JSON.stringify(['baTSave', 'Save', '', '\nba']) && got.shown === 'TabSaveSaveab', JSON.stringify(got));
         ok('…an attribute that carries a text prop too, an id made for each drawing never, and the mark itself is no attribute read', JSON.stringify(got.attrs) === '{"placeholder":"emaN","aria-labelledby":"ds-id-1"}' && got.marked === 4, JSON.stringify(got));
+        ok('…an attribute only the stand-in\'s build writes reads back where its value is a stand-in given, whole; any other stops the read', JSON.stringify(got.alone) === '{"id":"x","note":"etoN"}' && /stand-in/.test(got.other || ''), JSON.stringify([got.alone, got.other]));
         ok('…and where the two are not drawn alike, the read stops, never pairs them by guess', /stand-in/.test(got.odd || ''), String(got.odd));
       } finally { await browser.close(); await site.close(); }
     }

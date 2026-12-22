@@ -366,15 +366,18 @@ export function wordsAsDrawn(n, s, nodes = wordNodes) {
 /* What a self render's texts read back as, marked on the tree drawn (`drawn`, laid out in the default's own words) from
    the same markup built with each default's stand-in (`other`, never laid out): on each element whose words or
    attributes differ, data-stand-in, JSON of `words` (`all` of an element with no element in it, else by child node) and
-   `attrs` by name. In the markup, not beside it, so the read cache's page state holds it. An id made for each drawing
+   `attrs` by name. An attribute only the stand-in's build writes (a text prop bound to no layer, or one a placed
+   component is given: to-markup writes it only where it is not the default) is one too, where its value is a stand-in
+   given (`given`), whole. In the markup, not beside it, so the read cache's page state holds it. An id made for each drawing
    (to-markup's uid) is no word. Two trees not built alike throw. Runs in the page (passed as source); tested by
    test-from-code.mjs. */
-export function markStandIns(drawn, other) {
+export function markStandIns(drawn, other, given = []) {
   const unlike = (a) => { throw new Error(`the markup is built otherwise with its texts' stand-in words, at <${(a.tagName || 'text').toLowerCase()}>: what each text is bound to cannot be read`); };
   const uid = (v) => /^ds-id-\d+$/.test(v);
   const walk = (a, b) => {
-    if (a.tagName !== b.tagName || a.attributes.length !== b.attributes.length) unlike(a);
+    if (a.tagName !== b.tagName) unlike(a);
     const words = {}, attrs = {};
+    for (const { name, value } of b.attributes) if (!a.hasAttribute(name)) { if (!given.includes(value)) unlike(a); attrs[name] = value; }
     for (const { name, value } of a.attributes) {
       const v = b.getAttribute(name); if (v == null) unlike(a);
       if (v !== value && !(uid(v) && uid(value))) attrs[name] = v;

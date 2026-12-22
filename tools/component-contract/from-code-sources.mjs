@@ -774,7 +774,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
         document.documentElement.setAttribute('data-theme', theme);
         const s = document.createElement('section'); s.setAttribute('data-parity', 'c'); s.style.cssText = 'display:flow-root;inline-size:max-content;padding:24px';
         const given = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)), drawn = window.R[folder](given);
-        if (Object.keys(words).length) new Function(`return ${mark}`)()(drawn, window.R[folder]({ ...given, ...words }));
+        if (Object.keys(words).length) new Function(`return ${mark}`)()(drawn, window.R[folder]({ ...given, ...words }), Object.values(words));
         s.append(drawn);
         document.getElementById('stage').replaceChildren(s);
         return true;
