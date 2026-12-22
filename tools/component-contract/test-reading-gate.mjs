@@ -159,22 +159,29 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     } finally { fs.rmSync(process.env.TOOLKIT_READING_GATE_CACHE, { recursive: true, force: true }); if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was; }
   }
   { // (readOutside itself, over an eval whose leg and round each end every way: what broke on the leg is red in all of them)
-    const { readOutside } = await import('./reading-gate.mjs');
+    const { readOutside, cutLines, judgeFalls } = await import('./reading-gate.mjs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-round-'));
     try {
       const hang = 'setTimeout(() => {}, 60000);', wrong = [];
       // (`ms`: what a step that hangs is given; the first leg's is long enough for node to start on a loaded machine)
       const taken = async (said, leg, round, ms) => { const at = fs.mkdtempSync(path.join(dir, 'c-')), led = path.join(at, 'rounds.jsonl'), ev = path.join(at, 'eval.mjs'); fs.writeFileSync(led, ''); fs.writeFileSync(ev, `if (process.argv.includes('--round')) { ${round} } else { console.log(${JSON.stringify(said)}); ${leg} }\n`); const r = await readOutside(ev, at, 'lib', led, { left: () => ms, budget: '2 s' }); return { r, j: r.now ? outsideFalls('lib', last, r.now) : null }; };
-      const legs = { cut: hang, 'exit 1': 'process.exitCode = 1;', 'exit 2': 'process.exitCode = 2;' }, rounds = { over: hang, 'exit 2': 'process.exit(2);' };
+      const kill = "process.kill(process.pid, 'SIGKILL');", died = ['exit 2', 'killed'];
+      const legs = { cut: hang, 'exit 1': 'process.exitCode = 1;', 'exit 2': "console.error('no such file'); process.exitCode = 2;", killed: `setTimeout(() => { ${kill} }, 100);` };
+      // (a round that lives here writes no line: nothing of the set was read)
+      const rounds = { over: hang, 'exit 2': 'process.exit(2);', killed: kill, 'exit 0': '', 'exit 1': 'process.exitCode = 1;' };
       // (a leg that died takes no round)
-      const pairs = Object.keys(legs).flatMap((a) => Object.keys(rounds).map((b) => [a, b])).filter(([a, b]) => a !== 'exit 2' || b !== 'over');
+      const pairs = Object.keys(legs).flatMap((a) => Object.keys(rounds).map((b) => [a, b])).filter(([a, b]) => !died.includes(a) || b === 'exit 0');
       await Promise.all(pairs.map(async ([a, b]) => {
         const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 1500);
         if (!y.j || y.r.whole || !y.j.failed || !y.j.broken) wrong.push([a, b, 'broke', y.r, y.j && y.j.lines]);
-        if (!n.r.error || n.r.now) wrong.push([a, b, 'nothing broke', n.r]);
+        if (a === 'exit 2' && !/no such file/.test(y.r.now?.panel.cut)) wrong.push([a, b, 'why it died is not said', y.r]);
+        const dead = died.includes(a) || !['exit 0', 'exit 1'].includes(b);
+        if (dead ? !n.r.error || n.r.now : !n.j || n.j.failed || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
       }));
-      ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say', !wrong.length, JSON.stringify(wrong));
+      ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one a skip', !wrong.length, JSON.stringify(wrong));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    { const half = { panel: { sameSet: ['a'] }, 'held-out': cutLines({}, 'reading, which broke', ['z'])['held-out'] }, j = await judgeFalls('lib', last, half, { readBase: async () => ({ error: 'it died' }) });
+      ok('judgeFalls: a fall in a set read whole stays red beside a set that was not, the base unread', j.failed && j.whole && !j.broken, JSON.stringify(j)); }
     ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /const read = inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
   }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });

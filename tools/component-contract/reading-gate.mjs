@@ -697,7 +697,7 @@ export function heldCountExcuses(repo, base) {
    read again, never the ledger's }. Pure. */
 export function outsideFalls(name, last, now, excused = new Map(), heldExcused = new Map(), onBase = null) {
   const lines = [];
-  let failed = false, skipped = false, falls = 0, broken = false;
+  let failed = false, skipped = false, falls = 0, broken = false, whole = false;
   const open = [];
   for (const set of ['panel', 'held-out']) {
     if (!last[set]) continue;
@@ -711,8 +711,9 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     falls += fell.length;
-    // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all)
-    const unsaid = (cs, said) => { failed = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
+    // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all, `whole` where
+    // the set it fell in was read whole)
+    const unsaid = (cs, said) => { failed = true; if (!now[set].cut) whole = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
     const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
       const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
@@ -726,7 +727,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
-  return { lines, failed, skipped, falls, open, broken };
+  return { lines, failed, skipped, falls, open, broken, whole };
 }
 /* Why a base reading's lines (`b`, the base's own eval.mjs on a copy) cannot excuse a fall against the ledger's lines
    (`last`), or null: each set the ledger holds must have a line that is whole and judged, as lastBySet takes a base line
@@ -758,8 +759,9 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   const why = b.error || baseUsable(last, b.now);
   // (a reading cut short leaves the base little time: what fell cannot be told from main's own move, so it is a skip, never a
   // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
-  // read at all stays red, said as held to the ledger alone: main breaking it too is not told apart here, report ef3d2f06)
-  if (why && r.failed && !r.broken && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
+  // read at all stays red, said as held to the ledger alone: main breaking it too is not told apart here, report ef3d2f06;
+  // so does a fall in a set read whole beside one that was not)
+  if (why && r.failed && !r.broken && !r.whole) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   return outsideFalls(name, last, now, excused, heldExcused, b.now);
 }
@@ -842,14 +844,16 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
     if (args === leg && !whole) broke = brokeIn(r.over ? r.before : r.stdout);
     if (r.over && args === leg && !whole) { read = false; cut = budget; continue; }
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
-    if (broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = cut || 'reading, which broke'; break; }
+    if (broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${r.over ? `stopped at its ${budget}` : sentence(r.stderr || r.stdout) || 'it said nothing'}`; break; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
     if (r.status !== 0) read = false;
   }
   const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
-  return { now: cut ? cutLines(now, cut, broke) : now, whole: read };
+  // (a round that lived and wrote a set no line, nothing in it read: what broke is said there too, never a bare skip)
+  const said = cut || !broke.length ? null : cutLines({}, 'reading, which broke', broke);
+  return { now: cut ? cutLines(now, cut, broke) : { ...said, ...now }, whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
