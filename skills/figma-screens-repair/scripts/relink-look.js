@@ -159,12 +159,17 @@ async function cloneOn(page, host) {
   return clone;
 }
 
-// (`mark`, all the differences as one short string, those past the eighth too)
-const markOf = (all) => { let h = 0x811c9dc5; for (const ch of JSON.stringify(all.map((d) => [d.at === null ? d.layer : d.at, d.field, d.from, d.to]))) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); };
+// (`mark`, all the differences as one short string, those past the eighth too. Where a layer outside the part stands and
+// how it is sized is the layout's: another part picked beside it moves that before this one's turn comes)
+const LAID = ["x", "y", "width", "height", "fillGeometry", "strokeGeometry"];
+const markOf = (all) => { let h = 0x811c9dc5; for (const ch of JSON.stringify(all.filter((d) => d.at !== null || !LAID.includes(d.field)).map((d) => [d.at === null ? d.layer : d.at, d.field, d.from, d.to]))) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); };
+// (the eight a row lists, the weightiest first: another layer, a binding or property gone, the rest of the part, then a size
+// or place, then what moved around it)
+const weight = (d) => (d.at === null ? 4 : d.field === "layer" ? 0 : /^(binding of |property |boundVariables)/.test(d.field) ? 1 : LAID.includes(d.field) ? 3 : 2);
 function saidOf(j) {
   if (j.why) return { why: j.why };
   const more = j.all.length - MAX_DIFFS;
-  return { ...(j.lost.length && { lost: j.lost.slice(0, MAX_DIFFS) }), ...(j.all.length && { differs: j.all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from: short(from), to: short(to) })), ...(more > 0 && { more }), mark: markOf(j.all) }) };
+  return { ...(j.lost.length && { lost: j.lost.slice(0, MAX_DIFFS) }), ...(j.all.length && { differs: [...j.all].sort((a, b) => weight(a) - weight(b)).slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from: short(from), to: short(to) })), ...(more > 0 && { more }), mark: markOf(j.all) }) };
 }
 function placedAs(host, before, after) {
   const p = host.parent, a = before.layers[0].fields, b = after.layers[0].fields;

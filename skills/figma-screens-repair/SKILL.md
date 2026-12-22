@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.22.0** — history in CHANGELOG.md.
+**Version 1.23.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -70,7 +70,7 @@ Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the v
 They run in that order, because a replaced frame or a swap replaces the layers under it.
 
 ```sh
-node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--library <the official library's file key>] --findings <audit result.json> --file <fileKey> [--write]
+node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--library <the official library's file key>] --findings <audit result.json> --file <fileKey> [--write --approved <that dry run's result.json>]
 ```
 
 - **Exact or offered.** What nothing matches, or several things match, is never relinked. It is offered with its candidates, for step 3. So is a value on a layer showing another mode of the variable's collection: the match is made in the default mode.
@@ -82,7 +82,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **The frame goes last.** It is hidden while its instance is read back in its place, and removed only once the two are equal. That is one step with no wait in it, so a closed plugin should leave no hidden frame (unproven in Figma). On a miss the frame is shown first, then the instance goes. A miss after the frame is gone stops the run, and the version saved before the write holds the frame.
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
 - **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
-- **The write.** With `--write`, the run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
+- **The write.** `--write` needs `--approved <the dry run's result>`, and makes only the changes that run listed. A match that arose since is offered, for another dry run. The run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
 - **One row a screen and step.** Each carries the audit's own key, so the audit after it can be read against it. A step whose library was not given is a row that says so.
 - **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
 - **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A variable or text style from another library takes the official one of its name, read back on the layer. One that would show anything else is offered.
@@ -117,13 +117,13 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 
 ## Moving to another library
 
-`--to-library <file key>` in place of `--library` moves every audited screen to that library. The tokens given with `--relink` are the new library's own; those of another are refused.
+`--to-library <file key>` in place of `--library` moves the audited screens to that library, save what *Limits* says gets no row. The tokens given with `--relink` are the new library's own; those of another are refused.
 
 1. Audit the screens against the new library: the audit's `--library` takes its key. What was official before is now from another library.
 2. Run `--relink <the new library's tokens.json> --to-library <its key> --findings <that audit> --file <fileKey>`, dry. Each part, variable and text style that shows the same under its own name is a relink.
 3. Rank the rest with `offers.mjs`. A group with one official match of its name already carries it as its `pick`, marked `filled`. Show the person what each one changes.
 4. The person edits the picks: another alternative, or `"keep"`. A `filled` pick only taken out is filled again at the next ranking.
-5. Run again with `--picks`, dry, then with `--write` on the person's go for that file.
+5. Run again with `--picks`, dry, and save the result. On the person's go for that file, run it with `--write --approved <that result>`.
 6. Audit again, then run the repair (`--go`) for the overrides the old parts left.
 
 Nothing is filled in where two share a name, only a near variant exists, or the swap would lose what the screen set. Those stay offered.
@@ -172,6 +172,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 - Picks ran on the same file: numbers, a colour, one text style and "keep".
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
+- Some things from another library get no row, in a move too. They are a hidden layer or paint, a value set on an instance or inside one, and a component property bound to a variable. Look for them by hand after a move.
 - The swaps of a variable and of a text style from another library have run on stand-ins, not in Figma.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 

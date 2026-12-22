@@ -212,6 +212,7 @@ async function relinkForeign(screen, official, opts) {
       if (!chosen || row.refused) { offer(why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, ...(!exact && { pick: name, ...saidOf(j) }) };
+      const unseen = RELINK.unlisted(opts, "screen-foreign", taken); if (unseen) { offer(unseen); continue; }
       if (!write) { book.done(f, taken); continue; }
       // (the write: the same swap, read back against what the clone showed after its own, and against what the screen set.
       // A miss is swapped back and ends the screen)

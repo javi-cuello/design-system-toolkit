@@ -249,6 +249,8 @@ const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pic
 {
   const i = instance('1:2', component('old')), t = setUp([i], [component('lg', { name: 'Size=lg, State=Default' }), component('sm', { name: 'Size=sm, State=Hover' })]), r = await t.run(), g = ask(r).groups[0];
   ok('no exact name: the variant with fewer unlike properties first, each keyed', g.alternatives.map((a) => a.key + a.rank).join() === 'lg1,sm2' && /^Size md → lg/.test(g.alternatives[0].off), JSON.stringify(g));
+  const un = await t.run({ picks: pickOne(r, 'lg'), write: true, approved: {} });
+  ok('…picked, but not in the dry run the go was given on: offered, nothing written', !un.swapped.length && /not in the dry run/.test(first(un).why) && i.comp.key === 'old', JSON.stringify(un));
   const w = await t.run({ picks: pickOne(r, 'lg'), write: true });
   ok('…one of them picked: swapped to it', w.swapped.length === 1 && w.swapped[0].to === 'Button / Size=lg, State=Default' && i.comp.key === 'lg' && i.children[0].characters === 'Save', JSON.stringify(w));
 }

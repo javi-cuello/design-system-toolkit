@@ -134,6 +134,7 @@ async function relinkScreen(screen, candidates, opts) {
       if (!got.value) { again(got.why); continue; }
       const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };
       const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, ...(chosen && { pick: to.name }) }, offer: again };
+      const unseen = RELINK.unlisted(opts, "screen-unbound", p.row); if (unseen) { offer(unseen, names); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -177,6 +178,8 @@ function placesOf(node) {
   paints(node.fills, "fills", node.fillStyleId ? { hand: "its colour comes from a style" } : null);
   paints(node.strokes, "strokes", node.strokeStyleId ? { hand: "its colour comes from a style" } : null);
   if (node.type === "TEXT" && !Array.isArray(node.fills)) for (const s of node.getStyledTextSegments(["fills"])) paints(s.fills, "fills", { hand: "bound in parts of the text" });
+  // (a part of a text styled in parts that has no style binds its type itself, as the finder reads it)
+  if (node.type === "TEXT" && typeof node.textStyleId !== "string") for (const s of node.getStyledTextSegments(["textStyleId", "boundVariables"])) if (!s.textStyleId) for (const [prop, b] of Object.entries(s.boundVariables || {})) if (TYPE_SCOPE[prop]) put(prop, [b && b.id], { hand: "bound in parts of the text" });
   return out;
 }
 const idAt = (node, p) => { if (p.paints) return boundTo(node, p, p.prop); const ids = new Set([].concat((node.boundVariables || {})[p.prop] || []).map((x) => x && x.id)); return ids.size === 1 ? [...ids][0] : null; };
@@ -238,6 +241,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       // (a text's own type fields are written with its font loaded)
       if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.within(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { offer("its font could not be loaded: " + RELINK.said(e), asked); continue; }
       const p = { f, node, places, old, to, row: { ...row, to: to.c.name, collection: to.c.collection, ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
+      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };

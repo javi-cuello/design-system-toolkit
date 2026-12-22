@@ -2,9 +2,14 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.129] - 2026-12-22
+### Changed
+- Synced with figma-components-audit 2.72.1: a part of a text with no text style, bound to a type variable of another library, is named.
+
 ## [0.25.128] - 2026-12-22
 ### Changed
 - The screens stage names every variable and text style a drawn layer takes from another library, or the file itself: a text's colours, widths, effects, gradient stops and each part of a styled text (components audit 2.72.0).
+
 ## [0.25.127] - 2026-12-22
 ### Fixed
 - The scans (components 2.71.2, foundations 1.36.0) are regenerated: a raw minimum or maximum size on no step of the sizing scale is advised a size primitive of its own value, never the nearest step; a hidden only child its sibling variants wire is one finding.

@@ -468,7 +468,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
     };
     // (every other variable and text style a layer drawn here takes, for a caller asking what is outside its library: a
     // text's colours, a width, an effect, a gradient's stop, each part of a text styled in parts. A type field of a text
-    // with a style is the style's own binding, and the style is the part named)
+    // with a style is the style's own binding, and the style is the part named; a part with no style binds its own)
     const TYPE = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "paragraphSpacing", "paragraphIndent"];
     const takes = (n, t) => {
       if (!(opts && opts.sources)) return;
@@ -478,8 +478,12 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       for (const [k, b] of Object.entries(n.boundVariables || {})) if (!["fills", "strokes", "componentProperties", "textRangeFills"].includes(k) && !(styled && TYPE.includes(k))) add(b);
       inPaints(n.fills); inPaints(n.strokes);
       if (n.type !== "TEXT" || (isArr(n.fills) && typeof n.textStyleId === "string")) return;
-      let parts = []; try { parts = n.getStyledTextSegments(["fills", "textStyleId"]); } catch (e) { parts = []; }
-      for (const s of parts) { if (!isArr(n.fills)) inPaints(s.fills); if (typeof n.textStyleId !== "string" && s.textStyleId) styleIds.push({ sid: s.textStyleId, path: at(t), id: n.id }); }
+      let parts = []; try { parts = n.getStyledTextSegments(["fills", "textStyleId", "boundVariables"]); } catch (e) { parts = []; }
+      for (const s of parts) {
+        if (!isArr(n.fills)) inPaints(s.fills);
+        if (typeof n.textStyleId === "string") continue;
+        if (s.textStyleId) styleIds.push({ sid: s.textStyleId, path: at(t), id: n.id }); else for (const k of TYPE) add((s.boundVariables || {})[k]);
+      }
     };
     // (a shape drawn wholly in tokens, a divider whose stroke and weight are bound, follows the system as a frame does:
     // every visible paint a solid bound to a variable or a style, at least one, and any stroke weight bound. A picture,

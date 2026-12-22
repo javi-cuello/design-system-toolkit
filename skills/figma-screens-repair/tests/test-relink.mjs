@@ -221,6 +221,8 @@ const FAR40 = ['far40', 'Spacing/40', 'FLOAT', 40];
 {
   const box = farPad('1:2'), h = abroad(box, [FAR40]), d = await h.run();
   ok('a variable from another library, the official one of its name showing the same: planned, nothing written', d.dry && d.rebound.length === 1 && d.rebound[0].to === 'Spacing/40' && d.rebound[0].what === 'variable' && d.rebound[0].field === 'paddingTop' && box.boundVariables.paddingTop.id === 'V:far40', JSON.stringify(d));
+  const un = await h.run({ write: true, approved: {} });
+  ok('…not in the dry run the go was given on: offered, nothing written', !un.rebound.length && /not in the dry run/.test(un.offered[0].why) && box.boundVariables.paddingTop.id === 'V:far40', JSON.stringify(un));
   const w = await h.run({ write: true });
   ok('…written: bound to ours, its value as it was', w.written && box.boundVariables.paddingTop.id === 'V:k40' && box.paddingTop === 40, JSON.stringify(w));
   ok('…run again: nothing from another library left', !(await h.run()).rebound.length);
@@ -281,6 +283,21 @@ const FAR40 = ['far40', 'Spacing/40', 'FLOAT', 40];
   const h = abroad(farPad('1:2'), [['far40', 'Their/40', 'FLOAT', 40]]), given = { official: [], sources: { variables: candidates.map((c) => c.key) }, candidates, styles: [] };
   const r = await runs(h.fig, relinkScript({ only: ['1:1'], given: { ...given, picks: { 'screen-foreign|1:2|paddingTop': { take: 'keep', name: 'keep', shown: 'x', screen: '1:1' } } }, rules: { '1:1': ['screen-foreign'] } }));
   ok('a "keep" the variable step took is not said unused by the parts step', !r.unused && !r.short && r.rows[1].offered[0].pick === 'keep', JSON.stringify(r));
+}
+{
+  // (picked, and the call ran out of time before its layer was read: said as that, never as settled)
+  const h = abroad(farPad('1:2'), [['far40', 'Their/40', 'FLOAT', 40]]), given = { official: [], sources: { variables: candidates.map((c) => c.key) }, candidates, styles: [] };
+  globalThis.__toolkitDeadline = Date.now() + 5000;
+  const r = await runs(h.fig, relinkScript({ only: ['1:1'], given: { ...given, picks: { 'screen-foreign|1:2|paddingTop': { take: 'k40', name: 'Spacing/40', shown: 'x', screen: '1:1' } } }, rules: { '1:1': ['screen-foreign'] } })); delete globalThis.__toolkitDeadline;
+  ok('a variable\'s pick not reached in time: said to run again', r.unused && r.unused.length === 1 && /run again/.test(r.unused[0].why), JSON.stringify(r));
+}
+{
+  // (a text styled in parts, whose part with no style binds its size to another library)
+  const t = F('TEXT', 'Note', '1:2', { characters: 'Hi you', textStyleId: Symbol('mixed'), fontName: { family: 'Inter', style: 'Bold' }, fills: [] });
+  const h = abroad(t, [['farP', 'Font/Size/40', 'FLOAT', 40]]); h.fig.getStyleByIdAsync = async () => null;
+  t.getStyledTextSegments = () => [{ fills: [], textStyleId: 'S:own', boundVariables: { fontSize: alias('V:its') } }, { fills: [], textStyleId: '', boundVariables: { fontSize: alias('V:farP') } }, { fills: [], textStyleId: '', boundVariables: { fontSize: alias('V:farP') } }];
+  const r = await h.run({ write: true });
+  ok('a type field bound in parts of a text: offered by hand, never passed over', r.offered.length === 1 && r.offered[0].field === 'fontSize' && /in parts of the text/.test(r.offered[0].why) && !r.short, JSON.stringify(r));
 }
 {
   // (a step that loses a layer is caught by the script's own count; finding 10: a thrown step's row has its key)

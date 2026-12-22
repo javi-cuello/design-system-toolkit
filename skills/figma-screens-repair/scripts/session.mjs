@@ -9,8 +9,9 @@
 //   node skills/figma-screens-repair/scripts/session.mjs [--findings <audit result.json>] [--exempt "Cover,Archive"] [--selection] [--write]
 //   … --write --approved <dry run.json> --screen <id>   one screen's script, held to the approved dry run's plan
 //   … --findings <audit.json> --file <fileKey> --go     the dry run, then the write of each screen it passed, in one run
-//   … --relink <tokens.json> [--library <fileKey>]… --findings <json> --file <fileKey> [--write]   the exact relinks
-//   … --relink <its tokens.json> --to-library <fileKey> --findings <json> --file <fileKey> [--write]   the move: every part,
+//   … --relink <tokens.json> [--library <fileKey>]… --findings <json> --file <fileKey>   the exact relinks, dry; then the
+//                                                same with --write --approved <that dry run's result>: only what it listed
+//   … --relink <its tokens.json> --to-library <fileKey> --findings <json> --file <fileKey>   the move, written the same way: every part,
 //                                                variable and text style that is not that library's, on every screen audited
 //   … --findings <json> --file <fileKey> [--write]   every screen of the findings, one call each through the file's
 //                                                service (figmaBatches), its rows kept in the temp folder as they land
@@ -106,13 +107,13 @@ export async function fileVariableIds(fileKey) {
    A detached frame comes first, then a swap: each brings layers the steps after it read. */
 // (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
-  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments, picks: given.picks })' },
-  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign" && f.what === "component"', call: 'relinkForeign(s, given.official, { write, sources: given.sources, picks: given.picks })' },
+  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
+  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign" && f.what === "component"', call: 'relinkForeign(s, given.official, { write, sources: given.sources, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
   // (after the parts: a swapped part takes its own variables and styles with it)
-  { rule: 'screen-foreign', file: 'relink.js', given: 'sources', rows: 'rebound', names: 'f.kind === "foreign" && f.what === "variable"', call: 'relinkForeignVariables(s, given.candidates || [], { write, ids: given.ids || {}, sources: given.sources, picks: given.picks })' },
-  { rule: 'screen-foreign', file: 'relink-text.js', given: 'sources', rows: 'restyled', names: 'f.kind === "foreign" && f.what === "text style"', call: 'relinkForeignStyles(s, given.styles || [], { write, sources: given.sources, picks: given.picks })' },
-  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {}, picks: given.picks })' },
-  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write, picks: given.picks })' },
+  { rule: 'screen-foreign', file: 'relink.js', given: 'sources', rows: 'rebound', names: 'f.kind === "foreign" && f.what === "variable"', call: 'relinkForeignVariables(s, given.candidates || [], { write, ids: given.ids || {}, sources: given.sources, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
+  { rule: 'screen-foreign', file: 'relink-text.js', given: 'sources', rows: 'restyled', names: 'f.kind === "foreign" && f.what === "text style"', call: 'relinkForeignStyles(s, given.styles || [], { write, sources: given.sources, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
+  { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {}, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
+  { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write, picks: given.picks, approved: given.approved && (given.approved[s.id] || {}) })' },
 ];
 export const RELINK_RULES = [...new Set(RELINKS.map((r) => r.rule))];
 export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), look: fs.readFileSync(path.join(HERE, 'relink-look.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
@@ -121,7 +122,8 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
    relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count. `given.to`, the library a move goes to, is handed on as `to` */
-export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
+export function relinkScript({ only, given: all, rules = null, write = false, source = relinkSource() }) {
+  const given = { ...all, ...(all.approved && { approved: Object.fromEntries(only.filter((id) => all.approved[id]).map((id) => [id, all.approved[id]])) }) };
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
   const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
   return [
@@ -183,6 +185,13 @@ export function tokensOf(given, got) {
   const read = (kind) => !got.unread.some((u) => u.kind === kind) && got[kind].length, held = [['variables', given.candidates], ['styles', given.styles]].filter(([kind, list]) => read(kind) && list.length);
   return held.length && !held.some(([kind, list]) => { const keys = new Set(got[kind]); return list.some((x) => keys.has(x.key)); }) ? 'the stored tokens given are another library\'s: none of their variables or text styles is published by the one to move to' : null;
 }
+/* What a relink's dry run planned, for the write to hold to → { screen id: { layer: what it takes } } (relink-book.js
+   listed), or null where the result is no relink run's. */
+export function approvedRelinks(dry) {
+  const { listed } = new Function(fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'))(), rows = [].concat(dry || []).flatMap((b) => b.rows || []).filter((r) => RELINK_RULES.includes(r.rule)), out = {};
+  for (const r of rows) for (const x of RELINKS.filter((s) => s.rule === r.rule).flatMap((s) => r[s.rows] || [])) { const [at, to] = listed(r.rule, x); (out[r.id] || (out[r.id] = {}))[at] = to; }
+  return rows.length ? out : null;
+}
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
@@ -228,7 +237,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   // (an exit cuts a pipe at 64 KB: what was said is handed over first)
   const printed = (text) => new Promise((done) => { process.stdout.write(text + '\n', done); });
   const fail = (why) => { console.error(why); process.exit(2); };
-  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null, picked = null;
+  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, dryRun = null, tokens = null, picked = null;
   const libraries = []; let to = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -244,7 +253,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     // the dry run made of it, a moment before)
     else if (a === '--picks') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--picks needs the offers with a `pick` on each group answered (offers.mjs)'); picked = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--go') go = true;
-    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
+    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = dryRun = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
     else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
@@ -261,7 +270,9 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   if (tokens) {
     const rules = findings ? (to ? moveRules : relinkRules)(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
+    if (write && !dryRun) fail('--relink --write needs --approved <the dry run\'s result>: only what it listed is written');
     const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [], ...(to && { to }) };
+    if (write) { given.approved = approvedRelinks(dryRun); if (!given.approved) fail('--approved holds no relink run: give the result of the same --relink command without --write'); }
     if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } for (const [k, p] of Object.entries(given.picks)) if (!ids.includes(p.screen)) { const [rule, id, field] = k.split('|'); console.error(`${rule} on ${p.screen}: the pick "${p.name}" for ${id}${field ? ' ' + field : ''} was not used: this run does not read that screen`); } }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');

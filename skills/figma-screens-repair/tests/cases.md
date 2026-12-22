@@ -366,3 +366,11 @@ Frames detached from the official button. One has another colour, one has words 
 Pass: the recoloured one is offered with its difference. Picked, it is planned in the dry run, then replaced, its words kept. The ones that would lose words or a layer have no key and say what goes; a pick given by hand is refused. A set's variants come with the fewest differences first, and each can be picked by its key. A frame changed since the pick is offered again. A write that shows anything else is undone, the frame back in its place. A library that does not answer leaves the pick standing. A wider component in an auto-layout parent may move, and is no miss.
 
 Runs: node tests/test-relink-detached.mjs, node tests/test-relink-foreign.mjs, node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.
+
+## P39 · The go held to the dry run's list
+
+A dry run plans one relink. Before the write, the library gains a variable that matches two more values. Two frames in one card are both picked, and the first makes the card wider. A pick's layer is not read before the call's time ends. Source: the independent review of the move, 2026-12-22.
+
+Pass: `--write` without `--approved`, or with a repair's dry run, is refused. The write makes the listed relink and offers the two new matches, "not in the dry run the go was given on". A screen the dry run never listed is left alone. Both frames in the card are replaced. The pick not reached says to run again. Where a row has more than eight differences, a layer that would go is said first, moves and sizes last.
+
+Runs: node tests/test-picks.mjs, node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs. Not yet run in Figma.

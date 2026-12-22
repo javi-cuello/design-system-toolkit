@@ -489,13 +489,13 @@ expect("live calls are defined", ["locate", "discover", "nameSpaces", "detachedS
   const root = { id: "1:1", type: "FRAME", name: "Home", fills: [], strokes: [], boundVariables: { minWidth: alias("width"), effects: [alias("shadow")] }, children: [
     text("1:2", { fills: [paint("ink"), paint("hidden", { visible: false })] }),
     text("1:3", { textStyleId: "body", boundVariables: { fontSize: [alias("the style's own")] } }),
-    text("1:4", { fills: mixed, textStyleId: mixed, getStyledTextSegments: () => [{ fills: [paint("red")], textStyleId: "strong" }, { fills: [paint("ours")], textStyleId: "" }] }),
+    text("1:4", { fills: mixed, textStyleId: mixed, getStyledTextSegments: () => [{ fills: [paint("red")], textStyleId: "strong", boundVariables: { fontSize: alias("strong's own") } }, { fills: [paint("ours")], textStyleId: "", boundVariables: { fontSize: alias("size") } }] }),
     { id: "1:5", type: "VECTOR", name: "Wave", strokes: [], fills: [{ type: "GRADIENT_LINEAR", visible: true, gradientStops: [{ boundVariables: { color: alias("stop") } }] }] },
   ] };
   const named = async (o) => (await FCA.composedFindings(root, async () => null, [], o)).findings.filter((f) => f.kind === "foreign").map((f) => f.id + " " + f.what + " " + f.name).sort();
-  expect("a text's colour, a width, an effect, a gradient's stop and each part of a styled text are named; a hidden paint and a style's own binding are not",
+  expect("a text's colour, a width, an effect, a gradient's stop, each part of a styled text and what a part with no style binds are named; a hidden paint and a style's own binding are not",
     await named({ sources: { variables: new Set(["ours"]), styles: new Set() } }),
-    ["1:1 variable shadow", "1:1 variable width", "1:2 variable ink", "1:3 text style body", "1:4 text style strong", "1:4 variable red", "1:5 variable stop"]);
+    ["1:1 variable shadow", "1:1 variable width", "1:2 variable ink", "1:3 text style body", "1:4 text style strong", "1:4 variable red", "1:4 variable size", "1:5 variable stop"]);
   expect("…and nothing is looked up for a caller that never asks", await named(undefined), []);
   delete globalThis.figma;
 }

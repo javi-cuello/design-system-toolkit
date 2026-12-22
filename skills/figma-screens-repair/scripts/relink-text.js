@@ -133,6 +133,7 @@ async function relinkTexts(screen, styles, opts) {
       try { await RELINK.within(() => loadFonts(node, to.style), ms); }
       catch (e) { offer("its font " + font.family + " " + font.style + " could not be loaded: " + RELINK.said(e), names); continue; }
       const p = { f, node, style: to.style, picked: !!chosen, row: { ...row, to: to.s.name, ...(chosen && { pick: to.s.name }) }, offer: (why) => offer(why, names) };
+      const unseen = RELINK.unlisted(opts, "screen-text", p.row); if (unseen) { offer(unseen, names); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -197,6 +198,7 @@ async function relinkForeignStyles(screen, styles, opts) {
       if (!to) { offer(why, asked); continue; }
       try { await RELINK.within(() => loadFonts(node, to.style), ms); } catch (e) { offer("a font could not be loaded: " + RELINK.said(e), asked); continue; }
       const p = { f, node, old, style: to.style, picked: judge(node, to.style) !== "same", row: { ...row, to: to.s.name, ...(pick && { pick: to.s.name }) }, offer: (w) => offer(w, asked) };
+      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };

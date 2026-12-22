@@ -284,16 +284,27 @@ const btn = () => component('btn');
     const l = await lost(make);
     ok('…' + name + ': offered with no key, said, and refused though picked by hand', first(l.dry).lost.some((x) => what.test(x)) && !l.a[0].key && /would lose/.test(l.a[0].off) && !l.r.replaced.length && /would lose what the frame holds/.test(first(l.r).refused) && l.t.screen.children[0] === l.f && l.f.visible && l.t.clean(), JSON.stringify([l.dry, l.a, l.r]));
   }
+  // (every layer moved and faded, then one the component has not: the eight a row lists say that one first)
+  const crowded = near(); for (const c of crowded.children) Object.assign(c, { x: 3, y: 5, width: 7, height: 9, opacity: 0.3 }); crowded.children.push(text('Extra', '1:2;x', 'Mine'));
+  const cr = first(await setUp([crowded], one()).run());
+  ok('…a layer that would go, among more differences than a row lists: said first, moves and sizes last', cr.more > 0 && cr.differs[0].field === 'layer' && /Extra/.test(JSON.stringify(cr.differs[0])) && !['x', 'y'].includes(cr.differs[1].field), JSON.stringify(cr));
   const v = (key, name, fill) => component(key, { name, set: 'set', fill }), ofSet = () => detached('1:2', 'set');
   // (its card hugs it and is centred by the screen: a wider component moves the card, which is no miss)
-  const inCard = () => {
+  const inCard = (...more) => {
     const f = near({ x: 0, y: 0, layoutSizingHorizontal: 'HUG' }), wide = btn(); wide.look.width = 120; wide.look.layoutSizingHorizontal = 'HUG';
     const lay = (c) => { Object.defineProperty(c, 'width', { configurable: true, enumerable: true, get() { return Math.max(0, ...this.children.filter((y) => y.visible !== false).map((y) => y.width)); }, set() {} }); Object.defineProperty(c, 'x', { configurable: true, enumerable: true, get() { return this.parent && this.parent.name === 'Home' ? (400 - this.width) / 2 : 0; }, set() {} }); c.cloneHook = lay; };
-    const card = F('FRAME', 'Card', '1:4', { layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', children: [f] }); lay(card);
+    const card = F('FRAME', 'Card', '1:4', { layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', children: [f, ...more] }); lay(card);
     return { card, t: setUp([card], [wide], { screenIs: { layoutMode: 'VERTICAL', width: 400 } }) };
   };
   const c1 = inCard(), c2 = inCard(), rc = await c2.t.run({ write: true, picks: pickOn(await c1.t.run(), 'btn') });
   ok('…one that makes its hugging parent wider, which the screen then centres: written', rc.written && c2.card.width === 120 && c2.card.x === 140 && c2.card.children[0].type === 'INSTANCE', JSON.stringify(rc));
+  // (two in the one card, both picked: the first makes it wider before the second's turn comes)
+  const pair = () => inCard(detached('1:3', 'btn', { fills: solid(0.51), x: 0, y: 40, layoutSizingHorizontal: 'HUG' }));
+  const both = offersOf({ rows: [{ rule: 'screen-detached', ...(await pair().t.run()) }] }, {}); for (const q of both.groups) q.pick = 'btn';
+  const p2 = pair(), rp = await p2.t.run({ write: true, picks: picksOf(both) });
+  ok('…two picked in one card: the first moves the second, which is no change of it', rp.replaced.length === 2 && !rp.offered.length && p2.card.children.every((x) => x.type === 'INSTANCE'), JSON.stringify(rp));
+  const bare = setUp([near()], one()), un = await bare.run({ write: true, picks: pickOn(d.dry, 'btn'), approved: {} });
+  ok('…picked, but not in the dry run the go was given on: offered, nothing written', !un.replaced.length && /not in the dry run/.test(first(un).why) && bare.clean(), JSON.stringify(un));
   const far = await go(ofSet, () => [v('a', 'Size=sm', 0.1), v('b', 'Size=md', 0.2)], 'b');
   ok('a variant picked from its set', far.r.written && far.t.screen.children[0].comp.key === 'b' && far.r.replaced[0].to === 'Button / Size=md' && !far.r.replaced[0].candidates, JSON.stringify(far.r));
   const alike = await go(ofSet, () => [v('a', 'Size=sm', 0.5), v('b', 'Size=md', 0.5)], 'a');

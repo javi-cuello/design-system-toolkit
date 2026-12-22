@@ -15,6 +15,9 @@
 //     given on a field (a value) holds for that field, any other for the whole layer in every step, save a field given its own
 //     pick, the nearer answer; KEPT, why
 //   holds(picks, node) → why a layer cannot be swapped away: it or one inside it was answered "keep", else null
+//   listed(rule, row) → [layer, what it takes], how a dry run's planned row is known again; unlisted(opts, rule, row) → why a
+//     write may not make that change: `opts.approved` (session.mjs approvedRelinks, this screen's) lacks it, else null. A
+//     dry run, or a step run with no `approved`, is held to nothing here
 //   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
 
@@ -62,13 +65,13 @@ async function account(screen, key, name, named, work) {
   const book = { done: (f, row) => settled.set(f, { done: true, row }), offer: (f, row) => settled.set(f, { done: false, row }) };
   let end, why = "not reached: the step ended before it";
   try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
-  const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), why } });
+  const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
 }
 
 // (`mark` stands for every difference of a part, those past the eighth too; of several judged options, each by its key)
 const judged = (row) => { const all = (row.candidates || []).filter((c) => c && c.key).map((c) => [c.key, c.mark || null, c.lost || null]); return all.length ? all : undefined; };
-const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.modes, row.look, row.from, row.to, row.differs, row.mark, row.lost, judged(row)].map((x) => (x === undefined ? null : x)));
+const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.modes, row.look, row.from, row.to, row.mark ? undefined : row.differs, row.mark, row.lost, judged(row)].map((x) => (x === undefined ? null : x)));
 function pickOf(picks, rule, row) {
   const p = (picks || {})[[rule, row.id, row.field || ""].join("|")];
   return !p ? null : p.shown === shown(row) ? { take: p.take, name: p.name } : { stale: "the layer has changed since the pick was made: rank it again" };
@@ -86,6 +89,13 @@ function holds(picks, node) {
   const x = ids.size ? [node, ...(node.findAll ? node.findAll(() => true) : [])].find((n) => ids.has(n.id)) : null;
   return !x ? null : x === node ? "a value of it is kept, as picked" : "holds " + x.name + ", kept as picked";
 }
+// (the go was given on the dry run's list: a match that arose since is offered, never written unseen)
+const listed = (rule, row) => [[rule, row.id, row.field || ""].join("|"), [row.to, row.collection || ""].join("|")];
+function unlisted(opts, rule, row) {
+  if (!opts || !opts.write || !opts.approved) return null;
+  const [at, to] = listed(rule, row);
+  return opts.approved[at] === to ? null : "not in the dry run the go was given on: run it again, dry";
+}
 function unused(picks, id, rows) {
   const out = [];
   for (const [k, p] of Object.entries(picks || {})) {
@@ -93,10 +103,12 @@ function unused(picks, id, rows) {
     const [rule, layer, field] = k.split("|"), of = rows.filter((r) => r.id === id && r.rule === rule), row = of.find((r) => r.left) || of[0];
     const spoken = of.flatMap((r) => Object.values(r)).some((v) => Array.isArray(v) && v.some((o) => o && o.id === layer && (o.field || "") === field));
     if (spoken) continue;
-    const why = !row ? "its step did not run on this screen" : row.left && !(row.offered || []).length ? String(row.left.why || row.left) : "nothing is open there now: already applied, or the layer was fixed, replaced or deleted since it was offered";
+    // (a variable's row names its field only once its layer is read: one never read answers with its own why)
+    const mute = of.flatMap((r) => r.offered || []).find((o) => o.id === layer && o.what === "variable" && !o.field);
+    const why = !row ? "its step did not run on this screen" : mute ? mute.why : row.left && !(row.offered || []).length ? String(row.left.why || row.left) : "nothing is open there now: already applied, or the layer was fixed, replaced or deleted since it was offered";
     out.push({ rule, id: layer, ...(field && { field }), pick: p.name, why });
   }
   return out;
 }
 
-return { account, importer, finds, shown, pickOf, kept, holds, unused, KEPT, within, over, said, LATE };
+return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, over, said, LATE };

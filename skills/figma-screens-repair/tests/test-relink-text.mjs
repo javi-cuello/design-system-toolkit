@@ -217,7 +217,9 @@ const farOf = (o = {}, lives = {}, more = {}) => {
 {
   const h = farOf({}, { k1: live('k1') }), d = await h.run([snap('Body/Strong', 'k1')]);
   ok('a text style from another library, ours of its name the same: planned, nothing written', d.dry && d.restyled.length === 1 && d.restyled[0].what === 'text style' && h.t.textStyleId === 'S:far', JSON.stringify(d));
-  const w = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  const un = await h.run([snap('Body/Strong', 'k1')], { write: true, approved: {} });
+  ok('…not in the dry run the go was given on: offered, nothing written', !un.restyled.length && /not in the dry run/.test(un.offered[0].why) && h.t.textStyleId === 'S:far', JSON.stringify(un));
+  const w = await h.run([snap('Body/Strong', 'k1')], { write: true, approved: { [RELINK.listed('screen-foreign', d.restyled[0])[0]]: RELINK.listed('screen-foreign', d.restyled[0])[1] } });
   ok('…written: ours, its words and look as they were', w.written && h.t.textStyleId === 'S:k1' && h.t.characters === 'Hello', JSON.stringify(w));
 }
 {

@@ -386,6 +386,7 @@ async function relinkDetached(screen, official, opts) {
       if (!chosen || row.refused) { offer(j.why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       const { candidates: _, ...rest } = row, taken = exact ? row : { ...rest, to: chosen.name, pick: chosen.name, ...saidOf(chosen.j) };
+      const unseen = RELINK.unlisted(opts, "screen-detached", taken); if (unseen) { offer(unseen); continue; }
       if (!write) { book.done(f, taken); continue; }
       // (the write: the instance made aside, then the same swap, read back against what the clone showed after its own)
       let now = null, miss = null, parent = null, order = "", fixed;

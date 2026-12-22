@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.32] - 2026-12-22
+### Changed
+- Synced with figma-components-audit 2.72.1: a part of a text with no text style, bound to a type variable of another library, is named.
+
 ## [0.8.31] - 2026-12-22
 ### Changed
 - Carries the probes as revised (2.72.0): with a library to compare with, every variable and text style a drawn layer takes from elsewhere is named; the score itself is unchanged.

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { offersOf, picksOf } from '../scripts/offers.mjs';
-import { moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
+import { approvedRelinks, moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
 
 let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + JSON.stringify(why) : '')); };
 const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
@@ -149,6 +149,19 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('…and refuses a pick that is no alternative', bad.status === 2 && /none of its alternatives/.test(bad.stderr), { status: bad.status, err: bad.stderr });
 }
 {
+  // (the go was given on the dry run's list: the library then gained the sevens' very variable)
+  const dry = await go(world(), {}), listed = approvedRelinks([dry]), more = [...candidates, V('S/7', 7)], w = world();
+  ok('a dry run\'s list: what it planned, by screen and layer, no offer in it', JSON.stringify(listed) === '{"1:1":{"screen-unbound|1:2|paddingLeft":"S/24|Space"}}', listed);
+  const write = (given, only = ['1:1']) => run(w.fig, relinkScript({ only, given: { candidates: more, styles, ...given }, write: true })), r = await write({ approved: listed }), u = row(r, 'screen-unbound');
+  ok('a match that arose after the dry run is offered, saying so; what was listed is written', w.box.boundVariables.paddingLeft.id === 'V:kS/24' && !w.box.boundVariables.paddingTop && w.box.paddingTop === 7 && u.bound.length === 1 && u.offered.length === 2 && u.offered.every((o) => /not in the dry run/.test(o.why)), r);
+  const picks = await answered('S/8', 'Body'), p = approvedRelinks([await go(world(), picks)]), v = world(), all = await run(v.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, picks, approved: p }, write: true }));
+  ok('the picks a dry run listed are written', v.box.paddingTop === 8 && v.text.textStyleId === 'S:kb' && !row(all, 'screen-text').offered.length, all);
+  const x = world(), other = await run(x.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, picks, approved: {} }, write: true }));
+  ok('a screen the dry run never listed: nothing written on it', !x.box.boundVariables && x.box.paddingTop === 7 && x.text.textStyleId === '' && other.rows.every((y) => !y.written), other);
+  ok('…and a script holds only its own screens\' list', !relinkScript({ only: ['9:9'], given: { candidates, approved: listed }, write: true }).includes('paddingLeft|') && !relinkScript({ only: ['9:9'], given: { candidates, approved: listed }, write: true }).includes('S/24|Space'));
+  ok('a repair\'s dry run is no relink\'s', approvedRelinks([{ rows: [{ id: '1:1', hash: 'x', changes: [] }] }]) === null);
+}
+{
   // (the move to another library, --to-library)
   const r = moveRules({ audited: [{ id: '1:1', candidates: [{ rule: 'screen-text' }] }, { id: '1:2', candidates: [] }, { name: 'unread' }] });
   ok('a move looks on every screen audited, whatever the audit found there', JSON.stringify(r) === '{"1:1":["screen-foreign","screen-text"],"1:2":["screen-foreign"]}', r);
@@ -161,6 +174,9 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   const cmd = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8' });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'move-')), t = path.join(dir, 't.json'); fs.writeFileSync(t, JSON.stringify({ collections: {}, textStyles: styles }));
   const alone = cmd('--to-library', 'L'), beside = cmd('--relink', t, '--to-library', 'L', '--library', 'M'), bare = cmd('--relink', t, '--to-library', '--write');
+  const wrong = path.join(dir, 'd.json'); fs.writeFileSync(wrong, JSON.stringify([{ rows: [{ id: '1:1', hash: 'x', changes: [] }] }]));
+  const loose = cmd('--relink', t, '--write'), mixed = cmd('--relink', t, '--write', '--approved', wrong);
+  ok('the command writes a relink only on its dry run\'s result', [loose, mixed].every((c) => c.status === 2) && /needs --approved/.test(loose.stderr) && /holds no relink run/.test(mixed.stderr), [loose.stderr, mixed.stderr]);
   fs.rmSync(dir, { recursive: true, force: true });
   ok('the command refuses a move with no tokens, beside another library, or with no key', [alone, beside, bare].every((c) => c.status === 2) && /goes with --relink/.test(alone.stderr) && /give no --library/.test(beside.stderr) && /needs the file key/.test(bare.stderr), [alone.stderr, beside.stderr, bare.stderr]);
 }
