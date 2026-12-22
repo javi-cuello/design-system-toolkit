@@ -843,10 +843,12 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
     if (args === leg && !whole) broke = brokeIn(r.over ? r.before : r.stdout);
     if (r.over && args === leg && !whole) { read = false; cut = budget; continue; }
+    // (why a step died: one stopped or killed says it by its name, since the last line it printed is not the reason)
+    const step = args === leg ? 'its leg' : 'its round', why = r.over ? `${step} was stopped at its ${budget}` : r.status == null ? `${step} was killed${r.stderr.trim() ? `: ${sentence(r.stderr)}` : ''}` : sentence(r.stderr || r.stdout);
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
-    if (broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${r.over ? `stopped at its ${budget}` : sentence(r.stderr || r.stdout) || 'it said nothing'}`; break; }
+    if (broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${why}`; break; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
-    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
+    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
     if (r.status !== 0) read = false;
   }

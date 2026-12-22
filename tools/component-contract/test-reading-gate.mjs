@@ -175,10 +175,17 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
         const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 1500);
         if (!y.j || y.r.whole || !y.j.failed || !y.j.broken) wrong.push([a, b, 'broke', y.r, y.j && y.j.lines]);
         if (a === 'exit 2' && !/no such file/.test(y.r.now?.panel.cut)) wrong.push([a, b, 'why it died is not said', y.r]);
+        // (which step ended it, and how: a kill says nothing of its own, and its last line is not the reason)
+        const how = a === 'killed' ? 'its leg was killed' : b === 'killed' ? 'its round was killed' : b === 'over' ? 'its round was stopped at its 2 s' : null;
+        if (how && !y.r.now?.panel.cut.endsWith(`, which broke: ${how}`)) wrong.push([a, b, 'the step that died is not named', y.r]);
         const dead = died.includes(a) || !['exit 0', 'exit 1'].includes(b);
         if (dead ? !n.r.error || n.r.now : !n.j || n.j.failed || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
       }));
       ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one a skip', !wrong.length, JSON.stringify(wrong));
+      // (report 878afe1a: a round that wrote one set's line keeps it beside what broke in the other)
+      const writes = (...ls) => `(await import('node:fs')).appendFileSync(new URL('./rounds.jsonl', import.meta.url), ${JSON.stringify(ls.map((l) => `${line(l)}\n`).join(''))});`;
+      const half = await taken('h1: not read — it threw', legs['exit 1'], writes({ sameSet: ['a'] }), 7500);
+      ok('…a held-out component broken and a round that wrote only the panel\'s line, with a fall: both red, the held-out one never named', half.j.failed && half.j.broken && half.j.whole && half.j.lines.some((l) => /2 panel component\(s\) the same at .*no longer the same: b, c$/.test(l)) && half.j.lines.some((l) => /1 held-out component\(s\) the same at .*no longer the same$/.test(l)) && !half.j.lines.join().includes('h1'), JSON.stringify(half));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     { const half = { panel: { sameSet: ['a'] }, 'held-out': cutLines({}, 'reading, which broke', ['z'])['held-out'] }, j = await judgeFalls('lib', last, half, { readBase: async () => ({ error: 'it died' }) });
       ok('judgeFalls: a fall in a set read whole stays red beside a set that was not, the base unread', j.failed && j.whole && !j.broken, JSON.stringify(j)); }
