@@ -41,16 +41,20 @@ export function attrsByArg(axes, props, recorded = {}) {
    carries none: what it states itself (`own`), then an inner control's disabled beside that (`inside`), then the other flags
    its inner controls state (`more`), then those and the disabled together, so an entry asking both a checked box and a
    disabled one is read (one asking either alone was, the other flag dropped unsaid). At every step nothing the element or its
-   controls state may contradict it. The one asking the most of all the steps, the earlier step's where two ask as many. */
+   controls state may contradict it. What a control states adds to what the element does and never stands in for it: past the
+   first step an entry counts only where it asks all that every entry the element carries by itself asks (a selected control
+   disabled inside is both; a loading one, selected or not, stays loading). Of those left, the one asking the most, the
+   earlier step's where two ask as many. */
 function carriedOf(asks, own, inside, more, taken, takes) {
   const off = { disabled: '' }, said = { ...more, ...own }, all = inside ? { ...said, ...off } : said;
   const steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all], ...(inside ? [[all, all]] : [])];
-  const fit = steps.flatMap(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
+  const [stated, ...added] = steps.map(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
+  const fit = [...stated, ...added.flat().filter(([, a]) => stated.every(([, s]) => Object.entries(s).every(([k, v]) => a[k] === v)))];
   return fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
 }
 
 /* An axis's value from the attributes an element carries (carriedOf): the value whose args it all carries, else the one that asks
-   for none. The host's own attributes first; only where they say none, an inner control's disabled (a loading button
+   for none. The host's own attributes first; an inner control's disabled only where they say none or beside all they say (a loading button
    whose <button> is disabled because it is busy stays loading), then the other flags its inner controls state (`inner`,
    flagsInside: a checked box that is disabled is disabled), which no value may contradict at any step, then the pointer state the reader forced on the element
    itself (`pseudo`, the class without its colon: a placed component its holder's state forwards one to, forwardedAt),
