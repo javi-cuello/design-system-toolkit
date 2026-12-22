@@ -515,6 +515,7 @@
         "skills/figma-foundations-audit/scripts/foundations.js",
         "skills/figma-plugin-creator/scripts/conformance.mjs",
         "skills/figma-screens-audit/scripts/screens.js",
+        "skills/figma-variable-audit/scripts/copies.mjs",
         "skills/figma-variable-audit/scripts/descriptions.js",
         "skills/figma-variable-audit/scripts/extensions.js",
         "skills/figma-variable-audit/scripts/links.js",
