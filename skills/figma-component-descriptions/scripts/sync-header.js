@@ -26,8 +26,10 @@ const FONT_MS = typeof WAIT_MS !== 'undefined' ? WAIT_MS : 30000;
 // less 10 s to answer: past it the rest is `not reached`, never run on after the caller gave up.
 // No wait outlasts it: each bound is cut to the time left.
 const left = () => { const d = globalThis.__toolkitDeadline; return d ? d - 10000 - Date.now() : Infinity; };
-const overTime = () => left() <= 0;
-const bounded = async (p, ms) => { let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(SILENT), Math.max(0, Math.min(ms, left()))); })]); } finally { clearTimeout(t); } };
+// A wait cut to it and run out has reached it (`spent`): its timer can fire a moment before the clock says so.
+let spent = false;
+const overTime = () => spent || left() <= 0;
+const bounded = async (p, ms) => { let t; const rest = left(); try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => { if (rest <= ms) spent = true; ok(SILENT); }, Math.max(0, Math.min(ms, rest))); })]); } finally { clearTimeout(t); } };
 // The header is looked for outside components only, so the walk never enters one: a component
 // can hold a layer named like the header, and a library page's mass is inside its sets.
 const headersIn = (page) => {

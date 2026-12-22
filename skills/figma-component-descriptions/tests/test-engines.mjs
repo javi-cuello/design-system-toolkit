@@ -345,6 +345,12 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const slowSrc = 'const WAIT_MS = 30000;\n' + config(read('sync-header.js'), { headerName: 'Header', headerBodyLayer: 'Body', docs });
   let cut; try { cut = await within(run(slowSrc, nearly)); } finally { delete globalThis.__toolkitDeadline; }
   ok('sync-header: a wait is cut to the deadline\'s time left, its pages said not reached', Array.isArray(cut) && cut.length === 1 && cut[0].status === 'not reached' && cut[0].ids.length === 3);
+  // (report de4e319e: a timer can fire a moment before the clock reaches the deadline; here the clock never moves at all)
+  const early = fakeFigma(pages.map((x) => x.p)), clock = Date.now, frozen = clock();
+  early.loadFontAsync = () => { globalThis.__toolkitDeadline = frozen + 10050; return never(); };
+  Date.now = () => frozen;
+  let soon; try { soon = await within(run(slowSrc, early)); } finally { Date.now = clock; delete globalThis.__toolkitDeadline; }
+  ok('sync-header: …a wait cut to the deadline has reached it, whatever the clock says when its timer fires', Array.isArray(soon) && soon.length === 1 && soon[0].status === 'not reached' && soon[0].ids.length === 3, JSON.stringify(soon));
   // the header's own main component, named like it, is never written (writing it would change every instance)
   const main = node({ id: '7:1', type: 'COMPONENT', name: 'Header' }, [node({ id: '7:2', type: 'TEXT', name: 'Body', characters: 'main', fontName: { family: 'Inter', style: 'Regular' } })]);
   const mp = node({ id: '0:7', type: 'PAGE', name: 'Header' }, [main, node({ id: '7:3', type: 'COMPONENT', name: 'Other' })]);

@@ -1,6 +1,6 @@
 # Changelog — figma-screens-repair
 
-- 1.18.1 (2026-12-22): a run that lists the screens itself says in `asLibrary` when the file reads as a library, so no screen was repaired (report 26562d0e).
+- 1.18.1 (2026-12-22): a run that lists the screens itself says in `asLibrary` when the file reads as a library, so no screen was repaired (report 26562d0e). A relink wait the deadline cut always says to run again (report de4e319e).
 - 1.18.0 (2026-12-22): `--relink --picks` takes the person's answer on each offered group: a variable, a text style, or "keep". Applied only where the layer still shows what was ranked, and read back. One not taken says why, in `refused` or `unused`. No step changes a layer kept.
 - 1.17.0 (2026-12-22): `offers.mjs` groups what a relink run offered and ranks each group's alternatives by a stated measure: a number's distance, a colour's OKLab distance, a text's differing properties. Offered rows now carry what it ranks by. Picking stays the person's.
 - 1.16.5 (2026-12-22): `--relink` fixes detached frames and unstyled texts in Figma itself. It drops two reads Figma refuses, ignores the screen's own timeline and takes a style binding the same variables. A text bound in parts is offered; a put back removes the bindings a style left.

@@ -177,6 +177,12 @@ const pad = (id, v = 40, o = {}) => F('FRAME', 'Box ' + id, id, { layoutMode: 'V
   ok('a colour a fraction of a step away is another colour; float noise is not', n1.bound.length === 0 && n1.offered.length === 1 && n2.bound.length === 1, JSON.stringify([n1, n2]));
 }
 {
+  // (report de4e319e's class: a timer can fire a moment before the clock reaches the deadline; here the clock never moves)
+  const clock = Date.now, frozen = clock(); Date.now = () => frozen; globalThis.__toolkitDeadline = frozen + 10000 + 30;
+  let late, cut, own; try { await RELINK.within(() => new Promise(() => {}), 5).catch(() => {}); own = RELINK.over(); await RELINK.within(() => new Promise(() => {}), 4000).catch((e) => { late = e.late; }); cut = RELINK.over(); } finally { Date.now = clock; delete globalThis.__toolkitDeadline; }
+  ok('a wait cut to the call\'s time has used it up, whatever the clock says when its timer fires; one ended by its own limit has not', late === true && cut === true && own === false && RELINK.over() === false, JSON.stringify([late, cut, own]));
+}
+{
   // (the call's deadline: what is not reached says so)
   const { screen, L } = home([pad('1:2'), pad('1:3')]); globalThis.__toolkitDeadline = Date.now() + 5000;
   const d = await L.relinkScreen(screen, candidates, { write: true }); delete globalThis.__toolkitDeadline;

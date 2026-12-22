@@ -23,12 +23,15 @@ const LATE = "not reached in the call's time: run again";
 const said = (e) => String((e && e.message) || e).slice(0, 160);
 // (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
 const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - SPARE_MS - Date.now() : Infinity);
-const over = () => timeLeft() <= 0;
+// (a wait cut to that deadline and run out has reached it: its timer can fire a moment before the clock says so)
+let spent = null;
+const over = () => timeLeft() <= 0 || (spent !== null && spent === globalThis.__toolkitDeadline);
 
 async function within(load, ms) {
   // (no limit of either kind: a timer takes no Infinity, it fires at once)
-  if (Math.min(ms, timeLeft()) === Infinity) return load();
-  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timed out"), { late: true })), Math.max(0, Math.min(ms, timeLeft()))); });
+  const rest = timeLeft(), by = globalThis.__toolkitDeadline;
+  if (Math.min(ms, rest) === Infinity) return load();
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => { if (rest <= ms) spent = by; no(Object.assign(new Error("timed out"), { late: true })); }, Math.max(0, Math.min(ms, rest))); });
   try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
 }
 
