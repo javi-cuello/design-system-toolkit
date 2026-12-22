@@ -323,20 +323,22 @@ A card is a container for a few related pieces of content about one subject: an 
 **Layers**
 - [required] Auto layout throughout; the card hugs its content vertically, so a longer title grows it (figma-standard rule 33).
 - [required] Layers named for their role: `Heading`, `Body`, `Media`, `Metadata`, `Actions` (figma-standard rule 10). A part built for the card takes the family's name, as figma-standard rule 9's own example `Card header` does.
-- [weak] The body is a slot, since card content varies. Carbon's kit has a `Slot` boolean and a `Swap slot` instance ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)). The slot's name follows figma-standard rule 21.
+- [strong] The body is a slot, since card content varies. Carbon's kit has a `Slot` boolean and a `Swap slot` instance ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)). Material 3's cards have a native `Content` slot, and PatternFly's cards body slots (the Carbon, Material 3 and PatternFly kits, read 2026-12-22). The slot's name follows figma-standard rule 21.
+- [weak] The parts are private sets: Fluent's kit draws `.Card header`, `.Card body`, `.Card media` and `.Card footer` (the Fluent kit, read 2026-12-22). `Card` reveals them with `Body` and `Footer` booleans.
 
 **Properties**
 - [required] `Heading` and `Body` are text properties where the card holds them directly (figma-standard rule 37).
-- [required] Carbon's kit names a part's revealing boolean and its text `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)); figma-standard rule 21 departs: `Show heading`, placed above `Heading` as figma-standard rule 5 sets.
+- [required] Carbon's kit names a part's revealing boolean and its text `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts); the Carbon kit, read 2026-12-22); figma-standard rule 21 departs: `Show heading`, placed above `Heading` as figma-standard rule 5 sets.
 
 **Variants and states**
-- [moderate] A surface axis, its values the code's. Fluent's code names it `appearance`; Material ships three card types (*Surface*). The house names it `Appearance`, code `appearance` (figma-standard rule 1), as Fluent's code does.
-- [weak] A direction axis where the code has one: Fluent's code has `orientation` (source above; figma-standard rule 56).
-- [contested] **One set for every kind, or a set per kind.** Carbon's kit draws one `Tile` with a `Type` axis (`Base`, `Clickable`, `Single-select`, `Multi-select`, `Expandable`) that maps to four code components ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)). Fluent and Primer ship one card component whose props add selection or a link, so a kit mirroring them has one set ([Card.types.ts](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-card/library/src/components/Card/Card.types.ts)). figma-standard rule 56 takes the shape that mirrors the project's code.
+- [strong] A surface axis, its values the code's: Material 3's `Style` (`Outlined`, `Elevated`, `Filled`), Fluent's `Style` (`Filled`, `Filled alt`, `Outline`, `Subtle`), PatternFly's `Style` (the three kits, read 2026-12-22). Fluent's code names it `appearance`. figma-standard rule 1 departs from the kits' word: `Appearance`, code `appearance`, never `Style`.
+- [contested] **Direction as an axis or a set per direction.** Fluent's code has an `orientation` prop, which an axis mirrors (source above; figma-standard rule 56). Material 3's kit draws `Stacked card` and `Horizontal card`, and USWDS's `USA Card` and `USA Card.flag`, as separate sets (the Material 3 and USWDS kits, read 2026-12-22).
+- [contested] **One set for every kind, or a set per kind.** Carbon's kit draws one `Tile` with a `Type` axis (`Base`, `Clickable`, `Single-select`, `Multi-select`, `Expandable`) that maps to four code components ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)). Cloudscape's `Card` has a `Type` axis too; PatternFly's kit draws a set per kind, basic, actionable, single-select and multiselect (both read 2026-12-22). Fluent's kit draws one `Card` with no kind axis, as its code ships one component ([Card.types.ts](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-card/library/src/components/Card/Card.types.ts)). figma-standard rule 56 takes the shape that mirrors the project's code.
 - [required] A static card has no `State` axis, since it would hold `Rest` alone (figma-standard rule 35). A clickable card's `State` and `Disabled` follow figma-standard rules 1 to 4; Focus shows a ring (figma-standard rule 39).
-- [required] A selectable card has `Selected` (figma-standard rule 21); Carbon's kit has a `Selected` boolean (above).
-- [required] Sizes or densities are `Size` (figma-standard rule 6). Spectrum's `density` and Primer's `padding` are code names a kit over them keeps (figma-standard rule 56).
-- [weak] Dragging is motion with a still frame: Material draws a dragged state, which a kit draws only where the project's code renders one (figma-standard rules 51 and 52).
+- [required] A selectable card has `Selected`, a False/True variant (figma-standard rule 21).
+- [contested] **`Selected` as its own axis or a `State` value.** Carbon's `Tile` and Cloudscape's `Card` draw a False/True `Selected` axis. Fluent's `Card` and PatternFly's multiselect card put `Selected` on `State` (all read 2026-12-22). The item above is the first shape.
+- [required] Sizes or densities are `Size` (figma-standard rule 6). Spectrum's `density` and Primer's `padding` are code names a kit over them keeps (figma-standard rule 56). Of the kits read, only PatternFly's draws a size axis, `Compact`, `Default` and `Large` (read 2026-12-22).
+- [moderate] Dragging is motion with a still frame: Material 3's card states include `Dragged` and Fluent's `State` has `Draggable` (the Material 3 and Fluent kits, read 2026-12-22). A kit draws it only where the project's code renders one (figma-standard rules 51 and 52).
 
 **Tokens**
 - [required] The card binds its values as figma-standard rules 24, 28, 29 and 32 set.
@@ -347,7 +349,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists the surface and direction axes beside the code's props.
 - *Judgement*: can a designer place every kind of card the code renders, and no kind it does not?
 
-**Sources.** Carbon's Code Connect files for names, with Fluent and Material for the axes. Kits split on one set or several; the item is contested and figma-standard rule 56 decides by the code.
+**Sources.** The Carbon, Cloudscape, Material 3, Fluent, PatternFly and USWDS kits, read 2026-12-22; Carbon's Code Connect files for names, with Fluent's code for the axes. Kits split on one set or several; the item is contested and figma-standard rule 56 decides by the code.
 
 ## Alignment with code
 
@@ -375,14 +377,14 @@ A card is a container for a few related pieces of content about one subject: an 
 - [moderate] A focused card that is also hovered resolves by stylesheet order, so Focus is drawn before Hover and written before it ([button: *Alignment with code*](button.md#alignment-with-code); figma-standard rule 4).
 
 **Differences**
-- [contested] Carbon's kit folds four code components into one `Type` axis; a project whose code has one card with props draws one set without that axis (*In Figma*, Variants and states).
+- [contested] Carbon's kit folds four code components into one `Type` axis, and Cloudscape's draws one too (the Carbon and Cloudscape kits, read 2026-12-22). A project whose code has one card with props draws one set without that axis (*In Figma*, Variants and states).
 - [weak] The heading level is a code prop with no Figma property: Figma draws the size, and the level is set from the page outline (*Card semantics*).
 
 **Check**
 - *Script*: the component contract lists each Figma axis beside the card's attributes; a value in one with no partner in the other is a finding unless *Differences* names it (design-code-parity).
 - *Judgement*: could a developer build every frame from the code's props and the link's states alone?
 
-**Sources.** Carbon's Tile Code Connect, Fluent's Card types, and Primer's Card source, as linked. They agree the parts belong to one card and differ on splitting kinds.
+**Sources.** The Carbon and Cloudscape kits, read 2026-12-22; Carbon's Tile Code Connect, Fluent's Card types, and Primer's Card source, as linked. They agree the parts belong to one card and differ on splitting kinds.
 
 ## In code
 

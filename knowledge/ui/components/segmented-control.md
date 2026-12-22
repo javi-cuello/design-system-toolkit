@@ -75,29 +75,35 @@ A segmented control is a row of joined buttons that picks one of two to four sho
 **Layers**
 - [required] Auto layout throughout; each segment hugs its label and the control hugs or fills, so a longer label grows the control rather than clipping (figma-standard rule 33).
 - [required] The segments sit in a slot, `Segments slot`, because each carries its own label and has variants: a label typed into a nested instance is lost when that instance changes variant (figma-standard rules 21 and 38). Filling a slot makes the segment a public part, `Segmented control segment`, with no `_` (figma-standard rules 8 and 9).
+- [contested] **How kits hold the segments.** No kit read uses a slot. Material (`Segments`, 2 to 5) and Primer (2 to 6) set the count by a variant axis; Carbon and PatternFly place seven fixed segment instances, and Cloudscape hides its middle one behind `Show middle` (the Material 3, Primer, Carbon, PatternFly and Cloudscape kits, read 2026-12-22). figma-standard rule 38 departs: the segments go in a slot.
 - [required] Inside a segment the layers are named for their role, the same in every variant: `Label`, `Icon`, `Count` (figma-standard rule 10).
 
 **Properties**
 - [required] The control exposes `Size` and its `Segments slot`; the segment exposes `Label` as a text property, `Show icon` directly above the `Icon` swap, and `Show count` directly above `Count` (figma-standard rules 5, 21 and 37).
 - [required] An icon-only segment's name: figma-standard rule 40. Primer's and Carbon's kits draw it as a component of its own, as their code has it; MUI's and Radix's code has one item for both ([Alignment with code](#alignment-with-code)).
+- [contested] Other kits keep icon-only in the one segment: Material as a `Configuration` value (`Icon only`), Cloudscape and PatternFly as `Show text` and `Has text` booleans (the kits named, read 2026-12-22).
 
 **Variants and states**
 - [required] The segment's axes run `Size → Selected → Disabled → State`, `Selected` a True/False variant with False first (figma-standard rules 1 to 4).
 - [required] Selected draws differently from unselected by more than colour (WCAG 1.4.1); each state follows figma-standard rule 31.
-- [weak] Selected lives on each segment and the designer picks one; the control cannot enforce that only one is on, as in Primer's kit, which draws `selected` on each `SegmentedControl.Button` ([SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)). Code enforces it: the group holds the value.
-- [contested] **Size's name and values.** Primer's kit draws `size` with `medium` and `small`, mapped one to one to its code's `size` ([SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)); Carbon's kit draws `Size` with `Large`, `Medium` and `Small`, which its Code Connect translates to `lg`, `md` and `sm` ([ContentSwitcher.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/ContentSwitcher/ContentSwitcher.figma.ts)). figma-standard rules 6 and 56 depart from kits that name it otherwise: `Size` per figma-standard rule 6, or a library used as shipped keeps its own prop (figma-standard rule 56).
+- [strong] Selected lives on each segment and the designer picks one; the control cannot enforce that only one is on. Every kit read draws it on the segment: Carbon, Cloudscape, Material, Primer and PatternFly (the kits named, read 2026-12-22; [SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)). Code enforces it: the group holds the value.
+- [contested] **Where kits put Selected.** Carbon and Material draw a `Selected` False/True axis; Cloudscape (`State=Selected`), Primer (`state=selected`) and PatternFly (`State=Selected`) put it on the state axis (the kits named, read 2026-12-22). figma-standard rule 1 takes the axis.
+- [contested] Carbon, Cloudscape, Material and PatternFly draw Disabled as a `State` value on the segment, and Carbon also a `Disabled` axis on the control; Primer's kit draws no disabled segment (the kits named, read 2026-12-22). figma-standard rule 1 departs: `Disabled` is its own axis.
+- [strong] **The end segments are drawn apart.** Carbon (`Position` Left, Middle, Right), PatternFly (`Position`) and Cloudscape (Left, Middle and Right sets) draw the outer corners by position; Material draws start, middle and end sets. Primer alone draws one segment set for every position (the kits named, read 2026-12-22). Position words follow figma-standard rule 21.
+- [contested] **Size's name and values.** Primer's kit draws `size` with `medium` and `small`, mapped one to one to its code's `size` ([SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)); Carbon's kit draws `Size` with `Large`, `Medium` and `Small`, which its Code Connect translates to `lg`, `md` and `sm` ([ContentSwitcher.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/ContentSwitcher/ContentSwitcher.figma.ts)). PatternFly draws `Size` Default and Compact (the PatternFly kit, read 2026-12-22). Material draws a `Density` axis, 0 to -3 (the Material 3 kit, read 2026-12-22). figma-standard rules 6 and 56 depart from kits that name it otherwise: `Size` per figma-standard rule 6, or a library used as shipped keeps its own prop (figma-standard rule 56).
 
 **Tokens**
 - [required] figma-standard rules 24, 28 and 29 apply to every segment part.
 - [required] figma-standard rule 48 holds for Selected=True and False alike.
 - [required] Label contrast holds in every mode, selected and not (figma-standard rule 32); the selected segment's boundary against its neighbours meets WCAG 1.4.11.
 - [required] Component tokens, where the project has them, are named `Component/Segmented control/<Element>/<property>…` and alias semantic ones (figma-standard rule 49).
+- [contested] Primer (`controlTrack/bgColor/rest`, `controlKnob/bgColor/rest`) and Cloudscape (`background/segment/default`, `border/segment/default`) bind component tokens; PatternFly binds global ones (`global/spacer/md`) (the kits named, read 2026-12-22).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the segment set; the snapshot's contract lists the axes, so a `Selected` with no code counterpart shows in the parity report.
 - *Judgement*: can a designer draw every segment count from two to four, at every size, without detaching?
 
-**Sources.** Primer's segmented control source for the parts and the icon-only name; MUI, React Aria and Radix for the shape of the group; figma-standard rule 38 for where Selected lives.
+**Sources.** The Carbon (Content switcher), Cloudscape, Material 3 (Segmented button), Primer and PatternFly (Toggle group) kits, read 2026-12-22, for the segments, their axes and bindings. Primer's segmented control source for the parts and the icon-only name; MUI, React Aria and Radix for the shape of the group; figma-standard rule 38 for where Selected lives.
 
 ## Alignment with code
 
@@ -129,7 +135,7 @@ A segmented control is a row of joined buttons that picks one of two to four sho
 - [moderate] Primer disables with `aria-disabled`, the focusable case of figma-standard rule 2, so the set draws Disabled with Rest and with Focus ([SegmentedControlButton.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControlButton.tsx)), which leaves the button focusable and hoverable; the stylesheet resets the hover look under `[aria-disabled="true"]` so code matches the frame.
 
 **Differences**
-- [weak] Selected is a variant set on each segment in Figma and one value held by the group in code, because Figma has no group value ([*In Figma*](#in-figma), Variants; Mapping). Primer's kit folds it into its `state` enum (`state=selected` becomes `selected`; [SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)); this build keeps a `Selected` axis apart from `State` (figma-standard rules 1 to 4).
+- [weak] Selected is a variant set on each segment in Figma and one value held by the group in code, because Figma has no group value ([*In Figma*](#in-figma), Variants; Mapping). Primer's kit folds it into its `state` enum (`state=selected` becomes `selected`; [SegmentedControl.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx)), as Cloudscape's and PatternFly's kits do (read 2026-12-22); this build keeps a `Selected` axis apart from `State` (figma-standard rules 1 to 4).
 - [weak] One Figma build serves the pressed-buttons build and the radio build; the Mapping row names both, and the project's context document records which its code uses ([*In code*](#in-code), Element).
 - [weak] Primer's `variant` turns the control into an `ActionMenu` at a breakpoint ([SegmentedControl.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/SegmentedControl/SegmentedControl.tsx)); Figma draws that with the menu component, not as a variant of this set.
 

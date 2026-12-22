@@ -184,16 +184,20 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - [required] Layers named for their role, the same in every variant: `Label`, `Icon`, `Avatar`, `Check`; the remove button is an icon button instance and keeps its name (figma-standard rule 10). Positions are `Leading` and `Trailing`, never left and right (figma-standard rule 21).
 - [weak] The unselected filter chip holds the check's space in its padding, so turning Selected on swaps space for the check and the chip keeps its width ([*Filter chips*](#filter-chips); design-standard rule 2).
 - [required] A set of chips holds them in a slot, `Chips slot`, since each chip carries its own label and has variants (figma-standard rules 21 and 38); a chip filling a slot is public, with no `_` (figma-standard rule 8).
+- [moderate] Kits draw the group as a set of its own: Material 3's `Chip groups` and PatternFly's `Label groups` (the Material 3 and PatternFly kits, read 2026-12-22). Material 3's scrolls one row or wraps; PatternFly's ends in an overflow label.
 
 **Properties**
 - [required] `Label` is a text property; `Show icon` sits directly above `Icon`, and on an input chip `Show avatar` above `Avatar` (figma-standard rules 5, 21 and 37).
 - [required] `Show remove button` reveals the remove button (figma-standard rule 21).
+- [strong] Removable is a property of the chip, named differently in each kit: Carbon's `Dismissible`, Atlassian's `isRemovable`, Fluent's `Dismiss`, Primer's `remove?`, Material 3's `Show closing icon` (the five kits, read 2026-12-22).
 
 **Variants and states**
-- [weak] Filter chip and input chip are two sets: one is a toggle, the other a value with a button, and one `Type` axis across them would pair states one side cannot have (figma-standard rule 2).
+- [contested] **Filter chip and input chip as two sets or one.** Material 3's kit draws `Filter chip` and `Input chip` apart, and Carbon's splits selectable from read-only tags. Atlassian's `Tag`, Fluent's `Tag` and Primer's `Token` are one set, selected and removable as properties (all read 2026-12-22). Two sets keep a `Type` axis from pairing states one side cannot have (figma-standard rule 2).
 - [required] The filter chip's axes run `Size → Selected → Disabled → State` (figma-standard rules 1 to 4).
+- [contested] **Disabled as its own axis or a `State` value.** `Disabled` is a `State` value in the Material 3, Fluent and Cloudscape kits and Carbon's selectable tag (read 2026-12-22). figma-standard rule 1 departs: `Disabled` is a False/True axis just before `State`.
 - [required] Selected differs from unselected by the check and the fill, never colour alone (WCAG 1.4.1); states follow figma-standard rule 31.
-- [weak] The input chip has no `Selected`; its states are the remove button's, an instance carrying its own, plus Focus on the chip where the chip itself takes focus, as Primer's token does for Backspace ([Primer Token](https://primer.style/product/components/token/)).
+- [required] The input chip's states include the remove button's, an instance carrying its own, plus Focus on the chip where the chip takes focus, as Primer's token does for Backspace ([Primer Token](https://primer.style/product/components/token/)).
+- [contested] **Whether the input chip draws `Selected`.** Material 3's `Input chip`, Primer's `Token` (`selected?` beside `remove?`) and Fluent's `Tag` (`Selected` beside `Dismiss`) draw it. Carbon's read-only tag, Atlassian's `Tag` and Cloudscape's `Token` do not (all read 2026-12-22). A set that draws it needs code that can select a removable chip ([*Alignment with code*](#alignment-with-code), States).
 - [required] Sizes follow figma-standard rule 6.
 
 **Tokens**
@@ -205,13 +209,13 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - *Script*: figma-components-audit runs the rules cited above; the parity report compares the chip's boxes selected and unselected, which must match in width.
 - *Judgement*: can a designer build every set on the page from the slot without detaching a chip?
 
-**Sources.** MUI, Material Web and Carbon for the parts and the split; Primer for a focusable input chip.
+**Sources.** The Carbon, Atlassian, Cloudscape, Material 3, Fluent, Primer and PatternFly kits, read 2026-12-22; MUI, Material Web and Carbon for the parts and the split; Primer for a focusable input chip.
 
 ## Alignment with code
 
 **Structure**
 - [contested] Code splits chips three ways: one component whose element changes by prop (MUI's `Chip` renders a button base when `clickable` or `onDelete` is set, a `div` otherwise; [Chip.js](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.js)), one component per job (Carbon's four tags, *Overview*), or a collection with items (React Aria's `TagGroup` holds a `TagList` of `Tag`s, a `grid` with selection and an optional remove button; [useTagGroup](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/tag/useTagGroup.ts), [useTag](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/tag/useTag.ts)).
-- [weak] Kits do not always mirror their code's split: Carbon's Figma `Tag` carries a `Dismissible` boolean that Code Connect turns into a separate `DismissibleTag` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)), while `SelectableTag` is a set of its own ([SelectableTag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/SelectableTag.figma.ts)).
+- [weak] Kits do not always mirror their code's split: Carbon's Figma `Tag` carries a `Dismissible` boolean that Code Connect turns into a separate `DismissibleTag` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)), while `SelectableTag` is a set of its own ([SelectableTag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/SelectableTag.figma.ts)). The kit draws `Tag - Read-only`, `Tag - Selectable` and `Tag - Operational` (the Carbon kit, read 2026-12-22).
 - [weak] The set is a component where the code holds selection on it: React Aria gives each tag its `aria-selected` from the group's selection manager ([useGridListItem](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/gridlist/useGridListItem.ts)). The `Chips slot` mirrors that group ([*In Figma*](#in-figma), Layers).
 
 **Mapping**
@@ -233,18 +237,18 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - [required] Rest, Hover, Press and Focus are set by the browser on the chip's control (the checkbox's label, the toggle `button`, or the remove `button`); no prop sets them, so each needs its frame (code-standard rule 9).
 - [strong] Selected is set by code, in an attribute that differs by library: `aria-pressed` on Carbon's `SelectableTag` ([SelectableTag.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/Tag/SelectableTag.tsx)), `aria-selected` on React Aria's grid rows ([useGridListItem](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/gridlist/useGridListItem.ts)), `checked` in this page's checkbox build. MUI's `Chip` has no selected prop at all ([Chip types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.d.ts)), so a filter chip there switches `variant` by hand.
 - [moderate] A removable chip takes focus itself: React Aria removes a focused tag on Delete or Backspace ([useTag](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/tag/useTag.ts)), and MUI's `Chip` does the same when `onDelete` is set ([Chip.js](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.js)). So the input chip draws Focus on the chip as well as the remove button's own states ([*In Figma*](#in-figma), Variants and states).
-- [contested] Whether a removable chip can also be selected: MUI's `Chip` carries no selected state ([Chip types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.d.ts)), while a React Aria `Tag` can be both, selectable through its group and removable through `onRemove` ([useTagGroup](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/tag/useTagGroup.ts)). This page follows MUI, so the input set draws no `Selected`.
+- [contested] Whether a removable chip can also be selected: MUI's `Chip` carries no selected state ([Chip types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.d.ts)), while a React Aria `Tag` can be both, selectable through its group and removable through `onRemove` ([useTagGroup](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/tag/useTagGroup.ts)). The kits split the same way ([*In Figma*](#in-figma), Variants and states); the input set draws `Selected` only where its code can select.
 
 **Differences**
 - [weak] One filter-chip set serves the checkbox build and the `aria-pressed` build; the Mapping row names both, and the project's context document records which its code uses ([*Filter chips*](#filter-chips), Build).
 - [weak] `Show remove button` is a boolean in Figma where code shows the button when a handler is passed (MUI `onDelete`; [*In code*](#in-code), Props), since Figma has no handler.
-- [weak] The chip carries no tone axis, where Carbon's tags map a twelve-hue `Color` to `type` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)): tone is the [badge](badge.md)'s, and a chip's look changes only with its state.
+- [contested] **A tone axis on the chip.** Carbon's tags map a twelve-hue `Color` to `type` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)), and Atlassian's `Tag` draws eleven `color` values. The Material 3, Primer and Cloudscape kits draw none (all read 2026-12-22). This page's chip has none: tone is the [badge](badge.md)'s.
 
 **Check**
-- *Script*: the component contract lists each set's axes beside the chip's props; `Selected` on the input chip, or a selected prop with no frame, is a finding unless *Differences* names it (design-code-parity).
+- *Script*: the component contract lists each set's axes beside the chip's props; `Selected` on an input chip whose code cannot select it, or a selected prop with no frame, is a finding unless *Differences* names it (design-code-parity).
 - *Judgement*: does each Figma set match one element in code, a toggle or a value with a remove button, and could a developer build every frame from the selected attribute and the browser's states?
 
-**Sources.** MUI's Chip source and types, React Aria's useTagGroup, useTag and useGridListItem, and Carbon's Tag Code Connect files and SelectableTag source, all as linked. They split on one component, several or a collection, and on the selected attribute; they agree that a removable chip takes focus, and split on whether it can also be selected.
+**Sources.** The Carbon, Atlassian, Material 3, Primer and Cloudscape kits, read 2026-12-22; MUI's Chip source and types, React Aria's useTagGroup, useTag and useGridListItem, and Carbon's Tag Code Connect files and SelectableTag source, all as linked. They split on one component, several or a collection, and on the selected attribute; they agree that a removable chip takes focus, and split on whether it can also be selected.
 
 ## In code
 

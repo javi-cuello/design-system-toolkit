@@ -119,31 +119,38 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 **Layers**
 - [required] Auto layout throughout: the surface hugs its content up to a maximum width, the text wraps and hugs vertically (figma-standard rule 33).
 - [required] Layers are named for their role (the pointer by the code's word for it, below; `Title`, `Description`, `Body`, `Close`), the same in every variant (figma-standard rules 9 and 10).
+- [contested] **Whether the set draws its trigger.** Carbon's `Popover` holds a `Button wrapper` with a button, and Atlassian's `❖ Popup` a button beside the popup. Cloudscape ships the trigger as its own `Popover trigger (Atom)` set; Fluent 2, PatternFly and Primer draw the surface alone (the kits named, read 2026-12-22). figma-standard rule 53 departs from Carbon and Atlassian: the trigger stays outside.
 
 **Properties**
 - [required] `Title` and `Description` are text properties, each revealed by a boolean directly above it (`Show title`, `Show description`); the content is a slot named `Slot` (figma-standard rules 5, 21, 37 and 38).
+- [strong] A title is a text property in three kits: Primer's `heading`, PatternFly's `Popover Heading`, and Cloudscape's behind a `Header` axis (`Off`, `On`) (the kits named, read 2026-12-22).
 - [required] The close button is revealed by `Show close button` (figma-standard rule 21); [popovers](#popovers) says when it and the pointer are wanted.
+- [weak] Of the kits, Cloudscape alone draws a close button behind a boolean, `Dismiss` (the Cloudscape kit, read 2026-12-22).
 - [weak] The pointer is revealed by `Show` plus the code's word for it (figma-standard rule 21): `Show caret` for Primer's and Carbon's `caret`, `Show arrow` for Radix's `Arrow` part (sources in [Alignment with code](#alignment-with-code) and [In code](#in-code)). Carbon's kit calls it `Caret tip` ([Carbon Popover.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Popover/Popover.figma.ts)), where figma-standard rule 21 departs.
+- [contested] **How the kits draw the pointer.** Carbon reveals it with the `Caret tip` boolean. Cloudscape's `Arrow` axis, Primer's `caret` axis and PatternFly's `Position` axis move it from edge to edge. Fluent 2 keeps twelve pointer layers, and Atlassian draws none (the kits named, read 2026-12-22).
 
 **Variants and states**
 - [moderate] `Placement` is an axis naming the side the popover opens toward, which moves the caret to the facing edge: `Top`, `Bottom`, `Leading`, `Trailing`, which code the project writes takes too; over a library's `side` used as shipped, a `Side` axis with its `Left` and `Right` (figma-standard rules 21 and 56, and figma-standard rule 50 where the project mirrors). Radix places by `side` (`top`, `right`, `bottom`, `left`) and `align` (`start`, `center`, `end`) ([Radix Popper source](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/popper/src/popper.tsx)); Primer's `caret` takes twelve values, a side and an end ([Primer Popover source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Popover/Popover.tsx)).
+- [contested] **The side axis's name in the kits.** Carbon calls it `Position` (with `Alignment`), PatternFly `Position`, Atlassian `placement`, Cloudscape `Arrow` and Primer `caret` (the kits named, read 2026-12-22). Every kit names physical sides, where figma-standard rule 21 departs.
 - [weak] Alignment along the side (start, centre, end) is drawn only where the library's frames need it; four `Placement` values cover most screens, and code computes the rest.
 - [weak] No `State` axis: the surface takes no hover, press or focus; its controls carry their own (beyond figma-standard rule 35). The trigger shows the popover open with its own `Open` property ([button: *In Figma*](button.md#in-figma)).
+- [contested] **An appearance axis.** Fluent 2 draws `Style` (`Default`, `Inverted`, `Brand`) and PatternFly `Status` (`Default`, `Success`, `Info`, `Warning`, `Danger`). Carbon, Atlassian, Cloudscape and Primer draw none (the kits named, read 2026-12-22).
 
 **Tokens**
 - [required] figma-standard rules 24, 28 and 29 apply; the caret takes the surface's fill and border.
+- [strong] Kits bind the surface to tokens: Cloudscape its padding, radius, border, fill and shadow; Fluent 2 its padding, radius, stroke, fill and shadow; Atlassian its radius and fill (the kits named, read 2026-12-22).
 - [required] The maximum width is a token, so code reads the same number ([popovers](#popovers) keeps it small; how Figma holds it is [tokens: width tokens](../../code/tokens.md#width-tokens)); component tokens, where the project has them, are `Component/Popover/<Element>/<property>` (figma-standard rule 49).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists every axis, property and slot for the parity report.
 - *Judgement*: would anything in this popover be missed if it were dismissed by accident?
 
-**Sources.** Radix and Primer for parts and placement; the HTML standard for the attribute; figma-standard for names. Radix and Primer name sides physically; figma-standard rule 21 takes logical ones.
+**Sources.** The Carbon, Atlassian, Cloudscape, Fluent 2, PatternFly and Primer kits, read 2026-12-22; the Elastic and Codex kits were not read. Radix and Primer for parts and placement; the HTML standard for the attribute; figma-standard for names. Radix and Primer name sides physically; figma-standard rule 21 takes logical ones.
 
 ## Alignment with code
 
 **Structure**
-- [contested] Whether the trigger is part of the component: Radix has a `Trigger` part ([Radix Popover source](https://github.com/radix-ui/primitives/blob/main/packages/react/popover/src/popover.tsx)) and Carbon takes the trigger as the first child of `Popover`, the surface in `PopoverContent` ([Carbon Popover source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Popover/index.tsx)); Primer's `Popover` and MUI's take none, MUI positioning against an `anchorEl` ([Primer Popover.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Popover/Popover.figma.tsx), [MUI Popover types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Popover/Popover.d.ts)). No kit draws the trigger: Carbon's Code Connect writes a placeholder `button` ([Carbon Popover.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Popover/Popover.figma.ts)), and this page leaves it out ([In Figma](#in-figma)).
+- [contested] Whether the trigger is part of the component: Radix has a `Trigger` part ([Radix Popover source](https://github.com/radix-ui/primitives/blob/main/packages/react/popover/src/popover.tsx)) and Carbon takes the trigger as the first child of `Popover`, the surface in `PopoverContent` ([Carbon Popover source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Popover/index.tsx)); Primer's `Popover` and MUI's take none, MUI positioning against an `anchorEl` ([Primer Popover.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Popover/Popover.figma.tsx), [MUI Popover types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Popover/Popover.d.ts)). Carbon's and Atlassian's kits draw a trigger button inside the set, yet Carbon's Code Connect writes a placeholder `button` in its place ([Carbon Popover.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Popover/Popover.figma.ts); the Carbon and Atlassian kits, read 2026-12-22). This page leaves it out ([In Figma](#in-figma)).
 - [moderate] The surface's parts: Radix splits `Content`, `Title`, `Description`, `Close` and `Arrow`, wiring `aria-labelledby` and `aria-describedby` from the title and description it finds ([Radix Popover source](https://github.com/radix-ui/primitives/blob/main/packages/react/popover/src/popover.tsx)); Primer's kit maps `heading` and `body` strings into `Popover.Content` ([Primer Popover.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Popover/Popover.figma.tsx)); React Aria's caret is a separate `OverlayArrow` that the popover passes its placement ([React Aria Popover source](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Popover.tsx)). Radix's parts are this page's `Title`, `Description`, `Close` and `Caret` layers.
 
 **Mapping**
@@ -167,14 +174,14 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 
 **Differences**
 - [moderate] `Placement` names a logical side here and a physical one in code: Radix's `side`, Carbon's `align`, Primer's `caret` (sources as above; figma-standard rule 21). The mapping's second item resolves `Leading` and `Trailing` against the page's direction.
-- [weak] Carbon's kit has a `Visible` boolean that maps to `open` ([Carbon Popover.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Popover/Popover.figma.ts)); this page has no open property, since a closed popover draws nothing and the trigger shows Open ([In Figma](#in-figma)).
+- [moderate] Carbon's kit has a `Visible` boolean that maps to `open` ([Carbon Popover.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Popover/Popover.figma.ts)), and Atlassian's an `isOpen` axis (the Atlassian kit, read 2026-12-22); this page has no open property, since a closed popover draws nothing and the trigger shows Open ([In Figma](#in-figma)).
 - [weak] Carbon's kit toggles `Caret tip` and `Shadow`, mapping to `caret` and `dropShadow` (same source); this page has `Show caret` or `Show arrow` and binds the shadow to a token, with no toggle ([In Figma](#in-figma)).
 
 **Check**
 - *Script*: the component contract lists every Figma axis, property and slot beside the popover's props and parts; a row in one with no partner in the other, and no line under *Differences*, is a finding (design-code-parity).
 - *Judgement*: does each `Placement` frame show the caret where the code would draw it after a flip, and does nothing in the frame depend on the trigger being inside the component?
 
-**Sources.** Radix, Carbon, Primer, MUI and React Aria source and Code Connect files as linked, read for the parts, the trigger and the placement code sets at run time; MDN for `:popover-open`.
+**Sources.** Radix, Carbon, Primer, MUI and React Aria source and Code Connect files as linked, and the Carbon and Atlassian kits, read 2026-12-22, read for the parts, the trigger and the placement code sets at run time; MDN for `:popover-open`.
 
 ## In code
 

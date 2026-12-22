@@ -71,6 +71,8 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - [required] The component serves the standalone link; the inline link is figma-standard rule 53's.
 - [required] The standalone link is an auto-layout frame, never a group, holding `Label` and an optional `Icon` after it; the text hugs, so a longer label grows the link (figma-standard rules 10 and 33).
 - [required] The icon's position is `Trailing`, never `Right` (figma-standard rule 21); where the project mirrors, a new-tab or external glyph records in its description whether it mirrors (figma-standard rule 50).
+- [contested] Kits differ on the icon. Carbon draws one trailing icon and Primer a leading and a trailing one. Atlassian and Cloudscape draw only an external-link glyph, Atlassian's tied to a `target` axis (`_self`, `_blank`) (the Carbon, Primer, Atlassian and Cloudscape kits, read 2026-12-22).
+- [contested] **Inline in the set or apart.** Carbon (`Type=Inline`), Fluent (`Inline style`) and Primer (`inline`) draw the inline form inside the one set; Atlassian and Cloudscape draw none (the kits named, read 2026-12-22). figma-standard rule 53 departs: the inline link is a text style.
 
 **Properties**
 - [required] The text is a text property named for what it holds, `Label` (figma-standard rules 21 and 37).
@@ -79,25 +81,30 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 **Variants and states**
 - [required] `State` follows figma-standard rules 4, 31 and 39.
 - [required] The axes run `Size → Visited → Disabled → State` (figma-standard rule 1); `Visited` is a True/False variant, `False` first, and a disabled link has no destination to have visited, so `Visited=True` never pairs with `Disabled=True` (figma-standard rule 2).
+- [contested] **Where kits put Visited.** Carbon and Fluent draw it as a `State` value, and Atlassian as its own `hasVisited` False/True axis; Primer and Cloudscape draw no visited state (the kits named, read 2026-12-22). figma-standard rule 1 takes the axis, as Atlassian does.
 - [required] A `Visited=True` variant differs from its `False` sibling in colour only: browsers apply nothing but colours under `:visited` ([MDN `:visited`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited)).
 - [weak] Draw `Visited` only where the product marks visited links; Carbon's `visited` prop is opt-in ([Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)).
 - [required] `Disabled`, where the library draws it, follows figma-standard rules 1 to 3; in code it is a link without a destination (code-standard rule 62).
+- [contested] Carbon and Fluent draw a disabled link as `State=Disabled`; Atlassian, Cloudscape and Primer draw no disabled link (the kits named, read 2026-12-22).
+- [strong] Every kit read draws the link's emphasis as an axis of the one set, never as sets apart. Atlassian has `appearance` (default, subtle, inverse), Fluent `Style` (Default, Subtle, OverBrand) and Cloudscape `Type` (primary, secondary). Carbon has `Inverse` and Primer `muted` (the kits named, read 2026-12-22). figma-standard rule 1 names that axis `Appearance`.
 - [required] Sizes, where the link has them, follow figma-standard rule 6; Carbon's Link takes `sm`, `md`, `lg`.
+- [moderate] Only Carbon (`Size` Large, Medium, Small) and Primer (`size` normal, small) draw sizes; Atlassian, Cloudscape and Fluent draw one (the kits named, read 2026-12-22).
 
 **Tokens**
 - [required] Visited binds its own colour, as each state does under figma-standard rule 48.
 - [required] Where the project has component tokens, they follow figma-standard rule 49, e.g. `Component/Link/Label/text-visited`.
+- [moderate] Kits bind the link's colour to a token of its own: Atlassian `color/link/default` and Cloudscape `text/link/default`. Atlassian also binds its type to component tokens (`Link/Text style/fontSize`, `lineHeight`, `fontWeight`, `gap`); Primer's kit binds nothing (the kits named, read 2026-12-22).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set.
 - *Judgement*: does an inline link in the text style still read as a link with the colour taken away?
 
-**Sources.** Primer and Carbon for the inline form; Carbon for visited and size; WCAG's F73 and G183 for links in text; MDN for what `:visited` can change. The inline link as a text style is figma-standard rule 53, from what Figma can place in text.
+**Sources.** The Carbon, Atlassian, Cloudscape, Fluent 2 and Primer kits, read 2026-12-22, for axes, properties and bindings; Material 3 draws no link. Primer and Carbon for the inline form; Carbon for visited and size; WCAG's F73 and G183 for links in text; MDN for what `:visited` can change. The inline link as a text style is figma-standard rule 53, from what Figma can place in text.
 
 ## Alignment with code
 
 **Structure**
-- [strong] One component in code, the inline form a prop of it, never a component of its own: Carbon's `inline`, Primer's `inline`, MUI's `underline` ([Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx), [Primer Link source](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.tsx), [MUI Link types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Link/Link.d.ts)). Carbon's and Primer's kits draw the inline form inside the one set, as `Type=Inline` and an `inline` boolean ([Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts), [Primer Link.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.figma.tsx)); this page departs (*Differences*).
+- [strong] One component in code, the inline form a prop of it, never a component of its own: Carbon's `inline`, Primer's `inline`, MUI's `underline` ([Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx), [Primer Link source](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.tsx), [MUI Link types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Link/Link.d.ts)). Carbon's, Fluent's and Primer's kits draw the inline form inside the one set, as `Type=Inline` and the booleans `Inline style` and `inline` (the Fluent 2 kit, read 2026-12-22; [Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts), [Primer Link.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.figma.tsx)); this page departs (*Differences*).
 - [moderate] The icon is a part of the link, never a component: Carbon takes one trailing `renderIcon`, while Primer's kit has `leadingVisual` and `trailingVisual` that its Code Connect writes as children of `Link`, which has no icon prop (sources as above). So the set nests one icon instance, trailing, as [In Figma](#in-figma) draws it.
 
 **Mapping**
@@ -123,9 +130,10 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - [weak] Carbon renders no icon on an inline link (`!inline && Icon`), a combination its code cannot reach ([Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)); this page never draws it, as its inline form is a text style.
 
 **Differences**
-- [weak] The inline link is a text style here, where code has one component with `inline` and Carbon's and Primer's kits a variant of the one set: Figma cannot place an instance inside a run of text ([In Figma](#in-figma)). The mapping's first row is where the two meet.
-- [required] `Disabled` is a True/False variant before `State` (figma-standard rule 1), where Carbon's kit draws it as `State=Disabled` ([Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts)); both map to one boolean prop.
-- [required] The text is `Label` (figma-standard rule 21), where Carbon names it `Link text`, mapped to the link's children, which have no prop name of their own ([Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts)).
+- [weak] The inline link is a text style here, where code has one component with `inline` and Carbon's, Fluent's and Primer's kits a variant of the one set: Figma cannot place an instance inside a run of text ([In Figma](#in-figma)). The mapping's first row is where the two meet.
+- [required] `Disabled` is a True/False variant before `State` (figma-standard rule 1), where Carbon's and Fluent's kits draw it as `State=Disabled` (the Fluent 2 kit, read 2026-12-22; [Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts)); both map to one boolean prop.
+- [required] `Visited` is a True/False variant (figma-standard rule 1), where Carbon and Fluent draw it as `State=Visited`; both map to the browser's `:visited` (the Carbon and Fluent 2 kits, read 2026-12-22).
+- [required] The text is `Label` (figma-standard rule 21), where Carbon names it `Link text`, Fluent `Text` and Primer `link text`, mapped to the link's children, which have no prop name of their own ([Carbon Link.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Link/Link.figma.ts)).
 
 **Check**
 - *Script*: the component contract lists every Figma axis and property beside the link's props; a row in one with no partner in the other, and no line under *Differences*, is a finding (design-code-parity). The inline text style is outside the contract, so its row is read by hand.

@@ -93,20 +93,22 @@ A feedback message is the short line on one form field that says what is wrong w
 - [required] Auto layout, horizontal: `Icon` then `Text`, the icon top-aligned to the first line and the text hugging vertically and filling the width (figma-standard rule 33).
 - [required] Each layer is named for its role, the same in every variant: `Icon`, `Text`; inside a field the message's layer is `Error message`, as the [checkbox](checkbox.md#in-figma) and [select](select.md#in-figma) pages name it (figma-standard rule 10).
 - [required] The icon leads in auto-layout order, so a right-to-left page mirrors it where the project mirrors; a status icon does not mirror (figma-standard rule 50).
-- [contested] **Its own component, or a layer in each field.** Primer's kit draws `FormControl.Validation` and `InlineMessage` as components of their own ([Primer FormControl.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/FormControl/FormControl.figma.tsx), [Primer InlineMessage.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/InlineMessage/InlineMessage.figma.tsx)); Carbon's kit draws the error text as a layer of each field, read through its `Error text` property when `State=Error` ([Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts)). A nested instance whose type the field switches drops its typed text (figma-standard rule 38), which a layer bound to the field's `Error message`, in the message's style and tokens, avoids. A project that nests it proves the text survives switching the field's `Validation`, and records the choice.
+- [contested] **Its own component, or a layer in each field.** Three kits draw it as a component of its own: Primer `FormControl.Validation` and `Inline message`, Atlassian a `<Message>` code part, PatternFly `HelperText`. Three draw a layer in each field: Carbon's text input (`Error text`), Fluent's `Field` (`Status text`), Cloudscape's `Form field` (`Error message`) (the kits named, read 2026-12-22; [Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts)). A nested instance whose type the field switches drops its typed text (figma-standard rule 38), which a layer bound to the field's `Error message` avoids. A project that nests it proves the text survives switching the field's `Validation`, and records the choice.
 
 **Properties**
 - [required] `Text` is a text property (figma-standard rule 37).
+- [moderate] The kits' own components name it variously: Primer `Validation message` and `text`, Atlassian `{message}`, PatternFly `Helper text`; PatternFly adds an `Icon` boolean (the Primer, Atlassian and PatternFly kits, read 2026-12-22). The mapping row meets them (figma-standard rule 21).
 - [required] On a field: `Show error message` directly above `Error message` (figma-standard rules 5 and 21), with the field's `Validation` axis choosing the look.
 
 **Variants and states**
-- [moderate] One axis for the type, named and valued as the code's prop and in the project's token words (figma-standard rules 21, 22 and 56), in figma-standard rule 1's `Feedback/…` slot after `Size`. Primer's kit does this: `variant` with `error` and `success` on `FormControl.Validation` ([Primer FormControl.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/FormControl/FormControl.figma.tsx)), and `variant` with `critical`, `warning`, `success` and `unavailable` on `InlineMessage` ([Primer InlineMessage.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/InlineMessage/InlineMessage.figma.tsx)). Carbon has no type prop, only the booleans `invalid` and `warn` ([Alignment with code](#alignment-with-code)), so its project's axis holds the two looks they give. No code read here has an info type on a field message.
-- [moderate] `Size` only where the code has one: Primer's `InlineMessage` has `small` and `medium`, and the small one takes a filled 12px icon ([Primer InlineMessage source](https://github.com/primer/react/blob/main/packages/react/src/InlineMessage/InlineMessage.tsx)); figma-standard rule 6 names the values.
-- [moderate] No `State` and no `Disabled` axis: the message takes no focus, and a disabled field shows none ([Feedback message: *How*](#feedback-message)).
+- [moderate] One axis for the type, named and valued as the code's prop and in the project's token words (figma-standard rules 21, 22 and 56), in figma-standard rule 1's `Feedback/…` slot after `Size`. Primer's kit does this: `variant` with `error` and `success` on `FormControl.Validation` ([Primer FormControl.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/FormControl/FormControl.figma.tsx)), and `variant` with `critical`, `warning`, `success` and `unavailable` on `InlineMessage` ([Primer InlineMessage.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/InlineMessage/InlineMessage.figma.tsx)). Carbon has no type prop, only the booleans `invalid` and `warn` ([Alignment with code](#alignment-with-code)), so its project's axis holds the two looks they give. The kits agree on error and split on the rest: PatternFly's `Type` holds `Default`, `Indeterminate`, `Success`, `Warning` and `Error`; Atlassian's draws `error` and `valid` as two true/false axes (the Primer, PatternFly and Atlassian kits, read 2026-12-22). No code or kit read has an info type on a field message.
+- [moderate] `Size` only where the code has one: Primer's `InlineMessage` has `small` and `medium`, and the small one takes a filled 12px icon ([Primer InlineMessage source](https://github.com/primer/react/blob/main/packages/react/src/InlineMessage/InlineMessage.tsx)); its kit draws `size` with `medium` and `small` (the Primer kit, read 2026-12-22); figma-standard rule 6 names the values.
+- [strong] No `State` and no `Disabled` axis: the message takes no focus, and a disabled field shows none ([Feedback message: *How*](#feedback-message)). None of the Primer, Atlassian and PatternFly message components has one (those kits, read 2026-12-22).
 - [required] The field owns the message's type: the field's `Validation=Error` shows its `Error` look, and a designer never sets them apart (figma-standard rule 7).
 
 **Tokens**
 - [required] The text binds the type's text-role token (`Text/Feedback/Danger/…` or the project's words), the icon its icon token, the gap a spacing variable (figma-standard rules 22, 28 and 29).
+- [moderate] The kits bind the text to the danger text token, not a raw red: Atlassian `color/text/danger`, Primer `fgColor/danger`; PatternFly and Primer bind the gap (`global/spacer/xs`, `space/xsmall`) (the kits named, read 2026-12-22).
 - [required] The text meets figma-standard rule 32's floor and the icon WCAG 1.4.11 against the surface, in every mode.
 - [required] Component tokens, where the project has them, are `Component/Feedback message/…` (figma-standard rule 49).
 
@@ -114,7 +116,7 @@ A feedback message is the short line on one form field that says what is wrong w
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists the type axis, so a type the code lacks shows in the parity report.
 - *Judgement*: does each type differ from the others by its icon as well as its colour?
 
-**Sources.** Primer and Carbon Code Connect files as linked; figma-standard rule 38 for why text in a nested instance is lost on its variant switch.
+**Sources.** The Carbon, Atlassian, Cloudscape, Fluent 2, PatternFly and Primer kits, read 2026-12-22; Codex's draws an inline form of its `Message`, read on the [alert](alert.md#in-figma) page. Primer and Carbon Code Connect files as linked; figma-standard rule 38 for why text in a nested instance is lost on its variant switch.
 
 ## Alignment with code
 
@@ -141,14 +143,14 @@ A feedback message is the short line on one form field that says what is wrong w
 
 **Differences**
 - [moderate] Where the project takes the icon side, the icon is in the message, where Carbon's code puts it inside the input; a project on Carbon draws the icon in the field and the message as text, and records that.
-- [weak] The field draws the message as a layer, not the nested component code composes, for the reason in [In Figma](#in-figma).
+- [contested] The field draws the message as a layer, not the nested component code composes, for the reason in [In Figma](#in-figma). Carbon's, Fluent's and Cloudscape's kits draw a layer; Primer's, Atlassian's and PatternFly's a component (those kits, read 2026-12-22).
 - [weak] The text property is `Error message`; Primer's is the `Validation` slot's children and Carbon's `invalidText`. The mapping row is where a project's names meet its kit's (figma-standard rule 21).
 
 **Check**
 - *Script*: the component contract lists the type axis's values beside the code's types; a type drawn with no prop, or a prop with no frame and no line under *Differences*, is a finding (design-code-parity).
 - *Judgement*: does each field in error in code name its message in `aria-describedby`, as the Figma frame shows it?
 
-**Sources.** React Aria, Primer, MUI, Atlassian and Carbon source as linked.
+**Sources.** React Aria, Primer, MUI, Atlassian and Carbon source as linked, and the kits in [In Figma](#in-figma), read 2026-12-22.
 
 ## In code
 

@@ -159,26 +159,31 @@ A spinner is a small turning ring that says work is under way here, now, with no
 
 **Layers**
 - [required] One frame, auto layout, holding a `Track` ring and an `Arc`; the same names in every size (figma-standard rules 10 and 33). Primer's SVG has the same two parts ([Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)).
+- [contested] **What the two parts are called.** Fluent `Track` and `Tail`, Elastic `Track Background` and `Track Foreground`, Primer `Circle` and `Quadrant`; PatternFly draws one `Ellipse` (the kits named, read 2026-12-22).
 - [required] The arc is drawn at one fixed angle; the motion is the token pair (*Tokens*) (figma-standard rule 52). Figma's prototype can loop rotation between frames with Smart animate, which "takes the layer's rotation and orientation into account" and lists "Loading sequences" among its uses ([Figma Smart animate](https://help.figma.com/hc/en-us/articles/360039818874-Smart-animate-layers-between-frames)), fired by an "After delay" trigger ([Figma prototype triggers](https://help.figma.com/hc/en-us/articles/360040035834-Prototype-triggers)); that loop serves a prototype only.
 
 **Properties**
-- [moderate] No properties beyond `Size` for a bare spinner. A spinner with text beside it (Carbon's inline loader) exposes the text as a property (`Label`) revealed by `Show label` (figma-standard rules 5, 21 and 37); Carbon's set reads a `Loading message` layer ([Carbon Loading Code Connect](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Loading/Loading.figma.ts)).
+- [moderate] No properties beyond `Size` for a bare spinner. A spinner with text beside it (Carbon's inline loader) exposes the text as a property (`Label`) revealed by `Show label` (figma-standard rules 5, 21 and 37); Carbon's set reads a `Loading message` layer ([Carbon Loading Code Connect](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Loading/Loading.figma.ts)). Fluent places the label by a `Layout` axis (after, before, above, below) and Codex shows it by a `Label` boolean (the Fluent 2 and Codex kits, read 2026-12-22).
+- [moderate] An appearance axis for use on dark or brand fills: Atlassian `appearance` (`inherit`, `inverted`), Fluent `Style` (`Primary (Default)`, `Subtle`) (the Atlassian and Fluent 2 kits, read 2026-12-22).
 - [required] Its description says the spinner is hidden from screen readers and the page carries the status text (figma-standard rule 25 for a real description).
 
 **Variants and states**
 - [required] `Size` with t-shirt values, largest first (figma-standard rule 6); Primer's Figma `size` maps `small`, `medium`, `large` one to one ([Primer Spinner Code Connect](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.figma.tsx)).
-- [strong] No `State` axis and no `Animated` boolean: the spinner is not interactive (figma-standard rules 36 and 39 ask states and focus of interactive components only), and motion Figma cannot show gets no axis (figma-standard rule 52). Primer's and MUI's code take no state for it (sources above).
-- [weak] Success and error after the wait are not spinner variants; a component that owns the sequence (Carbon's `InlineLoading`, with `Active`, `Error`, `Finished` and `Inactive`) is its own set, as [button: *In Figma*](button.md#in-figma) says of the button.
+- [contested] **How many sizes, in which order.** Carbon two (axis `Spinner`: `Large`, `Small`), Primer three smallest first, PatternFly four (`sm` to `xl`), Atlassian five with their pixels (`xsmall (12px)` to `xlarge (96px)`), Elastic five largest first, Fluent eight (the kits named, read 2026-12-22). figma-standard rule 6 departs from the kits that list smallest first.
+- [contested] **Animation frames as an axis.** Elastic draws `Keyframe` `1` to `4`, Material `Step`, Codex's indicator `Status` `1` to `4`; Atlassian keeps eight keyframes in a private set; Carbon, Fluent, Primer and PatternFly draw one still (the kits named, read 2026-12-22). figma-standard rule 52 departs from the first three: motion is code's.
+- [strong] No `State` axis and no `Animated` boolean: the spinner is not interactive (figma-standard rules 36 and 39 ask states and focus of interactive components only), and motion Figma cannot show gets no axis (figma-standard rule 52). Primer's and MUI's code take no state for it (sources above), and no kit read draws one (the kits in *Sources*, read 2026-12-22).
+- [weak] Success and error after the wait are not spinner variants; a component that owns the sequence (Carbon's `InlineLoading`, with `Active`, `Error`, `Finished` and `Inactive`) is its own set, as [button: *In Figma*](button.md#in-figma) says of the button. Carbon's kit draws `Inline loading` as such a set (the Carbon kit, read 2026-12-22).
 
 **Tokens**
 - [required] Arc and track colours, stroke weight and each size are bound to semantic variables (figma-standard rules 24 and 29); the arc meets WCAG 1.4.11 against its surface in every mode.
+- [strong] The arc binds a brand or interactive colour: Carbon `interactive`, Fluent `Brand/Stroke/1/Rest`, PatternFly `border/color/brand/default`; Atlassian's binds `color/icon/subtle` (the kits named, read 2026-12-22).
 - [moderate] The rotation's duration and easing are motion tokens meant for code only, which figma-standard rule 42 asks a ruling to record; Primer's spinner turns on `--base-duration-1000` and `--base-easing-linear` ([Primer Spinner styles](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.module.css)).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists `Size`, and a `size` value with no frame shows in the parity report.
 - *Judgement*: does the description say where the status text lives?
 
-**Sources.** Primer's and Carbon's Code Connect files for the Figma names; Figma's help centre for what a prototype can animate, read November 2026.
+**Sources.** The Carbon, Atlassian, Fluent 2, Primer, PatternFly, Elastic, Codex and Material 3 kits, read 2026-12-22. Primer's and Carbon's Code Connect files for how their kits map to code; Figma's help centre for what a prototype can animate, read November 2026.
 
 ## Alignment with code
 
@@ -201,14 +206,14 @@ A spinner is a small turning ring that says work is under way here, now, with no
 - [required] Reduced motion is a state the code reaches from the system preference and no frame shows (figma-standard rule 52); the project's ruling (*Motion and reduced motion*) names what it looks like.
 
 **Differences**
-- [moderate] Carbon draws `Loading` and `InlineLoading` as one Figma component whose `Size` axis has an `Inline` value; Code Connect turns `Size=Inline` into `InlineLoading` with `State` mapped to `status`, and the other sizes into `Loading` ([Carbon Loading Code Connect](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Loading/Loading.figma.ts)). One Figma set for two code components is a departure the mapping has to carry; a kit that draws what its code renders splits them where the code does (figma-standard rule 51).
+- [moderate] Carbon's kit draws `Loading` (axis `Spinner`: `Large`, `Small`) and `Inline loading` (`Size=Inline`, `State`) as two sets (the Carbon kit, read 2026-12-22). Its one Code Connect file reads `Size=Inline` as `InlineLoading`, with `State` mapped to `status`, and `Size=Small` as `Loading` `small`; the kit's `Loading` has no `Size` axis ([Carbon Loading Code Connect](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Loading/Loading.figma.ts)). A kit that draws what its code renders splits them where the code does (figma-standard rule 51).
 - [weak] MUI's numeric `size` has no Figma counterpart beyond sample frames; where a project uses it, the sizes it uses are named here.
 
 **Check**
 - *Script*: the component contract lists `Size` and the code's props; a size with no partner and no line under *Differences* is a finding (design-code-parity).
 - *Judgement*: is every frame a size the code has, and does every motion value come from a token?
 
-**Sources.** Primer, Carbon, MUI and Spectrum source and Code Connect files as linked, read November 2026.
+**Sources.** Primer, Carbon, MUI and Spectrum source and Code Connect files as linked, read November 2026, and the kits in [In Figma](#in-figma), read 2026-12-22.
 
 ## In code
 

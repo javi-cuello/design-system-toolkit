@@ -68,11 +68,14 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 **Layers**
 - [required] Auto layout throughout. `Switch` is the control alone, the `Track` holding its `Thumb`. `Switch field` holds the label column, a `Switch` instance, the state text and the save status line, in the order the project's layout puts them; the label wraps and the field grows with it (figma-standard rule 33). No group set: a list of switches is a layout, under a `fieldset` and `legend` where it shares a heading ([forms: *Form structure*](../patterns/forms.md#form-structure)). The split follows the code's ([Alignment with code](#alignment-with-code)).
 - [required] Each layer is named for its role, the same in every variant: in `Switch`, `Track` and `Thumb`; in `Switch field`, `Label`, `Description`, the nested `Switch`, `State text` (holding the on and off labels) and `Save status` (figma-standard rule 10); the two text names stay apart, so neither means both.
+- [strong] Kits draw the bare control as a part inside the labelled one. Carbon nests a private `_Toggle item`, Primer `_ToggleSwitch`, Fluent 2 `.SwitchBase` (the kits named, read 2026-12-22).
+- [contested] Kits name the thumb differently: `Thumb` in Fluent 2, `Handle` in Material 3 and Primer, `Dot` in Atlassian (the kits named, read 2026-12-22). The project's code names it (figma-standard rule 10); Radix's part is `Switch.Thumb`.
 - [required] The thumb's position comes from the track's auto-layout alignment (start for off, end for on), never a fixed x, so a right-to-left page mirrors which end means on, where the project mirrors (figma-standard rule 50).
 
 **Properties**
 - [required] `Switch field` has `Label` as a text property and `Show description` directly above a `Description` text property (figma-standard rules 5, 21 and 37).
-- [required] The state text, where the library draws it, sits on `Switch field`, revealed by a `Show state text` boolean directly above two text properties, `On label` and `Off label`, in sentence case for the code's props (Primer's `buttonLabelOn` and `buttonLabelOff`, Carbon's `labelB` and `labelA`), so a project can say "Show" and "Hide" (figma-standard rules 5, 18, 21 and 37).
+- [required] The state text, where the library draws it, sits on `Switch field`, revealed by a `Show state text` boolean directly above two text properties, `On label` and `Off label`, in sentence case for the code's props (Primer's `buttonLabelOn` and `buttonLabelOff`, Carbon's `labelB` and `labelA`), so a project can say "Show" and "Hide" (figma-standard rules 5, 18, 21 and 37). Carbon's kit draws one `State text` property under `Show value`, not two. Primer's draws one `On` text layer (the Carbon and Primer kits, read 2026-12-22).
+- [moderate] Where the text sits is drawn as an axis. Fluent 2's `Layout` puts the label after, before or above the switch. Primer's `label position` puts the state text at the start or end (the Fluent 2 and Primer kits, read 2026-12-22).
 
 **Variants and states**
 - [required] On is a True/False axis named after the code's `checked`, `False` first (figma-standard rules 1, 21 and 56).
@@ -80,8 +83,8 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - [required] Loading is the last `State` value where the project saves switches live, never a boolean beside the states (figma-standard rule 58); Primer's switch carries a `loading` prop and a `loadingLabel` announced after `loadingLabelDelay` ([Primer ToggleSwitch source](https://github.com/primer/react/blob/main/packages/react/src/ToggleSwitch/ToggleSwitch.tsx)), and [switch (toggle): *How*](#switch-toggle) asks for a pending state. Whether the library needs it is figma-standard rule 36's judgement.
 - [required] The field owns its switch's state: it sets the nested `Switch`'s variant from its own axes, `Loading` included, and does not expose the instance (figma-standard rule 7), as [checkbox: *In Figma*](checkbox.md#in-figma) sets out.
 - [required] On and off differ by the thumb's position as well as colour (WCAG 1.4.1).
-- [weak] `Size` only where the code has sizes: Primer ships `small` and `medium`, MUI `small` and `medium` ([MUI Switch source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Switch/Switch.js)); t-shirt values, largest first (figma-standard rule 6).
-- [weak] No `Validation` axis: a switch applies at once outside a submitted form, so nothing validates it; a failed save is the `Save status` line and the switch's return to its old state ([switch (toggle): *How*](#switch-toggle)). `Checked` sits beside `State`, not on it, for the reason [checkbox: *In Figma*](checkbox.md#in-figma) gives.
+- [strong] `Size` only where the code has sizes: Primer ships `small` and `medium`, MUI `small` and `medium` ([MUI Switch source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Switch/Switch.js)). Carbon's kit draws `Default` and `Small`, Atlassian's `regular` and `large`. Material 3, Fluent 2 and Cloudscape draw one size (the kits named, read 2026-12-22); t-shirt values, largest first (figma-standard rule 6).
+- [strong] No `Validation` axis: none of the six kits read draws a switch in error. A switch applies at once outside a submitted form, so nothing validates it; a failed save is the `Save status` line and the switch's return to its old state ([switch (toggle): *How*](#switch-toggle)). `Checked` sits beside `State`, not on it, for the reason [checkbox: *In Figma*](checkbox.md#in-figma) gives.
 
 **Tokens**
 - [required] The switch and its field are bound as figma-standard rules 24, 28 and 29 ask, the label, state text and save status in text-role tokens.
@@ -93,7 +96,7 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - *Script*: figma-components-audit runs the rules cited above on the set; the contract lists `Checked`, `Size` and `Loading`, so an axis or value with no code counterpart shows in the parity report.
 - *Judgement*: with colour removed, can a designer still tell on from off?
 
-**Sources.** Primer and Carbon for the parts and property names; React Aria and MUI for the control and field split; MUI for sizes; figma-standard rules 58 and 48 for Loading and the thumb's token.
+**Sources.** The Carbon, Atlassian, Cloudscape, Material 3, Fluent 2 and Primer kits, read 2026-12-22. PatternFly's switch page holds no component set, and the USWDS, Elastic and Codex kits were not read for it. Primer and Carbon for the parts and property names; React Aria and MUI for the control and field split; MUI for sizes; figma-standard rules 58 and 48 for Loading and the thumb's token.
 
 ## Alignment with code
 
@@ -124,17 +127,17 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - [moderate] React Aria sets the states as data attributes (`data-selected`, `data-hovered`, `data-pressed`, `data-focus-visible`; [React Aria Switch.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Switch.tsx)), as [checkbox: *Alignment with code*](checkbox.md#alignment-with-code) describes.
 
 **Differences**
-- [required] Loading is a `State` value where code has a `loading` prop, as on the button (figma-standard rule 58); Primer's own kit draws it the same way, its `state=loading` read as `loading` ([Primer ToggleSwitch.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/ToggleSwitch/ToggleSwitch.figma.tsx)).
+- [required] Loading is a `State` value where code has a `loading` prop, as on the button (figma-standard rule 58); Primer's own kit draws it the same way, its `state=loading` read as `loading` ([Primer ToggleSwitch.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/ToggleSwitch/ToggleSwitch.figma.tsx)). Atlassian's kit departs, drawing `isLoading` as a True/False axis beside its `state` (the Primer and Atlassian kits, read 2026-12-22).
 - [weak] No `Validation` axis, though React Aria's `SwitchField` takes `isInvalid` ([React Aria Switch.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Switch.tsx)): a switch that applies at once has nothing to validate, the reason [In Figma](#in-figma) gives.
 - [required] The state text sits on `Switch field`, where Primer renders it inside `ToggleSwitch` and maps a `label position` of start or end to `statusLabelPosition` ([Primer ToggleSwitch.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/ToggleSwitch/ToggleSwitch.figma.tsx)): the field owns the nested switch and exposes none of its properties, so text a designer sets lives on the field (figma-standard rule 7).
-- [required] `Disabled` is an axis of its own where Carbon's kit folds it into `State` (`State=Disabled`, and its `Read-only`), for the reason [checkbox: *Alignment with code*](checkbox.md#alignment-with-code) gives (figma-standard rule 1).
-- [moderate] `Checked` is the code's most common name; Carbon's kit says `Toggled` for `defaultToggled`, and React Aria's prop is `isSelected` ([In code: *Props*](#in-code)); the mapping row joins them (figma-standard rule 21).
+- [required] `Disabled` is an axis of its own where Carbon's kit folds it into `State` (`State=Disabled`, and its `Read-only`), for the reason [checkbox: *Alignment with code*](checkbox.md#alignment-with-code) gives (figma-standard rule 1). Atlassian (`isDisabled`), Cloudscape (`Enabled`) and Primer's `_ToggleSwitch` (`disabled`) draw it apart. Material 3 and Fluent 2 fold it into state; Cloudscape draws `Read-only` apart too (the kits named, read 2026-12-22).
+- [moderate] `Checked` is the code's most common name; Carbon's kit says `Toggled` for `defaultToggled`, and React Aria's prop is `isSelected` ([In code: *Props*](#in-code)). Atlassian's kit draws `isChecked`, Fluent 2's `Checked` and Primer's `checked`. Cloudscape and Material 3 draw `Selected` (the kits named, read 2026-12-22); the mapping row joins them (figma-standard rule 21).
 
 **Check**
 - *Script*: the component contract lists both sets beside the code's components and props; a `Loading` value with no `loading` prop, or a field on a library with none, shows in the parity report (design-code-parity).
 - *Judgement*: on the project's element, does the stylesheet read on and off from what the element sets (`:checked`, `aria-checked` or `data-state`)?
 
-**Sources.** React Aria, MUI, Radix, Primer and Carbon source and Code Connect files as linked; the HTML standard for `:checked`; figma-standard rule 58 for Loading.
+**Sources.** The Carbon, Atlassian, Cloudscape, Material 3, Fluent 2 and Primer kits, read 2026-12-22. React Aria, MUI, Radix, Primer and Carbon source and Code Connect files as linked; the HTML standard for `:checked`; figma-standard rule 58 for Loading.
 
 ## In code
 

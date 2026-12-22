@@ -129,12 +129,16 @@ A search input is the one-line field a person types a query into, to search a si
 **Properties**
 - [required] `Value`, `Placeholder` and `Label` are text properties (figma-standard rules 21 and 37); the clear and submit buttons are icon-only, named as figma-standard rule 40 says.
 - [weak] `Has value` shows `Value` or `Placeholder`, as on the text input, and drives the clear button: `True` shows it, `False` hides it, so there is no separate `Show clear button` that could show a clear button on an empty field; figma-standard rule 30 has the property drive the layers it names.
-- [weak] `Show submit button` where the project has both submitted and instant searches; `Show label` where it shows a visible label in some places.
+- [contested] **The clear button: driven by the value, or a boolean of its own.** Carbon shows its `Clear icon` from the `Filled` state. PatternFly draws a `Show close button` boolean beside its `Filled` states; Fluent's SearchBox a `Secondary action` boolean; USWDS's search draws no clear button (the Carbon, PatternFly, Fluent and USWDS kits, read 2026-12-22).
+- [moderate] `Show submit button` where the project has both submitted and instant searches. PatternFly draws `Show submit button` as a variant axis; USWDS's search always holds its button (the PatternFly and USWDS kits, read 2026-12-22).
+- [weak] `Show label` where the project shows a visible label in some places. Carbon's default search, Fluent's, PatternFly's and Material 3's draw no label; Carbon's fluid search draws one (the same kits, read 2026-12-22).
 
 **Variants and states**
 - [required] Axes in the order `Size → Has value → Disabled → State` (figma-standard rule 1); `Disabled` pairs as figma-standard rules 2 and 3 set; `State` runs `Rest → Focus → Hover`, as on the text input ([text input: *In Figma*](text-input.md#in-figma); figma-standard rule 4).
-- [weak] No `Validation` axis by default: a search query is not validated, and Carbon's kit draws no error (Code Connect file above). A project whose search rejects input adds it as the text input has it.
-- [weak] No `Open` state: suggestions are the combobox's popup ([when a search becomes a combobox](#when-a-search-becomes-a-combobox)). Carbon's `Expandable` and `Expanded` are drawn only where the project ships `ExpandableSearch`, as a set of its own (Carbon Search.figma.ts, above).
+- [contested] **Filled as a `State` value or its own axis.** Carbon's default search puts `Filled` on `State`; PatternFly multiplies it there (`Filled - Hover`, `Filled - Clicked`). Carbon's fluid search draws `Text filled` beside `State`; Fluent's SearchBox draws neither (the Carbon, PatternFly and Fluent kits, read 2026-12-22). A `State` value cannot draw a focused field with a value, which `Has value` can.
+- [strong] No `Validation` axis by default: a search query is not validated. Carbon's, Fluent's, PatternFly's, Material 3's and USWDS's search sets draw no error (the five kits, read 2026-12-22). A project whose search rejects input adds it as the text input has it.
+- [weak] No `Open` state: suggestions are the combobox's popup ([when a search becomes a combobox](#when-a-search-becomes-a-combobox)).
+- [contested] **The expandable search: axes on the set, or a set of its own.** Carbon's kit draws `Expandable` and `Expanded` axes on its one search set; PatternFly draws `Expandable Search input` as a set of its own (the Carbon and PatternFly kits, read 2026-12-22). Code ships `ExpandableSearch` apart in Carbon (Carbon Search.figma.ts, above), so a project draws it only where it ships one.
 - [required] Sizes match the bar's controls (figma-standard rule 6).
 
 **Tokens**
@@ -145,7 +149,7 @@ A search input is the one-line field a person types a query into, to search a si
 - *Script*: figma-components-audit runs the rules cited above; the contract lists `Has value`, `Disabled` and `Size` for the parity report.
 - *Judgement*: can a designer draw a clear button on an empty field? They should not be able to.
 
-**Sources.** Carbon's Code Connect files for the kit's properties; the text input page for the shared axes.
+**Sources.** The Carbon, PatternFly, Fluent 2, Material 3 and USWDS kits, read 2026-12-22; Carbon's Code Connect files; the text input page for the shared axes. Cloudscape draws search as a `Search` boolean on its `Input (Atom)`, and Primer's `TextInput` holds a magnifier as its leading visual; neither draws a search set.
 
 ## Alignment with code
 

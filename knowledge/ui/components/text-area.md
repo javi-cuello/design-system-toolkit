@@ -94,14 +94,15 @@ A text area takes free text longer than one line: a description, a message, a re
 
 **Properties**
 - [required] `Label`, `Value`, `Placeholder`, `Description`, `Count` and `Error message` are text properties; `Show description` and `Show count` sit directly above what they reveal (figma-standard rules 5, 21 and 37).
-- [moderate] `Has value` and `Show label` as on the text input: Primer's `text type` and `label?` ([Primer Textarea.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Textarea/Textarea.figma.tsx)), Carbon's `Text filled` and `Show label` ([Carbon TextArea.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextArea/TextArea.figma.ts)).
+- [moderate] `Has value` and `Show label` as on the text input: Primer's `text type` and `label?` ([Primer Textarea.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Textarea/Textarea.figma.tsx)), Carbon's `Text filled` and `Show label` ([Carbon TextArea.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextArea/TextArea.figma.ts)). Atlassian puts `filled` on `state` and draws no label, its `<Field>` set holding it; Fluent's Textarea draws neither (the Primer, Carbon, Atlassian and Fluent kits, read 2026-12-22).
 - [required] The resize handle is drawn always or never, as the code renders it (figma-standard rule 51), and becomes a property only where the code lets some text areas resize and not others. The property then takes the code prop's shape (figma-standard rule 56), such as one `Resize` axis valued as Primer's `resize` enum, `None`, `Both`, `Horizontal` and `Vertical` ([Primer Textarea.tsx](https://github.com/primer/react/blob/main/packages/react/src/Textarea/Textarea.tsx)).
-- [moderate] No kit read draws the resize handle as a property: the Primer and Carbon Code Connect files read none (sources above).
+- [contested] **The resize handle: always drawn, or a boolean.** Fluent's Textarea draws a `Show resize handler` boolean. Primer (`grip`) and USWDS (`Resize handle`) draw it as a fixed layer; Carbon's text area draws none (the Fluent, Primer, USWDS and Carbon kits, read 2026-12-22). No kit draws Primer's `resize` enum as an axis.
 
 **Variants and states**
 - [required] The text input's axes and order, `Has value → Validation → Disabled → State` (`Read-only` a `State` value where the code has it), without `Size` unless the code has one (figma-standard rules 1 to 3; [text input: *In Figma*](text-input.md#in-figma)).
 - [weak] Over the limit is `Validation=Error` with the count in the error style, not a value of its own: Primer turns over-limit into its error status (source above).
-- [weak] No `Size` axis by default: none of Primer, Carbon or React Aria gives its text area a size prop (sources above); rows set its height in code.
+- [contested] **Validation and Disabled beside `State` or on it**, as on the text input. Primer draws a `validation` axis (`none`, `error`, `success`), Atlassian `isInvalid` and `isDisabled` booleans. Carbon, Fluent and USWDS put error and disabled on `State` (the five kits, read 2026-12-22); figma-standard rule 57 takes one `Validation` axis.
+- [contested] **A `Size` axis or none.** Primer, Carbon and React Aria give their text areas no size prop (sources above), and the Primer and Carbon kits draw none. Rows set the height in code. Fluent's Textarea draws `Size` (`Small`, `Medium`, `Large`), USWDS `size` (`default`, `large`), Atlassian `isCompact` (the Fluent, USWDS and Atlassian kits, read 2026-12-22). The house draws one only where the code has a size prop.
 
 **Tokens**
 - [required] Tokens follow figma-standard rules 24, 28 and 29; the count's error colour is the error text token.
@@ -111,12 +112,12 @@ A text area takes free text longer than one line: a description, a message, a re
 - *Script*: figma-components-audit runs the rules cited above; the contract lists `Has value`, `Validation`, `Disabled`, `Show count` and any `State=Read-only` for the parity report.
 - *Judgement*: does the drawn height match the rows the code sets?
 
-**Sources.** Primer and Carbon Code Connect files for the kit's properties; the text input page for the shared axes.
+**Sources.** The Primer, Carbon, Atlassian, Fluent 2 and USWDS kits, read 2026-12-22; Primer and Carbon Code Connect files; the text input page for the shared axes. Cloudscape's text area page held no component set.
 
 ## Alignment with code
 
 **Structure**
-- [contested] **Bare control and field**, as on the text input: React Aria's `TextField` hosts a `TextArea` child as it hosts an `Input` ([React Aria TextField.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/TextField.tsx)); Primer's `Textarea` goes inside `FormControl`; Carbon's `TextArea` is always the field, bare through `hideLabel`; MUI's is `TextField multiline` (sources above). Every kit read draws one set with a label boolean, so one `Text area` set with `Show label` follows them ([text input: *Alignment with code*](text-input.md#alignment-with-code) for why).
+- [contested] **Bare control and field**, as on the text input: React Aria's `TextField` hosts a `TextArea` child as it hosts an `Input` ([React Aria TextField.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/TextField.tsx)); Primer's `Textarea` goes inside `FormControl`; Carbon's `TextArea` is always the field, bare through `hideLabel`; MUI's is `TextField multiline` (sources above). Primer's and Carbon's kits draw one set with a label boolean, Atlassian's and Fluent's the bare control (*In Figma*). One `Text area` set with `Show label` follows Primer and Carbon ([text input: *Alignment with code*](text-input.md#alignment-with-code) for why).
 - [strong] A text area is a separate code component from the text input everywhere but MUI ([Overview](#overview)), so it is a separate Figma set, mirroring the code one to one.
 
 **Mapping**

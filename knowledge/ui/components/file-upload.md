@@ -89,16 +89,17 @@ A file upload is the control a person picks files with: the native file input, t
 
 **Layers**
 - [required] Auto layout throughout: `Label`, `Hint`, the `Drop zone` frame holding the trigger (a [button](button.md) instance) and its text, then `Status` and the `Error` message (figma-standard rules 27 and 33).
-- [required] The file list under it is a separate component the set nests or the page places, not a variant of the zone ([upload: the list of uploaded files](../patterns/upload.md#the-list-of-uploaded-files)).
+- [required] The file list under it is a separate component the set nests or the page places, not a variant of the zone ([upload: the list of uploaded files](../patterns/upload.md#the-list-of-uploaded-files)). Carbon's kit draws it as `_File uploader file item`, with uploading, complete and error states, and PatternFly's as `File progress items` (the Carbon and PatternFly kits, read 2026-12-22).
 
 **Properties**
 - [required] `Label`, `Hint` and the zone's text are text properties (figma-standard rules 21 and 37); the trigger's name is its button's text, or, where it shows an icon only, as figma-standard rule 40 says.
-- [weak] `Show drop zone` where the project ships the plain trigger and the zone from one set; Carbon ships them as two components (sources above).
+- [contested] **One set for trigger and zone, or two.** Carbon's code ships them as two components (sources above), but its kit draws one `File uploader` with a `Type` axis, `Default` or `Drag and drop`. PatternFly's kit draws simple and multiple upload as separate sets; Cloudscape's draws a `File dropzone` set of its own (all read 2026-12-22). One set takes `Show drop zone` where the project ships both from it.
 
 **Variants and states**
 - [required] Axes in the order `Size → Disabled → State` (figma-standard rule 1), `Disabled` paired as figma-standard rules 2 and 3 set; `State` runs `Rest → Focus → Hover → Drag over` (figma-standard rule 4). A drag-over state is what code marks `data-dragover` or `data-drop-target` ([In code](#in-code)); it has no pseudo-class or ARIA state, so the descriptions skill names it only from a States entry in the project's Component kinds row, and raises a gap without one.
-- [weak] A file chosen (`Has file`, or Carbon's `filenameStatus` of `edit`, `uploading` and `complete`; FileUploader source, above) is an axis only where the zone itself changes; otherwise it is the file list's.
-- [required] Error draws differently from rest (figma-standard rule 31), with the message as a [feedback message](feedback-message.md).
+- [strong] Every kit with a zone draws drag-over: Carbon's drop box as `Hover +Drag` and PatternFly's drag area as `Drag Over`, both on `State`. Cloudscape's `File dropzone` draws it as a False/True `Active drag` axis (the three kits, read 2026-12-22).
+- [strong] A file chosen (`Has file`, or Carbon's `filenameStatus` of `edit`, `uploading` and `complete`; FileUploader source, above) is an axis only where the zone itself changes; otherwise it is the file list's. The kits draw it on the set: Carbon's `Files` boolean, USWDS's `preview`, PatternFly's `Uploaded` states (the three kits, read 2026-12-22).
+- [required] Error draws differently from rest (figma-standard rule 31), with the message as a [feedback message](feedback-message.md). USWDS's `USA File Input` draws `state=error`, PatternFly's simple upload `Invalid upload`, and Carbon's file item an error per file (the three kits, read 2026-12-22).
 
 **Tokens**
 - [required] Bindings follow figma-standard rules 24, 28 and 29; the zone's border meets 3:1 (figma-standard rule 32); component tokens follow figma-standard rule 49 (`Component/File upload/…`).
@@ -107,12 +108,12 @@ A file upload is the control a person picks files with: the native file input, t
 - *Script*: figma-components-audit runs the rules cited above.
 - *Judgement*: is drag-over drawn, and does the zone still show a button a person can press?
 
-**Sources.** Carbon's components for the split; the button page for the trigger.
+**Sources.** The Carbon, Cloudscape, PatternFly and USWDS kits, read 2026-12-22; Carbon's components for the split; the button page for the trigger.
 
 ## Alignment with code
 
 **Structure**
-- [moderate] Code splits what one Figma set may draw: Carbon ships the button uploader and the drop container as two components, React Aria `FileTrigger` and `DropZone` (sources above); GOV.UK ships one component whose script adds the zone. One set with `Show drop zone` maps to the two where the library splits them, recorded in the mapping.
+- [moderate] Code splits what one Figma set may draw: Carbon ships the button uploader and the drop container as two components, React Aria `FileTrigger` and `DropZone` (sources above); GOV.UK ships one component whose script adds the zone. One set with `Show drop zone` maps to the two where the library splits them, recorded in the mapping. Carbon's own kit draws one set over its two components, with a `Type` axis (the Carbon kit, read 2026-12-22).
 
 **Mapping**
 - [required] Each Figma axis maps to one attribute, property or pseudo-class, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
@@ -140,7 +141,7 @@ A file upload is the control a person picks files with: the native file input, t
 - *Script*: the component contract lists the set's axes beside the code's props for the parity report (design-code-parity).
 - *Judgement*: does the drag-over frame match what the code shows while a file is held over it?
 
-**Sources.** Carbon and React Aria source as linked.
+**Sources.** The Carbon kit, read 2026-12-22; Carbon and React Aria source as linked.
 
 ## In code
 

@@ -117,33 +117,39 @@ An accordion stacks headed sections whose content the person opens and closes in
 - [required] `Accordion` holds `Accordion item` parts in an `Items slot`, an item having an Open variant (figma-standard rules 9, 21 and 38).
 - [required] Auto layout throughout; the item's layers are named for their role, `Header` holding `Title` and `Chevron`, then `Panel` (figma-standard rules 10 and 33).
 - [required] The `Chevron` sits at the header's trailing end by auto layout. A library that also offers Carbon's start alignment draws the side as a `Chevron position` variant, `Trailing` first, then `Leading`, never `Left` or `Right` (figma-standard rules 1 and 21).
+- [contested] **The chevron's side in the kits.** Carbon draws `Alignment` with `Start` and `End`, and Fluent 2 `Chevron` with `Before` and `After`, both logical. PatternFly draws `Caret position` with `Right` and `Left`, and Elastic `Arrow display` with `Left`, `Right` and `None` (the kits named, read 2026-12-22). figma-standard rule 21 departs from the physical names.
 - [required] The panel's content is a slot, `Slot`, since a panel holds anything (figma-standard rules 21 and 38).
+- [contested] **Whether the kits draw the group.** Carbon, PatternFly and USWDS draw a group set holding item instances, Carbon's eight of them rather than a slot. Fluent 2, Elastic and Cloudscape draw the item alone (the kits named, read 2026-12-22). The `Items slot` follows figma-standard rule 38.
 
 **Properties**
 - [required] `Title` is a text property, the `title` prop of Carbon (figma-standard rules 21 and 37).
 
 **Variants and states**
 - [strong] On the item, the axes run `Size → Chevron position → Open → Disabled → State`, each where the library draws it; `Open` is a True/False variant, a bare word, `False` first (figma-standard rules 1, 21 and 57); code holds it as a prop beside the states ([*Alignment with code*](#alignment-with-code)).
+- [contested] **Open's name in the kits.** Carbon and Fluent 2 draw `Expanded`, Elastic `Expand` and USWDS `open`, each False/True. PatternFly and Cloudscape make it a `State` value, `Expanded` (the kits named, read 2026-12-22). figma-standard rule 57 departs from these names and from the `State` value: a False/True `Open`.
 - [required] `State` is drawn on the header (figma-standard rules 4, 31 and 39).
-- [contested] `Disabled`: MUI, Carbon and React Aria each offer it on an item; GOV.UK says "Do not disable sections" ([accordions](#accordions)). Where the library draws it, its pairings are figma-standard rule 2's.
+- [contested] `Disabled`: MUI, Carbon and React Aria each offer it on an item; GOV.UK says "Do not disable sections" ([GOV.UK accordion](https://design-system.service.gov.uk/components/accordion/), [accordions](#accordions)). Where the library draws it, its pairings are figma-standard rule 2's. In the kits, Carbon and Fluent 2 draw it as a `State` value and Elastic as its own `Disabled` axis; PatternFly and USWDS draw none (the kits named, read 2026-12-22).
 - [moderate] Each item owns its `Open`, so several can be open at once, as Carbon, NN/g and GOV.UK allow by default ([accordions](#accordions)); the parent cannot set the variant of what fills its slot (figma-standard rule 38).
 - [required] Sizes, where the accordion has them, follow figma-standard rule 6; Carbon's takes `sm`, `md`, `lg`.
+- [moderate] Two kits draw a `Size` axis: Carbon's `Large`, `Medium` and `Small`, and Fluent 2's `Extra large`, `Large`, `Medium` and `Small` (the kits named, read 2026-12-22).
+- [strong] Three kits draw the item's framing as an option: Carbon's `Flush` False/True, PatternFly's `Type` (`Regular`, `Bordered`, `Large Bordered`) and USWDS's `type` (`default`, `bordered`) (the kits named, read 2026-12-22).
 
 **Tokens**
 - [required] `Open` binds its own tokens, as each state does under figma-standard rule 48.
+- [strong] Kits bind the item to tokens: PatternFly its padding, radius and fill; USWDS its button's padding and background, through component tokens; Fluent 2 its radius (the kits named, read 2026-12-22).
 - [required] Where the project has component tokens, they follow figma-standard rule 49, e.g. `Component/Accordion/Header/background-hover`.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on both sets.
 - *Judgement*: does a closed accordion still show the page's structure at a glance?
 
-**Sources.** MUI, Carbon and React Aria for Disabled (their open props are in *Alignment with code*); GOV.UK against Disabled. The panel is a slot by figma-standard rule 38.
+**Sources.** The Carbon, Fluent 2, PatternFly, USWDS, Cloudscape and Elastic kits, read 2026-12-22 (Cloudscape's as `Expandable section`); the Codex kit was not read. MUI, Carbon and React Aria for Disabled (their open props are in *Alignment with code*); GOV.UK against Disabled. The panel is a slot by figma-standard rule 38.
 
 ## Alignment with code
 
 **Structure**
 - [contested] Libraries disagree on the parts. Two components, the header a `title` prop: Carbon's `Accordion` and `AccordionItem` ([Carbon AccordionItem source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Accordion/AccordionItem.tsx)). Compound parts: Radix's `Root`, `Item`, `Header`, `Trigger` and `Content` ([Radix Accordion source](https://github.com/radix-ui/primitives/blob/main/packages/react/accordion/src/accordion.tsx)), React Aria's `DisclosureGroup`, `Disclosure`, a `Heading` holding a `Button slot="trigger"`, and `DisclosurePanel` ([React Aria Disclosure source](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Disclosure.tsx)), and MUI's `Accordion`, `AccordionSummary` and `AccordionDetails` ([MUI AccordionSummary types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/AccordionSummary/AccordionSummary.d.ts)).
-- [weak] The kits draw the two-component form whichever the code takes: Carbon's connects `Accordion` and `AccordionItem`, drawing neither the header nor the panel as a set of its own ([Carbon AccordionItem.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Accordion/AccordionItem.figma.ts)). `Header` and `Panel` here are layers of the item ([In Figma](#in-figma)), whichever parts the code splits them into.
+- [contested] Kits split on the two-component form whichever the code takes. Carbon, PatternFly and USWDS draw a group and an item, and Fluent 2, Elastic and Cloudscape the item alone (the kits named, read 2026-12-22). None draws the header or the panel as a set of its own; Carbon's connects `Accordion` and `AccordionItem` ([Carbon AccordionItem.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Accordion/AccordionItem.figma.ts)). `Header` and `Panel` here are layers of the item ([In Figma](#in-figma)), whichever parts the code splits them into.
 - [required] A lone section needs no group: a `details` and its `summary`, whose only attributes are `open` and `name` ([HTML `details`](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element)).
 
 **Mapping**
@@ -171,13 +177,15 @@ An accordion stacks headed sections whose content the person opens and closes in
 
 **Differences**
 - [weak] `Size` and `Chevron position` live on the item here, as in Carbon's kit, where code sets them once on the group: Carbon's `Accordion` takes `size`, `align` and `isFlush`, and its Code Connect reads them from the first item ([Carbon Accordion.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Accordion/Accordion.figma.ts)). The parent cannot set the variant of what fills its slot (figma-standard rule 38).
-- [required] The chevron's side is a `chevron-position` attribute, not Carbon's `align`, which code-standard rule 10 bars as a presentational attribute; Carbon's kit names the axis `Alignment` with `Left` (same source), this page `Chevron position` with `Leading` (figma-standard rule 21).
+- [required] The chevron's side is a `chevron-position` attribute, not Carbon's `align`, which code-standard rule 10 bars as a presentational attribute; Carbon's kit names the axis `Alignment` with `Start` and `End`, this page `Chevron position` with `Leading` (figma-standard rule 21).
+- [weak] Carbon's Code Connect still maps an `Alignment` value `Left` to `start`, a value its item no longer draws; only its skeleton sets keep `Left` and `Right` ([Carbon Accordion.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Accordion/Accordion.figma.ts); the Carbon kit, read 2026-12-22).
+- [weak] Carbon's kit names Open `Expanded` and makes Disabled a `State` value; its Code Connect maps them to `open` and `disabled` ([Carbon AccordionItem.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Accordion/AccordionItem.figma.ts)). figma-standard rule 57 keeps Open a False/True property, and this page draws `Disabled` apart from `State` ([In Figma](#in-figma)).
 
 **Check**
 - *Script*: the component contract lists every Figma axis and property of `Accordion` and `Accordion item` beside the props of the group and the item; a row in one with no partner in the other, and no line under *Differences*, is a finding (design-code-parity).
 - *Judgement*: could a developer build every frame from the open state, `disabled` and the browser's states alone, and is there an open item that is hovered and focused?
 
-**Sources.** Carbon, Radix, React Aria and MUI source and Code Connect files as linked, read for the parts, who owns Open and the combinations code cannot reach; the HTML standard for `details`, its `open` and its `name`.
+**Sources.** Carbon, Radix, React Aria and MUI source and Code Connect files as linked, and the Carbon, Fluent 2, PatternFly, USWDS, Cloudscape and Elastic kits, read 2026-12-22, read for the parts, who owns Open and the combinations code cannot reach; the HTML standard for `details`, its `open` and its `name`.
 
 ## In code
 
