@@ -8,7 +8,7 @@ import { byCodePoint } from '../shared/output.mjs';
 import { STORED_GAPS } from './stored-state.mjs';
 import { UNDRAWN } from './geometry.mjs';
 import { mechanismEntries, causes, leftLabel, fieldOf } from './eval-causes.mjs';
-import { derivedOnly, isSame, unaccepted, isStrict, identifiedNote, unsaidNote, isSameApartFromForeign, isSameApartFromLibrary, notStrictOf, notStrictWhy, isSameApartFromSkipped } from './eval-compare.mjs';
+import { derivedOnly, isSame, unaccepted, isStrict, identifiedNote, unsaidNote, isSameApartFromForeign, isSameApartFromLibrary, notStrictOf, notStrictWhy, isSameApartFromSkipped, measuredIn } from './eval-compare.mjs';
 import { roundLines } from './eval-legs.mjs';
 
 /* Where a measure is worse than the counts it is held to, one row each: { leg, component, was, now, fresh } (fresh:
@@ -234,11 +234,11 @@ export const keptUnmeasured = (was, legs) => Object.fromEntries(Object.entries(u
 /* Each component's causes, per leg, as --accept keeps them beside the counts (accepted-causes.json), so --diff can say
    which causes a count moved by. { leg: { component: { cause: rows } } } */
 export const causesOf = (legs) => Object.fromEntries(Object.entries(legs).flatMap(([leg, cs]) => {
-  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, causes(x.rows, x.combinations)]))]];
-  const left = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.left);
+  const measured = measuredIn(cs), out = [[leg, Object.fromEntries(measured.map(([c, x]) => [c, causes(x.rows, x.combinations)]))]];
+  const left = measured.filter(([, x]) => x.left);
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, causes(x.left, x.combinations)]))]);
   // the strict count's causes: the rows', each gap's rows left to code, each rule's fields assisted
-  const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
+  const tagged = measured.filter(([, x]) => x.assisted);
   const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) { const k = `${leftLabel(r.gap)}: ${r.gap}`; o[k] = (o[k] || 0) + 1; } for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; for (const u of x.unsaid || []) o[`unsaid: ${u.kind}`] = (o[`unsaid: ${u.kind}`] || 0) + 1; return o; };
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictOf(x)]))]);
   return out;

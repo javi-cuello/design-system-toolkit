@@ -85,6 +85,32 @@ export function unionTree(a, b) {
 }
 /* How many drawn screens one read back asks for. */
 export const READ_BATCH = 2;
+/* The drawn screens read back and each compared with its stored one; templateNotes: what drawing their templates said. */
+async function comparedBack(drawn, readBack, templateNotes) {
+  const results = [];
+  // (in batches: a whole file's screens read in one call ran past Figma's execution deadline in its cloud, 54 screens,
+  // 2026-12-11, every drawing done and none compared)
+  const payload = { screens: [], _meta: { notFound: [] } }, unreadWhy = new Map();
+  for (let i = 0; i < drawn.length; i += READ_BATCH) {
+    // (a batch Figma does not answer in time: its screens unread, said, the rest read on; six of a project's larger
+    // screens outran the bridge's ten minutes and the run was lost, 2026-12-11)
+    const ids = drawn.slice(i, i + READ_BATCH).map((d) => d.id);
+    let part = null; try { part = await readBack(ids); } catch (e) { for (const id of ids) unreadWhy.set(id, String(e && e.message || e).split('\n')[0].slice(0, 160)); continue; }
+    payload.screens.push(...((part && part.screens) || [])); payload._meta.notFound.push(...((part && part._meta && part._meta.notFound) || []));
+  }
+  const notFound = (payload && payload._meta && payload._meta.notFound) || [];
+  for (const d of drawn) {
+    const back = ((payload && payload.screens) || []).find((x) => x.id === d.id);
+    if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing }); continue; }
+    const c = await compareScreen(d.screen, back.tree, { handWords: d.handWords });
+    // (a binding Figma will not take on that layer, its value drawn in its place and said by the drawing: listed apart
+    // as Figma's, never as the drawing's difference (a text's maxWidth))
+    const refusedHere = (w) => typeof w.library === 'string' && typeof w.drawn === 'number' && [...d.missing, ...templateNotes].some((m) => m.startsWith(`${w.library} on `) && m.includes(`'s ${w.at.split('.').pop()} (`) && m.includes(`its value ${w.drawn} drawn unbound`));
+    const figmaRefused = c.rows.filter(refusedHere);
+    results.push({ screen: d.screen.id, frame: d.id, ...c, rows: c.rows.filter((w) => !figmaRefused.includes(w)), ...(figmaRefused.length && { figmaRefused }), missing: d.missing });
+  }
+  return results;
+}
 export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, saveVersion = null, log = console.log } = {}) {
   if (redrawTemplates && inPlace) return { refused: '--redraw-templates rebuilds a template with content, which drops its instances\' overrides: in a copy only, never with --in-place' };
   const { screenTargetRefusal } = await import('./to-figma.mjs');
@@ -166,30 +192,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   // read back, all at once by id, and compared
-  const results = [];
-  if (drawn.length && readBack) {
-    // (in batches: a whole file's screens read in one call ran past Figma's execution deadline in its cloud, 54 screens,
-    // 2026-12-11, every drawing done and none compared)
-    const payload = { screens: [], _meta: { notFound: [] } }, unreadWhy = new Map();
-    for (let i = 0; i < drawn.length; i += READ_BATCH) {
-      // (a batch Figma does not answer in time: its screens unread, said, the rest read on; six of a project's larger
-      // screens outran the bridge's ten minutes and the run was lost, 2026-12-11)
-      const ids = drawn.slice(i, i + READ_BATCH).map((d) => d.id);
-      let part = null; try { part = await readBack(ids); } catch (e) { for (const id of ids) unreadWhy.set(id, String(e && e.message || e).split('\n')[0].slice(0, 160)); continue; }
-      payload.screens.push(...((part && part.screens) || [])); payload._meta.notFound.push(...((part && part._meta && part._meta.notFound) || []));
-    }
-    const notFound = (payload && payload._meta && payload._meta.notFound) || [];
-    for (const d of drawn) {
-      const back = ((payload && payload.screens) || []).find((x) => x.id === d.id);
-      if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing }); continue; }
-      const c = await compareScreen(d.screen, back.tree, { handWords: d.handWords });
-      // (a binding Figma will not take on that layer, its value drawn in its place and said by the drawing: listed apart
-      // as Figma's, never as the drawing's difference (a text's maxWidth))
-      const refusedHere = (w) => typeof w.library === 'string' && typeof w.drawn === 'number' && [...d.missing, ...templateNotes].some((m) => m.startsWith(`${w.library} on `) && m.includes(`'s ${w.at.split('.').pop()} (`) && m.includes(`its value ${w.drawn} drawn unbound`));
-      const figmaRefused = c.rows.filter(refusedHere);
-      results.push({ screen: d.screen.id, frame: d.id, ...c, rows: c.rows.filter((w) => !figmaRefused.includes(w)), ...(figmaRefused.length && { figmaRefused }), missing: d.missing });
-    }
-  }
+  const results = drawn.length && readBack ? await comparedBack(drawn, readBack, templateNotes) : [];
   return { into, reference, drawn: drawn.length, failed, results };
 }
 

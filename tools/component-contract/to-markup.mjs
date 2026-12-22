@@ -119,6 +119,11 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const fix = (g) => (gone.get(g) ? `move it into ${rel(path.join(dir, gone.get(g)))}` : 'delete it');
   const left = only.length || draft ? [] : [...gone.keys()].flatMap((g) => leftIn(g).map((f) => ({ g, f, ours: generated(f) })));
   const leftSaid = ({ g, f, ours }) => (ours ? `${rel(f)} was generated and ${fate(g)}: to-markup removes it` : `${rel(f)} is hand-written and ${fate(g)}: ${fix(g)}`);
+  // a component's files as this project takes them, `into` its folder: --check compares them, a run writes them
+  const filesIn = (into, folder, c) => {
+    const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
+    return filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: settingsOf(folder), settingsOf });
+  };
   // --check reads only: red on a generated file that differs from what its contract generates now, and on anything
   // left in a gone folder (code-standard rule 23)
   if (check) {
@@ -126,8 +131,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     try {
       for (const [folder, c] of jobs) {
         const into = path.join(dir, folder);
-        const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
-        const files = filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: settingsOf(folder), settingsOf });
+        const files = filesIn(into, folder, c);
         for (const [f, body] of Object.entries(files)) { const file = path.join(into, f); if (fs.existsSync(file) && generated(file) && fs.readFileSync(file, 'utf8') !== body) stale.push(`${rel(file)} differs from what the contract generates`); }
       }
     } catch (e) { fail(e.message); }
@@ -156,8 +160,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     for (const [folder, c] of jobs) {
       if (!folder) fail(`${c.component}: its name makes no folder`);
       const into = path.join(dir, folder);
-      const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
-      const files = filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: settingsOf(folder), settingsOf });
+      const files = filesIn(into, folder, c);
       fs.mkdirSync(into, { recursive: true });
       for (const [f, body] of Object.entries(files)) write(path.join(into, f), body);
     }

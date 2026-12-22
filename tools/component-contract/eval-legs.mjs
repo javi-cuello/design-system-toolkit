@@ -11,7 +11,7 @@ import { ADOPT, chooseRoute } from './to-figma.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { readTaken, outputLines, failureLine, noteTaken, markRepeated, mechanismEntries, mechanisms, withKinds, withReadings, ACCOUNT_RC } from './eval-causes.mjs';
-import { measure, LIBRARY, isSameApartFromGaps, NAMED_GAPS, isSame, isStrict, isSameApartFromLibrary, DEFINITION_VERSION, notStrictOf, isSameApartFromForeign } from './eval-compare.mjs';
+import { measure, LIBRARY, isSameApartFromGaps, NAMED_GAPS, isSame, isStrict, isSameApartFromLibrary, DEFINITION_VERSION, notStrictOf, isSameApartFromForeign, measuredIn } from './eval-compare.mjs';
 import { setLines, ledgerSets, librarySets } from './eval-report.mjs';
 import { selfKeys, secondKey, readerCode, cacheLine, todayBuilt } from './eval-today.mjs';
 const req = createRequire(import.meta.url);
@@ -217,7 +217,7 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     const m = Object.values(cs).filter((x) => x.rows);
     if (!m.length) return [];
     const fresh = m.filter((x) => !x.stale), tagged = m.some((x) => !x.untagged);
-    const by = Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
+    const by = Object.fromEntries(measuredIn(cs).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
     // (and the components the same once what the library itself holds back is set aside, the library tier, with those
     // rows counted by the fact or gap that sets each aside: the strict count stands beside it, never replaced; all three
     // over the same readings, a stale one in none, as isSame and isSameApartFromLibrary count it)

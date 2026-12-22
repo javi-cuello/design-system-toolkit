@@ -723,21 +723,23 @@ export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
   });
 }
 
+/* A leg's readings measured now, [component, reading]: one not read, or stale, is not. */
+export const measuredIn = (cs) => Object.entries(cs).filter(([, x]) => x.rows && !x.stale);
 /* The counts a measure stands at, and what rose or went against the accepted ones. A stale reading is not measured, so it
    has no count: against an accept it is a reading gone, until it is read again. */
 // (what is left to code is held too, as its own leg: a part that comes to be drawn only at a pointer state moves its rows
 // there, and that rise is said, not hidden)
 export const counts = (legs) => Object.fromEntries(Object.entries(legs).flatMap(([leg, cs]) => {
-  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, x.rows.length]))]];
+  const measured = measuredIn(cs), out = [[leg, Object.fromEntries(measured.map(([c, x]) => [c, x.rows.length]))]];
   // (every component the leg splits, 0 included: one whose left rows fall to none is measured, not gone)
-  const left = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.left);
+  const left = measured.filter(([, x]) => x.left);
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, x.left.length]))]);
   // (and the combinations predicted, not read: every component that says how many, 0 included, as `left`: one read in
   // full since its accept is a count that fell, never a reading gone)
-  const said = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && typeof x.predicted === 'number');
+  const said = measured.filter(([, x]) => typeof x.predicted === 'number');
   if (said.length) out.push([`${leg} predicted`, Object.fromEntries(said.map(([c, x]) => [c, x.predicted]))]);
   // (and the strict count of every tagged reading: rows, rows left to code, fields assisted)
-  const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
+  const tagged = measured.filter(([, x]) => x.assisted);
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictCount(x)]))]);
   return out;
 }));

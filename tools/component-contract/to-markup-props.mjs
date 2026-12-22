@@ -59,8 +59,8 @@ export function callerNamesOf(c, library = {}, seen = new Set()) {
   if (seen.has(placedFolder(c) || c.component)) return [];
   const out = iconOnlyOf(c) ? [{ name: 'label', part: null, passes: null }] : [];
   if (!library || !Object.keys(library).length) return out;
-  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
-  const inside = (id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
+  const all = everyLayer(c);
+  const inside = (id) => insidePlaced(all, id, library);
   const deeper = new Set([...seen, placedFolder(c) || c.component]);
   for (const [id, e] of Object.entries(all)) {
     const m = e && e.kind === 'instance' && !inside(id) ? placedOf(library, e) : null;
@@ -292,10 +292,10 @@ export function unsaidOf(c, library = {}) {
   // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
   // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
   for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (ASCII letters, digits, _ and $, not starting with a digit), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
-  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+  const all = everyLayer(c);
   const held = library && Object.keys(library).length;
   // (an instance inside a held placed one is that component's file's to say, never this one's)
-  const insideHeld = (id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && held && placedOf(library, all[up])) return true; return false; };
+  const insideHeld = (id) => !!held && insidePlaced(all, id, library);
   for (const [id, e] of Object.entries(all)) {
     if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
     const m = held ? placedOf(library, e) : null;
@@ -347,6 +347,10 @@ export function unsaidOf(c, library = {}) {
   for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
   return out;
 }
+/* Every layer of a contract by id: the base's, and those a variant adds. */
+export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
+/* Whether a layer, of `all` (everyLayer), sits inside a placed component the library holds. */
+const insidePlaced = (all, id, library) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
 export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // the values a busy state is, by the settings' busyStates, in any case or spacing, in any script (letters, their marks
 // and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark that makes another

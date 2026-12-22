@@ -15,6 +15,15 @@ const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.typ
 // (a string or number with no default said: none written, unsaidOf's gap)
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
+// (a prop as the function takes it: an event under a name that is not used, a default the design states written)
+const argOf = (x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`);
+// (each attribute a prop is written as, with its values and default, for the header)
+const attrsOf = (own, n) => own.filter((x) => x.attr).map((x) => `${n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
+// (an element holding words alone is written on one line)
+const wordsAlone = (item) => item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
+// (what the caller passes besides, spread on the input a text entry holds, wherever it sits)
+const spreadOnInput = (x, spread) => { if (x.tag === 'input') x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
+
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
 // (words of its own split as they are generated, a list of literals)
@@ -38,7 +47,7 @@ function jsxOf(item, depth) {
   }
   const open = `<${item.tag}${(item.spread || '')}${item.attrs.map(attr).join('')}`;
   if (item.tag === 'input' || !item.children.length) return `${pad}${open}${item.tag === 'input' ? ' />' : `></${item.tag}>`}`;
-  const inline = item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
+  const inline = wordsAlone(item);
   if (inline) return `${pad}${open}>${jsxOf(item.children[0], 0)}</${item.tag}>`;
   if (item.joined) return `${pad}${open}>${item.children.map((x) => jsxOf(x, 0)).join('')}</${item.tag}>`;
   return `${pad}${open}>\n${item.children.map((x) => jsxOf(x, depth + 1)).join('\n')}\n${pad}</${item.tag}>`;
@@ -87,7 +96,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
     ] : [`export type ${name}Props = ComponentPropsWithRef<${str(target)}>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`]),
     '',
-    `export function ${name}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
+    `export function ${name}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
     ...(t.titled ? ['  const titleId = useId();'] : []),
     `  return (`,
     jsxOf(root, 2),
@@ -149,10 +158,9 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }] };
   else if (t.entry) {
     host = { tag, lead, attrs: hooks, spread: '...host', children: t.children };
-    const fill = (x) => (x.tag === 'input' ? Object.assign(x, { spread: '...rest' }) : (x.node && fill(x.node), (x.children || []).forEach(fill)));
-    host.children.forEach(fill);
+    host.children.forEach((x) => spreadOnInput(x, '...rest'));
   } else host = { tag, lead, attrs: hooks, spread: '...rest, ...host', children: t.children };
-  const attrsSaid = own.filter((x) => x.attr).map((x) => `${t.n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
+  const attrsSaid = attrsOf(own, t.n);
   const body = `dressed(parts, ${hOf(host, 1).trimStart()})`;
   // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
   // a number or a slot (an enum is named by its values, a swap by the layers it swaps)
@@ -182,7 +190,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     ` * The first argument's other values reach the ${t.control ? `<${t.control}>` : t.entry ? '<input>' : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
-    `export function ${fnOf(c)}({ ${[...own.map((x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`)), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
+    `export function ${fnOf(c)}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
     ...(t.titled ? ['  const titleId = uid();'] : []),
     `  return ${body};`,
     `}`, '',
@@ -271,7 +279,7 @@ function phpOf(item, depth, base) {
   const open = `<${item.tag}${item.attrs.map(attr).join('')}${item.spread ? `<?= ${item.spread} ?>` : ''}>`;
   if (item.tag === 'input') return `${pad}${open}`;
   if (!item.children.length) return `${pad}${open}</${item.tag}>`;
-  const inline = item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
+  const inline = wordsAlone(item);
   if (inline) return `${pad}${open}${phpOf(item.children[0], 0, base)}</${item.tag}>`;
   // (words cut into runs, `joined`: written with nothing between them, as a line break there would be a space on the page)
   if (item.joined) return `${pad}${open}${item.children.map((x) => phpOf(x, 0, base)).join('')}</${item.tag}>`;
@@ -288,10 +296,9 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }] };
   else if (t.entry) {
     host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: t.children };
-    const fill = (x) => (x.tag === 'input' ? Object.assign(x, { spread: '$restAttrs' }) : (x.node && fill(x.node), (x.children || []).forEach(fill)));
-    host.children.forEach(fill);
+    host.children.forEach((x) => spreadOnInput(x, '$restAttrs'));
   } else host = { tag, attrs: t.hooks, spread: '$restAttrs', children: t.children };
-  const attrsSaid = own.filter((x) => x.attr).map((x) => `${t.n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
+  const attrsSaid = attrsOf(own, t.n);
   const slots = t.props.filter((x) => x.type === 'node').map((x) => x.name);
   const takes = t.control ? `<${t.control}>` : t.entry ? '<input>' : 'host';
   return ['<?php', `/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),

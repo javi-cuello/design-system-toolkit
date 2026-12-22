@@ -92,51 +92,64 @@ export { importClosure, closureOf, readPanel };
 
 export { hashOf };
 
+/* --mechanisms: the stored readings of several projects ranked by what is left to fix, printed. */
+async function printMechanisms(labels, opt) {
+  // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
+  const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [], byProject = {}, results = {};
+  let asked = 0;
+  for (const p of labels) {
+    const w = req('../snapshot/projects.cjs').layout(null, p);
+    if (w.error) { console.error(w.error); process.exit(2); }
+    const panel = readPanel(w.projectDir);
+    if (!panel) { console.error(`no panel at ${panelFile(w.projectDir)}: make one with --make-panel 30`); process.exit(2); }
+    // an official contract derive would write otherwise is said
+    const old = staleContracts(w.paths.components, panel);
+    if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
+    const r = await rankReadings(p, w, panel, legs);
+    byProject[p] = r.by; results[p] = r;
+    asked += r.asked; Object.assign(by, r.by); stale.push(...r.stale); same.push(...r.same); strict.push(...r.strict); apart.push(...r.apart); held.push(...r.held);
+  }
+  console.log('(readings ranked against today\'s inputs, as the report measures them: one whose inputs moved since is stale, left out)');
+  if (stale.length) console.log(`warning: ${stale.length} stale reading(s) left out of the ranking (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again to rank them`);
+  const all2 = Object.values(by);
+  const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
+  console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${strict.length} strictly, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back; ${n((r) => !r.mechanism)} rows, ${n((r) => r.mechanism && !r.assist && !(r.gap in STORED_GAPS) && !(r.gap in UNDRAWN))} left to code, ${n((r) => r.gap in STORED_GAPS)} the library's stored file holds, ${n((r) => r.gap in UNDRAWN)} not drawn by the Figma leg, ${n((r) => r.assist)} fields guessed`);
+  console.log('  strict    same components  rows  mechanism (strict: components whose every entry is this one; same: every entry but the guesses)');
+  const top = +(opt('--top') || 25);
+  for (const g of mechanisms(by).slice(0, top)) console.log(`${String(g.finishes).padStart(8)} ${String(g.finishesSame).padStart(7)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
+  // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how
+  // many mechanisms they have left, are what an agent is briefed to finish whole
+  const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0);
+  const near = nearest(by);
+  console.log('\nnearest strictly the same (mechanisms left, entries: rows, rows left to code, fields guessed):');
+  for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
+  // the stage's phase per project and its causes, by toolkit-standard §D 28
+  const sc = stageCauses(byProject);
+  console.log(`\nphase per project, on the self leg (toolkit-standard §D 28: detail when its biggest cause covers ${PHASE_DETAIL_MAX} of its units or fewer, none spans projects and lands stop moving units they did not touch; mechanics otherwise):`);
+  for (const l of phaseLines(results)) console.log(l);
+  console.log('\ncauses ranked by units completed, strictly (a mechanism: one shape failing in two units or two projects; a detail otherwise):\n  completes  units  rows  kind       projects  shape');
+  for (const c of sc.slice(0, top)) console.log(`${String(c.completes).padStart(11)} ${String(c.units).padStart(6)} ${String(c.rows).padStart(5)}  ${c.kind.padEnd(9)}  ${c.projects.join(',')}  ${c.key}`);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
   const flag = (k) => { const i = argv.indexOf(k); if (i >= 0) argv.splice(i, 1); return i >= 0; };
+  // where a run of several says what it does: its log, else the terminal; a log that cannot be written refuses the run
+  const logTo = (file) => {
+    const { fd, error } = file ? openLog(file) : { fd: null };
+    if (error) { console.error(error); process.exit(2); }
+    return { fd, say: (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n')) };
+  };
+  // the locks a route taken asks for (routeTaken): the measuring slot let go, the cloud backup's queue joined
+  const lockFor = async (taken) => {
+    if (taken.release) (await import('../shared/lock.mjs')).release();
+    if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
+  };
   // a crash is an error (2), never findings (1): measure.mjs and runAll tell the two apart by it
   for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => { console.error(`eval.mjs: ${e && e.stack || e}`); process.exit(2); });
   const all = opt('--projects');
-  if (all && flag('--mechanisms')) {
-    // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
-    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [], byProject = {}, results = {};
-    let asked = 0;
-    for (const p of all.split(',')) {
-      const w = req('../snapshot/projects.cjs').layout(null, p);
-      if (w.error) { console.error(w.error); process.exit(2); }
-      const panel = readPanel(w.projectDir);
-      if (!panel) { console.error(`no panel at ${panelFile(w.projectDir)}: make one with --make-panel 30`); process.exit(2); }
-      // an official contract derive would write otherwise is said
-      const old = staleContracts(w.paths.components, panel);
-      if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
-      const r = await rankReadings(p, w, panel, legs);
-      byProject[p] = r.by; results[p] = r;
-      asked += r.asked; Object.assign(by, r.by); stale.push(...r.stale); same.push(...r.same); strict.push(...r.strict); apart.push(...r.apart); held.push(...r.held);
-    }
-    console.log('(readings ranked against today\'s inputs, as the report measures them: one whose inputs moved since is stale, left out)');
-    if (stale.length) console.log(`warning: ${stale.length} stale reading(s) left out of the ranking (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again to rank them`);
-    const all2 = Object.values(by);
-    const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
-    console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${strict.length} strictly, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back; ${n((r) => !r.mechanism)} rows, ${n((r) => r.mechanism && !r.assist && !(r.gap in STORED_GAPS) && !(r.gap in UNDRAWN))} left to code, ${n((r) => r.gap in STORED_GAPS)} the library's stored file holds, ${n((r) => r.gap in UNDRAWN)} not drawn by the Figma leg, ${n((r) => r.assist)} fields guessed`);
-    console.log('  strict    same components  rows  mechanism (strict: components whose every entry is this one; same: every entry but the guesses)');
-    const top = +(opt('--top') || 25);
-    for (const g of mechanisms(by).slice(0, top)) console.log(`${String(g.finishes).padStart(8)} ${String(g.finishesSame).padStart(7)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
-    // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how
-    // many mechanisms they have left, are what an agent is briefed to finish whole
-    const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0);
-    const near = nearest(by);
-    console.log('\nnearest strictly the same (mechanisms left, entries: rows, rows left to code, fields guessed):');
-    for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
-    // the stage's phase per project and its causes, by toolkit-standard §D 28
-    const sc = stageCauses(byProject);
-    console.log(`\nphase per project, on the self leg (toolkit-standard §D 28: detail when its biggest cause covers ${PHASE_DETAIL_MAX} of its units or fewer, none spans projects and lands stop moving units they did not touch; mechanics otherwise):`);
-    for (const l of phaseLines(results)) console.log(l);
-    console.log('\ncauses ranked by units completed, strictly (a mechanism: one shape failing in two units or two projects; a detail otherwise):\n  completes  units  rows  kind       projects  shape');
-    for (const c of sc.slice(0, top)) console.log(`${String(c.completes).padStart(11)} ${String(c.units).padStart(6)} ${String(c.rows).padStart(5)}  ${c.kind.padEnd(9)}  ${c.projects.join(',')}  ${c.key}`);
-    process.exit(0);
-  }
+  if (all && flag('--mechanisms')) { await printMechanisms(all.split(','), opt); process.exit(0); }
   if (all && flag('--offline-figma')) {
     // the Figma leg's drawing run in Node against a stand-in for Figma (offline-figma.mjs): no bridge, no lock, seconds a
     // library; --check is the land's gate, each library drawn under this change's base code and under HEAD's
@@ -185,10 +198,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     });
     if (t.error) { console.error(t.error); process.exit(2); }
     guardLabels(all.split(',').filter(Boolean));
-    const opened = log ? openLog(path.resolve(process.cwd(), log)) : { fd: null };
-    if (opened.error) { console.error(opened.error); process.exit(2); }
-    const { fd } = opened;
-    const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
+    const { fd, say } = logTo(log && path.resolve(process.cwd(), log));
     const { statusOf } = await import('../figma-audit/services.mjs');
     // the service's own output, kept apart from any project's folder: what it said when a draw went wrong
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
@@ -216,10 +226,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (o.error) { console.error(o.error); process.exit(2); }
     guardLabels(o.projects);
     const { legs, log, jobs } = o;
-    const opened = log ? openLog(log) : { fd: null };
-    if (opened.error) { console.error(opened.error); process.exit(2); }
-    const { fd } = opened;
-    const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
+    const { fd, say } = logTo(log);
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
   const figmaStaleAsked = flag('--figma-stale'), staleTodayAsked = flag('--stale-today');
@@ -345,12 +352,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         else console.log('no saved version of the screens file at the reference\'s time: pictures read as it stands');
       } catch (e) { console.log(`templates: the reference's version not found (${e.message.split('\n')[0]})`); }
     }
+    // a node of the screens file over REST, as it stood at the reference's time
+    const nodeAt = (id) => {
+      const { tokenFor } = req('../snapshot/version.cjs');
+      return fetch(`https://api.figma.com/v1/files/${screensKey}/nodes?ids=${encodeURIComponent(id)}${at ? `&version=${encodeURIComponent(at)}` : ''}`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+    };
     // each screen's pictures, read over REST from the screens file as it stood at the reference's time (never from the
     // copy, whose frames an earlier run may have drawn over without them)
     const picturesAt = async (id) => {
       try {
-        const { tokenFor } = req('../snapshot/version.cjs');
-        const res = await fetch(`https://api.figma.com/v1/files/${screensKey}/nodes?ids=${encodeURIComponent(id)}${at ? `&version=${encodeURIComponent(at)}` : ''}`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+        const res = await nodeAt(id);
         if (!res.ok) { console.log(`pictures of ${id}: Figma answered ${res.status}; drawn without them, each a row`); return []; }
         const d = Object.values((await res.json()).nodes || {})[0];
         return (await import('./rest-walk.mjs')).picturesOf(d && d.document);
@@ -364,8 +375,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // inside a library instance it holds), each layer by name and same-named sibling
     const templatePropsAt = async (id) => {
       try {
-        const { tokenFor } = req('../snapshot/version.cjs');
-        const res = await fetch(`https://api.figma.com/v1/files/${screensKey}/nodes?ids=${encodeURIComponent(id)}${at ? `&version=${encodeURIComponent(at)}` : ''}`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+        const res = await nodeAt(id);
         if (!res.ok) { console.log(`templates: ${id}'s properties not read (REST ${res.status}): its booleans left unbound`); return null; }
         const d = Object.values((await res.json()).nodes || {})[0], doc = d && d.document;
         if (!doc || !doc.componentPropertyDefinitions) { console.log(`templates: ${id} has no properties in the screens file${at ? ` at ${at}` : ''}: its booleans left unbound`); return null; }
@@ -394,13 +404,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(r.failed.length || same < r.results.length ? 1 : 0);
   }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
+  // the components a panel or a held-out set is picked from, each with its page and whether it is hidden from publishing
+  const paged = (list) => {
+    let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
+    return list.map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: hiddenFromPublishing(contract.component) }));
+  };
   if (makePanel) {
     // fixed once made: a panel that moved would make the trend it exists for compare other components
     if (readPanel(where.projectDir)) { console.error(`${panelFile(where.projectDir)} exists: a panel is fixed once made`); process.exit(2); }
-    let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
     const selfDir = path.join(where.projectDir, 'round-trip', 'self', 'from-code');
     const read = (() => { try { return fs.readdirSync(selfDir).map((f) => f.replace(/\.json$/, '')); } catch { return []; } })();
-    const components = pickPanel(contracts(where).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: hiddenFromPublishing(contract.component) })), read, Math.max(1, +makePanel || 30));
+    const components = pickPanel(paged(contracts(where)), read, Math.max(1, +makePanel || 30));
     if (!components.length) { console.error(`${label}: no components to pick from (snapshot the library first)`); process.exit(2); }
     fs.mkdirSync(path.dirname(panelFile(where.projectDir)), { recursive: true });
     fs.writeFileSync(panelFile(where.projectDir), JSON.stringify({ made: new Date().toISOString().slice(0, 10), how: 'eval.mjs --make-panel: components already read, then one per page in a fixed hash order', components }, null, 2) + '\n');
@@ -411,9 +425,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const p = readPanel(where.projectDir);
     if (!p) { console.error(`no panel at ${panelFile(where.projectDir)}: a held-out set is drawn from beside one; make it first with --make-panel 30`); process.exit(2); }
     if (fs.existsSync(heldOutFile(where.projectDir))) { console.error(`${heldOutFile(where.projectDir)} exists: a held-out set is fixed once made`); process.exit(2); }
-    let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
     // (none of the panel's preference for components already read: those are the ones worked on, which a guard must not favour)
-    const components = pickPanel(contracts(where).filter(({ folder }) => !p.includes(folder)).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: hiddenFromPublishing(contract.component) })), [], +makeHeld, heldSeed);
+    const components = pickPanel(paged(contracts(where).filter(({ folder }) => !p.includes(folder))), [], +makeHeld, heldSeed);
     if (!components.length) { console.error(`${label}: no component off the panel to pick from`); process.exit(2); }
     fs.writeFileSync(heldOutFile(where.projectDir), JSON.stringify({ made: new Date().toISOString().slice(0, 10), how: 'eval.mjs --make-held-out: components off the panel, one per page in a hash order salted by the seed', seed: heldSeed, components }, null, 2) + '\n');
     console.log(`${label}: a held-out set of ${components.length} written to ${heldOutFile(where.projectDir)}`);
@@ -498,8 +511,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (taken.say) console.log(taken.say);
       if (taken.exit) process.exit(taken.exit);
       route = taken.route;
-      if (taken.release) (await import('../shared/lock.mjs')).release();
-      if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
+      await lockFor(taken);
       if (route === 'bridge') for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
       if (route === 'bridge') for (const l of warnings(health)) console.log(l);
       // (passed with a warning, an import that never answered: whether the cloud could take the run if a drawing's import
@@ -533,8 +545,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn, fallBack }) === 'cloud') {
         const taken = routeTaken({ route: 'cloud', said: "drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)" }, { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
         console.log(taken.say);
-        if (taken.release) (await import('../shared/lock.mjs')).release();
-        if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
+        await lockFor(taken);
         broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
         console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
         drawnNow.clear(); undrawn.clear(); process.exitCode = codeBefore; // (the bridge pass's failures are drawn again here, so only this pass's own count)

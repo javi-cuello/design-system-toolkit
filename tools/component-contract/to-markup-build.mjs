@@ -8,6 +8,8 @@ import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, M
 import { inOrder, detachedHost, insideOf, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, fnOf } from './to-markup-write.mjs';
 const str = JSON.stringify;
+/* The code of a choice: `say` where the test `t` holds (testOf's, 'true' always), else `other`. */
+const pick = (t, say, other) => (t === 'true' ? say : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${say} : ${other}`);
 
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
    children, printed as JSX or as `h()` calls. */
@@ -98,7 +100,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const byVariant = (sets, valueOf, base) => {
     let code = base, any = false;
     // (a variant that says what stands there already adds nothing: `t ? x : x` is x)
-    for (const v of sets) { const t = testOf(v.when), w = valueOf(v); if (!t || w === code) continue; code = t === 'true' ? w : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${w} : ${any ? `(${code})` : code}`; any = true; }
+    for (const v of sets) { const t = testOf(v.when), w = valueOf(v); if (!t || w === code) continue; code = pick(t, w, any ? `(${code})` : code); any = true; }
     return any ? code : null;
   };
   // the project's own icon drawn through its icon component (ownIconOf): the call, its glyph's name `name` where a prop
@@ -167,7 +169,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     const { swapped, first, literal } = bound;
     if (![...(literal ? [] : [first]), ...words.map(([, w]) => swapped(w)).filter(Boolean)].some(tied)) return [];
     let code = literal ? 'null' : lang.str(first.name), nested = false;
-    for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? lang.str(y.name) : 'null'; if (say === code) continue; code = t === 'true' ? say : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${say} : ${nested ? `(${code})` : code}`; nested = true; }
+    for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? lang.str(y.name) : 'null'; if (say === code) continue; code = pick(t, say, nested ? `(${code})` : code); nested = true; }
     if (code === 'null') return [];
     return nested ? (lang.php ? tiedGap(id) : [['data-words-of', { code }]]) : [['data-words-of', { lit: first.name }]];
   };
@@ -185,11 +187,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (and words of its own a variant gives it, a status label's "Incomplete" beside the props' words: a literal stays
       // one where it equals a prop's default too, as the design unbound the text there, so the caller's words do not
       // reach it; a choice between the same words is none)
-      for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? ref(y.name) : lang.str(w); if (say === code) continue; code = t === 'true' ? say : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${say} : ${nested ? `(${code})` : code}`; nested = true; }
+      for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? ref(y.name) : lang.str(w); if (say === code) continue; code = pick(t, say, nested ? `(${code})` : code); nested = true; }
       return { code };
     }
     let code = lang.str(e.content || ''), any = false;
-    for (const [when, w] of words) { const t = testOf(when); if (!t) continue; code = t === 'true' ? lang.str(w) : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${lang.str(w)} : ${any ? `(${code})` : code}`; any = true; }
+    for (const [when, w] of words) { const t = testOf(when); if (!t) continue; code = pick(t, lang.str(w), any ? `(${code})` : code); any = true; }
     return any ? { code } : { lit: e.content || '' };
   };
   // a part's variable modes, each under the attribute the token build writes it as (tools/tokens/modes.cjs): its own,
@@ -381,7 +383,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
           const w = (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with, g = w && typeof w === 'object' ? w[wrapped] : (v.set || {})[`${id}.with.${wrapped}`], t = typeof g === 'string' && testOf(v.when);
           if (!t) continue;
           const prev = glyph.code ? `(${glyph.code})` : lang.str(glyph.lit);
-          glyph = { code: t === 'true' ? lang.str(g) : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${lang.str(g)} : ${prev}` };
+          glyph = { code: pick(t, lang.str(g), prev) };
         }
       }
       if (!icon && !wrapped) for (const v of c.variants || []) {
@@ -389,7 +391,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         if (!t) continue;
         // (a nested choice bracketed: PHP 8 refuses an unbracketed one)
         const prev = glyph.code ? `(${glyph.code})` : lang.str(glyph.lit);
-        glyph = { code: t === 'true' ? lang.str(g) : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${lang.str(g)} : ${prev}` };
+        glyph = { code: pick(t, lang.str(g), prev) };
       }
       // the props it is given, each combination's (a component the library does not hold, placed by no prop: a search's
       // base at Large and Expanded), as the mark says them, so a reading reads them from the code (from-code markWith);
@@ -663,6 +665,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (only where the one placed here requires it: a variant that swaps in another component, a worded link, is passed none)
       const takes = new Set(names.some((y) => y.part === id) ? callerNamesOf(opened(placed, library), library).map((y) => y.name) : []);
       for (const x of names.filter((y) => y.part === id && takes.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
+      // (content given for a prop, over whatever it was given before)
+      const giveContent = (name, items) => {
+        for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === name) given.splice(i, 1);
+        given.push([name, { nodes: items }]);
+      };
       // what this component puts in the placed one's slot (a menu's items): that slot's content, each drawn as its own
       // component; a snippet's slot takes no markup from its caller, so there it is frontend-build's
       for (const x of theirs.filter((y) => y.type === 'node' && y.slot)) {
@@ -674,8 +681,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // under the instance's own condition (known), so an item repeats none of it
         const items = under.flatMap((k) => node(k, known, true)).filter(Boolean);
         if (!items.length) continue;
-        for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === x.name) given.splice(i, 1);
-        given.push([x.name, { nodes: items }]);
+        giveContent(x.name, items);
       }
       // a component of the library's this one swaps into the placed one's swap that takes content (swapOf's `swapped`: a
       // select's options slot holding a calendar): that component, drawn as the swap's content, never its name
@@ -697,8 +703,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !isDrawing(placedOf(library, k.e)) && !!k.e.key && keys.has(k.e.key));
         const items = under.flatMap((k) => node(k, known, 'swap')).filter(Boolean);
         if (!items.length) continue;
-        for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === x.name) given.splice(i, 1);
-        given.push([x.name, { nodes: items }]);
+        giveContent(x.name, items);
       }
       // props only a pointer state gives the instance: one of its own (a definition item drawn hovered), or ones this
       // component's pointer state alone sets on it (a slider's item active at hover): no markup holds them, so a gap

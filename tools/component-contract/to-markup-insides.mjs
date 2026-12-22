@@ -3,7 +3,7 @@
 import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
 import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, stacked } from './layers.mjs';
-import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
+import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, everyLayer } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),
@@ -369,12 +369,13 @@ export function swapOf(c, p, library, lang, key) {
   }
   return { type: 'node' };
 }
+// whether a layer, of `all` (everyLayer), sits inside any instance
+const insideInstance = (all, id) => { for (let e = all[id]; e && e.parent; e = all[e.parent]) if ((all[e.parent] || {}).kind === 'instance') return true; return false; };
 // a slot prop's part: the slot whose content names it, else the slot part of its name, which a boolean that shows it
 // may lead (Show extra content / Extra content slot), base or added by a variant; never a placed component's own slot
 export function slotPartOf(c, key) {
-  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
-  const placedIn = (id) => { for (let e = all[id]; e && e.parent; e = all[e.parent]) if ((all[e.parent] || {}).kind === 'instance') return true; return false; };
-  const slots = Object.entries(all).filter(([id, e]) => e.kind === 'slot' && !placedIn(id));
+  const all = everyLayer(c);
+  const slots = Object.entries(all).filter(([id, e]) => e.kind === 'slot' && !insideInstance(all, id));
   const last = (id) => camel(id.split('/').pop());
   // (the slot the prop is bound to, `{key}`, else the one derive named it from (derive keys a slot prop by its layer's
   // name); a name that only ends like the key, or two of either, is no binding: none, no-guess row 81)
@@ -384,7 +385,7 @@ export function slotPartOf(c, key) {
 }
 // whether the design holds anything in any of these slot parts, at any combination (its sample)
 export function sampled(c, slots) {
-  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+  const all = everyLayer(c);
   return Object.values(all).some((e) => e && slots.includes(e.parent));
 }
 // every part that shows a slot prop: its own, and another a variant draws in its place (a dialog's content moved to
@@ -393,10 +394,9 @@ export function sampled(c, slots) {
 export function slotParts(c, key) {
   const own = slotPartOf(c, key);
   if (!own) return [];
-  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
-  const placedIn = (id) => { for (let e = all[id]; e && e.parent; e = all[e.parent]) if ((all[e.parent] || {}).kind === 'instance') return true; return false; };
+  const all = everyLayer(c);
   const moved = (c.variants || []).flatMap((v) => ((v.remove || []).includes(own) ? Object.entries(v.add || {}) : []))
-    .filter(([id, e]) => id !== own && e && e.kind === 'slot' && e.content === `{${key}}` && !placedIn(id)).map(([id]) => id);
+    .filter(([id, e]) => id !== own && e && e.kind === 'slot' && e.content === `{${key}}` && !insideInstance(all, id)).map(([id]) => id);
   return [...new Set([own, ...moved])];
 }
 

@@ -38,6 +38,9 @@ export const outputLines = (out) => String(out || '').trim().split('\n').filter(
    (a class name, a colon: `ReadStopped: …`, `TypeError: …`), else the last line that is not a stack frame. Node prints a thrown error's own
    fields after its stack (`  refused: true`, `  what: '…'`), so the last line alone named a field, never the cause. */
 export const failureLine = (lines, folder) => lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => /^[A-Z][A-Za-z]+: \S/.test(l)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
+/* A JSON file written whole and renamed into place, so a reader never meets half a file (two runs at once can still lose
+   one entry, which then reads stale: the safe side). */
+const writeWhole = (file, value) => { const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n'); fs.renameSync(tmp, file); };
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, own?, reader?, chrome?, toolkit? } } }: a self or second reading also the hash of its inputs (selfInputs),
    of the project's own inputs alone (selfKeys `own`), of the reader's code (readerCode) and the Chrome major it was read
@@ -88,12 +91,8 @@ export function noteTaken(home, leg, folder, contract, kept = false, seen = {}) 
   const t = readTaken(home);
   const known = Object.fromEntries(Object.entries(seen).filter(([, v]) => v != null));
   t[leg] = { ...(t[leg] || {}), [folder]: kept && t[leg] && t[leg][folder] ? { ...t[leg][folder], kept: true } : { hash: hashOf(contract), ...(kept && { kept: true }), ...known } };
-  // written whole and renamed into place, so a reader never meets half a file (two runs at once can still lose one entry,
-  // which then reads stale: the safe side)
   fs.mkdirSync(path.dirname(takenFile(home)), { recursive: true });
-  const tmp = `${takenFile(home)}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
-  fs.renameSync(tmp, takenFile(home));
+  writeWhole(takenFile(home), t);
 }
 /* Each self reading named marked `repeated` on its taken.json entry (readTwice), the mark its own key (readingKey of
    the file in `dir` now): read the same twice, and only that reading, so one read again by any route (from-code by hand
@@ -103,26 +102,24 @@ export function markRepeated(home, folders, dir) {
   const t = readTaken(home);
   for (const f of folders) { let r = null; try { r = JSON.parse(fs.readFileSync(path.join(dir, `${f}.json`), 'utf8')); } catch { /* none */ }
     if (t.self && t.self[f] && r) t.self[f] = { ...t.self[f], repeated: readingKey(r) }; }
-  const tmp = `${takenFile(home)}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
-  fs.renameSync(tmp, takenFile(home));
+  writeWhole(takenFile(home), t);
 }
+/* A project home's own name in the machine's measuring state: <project>-<hash of its path>. */
+const homeKey = (home) => { const abs = path.resolve(home); return `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}`; };
 /* When each drawing was made and how long each step took: { figma: { <component>: { at, times } } }, kept apart from
    taken.json, which says what a reading was taken from and changes only when that does, and out of the project's folder,
    which a project commits: a clock read every run would move both every run. It lives with the machine's measuring
    state (shared/lock.mjs lockDir, beside the read cache), one file per project home: round-trip-times/<project>-<hash>.json. */
-const timesFile = (home) => { const abs = path.resolve(home); return path.join(lockDir(), 'round-trip-times', `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}.json`); };
+const timesFile = (home) => path.join(lockDir(), 'round-trip-times', `${homeKey(home)}.json`);
 /* Where the Figma leg's compare of a walked drawing is kept between reports (measure): the machine's measuring state, as
    timesFile, one folder per project home, one file per component holding its last compare under its key. */
-export const figmaCacheDir = (home) => { const abs = path.resolve(home); return path.join(lockDir(), 'round-trip-figma', `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}`); };
+export const figmaCacheDir = (home) => path.join(lockDir(), 'round-trip-figma', homeKey(home));
 export const readTimes = (home) => { try { return JSON.parse(fs.readFileSync(timesFile(home), 'utf8')); } catch { return {}; } };
 export function noteTimes(home, leg, folder, when) {
   const t = readTimes(home);
   t[leg] = { ...(t[leg] || {}), [folder]: when };
   fs.mkdirSync(path.dirname(timesFile(home)), { recursive: true });
-  const tmp = `${timesFile(home)}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
-  fs.renameSync(tmp, timesFile(home));
+  writeWhole(timesFile(home), t);
 }
 
 /* The rows folded to their causes: a part missing or extra on one side in every combination compared is one cause at the
