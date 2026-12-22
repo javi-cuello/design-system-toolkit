@@ -76,7 +76,7 @@ function boundTo(node, val, prop) {
 
 async function relinkScreen(screen, candidates, opts) {
   const write = !!(opts && opts.write), ids = (opts && opts.ids) || {}, key = "screen-unbound|" + screen.id;
-  const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "unbound");
+  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], {}))).filter((f) => f.kind === "unbound");
   return RELINK.account(screen, key, "bound", found, async (book) => {
     const plan = [], end = {}, imported = RELINK.importer((k) => figma.variables.importVariableByKeyAsync(k), (opts && opts.importMs) || 15000, "variable");
     // (a variable by key: one the screen's page binds, one the file binds anywhere, by the id the session read over REST

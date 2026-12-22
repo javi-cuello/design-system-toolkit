@@ -199,4 +199,16 @@ const runs = (fig, code) => new (Object.getPrototypeOf(async () => {}).construct
   const b = make(), threw = await runs(b.fig, twist(b.code, 'throw new Error("no");'));
   ok('a step that throws: its row has the audit\'s key and why', threw.rows[0].left && threw.rows[0].left.key === 'screen-unbound|1:1' && threw.rows[0].left.why === 'no', JSON.stringify(threw));
 }
+{
+  // (report 3357aa0a: a part whose component never answers held the finder, and the call with it, for good)
+  const far = F('INSTANCE', 'Far', '2:2', { fills: [], strokes: [], children: [] }), { screen, fig } = home(pad('1:2'));
+  const other = F('FRAME', 'Stuck', '2:1', { fills: [], strokes: [], children: [far] }); screen.parent.appendChild(other);
+  let asked = 0; far.getMainComponentAsync = () => { asked++; return new Promise(() => {}); };
+  const all = SESSION.RELINK_RULES, given = { candidates, styles: [], official: [], sources: {}, comments: { ids: [] } };
+  const code = relinkScript({ only: ['1:1', '2:1'], given, rules: { '1:1': ['screen-unbound'], '2:1': all } });
+  globalThis.__toolkitDeadline = Date.now() + 10000 + 400; const from = Date.now(), r = await runs(fig, code); delete globalThis.__toolkitDeadline;
+  const stuck = r.rows.filter((x) => x.id === '2:1');
+  ok('a part that never answers: the call ends in time, each step says to run that screen again, by its key', asked > 0 && Date.now() - from < 5000 && stuck.length === all.length && stuck.every((x) => x.left && x.left.key === x.rule + '|2:1' && /run again/.test(x.left.why)), JSON.stringify(r));
+  ok('…and the screen read before it keeps its row', r.rows[0].id === '1:1' && r.rows[0].bound.length === 1 && !r.short, JSON.stringify(r));
+}
 console.log(`pass — ${n} of ${n} assertions`);

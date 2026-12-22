@@ -103,7 +103,7 @@ function hostOf(node) {
 
 async function relinkForeign(screen, official, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-foreign|" + screen.id;
-  const found = (await FCA.composedFrame(screen, [], { sources: (opts && opts.sources) || {} })).findings.filter((f) => f.kind === "foreign");
+  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], { sources: (opts && opts.sources) || {} }))).filter((f) => f.kind === "foreign");
   const end = {};
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "swapped", found, async (book) => {

@@ -281,7 +281,7 @@ function namedBy(info, official) {
 
 async function relinkDetached(screen, official, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-detached|" + screen.id;
-  const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "detached" && f.by === "figma" && !f.root);
+  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], {}))).filter((f) => f.kind === "detached" && f.by === "figma" && !f.root);
   const notes = (opts && opts.comments) || { why: "not given" }, pinned = new Set(notes.ids || []), end = {}, aims = new Map();
   if (!notes.ids && found.length) end.unchecked = "comments pinned to a detached frame: " + notes.why;
   const resources = {};

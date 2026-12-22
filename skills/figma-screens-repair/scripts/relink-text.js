@@ -61,7 +61,7 @@ const same = (node, was) => { const now = stateOf(node); return now.raw === was.
 
 async function relinkTexts(screen, styles, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-text|" + screen.id;
-  const found = (await FCA.composedFrame(screen, [], {})).findings.filter((f) => f.kind === "raw" && f.type === "TEXT" && f.styled === false);
+  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], {}))).filter((f) => f.kind === "raw" && f.type === "TEXT" && f.styled === false);
   return RELINK.account(screen, key, "applied", found, async (book) => {
     const plan = [], end = {}, imported = RELINK.importer((k) => figma.importStyleByKeyAsync(k), ms, "text style");
     for (const f of found) {

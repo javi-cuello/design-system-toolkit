@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.16.4 (2026-12-22): `--relink` holds the finder to the call's time. A part that never answers leaves its screen as a row to run again, and the screens read before it keep their rows (report 3357aa0a).
 - 1.16.3 (2026-12-22): `--relink` also offers a detached frame whose address a prototype link opens. An answer Figma never gives ends that frame's judging, so a write made before it is told. The file's links are read once a run.
 - 1.16.2 (2026-12-22): `--relink` also offers a detached frame inside a component drawn on the screen, or one a text on any page links to. Dev resources that never answer are waited for once, within the call's time. A write is told even when its frame is gone.
 - 1.16.1 (2026-12-22): `--relink` also offers a detached frame that a text link, a measurement, a dev resource or a fixed position holds on to, or with an unknown kind of layer. With comments unread a write replaces none. Only pages the walk itself made are swept.

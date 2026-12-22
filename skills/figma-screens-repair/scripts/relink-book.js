@@ -7,6 +7,8 @@
 //     the last word standing; one it never settled is offered, with why
 //   importer(load, ms, what) → get(key) → { value } | { why, hung? }: each key loaded once, held to `ms` and the call's
 //     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
+//   finds(find) → the finder's findings, held to the call's time: a layer that never answers throws LATE, so the screen is
+//     one row to run again and the rows before it are kept (report 3357aa0a). With no deadline set nothing holds it
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
 
 const SPARE_MS = 10000;
@@ -17,9 +19,13 @@ const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadl
 const over = () => timeLeft() <= 0;
 
 async function within(load, ms) {
+  // (no limit of either kind: a timer takes no Infinity, it fires at once)
+  if (Math.min(ms, timeLeft()) === Infinity) return load();
   let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timed out"), { late: true })), Math.max(0, Math.min(ms, timeLeft()))); });
   try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
 }
+
+const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { throw e && e.late ? new Error(LATE) : e; } };
 
 function importer(load, ms, what) {
   const kept = new Map(), HUNG = "the library's " + what + " could not be imported: enable the library in this file (Assets → Libraries), then run again";
@@ -50,4 +56,4 @@ async function account(screen, key, name, named, work) {
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
 }
 
-return { account, importer, within, over, said, LATE };
+return { account, importer, finds, within, over, said, LATE };
