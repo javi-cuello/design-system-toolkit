@@ -1,0 +1,6 @@
+{
+  "elements": { "Button": "button" },
+  "checkedAxis": "Selected",
+  "textEntry": { "placeholder": "Placeholder", "value": "Value" },
+  "ground": "Color/Background/surface"
+}

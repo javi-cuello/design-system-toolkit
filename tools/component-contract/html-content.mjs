@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+/*
+ * What each HTML element may hold, as the HTML Standard's own index of elements states it, and whether a drawn page
+ * keeps to it. html-content.json is that index, read by this file and never written by hand:
+ *
+ *   node html-content.mjs --from <saved indices.html>      makes html-content.json again from
+ *                                                          https://html.spec.whatwg.org/multipage/indices.html
+ *
+ * The index marks with an asterisk what holds only under a condition it leaves to the element's own section. The mark is
+ * kept, and a child allowed under a condition is allowed here: the condition is not read (what may not sit inside an
+ * interactive element at any depth is axe's nested-interactive).
+ */
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const FILE = new URL('./html-content.json', import.meta.url);
+const words = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+export function contentFrom(page) {
+  const at = page.indexOf('List of elements');
+  if (at < 0) throw new Error('html-content: no list of elements in this page');
+  const elements = {};
+  for (const row of page.slice(page.lastIndexOf('<table', at), page.indexOf('</table>', at)).split(/<tr[ >]/).slice(1)) {
+    const cells = row.split(/<t[dh](?=[ >])/).slice(1).map((c) => words(`<${c}`));
+    if (cells.length < 7 || cells[0] === 'Element') continue;
+    const list = (s) => s.split(';').map((x) => x.trim()).filter((x) => x && x !== 'none');
+    for (const name of cells[0].split(',')) elements[name.trim()] = { categories: list(cells[2]), children: list(cells[4]) };
+  }
+  const updated = words((/Last Updated[\s\S]{0,60}?<\/span>/.exec(page) || [''])[0]).replace('Last Updated ', '');
+  if (!updated || !elements.div || !elements.button) throw new Error('html-content: the page is not the index this reads');
+  return { source: `HTML Standard, Index of elements, https://html.spec.whatwg.org/multipage/indices.html, last updated ${updated}; a name with * holds under a condition the element's own section states`,
+    licence: 'Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International', elements };
+}
+export const htmlContent = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
+
+/* In the page: every element under `scope` that sits where the index does not allow it, or that the index does not name
+   (`<parent> > <child>`), and whether the markup, written out and parsed again, is the same tree. Runs there, so it
+   closes over nothing. */
+export function contentFaults(scope, elements) {
+  const root = document.querySelector(scope), faults = [], HTML = 'http://www.w3.org/1999/xhtml';
+  const nameOf = (e) => (e.namespaceURI !== HTML ? (e.localName === 'svg' ? 'SVG svg' : e.localName === 'math' ? 'MathML math' : null) : e.localName.includes('-') ? 'autonomous custom elements' : e.localName);
+  const bare = (xs) => xs.map((x) => x.replace(/\*$/, '').replace(/ (content|elements)$/, ''));
+  // (a transparent element holds what its own parent may; the scope stands for a body)
+  const holds = (e) => {
+    if (e === root) return ['flow'];
+    const mine = bare((elements[nameOf(e)] || { children: [] }).children);
+    return mine.includes('transparent') ? [...mine, ...holds(e.parentElement)] : mine;
+  };
+  for (const e of root.querySelectorAll('*')) {
+    const name = nameOf(e), up = e.parentElement;
+    if (e.namespaceURI !== HTML && !name) continue; // inside an svg or a formula: another standard's
+    if (up !== root && up.namespaceURI !== HTML) continue;
+    const own = elements[name], may = holds(up);
+    if (!own) { faults.push(`${e.localName}: no element of HTML`); continue; }
+    if (may.includes(name) || bare(own.categories).some((c) => may.includes(c))) continue;
+    faults.push(`${up === root ? 'body' : up.localName} > ${e.localName}`);
+  }
+  for (const t of (function* () { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) yield w.currentNode; })()) {
+    const up = t.parentElement;
+    if (!t.data.trim() || (up !== root && up.namespaceURI !== HTML)) continue;
+    if (!holds(up).some((x) => ['flow', 'phrasing', 'text'].includes(x))) faults.push(`${up.localName} > text`);
+  }
+  const written = root.innerHTML, again = new DOMParser().parseFromString(`<!doctype html><body>${written}`, 'text/html');
+  if (again.body.innerHTML !== written || again.head.childNodes.length) faults.push('parsed again, the markup is another tree');
+  const ids = [...root.querySelectorAll('[id]')].map((e) => e.id);
+  for (const id of new Set(ids.filter((x, i) => ids.indexOf(x) !== i))) faults.push(`id written twice: ${id}`);
+  return [...new Set(faults)];
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
+  const at = process.argv.indexOf('--from');
+  if (at < 0 || !process.argv[at + 1]) { console.error('html-content: --from <saved indices.html>'); process.exit(2); }
+  const made = contentFrom(fs.readFileSync(process.argv[at + 1], 'utf8'));
+  fs.writeFileSync(FILE, `${JSON.stringify({ source: made.source, licence: made.licence, elements: 0 }, null, 2).replace(/ 0\n}$/, ` {\n${Object.entries(made.elements).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }\n}`)}\n`);
+  console.log(`html-content: ${Object.keys(made.elements).length} elements`);
+}
