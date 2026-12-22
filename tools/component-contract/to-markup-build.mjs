@@ -1,10 +1,10 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps } from './to-code.mjs';
+import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconOf, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconOf, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf, DISABLES } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, fnOf } from './to-markup-write.mjs';
 const str = JSON.stringify;
@@ -741,8 +741,12 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
   const own = [];
   const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
+  // (`type` as a button's kind is a <button>'s alone: an <input>'s is another list, which of it unstated, and an <a>'s or
+  // an <ol>'s means something else, https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
+  const typed = control === 'button';
+  if (control === 'input') gaps.push('its input type: the settings name an <input>, not which kind (a checkbox, a radio button, text), so none is written and the browser takes it for text');
   // busy, a submit button is a plain one, so the form it is in is not sent either
-  if (control && !role) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
+  if (typed) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
   // (one in its ARIA role, an option outside a select: the role, its checked state aria-selected, disabled or busy
   // aria-disabled, code-standard rules 9 and 62)
@@ -752,6 +756,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
   if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
   if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
+  // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
+  // source states, so it is said)
+  const undisabled = control && !DISABLES.has(controlOf(c)) && props.find((x) => x.attr && x.key === disabledKey(c, settings));
+  if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: ${control === 'a' ? 'a disabled link drops its href, takes role="link" and says aria-disabled="true" (code-standard rule 62), its href the caller\'s' : 'frontend-build\'s to say what it is there'}`);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
   // none is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
   const nameArg = props.find((x) => x.caller && !x.caller.part);
@@ -784,5 +792,5 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const title = role === 'group' && titlePartOf(c), titleHook = title && hook(title.id)[0];
   const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
   if (titleNode) { titleNode.attrs.push(['id', { code: ref('titleId') }]); own.push(['aria-labelledby', { code: ref('titleId') }]); }
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed: !!control && !role, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
 }

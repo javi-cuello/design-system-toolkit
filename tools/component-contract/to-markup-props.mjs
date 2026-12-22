@@ -384,11 +384,18 @@ export const titleOf = (c, platform = null) => `Design system/${c.component}${pl
 export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || []).length > 0
   && p.swaps.every((l) => Object.values(c.props || {}).some((b) => b && b.type === 'boolean' && (b.shows || []).includes(l)));
 
+/* The elements HTML gives a `disabled` attribute, of those a component can be (the HTML standard's attribute index,
+   https://html.spec.whatwg.org/multipage/indices.html#attributes-3: button, input, optgroup, option, select, textarea and
+   fieldset; a form-associated custom element too, which no setting states, and <link>'s, a stylesheet's, left out). */
+export const DISABLES = new Set(['button', 'fieldset', 'input', 'optgroup', 'option', 'select', 'textarea']);
+
 /* What the markup knows of each prop: its name in code, how it reaches the element (an attribute the sheet keys on,
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
 export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
-  const control = controlOf(c), entry = entryOf(c), dis = disabledKey(c, settings);
+  const entry = entryOf(c), dis = disabledKey(c, settings);
+  // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
+  const disables = !!entry || DISABLES.has(controlOf(c));
   const out = [];
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
@@ -408,7 +415,7 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (entry && (p.sets || []).includes(entry.placeholder)) { out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p), input: 'placeholder' }); continue; }
     if (p.type === 'enum') out.push({ ...base, type: 'enum', values: p.values || [], default: p.default, attr: true });
     // (a boolean the design states no default for has none here, never false taken for it: unsaidOf's no-default)
-    else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, native: key === dis && !!(control || entry), attr: !(key === dis && (control || entry)) });
+    else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, native: key === dis && disables, attr: !(key === dis && disables) });
     // a string with no default of its own draws the words its layers all draw (a placeholder's "Search")
     // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
     // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value

@@ -1477,6 +1477,24 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const be = toElement(bare, 'menu-group', { naming: ELEMENT });
   ok('…and one with no words of its own takes its name from its caller as its aria-label (figma-standard rule 40)', /"aria-label": label/.test(be) && !/titleId/.test(be), be); }
 
+// an element gets only the attributes HTML gives it (report 8479e05d: every stated element was written as a button).
+// `type` and its "button" are a <button>'s; `disabled` a form control's (https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
+{ const drawn = (element) => { const c = PROJECTS.recordSettings({ contract: 1, component: 'Pager', folder: 'pager', props: { disabled: { type: 'boolean', default: false, figma: 'Disabled' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'One' } }, variants: [{ when: { disabled: true }, set: { 'root.opacity': 0.5 } }] }, { ...HOUSE, elements: { Pager: element } });
+    return { c, el: toElement(c, 'pager', { naming: ELEMENT }), php: toSnippet(c, 'pager', { naming: KIRBY }), r: toReact(c, 'pager', { naming: CLASS, stylesheet: '../styles/pager.css' }) }; };
+  const code = (x) => [x.el, x.php, x.r].map((t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+  const nav = drawn('nav');
+  ok('an element the settings name that is no button gets no button type, in any framework', /h\("nav", \{ \.\.\.rest \}/.test(nav.el) && /<nav<\?= \$restAttrs \?>>/.test(nav.php) && /<nav \{\.\.\.rest\} className/.test(nav.r) && !/\btype ?[=:]|\$type/.test(code(nav)), code(nav));
+  ok('…nor a disabled HTML does not give it: its Disabled is the attribute the sheet keys on, as a box\'s is, and the header says nothing announces it',
+    /h\("ds-pager", \{ \.\.\.host, "data-disabled": String\(disabled\) \}/.test(nav.el) && /<ds-pager data-disabled="<\?= esc\(\$disabled \? 'true' : 'false', 'attr'\) \?>"/.test(nav.php) && /data-disabled=\{String\(disabled\)\}/.test(nav.r) && !/ disabled=\{/.test(nav.r)
+    && [nav.el, nav.php, nav.r].every((t) => /frontend-build: disabled: HTML gives a <nav> no disabled attribute/.test(t)) && /\[data-disabled\]/.test(toCss(nav.c, 'pager', { naming: CLASS })), code(nav));
+  const a = drawn('a');
+  ok('…a link\'s says what a disabled link is (code-standard rule 62), its href the caller\'s', !/ disabled=\{|"button"|aria-disabled/.test(code(a)) && /<a> no disabled attribute[^\n]*drops its href[^\n]*role="link"[^\n]*code-standard rule 62/.test(a.r), a.r);
+  const typed = (x) => /type = "button"/.test(x.el) && /\$type = \$type \?\? 'button'/.test(x.php) && /type=\{type\}/.test(x.r), native = (x) => /\{ \.\.\.rest[^}]*disabled: disabled/.test(x.el) && /\$disabled \? ' disabled' : ''/.test(x.php) && / disabled=\{disabled\}/.test(x.r);
+  const kinds = Object.fromEntries(['button', 'fieldset', 'input', 'select', 'textarea'].map((k) => [k, drawn(k)]));
+  ok('…a button keeps both; the other form controls take disabled and no button type', typed(kinds.button) && Object.values(kinds).every(native) && Object.entries(kinds).every(([k, x]) => k === 'button' || !typed(x)), JSON.stringify(Object.entries(kinds).map(([k, x]) => [k, typed(x), native(x)])));
+  ok('…and an <input> whose kind nothing states says so, never a button', /frontend-build: its input type: the settings name an <input>, not which kind/.test(kinds.input.el) && !/its input type/.test(kinds.select.el), kinds.input.el); }
+
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
 const every = Object.entries(library.Button.props).filter(([, p]) => p.type === 'enum' || p.axis || (p.shows || []).length || p.role === 'interaction');
