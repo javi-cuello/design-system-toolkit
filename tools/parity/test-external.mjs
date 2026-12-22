@@ -132,6 +132,7 @@ ok('past a cap, combinations are each prop moved alone from its default',
 const dc = { props: { labelText: { type: 'string' }, size: { type: 'enum', values: ['small', 'large'], default: 'large' }, tone: { type: 'enum', values: ['info', 'error'], default: 'info' }, kind: { type: 'enum', values: ['x', 'y'], default: 'x' }, disabled: { type: 'boolean', default: false }, state: { type: 'enum', values: ['rest', 'hover', 'loading'], default: 'rest', role: 'interaction', pointer: ['hover'] } },
   anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', background: 'Bg' } } };
 const de = draftEntry(dc, { children: {}, size: { options: ['small', 'medium', 'large'] }, severity: { options: ['info', 'error', 'success'] }, disabled: {} }, 'alert--playground');
+// covers parity: state-hover
 ok('a drafted entry joins props by name or by options that hold every value, leaves the rest at their default, and leaves its elements to the pairing rule',
   de.draft && de.props.size === 'size' && de.props.tone === 'severity' && de.props.disabled === 'disabled' && de.props.kind.fixed === 'x'
   && de.props.labelText.arg === 'children' && de.props.state.pseudo.hover === 'hover' && de.props.state.skip.join() === 'loading'
@@ -139,6 +140,9 @@ ok('a drafted entry joins props by name or by options that hold every value, lea
 
 {
   const own = { ...dc, props: { ...dc.props, state: { ...dc.props.state, pointer: ['hover', 'press'], values: ['rest', 'hover', 'press'] } } };
+  // selectors-4, :active: an element being pressed
+  // covers parity: state-pressed
+  ok('a drafted entry forces a pressed state as :active where the settings name nothing else', draftEntry(own, {}, 's').props.state.pseudo.press === 'active');
   __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(own, { pseudoClasses: { hover: ':hover', press: ':focus-within' } });
   ok("a drafted entry names a pointer state's pseudo-class by the contract's own settings, not the house's", draftEntry(own, {}, 's').props.state.pseudo.press === 'focus-within');
 }
@@ -154,6 +158,7 @@ ok('a CSS shadow and a Figma effect drawing the same thing have one key; inset i
 ok('a shadow Chrome reports in color(srgb) or oklch keys as the Figma layer it draws, its colour\'s zeros not read as offsets',
   shadowKey(cssShadows('color(srgb 0 0 0 / 0.1) 0px 1px 0px 0px inset')) === shadowKey([{ inset: true, x: 0, y: 1, blur: 0, spread: 0, color: 'rgb(0 0 0 / 0.1)' }])
   && shadowKey(cssShadows('oklch(0 0 0 / 0.1) 0px 1px 0px 0px inset')) === shadowKey([{ inset: true, x: 0, y: 1, blur: 0, spread: 0, color: 'rgb(0 0 0 / 0.1)' }]));
+// covers parity: color-space
 ok('oklch reads as the sRGB colour it names', JSON.stringify(rgba('oklch(1 0 0)')) === '[255,255,255,1]' && JSON.stringify(rgba('oklch(62.8% 0.2577 29.23)').slice(0, 3)) === '[255,0,0]');
 
 const tg = compareTokens(
@@ -171,6 +176,7 @@ ok('…and a text style token with one is the same on what it says, its line hei
 ok('tokens matched by their words: the same value is the same in any case, another value differs, one side alone is missing or only in code; a type style\'s words in any order',
   tg.colour.same === 1 && tg.colour.differs === 1 && tg.colour.missing === 1 && tg.colour.onlyInCode === 1 && tg.type.same === 1);
 
+// covers parity: css-color-mix
 ok('an OKLab colour, as Chrome computes a colour-mix, reads as its sRGB value',
   (() => { const c = rgba('oklab(0.165029 0.0000075144 0.00000330796 / 0.11037)'); return c[0] === c[1] && c[0] === 14 && c[3] === 0.11; })()
   && JSON.stringify(rgba('oklab(1 0 0)')) === '[255,255,255,1]');
@@ -264,6 +270,7 @@ ok('the custom properties a value was written with, followed through the element
   && varChain([[D('background-color', '#00f')]], 'background-color').length === 0
   && varChain([[D('color', 'var(--a)'), D('--a', 'var(--a)')]], 'color').join() === '--a');
 // (a glyph's box painted currentColor, its icon's color the design's token: to-code writes an opened icon's colour so)
+// covers parity: css-currentcolor
 ok('a value that is currentColor is followed to the color the element takes, its own or an ancestor\'s, past one that is currentColor too',
   varChain([[D('background-color', 'currentcolor')], [D('color', 'var(--icon-strong)')], [D('color', 'var(--text)')]], 'background-color').join() === '--icon-strong'
   && varChain([[D('background-color', 'currentColor'), D('color', 'currentcolor')], [D('color', 'var(--icon-strong)')]], 'background-color').join() === '--icon-strong'
@@ -326,6 +333,7 @@ ok('a var set to inherit is followed to the parent\'s var; one set empty stops t
   ok('a comma inside brackets does not split a box-shadow layer: layer 1 of 2 is the second, layer 0 the first with its fallback',
     shadowLayerVarChain(inner, 'box-shadow', 1, 2).join() === '--white' && shadowLayerVarChain(inner, 'box-shadow', 0, 2).join() === '--focus'
     && shadowLayerVarChain([[D('box-shadow', 'inset 0 0 0 2px var(--focus, rgba(0, 0, 0, 1)), inset 0 0 0 3px #fff')]], 'box-shadow', 1, 2).length === 0); }
+// covers parity: css-fallback
 ok('an unset custom property draws its fallback: the vars the fallback writes are what the value came through (a focus ring a host may restyle)',
   varChain([[D('outline', 'var(--ds-ring, var(--focus-width) solid var(--focus-colour))'), D('--focus-colour', 'var(--grey-12)')]], 'outline').join() === '--ds-ring,--focus-width,--focus-colour,--grey-12'
   && varChain([[D('outline', 'var(--ds-ring, var(--focus-width))'), D('--ds-ring', '2px solid red')]], 'outline').join() === '--ds-ring'
@@ -514,6 +522,7 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
     if (m === 'DOM.requestNode') return { nodeId: 7 };
     if (m === 'CSS.getMatchedStylesForNode') return { matchedCSSRules: [{ rule: { style: { cssProperties: [D('color', 'var(--text-strong)')] }, selectorList: { text: '.f' } } }], inherited: [{ matchedCSSRules: [{ rule: { style: { cssProperties: [D('--text-medium', '#777'), D('--text-strong', '#111')] } } }] }], pseudoElements: [] };
     return {}; } };
+  // covers parity: css-placeholder
   ok('an entry\'s ::placeholder colour is named by the var its own rule writes, not the input\'s color',
     (await authoredVars(tab, '.f', 'color::placeholder')).join() === '--text-medium' && (await authoredVars(tab, '.f', 'color')).join() === '--text-strong'); }
 // prefetchLevels: every selector fetched at once into the cache, each answer the one a read alone gets; none already

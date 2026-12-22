@@ -5,6 +5,7 @@
 // out. Each fixture names the old behaviour it rules out where one of the two
 // adapters this replaced did otherwise (engine-design A1–A22).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf, unstated } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
@@ -203,7 +204,7 @@ ok('a gradient stroke is judged as border-image where it takes room; off the lay
 // covers parity: padding
 // a layer's own modes, recorded on it or an ancestor, win for the collection each names (report ba6b626b: a Mobile
 // section's spacing expected at Desktop); the window's tier for every other collection
-// covers parity: padding
+// covers parity: padding explicit-mode
 ok('a bound value resolves at the mode its layer or an ancestor sets for that collection; the tier for every other', (() => {
   const inner = F({ name: 'Section', pad: [56, 0, 56, 0], bindings: { pad: ['Prose/section-padding', null, 'Prose/section-padding', null] } });
   const mobile = F({ name: 'Wrap', modes: { type: 'Mobile' }, children: [inner] });
@@ -242,7 +243,7 @@ ok('SPACE_BETWEEN distributes where there is free space, and never gaps; its lef
   return roomy['justify-content'] === 'space-between' && roomy['column-gap'] === undefined && leftover['justify-content'] === 'space-between' && flush['justify-content'] === undefined;
 })());
 // covers probe: justify-content align-items
-// covers parity: layout-direction main-align-start-center-end cross-align cross-align-baseline
+// covers parity: layout-direction main-align-start-center-end cross-align cross-align-baseline auto-layout-frame
 ok('auto layout states a direction and an alignment on each axis', (() => {
   const col = of(F({ w: 1416, h: 109, sizing: 'FILL/FIXED', layout: 'VERTICAL', align: 'MIN/CENTER', children: two }));
   const row = of(F({ w: 40, h: 10, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MAX/BASELINE', wrap: false, children: two }));
@@ -330,7 +331,7 @@ ok('a layer on its ancestor\'s element has that ancestor\'s box', (() => {
 })());
 // A9: Project D's adapter compared the string, so 999px against a drawn 22px pill differed
 // covers probe: border-radius
-// covers parity: radius-uniform radius-full
+// covers parity: radius-uniform radius-full css-percent-radius
 ok('a radius is compared as CSS draws it, scaled to fit the box',
   KINDS.radius.compare('999px', { r: '22px', w: 80, h: 44 }, {}, {}) && KINDS.radius.compare('50%', { r: '999px', w: 40, h: 40 }, {}, {})
   && !KINDS.radius.compare('8px', { r: '4px', w: 80, h: 44 }, {}, {}) && of(F({ radius: 999, bindings: { radius: 'Radius/full' } }))['border-radius'] === '999px');
@@ -647,6 +648,7 @@ ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow
   return /^unresolved: a BACKGROUND_BLUR/.test(e['backdrop-filter']) && e['box-shadow'] === undefined && e.filter === undefined;
 })());
 // covers probe: text-decoration-line
+// covers parity: decoration-underline decoration-strikethrough
 ok('an underline and a strikethrough are text-decoration-line, underline and line-through', (() => {
   const t = (d) => of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', textDecoration: d })['text-decoration-line'];
   return t('UNDERLINE') === 'underline' && t('STRIKETHROUGH') === 'line-through' && of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG' })['text-decoration-line'] === undefined;
@@ -654,7 +656,7 @@ ok('an underline and a strikethrough are text-decoration-line, underline and lin
 
 // ---- focus ring (A21) ----------------------------------------------------------------------------
 // Project C took the ring as INSIDE and against the variant root
-// covers parity: state-focus
+// covers parity: state-focus css-outline-focus
 ok('a focus ring is the ring the browser draws: width, offset from the box it rings, colour', (() => {
   const ring = (strokeAlign, w) => ({ name: 'Focus ring', type: 'RECTANGLE', w, h: 52, x: -4, y: -4, strokes: ['Colour/Text/inverse'], strokeSides: [2, 2, 2, 2], strokeAlign });
   const P = { parity: { variants: { focusRing: 'focus ring' } } };
@@ -876,4 +878,61 @@ ok('a vector\'s outline, paths and each path\'s fill rule and data are declared,
     hintOf(node({ 'Spacing/12': 'Brand' }), { prefixed, slugs }) === 'gap: var(--brand-spacing-12)' && /Spacing\/12 \(written per collection, and the stored spec says no collection recorded: take the snapshot again\)/.test(hintOf(node(null), { prefixed, slugs }))
     && hintOf(node(null), {}) === 'gap: var(--spacing-12)');
   ok('…a collection the build numbered by its number', slugs['🌮 Brand'] === 'brand-2' && hintOf(node({ 'Spacing/12': '🌮 Brand' }), { prefixed, slugs }) === 'gap: var(--brand-2-spacing-12)'); }
+// ---- the capabilities, a row each: the smallest layer that states one, and what a browser shows for it -------------
+{
+  const caps = new Map(JSON.parse(readFileSync(new URL('../component-contract/capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c]));
+  const typed = SNAPSHOT.collections.type;
+  const snapshot = { ...SNAPSHOT, collections: { ...SNAPSHOT.collections, type: { ...typed, values: { ...typed.values, Desktop: { ...typed.values.Desktop, 'Body/face': 'Georgia' } } } },
+    textStyles: [...SNAPSHOT.textStyles, { name: 'Bound', family: 'Arial', weight: 'Regular', size: 16, lineHeight: 1, letterSpacing: 0, bound: { fontFamily: { name: 'Body/face' } } }] };
+  const box = (o) => F({ w: 200, h: 200, sizing: 'FIXED/FIXED', ...o });
+  const text = (o) => ({ name: 'T', type: 'TEXT', w: 80, h: 40, sizing: 'FIXED/FIXED', textStyle: 'Label/md-medium', ...o });
+  const leaf = (o) => ({ name: 'L', type: 'FRAME', x: 5, y: 6, w: 10, h: 10, sizing: 'FIXED/FIXED', ...o });
+  // [the capability, a layer stating it, what it comes out as, where that is said, the layer asked, the context, more of
+  // the map]; an expectation of null is the capability's own CSS declaration in capabilities.json
+  const rows = [
+    ['align-justified', text({ textAlign: 'JUSTIFIED' }), null],
+    ['case-upper', text({ textCase: 'UPPER' }), null],
+    ['case-lower', text({ textCase: 'LOWER' }), null],
+    ['case-title', text({ textCase: 'TITLE' }), null],
+    ['align-vertical', text({ textAlignVertical: 'TOP' }), { 'align-items': 'flex-start' }, 'css-flexbox-1, align-items: flex-start is the start edge'],
+    ['align-vertical', text({ textAlignVertical: 'CENTER' }), { 'align-items': 'center' }, 'css-flexbox-1, align-items: center'],
+    ['align-vertical', text({ textAlignVertical: 'BOTTOM' }), { 'align-items': 'flex-end' }, 'css-flexbox-1, align-items: flex-end is the end edge'],
+    ['text-autoresize-width-height', text({ sizing: 'HUG/HUG' }), { width: '80px', height: '40px', hugs: 'width,height' }, 'plugin API TextNode.textAutoResize: both sides follow the characters'],
+    ['text-autoresize-height', text({ sizing: 'FIXED/HUG' }), { width: '80px', height: '40px', hugs: 'height' }, 'plugin API TextNode.textAutoResize: the width is fixed, the height follows'],
+    ['text-autoresize-none', text({}), { width: '80px', height: '40px', hugs: '' }, 'plugin API TextNode.textAutoResize: the size is fixed'],
+    ['text-autoresize-truncate', text({ truncate: 'ENDING' }), { '-truncate': 'ellipsis', '-clipped': undefined }, 'css-overflow, text-overflow: ellipsis'],
+    ['characters', text({ text: 'Save' }), { '-text': 'Save' }, 'plugin API TextNode.characters', '$root', { copy: ['$root'] }],
+    ['text-prop', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: { Label: 'Save' }, children: [text({ text: 'Save' })] }] }), { '-text': 'Save' }, 'plugin API ComponentPropertyType TEXT: the property is the layer\'s characters', 'L > T', { copy: ['L > T'] }],
+    ['var-string', text({ textStyle: 'Bound' }), { 'font-family': 'Georgia' }, 'plugin API VariableBindableTextField fontFamily: the variable\'s string, not the style\'s own Arial', '$root', { typeTier: 'desktop' }],
+    ['fill-opacity', box({ fills: ['rgb(255 0 0 / 0.5)'] }), { 'background-color': 'rgba(255, 0, 0, 0.5)' }, 'css-color-4, serializing sRGB values: rgba() where alpha is not 1'],
+    ['bound-gradient-stop', box({ fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: 'Colour/Text/inverse' }, { position: 1, color: '#ffffff' }] }] }), { stop: 'rgba(253, 253, 253, 1)' }, 'plugin API ColorStop.boundVariables: the variable\'s colour in the mode, #fdfdfd in Light', '$root', { tier: 'Light' }],
+    ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), { 'border-radius': '1px 2px 3px 4px' }, 'css-backgrounds-3, border-radius: top-left, top-right, bottom-right, bottom-left'],
+    ['instance-overrides', box({ children: [{ ...leaf({}), type: 'INSTANCE', instanceOf: 'Tag', props: {}, fills: ['#ff0000'] }] }), { 'background-color': 'rgba(255, 0, 0, 1)' }, 'plugin API InstanceNode: an instance\'s own fill is the one drawn', 'L'],
+    ['size-fill-cross', box({ layout: 'VERTICAL', align: 'MIN/MIN', children: [leaf({ x: 0, y: 0, w: 200, sizing: 'FILL/FIXED' })] }), { width: '200px' }, 'css-flexbox-1, align-items: a stretched item is as wide as its line', 'L'],
+    ['absolute-in-auto-layout', box({ layout: 'HORIZONTAL', align: 'MIN/MIN', children: [leaf({ name: 'A', x: 0, y: 0 }), leaf({ x: 150, y: 160, absolute: true })] }), { '-x': 150, '-y': 160 }, 'css-position-3, position: absolute is placed by its own offsets, on both axes', 'L', P],
+    ['group', box({ children: [{ name: 'G', type: 'GROUP', x: 20, y: 30, w: 50, h: 50, children: [leaf({ x: 25, y: 36 })] }] }), { '-x': 25, '-y': 36 }, 'plugin API relativeTransform: a group\'s child is placed in the frame that holds the group', 'G > L', P, { G: null }],
+  ];
+  const read = ([, tree, , , layer = '$root', ctx = {}, more = {}]) => {
+    const list = doc(tree, layer, { ...more, ...(layer === '$root' ? {} : { [layer]: '.l' }) }, { snapshot, ...ctx }).assertions;
+    const out = Object.fromEntries(list.map((a) => [a.prop, a.expected]));
+    return { ...out, hugs: list.filter((a) => a.kind === 'hugLength').map((a) => a.prop).join(), stop: out['background-image'] && out['background-image'].stops[0].colour };
+  };
+  // covers parity: align-justified case-upper case-lower case-title align-vertical text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate
+  // covers parity: characters text-prop var-string fill-opacity bound-gradient-stop radius-per-corner instance-overrides size-fill-cross absolute-in-auto-layout group
+  for (const row of rows) {
+    const [id, , stated, from = 'capabilities.json'] = row, want = stated || Object.fromEntries([caps.get(id).css.split(/:\s*/)]), got = read(row);
+    ok(`${id}: ${JSON.stringify(want)} (${from})`, caps.has(id) && Object.entries(want).every(([k, v]) => got[k] === v) && JSON.stringify(read(row)) === JSON.stringify(got));
+  }
+}
+// css-backgrounds-3, border-radius: the values before the slash are the horizontal radii, those after it the vertical
+// covers parity: css-elliptical-radius
+ok('an elliptical radius is compared on each axis', KINDS.radius.compare('20px / 10px', { r: '20px / 10px', w: 100, h: 100 }, {}, {})
+  && !KINDS.radius.compare('20px / 10px', { r: '10px / 20px', w: 100, h: 100 }, {}, {}) && !KINDS.radius.compare('20px', { r: '20px / 10px', w: 100, h: 100 }, {}, {}));
+// HTML, pseudo-classes: :disabled is the disabled attribute's, :checked a control's live checkedness, no attribute of it
+// covers parity: state-disabled state-checked
+ok('a disabled and a checked instance are the attribute, and the live checked state, on its element', (() => {
+  const a = doc(F({ children: [{ name: 'C', type: 'INSTANCE', instanceOf: 'Tag', w: 10, h: 10, sizing: 'FIXED/FIXED', props: { Disabled: 'True', Checked: 'True' } }] }), 'C', { C: '.c' }, { parity: { props: {} } }).assertions;
+  const judged = (prop, attrs) => { const x = a.find((y) => y.prop === prop), k = KINDS[x.kind]; return k.compare(x.expected, k.read({ record: { attrs }, assertion: x })); };
+  return judged('-attr:disabled', { disabled: '' }) && !judged('-attr:disabled', {}) && judged('-attr:checked', { __checked: true }) && !judged('-attr:checked', {});
+})());
 console.log(`\n${n} passed`);
