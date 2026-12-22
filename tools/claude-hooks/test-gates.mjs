@@ -49,13 +49,13 @@ function session(lines, { checked = true } = {}) {
 }
 const user = (text) => ({ type: 'user', origin: { kind: 'human' }, message: { content: text } });
 const harness = (text) => ({ type: 'user', isMeta: true, origin: null, message: { content: text } });
-const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — a test\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
+const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
 const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked the standards.\nOpen: nothing.';
 const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
 const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
 const review = (extra = {}) => call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore', ...extra });
 // a reviewer's report with both set answers (§D 0), each at a line this tree has
-const ANSWERS = 'No High.\nClass: one reader, tools/claude-hooks/gates.mjs:1\nReplaced: nothing, tools/claude-hooks/moves.mjs:1';
+const ANSWERS = 'No High.\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
 const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
 const withId = (rec, id) => { rec.message.content[0].id = id; return rec; };
 const checkResult = (id, out = 'skills ok\ngreen') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out }] } });
@@ -1987,7 +1987,7 @@ test('gate cost: a refused call retried changed only in form is logged form-only
 });
 
 /* A toolkit piece whose Measure says `moves`, at its first full-size edit. */
-const MOVES = (line) => PLAN_TEXT.replace('moves: none — a test\n', line ? `${line}\n` : '');
+const MOVES = (line) => PLAN_TEXT.replace('moves: none — this plan is a stand-in\n', line ? `${line}\n` : '');
 const bigEdit = (s, id = 'm1') => planGate(s.id, s.file, REPOS, { id, name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }, TOOLKIT);
 const lastStart = (s) => fs.readFileSync(startFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.plan === path.resolve(planPath(s.id))).pop();
 
@@ -1999,7 +1999,7 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
     fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 3'));
     assert.match(String(bigEdit(s, 'm1')), /A1 to 3, no better than its 2 now/, 'counted again at each ask, never kept from the last');
   } finally { counter.run = () => COUNTS; }
-  for (const [line, want] of [['', /lacks a "moves: <id> to <n>"/], ['moves: fewer hacks', /"fewer hacks" is not/], ['moves: none', /"none" is not/], ['moves: B1 to 0', /B1, which no counter has/],
+  for (const [line, want] of [['', /lacks a "moves: <id> to <n>"/], ['moves: fewer hacks', /"fewer hacks" is not/], ['moves: none', /"none" is not/], ['moves: none — x', /"none — x" is not/], ['moves: none — a.mjs:3', /is not/], ['moves: B1 to 0', /B1, which no counter has/],
     ['moves: A1 to 4', /A1 to 4, no better than its 4 now/], ['moves: C1 to 0', /C1 to 0, no better than its 0 now/], ['moves: H1 to 0', /H1, not measured \(broken\)/], ['moves: A1 to 2, B1 to 0', /B1, which no counter has/]]) {
     fs.writeFileSync(planPath(s.id), MOVES(line));
     assert.match(String(bigEdit(s)), want, line || 'no line');
@@ -2054,6 +2054,8 @@ test('the promise recorded at the first edit is the one judged: the plan reworde
   try {
     fs.writeFileSync(plan, ENDED('moves: A1 to 3\nmoves changed: A1 to 3 — no date'));
     assert.match(owed(), /"moves changed \(<date>\): <id> to <n> — <why>"[^]*A1 from 4 of 33 to 2, now 3 of 33/, 'one with no date changes nothing');
+    fs.writeFileSync(plan, ENDED(`moves: A1 to 3\nmoves changed (2026-12-22): A1 to 3 — x`));
+    assert.match(owed(), /the why in words[^]*A1 from 4 of 33 to 2/, 'nor one that gives no reason');
     fs.writeFileSync(plan, ENDED(`moves: A1 to 3\n${line.replace('12-22', '12-42')}`));
     assert.match(owed(), /with a real date[^]*A1 from 4 of 33 to 2/, 'nor one with a date that is none');
     fs.writeFileSync(plan, ENDED(`moves: A1 to 2\n${line}`));
@@ -2080,7 +2082,7 @@ test('plan gate: the promise is recorded when the edit is allowed, never while t
 });
 
 test('plan gate: a piece with no clock is asked for one, and neither a subagent nor a project is asked for the promise', () => {
-  const o = session([user('build it')]), untimed = MOVES('moves: none — a test').replace('appetite: 1h, one review round', 'appetite: one review round');
+  const o = session([user('build it')]), untimed = MOVES('moves: none — this plan is a stand-in').replace('appetite: 1h, one review round', 'appetite: one review round');
   fs.writeFileSync(planPath(o.id), untimed);
   assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
   const state = path.join(os.tmpdir(), `toolkit-gates-${o.id}.json`), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
@@ -2210,19 +2212,19 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
   const stub = touched.of, says = (t) => answered(t, [dir]).join();
   touched.of = realTouched;
   try {
-    for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess, ${at}`), 'Class', `${at}: changed, removed or new`);
-    for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess, ${at}`), '', `${at}: not of this change`);
+    for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess nobody checked, ${at}`), 'Class', `${at}: changed, removed or new`);
+    for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess nobody checked, ${at}`), '', `${at}: not of this change`);
     for (const t of ['Replaced: nothing — the check is new and no script did its job', '**Replaced:** nothing, because the check is new, README.md:1']) assert.equal(says(t), 'Replaced', t);
-    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
+    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Replaced: nothing, a.mjs:2', 'Replaced: none, a.mjs:2', 'Replaced: a.mjs:2', 'Replaced: x a.mjs:2', 'Class: a.mjs:2', 'Class: x, a.mjs:2', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
   } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('moves: the line and the answers are read as written, and the real tree gives numbers', () => {
   assert.deepEqual(movesOf('before: x\n**moves:** `A1` to 2; C1 to 0'), { to: { A1: 2, C1: 0 } });
-  assert.deepEqual(movesOf('- moves: none — docs only'), { none: 'docs only' });
+  assert.deepEqual(movesOf('- moves: none — only docs change'), { none: 'only docs change' });
   assert.equal(movesOf('before: x'), null);
-  assert.deepEqual(answered('**Class:** x\n\nbin/check:3\nReplaced: y bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
-  assert.deepEqual(answered(`<result>Class: x ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
+  assert.deepEqual(answered('**Class:** a reader that skips\n\nbin/check:3\nReplaced: the second reader there bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
+  assert.deepEqual(answered(`<result>Class: a reader that skips ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
   const got = realCount(TOOLKIT);
   assert.ok(Object.keys(got).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n)), JSON.stringify(got));
 });

@@ -40,7 +40,7 @@ export function principles(md) {
     if (/^\S/.test(line)) { if (last) last.done = true; continue; }
     if (!last || last.done) continue;
     if (!part) continue;
-    const c = part[1].match(/^`([A-Z]\d+)` (.+): `(\S+)((?: \S+)*)`\.?$/), none = part[1].match(/^no check \((S\d[a-z]?)\): (.+?)\.?$/), test = part[1].match(/^(?!no check|`)([^*]+?)\.? \*Checked:\* `([^`]+)` "([^"]+)"/);
+    const c = part[1].match(/^`([A-Z]\d+)` (.+): `(\S+)((?: \S+)*)`\.?$/), none = part[1].match(/^no check \((S\d+[a-z]?)\): (.+?)\.?$/), test = part[1].match(/^(?!no check|`)([^*]+?)\.? \*Checked:\* `([^`]+)` "([^"]+)"/);
     last.parts.push(c ? { id: c[1], text: c[2], script: c[3], args: c[4].trim().split(' ').filter(Boolean) } : none ? { text: none[2], none: none[1] } : test ? { text: test[1], test: test[2], case: test[3] } : { text: part[1], bad: true });
   }
   return out;
@@ -78,8 +78,9 @@ export function wrongs(list, root) {
 
 /* What the base's list held and this one does not. A counted part keeps its id, script and flags; one held by a test
    keeps its sentence or its case, and a check; one with no check is still there, or another part of its principle took
-   its place. `now` gives a renamed file's new path. */
-export function lost(old, list, now = (f) => f) {
+   its place. `now` gives a renamed file's new path; `tell` is handed each part kept in other words or by another case,
+   which no script can say asks as much. */
+export function lost(old, list, now = (f) => f, tell = () => {}) {
   const out = [], free = new Set(list.flatMap((p) => p.parts));
   const take = (part) => { free.delete(part); return part; };
   const find = (fits) => [...free].find(fits) || list.flatMap((p) => p.parts).find(fits);
@@ -89,6 +90,8 @@ export function lost(old, list, now = (f) => f) {
     for (const x of p.parts) {
       const same = take(find((y) => (x.id ? y.id === x.id : y.text === x.text)) || (x.test && find((y) => y.test === now(x.test) && y.case === x.case)));
       const by = (y) => [y.script === x.script ? y.script : now(y.script), ...y.args].join(' ');
+      if (same && same.text !== x.text) tell(`${x.id || p.id}: reworded, does it ask as much? "${x.text}" → "${same.text}"`);
+      if (same?.test && x.test && (same.test !== now(x.test) || same.case !== x.case)) tell(`${p.id}: "${same.text}" is held by another case, does it ask as much? "${x.case}" → "${same.case}"`);
       if (x.id) {
         if (!same) out.push(`${x.id}: origin/main counts it and this list does not`);
         else if (same.script !== now(x.script) || same.args.join(' ') !== x.args.join(' ')) out.push(`${x.id}: counted by \`${by(x)}\` on origin/main, by \`${by(same)}\` here: a new count is a new id beside it`);
@@ -100,7 +103,7 @@ export function lost(old, list, now = (f) => f) {
   }
   for (const [id, x] of none) {
     const next = list.find((q) => q.id === id).parts.find((y) => free.has(y));
-    if (next) take(next); else out.push(`${id}: "${x.text}" (no check) is gone, and no part took its place`);
+    if (next) { take(next); tell(`${id}: with no check, and another part in its place, does it ask as much? "${x.text}" → "${next.text}"`); } else out.push(`${id}: "${x.text}" (no check) is gone, and no part took its place`);
   }
   return out;
 }
@@ -161,12 +164,13 @@ if (isMain) {
   else {
     const bad = wrongs(list, root), base = baseTree(root);
     let old = {}, was = [];
-    if (base) try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
+    if (!base) bad.push('not compared: no origin/main here to count from; git fetch origin main');
+    else try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now, console.log)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
     const has = (file, text) => { const at = path.join(root, file); return fs.existsSync(at) && (!text || fs.readFileSync(at, 'utf8').includes(text)); };
     bad.push(...worse(old, now, { was, has, now: base?.now, tell: console.log }));
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
-    console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : '; not compared: no origin/main here'}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);
+    console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : ''}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);
     process.exitCode = bad.length ? 1 : 0;
   }
 }

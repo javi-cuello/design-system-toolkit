@@ -1172,7 +1172,9 @@ async function main(argv) {
       const root = countRoot(repo, argv);
       const named = JSON.parse(fs.readFileSync(path.join(root, 'tools/claude-hooks/loose-ends.json'), 'utf8')).allowed?.lines ?? [];
       const ends = new Map();
-      for (const { file, kind, text } of [...checkAll(root, { ctx }).hits, ...named]) {
+      // (each line an entry allows is one, so a second copy of it is counted)
+      const copies = ({ file, text }) => { try { return fs.readFileSync(path.join(root, file), 'utf8').split('\n').filter((l) => l.includes(text)).length; } catch { return 1; /* its file gone: --all says so */ } };
+      for (const { file, kind, text } of [...checkAll(root, { ctx }).hits, ...named.flatMap((x) => Array(copies(x) || 1).fill(x))]) {
         const at = `${file}\n${kind}\n${text}`;
         ends.set(at, { file, what: `${kind}: ${text}`, text, bad: (ends.get(at)?.bad || 0) + 1 });
       }

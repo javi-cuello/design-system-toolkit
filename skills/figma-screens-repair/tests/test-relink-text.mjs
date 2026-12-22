@@ -79,6 +79,13 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   ok('a property not there to judge: offered with the style, never exact', w.applied.length === 0 && w.offered[0].candidates.join() === 'Body/Strong' && /judged/.test(w.offered[0].why) && t.textStyleId === '', JSON.stringify(w));
 }
 {
+  // (the first's style is there and cannot be judged; the second has none of its look)
+  const t = textOf(), other = textOf('1:3', { fontSize: 99 }), s = live('k1'); delete s.leadingTrim;
+  const { screen, L } = setup([t, other], { k1: s });
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true }), row = w.offered.find((o) => o.id === '1:2');
+  ok('…and it alone is a gap of the run: a text no style matches is the person\'s to pick', w.offered.length === 2 && JSON.stringify(w.unstated) === JSON.stringify({ gaps: [{ at: '1:2', kind: 'layer', why: row.why }], assisted: {} }), JSON.stringify(w));
+}
+{
   const { screen, L, fig } = setup([textOf()], { k1: live('k1') });
   const t = screen.children[0]; t.fontSize = fig.mixed;
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
@@ -194,7 +201,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const off = await go(at(650), at(600)), same = await go(at(600), { fontName: { family: 'Inter', style: 'Semi Bold', variationSettings: { wght: 600, slnt: 0 } } }), one = await go(at(600), {});
   ok('a variable font\'s text at another weight under the same name: offered, its axes said', off.w.applied.length === 0 && off.t.textStyleId === '' && off.t.fontName.variationSettings.wght === 650 && off.w.offered[0].look.more.fontAxes === 'slnt 0, wght 650', JSON.stringify(off.w));
   ok('…the same axes in any order: given its style', same.w.applied.length === 1 && same.t.textStyleId === 'S:k1', JSON.stringify(same.w));
-  ok('…axes read on one side only: not judged, offered with the style', one.w.applied.length === 0 && one.w.offered[0].candidates.join() === 'Body/Strong' && /could not be judged/.test(one.w.offered[0].why), JSON.stringify(one.w));
+  ok('…axes read on one side only: not judged, offered with the style', one.w.applied.length === 0 && one.w.offered[0].candidates.join() === 'Body/Strong' && /not judged/.test(one.w.offered[0].why), JSON.stringify(one.w));
 }
 {
   // (the review of 1.18.2: two weights under one name were one question, and a picked style of another size took 650 to 600 unsaid)

@@ -146,6 +146,9 @@ const btn = () => component('btn');
   ok('…offered where the replacement would move what is fixed', /keeps fixed when scrolling changes/.test(first(await moves.run({ write: true })).why) && moves.screen.numberOfFixedChildren === 1);
   const threw = detached('1:2'); Object.defineProperty(threw.children[0], 'opacity', { configurable: true, get() { throw new Error('no'); } });
   ok('a look that cannot be read: not judged', /^not judged: .*opacity cannot be read/.test((await why(threw)).why));
+  const both = setUp([detached('1:2', 'gone'), threw], [btn()]); threw.id = '1:3';
+  const r = await both.run({ write: true });
+  ok('…and it alone is a gap of the run: a key the library lacks is the person\'s to pick', r.offered.length === 2 && JSON.stringify(r.unstated) === JSON.stringify({ gaps: [{ at: '1:3', kind: 'layer', why: r.offered.find((o) => o.id === '1:3').why }], assisted: {} }), JSON.stringify(r));
 }
 {
   // (inside an instance, and in its slot: each said for what it is; neither can take a new layer here)

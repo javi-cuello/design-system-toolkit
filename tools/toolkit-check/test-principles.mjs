@@ -39,6 +39,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a counter whose script does not exist is refused', /A1: its counter is gone: tools\/gone\.mjs/.test(wrongs(list([COUNTER.replace('count.mjs', 'gone.mjs')]), root)));
   ok('an id listed twice is refused', /A1: listed twice/.test(wrongs(list([COUNTER, COUNTER]), root)));
 
+  ok('a stage past the ninth is one', !wrongs(list(['  - no check (S10): word lists']), root).length);
+
   // the reader
   ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +no check \\(S3\\) 0 word lists\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), run().out);
   const lines = table(list([COUNTER, TEST, NONE]), { A1: { why: 'boom' } });
@@ -53,7 +55,9 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   red('an item newly bad is red', /A1: newly bad: data\/b/);
   put('data/a', 'clean');
   red('…and still red when an old one was fixed with it, the number the same', /A1: newly bad: data\/b/);
-  back(); put('data/a', 'MARK MARK');
+  back(); git('update-ref', '-d', 'refs/remotes/origin/main');
+  red('a tree with nothing to compare with is red, never passed', /not compared: no origin\/main here/);
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD'); put('data/a', 'MARK MARK');
   red('a bad item with more faults is red', /A1: worse, 1 → 2: data\/a/);
   back(); rmSync(join(root, 'data/b')); rmSync(join(root, 'data/a'));
   green('an item gone with its file is no loss, good or bad');
@@ -102,6 +106,9 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a counter pointed at another script, or other flags, is red', [COUNTER.replace('tools/count.mjs', 'tools/other.mjs'), COUNTER.replace('--count`', '--count less`')].every((c) => /A1: counted by `tools\/count\.mjs --count` on origin\/main, by/.test(gone(c, TEST, NONE))));
   ok('…and one whose script was renamed is not', !lost(was, list([COUNTER.replace('count.mjs', 'tally.mjs'), TEST.replace('count.mjs', 'tally.mjs'), NONE]), (f) => f.replace('count.mjs', 'tally.mjs')).length);
   ok('a part with no check may gain one, or be reworded, and may not vanish', !gone(COUNTER, TEST, '  - 0 lists of words. *Checked:* `tools/count.mjs` "words".') && !gone(COUNTER, TEST, '  - no check (S4): 0 lists') && /"0 word lists" \(no check\) is gone/.test(gone(COUNTER, TEST)));
+  const told = (...parts) => { const t = []; lost(was, list(parts), (f) => f, (x) => t.push(x)); return t.join('\n'); };
+  ok('a part kept in other words, by another case, or with no check and another in its place is said, both texts beside each other', /^A1: reworded, .*"marks left" → "some marks left"$/.test(told(COUNTER.replace('marks left', 'some marks left'), TEST, NONE)) && /^A: "A mark is said" is held by another case, .* → "easier"$/.test(told(COUNTER, TEST.replace(/"[^"]+"/, '"easier"'), NONE)) && /^A: with no check, .*"0 word lists" → "few lists"$/.test(told(COUNTER, TEST, '  - no check (S3): few lists')), told(COUNTER.replace('marks left', 'some marks left'), TEST.replace(/"[^"]+"/, '"easier"'), '  - no check (S3): few lists'));
+  ok('…and the same parts say nothing', !told(COUNTER, TEST, NONE));
   ok('a whole principle taken off is red', /A: "Derived" is gone, with its 3 part\(s\)/.test(lost(was, principles(md().replace('**A · ', '**B · ')))));
 
   // the shape
@@ -127,7 +134,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
       `\n${'A plain word. '.repeat(900)}\n`),
     I1: () => writeFileSync(at('tools/planted.txt'), `/${'Users'}/planted-person/thing\n`),
     J1: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
-    J2: () => json(COVERAGE, (d) => { for (const [id, e] of Object.entries(d.scenarios)) if (id.startsWith('contract:')) e.reaches = ['code']; }),
+    J2: () => json(COVERAGE, (d) => { d.scenarios['contract:change'].reaches = ['code']; }),
   };
   const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
   ok('every counter on the list has a fault planted here', ids.join() === Object.keys(PLANTS).join(), ids.join());
@@ -140,7 +147,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   for (const id of ids) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const after = await counts(repo, { code: CODE, list: real });
-  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + 1, `${before[id].n} → ${after[id].n || after[id].why}`);
+  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + (id === 'J2' ? 2 : 1), // (a change J1's fault leaves with no test is followed nowhere either)
+    `${before[id].n} → ${after[id].n || after[id].why}`);
 
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)
   execFileSync('git', ['-C', repo, 'reset', '-q', '--hard']);
@@ -150,11 +158,14 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   json(OWNED, (d) => { for (const o of d.owned) o.names = o.names?.filter((x) => x !== name.id); });
   json(TRANSLATORS, (d) => { d.translators = d.translators.filter((t) => t.path !== leaves.path); for (const u of untruths) delete d.translators.find((t) => t.path === debt.path).owed[u]; });
   rmSync(at(leaves.path));
+  const twice = JSON.parse(readFileSync(at('tools/claude-hooks/loose-ends.json'), 'utf8')).allowed.lines[0];
+  appendFileSync(at(twice.file), `\n${readFileSync(at(twice.file), 'utf8').split('\n').find((l) => l.includes(twice.text))}\n`);
   json('tools/component-contract/figma-facts.json', (d) => { d.facts.shift(); });
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const has = (file, t) => existsSync(at(file)) && (!t || readFileSync(at(file), 'utf8').includes(t));
   const cheats = worse(before, await counts(repo, { code: CODE, list: real }), { has });
   ok('an owned name cut from its list beside a copy of it is red', cheats.includes(`C1: no longer counted, though ${name.file} still holds it: ${name.id}`), cheats.join('\n'));
+  ok('a second copy of a line allowed by name is red', cheats.some((c) => c.startsWith('E1: worse, 1 → 2: ') && c.includes(twice.file)), cheats.join('\n'));
   ok('an untruth taken off with no test named is red', cheats.some((c) => c.startsWith(`A1: no longer counted, though ${debt.path} is still here`)), cheats.join('\n'));
   ok('a fact nobody checked, taken out, is red', cheats.some((c) => /^A3: no longer counted/.test(c)), cheats.join('\n'));
   ok('a converter deleted with its entry is not', !cheats.some((c) => c.includes(leaves.path)), cheats.join('\n'));

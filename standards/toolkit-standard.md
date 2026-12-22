@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.121.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.121.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -194,8 +194,8 @@ line in the same commit.
   - no check (S5): a run leaves no file outside its own folder
 
 - **J · Work starts anywhere.** Rules: toolkit-standard §D 27. Figma, the contract editor and code are equal starts, and each is an output of the other two.
-  - `J1` every change of a component has, from each of the three starts, a test that follows it to the outputs: `tools/component-contract/coverage.mjs --count changes`
-  - `J2` from each start, a tested change reaches each of the other two: `tools/component-contract/coverage.mjs --count sides`
+  - `J1` every change of a component has, from each of the three starts, a test: `tools/component-contract/coverage.mjs --count changes`
+  - `J2` each of those tests follows its change to both other sides, or to the one a rename or a delete is carried to: `tools/component-contract/coverage.mjs --count sides`
   - The three starts list the same changes. *Checked:* `tools/component-contract/test-coverage.mjs` "--check is red when one start lacks a change another start has, naming it".
 
 **What no number answers, every review, audit brief and closing pass asks beside

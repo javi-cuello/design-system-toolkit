@@ -150,6 +150,9 @@ const first = (r) => r.offered[0] || {};
   Object.defineProperty(i.children[0], 'opacity', { configurable: true, get() { throw new Error('no'); } });
   const r = await t.run();
   ok('a look that cannot be read: not judged, never taken as equal', !r.swapped.length && first(r).why === 'not judged: Button / Label opacity cannot be read', JSON.stringify(r));
+  ok('…and a gap of the run', JSON.stringify(r.unstated) === JSON.stringify({ gaps: [{ at: '1:2', kind: 'layer', why: first(r).why }], assisted: {} }), JSON.stringify(r.unstated));
+  const u = setUp([instance('1:2', component('old'))], [component('new', { pad: 16 })]), picks = await u.run();
+  ok('…where one offered for the person to pick is none', picks.offered.length === 1 && JSON.stringify(picks.unstated) === JSON.stringify({ gaps: [], assisted: {} }), JSON.stringify(picks));
 }
 {
   // a panel with a slot: its content kept by the swap, or replaced by another component that looks the same

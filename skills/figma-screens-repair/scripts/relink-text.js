@@ -144,7 +144,7 @@ async function relinkTexts(screen, styles, opts) {
         // (a binding the style does not hold would be lost to it, and a put back cannot name it again)
         if (!got.value) row.refused = got.why; else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else if (features) row.refused = "the picked style may take off its OpenType features (" + features + "): applied by hand"; else chosen = { s, style: got.value };
       }
-      if (!chosen && (open || pick)) { offer(!names.length ? none : exact.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "a property of the style or the text could not be judged", names.length ? names : losing); continue; }
+      if (!chosen && (open || pick)) { offer(!names.length ? none : exact.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "not judged: its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "not judged: a property of the style or the text cannot be read", names.length ? names : losing); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
       const to = chosen || exact[0], font = (chosen ? to.style : node).fontName;
       try { await RELINK.held(() => loadFonts(node, to.style), ms); }

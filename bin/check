@@ -296,8 +296,10 @@ OUT=$(node tools/toolkit-check/research-index.mjs 2>&1)
 # §D 2). Fired first on two parity engines, 2026-10-01.
 s_principles() {
 step "no principle's number is worse than main's"
-OUT=$(node tools/toolkit-check/principles.mjs --check 2>&1)
-[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+# (a line above the last is a part reworded or a rule traded: a warning, since only a reader can say it asks as much)
+OUT=$(node tools/toolkit-check/principles.mjs --check 2>&1) || { bad "$OUT"; return; }
+[ "$(printf '%s\n' "$OUT" | wc -l)" -gt 1 ] && echo "warn $(took)" || ok
+printf '%s\n' "$OUT" | sed 's/^/  /'
 }
 
 s_twins() {

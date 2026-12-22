@@ -471,7 +471,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   assert.match(JSON.parse(out.stdout).hookSpecificOutput.permissionDecisionReason, /planned before it is built/);
   add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e0', is_error: true, content: 'refused' }] } });
   // 2. the plan written: the same edit goes through
-  fs.writeFileSync(path.join(tmp, `toolkit-plan-${session_id}.md`), '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — a test\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h\n## Review\n2 agents\n');
+  fs.writeFileSync(path.join(tmp, `toolkit-plan-${session_id}.md`), '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h\n## Review\n2 agents\n');
   add(call('Edit', big, 'e1'));
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
@@ -484,7 +484,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const push = { session_id, transcript_path, cwd: repo, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed
-  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, loop-e2e.mjs:1\nReplaced: nothing — no script does this job'));
+  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, the script is new, loop-e2e.mjs:1\nReplaced: nothing — no script does this job'));
   assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
   // 5. the plan measured again and marked done (a plan not done stays open for the next piece), the close said: the turn ends, and the push goes
   const planFile = path.join(tmp, `toolkit-plan-${session_id}.md`);

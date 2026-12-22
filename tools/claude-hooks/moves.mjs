@@ -39,6 +39,10 @@ export const counter = { ms: COUNT_MS, run(root, base = false) {
 const say = (c) => (!c ? 'not counted' : c.late ? `not counted (${c.why})` : c.why ? `not measured (${c.why})` : `${c.n} of ${c.of}`);
 export const numbers = (got) => Object.entries(got || {}).map(([id, c]) => (id === '*' ? say(c) : `${id} ${say(c)}`)).join(', ');
 
+// a reason, or an answer, is in words: three of them, a file:line none
+const FILE_LINE = /[\w.@/-]+:\d+/g;
+const inWords = (t) => (String(t || '').replace(FILE_LINE, '').match(/[a-z]{2,}/gi) || []).length > 2;
+
 // "A1 to 2, C1 to 0" → { A1: 2, C1: 0 }, null when it is not that
 const targets = (line) => { const parts = line.split(/[,;]\s*/).filter(Boolean).map((p) => p.trim().match(/^([A-Z]\d+) to (\d+)\.?$/)); return parts.length && parts.every(Boolean) ? Object.fromEntries(parts.map((m) => [m[1], Number(m[2])])) : null; };
 /* The plan's line → { none } | { to: { <id>: n } } | { bad } | null where Measure has none. */
@@ -46,15 +50,15 @@ export function movesOf(measure) {
   const line = (String(measure || '').match(/^\W*moves\W*:[ \t]*(.*)$/im) || [])[1]?.replace(/[*`_]/g, '').trim();
   if (line === undefined) return null;
   const none = line.match(/^none\s*[—–:-]+\s*(\S.*)$/i), to = targets(line);
-  return none ? { none: none[1] } : to ? { to } : { bad: line };
+  return none && inWords(none[1]) ? { none: none[1] } : to ? { to } : { bad: line };
 }
-export const SHAPE = '"moves: <id> to <n>" (several, comma-separated) or "moves: none — <why>"';
-const CHANGE = '"moves changed (<date>): <id> to <n> — <why>" (or "none — <why>")';
+export const SHAPE = '"moves: <id> to <n>" (several, comma-separated) or "moves: none — <why, in words>"';
+const CHANGE = '"moves changed (<date>): <id> to <n> — <why>" (or "none — <why>"), the why in words';
 
 /* What the piece is held to: the promise its start record keeps, whatever the plan's line says since (an id added later
    joins it), then each dated change under Measure, but one the plan already had when the promise was recorded: an earlier piece's. */
 const plain = (t) => String(t || '').replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim();
-const changesIn = (measure) => dated(String(measure || ''), 'moves changed').map((c) => ({ line: plain(`moves changed (${c.date}): ${c.body}`), said: Number.isFinite(Date.parse(c.date)) && plain(c.body).match(/^(.+?) [—–-]+ (\S.*)$/) }));
+const changesIn = (measure) => dated(String(measure || ''), 'moves changed').map((c) => ({ line: plain(`moves changed (${c.date}): ${c.body}`), said: Number.isFinite(Date.parse(c.date)) && [plain(c.body).match(/^(.+?) [—–-]+ (\S.*)$/)].find((m) => inWords(m?.[2])) }));
 function held(piece, measure) {
   const first = { ...movesOf(measure)?.to, ...piece?.promised }, all = changesIn(measure), changes = all.filter((c) => !(piece?.promised ? piece.seen || [] : all.map((x) => x.line)).includes(c.line));
   let to = first, bad = (String(measure || '').match(/^\W*moves changed\b/gim) || []).length > all.length;
@@ -114,7 +118,6 @@ export function movesOwed(plan, { text = '', measure, budget, landed, said = nul
 
 /* The two set questions, worded once in §D 0, and the line that opens each answer. */
 const SET = [['Class', /What class of fault[^?]*\?/], ['Replaced', /What did this add[^?]*\?/]];
-const FILE_LINE = /[\w.@/-]+:\d+/g;
 /* The lines a tree's change touches, as "file:line": those it has now, those it removed (by their old number), and an
    untracked file whole. An object, like counter, so a test says what was touched. */
 export const touched = { of(tree) {
@@ -126,10 +129,11 @@ export const touched = { of(tree) {
 } };
 // a cited line, its path from the tree's root or whole, that the change touched
 const cites = (ref, trees, read) => trees.some((t) => (read[t] ||= touched.of(t)).has(ref.startsWith(t + path.sep) ? ref.slice(t.length + 1) : ref));
-// "nothing" is an answer to what was replaced once it says why, in words: a file:line beside it is not one
-const nothing = (k, line) => k === 'Replaced' && (line.replace(FILE_LINE, '').match(/^\W*Replaced\W*:\W*nothing\W*?(?:[—–:;,.-]|\bbecause\b|\bsince\b)([\s\S]*)$/i)?.[1].match(/[a-z]{2,}/gi) || []).length > 2;
+// "nothing" is an answer to what was replaced once it says why, whatever line is cited beside it
+const NONE = /^\W*(?:nothing|none)\b/i;
+const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); return k === 'Replaced' && NONE.test(t) ? inWords(t.match(/^\W*nothing\W*?(?:[—–:;,.-]|\bbecause\b|\bsince\b)([\s\S]*)$/i)?.[1]) : inWords(t) && cited(t.match(FILE_LINE) || []); };
 // (a notification wraps the report in tags, its first line on the tag's own)
-export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|(?![\\s\\S]))`, 'gim'))].some((m) => nothing(k, m[0]) || (m[0].match(FILE_LINE) || []).some((ref) => cites(ref, trees, read))));
+export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
 export const unanswered = (st) => (st.answers ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);
 export function setQuestions(keys = SET.map(([k]) => k)) {
   const md = fs.readFileSync(path.join(HERE, 'standards/toolkit-standard.md'), 'utf8'), q = md.slice(md.indexOf('### 0 · '), md.indexOf('### 1 · ')).replace(/\s+/g, ' ');

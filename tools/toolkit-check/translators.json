@@ -389,7 +389,7 @@
         "design": "skills/figma-screens-repair/tests/test-relink-detached.mjs#a look that cannot be read: not judged"
       },
       "paid": {
-        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
+        "shape": "skills/figma-screens-repair/tests/test-relink-detached.mjs#…and it alone is a gap of the run: a key the library lacks is the person's to pick"
       }
     },
     {
@@ -405,7 +405,7 @@
         "design": "skills/figma-screens-repair/tests/test-relink-text.mjs#a property not there to judge: offered with the style, never exact"
       },
       "paid": {
-        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
+        "shape": "skills/figma-screens-repair/tests/test-relink-text.mjs#…and it alone is a gap of the run: a text no style matches is the person's to pick"
       }
     },
     {
@@ -421,7 +421,7 @@
         "design": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#a look that cannot be read: not judged, never taken as equal"
       },
       "paid": {
-        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
+        "shape": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#…and a gap of the run"
       }
     },
     {

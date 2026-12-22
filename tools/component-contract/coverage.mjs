@@ -223,12 +223,13 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
 export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
 
 /* How evenly the three starts are tested, as items a count reads: `changes`, each change of each start, bad while no test
-   covers it; `sides`, each start to each of the other two, bad while no test follows one of its changes there. */
+   covers it; `sides`, each of those changes to each other side it goes to (both; the one it names, for one carried to a
+   side), bad while no test follows it there. */
 export function startItems(covered, entries) {
-  const file = 'tools/component-contract/coverage.json', tested = (s) => changesOf(s).filter((id) => covered.has(`${s}:${id}`));
+  const file = 'tools/component-contract/coverage.json', to = (s, id) => STARTS.filter((o) => o !== s && (!CARRIED.some((a) => OUTPUTS.some((x) => id === `${a}-${x}`)) || id.endsWith(`-${o}`)));
   return {
     changes: STARTS.flatMap((s) => changesOf(s).map((id) => ({ file, what: `${s}:${id}`, text: `"${s}:${id}"`, bad: +!covered.has(`${s}:${id}`) }))),
-    sides: STARTS.flatMap((s) => STARTS.filter((o) => o !== s).map((o) => ({ file, what: `${s} to ${o}`, bad: +!tested(s).some((id) => entries[`${s}:${id}`].reaches.includes(o)) }))),
+    sides: STARTS.flatMap((s) => changesOf(s).flatMap((id) => to(s, id).map((o) => ({ file, what: `${s}:${id} to ${o}`, bad: +!(covered.has(`${s}:${id}`) && entries[`${s}:${id}`]?.reaches?.includes(o)) })))),
   };
 }
 
@@ -271,9 +272,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(left.length || result.errors.length ? 1 : 0);
   }
   const result = classify(cells(root), readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
-  // (a count read off a broken coverage.json is no count: said, and nothing printed)
+  // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
-    if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); process.exit(1); }
+    if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
     sayCount(startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }

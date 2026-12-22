@@ -83,15 +83,18 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   const r1 = spawnSync(process.execPath, [path.join(HERE, 'coverage.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_COVERAGE_ROOT: root } });
   ok('--check is red when one start lacks a change another start has, naming it', r1.status === 1 && r1.stdout.includes(`unclassified 1: ${left}`) && !/^error/m.test(r1.stdout), r1.stdout);
   ok('a change one start carries to the other side, every start carries to each side that is not it', kinds.size === 2 && lacks.length === 0, lacks); }
-// how evenly the starts are tested, each count 0 only when every start has every change and reaches both other sides
+// how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};
   for (const c of all.values()) if (c.family === 'scenario' && starts.includes(c.leg) && changesOf(c.leg).includes(c.id)) whole[`${c.leg}:${c.id}`] = { reaches: starts.filter((s) => s !== c.leg) };
   const count = (out = []) => { const left = Object.fromEntries(Object.entries(whole).filter(([k]) => !out.includes(k))); return Object.values(startItems(new Set(Object.keys(left)), left)).map((i) => tally(i).n).join(); };
   ok('with every change of every start tested to both other sides, both counts are 0', count() === '0,0', count());
-  ok('a change one start has no test for is counted', count(['code:change']) === '1,0', count(['code:change']));
-  ok('…once for each start that has none', count(starts.map((s) => `${s}:change`)) === '3,0', count(starts.map((s) => `${s}:change`)));
+  ok('a change one start has no test for is counted, and is followed to neither side', count(['code:change']) === '1,2', count(['code:change']));
+  ok('…once for each start that has none', count(starts.map((s) => `${s}:change`)) === '3,6', count(starts.map((s) => `${s}:change`)));
   const far = Object.fromEntries(Object.entries(whole).map(([k, e]) => [k, k.startsWith('code:') ? { reaches: ['contract'] } : e]));
-  ok('a side no test of a start follows a change to is unreached', startItems(new Set(Object.keys(far)), far).sides.filter((i) => i.bad).map((i) => i.what).join() === 'code to figma'); }
+  const unreached = (e) => startItems(new Set(Object.keys(e)), e).sides.filter((i) => i.bad).map((i) => i.what).join();
+  ok('each change of a start followed to one side only is unreached on the other', unreached(far) === changesOf('code').map((id) => `code:${id} to figma`).join(), unreached(far));
+  ok('…and one alone is, whatever the others of its start reach', unreached({ ...whole, 'figma:change': { reaches: ['contract'] } }) === 'figma:change to code');
+  ok('a rename carried to one side is asked of that side alone', !startItems(new Set(), {}).sides.some((i) => i.what === 'contract:rename-figma to code')); }
 
 const good = { rule: 'toolkit-standard §D 27', test: 'tools/x/test-s.mjs "a draft is saved as the official contract"', measure: 'node tools/x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
 const withEntry = (e, ws = []) => classify(all, [], ws, undefined, { root, entries: { 'editor:save-official': e } });
@@ -180,6 +183,8 @@ const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
 ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').status === 1);
+const inError = run({}, '--count', 'sides', '--root', root);
+ok('…while a count of it is still a number, the error said beside it: a rule made stricter can count the tree from before it', inError.status === 0 && /^\d+ of \d+\n$/.test(inError.stdout) && /^error: /m.test(inError.stderr), inError.stdout + inError.stderr);
 write('tools/component-contract/coverage.json', '{ not json');
 const broken = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 1 on a coverage.json that does not read, saying so', broken.status === 1 && /^error: coverage\.json: /m.test(broken.stdout), broken.stdout + broken.stderr);
