@@ -347,7 +347,7 @@ Runs: node tests/test-relink-foreign.mjs, node tests/test-picks.mjs.
 
 Layers bound to another library's variables, and a text on its style. The official library has one of the same name with the same value, one with another value, or none. One variable sits in a gradient, one in parts of a text. Source: "Leave screen repair perfect", 2026-12-22.
 
-Pass: the same name and value is swapped and read back. Another value is offered, the same-named one first, then the nearest. A pick is taken where the layer still shows what was ranked. The gradient's and the text part's are offered, to change by hand. A write that shows anything else puts the old one back. Every layer the finder names has a row.
+Pass: the same name and value is swapped and read back. Another value is offered, the same-named one first, then the nearest. A pick is taken where the layer still shows what was ranked, an opacity among them. The gradient's and the text part's are offered, to change by hand. A write that shows anything else puts the old one back. Every layer the finder names has a row.
 
 Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs. Not yet run in Figma.
 

@@ -246,10 +246,11 @@ async function relinkForeignVariables(screen, candidates, opts) {
     }
     if (!write) return { ...end, dry: true };
     // (the write: every place of a variable, then read back: bound to the new one, and what the layer shows as it was, or,
-    // for a pick, the new value. Any miss puts every one this screen changed back to its old variable)
+    // for a pick, the new value. Any miss puts every one this screen changed back to its old variable.
+    // An opacity variable counts to 100, a layer's opacity to 1: figma-fact:opacity-variable-counts-to-100)
     const done = [], bindAll = (p, variable) => { for (const x of p.places) if (x.paints) { const ps = p.node[x.paints].slice(); ps[x.at] = figma.variables.setBoundVariableForPaint(ps[x.at], "color", variable); p.node[x.paints] = ps; } else p.node.setBoundVariable(x.prop, variable); };
     const held = (p) => { try { return p.places.every((x, i) => idAt(p.node, x) === p.old.id && shownAt(p.node, x) === p.was[i]); } catch (e) { return false; } };
-    const now = (p) => p.places.every((x, i) => idAt(p.node, x) === p.to.variable.id && (p.same ? shownAt(p.node, x) === p.was[i] : x.paints ? still(valueOf(p.node, x.prop), p.to.now) : typeof p.node[x.prop] !== "number" || p.node[x.prop] === p.to.now.value));
+    const now = (p) => p.places.every((x, i) => idAt(p.node, x) === p.to.variable.id && (p.same ? shownAt(p.node, x) === p.was[i] : x.paints ? still(valueOf(p.node, x.prop), p.to.now) : typeof p.node[x.prop] !== "number" || Math.abs(p.node[x.prop] - p.to.now.value / (x.prop === "opacity" ? 100 : 1)) < 1e-4));
     try {
       for (const p of plan) {
         if (RELINK.over()) { p.offer(RELINK.LATE); continue; }

@@ -228,6 +228,16 @@ const FAR40 = ['far40', 'Spacing/40', 'FLOAT', 40];
   ok('…run again: nothing from another library left', !(await h.run()).rebound.length);
 }
 {
+  // (an opacity variable counts to 100, the layer's opacity to 1)
+  const ours = [{ key: 'kop', name: 'Opacity/half', collection: 'Global', type: 'FLOAT', value: 60, scopes: ['OPACITY'] }];
+  const box = pad('1:2', 40, { opacity: 0.5, boundVariables: { opacity: alias('V:farop') } });
+  const h = abroad(box, [['farop', 'Opacity/half', 'FLOAT', 50]], { ours, onBind: (n, p, v) => { if (p === 'opacity') n.opacity = v.resolveForConsumer(n).value / 100; } });
+  const d = await h.run(), { offersOf, picksOf } = await import('../scripts/offers.mjs');
+  const offers = offersOf({ rows: [{ rule: 'screen-foreign', ...d }] }, { variables: ours, styles: [] }); offers.groups[0].pick = 'Opacity/half';
+  const w = await h.run({ write: true, picks: picksOf(offers) });
+  ok('an opacity variable picked: bound, read back as a hundredth of its value', w.written && box.boundVariables.opacity.id === 'V:kop' && box.opacity === 0.6, JSON.stringify([d, w]));
+}
+{
   const box = farPad('1:2', 'far40', { paddingBottom: 40 }); box.boundVariables.paddingBottom = alias('V:far40');
   const h = abroad(box, [FAR40]), w = await h.run({ write: true });
   ok('one variable in two fields of a layer: one row, both rebound', w.rebound.length === 1 && w.rebound[0].field === 'paddingTop, paddingBottom' && ['paddingTop', 'paddingBottom'].every((p) => box.boundVariables[p].id === 'V:k40'), JSON.stringify(w));
