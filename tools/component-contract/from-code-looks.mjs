@@ -912,13 +912,13 @@ export function flagsTakenBy(n, controls, flags) {
 /* The boolean attributes (`flags`) a placed host's own inner controls state for it: those the host has no such attribute
    for (a <label> round a required input), stated by every control inside that takes it (never one checked radio of a
    group's); an <input type="hidden"> beside one is passed over, disabled is innerDisabled's, and a picker's readonly
-   text box (a combobox, or one that opens a popup) only stops typing: its value still changes, so it is not read-only. Without
+   text box (a combobox, or one that opens a popup: aria-haspopup neither "false" nor empty, WAI-ARIA) only stops typing: its value still changes, so it is not read-only. Without
    them the host's absence was read as off (report ae471d87). None for a custom element, which names its own. Runs in the
    page (passed as source); tested by test-from-code.mjs. */
 export function flagsInside(n, controls, flags) {
   if (n.tagName.includes('-')) return [];
   const takes = (el, f) => { for (const k in el) if (k.toLowerCase() === f) return true; return false; };
-  return flags.filter((f) => { if (f === 'disabled' || takes(n, f)) return false; const own = controls.filter((c) => takes(c, f) && c.type !== 'hidden' && !(f === 'readonly' && (c.getAttribute('role') === 'combobox' || c.hasAttribute('aria-haspopup')))); return own.length > 0 && own.every((c) => c.hasAttribute(f)); });
+  return flags.filter((f) => { if (f === 'disabled' || takes(n, f)) return false; const own = controls.filter((c) => takes(c, f) && c.type !== 'hidden' && !(f === 'readonly' && (c.getAttribute('role') === 'combobox' || !['', 'false'].includes(c.getAttribute('aria-haspopup') ?? '')))); return own.length > 0 && own.every((c) => c.hasAttribute(f)); });
 }
 
 /* The attribute an element carries an arg as, its value, else undefined. Tested by test-from-code.mjs (carries). */

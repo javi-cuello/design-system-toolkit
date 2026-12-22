@@ -79,14 +79,14 @@ export function defaultsByArg(c, props = []) {
 
 /* A placed instance's value on each axis of its component's mapping, from the attributes it carries (axisValueOf), and
    the value it would take were it not disabled where that differs (`enabledAs`, inheritedDisabled's mark); or, for a
-   mapping that names whole combinations, the one whose args it carries, the most of them, else the one that asks for
-   none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
+   mapping that names whole combinations, the same two from the one whose args it carries, the most of them, else the one
+   that asks for none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
    test-from-code.mjs. */
 export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null, takes = null, inner = [] } = {}) {
   // (what its inner controls state for it, `inner`, flagsInside: only where the host writes nothing of that flag, in any
   // spelling: readonly, data-readonly, data-read-only)
   const wrote = new Set(Object.keys(host).map((k) => k.replace(/^(data|aria)-/, '').replace(/-/g, '').toLowerCase()));
-  const more = Object.fromEntries(inner.filter((f) => !wrote.has(f)).map((f) => [f, ''])), attrs = { ...more, ...host };
+  const more = Object.fromEntries(inner.filter((f) => !wrote.has(f)).map((f) => [f, '']));
   const w = {}, enabledAs = {};
   const plain = Object.fromEntries(Object.entries(host).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
   if (axes) for (const [ax, vals] of Object.entries(axes)) {
@@ -100,11 +100,19 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
     const asks = named.filter(([, a]) => Object.keys(a).length);
-    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v, taken, takes)));
-    const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
-    const rest = named.find(([, a]) => !Object.keys(a).length);
-    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults, taken, takes) ? rest : null);
-    if (at) for (const part of at[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
+    const rest = named.find(([, a]) => !Object.keys(a).length), off = { disabled: '' };
+    // (in axisValueOf's order, what the host states, an inner disabled, the other inner flags, none contradicted at any
+    // step; the one with the most args of them all, the earlier step's where two have as many)
+    const read = (own, inside, takes) => {
+      const said = { ...more, ...own }, all = inside ? { ...said, ...off } : said, steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all]];
+      const fit = steps.flatMap(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
+      const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+      const at = best || (rest && restStated(asks.map(([, a]) => a), said, defaults, taken, takes) ? rest : null);
+      return at ? Object.fromEntries(at[0].split(', ').map((part) => part.split('=')).filter(([ax, v]) => ax && v)) : {};
+    };
+    Object.assign(w, read(host, innerDisabled, takes));
+    const was = read(plain, false, takes && [...takes, 'disabled']);
+    for (const ax of Object.keys(w)) if (was[ax] != null && was[ax] !== w[ax]) enabledAs[ax] = was[ax];
   }
   return { w, enabledAs };
 }
