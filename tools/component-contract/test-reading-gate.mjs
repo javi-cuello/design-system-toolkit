@@ -393,7 +393,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const root = process.env.TOOLKIT_PROJECTS_ROOT || '', head = root.endsWith(path.sep + 'head');
   // (BREAK_BASE: the base's own code cannot read the project's data, as a contract its derive no longer makes)
   if (process.env.BREAK_BASE === 'signal' && !head) process.kill(process.pid, 'SIGKILL');
-  if (process.env.BREAK_BASE === 'unopened' && !head) { console.error('eval.mjs: Error: /p/specs/ax/figma.json does not parse: EMFILE: too many open files, open \'/p/specs/ax/figma.json\''); process.exit(2); }
+  if (process.env.BREAK_BASE === 'unopened' && !head) { console.error('eval.mjs: Error: /p/specs/ax/figma.json does not parse: EMFILE: too many open files, open /p/specs/ax/figma.json'); process.exit(2); }
   if (process.env.BREAK_BASE && !head) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
   const said = {};
