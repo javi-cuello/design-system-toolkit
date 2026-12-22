@@ -135,7 +135,11 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('…one counted that neither side judged is said as not judged, a held-out one as a count, and is no fall', !dark.failed && dark.lines.includes('x: self: 2 component(s) not judged on accessibility on either side: b, 1 held-out'), dark);
   const blank = judgeQuality('x', null, null, { counted: new Set(['a']) });
   ok('…and so where neither side judged any at all: said, never passed over', !blank.failed && blank.lines.join() === 'x: self: 1 component(s) not judged on accessibility on either side: a', blank);
-  const two = judgeQuality('x', { h: {}, i: {} }, { h: { r: 1 }, i: { r: 1 } }, { held: ['h', 'i'], heldExcuse: { n: 1, why: 'meant' } });
+  const two = judgeQuality('x', { h: {}, i: {} }, { h: { r: 1 }, i: { r: 1 } }, { held: ['h', 'i'], heldExcuse: { n: 1, why: 'r: meant' } });
+  { const was = { a: {}, h: {} }, now = { a: { 'axe:button-name': 1, x: 1 }, h: { 'axe:button-name': 1 } }, by = (why, held) => judgeQuality('x', was, now, { held: ['h'], excusedFor: () => why, heldExcuse: { n: 1, why: held } });
+    const row = by('its width follows the frame now', 'a width follows the frame'), part = by('axe:button-name: the label is the page\'s', 'axe:button-name: the page names it'), all = by('axe:button-name, x: the label is the page\'s', 'axe:button-name: the page names it'), two = by('a width moved; x: a ruling; axe:button-name: the page\'s', 'axe:button-name: the page names it'), empty = by('axe:button-name, x: <why>', 'axe:button-name: tbd');
+    ok('judgeQuality: a trailer about a row, one naming some of the rules, or one with no why excuses no finding; each rule named does, in one trailer or two', row.failed && part.failed && empty.failed && !all.failed && !two.failed && row.lines.includes('  the trailer, where it is meant: Reading: x/a: axe:button-name, x: <why>') && row.lines.some((l) => /which its Reading trailer does not name$/.test(l)), [row, part, all, two, empty]);
+    ok('…and a held-out count excuses only the rules it names, the refusal saying them and never the component', row.lines.some((l) => l.endsWith('Reading-held-out: x: 1: axe:button-name: <why>')) && !part.lines.some((l) => /Reading-held-out/.test(l)) && !/\bh\b/.test(row.lines.join('\n')), row.lines); }
   ok('…and a trailer that states fewer held-out components than are worse excuses none', two.failed && !/\b[hi]\b/.test(two.lines.join(' ').replace('held-out', '')), two);
 }
 { // the outside libraries held to their rounds ledger (report 181bb66f; round-trip's rulings, 2026-12-18)
@@ -147,7 +151,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const based = lastBySet([text, line({ commit: 'branch0000', sameSet: ['branch'] }), line({ sameSet: ['part'], partial: true }), line({ sameSet: ['unj'], unjudged: true }), line({ sameSet: ['st'], stale: 2 })].join('\n'), { onBase });
   ok('…held to the base, a line a branch, a part of the set, an unjudged round or stale readings wrote is never the base line (eval.mjs figmaBase\'s rule)', based.panel.sameSet.join() === 'a,b,c', JSON.stringify(based));
   const same = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c', 'd'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
-  ok('outsideFalls: nothing left out of either sameSet is no fall (one that became the same is none either)', !same.failed && !same.skipped && same.lines.every((l) => /as at the ledger's last self line on the base, abc123456/.test(l)), same.lines.join('\n'));
+  ok('outsideFalls: nothing left out of either sameSet is no fall (one that became the same is none either)', !same.failed && !same.skipped && same.lines.filter((l) => !/: not judged on accessibility: /.test(l)).every((l) => /as at the ledger's last self line on the base, abc123456/.test(l)), same.lines.join('\n'));
   const fell = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
   ok('a panel component no longer the same is red, named; a held-out one red, counted, never named', fell.failed && fell.lines.some((l) => l === "outside: lib: 2 panel component(s) the same at the ledger's last self line on the base, abc123456, no longer the same: b, c") && fell.lines.some((l) => /1 held-out component\(s\) the same at/.test(l)) && !fell.lines.join().includes('h2'), fell.lines.join('\n'));
   const excused = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map([['lib/b', 'meant'], ['lib/c', 'meant too']]), new Map([['lib', { n: 1, why: 'honestly different now' }]]));
@@ -163,11 +167,16 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     const ax = (quality, o = {}) => line({ leg: 'a11y', quality, ...o }), self = [line({ sameSet: ['a', 'b'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] })];
     const read = (panel, held) => lastBySet([...self, ...(panel ? [ax(panel)] : []), ...(held ? [ax(held, { set: 'held-out' })] : [])].join('\n'));
     const clean = { a: {}, b: { x: 1 } }, bad = { a: { 'axe:button-name': 1 }, b: { x: 1 } }, hs = { h1: {}, h2: {} }, h1 = { h1: { x: 1 }, h2: {} };
-    const why = new Map([['lib/a', 'meant']]), n = (k) => new Map([['lib', { n: k, why: 'meant' }]]), text = (r) => r.lines.join('\n');
+    const why = new Map([['lib/a', 'axe:button-name: meant']]), n = (k, w = 'x: meant') => new Map([['lib', { n: k, why: w }]]), text = (r) => r.lines.join('\n');
     const red = outsideFalls('lib', read(clean, hs), read(bad, hs));
     ok('a component that gains axe:button-name is refused, named with its rule and counts', red.failed && red.falls === 1 && red.lines.some((l) => /^outside: lib: 1 panel component\(s\) worse on accessibility than .*abc123456: a \(axe:button-name 0 → 1\)$/.test(l)), text(red));
     const meant = outsideFalls('lib', read(clean, hs), read(bad, hs), why);
     ok('…and passes with a Reading trailer that names it, said', !meant.failed && meant.lines.some((l) => /^outside: lib\/a: worse on accessibility \(axe:button-name 0 → 1\), as the change says: meant$/.test(l)), text(meant));
+    const row = outsideFalls('lib', read(clean, hs), read(bad, h1), new Map([['lib/a', 'its width moved']]), n(1, 'a width moved')), saidRow = text(row);
+    ok('…a trailer about a row excuses neither it nor a held-out finding: the rule to name is said, the held-out component never', row.failed && row.open.length === 2 && row.lines.includes('  the trailer, where it is meant: Reading: lib/a: axe:button-name: <why>') && row.lines.includes('  the trailer, where it is meant: Reading-held-out: lib: 1: x: <why>') && !/h1/.test(saidRow), saidRow);
+    const gapped = read(clean, hs); gapped.panel = { ...gapped.panel, sameSet: ['a', 'b', 'c'] }; gapped['held-out'] = { ...gapped['held-out'], sameSet: ['h1', 'h2', 'h3'] };
+    const gap = outsideFalls('lib', read(clean, hs), gapped), fresh = outsideFalls('lib', { panel: read(clean, hs).panel }, read(clean, hs));
+    ok('…one read and judged on neither side is said, a held-out one counted, beside how many were compared; a set the base has no line for is said', !gap.failed && gap.lines.includes('outside: lib: 1 panel component(s) not judged on accessibility on either side: c') && gap.lines.includes('outside: lib: 1 held-out component(s) not judged on accessibility on either side') && /panel: no component worse on accessibility than at abc123456 \(2 held to it\)/.test(text(gap)) && !/h3/.test(text(gap)) && /held-out: not judged: 2 the same on the copy, no self line on the base/.test(text(fresh)), text(gap) + text(fresh));
     const fixed = outsideFalls('lib', read(bad, hs), read(clean, hs));
     ok('…a finding removed passes', !fixed.failed && !fixed.skipped && fixed.falls === 0, text(fixed));
     const heldRed = outsideFalls('lib', read(clean, hs), read(clean, h1)), heldMeant = outsideFalls('lib', read(clean, hs), read(clean, h1), new Map(), n(1)), heldWrong = outsideFalls('lib', read(clean, hs), read(clean, h1), new Map(), n(2));
@@ -176,7 +185,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     const two = read(clean, h1); two['held-out'] = { ...two['held-out'], sameSet: ['h1'] };
     ok('…that count each component once, whether it is no longer the same, worse, or both', !outsideFalls('lib', read(clean, hs), both, new Map(), n(1)).failed && !outsideFalls('lib', read(clean, hs), two, new Map(), n(2)).failed && outsideFalls('lib', read(clean, hs), two, new Map(), n(1)).failed);
     const none = outsideFalls('lib', read(), read()), onlyNow = outsideFalls('lib', read(), read(bad, hs)), onlyWas = outsideFalls('lib', read(clean, hs), read());
-    ok('no accessibility line on either side is silent; the change\'s alone is said and holds nothing; the base\'s alone is a skip, never a pass', !/accessibility/.test(text(none)) && !none.skipped && !onlyNow.failed && !onlyNow.skipped && /panel: an accessibility line on the change's side alone/.test(text(onlyNow)) && !onlyWas.failed && onlyWas.skipped && /^skip: outside: lib: its panel set's accessibility line was not written/m.test(text(onlyWas)), [none, onlyNow, onlyWas].map(text).join('\n--\n'));
+    ok('no accessibility line on either side is said as not judged, and refuses nothing; the change\'s alone is said and holds nothing; the base\'s alone is a skip, never a pass', ['panel', 'held-out'].every((set) => none.lines.includes(`outside: lib: ${set}: not judged on accessibility: no accessibility line on the base nor on the copy`)) && !none.skipped && !none.failed && !onlyNow.failed && !onlyNow.skipped && /panel: an accessibility line on the change's side alone/.test(text(onlyNow)) && !onlyWas.failed && onlyWas.skipped && /^skip: outside: lib: its panel set's accessibility line was not written/m.test(text(onlyWas)), [none, onlyNow, onlyWas].map(text).join('\n--\n'));
     const lost = outsideFalls('lib', read(clean, hs), read({ b: { x: 1 } }, { h1: {} }));
     ok('…a component the change\'s side did not read for it is a skip, the panel\'s named, a held-out one counted', !lost.failed && lost.skipped && /^skip: .*1 panel component\(s\) .*: a$/m.test(text(lost)) && /^skip: .*1 held-out component\(s\)/m.test(text(lost)) && !/h2/.test(text(lost)), text(lost));
     const base = (panel) => judgeFalls('lib', read(clean, hs), read(bad, hs), { readBase: async () => ({ now: read(panel, panel && hs) }) });
@@ -507,7 +516,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const same = qg({ box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} });
     ok('private accessibility: the findings the base has pass, said', same.status === 0 && same.stdout.includes(`${p}: self: no component worse on accessibility than at the base (2 held to it)`), said(same));
     const swap = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
-    ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: <why>`), said(swap));
+    ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: b: <why>`), said(swap));
     const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}) });
     ok('…and is refused again from the counts kept: the findings are kept with them', again.status === 1 && /the base's counts reused, this change's counts reused/.test(again.stdout) && again.stdout.includes('b 0 → 1'), said(again));
     const fewer = qg({ box: { a: 2 }, rule: { c: 1 } }, { box: { a: 1 }, rule: {} });
@@ -540,14 +549,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
       ok('…and a waiver of another rule excuses nothing', other.status === 1 && other.stdout.includes('b 0 → 1'), said(other));
       pgit('reset', '-q', '--hard', pAt);
     }
-    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading: ${p}/box: the page asks for it now`);
+    git('commit', '-q', '--allow-empty', '-m', `a row\n\nReading: ${p}/box: its width moves now`);
+    const row = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
+    ok('private accessibility: a Reading trailer that names no rule excuses no finding', row.status === 1 && /b 0 → 1\), which its Reading trailer does not name/.test(row.stdout), said(row));
+    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading: ${p}/box: b: the page asks for it now`);
     const meant = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
-    ok('private accessibility: a Reading trailer naming the component excuses it, said with why', meant.status === 0 && /box: worse on accessibility \(b 0 → 1\), as the change says: the page asks for it now/.test(meant.stdout), said(meant));
+    ok('private accessibility: a Reading trailer naming the component and its rule excuses it, one about a row beside it, said with why', meant.status === 0 && /box: worse on accessibility \(b 0 → 1\), as the change says: the page asks for it now/.test(meant.stdout), said(meant));
     // (a held-out component: counted, never named, and excused by its count alone)
     fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); pgit('add', '.'); pgit('commit', '-qm', 'held out');
     const hid = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
     ok('private accessibility: a held-out component worse is refused as a count, never named', hid.status === 1 && /1 held-out component\(s\) worse on accessibility/.test(hid.stdout) && !/[ /]rule\b/.test(hid.stdout.replace(/eval\.mjs's own rule|a fall's rule/g, '')), said(hid));
-    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading-held-out: ${p}: 1: the page asks for it now`);
+    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading-held-out: ${p}: 1: b: the page asks for it now`);
     const counted = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
     ok('…and passes where a Reading-held-out trailer states that count', counted.status === 0, said(counted));
     pgit('reset', '-q', '--hard', 'HEAD~1'); git('reset', '-q', '--hard', at);

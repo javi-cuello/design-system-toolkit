@@ -35,7 +35,7 @@
  *
  * Red (1) where an accepted count falls by eval.mjs's own rule (worseRows, which worse() says: the rows, left,
  * predicted and strict counts, the base's in the place of the accepted ones), and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
- * shapeExcuses, one grammar with Figma-shape), naming the project by its alias (privacy.cjs aliasOf), never its
+ * shapeExcuses, one grammar with Figma-shape; one worse on accessibility only where the why names each rule: `<rule>[, …]: <why>`, rulesMeant), naming the project by its alias (privacy.cjs aliasOf), never its
  * label. A held-out component (panel.mjs readHeldOut) is never named, here or in a trailer: its fall passes by mechanism,
  * where every row it moved by is of a kind (eval.mjs rowKinds) a `Reading-cause: <kind>[, …]: <why>` trailer names, said as
  * counts per kind (judgeHeld; round-trip's ruling, 2026-12-15).
@@ -54,6 +54,7 @@ import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
+import { waiversByFolder } from '../parity/waivers.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
@@ -256,6 +257,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 const [evalFile, label, only, legs, out, heldArg = ''] = process.argv.slice(2);
+${waiversByFolder.toString()}
 const E = await import(pathToFileURL(evalFile).href);
 const where = createRequire(evalFile)('../snapshot/projects.cjs').layout(null, label);
 if (where.error) throw new Error(where.error);
@@ -290,10 +292,7 @@ let quality = null;
 if (legs.split(',').includes('self') && E.accessibilityOf) {
   const beside = (rel) => import(new URL(rel, pathToFileURL(evalFile)).href), byFolder = new Map((await beside('./official.mjs')).contracts(where).map(({ folder, contract }) => [folder, contract]));
   let waivers = new Map();
-  try {
-    waivers = new Map(((await (await beside('../parity/project.mjs')).loadParity(label)).targets || []).filter((t) => t.folder && t.mapping)
-      .map((t) => [t.folder, { ...t.mapping.waivers, ...Object.fromEntries([...(t.variants || new Map())].flatMap(([v, x]) => Object.entries((x && x.own) || {}).map(([k, w]) => [k.includes(' :: ') ? k : v + ' :: ' + k, w]))) }]));
-  } catch { /* no parity mappings: nothing waived */ }
+  try { waivers = waiversByFolder((await (await beside('../parity/project.mjs')).loadParity(label)).targets); } catch { /* no parity mappings: nothing waived */ }
   const ax = await E.accessibilityOf({ self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, names.filter((n) => (c.self || {})[n] !== undefined), (f) => byFolder.get(f), (f) => waivers.get(f));
   quality = ax.self.quality || null;
 }
@@ -781,12 +780,25 @@ export function qualityWorse(base, now) {
   }
   return { worse, onlyBase: Object.keys(base).filter((c) => !Object.hasOwn(now, c)), onlyNow: Object.keys(now).filter((c) => !Object.hasOwn(base, c)) };
 }
+/* The why of a `Reading:` or `Reading-held-out:` trailer (`said`) that means every one of the accessibility `rules`, or null:
+   each named exactly, `<rule>[, <rule>]: <why>`, a why of its own after it. One written for a row that moved names no
+   rule and excuses no finding. Several trailers' whys come joined by "; " (shapeExcuses). */
+export function rulesMeant(said, rules) {
+  const why = new Map();
+  for (const part of String(said || '').split('; ')) {
+    const m = /^([^\s,]+(?:,\s*[^\s,]+)*):\s+(\S.*)$/.exec(part.trim());
+    if (m && m[2].length >= 4 && !PLACEHOLDER.test(m[2])) for (const r of m[1].split(',')) if (!why.has(r.trim())) why.set(r.trim(), m[2]);
+  }
+  return rules.length && rules.every((r) => why.has(r)) ? [...new Set(rules.map((r) => why.get(r)))].join('; ') : null;
+}
+const rulesOf = (worse, cs) => [...new Set(cs.flatMap((c) => Object.keys(worse[c])))].sort();
 /* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an
    outside library's is: the counts say nothing of it. `base`, `now`: { component: { rule: n } }, none where that side judged
    none. A base that judged none holds this change to nothing, said. `counted`: the components this change's self leg
    counted; one it did not is the counts' own to judge (a fall, a gap, stale), never said twice; one it did and neither side judged is said. `excusedFor(component)`:
-   its Reading trailer's why. A held-out one is counted, never named, and excused where the project's Reading-held-out
-   trailer (`heldExcuse`, { n, why }) states that count. { failed, unjudged, lines }. Pure. Tested by test-reading-gate.mjs. */
+   its Reading trailer's why, which excuses it only where it names each rule worse (rulesMeant). A held-out one is counted,
+   never named, and excused where the project's Reading-held-out trailer (`heldExcuse`, { n, why }) states that count and
+   names the rules. { failed, unjudged, lines }. Pure. Tested by test-reading-gate.mjs. */
 export function judgeQuality(name, base, now, { counted, held = [], excusedFor = () => undefined, heldExcuse } = {}) {
   const some = (o) => !!o && Object.keys(o).length > 0, lines = [], hs = new Set(held);
   const saidOf = (cs) => [...cs.filter((c) => !hs.has(c)), ...(cs.some((c) => hs.has(c)) ? [`${cs.filter((c) => hs.has(c)).length} held-out`] : [])].join(', ');
@@ -797,23 +809,24 @@ export function judgeQuality(name, base, now, { counted, held = [], excusedFor =
   const { worse, onlyBase, onlyNow } = qualityWorse(base, now || {}), lost = onlyBase.filter((c) => !counted || counted.has(c));
   if (lost.length) lines.push(`skip: ${name}: self: ${lost.length} component(s) judged on accessibility at the base and not judged on accessibility by this change: ${saidOf(lost)}`);
   if (onlyNow.length) lines.push(`${name}: self: ${onlyNow.length} component(s) judged on accessibility by this change alone: nothing to hold them to: ${saidOf(onlyNow)}`);
-  const all = Object.keys(worse), named = all.filter((c) => !hs.has(c)), hidden = all.length - named.length, unsaid = named.filter((c) => !excusedFor(c));
-  for (const c of named) lines.push(`${name}: self ${c}: worse on accessibility (${Object.entries(worse[c]).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ')})${excusedFor(c) ? `, as the change says: ${excusedFor(c)}` : ''}`);
-  if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${unsaid.map((c) => `${name}/${c}`).join(', ')}: <why>`);
-  const hiddenMeant = hidden > 0 && heldExcuse?.n === hidden;
-  if (hidden) lines.push(`${name}: self: ${hidden} held-out component(s) worse on accessibility${hiddenMeant ? `, as the change says: ${heldExcuse.why}` : `; the trailer, where it is meant: Reading-held-out: ${name}: ${hidden}: <why>`}`);
+  const all = Object.keys(worse), named = all.filter((c) => !hs.has(c)), hidden = all.length - named.length, meant = (c) => rulesMeant(excusedFor(c), Object.keys(worse[c])), unsaid = named.filter((c) => !meant(c));
+  for (const c of named) lines.push(`${name}: self ${c}: worse on accessibility (${Object.entries(worse[c]).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ')})${meant(c) ? `, as the change says: ${meant(c)}` : excusedFor(c) ? ', which its Reading trailer does not name' : ''}`);
+  for (const c of unsaid) lines.push(`  the trailer, where it is meant: Reading: ${name}/${c}: ${Object.keys(worse[c]).join(', ')}: <why>`);
+  const rules = rulesOf(worse, all.filter((c) => hs.has(c))), hiddenMeant = hidden > 0 && heldExcuse?.n === hidden ? rulesMeant(heldExcuse.why, rules) : null;
+  if (hidden) lines.push(`${name}: self: ${hidden} held-out component(s) worse on accessibility${hiddenMeant ? `, as the change says: ${hiddenMeant}` : `; the trailer, where it is meant: Reading-held-out: ${name}: ${hidden}: ${rules.join(', ')}: <why>`}`);
   const both = Object.keys(base).length - onlyBase.length;
   if (!all.length && both) lines.push(`${name}: self: no component worse on accessibility than at the base (${both} held to it)`);
   return { failed: unsaid.length > 0 || (hidden > 0 && !hiddenMeant), unjudged: lost.length, lines };
 }
 /* A set's accessibility, held to its base line's and, where the base was read again (`again`), to the higher of the two
    counts, so a finding main already holds is main's. A component the change's side could not read is left out (`broke`),
-   as a stale one is from its line. → { worse: { component: "rule was → now, …" }, told: whether the base read again
+   as a stale one is from its line. A component read on the change's side and judged on neither is said, never a pass.
+   → { worse: { component: "rule was → now, …" }, rules: { component: { rule: [was, now] } }, told: whether the base read again
    judged that component, lines, skipped }. Pure. */
 function qualityFalls(name, set, was, now, again) {
-  const out = { worse: {}, told: () => false, lines: [], skipped: false }, base = was.a11y?.quality, mine = now.a11y?.quality;
+  const out = { worse: {}, rules: {}, told: () => false, lines: [], skipped: false }, base = was.a11y?.quality, mine = now.a11y?.quality;
   const names = (cs) => (set === 'panel' ? `: ${cs.join(', ')}` : '');
-  if (!base && !mine) return out;
+  if (!base && !mine) { out.lines.push(`outside: ${name}: ${set}: not judged on accessibility: no accessibility line on the base nor on the copy`); return out; }
   if (!base) { out.lines.push(`outside: ${name}: ${set}: an accessibility line on the change's side alone, none on the base: nothing to hold it to`); return out; }
   if (!mine) { out.skipped = true; out.lines.push(`skip: outside: ${name}: its ${set} set's accessibility line was not written on the copy: not judged`); return out; }
   const read = Object.fromEntries(Object.entries(mine).filter(([c]) => !(now.broke || []).includes(c))), first = qualityWorse(base, read), more = again?.a11y?.quality;
@@ -826,15 +839,18 @@ function qualityFalls(name, set, was, now, again) {
   if (mains.length) out.lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already worse on main on accessibility since ${since}: main's, re-read owed (eval.mjs --refresh)${names(mains)}`);
   if (first.onlyBase.length) { out.skipped = true; out.lines.push(`skip: outside: ${name}: ${first.onlyBase.length} ${set} component(s) read for accessibility at ${since} and not on the copy: not judged${names(first.onlyBase)}`); }
   if (first.onlyNow.length) out.lines.push(`outside: ${name}: ${first.onlyNow.length} ${set} component(s) read for accessibility on the copy and not at ${since}: nothing to hold them to${names(first.onlyNow)}`);
+  const neither = [...new Set([...(now.sameSet || []), ...Object.keys(now.read || {})])].filter((c) => !Object.hasOwn(base, c) && !Object.hasOwn(mine, c)).sort(), compared = Object.keys(read).filter((c) => Object.hasOwn(base, c)).length;
+  if (neither.length) out.lines.push(`outside: ${name}: ${neither.length} ${set} component(s) not judged on accessibility on either side${names(neither)}`);
+  out.rules = worse;
   for (const [c, rules] of Object.entries(worse)) out.worse[c] = Object.entries(rules).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ');
-  if (!Object.keys(worse).length) out.lines.push(`outside: ${name}: ${set}: no component worse on accessibility than at ${since}`);
+  if (!Object.keys(worse).length && compared) out.lines.push(`outside: ${name}: ${set}: no component worse on accessibility than at ${since} (${compared} held to it)`);
   out.at = `the ledger's last accessibility line on the base, ${since}${more ? ', and the base read again' : ''}`;
   return out;
 }
 /* One outside library judged: its base lines (`last`, lastBySet) against the change's (`now`), the panel's falls
    named and the held-out set's counted. `excused`: Map(`<library>/<component>` → why); `heldExcused`: Map(library →
-   { n, why }). A component worse on accessibility (qualityFalls) is refused and excused as a fall is, one trailer or one
-   in the count for both. `onBase`: the lines the base's own eval.mjs wrote reading the same copy (judgeLibrary reads it only where
+   { n, why }). A component worse on accessibility (qualityFalls) is refused as a fall is, one in the count for both, and
+   excused only by a trailer that names each rule worse (rulesMeant). `onBase`: the lines the base's own eval.mjs wrote reading the same copy (judgeLibrary reads it only where
    the change fell against the ledger): a component the ledger's line holds the same and the base's own reading does not
    already moved on main, whatever moved it (a reader commit since that line, the library's data retaken), said as
    main's and never the change's; one the base could not read (its line's `broke`) tells nothing, a timeout there as
@@ -849,7 +865,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
   let failed = false, skipped = false, falls = 0, broken = false, whole = false;
   const open = [];
   for (const set of ['panel', 'held-out']) {
-    if (!last[set]) continue;
+    if (!last[set]) { if (now[set]) lines.push(`outside: ${name}: ${set}: not judged: ${now[set].sameSet?.length || 0} the same on the copy, no ${OUTSIDE_LEG} line on the base: nothing to hold it to`); continue; }
     if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
     const since = String(last[set].commit || '').slice(0, 9) || 'no commit';
     const b = onBase && onBase[set] ? new Set([...onBase[set].sameSet, ...(onBase[set].broke || [])]) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
@@ -874,18 +890,18 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
       const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
       for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
       if (bare.length) { unsaid(bare, bare.join(', ')); lines.push(`outside: ${name}: ${bare.length} panel component(s) the same at ${at}, no longer the same: ${bare.join(', ')}`); }
-      const said = (c) => `${c} (${q.worse[c]})`, open = worse.filter((c) => !excused.has(`${name}/${c}`));
-      for (const c of worse.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: worse on accessibility (${q.worse[c]}), as the change says: ${excused.get(`${name}/${c}`)}`);
-      if (open.length) { unsaid(open, `worse on accessibility: ${open.map(said).join(', ')}`, q.told); lines.push(`outside: ${name}: ${open.length} panel component(s) worse on accessibility than ${q.at}: ${open.map(said).join(', ')}`); }
+      const said = (c) => `${c} (${q.worse[c]})`, meant = (c) => rulesMeant(excused.get(`${name}/${c}`), Object.keys(q.rules[c])), open = worse.filter((c) => !meant(c));
+      for (const c of worse.filter(meant)) lines.push(`outside: ${name}/${c}: worse on accessibility (${q.worse[c]}), as the change says: ${meant(c)}`);
+      if (open.length) { unsaid(open, `worse on accessibility: ${open.map(said).join(', ')}`, q.told); lines.push(`outside: ${name}: ${open.length} panel component(s) worse on accessibility than ${q.at}: ${open.map(said).join(', ')}`); for (const c of open) lines.push(`  the trailer, where it is meant: Reading: ${name}/${c}: ${Object.keys(q.rules[c]).join(', ')}: <why>`); }
     } else if (lost.length) {
-      const e = heldExcused.get(name);
+      const e = heldExcused.get(name), rules = rulesOf(q.rules, worse), named = !worse.length || !!(e && rulesMeant(e.why, rules));
       // (of a reading cut short, the count that fell is at least this and at most this and those not read)
       const what = !worse.length ? 'no longer the same' : fell.length ? 'no longer the same or worse on accessibility' : 'worse on accessibility';
-      if (e && e.n >= lost.length && e.n <= lost.length + unread.length) lines.push(`outside: ${name}: ${lost.length} held-out component(s) ${what}, as the change says${e.n === lost.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
+      if (e && named && e.n >= lost.length && e.n <= lost.length + unread.length) lines.push(`outside: ${name}: ${lost.length} held-out component(s) ${what}, as the change says${e.n === lost.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
       else {
         const says = e ? ` (its Reading-held-out trailer says ${e.n}${worse.length ? `, ${lost.length} fell or are worse` : ''})` : '';
         if (fell.length) { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${says}`); }
-        if (worse.length) { unsaid(worse, `${worse.length} held-out worse on accessibility`, q.told); lines.push(`outside: ${name}: ${worse.length} held-out component(s) worse on accessibility than ${q.at}${says}`); }
+        if (worse.length) { unsaid(worse, `${worse.length} held-out worse on accessibility`, q.told); lines.push(`outside: ${name}: ${worse.length} held-out component(s) worse on accessibility than ${q.at}${says}`, `  the trailer, where it is meant: Reading-held-out: ${name}: ${lost.length}: ${rules.join(', ')}: <why>`); }
       }
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
