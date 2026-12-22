@@ -3155,7 +3155,7 @@ async function connect(label) {
   source = facts.source || 'contract';
   pending = facts.pending || '';
   settingsDoc = !!facts.settingsDoc;
-  scratch = facts.scratch || (settingsDoc ? null : recall(KEY + ':scratch:' + (label || '')) || null);
+  scratch = facts.scratch || null;
   behindList = facts.behind || [];
   code = facts.code || null;
   docs = facts.docs || null;
@@ -3239,14 +3239,14 @@ function pushFigma({ asNew = false } = {}) {
   status(`Drawing ${name} in Figma…`);
   ask('push-figma', { contract: contractNow(), into: scratch }).finally(done).then((r) => (r.ok ? status(`Drawn in Figma: ${r.output.split('\n').pop()}`) : told('Not drawn in Figma', r.output)));
 }
-/* The library's settings, kept in its context document, not in this browser: the scratch file a new component is drawn
+/* The library's settings, kept in its context document and nowhere else (serve.mjs refuses them where it names no library): the scratch file a new component is drawn
    into, never the library, and the source of truth (serve.mjs's settings action, official.mjs's switch). */
 function openSettings({ then = null } = {}) {
   if (!connected) { openCreate(); return; }
   const w = { scratch: scratch || '', source: pending ? 'contract' : source, repo: (code && code.repo) || '', styles: (code && code.styles) || '', prefix: (code && code.prefix) || '', framework: (code && code.framework) || '' };
   const text = (title, key, placeholder) => only(title, el('input', { class: 'filter', value: w[key], 'data-field': key, autocomplete: 'off', placeholder, oninput: (e) => { w[key] = e.target.value.trim(); } }));
   const body = el('div', { class: 'ce-form' },
-    el('p', { class: 'ce-hint', text: settingsDoc ? `Saved in ${connected}'s context document, for everyone who works on the library.` : 'No context document holds this library\'s settings, so they are kept in this browser.' }),
+    el('p', { class: 'ce-hint', text: settingsDoc ? `Saved in ${connected}'s context document, for everyone who works on the library.` : 'No context document names this library, so its settings have nowhere to be saved.' }),
     // a link is read down to its key: the address is what anyone copies
     only('Scratch file', el('input', { class: 'filter', value: w.scratch, 'data-scratch': true, 'data-field': 'scratch', autocomplete: 'off', placeholder: 'figma.com/design/<key>/…', oninput: (e) => { const v = e.target.value.trim(); w.scratch = (v.match(/figma\.com\/(?:design|file|board)\/([A-Za-z0-9]+)/) || [, v])[1]; } })),
     el('p', { class: 'ce-hint', text: 'A new component is drawn into the scratch file, on a page of its own, never into the library.' }),
@@ -3269,7 +3269,6 @@ function openSettings({ then = null } = {}) {
     return [];
   }, { work: w });
   const save = async (asked) => {
-    if (!settingsDoc) { store(KEY + ':scratch:' + connected, w.scratch); scratch = w.scratch || null; status(scratch ? `Scratch file set to ${scratch}.` : 'Scratch file cleared.'); if (then) then(); return true; }
     const r = await ask('settings', asked).finally(busy('Saving the settings…'));
     // back to Figma while Figma is behind: what is dropped is said, and switched only when confirmed
     if (r.refused) { openDialog('Switch back to Figma?', 'Switch anyway', el('pre', { class: 'ce-output', text: r.output }), () => { save({ ...asked, confirm: true }); return []; }); return; }

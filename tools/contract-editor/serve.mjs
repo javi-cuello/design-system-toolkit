@@ -194,8 +194,10 @@ const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) =
    from-code, init) ask it themselves. */
 const treeRefusal = (where, opts) => { const why = require('../shared/trial.cjs').projectWriteRefusal(where && !where.error ? where : null, opts); return why ? { status: 409, ok: false, output: why } : null; };
 /* Why a new component is not drawn into the project's scratch file, or that file not kept as it, by the round trip's gate
-   (draw-target.mjs): `asked` says what differs from the project's own facts. The answer, or null. */
-const targetRefusal = (label, asked) => { const facts = { ...drawFacts(label), ...asked }, why = facts.error || drawTargetRefusal({ into: facts.scratch, ...facts }); return why ? { status: 400, ok: false, output: `${label}: ${why}.` } : null; };
+   (draw-target.mjs): `asked` says what differs from the project's own facts. The gate's exception for the toolkit's copies
+   of public libraries is the round trip's alone: the page says a new component never goes into the library. The setting
+   is called what the page calls it. The answer, or null. */
+const targetRefusal = (label, asked) => { const facts = { ...drawFacts(label), toolkitLibraries: new Set(), ...asked }, why = facts.error || drawTargetRefusal({ into: facts.scratch, ...facts }); return why ? { status: 400, ok: false, output: `${label}: ${why.replaceAll('draw.scratch', 'Scratch file')}.` } : null; };
 async function sync(body) {
   // each request a run of its own (shared/trial.cjs newRun): the editor lives for days, and a grace earned on main at
   // its start must not let it write with code main has since left behind
@@ -250,8 +252,9 @@ async function sync(body) {
     return { status: 200, ok: true, output: `${r.output}\n\nSnapshot the library again: its snapshots go to the repo now.`, facts: factsOf(label) };
   }
   if (action === 'settings') {
-    const { libKey } = libraryOf(label);
-    if (!libKey) return { status: 400, ok: false, output: `${label} has no components library.` };
+    const { libKey, error } = libraryOf(label);
+    if (error) return { status: 400, ok: false, output: `${label}: ${error}.` };
+    if (!libKey) return { status: 400, ok: false, output: `Add ${label}'s library to its context document first: in the snapshot-routing block, "files": { "library": [{ "key": "<the library's file key>", "roles": ["components", "tokens"] }] }. The document names no library, so its settings have nowhere to be saved.\n\n${projects.layout(null, label).doc}` };
     const said = [];
     // every field checked before any is written, so a refusal leaves all of them as they were
     if ('styles' in body && (typeof body.styles !== 'string' || (body.styles && !/^(?!\/)(?!.*(^|\/)\.)[\w./-]+$/.test(body.styles)))) return { status: 400, ok: false, output: 'Name the styles folder inside the repo: src/components/styles.' };

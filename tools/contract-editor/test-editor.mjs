@@ -1636,6 +1636,20 @@ try {
   await viewport(tab, 1440, 1000);
   ok('no errors in the console after all of it', tab.trouble.length === 0);
   await shot('6-final');
+  // the sample's context document left with no library (this run's copy): Settings has nowhere to save a scratch file. Last,
+  // for the refused request is an error in the console
+  if (sampleRoot) {
+    const doc = join(sampleRoot, 'sample', 'figma-design-system', 'design-system-context.md');
+    writeFileSync(doc, '# Sample\n\n```json snapshot-routing\n{ "files": {} }\n```\n\n```json audit-settings\n{ "libraries": {} }\n```\n');
+    await js(`fetch('sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pull-figma', label: 'sample' }) }).then((r) => r.json())`);
+    await navigate(tab, url);
+    await waitFor(tab, `document.querySelectorAll('[data-nav-list] [data-open]').length > 0`);
+    await js(`document.querySelector('[data-settings]').click()`);
+    await js(`(() => { const i = ${inDialog('[data-scratch]')}; i.value = 'abcdefghij12'; i.dispatchEvent(new Event('input')); })()`);
+    await save();
+    await waitFor(tab, `!!document.querySelector('[data-dialog] [data-sync-output]')`, { timeout: 3000 }).catch(() => {});
+    ok('with no library in the context document, a scratch file is refused as it is saved, saying what to add, and this browser keeps none', /names no library/.test(await js(`document.querySelector('[data-dialog] [data-sync-output]')?.textContent || ''`)) && await js(`!Object.keys(localStorage).some((k) => /:scratch:/.test(k))`));
+  }
   if (process.env.SHOTS) {
     await viewport(tab, 390, 900);
     await shot('7-phone');

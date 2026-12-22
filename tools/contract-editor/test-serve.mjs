@@ -53,6 +53,17 @@ const shop = join(dir, 'projects', 'shop', 'figma-design-system');
 mkdirSync(shop, { recursive: true });
 writeFileSync(join(shop, 'design-system-context.md'), '# shop\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'SHOPLIB01234', id: 'IDS', roles: ['components', 'tokens'] }], screens: [{ key: 'SHOPSCREENS1', id: 'IDT' }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { SHOPLIB01234: {} } }) + '\n```\n');
 
+// one whose context document names no library: nowhere to keep a library's settings
+const nolib = join(dir, 'projects', 'nolib', 'figma-design-system');
+mkdirSync(nolib, { recursive: true });
+writeFileSync(join(nolib, 'design-system-context.md'), '# nolib\n\n```json snapshot-routing\n' + JSON.stringify({ files: { screens: [{ key: 'NOLIBSCREENS', id: 'IDN' }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: {} }) + '\n```\n');
+// and the toolkit's own copy of a public library, in a public root, named as its own scratch file
+const pub = join(dir, 'public'), copy = join(pub, 'copy', 'figma-design-system');
+mkdirSync(copy, { recursive: true });
+writeFileSync(join(pub, '.round-trip-public'), '');
+writeFileSync(join(dir, 'roots'), pub + '\n');
+writeFileSync(join(copy, 'design-system-context.md'), '# copy\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'COPYLIB01234', id: 'IDC', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { COPYLIB01234: { draw: { scratch: 'COPYLIB01234' } } } }) + '\n```\n');
+
 async function serve(at, fn, args = ['--snapshot', at], env = {}) {
   const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: join(dir, 'none'), ...env } });
   // however this process ends, the server ends with it: one left running holds the caller's output open, and bin/check waits on it for ever
@@ -155,7 +166,7 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const push = (into) => sync({ action: 'push-figma', contract: draft, into });
     const refused = (r, re) => r.status === 400 && re.test(r.output) && !asked().some((a) => a.tool === 'to-figma');
     const none = await push('abcdefghij12');
-    ok('Push as new is refused where the project names no scratch file, whatever file is asked for, and nothing is drawn', refused(none, /acme: no draw\.scratch in its library settings/), none.output);
+    ok('Push as new is refused where the project names no scratch file, whatever file is asked for, and nothing is drawn', refused(none, /acme: no Scratch file in its library settings/), none.output);
     ok('the scratch file is set', (await sync({ action: 'settings', scratch: 'abcdefghij12' })).ok);
     for (const [what, into] of [['the library', 'KEYA'], ['a file no project registers', 'zzzzzzzzzz12']]) {
       const r = await push(into);
@@ -218,6 +229,23 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const read = await sync({ action: 'pull-code', component: 'Tracker', key: 'e'.repeat(40) });
     ok('Pull from code asks for the folder of the key the page names, never its namesake\'s', read.ok && asked().filter((a) => a.tool === 'from-code').pop().args.join(' ') === '--project twins tracker-eeeeee', JSON.stringify(read));
   }, ['--project', 'twins'], { TOOLKIT_CONTRACT_TOOLS: tools });
+  const post = async (url, body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  await serve(null, async (url) => {
+    const doc = join(nolib, 'design-system-context.md'), was = readFileSync(doc, 'utf8');
+    const r = await post(url, { label: 'nolib', action: 'settings', scratch: 'abcdefghij12' });
+    ok('where the context document names no library, a scratch file is not saved: the answer says why and what to add, and nothing is written', r.status === 400 && /names no library/.test(r.output) && /snapshot-routing/.test(r.output) && r.output.includes(doc) && readFileSync(doc, 'utf8') === was, r.output);
+    // what it says to add, added as it says it
+    writeFileSync(doc, was.replace(/\{"files".*/, `{${r.output.match(/"files": \{.*?\}\] \}/)[0].replace(/<.*?>/, 'NOLIBKEY0123')}}`));
+    const then = await post(url, { label: 'nolib', action: 'settings', scratch: 'abcdefghij12' });
+    ok('and with what it says to add added, the scratch file is saved', then.ok && then.facts.scratch === 'abcdefghij12', then.output);
+  }, ['--project', 'nolib'], { TOOLKIT_CONTRACT_TOOLS: tools });
+  await serve(null, async (url) => {
+    const drawn = asked().filter((a) => a.tool === 'to-figma').length, no = /COPYLIB01234 is the project's own library/;
+    const pushed = await post(url, { label: 'copy', action: 'push-figma', contract: { ...chip('md'), component: 'Draft', figma: undefined }, into: 'COPYLIB01234' });
+    ok('the toolkit\'s copy of a public library, named as its own scratch file, is not drawn into from here', pushed.status === 400 && no.test(pushed.output) && asked().filter((a) => a.tool === 'to-figma').length === drawn, pushed.output);
+    const saved = await post(url, { label: 'copy', action: 'settings', scratch: 'COPYLIB01234' });
+    ok('nor saved as its scratch file, the field called what the page calls it', saved.status === 400 && no.test(saved.output) && /Scratch file/.test(saved.output) && !/draw\.scratch/.test(saved.output), saved.output);
+  }, ['--project', 'copy'], { TOOLKIT_CONTRACT_TOOLS: tools, TOOLKIT_PROJECTS_ROOT: pub, TOOLKIT_ROUND_TRIP_ROOTS: join(dir, 'roots') });
   await serve(null, async (url) => {
     const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('started on no project, it serves none', (await (await fetch(url + '/projects.json')).json()).projects.length === 0);
