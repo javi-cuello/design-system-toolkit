@@ -24,7 +24,7 @@ bin/closing                                            # what is open across the
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
 | `principles.mjs` | The principles' parts and numbers (§D 0). `--check` compares by item with main's, bar §C clause D's trade. |
 | `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work left untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills the headless Chromes the toolkit started whose run is gone. |
-| `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15); a debt main lacks fails. Each translating skill has the case for its gaps (skill-standard §A clause M). |
+| `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15). A debt main lacks fails. So does a round-trip converter with no same-output case (§D 23), or a translating skill with no gap case (skill-standard §A clause M). |
 | `twins.mjs` | Warns when two projects each wrote the same job, before the toolkit owns it. |
 | `readability.mjs` + `readability.json` | Every README and skill reads plainly (§D 22, skill-standard §A clause I). |
 | `readmes.mjs` | Every folder has a README in the agreed shape (§D 22). |

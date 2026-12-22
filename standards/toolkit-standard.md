@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.123.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.123.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -793,7 +793,7 @@ A token or name a run could not confirm in the source is written with `[check-to
 
 *Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. What each translator still owes is in `tools/toolkit-check/translators.json`.
 
-*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist" — the list only: every script named `to-*`, `from-*` or `derive*`, or named by a `SKILL.md`, is declared or excluded with a reason, and each translator says what it owes; one neither finds is listed only where a person added it (`byHand`).
+*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist"; `tools/toolkit-check/test-translators.mjs` "a debt origin/main does not have fails, by its key"; `tools/toolkit-check/test-translators.mjs` "a new converter that owes anything fails" — the list only: every script named `to-*`, `from-*` or `derive*`, or named by a `SKILL.md`, is declared or excluded with a reason, and each translator says what it owes; one neither finds is listed only where a person added it (`byHand`). What is owed only shrinks: a debt origin/main does not have fails, and so does a new translator that owes anything.
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — what each one writes, at the closing pass, question 10 of §D 0.
 
@@ -904,6 +904,8 @@ A weight drops a level for a source not checked, a study on other users or anoth
 *Why:* a written copy of what a source determines is a fork of that source. Two runs write it differently, nothing proves either is right, and the next change to the source reaches it only when someone remembers. A generator is right or wrong once, for every project, and a `--check` diff proves which.
 
 *Evidence:* maintainer-decreed 2026-10-29. The token stylesheets (`tools/tokens/build.mjs`, over `tools/tokens/build-tokens.mjs`) and each component's CSS (`tools/component-contract/to-code.mjs`, with `selfCheck` replaying every combination) are generated from the snapshot and diffed by `--check`, and are the outputs no review has had to argue over. A component's markup, which its contract also determines (parts, slots, props, roles), was still written by an agent per build, so two builds of one contract could differ; that was found while planning the contract editor's Push to code. skill-standard §A clause G's evidence is the same lesson inside skills.
+
+*Checked:* `tools/component-contract/test-same-output.mjs` "a folder listed and not sorted is seen"; `tools/toolkit-check/test-translators.mjs` "a converter of the round trip with no same-output case fails" — the same output half, for the Figma and code round trip: each converter that works on files alone runs in two machines that differ in clock, time zone, locale, folder order and working directory, random numbers and the network refused, and every byte it writes is compared. The reading of a rendered page and the drawing inside Figma are not, and the run names them.
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change": whether an output is determined by its source is a judgement no script makes; a script could find a banner, but not an output that should carry one and does not.
 

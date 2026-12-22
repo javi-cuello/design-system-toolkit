@@ -13,6 +13,9 @@
  * and says so (`byHand`). `owed` is an object: `count`, `shape`, a source with no gap test, or a named untruth
  * (`invents`). `paid` names, for a `shape` or an untruth no longer owed, the test that shows it gone.
  *
+ * Each converter of the round trip (ROUND_TRIP) also names the case that proves the same input gives the same output
+ * (`sameOutput`, toolkit-standard §D 23): never owed, so one with none fails.
+ *
  * Debts only shrink: a key an entry does not owe on origin/main fails, and so does a new converter that owes anything
  * (one moved to another path is new there). With no registry on origin/main to read, the run says "not compared".
  */
@@ -23,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const REGISTRY = 'tools/toolkit-check/translators.json';
+const ROUND_TRIP = 'tools/component-contract/';
 const SOURCES = ['design', 'library', 'contract', 'code'];
 const skipped = (f) => /(^|\/)(fixtures|tests|node_modules)\//.test(f) || /^test-/.test(posix.basename(f));
 
@@ -90,6 +94,14 @@ export function check(root) {
     seen.add(path);
     if (!tracked.has(path)) wrong.push(`${path}: declared, but the file is gone`);
   };
+  // a case an entry names, `<test file>#<case name>`, exists: a test file git tracks, holding the case by its whole name
+  const named = (path, what, test) => {
+    const cut = test.indexOf('#'), file = test.slice(0, cut), name = test.slice(cut + 1);
+    if (cut < 1 || !name) wrong.push(`${path}: the ${what} "${test}" is not <test file>#<case name>`);
+    else if (!tracked.has(file)) wrong.push(`${path}: its ${what}'s file is gone: ${file}`);
+    else if (!/^test-[^/]*\.(mjs|js|cjs)$/.test(posix.basename(file))) wrong.push(`${path}: its ${what}'s file is no test file: ${file}`);
+    else if (!hasCase(readFileSync(join(root, file), 'utf8'), name)) wrong.push(`${path}: ${file} has no case "${name}"`);
+  };
   for (const e of translators) {
     declare(e.path);
     if (!e.turns || !e.sources?.length || e.sources.some((s) => !SOURCES.includes(s))) wrong.push(`${e.path}: needs \`turns\`, and \`sources\` from ${SOURCES.join(', ')}`);
@@ -105,12 +117,10 @@ export function check(root) {
     for (const s of SOURCES) if (debt[s] && (tests[s] || !e.sources?.includes(s))) wrong.push(`${e.path}: owes a gap test for ${s}, which it ${tests[s] ? 'has' : 'does not read'}`);
     for (const source of Object.keys(tests)) if (!e.sources?.includes(source)) wrong.push(`${e.path}: a gap test for ${source}, which is not one of its sources`);
     for (const [kind, test] of [...Object.values(tests).map((t) => ['gap test', t]), ...Object.entries(paid).map(([k, t]) => [`\`paid.${k}\` test`, t])]) {
-      const cut = String(test).indexOf('#'), file = String(test).slice(0, cut), name = String(test).slice(cut + 1);
-      if (cut < 1 || !name) wrong.push(`${e.path}: the ${kind} "${test}" is not <test file>#<case name>`);
-      else if (!tracked.has(file)) wrong.push(`${e.path}: its ${kind}'s file is gone: ${file}`);
-      else if (!/^test-[^/]*\.(mjs|js|cjs)$/.test(posix.basename(file))) wrong.push(`${e.path}: its ${kind}'s file is no test file: ${file}`);
-      else if (!hasCase(readFileSync(join(root, file), 'utf8'), name)) wrong.push(`${e.path}: ${file} has no case "${name}"`);
+      named(e.path, kind, test);
     }
+    if (e.sameOutput) named(e.path, 'same-output case', e.sameOutput);
+    else if (e.path.startsWith(ROUND_TRIP)) wrong.push(`${e.path}: names no case that proves the same input gives the same output (\`sameOutput\`, tools/component-contract/test-same-output.mjs)`);
     if (Object.keys(debt).length) owed.push({ path: e.path, owed: debt });
   }
   for (const group of not) {

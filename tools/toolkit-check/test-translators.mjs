@@ -81,6 +81,17 @@ try {
     git('update-ref', '-d', 'refs/remotes/origin/main');
   }
 
+  // the round trip's converters each name the case that proves the same input gives the same output
+  {
+    const file = 'tools/component-contract/to-x.mjs', proof = entry().gapTests.contract;
+    put(file, ''); execFileSync('git', ['-C', root, 'add', '.']);
+    const both = (extra) => wrongs([entry(), entry({ path: file, ...extra })]);
+    ok('a converter of the round trip with no same-output case fails', /to-x\.mjs: names no case that proves the same input gives the same output/.test(both()));
+    ok('…and one that names a case passes; a converter elsewhere needs none', both({ sameOutput: proof }) === '');
+    ok('a same-output case that does not exist fails', /test-to-css\.mjs has no case "nope"/.test(both({ sameOutput: 'tools/a/test-to-css.mjs#nope' })) && /same-output case's file is gone/.test(both({ sameOutput: 'tools/a/test-gone.mjs#x' })));
+    execFileSync('git', ['-C', root, 'rm', '-qf', file]);
+  }
+
   // byHand: exactly the entries discovery cannot find
   const hand = (more) => entry({ path: 'tools/a/shape.mjs', ...more });
   ok('an entry no rule finds must say byHand', /shape\.mjs: no discovery rule finds it/.test(wrongs([entry(), hand()])) && wrongs([entry(), hand({ byHand: true })]) === '');
