@@ -176,7 +176,13 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'chip', 'figma.json'), { name: 'Chip', props: {} });
   const room = [{ at: 'box.absolute.xRoom', library: 331, drawn: 331.18 }];
   ok('…a room an auto-width text\'s rounding accounts for is text-width-rounded on the self leg alone, never on the second or with no leg named', rowKinds(where, 'chip', room, [], 'self')[0] === 'text-width-rounded' && rowKinds(where, 'chip', room, [], 'second')[0] === null && rowKinds(where, 'chip', room)[0] === null, [rowKinds(where, 'chip', room, [], 'self'), rowKinds(where, 'chip', room, [], 'second')]);
-  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 6 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 7 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  // (a part scaled with a box of three such texts, 50 in the design and 48.6 in code: the rounding and a true narrowing read
+  // the same where no text of the code was measured, so the row is named and never a gap that is set aside)
+  put(path.join(home, 'components', 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', width: 'hug', layout: { direction: 'row' } }, mark: { kind: 'graphic', parent: 'root', width: 50, position: 'absolute', absolute: { x: 0, end: 50 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, ...Object.fromEntries(['a', 'b', 'c'].map((n) => [n, { kind: 'text', parent: 'root', width: 'hug', autoResize: 'width_and_height', content: n }])) }, variants: [] });
+  put(path.join(home, 'components', 'tag', 'figma.json'), { name: 'Tag', props: {} });
+  const { isSameApartFromGaps: apart } = await import('./eval.mjs'), narrowed = [{ at: 'mark.width', library: 50, drawn: 48.6 }], nk = rowKinds(where, 'tag', narrowed, [], 'self');
+  ok('text-width-unmeasured: a part scaled with auto-width texts and narrower in code is named, never set aside as the rounding: no text of the code was measured', nk[0] === 'text-width-unmeasured' && nk[0] in ROW_KINDS && !apart({ rows: narrowed, kinds: nk, assisted: {}, combinations: 1, unsaid: [] }), nk);
   // (S2 NG-b: a row at a place the generated file's gap list holds, as the reading's `unsaid` says (to-markup unsaidIn),
   // is generator-unsaid: a props row differing only in props the list leaves without a default, a row at or inside a part
   // the list names, a text such a prop sets, and the list's own entries; never a row the list does not reach)
@@ -2638,7 +2644,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     const text = { kind: 'text', parent: 'p', width: 'hug', autoResize: 'width_and_height' }, badge = { kind: 'instance', component: 'B', width: 'hug' };
     const fixed = () => new Map([['root', { kind: 'container', width: 'hug', layout: { direction: 'row' } }], ['root/d', { kind: 'container', parent: 'root', width: 6 }]]);
     const worded = () => new Map([['root', { kind: 'container', width: 'hug', layout: { direction: 'row' } }], ['root/t', { ...text, parent: 'root' }]]);
-    ok('text-width-rounded through a share: a part scaled with a box whose width is its auto-width texts\' alone, narrower in code by that share of less than 1 px a text (figma-fact:auto-width-text-rounds-up); never past it, wider, the same, a fixed or filled-free box, a text that wraps, a part not scaled, nor an instance whose own width rests on words',
+    ok('text-width-unmeasured: a part scaled with a box whose width is its auto-width texts\' alone, narrower in code by that share of less than 1 px a text (figma-fact:auto-width-text-rounds-up); never past it, wider, the same, a fixed or filled-free box, a text that wraps, a part not scaled, nor an instance whose own width rests on words',
       !!sw([at()], row('width', 20, 19.9)) && !!sw([at()], row('absolute.x', 10, 9.95)) && !!sw([at()], row('absolute.end', 10, 9.95))
       && !!sw([at([text, text])], row('width', 20, 19.1)) && !sw([at([text, text], { layout: { direction: 'column' } })], row('width', 20, 19.1))
       && !sw([at()], row('width', 20, 19.4)) && !sw([at()], row('width', 20, 20.1)) && !sw([at()], row('width', 20, 20)) && !sw([at()], row('width', 20, 19.999))
@@ -2649,16 +2655,16 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     // (report faab8db3: the row the share was built for, 56 in the design and 56.25 in code, is wider in code, so no rounding of
     // the design's box up explains it; its mirror is the rounding)
     { const wide = [at(undefined, {}, { width: 56, absolute: { x: 0, end: 0 } })];
-      ok('text-width-rounded through a share: 56 in the design and 56.25 in code is not the rounding, its mirror 55.75 is', !sw(wide, row('width', 56, 56.25)) && !!sw(wide, row('width', 56, 55.75))); }
+      ok('text-width-unmeasured: 56 in the design and 56.25 in code is not the rounding, its mirror 55.75 is', !sw(wide, row('width', 56, 56.25)) && !!sw(wide, row('width', 56, 55.75))); }
     // (a box filling a parent that hugs it alone is as wide as its own flow; one sharing that parent's flow is not)
     const filled = (sib) => { const m = at(undefined, { parent: 'r', width: 'fill' }); m.set('r', { kind: 'container', width: 'hug', layout: { direction: 'column' } }); if (sib) m.set('q', { kind: 'container', parent: 'r', width: 30 }); return m; };
-    ok('text-width-rounded through a share: …a box that fills a hugging parent alone counts as its own flow; one with a sibling does not',
+    ok('text-width-unmeasured: …a box that fills a hugging parent alone counts as its own flow; one with a sibling does not',
       !!sw([filled(false)], row('width', 20, 19.9)) && !sw([filled(true)], row('width', 20, 19.9)));
     // (review of a775ec7e: a combination where the part has the row's value but is not scaled is one the row may stand for, so it is no gap)
-    ok('text-width-rounded through a share: …never where another combination holds the part at that value unscaled',
+    ok('text-width-unmeasured: …never where another combination holds the part at that value unscaled',
       !sw([at(), at(undefined, { width: 40 }, { constraints: { horizontal: 'min', vertical: 'min' } })], row('width', 20, 19.9))
       && !sw([at(), new Map([['p', { kind: 'container', width: 'hug' }], ['p/s', { kind: 'graphic', parent: 'p', width: 20 }]])], row('width', 20, 19.9)));
-    ok('text-width-rounded through a share: …never where a text or the hugging parent a box fills has a min or max width',
+    ok('text-width-unmeasured: …never where a text or the hugging parent a box fills has a min or max width',
       !sw([at([{ ...text, minWidth: 12 }])], row('width', 20, 19.9)) && !sw([(() => { const m = filled(false); m.set('r', { ...m.get('r'), maxWidth: 300 }); return m; })()], row('width', 20, 19.9))); }
   // (review of bb3af663: a gap list's own entry kept as a row is tagged generator-unsaid whatever the list allows; its own kind must be allowed)
   const entryRow = { rows: [{ at: 'a', unsaid: true }], kinds: ['generator-unsaid'], unsaid: [], assisted: {}, combinations: 2 };
