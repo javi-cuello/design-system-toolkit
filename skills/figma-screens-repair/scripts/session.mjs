@@ -114,7 +114,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
-   relink-foreign.js, foreignGiven). → { write, swept?, rows, short? }, a row per screen and rule; `short`, the rows holding fewer layers than the
+   relink-foreign.js, foreignGiven). → { write, swept?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
@@ -138,13 +138,15 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
     'const key = step.rule + "|" + id; let r; named = null; turn++; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
-    // (a pick to keep a layer as it is, on any step's offered row; a pick made on something else, or one the step
-    // could not take, is said on the row)
-    'for (const o of r.offered || []) { const p = RELINK.pickOf(given.picks, step.rule, o); if (p && p.stale) o.refused = p.stale; else if (p && p.take === "keep") o.pick = "keep"; else if (p && !o.refused) o.refused = o.why; }',
+    // (a layer kept says so on any step's offered row. Any other pick not taken is said on it: by the step, which read
+    // the layer, else by the row's own why, since a row never reached knows nothing of a change)
+    'for (const o of r.offered || []) { if (RELINK.kept(given.picks, step.rule, o)) o.pick = "keep"; else if (RELINK.pickOf(given.picks, step.rule, o) && !o.refused) o.refused = o.why; }',
     'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
     'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
-    'return { write, ...(swept && { swept }), rows, ...(short.length && { short }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
+    // (every pick is answered for: on its layer's row, or here)
+    'const unused = ids.flatMap((id) => RELINK.unused(given.picks, id, rows));',
+    'return { write, ...(swept && { swept }), rows, ...(short.length && { short }), ...(unused.length && { unused }), ...(halted && { stopped: rows.find((r) => r.stop).left.why }) };',
   ].join('\n');
 }
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
@@ -227,7 +229,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
     const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [] };
-    if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } }
+    if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } const out = Object.values(given.picks).filter((p) => !ids.includes(p.screen)).length; if (out) console.error(`${out} pick(s) are on screens this run does not read, so they were not used`); }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
@@ -243,7 +245,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       given.ids = await fileVariableIds(fileKey);
       if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
-      for (const x of out.flatMap((b) => b.short || [])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
+      for (const x of out.flatMap((b) => [...(b.short || []), ...(b.unused || []).map((u) => ({ ...u, why: `the pick "${u.pick}" was not used: ${u.why}` }))])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
       await printed(JSON.stringify(out, null, 1));
     } finally { await got.stop(); }
     process.exit(0);

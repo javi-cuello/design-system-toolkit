@@ -58,6 +58,13 @@ const first = (r) => r.offered[0] || {};
   ok('kept by the person: never replaced, though an instance looks the same', !r.replaced.length && /^kept as it is/.test(first(r).why) && t.screen.children[0] === f && !f.removed && f.visible && t.clean(), JSON.stringify(r));
 }
 const btn = () => component('btn');
+{
+  // (a layer inside it, or a value of its own, answered on another step's row: the swap would take it away)
+  for (const [k, why] of [['screen-text|1:2;l|', /^holds Label, kept/], ['screen-unbound|1:2|paddingTop', /^a value of it is kept/]]) {
+    const f = detached('1:2'), t = setUp([f], [btn()]), r = await t.run({ write: true, picks: { [k]: { take: 'keep', shown: '' } } });
+    ok('a frame holding what the person kept is offered, never replaced: ' + k, !r.replaced.length && why.test(first(r).why) && t.screen.children[0] === f && t.clean(), JSON.stringify(r));
+  }
+}
 
 {
   const before = F('RECTANGLE', 'Before', '1:8'), after = F('RECTANGLE', 'After', '1:9'), f = detached('1:2'), t = setUp([before, f, after], [btn()]), d = await t.run();

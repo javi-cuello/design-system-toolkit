@@ -115,7 +115,7 @@ async function relinkTexts(screen, styles, opts) {
       const none = tied.length ? "bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same") : "no text style has every property of this text";
       let chosen = null;
       if (RELINK.kept(opts && opts.picks, "screen-text", row)) { offer(RELINK.KEPT, names); continue; }
-      if (pick && pick.stale) { if (open) row.refused = pick.stale; }
+      if (pick && pick.stale) row.refused = pick.stale;
       else if (pick) {
         const s = styles.find((x) => x.key === pick.take), got = s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };

@@ -77,6 +77,8 @@ const setUp = (children, officials, { hangs = false } = {}) => {
 const first = (r) => r.offered[0] || {};
 {
   const old = component('old'), i = instance('1:2', old), t = setUp([i], [component('new')]), r = await t.run({ write: true, picks: { 'screen-foreign|1:2|': { take: 'keep', shown: 'something else' } } });
+  const oldB = component('old'), b = instance('1:2', oldB), u = setUp([b], [component('new')]), q = await u.run({ write: true, picks: { [`screen-text|${b.children[0].id}|`]: { take: 'keep', shown: '' } } });
+  ok('a part holding a layer the person kept is offered, never swapped', !q.swapped.length && /^holds Label, kept/.test(first(q).why) && b.comp === oldB && u.clean(), JSON.stringify(q));
   ok('kept by the person: never swapped, though the library\'s looks the same', !r.swapped.length && /^kept as it is/.test(first(r).why) && i.comp === old && t.clean(), JSON.stringify(r));
 }
 

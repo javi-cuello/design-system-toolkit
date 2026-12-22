@@ -329,6 +329,8 @@ The person answers the group of sevens with the 8 variable, the text with a styl
 
 Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a part that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
 
+A frame or a part holding a kept layer is offered, never swapped. A pick whose layer is gone, or fixed since, is listed in `unused`. One on a layer not reached in time says that. Ranked again, a kept group still says "keep".
+
 A layer kept is never replaced, even by one that looks the same.
 
 Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreign.mjs. Run in Figma on the drawn case file, 2026-12-22: three numbers and a text style applied. That run replaced a frame answered "keep"; the rule above came from it, and a second run left such a frame alone.

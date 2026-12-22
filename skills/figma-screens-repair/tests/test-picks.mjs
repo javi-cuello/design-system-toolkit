@@ -86,6 +86,36 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('a bound text takes a picked style that holds what it is bound to', x.applied.length === 1 && x.applied[0].pick === 'Body' && w.text.textStyleId === 'S:kb' && w.text.fontSize === 16, x);
 }
 {
+  // (kept as a detached frame: the layer whole, so no step changes a value of it)
+  const w = world(), r = await go(w, { 'screen-detached|1:2|': { take: 'keep', name: 'keep', shown: '', screen: '1:1' } }, true), u = row(r, 'screen-unbound');
+  ok('a layer kept on one step is left alone by every other', !u.bound.length && u.offered.length === 3 && u.offered.every((o) => o.pick === 'keep') && !(w.box.boundVariables || {}).paddingLeft, r);
+  ok('…and a pick whose own step did not run is said', r.unused.length === 1 && /^not run/.test(r.unused[0].why), r);
+}
+{
+  const picks = await answered('S/8', 'Body'), w = world(); w.text.remove(); w.box.paddingTop = 8; w.box.boundVariables = { paddingTop: { id: 'V:x' } };
+  const r = await go(w, picks);
+  ok('a pick whose layer is gone, or no longer open, is named with why', r.unused.map((x) => x.rule).sort().join() === 'screen-text,screen-unbound' && r.unused.every((x) => /nothing is open there now/.test(x.why)), r);
+  ok('…and every pick used leaves nothing to name', !('unused' in await go(world(), picks)));
+}
+{
+  const picks = await answered('S/8', 'Body'), w = world(); w.box.paddingTop = 12; w.text.fontSize = 16;
+  const r = await go(w, picks), b = row(r, 'screen-unbound').bound.find((x) => x.field === 'paddingTop'), t = row(r, 'screen-text').applied[0];
+  ok('a layer with one exact match since the pick takes it, the dropped pick said', b.to === 'S/12' && t.to === 'Body' && [b, t].every((x) => /changed since the pick/.test(x.refused) && !x.pick), r);
+}
+{
+  const picks = await answered('S/8', 'Body'); globalThis.__toolkitDeadline = Date.now();
+  let r; try { r = await go(world(), picks); } finally { delete globalThis.__toolkitDeadline; }
+  const open = r.rows.flatMap((x) => x.offered || []).filter((o) => o.refused);
+  ok('a picked layer not reached in time says that, never that it changed', open.length === 3 && open.every((o) => /not reached/.test(o.refused)), r);
+}
+{
+  const kept = offersOf(await go(world(), await answered('keep', 'keep')), { variables: candidates, styles });
+  ok('ranked again, what was kept is still answered "keep"', kept.groups.length === 2 && kept.groups.every((g) => g.pick === 'keep') && Object.values(picksOf(kept)).length === 3, kept);
+  const twins = { rows: [{ rule: 'screen-foreign', id: '1:1', offered: [{ id: '1:9', layer: 'B', from: 'B', to: null, why: '2 components of that name', candidates: [{ name: 'B', key: 'k1' }, { name: 'B', key: 'k2' }] }] }] };
+  const two = offersOf(twins, { variables: candidates, styles }); two.groups[0].pick = 'B';
+  ok('two official parts of one name: by hand at once, never a key that is refused next', (() => { try { picksOf(two); return false; } catch (e) { return /replaced by hand/.test(e.message); } })());
+}
+{
   // (met live 2026-12-22: the command waited on a module that waited on it, and ended with no result)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picks-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
   const o = await offers(); for (const g of o.groups) g.pick = 'keep';

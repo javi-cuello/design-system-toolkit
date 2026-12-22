@@ -90,7 +90,7 @@ async function judge(page, host, node, component, props, own) {
     const all = [...lost, ...differencesOf(before, after, false)];
     if (!all.length) return { before };
     const why = all.some((d) => d.inSlot) ? "holds slot content the swap does not keep the same" : host !== node ? "nested inside another instance, and the swap changes what it shows" : "the swap changes what the screen shows";
-    return { why, differs: all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })) };
+    return { why, differs: all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })), more: all.length - MAX_DIFFS };
   } finally { try { clone.remove(); } catch (e) { /* the page goes with it */ } }
 }
 
@@ -141,8 +141,9 @@ async function relinkForeign(screen, official, opts) {
         if (!page) { page = W.throwaway(); }
         j = await judge(page, host, node, component, props, own);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
-      if (!j.before) { offer(j.why, j.differs && { differs: j.differs }); continue; }
+      if (!j.before) { offer(j.why, j.differs && { differs: j.differs, ...(j.more > 0 && { more: j.more }) }); continue; }
       if (RELINK.kept(opts && opts.picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
+      const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       if (!write) { book.done(f, row); continue; }
       // (the write: the same swap, read back against the look taken before it. A miss is swapped back and ends the screen)
       try {

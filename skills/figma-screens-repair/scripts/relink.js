@@ -117,7 +117,7 @@ async function relinkScreen(screen, candidates, opts) {
       if (RELINK.kept(opts && opts.picks, "screen-unbound", row)) { offer(RELINK.KEPT, names); continue; }
       const chosen = pick && pick.take ? candidates.find((c) => c.key === pick.take && v && c.type === v.type && fits(c, scope)) : null;
       const to = chosen || (pick && pick.take ? null : one), got = to ? await usable(to, node) : { why: !v || !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
-      if (pick && !(chosen && got.value) && (pick.take || !got.value)) row.refused = pick.stale || (chosen ? got.why : "the picked variable is not in the library, or no longer fits this field");
+      if (pick && !(chosen && got.value)) row.refused = pick.stale || (chosen ? got.why : "the picked variable is not in the library, or no longer fits this field");
       const again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
       if (!got.value) { again(got.why); continue; }
       const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };

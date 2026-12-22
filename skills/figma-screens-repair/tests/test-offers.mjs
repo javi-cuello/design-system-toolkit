@@ -94,6 +94,12 @@ test('a step that failed whole is said, never read as nothing to offer', () => {
   const r = offersOf({ rows: [{ rule: 'screen-text', id: '1:0', error: 'boom', left: { key: 'k', why: 'boom' } }, { rule: 'screen-unbound', id: '1:0', bound: [], offered: [] }] }, given);
   assert.deepEqual(r, { offered: 0, groups: [], notJudged: [{ screen: '1:0', rule: 'screen-text', why: 'boom' }] });
 });
+test('layers that came back with no row are said, and so are the differences past the first eight', () => {
+  assert.deepEqual(offersOf({ rows: [{ rule: 'screen-text', id: '1:0', offered: [], short: '2 of the 3 layers' }] }, given).notJudged, [{ screen: '1:0', rule: 'screen-text', why: '2 of the 3 layers' }]);
+  const part = (o) => offersOf({ rows: [{ rule: 'screen-detached', id: '1:0', offered: [{ id: '1:1', layer: 'B', from: 'B', to: 'Button', why: 'w', more: 3, ...o }] }] }, given).groups[0].alternatives.at(-1).off;
+  assert.match(part({ differs: [{ layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /, and 3 more$/);
+  assert.match(part({ differs: [{ variant: 'Size=sm', layer: 'B', at: '', field: 'opacity', from: 1, to: 0 }] }), /3 more variants were tried/);
+});
 test('the command reads a run and the stored tokens; a file that is no run is refused', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offers-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
   try {

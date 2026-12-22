@@ -206,7 +206,7 @@ async function trial(page, node, component, was) {
     if (start.unread.length || off) return { unjudged: "a clone does not show the same before the change (" + (start.unread[0] || off.layer + " " + off.field) + ")" };
     now = await made(page, twin, component);
     const miss = swap(twin, now, { ...was, side }, false);
-    return !miss ? { same: true } : miss.differs ? { differs: plain(miss.differs), why: miss.why } : { unjudged: miss.why };
+    return !miss ? { same: true } : miss.differs ? { differs: plain(miss.differs), more: miss.differs.length - MAX_DIFFS, why: miss.why } : { unjudged: miss.why };
   } finally {
     for (const x of [now && now.instance, clone]) if (x) { try { if (!x.removed) x.remove(); } catch (e) { /* the page goes with it */ } }
   }
@@ -315,11 +315,11 @@ async function relinkDetached(screen, official, opts) {
       // (a variant that throws leaves the set unproven, and is named)
       let t; try { t = await trial(page, node, got.value, was); } catch (e) { t = { unjudged: said(e) }; }
       if (t.unjudged) return { why: "not judged: " + at + t.unjudged };
-      if (t.same) matches.push({ name, component: got.value }); else misses.push({ name, differs: t.differs, why: t.why });
+      if (t.same) matches.push({ name, component: got.value }); else misses.push({ name, differs: t.differs, more: t.more, why: t.why });
       if (matches.length > 1) return { why: "more than one variant looks the same (" + matches.map((m) => m.name).join(", ") + ")", candidates: matches.map((m) => ({ name: m.name })) };
     }
     // (none of a set's variants: the first difference of each, never the nearest one picked)
-    if (!matches.length) return many ? { why: "none of the " + candidates.length + " variants looks the same", differs: misses.slice(0, MAX_DIFFS).map((m) => ({ variant: m.name, ...m.differs[0] })) } : { why: misses[0].why || "the component does not look the same", differs: misses[0].differs };
+    if (!matches.length) return many ? { why: "none of the " + candidates.length + " variants looks the same", differs: misses.slice(0, MAX_DIFFS).map((m) => ({ variant: m.name, ...m.differs[0] })), more: misses.length - MAX_DIFFS } : { why: misses[0].why || "the component does not look the same", differs: misses[0].differs, more: misses[0].more };
     row.to = matches[0].name;
     return { component: matches[0].component, was };
   };
@@ -342,8 +342,9 @@ async function relinkDetached(screen, official, opts) {
         if (refused) { offer(refused); continue; }
         j = await proven(node, candidates, row);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
-      if (!j.component) { offer(j.why, { ...(j.differs && { differs: j.differs }), ...(j.candidates && { candidates: j.candidates }) }); continue; }
+      if (!j.component) { offer(j.why, { ...(j.differs && { differs: j.differs }), ...(j.more > 0 && { more: j.more }), ...(j.candidates && { candidates: j.candidates }) }); continue; }
       if (RELINK.kept(opts && opts.picks, "screen-detached", row)) { offer(RELINK.KEPT); continue; }
+      const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       if (!write) { book.done(f, row); continue; }
       // (the write: the instance made aside, then the same swap, read back against what was read before the trial)
       let now = null, miss = null, parent = null, order = "", fixed;

@@ -11,7 +11,10 @@
 //     one row to run again and the rows before it are kept (report 3357aa0a). With no deadline set nothing holds it
 //   shown(row) → what an offered row was offered on, as one string; pickOf(picks, rule, row) → { take, name? } the person's
 //     pick for that layer (offers.mjs picksOf: rule|layer|field → { take, name, shown }), { stale } where it shows something else now, or null
-//   kept(picks, rule, row) → whether the person said to keep that layer: no step relinks one, whatever it shows since; KEPT, why
+//   kept(picks, rule, row) → whether the person said to keep that layer: no step relinks one, whatever it shows since. A keep
+//     given on a field (a value) holds for that field, any other for the whole layer in every step; KEPT, why
+//   holds(picks, node) → why a layer cannot be swapped away: it or one inside it was answered "keep", else null
+//   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
 
 const SPARE_MS = 10000;
@@ -66,6 +69,25 @@ function pickOf(picks, rule, row) {
 }
 
 const KEPT = "kept as it is, as picked";
-const kept = (picks, rule, row) => ((picks || {})[[rule, row.id, row.field || ""].join("|")] || {}).take === "keep";
+// (a pick's key, read back: a layer's id holds no "|")
+const keepsOf = (picks) => Object.entries(picks || {}).filter(([, p]) => p.take === "keep").map(([k]) => { const [rule, id, field] = k.split("|"); return { rule, id, field }; });
+const kept = (picks, rule, row) => keepsOf(picks).some((k) => k.id === row.id && (!k.field || (k.rule === rule && k.field === row.field)));
+function holds(picks, node) {
+  const ids = new Set(keepsOf(picks).map((k) => k.id));
+  const x = ids.size ? [node, ...(node.findAll ? node.findAll(() => true) : [])].find((n) => ids.has(n.id)) : null;
+  return !x ? null : x === node ? "a value of it is kept, as picked" : "holds " + x.name + ", kept as picked";
+}
+function unused(picks, id, rows) {
+  const out = [];
+  for (const [k, p] of Object.entries(picks || {})) {
+    if (p.screen !== id) continue;
+    const [rule, layer, field] = k.split("|"), row = rows.find((r) => r.id === id && r.rule === rule);
+    const spoken = row && Object.values(row).some((v) => Array.isArray(v) && v.some((o) => o && o.id === layer && (o.field || "") === field));
+    if (spoken) continue;
+    const why = !row ? "its step did not run on this screen" : row.left && !(row.offered || []).length ? String(row.left.why || row.left) : "nothing is open there now: fixed, replaced or deleted since it was offered";
+    out.push({ rule, id: layer, ...(field && { field }), pick: p.name, why });
+  }
+  return out;
+}
 
-return { account, importer, finds, shown, pickOf, kept, KEPT, within, over, said, LATE };
+return { account, importer, finds, shown, pickOf, kept, holds, unused, KEPT, within, over, said, LATE };

@@ -106,7 +106,8 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **The person picks.** Show each group with its alternatives, and "keep it as it is" beside them. Never apply the first one unasked. A group with no alternative says why in `none`.
 - **A pick is written down, then applied.** Save the offers to a file. Give each group answered a `pick`: an alternative's name, its key where two share a name, or `"keep"`. Run the same `--relink` again with `--picks <that file>`, dry first.
 - **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why.
-- **Kept means kept.** No step relinks a layer answered "keep", even one with an exact match. If the layer changed since, its row is offered again and says so.
+- **Kept means kept.** No step relinks a layer answered "keep", even one with an exact match or changed since. A keep on one value holds for that value; any other holds for the whole layer. A frame or part with a kept layer inside is offered, never swapped.
+- **Every pick is answered for.** It is on its layer's row, or in `unused` with why. The layer may be gone or already fixed, or its step did not run.
 - **By hand.** A part or a detached frame that differs takes only "keep". Replacing it would lose what differs, so the person does that.
 
 ## What it leaves

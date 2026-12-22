@@ -115,15 +115,15 @@ function askOf(rule, r) {
   // (a difference is the same one in two places by where it is inside the part, never by the part's own name there)
   const differs = (r.differs || []).map((d) => [d.variant || null, placeOf(d), d.field, ...(d.field === 'layer' ? [d.from !== null, d.to !== null] : [d.from, d.to])]);
   // (a detached frame's own name is the person's, a part's is its component's)
-  return { same: [rule === 'screen-foreign' ? r.from : null, to, r.candidates || [], differs, r.differs ? null : r.why], what: `${r.from} → ${to}` };
+  return { same: [rule === 'screen-foreign' ? r.from : null, to, r.candidates || [], differs, r.more || 0, r.differs ? null : r.why], what: `${r.from} → ${to}` };
 }
 function alternativesOf(rule, r, given) {
   if (rule === 'screen-unbound') return variablesNear(r, given.variables);
   if (rule === 'screen-text') return stylesNear(r, given.styles);
-  const differs = r.differs || [];
+  const differs = r.differs || [], more = r.more ? `, and ${r.more} more` : '';
   if ((r.candidates || []).length) return r.candidates.map((c) => ({ rank: 1, name: c.name, off: c.key ? `not compared, one of ${r.candidates.length} of that name: ${c.key}` : 'looks the same' }));
-  if (differs.some((d) => d.variant)) return differs.map((d) => ({ rank: 1, name: d.variant, off: `${saidOf(d)}, the first of its differences` }));
-  return [{ rank: 1, name: r.to, off: differs.length ? differs.map(saidOf).join(', ') : 'not compared' }];
+  if (differs.some((d) => d.variant)) return differs.map((d, i) => ({ rank: 1, name: d.variant, off: `${saidOf(d)}, the first of its differences${more && i === differs.length - 1 ? `; ${r.more} more variants were tried and differ` : ''}` }));
+  return [{ rank: 1, name: r.to, off: differs.length ? differs.map(saidOf).join(', ') + more : 'not compared' }];
 }
 
 /* `run`: the relink's result, its batches or one; `given`: { variables (session.mjs variablesOf), styles } */
@@ -131,13 +131,15 @@ export function offersOf(run, given) {
   const groups = new Map(), notJudged = []; let offered = 0;
   for (const s of [].concat(run).flatMap((b) => b.rows || [])) {
     const failed = s.error || (s.left && (s.left.why || s.left));
-    if (failed && !(s.offered || []).length) notJudged.push({ screen: s.id, ...(s.rule && { rule: s.rule }), why: String(failed) });
+    // (`short`: layers the finder named that came back with no row)
+    const lost = failed && !(s.offered || []).length ? failed : s.short;
+    if (lost) notJudged.push({ screen: s.id, ...(s.rule && { rule: s.rule }), why: String(lost) });
     for (const r of s.offered || []) {
       offered++;
-      const ask = askOf(s.rule, r), id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || ''])].join('|');
+      const ask = askOf(s.rule, r), id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(r.pick === 'keep' ? ['kept'] : [])].join('|');
       if (!groups.has(id)) {
         const alternatives = ask ? alternativesOf(s.rule, r, given) : [];
-        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(ask && ask.note && { note: ask.note }), why: [], layers: [], by: BY[s.rule], alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
+        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(ask && ask.note && { note: ask.note }), why: [], layers: [], by: BY[s.rule], ...(r.pick === 'keep' && { pick: 'keep' }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
       }
       const g = groups.get(id);
       if (!g.why.includes(r.why)) g.why.push(r.why);
@@ -148,15 +150,15 @@ export function offersOf(run, given) {
 }
 
 /* The person's picks, one a layer: the offers with `pick` on each group answered, an alternative's name (or its key, where
-   two share a name) or "keep". → { "rule|layer|field": { take: key | "keep", name, shown } }; a pick that is no alternative throws */
+   two share a name) or "keep". → { "rule|layer|field": { take: key | "keep", name, shown, screen } }; a pick that is no alternative throws */
 export function picksOf(offers) {
   const picks = {};
   for (const g of offers.groups || []) {
     if (g.pick === undefined || g.pick === null) continue;
+    if (g.pick !== 'keep' && g.alternatives.length && !g.alternatives.some((a) => a.key)) throw new Error(`${g.what}: a part or a detached frame that differs is replaced by hand; pick "keep", or leave it open`);
     const named = g.alternatives.filter((a) => a.key === g.pick || a.name === g.pick);
     if (g.pick !== 'keep' && named.length !== 1) throw new Error(`${g.what}: ${named.length ? `${named.length} alternatives are named "${g.pick}": pick one by its key` : `"${g.pick}" is none of its alternatives`}`);
-    if (g.pick !== 'keep' && !named[0].key) throw new Error(`${g.what}: a part or a detached frame that differs is replaced by hand; pick "keep", or leave it open`);
-    for (const l of g.layers) picks[[g.rule, l.id, l.field || ''].join('|')] = { take: g.pick === 'keep' ? 'keep' : named[0].key, name: g.pick === 'keep' ? 'keep' : named[0].name, shown: l.shown };
+    for (const l of g.layers) picks[[g.rule, l.id, l.field || ''].join('|')] = { take: g.pick === 'keep' ? 'keep' : named[0].key, name: g.pick === 'keep' ? 'keep' : named[0].name, shown: l.shown, screen: l.screen };
   }
   return picks;
 }
