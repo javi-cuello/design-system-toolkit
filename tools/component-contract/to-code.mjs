@@ -203,9 +203,14 @@ export const missingSaid = (component, missing) => [...missing].map(([name, why]
 /*
  * A text entry: Figma draws its placeholder and its value as two texts in one box, a boolean swapping them; code
  * has one input, whose own text is the value and whose ::placeholder the placeholder, and whether it holds a value
- * is the input's :placeholder-shown, never an attribute. Found by the props that fill the two texts (a
- * Placeholder and a Value). Null where the component has none.
+ * is the input's :placeholder-shown, never an attribute. Found by the props the settings name for the two texts
+ * (variants.textEntry). `element`, where the settings say which (components.elements: an input or a textarea), is the
+ * entry's own, inside the box the design draws, never the component's root (controlOf); unsaid, an input, which is what
+ * a text entry is written as, and to-markup says so. Null where the component has none.
  */
+const ENTRY_ELEMENTS = new Set(['input', 'textarea']);
+/* The element a component's library settings give it (components.elements, by component name), or null. */
+const elementSaid = (c) => { const said = settingsOfContract(c).elements; return (said && Object.prototype.hasOwnProperty.call(said, c.component) && said[c.component]) || null; };
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
 /* A component's library settings, as its loader recorded them (projects.cjs contractSettings): the house's, said, for a
    contract handed in with none. */
@@ -246,8 +251,9 @@ export function entryOf(c) {
   // (the one variant that swaps the value in for the placeholder, by one prop; two such, none taken: no-guess review)
   const flags = value ? (c.variants || []).filter((v) => v.add && v.add[value] && Object.keys(v.when || {}).length === 1 && (v.remove || []).includes(placeholder)) : [], flag = flags.length === 1 ? flags[0] : null;
   const flagKey = flag && Object.keys(flag.when)[0];
+  const element = elementSaid(c);
   const e = placeholder && value && parentOf(placeholder) === parentOf(value) && flagKey && c.props[flagKey].type === 'boolean'
-    ? { placeholder, value, box: parentOf(value), flag: flagKey, on: flag.when[flagKey], input: `${parentOf(value)}/input` } : null;
+    ? { placeholder, value, box: parentOf(value), flag: flagKey, on: flag.when[flagKey], input: `${parentOf(value)}/input`, ...(ENTRY_ELEMENTS.has(element) ? { element } : {}) } : null;
   ENTRY.set(c, { t, e });
   return e;
 }
@@ -968,11 +974,12 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
 /* The native control a component is, as its library's settings say it (audit-settings components.elements, by
    component name: the element, or null for none): a contract is read under its own library's settings. The contract
    names no element, and a name is no statement (the person's rule, 2026-12-11): unsaid, or a bare name whose library is
-   not known, none, a box, and unsaidOf names the setting where the name reads as a button (buttonByName). */
+   not known, none, a box, and unsaidOf names the setting where the name reads as a button (buttonByName). An input or a
+   textarea said of a component that draws a text entry is that entry's element, inside its box (entryOf). */
 export function controlOf(name) {
   if (!name || typeof name !== 'object') return null;
-  const said = settingsOfContract(name).elements;
-  return said && Object.prototype.hasOwnProperty.call(said, name.component) ? said[name.component] || null : null;
+  const said = elementSaid(name);
+  return ENTRY_ELEMENTS.has(said) && entryOf(name) ? null : said;
 }
 /* An element HTML allows only inside a parent the drawing never gives it (an option or optgroup outside a select,
    datalist or optgroup: its host, or its caller, holds it), by the ARIA role it has there: Chrome draws such an option
@@ -3488,7 +3495,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (hooks.length) lines.push(`/* Chosen by: ${said(hooks.join('; '))}. */`);
   const parts = [...new Set(rules.flatMap((r) => Object.keys(r.parts)))].filter((id) => id.split('::')[0] !== 'root');
   const nested = (id) => chain(c, n, id, '', mains, library).split(' > ').pop();
-  const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (an <input>; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
+  const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (${entryOf(c).element === 'textarea' ? 'a <textarea>' : 'an <input>'}; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
   // (the parts the markup written by hand carries no hook of, ringSettings' absentParts: said, as no rule names them)
   if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);

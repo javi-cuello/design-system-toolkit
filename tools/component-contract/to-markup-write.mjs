@@ -21,8 +21,10 @@ const argOf = (x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) ==
 const attrsOf = (own, n) => own.filter((x) => x.attr).map((x) => `${n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
 // (an element holding words alone is written on one line)
 const wordsAlone = (item) => item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
+// (a text entry's element, as the settings say it, an input unsaid: to-code's entryOf)
+const entryTag = (t) => t.entry.element || 'input';
 // (what the caller passes besides, spread on the input a text entry holds, wherever it sits)
-const spreadOnInput = (x, spread) => { if (x.tag === 'input') x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
+const spreadOnInput = (x, spread) => { if (x.entry) x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
 
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
@@ -78,15 +80,14 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   t.gaps.push(...missingSaid(c.component, missing));
   const own = t.props.filter((x) => x.type !== 'value');
   // the element the rest of the props reach: the control, the field's input, else the root
-  const target = t.entry ? 'input' : t.control || (t.inline ? 'span' : 'div');
+  const target = t.entry ? entryTag(t) : t.control || (t.inline ? 'span' : 'div');
   const placed = t.placed;
   const types = enumTypes(name, own, placed.map((p) => pascal(codeName(library[p]))), t.gaps);
   const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
   const cls = ['className', { code: `cx(${str(t.n.root.slice(1))}, className)` }];
   if (t.entry) {
     root.attrs = [cls, ['style', { code: 'style' }], ...t.hooks];
-    const fill = (x) => (x.tag === 'input' ? Object.assign(x, { spread: ' {...rest}' }) : (x.node && fill(x.node), (x.children || []).forEach(fill)));
-    root.children.forEach(fill);
+    root.children.forEach((x) => spreadOnInput(x, ' {...rest}'));
   } else {
     root.spread = ' {...rest}';
     root.attrs = [...t.own, cls, ...t.hooks, ...(t.busy ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
@@ -205,7 +206,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     '',
     `/**`,
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,
-    ` * The first argument's other values reach the ${t.control ? `<${t.control}>` : t.entry ? '<input>' : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
+    ` * The first argument's other values reach the ${t.control ? `<${t.control}>` : t.entry ? `<${entryTag(t)}>` : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
     `export function ${fnOf(c)}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
@@ -318,7 +319,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   } else host = { tag, attrs: t.hooks, spread: '$restAttrs', children: t.children };
   const attrsSaid = attrsOf(own, t.n);
   const slots = t.props.filter((x) => x.type === 'node').map((x) => x.name);
-  const takes = t.control ? `<${t.control}>` : t.entry ? '<input>' : 'host';
+  const takes = t.control ? `<${t.control}>` : t.entry ? `<${entryTag(t)}>` : 'host';
   return ['<?php', `/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     '/**',
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,

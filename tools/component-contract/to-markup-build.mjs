@@ -714,12 +714,16 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       return { placed: placed, folder: placedFolder(placed), attrs: given, hook: hook(id, copy), own: theirs.map((x) => x.name), ...(withParts && { parts: partsCode(id, e, copy), key: partSeg(c, id) }) };
     }
   };
+  const figmaWordOf = (k) => (c.props[k] || {}).figma || k;
   // a text entry: one input, its own value the Value text and its ::placeholder the Placeholder (to-code's entryOf)
   const input = () => {
     const ph = props.find((x) => x.input === 'placeholder'), dis = props.find((x) => x.native);
     // a snippet has no rest to carry the field's value to its input: it is the snippet's own, left out while empty
     const value = lang.php && props.find((x) => x.type === 'value');
-    return { tag: 'input', control: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value ? [['value', { code: ref(value.name), filled: true }]] : []), ...(dis ? [['disabled', { code: ref(dis.name), bool: true }]] : [])], children: [] };
+    // (a textarea's value is its text, a module's taken from the rest it is passed in; React's takes it as a prop: it has
+    // no value attribute, https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element)
+    const tag = entry.element || 'input', inside = tag === 'textarea', words = !inside || jsx ? null : value ? ref(value.name) : lang.php ? null : 'rest.value';
+    return { tag, control: true, entry: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value && !inside ? [['value', { code: ref(value.name), filled: true }]] : []), ...(words === 'rest.value' ? [['value', { code: 'null' }]] : []), ...(dis ? [['disabled', { code: ref(dis.name), bool: true }]] : [])], children: words ? [{ code: words }] : [] };
   };
   // the root's hooks: each prop value an attribute (a boolean "true" or "false", as the sheet reads both defaults),
   // Disabled the control's own, a busy state the control's aria-disabled
@@ -772,7 +776,14 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       gaps.push(/^exposed/.test(u) ? `${partName(part.id)}: inside ${partName(overrideHost(c, part.id))}, which exposes it in Figma: forward its props` : `${partName(part.id)}: drawn here inside ${partName(overrideHost(c, part.id))}, which has no prop for it — an override frontend-build adds, or a prop to give that component`);
     } }
   if (!control && !entry) gaps.push(`its element and role: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} until frontend-build says what it is (code-standard rule 8)`);
-  if (!entry && entryProps(c).ph) gaps.push('a field drawn with a Placeholder and no Value text: its <input>, and its text the input\'s ::placeholder (to-code reads a text entry from the two texts)');
+  if (entry) gaps.push(`its text entry: ${entry.element ? `audit-settings components.elements says a <${entry.element}>` : 'an <input>, as audit-settings components.elements does not say whether it is an input or a textarea'}; ${entry.element === 'textarea' ? 'its label is' : 'its type (text, search, email) and its label are'} stated by no source, so not written: frontend-build's to give`);
+  // (the settings name its texts, and the design does not draw them as the two an entry is read from: entryOf)
+  const texts = entry ? {} : entryProps(c);
+  // (and what becomes of the texts there: an <input> shows nothing inside it, a <textarea> words alone)
+  const held = control === 'input' ? 'the settings name an <input>, which shows nothing inside it, so its texts are not drawn' : control === 'textarea' ? 'the settings name a <textarea>, and what the design draws is put inside it, where HTML takes words alone' : 'drawn as its texts';
+  if (texts.ph && !texts.val) gaps.push(`a field drawn with a Placeholder and no Value text: its <${control === 'textarea' ? control : 'input'}>, and its text the ${control === 'textarea' ? control : 'input'}'s ::placeholder (to-code reads a text entry from the two texts); ${held}`);
+  else if (texts.ph) gaps.push(`its text entry: audit-settings variants.textEntry names ${figmaWordOf(texts.ph)} and ${figmaWordOf(texts.val)}, and the design draws them otherwise than as two texts one boolean swaps, so nothing states which layer the entry is: ${held}`);
+  else if (control === 'textarea') gaps.push(`its text entry: audit-settings variants.textEntry names no texts for it; ${held}`);
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
