@@ -1327,6 +1327,11 @@
    "reason": "to-markup has no test on the markup it generates for this kind yet: S3, generated markup (the markup-gen front)",
    "cells": [
     "markup:accordion",
+    "markup:avatar",
+    "markup:date-picker",
+    "markup:list",
+    "markup:number-input",
+    "markup:tree-view",
     "markup:alert",
     "markup:badge",
     "markup:breadcrumbs",

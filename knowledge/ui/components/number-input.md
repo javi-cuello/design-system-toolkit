@@ -171,7 +171,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 **Variants and states**
 - [required] Axes in the order `Size → Validation → Disabled → State` (figma-standard rules 1 to 4 and 57).
 - [moderate] `State` runs `Rest → Focus → Hover`, then `Read-only`, as on the [text input](text-input.md#in-figma). The Carbon kit's `Default` set has no Hover; its Fluid set does (the Carbon kit, read 2026-12-22).
-- [required] The step-button set carries its own `State`, with Press, and a `Disabled` axis. The Carbon kit draws `Enabled`, `Hover`, `Focus`, `Active` and `Disabled`; the Fluent 2 kit `Rest`, `Hover`, `Pressed` and `Disabled` (read 2026-12-22).
+- [required] The step-button set carries its own `State`, with Press, and a `Disabled` axis (figma-standard rules 1 and 4). The Carbon kit draws `Enabled`, `Hover`, `Focus`, `Active` and `Disabled`; the Fluent 2 kit `Rest`, `Hover`, `Pressed` and `Disabled` (read 2026-12-22).
 - [weak] A stepper disabled at a limit is set by the field, which owns its parts' state (figma-standard rule 7). No kit read draws a field at its minimum.
 - [required] Sizes follow figma-standard rule 6. Carbon's kit has `Large`, `Medium`, `Small` and `Extra small`; Fluent 2's `Medium` and `Small`.
 
