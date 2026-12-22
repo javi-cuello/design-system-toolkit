@@ -150,3 +150,46 @@ How a person keeps their bearings in a task that spans several screens or takes 
 - *Judgement:* Does the person know how long to wait, and can they do something else meanwhile?
 
 **Sources:** NN/g and MDN as linked.
+
+## Step-by-step navigation across a journey
+
+A numbered outline of a whole journey that spans several pieces of guidance and services (learn to drive: apply for a provisional licence, book lessons, take the theory test), each step linking out to the pages that do it. It is not a step indicator: that shows progress inside one form; this shows the route across many.
+
+**Use when / don't use**
+- [weak] Use when people must read guidance and use several services, in an order, to reach one outcome: "The step by step navigation pattern presents an end to end journey in logical steps" ([GOV.UK step by step navigation](https://design-system.service.gov.uk/patterns/step-by-step-navigation/)).
+- [weak] Don't use when people only read and take no action, or inside one transactional service: that is a [task list](#task-lists) (GOV.UK).
+- [weak] Not the same as a static numbered list of instructions on one page (USWDS's [process list](https://designsystem.digital.gov/components/process-list/), NSW's [steps](https://designsystem.nsw.gov.au/components/steps/index.html)), which needs no expanding and no "Part of" link back.
+
+**How**
+- [strong] **Numbered steps, each a heading with instructions and links** to the guidance and services that complete it: GOV.UK, Scotland's step navigation ([source](https://raw.githubusercontent.com/scottish-government-design-system/design-system/main/src/components/step-navigation/step-navigation.html)) and the California courts' Step by Step ("Each step includes a heading, relevant instructions, and links to content that supports the task", [California Judicial Branch step by step](https://webservices.courts.ca.gov/design-system/component-library/step-step)).
+- [strong] **Steps expand and collapse**, as an accordion: GOV.UK, Scotland and California. [moderate] A "Show all steps" (GOV.UK) or "Open all" (Scotland) control opens every step at once.
+- [weak] **Collapsed by default, all open without script.** "User research suggested that each step should be collapsed by default"; "If JavaScript is disabled the step by step navigation expands fully." ([GOV.UK step by step component](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav.yml)).
+- [moderate] **Steps done together or as a choice** show "and" or "or" in place of a number and are not counted: GOV.UK ("Use ‘or’ to show when there’s a choice between 2 steps") and Scotland ("or" steps).
+- [weak] **A cost goes after the link text** of the task that charges it (GOV.UK: "If there is a cost for completing a task, show it after the link text.").
+- [moderate] **Two displays:** a page of its own, and the same steps in a sidebar on each content page that belongs to the journey (GOV.UK; Scotland's main and sidebar examples).
+- [moderate] **"Part of" at the top of each content page** links back to the whole journey: GOV.UK's header ("Content pages that are part of the step by step navigation always have a link at the top") and Scotland's "Part of" banner. [weak] GOV.UK found "Users rarely use the step by step navigation header", so the sidebar carries the route too.
+- [weak] **Remember what was open**: the steps a person opened stay open when they return in the same session, and the step holding the page they came from is highlighted (GOV.UK component).
+
+**Cases**
+- A form's step indicator is used to show a journey across three separate services → use step-by-step navigation; a step indicator implies one form with one Submit.
+- A step-by-step page holds one service's internal tasks → that is a task list with statuses, not this.
+- Steps 3 and 4 can be done in either order and are numbered 3 and 4 → mark the second "and", so the numbers do not imply an order.
+- A content page in the journey has no way back to the outline → add the "Part of" link at the top and the sidebar.
+
+**Accessibility**
+- [required] 1.3.1 Info and Relationships (an ordered list of steps with real headings), 4.1.2 Name, Role, Value (each step's toggle exposes expanded or collapsed), 2.4.6 Headings and Labels.
+- [moderate] The step number is read out, not only drawn in a circle: GOV.UK ("Make sure the step number is read out to screen reader users") and Scotland both put a visually hidden "Step" before the number.
+
+**Build**
+- [moderate] *Elements:* an `ol` of steps (GOV.UK, Scotland); each `li` holds a heading (GOV.UK `h2` by default, settable) with a visually hidden "Step" and the number, the instructions, and a `ul` of task links; "and"/"or" steps carry the word instead of the number.
+- [weak] *Toggles:* script wraps each heading's text in a `button` with `aria-expanded` and `aria-controls` naming the step's panel, so a step cannot be opened in a new tab; the "Show all steps" `button` carries `aria-expanded` too (GOV.UK component). The disclosure mechanics are the [accordion's](../components/accordion.md#accordions).
+- [required] *No script:* every step is open and every link works (code-standard rule 20).
+- [required] *States:* the link to the page being read carries `aria-current` (code-standard rule 64); open steps are remembered in `sessionStorage`, never in the address (GOV.UK).
+- [weak] *Header:* a "Part of" line, `<strong>Part of</strong>` and a link to the journey, at heading level 2, placed before `main` ([GOV.UK step by step header](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav_header.yml)).
+- [weak] Detail: [HTML semantics: *Lists, description lists and figures*](../../code/html-semantics.md#lists-description-lists-and-figures); [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content).
+
+**Check**
+- *Script:* could check that the steps are an `ol`, that each step has a heading, that every toggle has `aria-expanded` and an `aria-controls` that resolves, that all panels are open with script off, and that each content page in the journey links back to the outline.
+- *Judgement:* Is this a route across several services, or one service's tasks that belong in a task list?
+
+**Sources:** GOV.UK, Scotland and the California Judicial Branch as linked; gov.cy's step by step is a copy of GOV.UK's and counts once. Nothing for journey-level steps in NHS, Carbon, Primer, Queensland, AGDS, Ontario or Canada.ca; Atlassian, Polaris and Material not checked.

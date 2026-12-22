@@ -150,3 +150,52 @@ One test sorts most decisions here: **does activating it change the address?** I
 - *Judgement:* which changes would the reader call a new page?
 
 **Sources:** Baymard as linked; GOV.UK tabs put the tab in the address so Back returns to the previous tab ([GOV.UK tabs](https://design-system.service.gov.uk/components/tabs/)).
+
+## Exit this page (quick exit)
+
+A control that takes a person at risk off the page at once, to a neutral site, when someone may be watching their screen. GOV.UK calls it Exit this page, NSW and Queensland Quick exit, Scotland Hide this page, New Brunswick an Exit button.
+
+**Use when / don't use**
+- [strong] Use on pages whose content could put someone at risk of abuse or retaliation, or reveal plans to escape harm: domestic abuse, sexual violence, help to leave a partner ([GOV.UK exit this page](https://design-system.service.gov.uk/components/exit-this-page/), [New Brunswick exit button](https://design-system.transformationnb.ca/en/exit-button.html), [Scotland hide this page](https://designsystem.gov.scot/components/hide-this-page), [Health Design System quick exit](https://designsystem.health.gov.au/components/detail/quick-exit.html)).
+- [moderate] Don't put it on ordinary pages that are unlikely to put anyone at risk (New Brunswick); GOV.UK warns "seeing this component might discourage certain users from using your service".
+- [moderate] Use it on every page of a sensitive service or section, not only the first, so it is there wherever the person is when someone walks in (GOV.UK; Health AU: "implemented at a page-level for sensitive content pages").
+
+**How**
+- [strong] **Always in view.** It stays on screen while the page scrolls: sticky or fixed at the top in GOV.UK, Queensland, Scotland and Health AU; NSW puts it in its bottom sticky container and New Brunswick fixes it bottom right "within easy reach on mobile" ([NSW quick exit](https://designsystem.nsw.gov.au/components/quick-exit/index.html)). Top or bottom is the system's choice; never inside a menu or the page content (NSW).
+- [strong] **A neutral destination.** A common site with nothing personal on it: BBC Weather (GOV.UK, and Scotland's new tab), Google (NSW, Health AU, New Brunswick, [Ripple quick exit](https://raw.githubusercontent.com/dpc-sdp/ripple/main/packages/ripple-ui-core/src/components/primary-nav/components/quick-exit/RplPrimaryNavQuickExit.vue)).
+- [moderate] **Nothing personalised there.** GOV.UK says "Avoid websites that might show personalised pages"; NSW warns a signed-in person's past searches can show on Google.
+- [strong] **Hide the page the moment it is pressed**, before the next site loads: GOV.UK covers the body with an overlay ("The overlay helps users with slow connections clear their screen"), NSW blanks the page and its title, Scotland and Health AU clear the document.
+- [strong] **Never promise it erases history.** GOV.UK tells people "their internet browsing history will not be erased, which can still put them at risk" ([GOV.UK exit a page quickly](https://design-system.service.gov.uk/patterns/exit-a-page-quickly/)); NSW: "It does not erase browsing history on the device or account level"; Scotland's replaces only the current entry and says "It does not remove every visit to a sensitive page from the browser history."
+- [strong] **Pair it with safety advice** on a calm page of its own: private browsing, clearing history and cookies, where the button goes. GOV.UK requires a safety content page, NSW says to explain it "on a calm help or Frequently Asked Questions (FAQ) page, not on the control itself", and Queensland's banner links to safety tips ([Queensland quick exit](https://raw.githubusercontent.com/qld-gov-au/qgds-bootstrap5/main/src/components/bs5/quickexit/quickexit.functions.js)).
+- [strong] **A short label that says leave**: "Exit this page" (GOV.UK, with a visually hidden "Emergency" before it), "Exit now" (NSW, fixed and never changed), "Hide this page" (Scotland), "Close this site" (Queensland), "Quick exit" (Health AU, Ripple). Keep one label across a jurisdiction's services, as NSW does.
+- [contested] **Same tab, or new tab and replace.** GOV.UK and NSW navigate the same tab and keep history honest; Queensland and Scotland open the neutral site in a new tab and `location.replace` the current one, so Back does not return; New Brunswick and Health AU replace in the same tab; Ripple only opens a new tab and leaves the page open. Replacing removes one entry, not the visit.
+- [contested] **A keyboard shortcut.** GOV.UK uses Shift pressed three times within 5 seconds and rejected a single key ("We considered options that used a single key press (such as the 'esc' key)"); NSW uses Escape twice within a second; Queensland, Scotland and Health AU use Escape once; Ripple and New Brunswick have none. Whichever is chosen, the control tells people the shortcut.
+- [weak] **Clear the session** where the service holds the person's answers: send the button to a first URL in your own service that ends the session, then redirect (GOV.UK).
+- [contested] **A skip link to it.** GOV.UK adds a secondary link under the default skip link; NSW says 'Do not add a separate "skip to Quick exit" link' and moves first-Tab focus to the control instead.
+
+**Cases**
+- The button sits in the page header and scrolls away on a long article → make it sticky; the person is mid-page when someone walks in.
+- The exit goes to the service's own home page → send it to a neutral outside site; the service's name in the tab is what was to be hidden.
+- The help text says "this button clears your history" → say it does not, and link the safety page on private browsing and clearing history.
+- Escape is the shortcut and a dialog on the page also closes on Escape → ignore the shortcut while a field, dialog, combobox or menu has focus, as NSW does, or use GOV.UK's Shift ×3.
+- A person presses Back after exiting and sees the overlay still covering the page → remove it on `pageshow`, as GOV.UK does.
+
+**Accessibility**
+- [required] 2.4.11 Focus Not Obscured: the sticky bar must not cover the focused control under it; 2.4.4 Link Purpose: the label says what it does.
+- [required] 4.1.3 Status Messages: a multi-press shortcut announces its count in a status region (GOV.UK: "Shift, press 2 more times to exit.").
+- [moderate] A screen-reader user hears that the control and its shortcut exist: GOV.UK's visually hidden "Emergency", Scotland's hidden instruction "To leave the page quickly, press the escape key.", NSW's first-Tab focus.
+
+**Build**
+- [moderate] *Element:* a real link, `<a href="https://www.bbc.co.uk/weather" rel="nofollow noreferrer">`, styled as a button, so it works with no script (GOV.UK's template; NSW: "Without JavaScript, it remains a standard link"); code-standard rule 20.
+- [weak] *Name:* `<span class="visually-hidden">Emergency</span> Exit this page` (GOV.UK; [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
+- [required] *Placement:* first in the DOM after the skip link, so it comes early in the tab order (code-standard rule 2); `position: sticky` with a stacking token, never a literal `z-index` (code-standard rule 22).
+- [moderate] *On activation:* add a class to `body` that hides the content and an overlay, set `document.title` to something blank, then navigate: `location.assign(href)` (NSW) or `location.href = href` (GOV.UK), or `window.open` plus `location.replace` where the system chose that.
+- [weak] *Shortcut:* listen on `keyup`, count only an unmodified key (GOV.UK counts Shift only when no other key was pressed with it), and skip the shortcut while focus is in a field, dialog, combobox or menu (NSW).
+- [weak] *States:* a `span` with `role="status"` holds the press count (GOV.UK); a `pageshow` listener removes the overlay when the person comes back.
+- [weak] Detail: [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons); [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages).
+
+**Check**
+- *Script:* could check the control is an `a` with an outside `href` and `rel` containing `noreferrer` or `nofollow`, that it is sticky or fixed, that it is present on every page of the section, and that activating it hides `main` before the next page loads.
+- *Judgement:* Is the destination neutral for this audience, and does the safety page say plainly what the button cannot do?
+
+**Sources:** GOV.UK, NSW, Scotland, Health AU, New Brunswick, Queensland and Ripple as linked; GOV.UK's script and template in [govuk-frontend](https://github.com/alphagov/govuk-frontend/tree/main/packages/govuk-frontend/src/govuk/components/exit-this-page). Nothing found in USWDS, NHS, Ontario, Canada.ca, AGDS, Carbon or Primer; Atlassian, Polaris and Material not checked.
