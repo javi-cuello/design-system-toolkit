@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.124.1 (2026-12-22): §D 15: words of our own that are also published names say so beside the list; *Checked:* names every form of list the test reads.
 - 2.124.0 (2026-12-22): §D 15: a list of names someone else keeps is read from the published list, never typed by hand; checked by `test-outside-lists.mjs`.
 - 2.123.1 (2026-12-23): §D 23 *Checked:* for the same input giving the same output, `test-same-output.mjs`, each round-trip converter naming its case; §D 15 *Checked:* says a translator's debts only shrink.
 - 2.123.0 (2026-12-23): §D 21: each part of a `kb-facts` block names how it takes focus (`self`, `roving`, `active-descendant`, or none); the vocabulary splits ARIA states from properties by WAI-ARIA 1.2's marking.

@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.124.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.124.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -787,7 +787,7 @@ The code side keeps the same store for the browser: what Chrome does that the tr
 
 A tool or skill that turns a design, a contract or code into another form writes only what its source states. A fact it cannot read there is a gap it names, or a value it marks as taken from elsewhere; both are counted in its output and kept out of any done or strict number. Nothing is filled from a default, a pattern, a first match or a position. A default the platform itself documents is a stated fact, its source named.
 
-A list of names someone else keeps (HTML's elements and attributes, ARIA's, the words every CSS property takes) is read from the published list, never typed by hand: one job holds it, and every tool asks that. A literal that is a choice of its own among those names says so in a comment beside it, with the address of the page that settles which are in it.
+A list of names someone else keeps (HTML's elements and attributes, ARIA's, the words every CSS property takes) is read from the published list, never typed by hand: one job holds it, and every tool asks that. A literal that is a choice of its own among those names says so in a comment beside it, with the address of the page that settles which are in it. Words of our own that are also names there say so beside it, each word named.
 
 A token or name a run could not confirm in the source is written with `[check-token]` beside it, never filled in from the pattern it seems to follow; the mark is how such a value is flagged, whatever wrote it.
 
@@ -795,7 +795,7 @@ A token or name a run could not confirm in the source is written with `[check-to
 
 *Evidence:* the token half is in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The rest: maintainer-decreed 2026-12-11 ("We need to make the no guess rule universally enforced in the toolkit for all tools and skills whose work is translating a design or code to something else"), the day an audit of the screens translation counted 26 places that guessed. What each translator still owes is in `tools/toolkit-check/translators.json`. The published lists: maintainer-decreed 2026-12-22 ("hand-written word list that never checks. This is a recipe for failure. Add rules and tests to prevent cases like this"), the day a list typed in the markup writer was found to rename the prop `type` on 162 components drawn as a box, which has no such attribute.
 
-*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist"; `tools/toolkit-check/test-translators.mjs` "a debt origin/main does not have fails, by its key"; `tools/toolkit-check/test-translators.mjs` "a new converter that owes anything fails" — the list only: every script named `to-*`, `from-*` or `derive*`, or named by a `SKILL.md`, is declared or excluded with a reason, and each translator says what it owes; one neither finds is listed only where a person added it (`byHand`). What is owed only shrinks: a debt origin/main does not have fails, and so does a new translator that owes anything. `tools/toolkit-check/test-outside-lists.mjs` "a Set of attribute names typed by hand" — the lists of names: each array, Set, split string, object of flags and regex of three words or more in `tools/`, tests and vendored files left out; that the address given does settle the list is read, not checked.
+*Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist"; `tools/toolkit-check/test-translators.mjs` "a debt origin/main does not have fails, by its key"; `tools/toolkit-check/test-translators.mjs` "a new converter that owes anything fails" — the list only: every script named `to-*`, `from-*` or `derive*`, or named by a `SKILL.md`, is declared or excluded with a reason, and each translator says what it owes; one neither finds is listed only where a person added it (`byHand`). What is owed only shrinks: a debt origin/main does not have fails, and so does a new translator that owes anything. `tools/toolkit-check/test-outside-lists.mjs` "a Set of attribute names typed by hand" — the lists of names: each array, Set, Map, split string, object of flags, regex, chain of comparisons and run of `case`s of three words or more in `tools/`, tests and vendored files left out; that the address given does settle the list, or that words said to be ours are, is read, not checked.
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — what each one writes, at the closing pass, question 10 of §D 0.
 
