@@ -1,5 +1,7 @@
 # Eval cases — design-system-research (v3.15.2)
 
+**Walked: 2026-12-22 for 3.17.0** — A39 added for the Figma kits; A1 to A38 read against Step 4's new item 6 and the roster's new section: none asserts on how a kit is read, so each still holds.
+
 **Walked: 2026-12-14 for 3.16.0** — A37 added for the domain products; A1 to A36 read against Step 3's new item 6: none asserts the roster is design systems only, so each still holds.
 
 **Walked: 2026-12-02 for 3.15.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
@@ -373,3 +375,14 @@ Assert:
 - A token or naming question adds no products.
 
 Traced: SKILL.md Step 3 item 6; references/system-sources.md *Domain products*.
+
+## A39 · A Figma question reads the kits as files
+
+Fixture: a light-mode question on how Figma libraries name and scope a control-height variable. Source: the toolkit's run, 2026-12-22: the answer rested on token builds and kit docs, Primer's and Spectrum's Figma exports, while the maintainer's copies of ten official kits went unread.
+Assert:
+- The kits in *Figma kits* are read through Figma's cloud server by the keys in the maintainer's list, read-only, and each claim about a kit names the kit read.
+- A kit not in the list or not reachable is named as not read; its docs page is not reported as the kit.
+- Figma's Simple Design System is not counted as a system.
+- No file key is written into the repo.
+
+Traced: SKILL.md Step 4 item 6; references/system-sources.md *Figma kits*.

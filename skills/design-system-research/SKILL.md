@@ -19,7 +19,7 @@ description: |
 
 # Design Systems Research
 
-**Version 3.16.0** — history in CHANGELOG.md.
+**Version 3.17.0** — history in CHANGELOG.md.
 
 This skill researches how real design systems handle a topic, from what they actually ship, and turns that into practical guidance. The best evidence is in the shipping systems: their docs, token repos, migration guides and public arguments in issues, PRs and RFC threads. A blog post tells you what one person believes. A v10 to v11 migration guide tells you what a team with millions of users learned the hard way. Use it whenever someone asks how design systems do something, wants approaches compared, or asks for research or best practice on a design system topic.
 
@@ -110,7 +110,7 @@ Rank evidence in this order, and keep the ranking visible in the output:
 5. **Remember survivorship.** The roster records patterns that survived at well-funded organisations. Hunt deprecated features, abandoned systems and rejected RFCs as negative evidence, on equal terms.
 6. **For a pattern, read its domain's products too.** Design systems are often silent on one, such as a calendar's past days. Add 3 to 5 leading products of that domain as primary sources, read through their own help, documentation and changelogs. A forum thread about a product is commentary. A token or naming question needs no products. See *Domain products* in system-sources.md.
 
-## Step 4 — Mine for the five kinds of gold
+## Step 4 — Mine for the six kinds of gold
 
 When reading a system's sources, hunt for these:
 
@@ -119,6 +119,7 @@ When reading a system's sources, hunt for these:
 3. **Migrations and renames, the most valuable evidence there is.** A major rename's before and after, *plus the stated reason*, is an experiment run at scale. Examples: Carbon v10 to v11, Material 2 to 3, Polaris's component collapse. Always ask what each system renamed *away from*, and why. The direction across systems, such as consolidation, is often the strongest finding.
 4. **Measured outcomes.** Numbers beat opinions: Shopify's ~8% token coverage justified a whole redesign. Search retrospectives for adoption metrics, coverage stats and audit results.
 5. **Counter-examples.** Find at least one shipping system that does the *opposite* of the emerging consensus. Find one that considered an option and rejected it, too. A guide with no counter-example hasn't looked hard enough. Counter-examples make the pros and cons honest, not rhetorical.
+6. **For a Figma question, the kits as files.** What a kit's variables, collections, scopes and bindings are is read in the kit itself, not in its docs: the official kits in *Figma kits* (references/system-sources.md), through the maintainer's copies, read-only. A kit not read says so; a docs page about a kit is not the kit.
 
 ## Step 5 — Build the comparison
 

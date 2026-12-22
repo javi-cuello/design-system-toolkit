@@ -14,6 +14,7 @@ A field guide to the design systems worth mining. For each, it says what the sys
 - [Dormant, historic and reduced-investment systems (the survivorship correction)](#dormant-historic-and-reduced-investment-systems-the-survivorship-correction)
 - [Token files beyond the usual cluster](#token-files-beyond-the-usual-cluster)
 - [Domain products (for a pattern question)](#domain-products-for-a-pattern-question)
+- [Figma kits (for a Figma question)](#figma-kits-for-a-figma-question)
 - [User-outcome research (outranks adoption evidence)](#user-outcome-research-outranks-adoption-evidence)
 - [Standards and tooling](#standards-and-tooling)
 - [Cross-system indexes and survey data](#cross-system-indexes-and-survey-data)
@@ -149,6 +150,26 @@ The products people use for a job every day shape its patterns. Design systems o
 - **Pick by use, not by fame.** Choose the products the project's users already know for that job. A leave calendar, for example, is read against general calendars and absence-management tools.
 - **The product as it ships is evidence too.** A screenshot or a trial account shows behaviour the help leaves out. Say when a claim comes from using the product rather than its documents.
 - **Forums and reviews are commentary.** Community threads about a product explain friction, never prove a pattern works.
+
+## Figma kits (for a Figma question)
+
+Official public kits of systems that ship the same components in code, so a kit's build can be set against its own code. The maintainer keeps copies of them in one Figma folder; its file keys are kept on the maintainer's machine, in `~/Projects/toolkit-state/figma-reference-kits.md`, never in this repo. Read a copy through Figma's cloud server (its metadata, variable-definition, design-context and screenshot reads, by file key), read-only; nothing needs opening in Figma. A kit that is not in that list, or not reachable, is named as not read.
+
+| System | Kit | Code it mirrors |
+|---|---|---|
+| Google Material 3 | Material 3 Design Kit | `@material/web`, Compose Material 3 |
+| Atlassian | ADS Components | `@atlaskit/*` |
+| Elastic EUI | Elastic UI Borealis | `@elastic/eui` |
+| Microsoft Fluent 2 | Fluent 2 Web | `@fluentui/react-components` |
+| Red Hat PatternFly | PatternFly 6: Components | `@patternfly/react-core` |
+| USWDS | USWDS Design Kit (beta) | `@uswds/uswds` |
+| Wikimedia Codex | Codex | `@wikimedia/codex` |
+| AWS Cloudscape | Component Library | `@cloudscape-design/components` |
+| GitHub Primer | Primer Web | `@primer/react`, `@primer/primitives` |
+| IBM Carbon | (v11) Carbon Design System | `@carbon/react` |
+
+- **A kit is the system's Figma practice, not its code.** Where kit and code disagree, both are findings; the code is what ships.
+- **Figma's Simple Design System is a sample**, not a shipping system's kit: read it for how Figma demonstrates a feature, never weigh it as a system.
 
 ## User-outcome research (outranks adoption evidence)
 
