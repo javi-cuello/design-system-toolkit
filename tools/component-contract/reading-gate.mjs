@@ -668,7 +668,8 @@ const ROUND_RESERVE_MS = 120000;
 /* The newest line of `leg` per set in a ledger's text: { panel, 'held-out' }, each a line or absent. With `onBase`
    (commit → bool), only a line a whole, judged round wrote on the base, as eval.mjs figmaBase takes a Figma round's: a
    branch's or a trial's line, a part of the set (`partial`), one whose flips went unjudged, or one holding stale readings
-   with no `at`, is never the base. Pure but for onBase. */
+   with no `at`, is never the base. A set's self line carries its accessibility line, by the same rules, as `a11y`: one
+   object per set, so what keeps, cuts or reads a side again carries both. Pure but for onBase. */
 export function lastBySet(text, { leg = OUTSIDE_LEG, onBase = null } = {}) {
   const last = {};
   for (const l of String(text || '').split('\n')) {
@@ -677,6 +678,7 @@ export function lastBySet(text, { leg = OUTSIDE_LEG, onBase = null } = {}) {
     if (onBase && (o.partial || o.unjudged || (o.stale > 0 && !o.at) || !o.commit || !onBase(o.commit))) continue;
     last[o.set || 'panel'] = o;
   }
+  if (leg === OUTSIDE_LEG) for (const [set, l] of Object.entries(lastBySet(text, { leg: 'a11y', onBase }))) if (last[set] && l.quality) last[set] = { ...last[set], a11y: { commit: l.commit, quality: l.quality } };
   return last;
 }
 /* What a change says of the held-out falls it means: each `Reading-held-out: <library>: <n>: <why>` trailer since the
@@ -693,9 +695,47 @@ export function heldCountExcuses(repo, base) {
   }
   return { named, refused };
 }
+/* What an accessibility line's `quality` ({ component: { rule: count } }, eval-report.mjs qualityLines) reads worse than
+   the base's: a rule the base has none of, or more of one. A component only one side read is told apart, neither better nor
+   worse. → { worse: { component: { rule: [was, now] } }, onlyBase: [component], onlyNow: [component] }. Pure. */
+export function qualityWorse(base, now) {
+  const worse = {};
+  for (const [c, rules] of Object.entries(now)) {
+    if (!Object.hasOwn(base, c)) continue;
+    const more = Object.entries(rules).filter(([r, n]) => n > (base[c][r] || 0)).map(([r, n]) => [r, [base[c][r] || 0, n]]);
+    if (more.length) worse[c] = Object.fromEntries(more);
+  }
+  return { worse, onlyBase: Object.keys(base).filter((c) => !Object.hasOwn(now, c)), onlyNow: Object.keys(now).filter((c) => !Object.hasOwn(base, c)) };
+}
+/* A set's accessibility, held to its base line's and, where the base was read again (`again`), to the higher of the two
+   counts, so a finding main already holds is main's. A component the change's side could not read is left out (`broke`),
+   as a stale one is from its line. → { worse: { component: "rule was → now, …" }, told: whether the base read again
+   judged that component, lines, skipped }. Pure. */
+function qualityFalls(name, set, was, now, again) {
+  const out = { worse: {}, told: () => false, lines: [], skipped: false }, base = was.a11y?.quality, mine = now.a11y?.quality;
+  const names = (cs) => (set === 'panel' ? `: ${cs.join(', ')}` : '');
+  if (!base && !mine) return out;
+  if (!base) { out.lines.push(`outside: ${name}: ${set}: an accessibility line on the change's side alone, none on the base: nothing to hold it to`); return out; }
+  if (!mine) { out.skipped = true; out.lines.push(`skip: outside: ${name}: its ${set} set's accessibility line was not written on the copy: not judged`); return out; }
+  const read = Object.fromEntries(Object.entries(mine).filter(([c]) => !(now.broke || []).includes(c))), first = qualityWorse(base, read), more = again?.a11y?.quality;
+  const since = String(was.a11y.commit || '').slice(0, 9) || 'no commit';
+  out.told = (c) => !!more && Object.hasOwn(more, c);
+  if (again && !more && Object.keys(first.worse).length) out.lines.push(`outside: ${name}: ${set}: no accessibility line on the base read again: held to the ledger's, ${since}, alone`);
+  const high = (c) => (out.told(c) ? Object.fromEntries([...new Set([...Object.keys(base[c]), ...Object.keys(more[c])])].map((r) => [r, Math.max(base[c][r] || 0, more[c][r] || 0)])) : base[c]);
+  const { worse } = qualityWorse(Object.fromEntries(Object.keys(base).map((c) => [c, high(c)])), read);
+  const mains = Object.keys(first.worse).filter((c) => !worse[c]);
+  if (mains.length) out.lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already worse on main on accessibility since ${since}: main's, re-read owed (eval.mjs --refresh)${names(mains)}`);
+  if (first.onlyBase.length) { out.skipped = true; out.lines.push(`skip: outside: ${name}: ${first.onlyBase.length} ${set} component(s) read for accessibility at ${since} and not on the copy: not judged${names(first.onlyBase)}`); }
+  if (first.onlyNow.length) out.lines.push(`outside: ${name}: ${first.onlyNow.length} ${set} component(s) read for accessibility on the copy and not at ${since}: nothing to hold them to${names(first.onlyNow)}`);
+  for (const [c, rules] of Object.entries(worse)) out.worse[c] = Object.entries(rules).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ');
+  if (!Object.keys(worse).length) out.lines.push(`outside: ${name}: ${set}: no component worse on accessibility than at ${since}`);
+  out.at = `the ledger's last accessibility line on the base, ${since}${more ? ', and the base read again' : ''}`;
+  return out;
+}
 /* One outside library judged: its base lines (`last`, lastBySet) against the change's (`now`), the panel's falls
    named and the held-out set's counted. `excused`: Map(`<library>/<component>` → why); `heldExcused`: Map(library →
-   { n, why }). `onBase`: the lines the base's own eval.mjs wrote reading the same copy (judgeLibrary reads it only where
+   { n, why }). A component worse on accessibility (qualityFalls) is refused and excused as a fall is, one trailer or one
+   in the count for both. `onBase`: the lines the base's own eval.mjs wrote reading the same copy (judgeLibrary reads it only where
    the change fell against the ledger): a component the ledger's line holds the same and the base's own reading does not
    already moved on main, whatever moved it (a reader commit since that line, the library's data retaken), said as
    main's and never the change's; one the base could not read (its line's `broke`) tells nothing, a timeout there as
@@ -724,20 +764,30 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     if (unread.length && now[set].stopped) { failed = broken = skipped = true; lines.push(`outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: refused, not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     else if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
-    falls += fell.length;
+    const q = qualityFalls(name, set, last[set], now[set], onBase && onBase[set]), worse = Object.keys(q.worse), lost = [...new Set([...fell, ...worse])];
+    lines.push(...q.lines); if (q.skipped) skipped = true;
+    falls += lost.length;
     // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all, `whole` where
     // the set it fell in was read whole, by a leg that stopped itself, or where the base read one of them)
-    const unsaid = (cs, said) => { failed = true; if (!now[set].cut || now[set].stopped || (b && cs.some((c) => !dark.includes(c)))) whole = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
+    const unsaid = (cs, said, told = (c) => b && !dark.includes(c)) => { failed = true; if (!now[set].cut || now[set].stopped || cs.some(told)) whole = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
     const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again${dark.length ? ' where it could be read' : ''}` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
       const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
       for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
       if (bare.length) { unsaid(bare, bare.join(', ')); lines.push(`outside: ${name}: ${bare.length} panel component(s) the same at ${at}, no longer the same: ${bare.join(', ')}`); }
-    } else if (fell.length) {
+      const said = (c) => `${c} (${q.worse[c]})`, open = worse.filter((c) => !excused.has(`${name}/${c}`));
+      for (const c of worse.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: worse on accessibility (${q.worse[c]}), as the change says: ${excused.get(`${name}/${c}`)}`);
+      if (open.length) { unsaid(open, `worse on accessibility: ${open.map(said).join(', ')}`, q.told); lines.push(`outside: ${name}: ${open.length} panel component(s) worse on accessibility than ${q.at}: ${open.map(said).join(', ')}`); }
+    } else if (lost.length) {
       const e = heldExcused.get(name);
       // (of a reading cut short, the count that fell is at least this and at most this and those not read)
-      if (e && e.n >= fell.length && e.n <= fell.length + unread.length) lines.push(`outside: ${name}: ${fell.length} held-out component(s) no longer the same, as the change says${e.n === fell.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
-      else { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${e ? ` (its Reading-held-out trailer says ${e.n})` : ''}`); }
+      const what = !worse.length ? 'no longer the same' : fell.length ? 'no longer the same or worse on accessibility' : 'worse on accessibility';
+      if (e && e.n >= lost.length && e.n <= lost.length + unread.length) lines.push(`outside: ${name}: ${lost.length} held-out component(s) ${what}, as the change says${e.n === lost.length ? '' : ` (its trailer says ${e.n}, the rest not read)`}: ${e.why}`);
+      else {
+        const says = e ? ` (its Reading-held-out trailer says ${e.n}${worse.length ? `, ${lost.length} fell or are worse` : ''})` : '';
+        if (fell.length) { unsaid(fell, `${fell.length} held-out`); lines.push(`outside: ${name}: ${fell.length} held-out component(s) the same at ${at}, no longer the same${says}`); }
+        if (worse.length) { unsaid(worse, `${worse.length} held-out worse on accessibility`, q.told); lines.push(`outside: ${name}: ${worse.length} held-out component(s) worse on accessibility than ${q.at}${says}`); }
+      }
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }

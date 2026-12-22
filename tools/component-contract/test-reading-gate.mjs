@@ -135,6 +135,33 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('…a held-out count that is not the count that fell stays red, the stated count said', wrong.failed && wrong.lines.some((l) => /2 held-out component\(s\).*its Reading-held-out trailer says 1/.test(l)), wrong.lines.join('\n'));
   const unwritten = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b', 'c'] } });
   ok('a set whose line the copy did not write is a skip, said, never a pass', unwritten.skipped && !unwritten.failed && unwritten.lines.some((l) => /^skip: outside: lib: its held-out set's self line was not written/.test(l)), unwritten.lines.join('\n'));
+  { // (S3's first gate: a component a generated reading finds more wrong with, held to the set's accessibility line)
+    const { qualityWorse } = await import('./reading-gate.mjs');
+    const q = qualityWorse({ a: {}, b: { 'axe:button-name': 1, x: 2 }, c: { x: 1 }, gone: {} }, { a: { 'axe:button-name': 1 }, b: { 'axe:button-name': 2 }, c: {}, fresh: { x: 9 } });
+    ok('qualityWorse: a new rule and a higher count are worse, by component and rule; fewer is not, and a component one side alone read is said apart, neither better nor worse', JSON.stringify(q) === JSON.stringify({ worse: { a: { 'axe:button-name': [0, 1] }, b: { 'axe:button-name': [1, 2] } }, onlyBase: ['gone'], onlyNow: ['fresh'] }), JSON.stringify(q));
+    const ax = (quality, o = {}) => line({ leg: 'a11y', quality, ...o }), self = [line({ sameSet: ['a', 'b'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] })];
+    const read = (panel, held) => lastBySet([...self, ...(panel ? [ax(panel)] : []), ...(held ? [ax(held, { set: 'held-out' })] : [])].join('\n'));
+    const clean = { a: {}, b: { x: 1 } }, bad = { a: { 'axe:button-name': 1 }, b: { x: 1 } }, hs = { h1: {}, h2: {} }, h1 = { h1: { x: 1 }, h2: {} };
+    const why = new Map([['lib/a', 'meant']]), n = (k) => new Map([['lib', { n: k, why: 'meant' }]]), text = (r) => r.lines.join('\n');
+    const red = outsideFalls('lib', read(clean, hs), read(bad, hs));
+    ok('a component that gains axe:button-name is refused, named with its rule and counts', red.failed && red.falls === 1 && red.lines.some((l) => /^outside: lib: 1 panel component\(s\) worse on accessibility than .*abc123456: a \(axe:button-name 0 → 1\)$/.test(l)), text(red));
+    const meant = outsideFalls('lib', read(clean, hs), read(bad, hs), why);
+    ok('…and passes with a Reading trailer that names it, said', !meant.failed && meant.lines.some((l) => /^outside: lib\/a: worse on accessibility \(axe:button-name 0 → 1\), as the change says: meant$/.test(l)), text(meant));
+    const fixed = outsideFalls('lib', read(bad, hs), read(clean, hs));
+    ok('…a finding removed passes', !fixed.failed && !fixed.skipped && fixed.falls === 0, text(fixed));
+    const heldRed = outsideFalls('lib', read(clean, hs), read(clean, h1)), heldMeant = outsideFalls('lib', read(clean, hs), read(clean, h1), new Map(), n(1)), heldWrong = outsideFalls('lib', read(clean, hs), read(clean, h1), new Map(), n(2));
+    ok('…a held-out one is counted, never named, and excused only by a trailer stating the count', heldRed.failed && !heldMeant.failed && heldWrong.failed && !/h1|h2/.test([heldRed, heldMeant, heldWrong].map(text).join()), text(heldRed));
+    const both = read(clean, h1); both['held-out'] = { ...both['held-out'], sameSet: ['h2'] };
+    const two = read(clean, h1); two['held-out'] = { ...two['held-out'], sameSet: ['h1'] };
+    ok('…that count each component once, whether it is no longer the same, worse, or both', !outsideFalls('lib', read(clean, hs), both, new Map(), n(1)).failed && !outsideFalls('lib', read(clean, hs), two, new Map(), n(2)).failed && outsideFalls('lib', read(clean, hs), two, new Map(), n(1)).failed);
+    const none = outsideFalls('lib', read(), read()), onlyNow = outsideFalls('lib', read(), read(bad, hs)), onlyWas = outsideFalls('lib', read(clean, hs), read());
+    ok('no accessibility line on either side is silent; the change\'s alone is said and holds nothing; the base\'s alone is a skip, never a pass', !/accessibility/.test(text(none)) && !none.skipped && !onlyNow.failed && !onlyNow.skipped && /panel: an accessibility line on the change's side alone/.test(text(onlyNow)) && !onlyWas.failed && onlyWas.skipped && /^skip: outside: lib: its panel set's accessibility line was not written/m.test(text(onlyWas)), [none, onlyNow, onlyWas].map(text).join('\n--\n'));
+    const lost = outsideFalls('lib', read(clean, hs), read({ b: { x: 1 } }, { h1: {} }));
+    ok('…a component the change\'s side did not read for it is a skip, the panel\'s named, a held-out one counted', !lost.failed && lost.skipped && /^skip: .*1 panel component\(s\) .*: a$/m.test(text(lost)) && /^skip: .*1 held-out component\(s\)/m.test(text(lost)) && !/h2/.test(text(lost)), text(lost));
+    const base = (panel) => judgeFalls('lib', read(clean, hs), read(bad, hs), { readBase: async () => ({ now: read(panel, panel && hs) }) });
+    const mains = await base(bad), ours = await base(clean), mute = await base(null);
+    ok('judgeFalls: a finding the base read again holds too is main\'s, said, never the change\'s; one it does not hold, or cannot tell, stays red', !mains.failed && /already worse on main/.test(text(mains)) && ours.failed && mute.failed && /no accessibility line on the base read again/.test(text(mute)), [mains, ours, mute].map(text).join('\n--\n'));
+  }
   // (report 08cc3b82: a reading stopped for its time; each state a component can be in: the same, fallen, an older
   // reading's, none)
   const cutAt = (o) => ({ cut: '1736 s', staleSet: [], read: {}, ...o });
