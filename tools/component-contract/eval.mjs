@@ -90,8 +90,8 @@ function refuseDrawInto(label, into) {
   if (no) { console.error(`refused: ${no}`); process.exit(2); }
 }
 /* …and where what Figma says of a file forbids writing in it: asked after every gate that needs no call, before a run's
-   first write there (the probe's page, a saved version, the records copied) or a service's start. A file passed is not
-   read again by the run's children (draw-target.mjs TOOLKIT_TARGET_READ). */
+   first write there (the probe's page, a saved version, the records copied) or a service's start. The run's children
+   each ask again for themselves (draw-target.mjs targetFileRefusal). */
 async function refuseTargetFiles(targets) {
   const { tokenFor } = req('../snapshot/version.cjs'), { layout } = req('../snapshot/projects.cjs');
   for (const { label, scratch } of targets) {

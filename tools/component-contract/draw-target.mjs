@@ -83,23 +83,24 @@ export function patchRefusal(label, into, { base = null, env = process.env } = {
   return base && env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? null : `${label}: ${into} is its library, updated only from the contract editor: open the component there, Edit as draft, then Figma, Update the library component`;
 }
 
-/* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file, or a file
-   that cannot be read. Null for a file of its own. Asked after the gates above, which need no call. Without
-   `branch_data` a branch answers as any file does (figma-fact:rest-branch-names-its-main-file). A library no project
-   registers, named as a scratch file, passes: nothing Figma or a project states tells it from a scratch file.
-   One read per file a run: what passed is kept in the environment, so each component's own process takes it from there. */
-export async function targetFileRefusal(into, { token, facts = registeredFiles, fetch, sleep, env = process.env }) {
-  const passed = (env.TOOLKIT_TARGET_READ || '').split(' ').filter(Boolean);
-  if (passed.includes(into)) return null;
-  const unread = (why) => `${into} could not be read, so it is not known to be a file of its own: ${why}`;
+/* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file; a published
+   library no project registers (version.cjs `released`); or a file whose answer could not be read. Null for an unpublished
+   file of its own. Asked after the gates above, which need no call, and which alone let a registered file by (a toolkit
+   library drawn in place, a screens file, the editor's confirmed update): one is not asked for its publishes. Without
+   `branch_data` a branch answers as any file does (figma-fact:rest-branch-names-its-main-file).
+   Every process that writes asks for itself: an answer handed on in the environment is one anything could have set. */
+export async function targetFileRefusal(into, { token, facts = registeredFiles, fetch, sleep, released = req('../snapshot/version.cjs').released }) {
+  const unread = (why) => `${into} could not be read, so it is not known to be a file of its own: ${String((why && why.message) || why).split('\n')[0]}`;
   if (!token) return unread('no Figma token on this machine; store one with bin/set-key figma');
   let file;
-  try { file = await (await import('./cloud-draw.mjs')).readFile(into, token, { query: 'depth=1&branch_data=true', what: `${into}, the file drawn into`, fetch, sleep }); } catch (e) { return unread(String((e && e.message) || e).split('\n')[0]); }
+  try { file = await (await import('./cloud-draw.mjs')).readFile(into, token, { query: 'depth=1&branch_data=true', what: `${into}, the file drawn into`, fetch, sleep }); } catch (e) { return unread(e); }
   if (!file || !file.document) return unread('Figma answered with no document');
-  const main = file.mainFileKey;
-  if (main) return `${into} is a branch of ${registeredRefusal(main, facts()) || main}. A branch merges into its main file: name a separate Figma file`;
-  env.TOOLKIT_TARGET_READ = [...passed, into].join(' ');
-  return null;
+  const known = facts(), main = file.mainFileKey;
+  if (main) return `${into} is a branch of ${registeredRefusal(main, known) || main}. A branch merges into its main file: name a separate Figma file`;
+  if (known.registered.has(into)) return null;
+  let last;
+  try { last = await released(into, 'published', token); } catch (e) { return unread(e); }
+  return last && `${into} is a published library (last published ${last.at}): files that use it take what is published there. Name an unpublished Figma file`;
 }
 
 /* Why a tool that draws no component but leaves something in a file while it runs (a probe's page, its imports) is not

@@ -2021,7 +2021,7 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   fs.writeFileSync(stand, `import { registerHooks } from 'node:module'; import fs from 'node:fs';
 const say = (l) => fs.writeSync(1, l + '\\n'), as = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 globalThis.said = say; globalThis.draws = 0;
-globalThis.fetch = async (u) => { u = String(u); if (/\\/nodes\\?|plugin_data/.test(u)) return new Response('{}', { status: 403 }); if (/\\?depth=1&/.test(u)) return new Response('{"document":{}}'); say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')); return new Response(JSON.stringify(/\\/versions/.test(u) ? { versions: [{ id: 'v1', created_at: '2026-01-01' }] } : { meta: { components: [{ updated_at: 'p1' }], styles: [] } }), { status: 200 }); };
+globalThis.fetch = async (u) => { u = String(u); if (/\\/nodes\\?|plugin_data/.test(u)) return new Response('{}', { status: 403 }); if (/\\?depth=1&/.test(u)) return new Response('{"document":{}}'); say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')); return new Response(JSON.stringify(/\\/versions/.test(u) ? { versions: [{ id: 'v1', created_at: '2026-01-01' }] } : { meta: { components: /GOODSCRATCH/.test(u) ? [] : [{ updated_at: 'p1' }], styles: [] } }), { status: 200 }); };
 const stands = {
   './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => { said('DRAW ' + JSON.stringify(o.published || null)); said('SCRATCH ' + JSON.stringify(o.scratch) + ' ' + (o.redrawn instanceof Set)); if (++draws === 2) process.exit(0); return 'cloud'; };"),
   '../figma-audit/probe.mjs': as("export const world = () => ({}); export const probe = async () => [{ check: 'library', ok: true, warn: true, said: 'an import never answered' }];"),
@@ -2054,7 +2054,7 @@ globalThis.fetch = async (u) => { u = String(u); const s = state(), json = (b, s
   if (/\\/versions/.test(u)) return json({ versions: [{ id: 'v1', created_at: '2026-01-01' }] });
   if (/plugin_data=shared/.test(u)) return s.status ? (say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')), json({}, s.status)) : json({ version: s.version, document: { children: ['chip', 'tag'].map((f) => ({ name: f, sharedPluginData: { 'toolkit.roundtrip': { drawings: JSON.stringify({ by: { [f]: (s.superseded || []).includes('9:' + f) && !globalThis.redrew?.has('9:' + f) ? '8:' + f : '9:' + f }, all: [] }) } } })) } });
   if (/\\?depth=1&/.test(u)) { say('TARGET ' + u); return json({ document: {} }); }
-  if (!/\\/nodes\\?/.test(u)) return json({ meta: { components: [{ updated_at: 'p1' }], styles: [] } });
+  if (!/\\/nodes\\?/.test(u)) return json({ meta: { components: /GOODSCRATCH/.test(u) ? [] : [{ updated_at: 'p1' }], styles: [] } });
   say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, ''));
   if (s.status) return json({}, s.status);
   return json({ version: s.version, nodes: Object.fromEntries(new URL(u).searchParams.get('ids').split(',').filter((id) => id !== s.omits).map((id) => [id, (s.gone || []).includes(id) && !globalThis.redrew?.has(id) ? null : { document: { id, type: 'COMPONENT_SET', children: (s.moved || []).includes(id) && !globalThis.redrew?.has(id) ? [] : [{ id: id + '/v' }] } }])) }); };
@@ -2076,7 +2076,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const ledger = () => { try { return fs.readFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length; } catch { return 0; } };
   let r = go({ version: 'v1' });
   ok('eval --draw: a first run draws each, and asks the file only for what it drew, to note its version', r.rc === 0 && r.drew === 'chip,tag' && r.asked.length === 1 && /^2 drawn, no drawing of it recorded: chip, tag$/m.test(r.out) && /^this run: 2 drawn, 0 kept, 0 not drawn$/m.test(r.out), r.out);
-  ok('eval --draw: the file drawn into is read once for the run, and what it passed handed to each drawing', r.out.match(/^TARGET /gm)?.length === 1 && r.out.match(/^PASSED ON GOODSCRATCH$/gm)?.length === 2, r.out);
+  ok('eval --draw: the file drawn into is read once for the run, and nothing of it handed on by the environment', r.out.match(/^TARGET /gm)?.length === 1 && r.out.match(/^PASSED ON undefined$/gm)?.length === 2, r.out);
   r = go({ version: 'v1' });
   ok('eval --draw: drawings the file still holds are kept, the file asked once for all of them, nothing said of its version', r.rc === 0 && r.drew === '' && JSON.stringify(r.asked) === '["ASKED GOODSCRATCH/nodes?ids=9%3Achip,9%3Atag&depth=1"]' && !/was changed since/.test(r.out) && /^this run: 0 drawn, 2 kept, 0 not drawn$/m.test(r.out), r.out);
   r = go({ version: 'v2' });

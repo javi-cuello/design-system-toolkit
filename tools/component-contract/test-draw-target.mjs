@@ -46,8 +46,8 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
 });
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
-{ const asked = [], list = { registered: new Set(['LIB']), unread: [] };
-  const file = (key, body, { status = 200, env = {}, token = 'none' } = {}) => D.targetFileRefusal(key, { token, env, facts: () => list, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
+{ const asked = [], published = [], list = { registered: new Set(['LIB']), unread: [] };
+  const file = (key, body, { status = 200, token = 'none', release = async () => null } = {}) => D.targetFileRefusal(key, { token, facts: () => list, released: (...a) => { published.push(a.slice(0, 2).join()); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
@@ -58,12 +58,18 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
     assert.match(await file('ODD', { name: 'no document' }) || '', /ODD could not be read/);
     assert.match(await file('ANY', {}, { token: null }) || '', /ANY could not be read.*no Figma token.*bin\/set-key figma/);
   });
-  await okLater('control: a file of its own passes, and is read once a run, by its child processes too', async () => {
-    const env = {}, before = asked.length;
-    for (let i = 0; i < 2; i++) assert.equal(await file('SCRATCH', { document: {}, branches: [] }, { env }), null);
-    assert.equal(await file('SCRATCH', {}, { env: { ...env }, token: null }), null);
-    assert.equal(asked.length, before + 1);
-    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }, { env }) || '', /is a branch of/);
+  await okLater('control: a file of its own passes', async () => assert.equal(await file('SCRATCH', { document: {}, branches: [] }), null));
+  await okLater('a file said to have passed by the environment is read all the same, and nothing is said there', async () => {
+    process.env.TOOLKIT_TARGET_READ = 'BRANCH';
+    try { assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /is a branch of/); assert.equal(await file('SCRATCH', { document: {} }), null); assert.equal(process.env.TOOLKIT_TARGET_READ, 'BRANCH'); } finally { delete process.env.TOOLKIT_TARGET_READ; }
+  });
+  await okLater('a published library no project registers is refused, and one whose publishes cannot be read, saying why', async () => {
+    assert.match(await file('KIT', { document: {} }, { release: async () => ({ id: 'p1', at: '2026-01-02' }) }) || '', /KIT is a published library \(last published 2026-01-02\)/);
+    assert.equal(published.at(-1), 'KIT,published');
+    assert.match(await file('KIT', { document: {} }, { release: async () => { throw new Error('Figma refused the list'); } }) || '', /KIT could not be read.*Figma refused the list/);
+  });
+  await okLater('control: a registered file, let by only where the gate before this one lets it, is not asked for its publishes', async () => {
+    const before = published.length; assert.equal(await file('LIB', { document: {} }, { release: async () => ({ id: 'p1' }) }), null); assert.equal(published.length, before);
   }); }
 
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-target-'));
@@ -81,6 +87,7 @@ try {
   made(projects, 'inplace', 'INLIB', 'INLIB');
   made(projects, 'other', 'OTHERLIB', 'GOODSCREENS', 'GOODSCREENS');
   made(projects, 'branched', 'BRANCHEDLIB', 'ABRANCH');
+  made(projects, 'kitted', 'KITTEDLIB', 'PUBLISHEDKIT');
   made(open, 'kit', 'KITLIB', 'KITLIB');
   made(copy, 'kit', 'KITLIB', 'KITLIB');
   made(real, 'live', 'LIVELIB', null, 'LIVESCREENS', { files: { documentation: [{ key: 'LIVEDOCS' }] }, libraries: { AUDITONLY: { name: 'named in the settings alone' } } });
@@ -102,7 +109,7 @@ try {
 const stopAt = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
 for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) { const real = cp[k]; cp[k] = (cmd, ...a) => (cmd === 'git' || /check-specs\\.cjs/.test(String(a[0])) ? real(cmd, ...a) : stopAt(cmd + ' ' + String(a[0]))); }
 net.Socket.prototype.connect = () => stopAt('a connection'); // (the read of the file drawn into is answered: a file of its own, a branch where its key says so)
-globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=true$/.exec(String(u)); if (!m) return stopAt('a fetch of ' + u); fs.writeSync(2, 'READ ' + m[1] + '\\n'); return Promise.resolve(new Response(JSON.stringify({ document: {}, ...(/BRANCH/.test(m[1]) && { mainFileKey: 'OTHERLIB' }) }))); };
+globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=true$/.exec(String(u)); const list = /\\/files\\/(\\w+)\\/(versions|components|styles)\\b/.exec(String(u)); if (list) return Promise.resolve(new Response(JSON.stringify(list[2] === 'versions' ? { versions: [] } : { meta: { components: /^PUBLISHED/.test(list[1]) ? [{ updated_at: '2026-01-02' }] : [], styles: [] } }))); if (!m) return stopAt('a fetch of ' + u); fs.writeSync(2, 'READ ' + m[1] + '\\n'); return Promise.resolve(new Response(JSON.stringify({ document: {}, ...(/BRANCH/.test(m[1]) && { mainFileKey: 'OTHERLIB' }) }))); };
 syncBuiltinESMExports();
 `);
   // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
@@ -111,6 +118,9 @@ syncBuiltinESMExports();
     return { status: r.status, said: r.stdout + r.stderr };
   };
   const refused = (r, re) => { assert.equal(r.status, 2, r.said); assert.match(r.said, re); assert.doesNotMatch(r.said, /STARTED|no such component/); };
+  const report = path.join(R, 'contract.json');
+  fs.writeFileSync(report, JSON.stringify({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: {} } } }));
+  const direct = (into, more = [], label = 'good', env = {}) => run([report, '--run', '--project', label, '--into', into, ...more], projects, TO_FIGMA, env);
   // (a component the library has not: a draw the gate lets by ends there, before its locks)
   const draw = (label, into, root) => run(['--project', label, '--draw', into, 'nosuch'], root);
 
@@ -122,6 +132,10 @@ syncBuiltinESMExports();
   });
   ok('control: eval --project --draw into the scratch file goes on, to the component it does not know', () => assert.match(draw('good', 'GOODSCRATCH').said, /no such component: nosuch/));
   // (its own first writes: the probe's page, the screens' saved version, the records copied, each before to-figma asks)
+  ok('a published library no project registers is refused by every tool that would write in it, with nothing started', () => {
+    const no = /PUBLISHEDKIT is a published library/;
+    refused(run(['--project', 'kitted', '--draw', 'PUBLISHEDKIT']), no); refused(direct('PUBLISHEDKIT', [], 'kitted'), no); refused(direct('PUBLISHEDKIT', ['--patch', '1:2'], 'kitted'), no); refused(run(['--project', 'good', '--screens', '--draw', 'PUBLISHEDKIT']), no); refused(run(['--project', 'kitted', '--adopt-legacy', 'PUBLISHEDKIT']), no);
+  });
   const reads = (r) => [...r.said.matchAll(/^READ (\w+)$/gm)].map((m) => m[1]).join();
   ok('every eval that writes in a file refuses a branch, read before anything is started, for the other projects too', () => {
     refused(run(['--project', 'branched', '--draw', 'ABRANCH']), /refused: branched: ABRANCH is a branch of OTHERLIB/);
@@ -169,9 +183,6 @@ syncBuiltinESMExports();
     assert.match(draw('kit', 'KITLIB', copy).said, /no such component: nosuch/);
   });
 
-  const report = path.join(R, 'contract.json');
-  fs.writeFileSync(report, JSON.stringify({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: {} } } }));
-  const direct = (into, more = [], label = 'good', env = {}) => run([report, '--run', '--project', label, '--into', into, ...more], projects, TO_FIGMA, env);
   ok('to-figma --run refuses a component anywhere but the scratch file, with nothing started', () => {
     refused(direct('GOODLIB'), /refused: good: GOODLIB is not its scratch file/);
     refused(direct('UNKNOWN'), /refused: good: UNKNOWN is not its scratch file/);
@@ -221,9 +232,10 @@ syncBuiltinESMExports();
     ok('looks.mjs and both probes refuse a registered file and a branch, with nothing started', () => {
       refused(looks('inplace'), /refused: inplace: .*the project's own library/); refused(looks('branched'), /ABRANCH is a branch of OTHERLIB/);
       refused(bridge('good', 'GOODLIB'), /refused: GOODLIB is a file a project registers/); refused(bridge('inplace'), /refused: INLIB is a file a project registers/); refused(bridge('good', 'ABRANCH'), /ABRANCH is a branch of OTHERLIB/);
+      refused(looks('kitted'), /PUBLISHEDKIT is a published library/); refused(bridge('good', 'PUBLISHEDKIT'), /PUBLISHEDKIT is a published library/); refused(probes('PUBLISHEDKIT'), /PUBLISHEDKIT is a published library/);
       refused(probes('GOODLIB'), /refused: GOODLIB is a file a project registers/); refused(probes('https://www.figma.com/design/GOODLIB/x'), /write the file's key alone/); refused(probes('ABRANCH'), /ABRANCH is a branch of OTHERLIB/);
     });
-    ok('control: they go on in a scratch file, a toolkit copy drawn in place, and a file no project registers', () => {
+    ok('control: they go on in a scratch file, a toolkit copy drawn in place, and an unpublished file no project registers', () => {
       for (const [r, key] of [[looks('good'), 'GOODSCRATCH'], [looks('kit', open), 'KITLIB'], [bridge('good'), 'GOODSCRATCH'], [bridge('kit', null, open), 'KITLIB'], [bridge('good', 'PROBEFILE'), 'PROBEFILE'], [probes('PROBEFILE'), 'PROBEFILE']]) { assert.match(r.said, new RegExp(`READ ${key}\\n`)); assert.doesNotMatch(r.said, /refused/); }
     }); }
   ok('control: the screens leg draws into a copy, and in place into the project\'s own screens file', () => at(projects, (facts) => {
