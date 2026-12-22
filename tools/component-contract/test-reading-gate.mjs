@@ -349,6 +349,9 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: notBuilt });
   // (the plugin's code.js, which eval.mjs reads by path: in the gate's code (GATE), so the outside readings are kept by it)
   fs.mkdirSync(path.join(repo, 'plugins', 'design-system-snapshot'), { recursive: true }); fs.copyFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), path.join(repo, 'plugins', 'design-system-snapshot', 'code.js'));
+  // (a component page of the knowledge base, which the accessibility leg reads by path)
+  const page = path.join(repo, 'knowledge', 'ui', 'components', 'box.md');
+  fs.mkdirSync(path.dirname(page), { recursive: true }); fs.writeFileSync(page, '# Box\n');
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
@@ -452,6 +455,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  // (a component page judges the self legs' accessibility: a page changed, added or taken away moves a reading, and is
+  // among the files a red gate is blamed on. Report 002818f4: a land of a page alone was "no reading can move")
+  for (const [how, move] of [['changed', () => fs.appendFileSync(page, 'A rule.\n')], ['added', () => fs.writeFileSync(path.join(path.dirname(page), 'rule.md'), '# Rule\n')], ['taken away', () => fs.rmSync(page)]]) {
+    const at = git('rev-parse', 'HEAD').stdout.trim(); move(); git('add', 'knowledge'); git('commit', '-qm', `a page ${how}`);
+    const paged = gate();
+    ok(`a land of a component page ${how} alone reads: the self legs' code is not its base's`, paged.status === 0 && !/the self legs' code is its base's|the gate's own code moved/.test(paged.stdout) && /for 1 of 1 project/.test(paged.stdout), said(paged));
+    const reads = spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--reads', 'main', 'HEAD'], { encoding: 'utf8', cwd: repo, env });
+    ok(`…and the page ${how} is among the files --reads names`, reads.status === 0 && reads.stdout.split('\n').includes(`knowledge/ui/components/${how === 'added' ? 'rule' : 'box'}.md`), said(reads));
+    git('reset', '-q', '--hard', at); fs.rmSync(cache, { recursive: true, force: true });
+  }
   // (a change to the gate alone runs it once: report 181bb66f's outside read reached main never run inside a land)
   const onlyGateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), onlyGateWas = fs.readFileSync(onlyGateFile, 'utf8');
   fs.appendFileSync(onlyGateFile, '\n// a gate change\n'); git('commit', '-qam', 'gate');
