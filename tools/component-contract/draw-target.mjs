@@ -10,6 +10,10 @@ import { createRequire } from 'node:module';
 import { libraryOf } from '../parity/project.mjs';
 const req = createRequire(import.meta.url);
 
+/* Why a text is no file key, one sentence, or null: an address, a branch's path or a stray space reaches the same file as
+   the key in it, and equals no key the registry lists, so every comparison below would let it by. */
+export const keyRefusal = (key) => (/^[A-Za-z0-9]+$/.test(key) ? null : `${JSON.stringify(key)} is not a Figma file key: write the file's key alone, letters and digits, as its address has it after /design/`);
+
 /* Why a file is some project's own, one sentence, or null. `unread`: the context documents whose files could not be
    listed, { doc, text }: such a project answers only for a key its text holds, and blocks no other. */
 export function registeredRefusal(key, { registered = new Set(), unread = [] }) {
@@ -23,6 +27,8 @@ export function registeredRefusal(key, { registered = new Set(), unread = [] }) 
    whose settings name itself as its scratch file is drawn in place. */
 export function drawTargetRefusal({ into, scratch, libKey, registered, toolkitLibraries = new Set(), unread }) {
   if (!scratch) return 'no draw.scratch in its library settings: name the file it draws into there';
+  const bad = keyRefusal(scratch);
+  if (bad) return `its draw.scratch ${bad}`;
   if (into !== scratch) return `${into} is not its scratch file (draw.scratch, ${scratch}), the only file components are drawn into`;
   if (scratch === libKey) return toolkitLibraries.has(scratch) ? null : `its draw.scratch ${scratch} is the project's own library: name a scratch file there, a library is never drawn into`;
   const no = registeredRefusal(scratch, { registered, unread });

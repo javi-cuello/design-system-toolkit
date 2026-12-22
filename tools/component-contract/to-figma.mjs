@@ -50,7 +50,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
-import { drawRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
+import { drawRefusal, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 
@@ -5359,7 +5359,8 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
    always. `facts`: the registered files (draw-target.mjs). The refusal's words, or null. */
 export function screenTargetRefusal(where, label, into, { inPlace = false, facts = registeredFiles() } = {}) {
   const keysOf = (f) => [].concat(f || []).map((x) => x && x.key).filter(Boolean);
-  const files = where.files || {};
+  const files = where.files || {}, bad = keyRefusal(into);
+  if (bad) return bad;
   if (keysOf(files.library).includes(into)) return `${into} is ${label}'s library: the screens leg never draws into a library`;
   if (keysOf(files.screens).includes(into)) return inPlace ? null : `${into} is ${label}'s registered screens file (production): the screens leg draws into a copy of it; drawing in place is the screens skill's, asked with --in-place`;
   if (Object.values(files).flatMap(keysOf).includes(into)) return `${into} is one of ${label}'s registered files (production), not its screens file: never drawn into`;

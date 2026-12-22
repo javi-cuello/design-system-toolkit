@@ -31,6 +31,12 @@ ok('a project with no scratch file is refused, saying where to name one', () => 
 ok('a file that is not the scratch file is refused, a registered one or not', () => { for (const into of ['LIB', 'UNKNOWN']) assert.match(why({ into }) || '', new RegExp(`^${into} is not its scratch file \\(draw\\.scratch, SCRATCH\\)`)); });
 ok('a scratch file that is the project\'s library is refused', () => assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /LIB is the project's own library/));
 ok('a scratch file any project registers is refused', () => { for (const k of ['SCREENS', 'OTHERLIB']) assert.match(why({ into: k, scratch: k }) || '', new RegExp(`${k} is a file a project registers`)); });
+ok('a key that is not a bare file key is refused, for a component and for a screen, saying to write the key alone', () => {
+  for (const key of ['https://www.figma.com/design/LIB/Kit', 'LIB ', ' LIB', 'LIB/branch/B']) {
+    assert.match(why({ into: key, scratch: key }) || '', /write the file's key alone/);
+    assert.match(screenTargetRefusal({ files: { library: [{ key: 'LIB' }] } }, 'good', key, { facts: { registered: facts.registered, unread: [] } }) || '', /write the file's key alone/);
+  }
+});
 ok('the toolkit\'s own copy of a public library is drawn in place, and only by the library it is', () => {
   const toolkitLibraries = new Set(['LIB', 'OTHERLIB']);
   assert.equal(why({ into: 'LIB', scratch: 'LIB', toolkitLibraries }), null);
