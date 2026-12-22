@@ -32,11 +32,11 @@ node tools/component-contract/to-markup.mjs --project <label> --check
 # from code back to a contract, and back into Figma
 node tools/component-contract/from-code.mjs --project <label> <component>
 node tools/component-contract/from-code.mjs --project <label> <component> --rebuild --code-only
-node tools/component-contract/to-figma.mjs <contract> --run --project <label> --into <scratch fileKey> [--looked <keys file>]
+node tools/component-contract/to-figma.mjs <contract> --run --project <label> --into <scratch fileKey> [--looked <keys file>] [--folder <library folder>]   # --folder: which of two library components of one name it is held to
 node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--drew <set id>]
 node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
 # (a library not drawn into is looked up over REST, read-only, no plugin run in it: rest-lookup.mjs)
-node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --into <fileKey>
+node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --into <scratch fileKey>   # the library itself only from the contract editor, once the person confirms the update
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
 # --verify reads the drawn set over REST where it can (rest-read.mjs, the snapshot walk in rest-walk.mjs), proved by:
 node tools/component-contract/compare-rest-walk.mjs --projects <label,…> [--only <folder,…>]
@@ -129,7 +129,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
-| `draw-target.mjs` | lists the files projects register, and refuses components drawn anywhere but the project's scratch file (a public library that names itself as its own is drawn in place) |
+| `draw-target.mjs` | refuses components drawn anywhere but the project's scratch file, and any branch or unreadable file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
@@ -186,8 +186,7 @@ The round trip judges the machinery; components are only references. Every findi
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
 - Rank causes across libraries, biggest shared first; read refusals before rows.
-- At most four fixes per review batch. Before a push, re-measure the touched libraries and projects against their baselines.
-- Brief a fixer with the principle: the reader inverts the writer; settings come from `librarySettingsFor`; one function makes what is written and hashed.
+- [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
 
 ## Test

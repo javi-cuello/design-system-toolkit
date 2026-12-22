@@ -71,8 +71,8 @@ try {
   const projects = path.join(R, 'projects'), open = path.join(R, 'public'), real = path.join(R, 'real'), standard = path.join(R, 'standard'), copy = path.join(R, 'copy');
   const made = (root, label, lib, scratch, screens, more = {}) => {
     const home = path.join(root, label, 'figma-design-system');
-    fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['chip'] }));
+    fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); // not-shared: every root passed is under R, the suite's temp folder
+    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['chip'] })); // not-shared: every root passed is under R, the suite's temp folder
     const files = { library: [{ key: lib, roles: ['tokens', 'components'] }], ...(screens && { screens: [{ key: screens }] }), ...more.files };
     fs.writeFileSync(path.join(home, 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { [lib]: { name: label, ...(scratch && { draw: { scratch } }) }, ...more.libraries } })}${more.unset ? ',' : ''}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files })}${more.broken ? ',' : ''}\n\`\`\`\n`);
   };

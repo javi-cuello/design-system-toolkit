@@ -1804,7 +1804,7 @@
   },
   "editor:push-figma": {
    "rule": "toolkit-standard §D 23",
-   "test": "tools/contract-editor/test-serve.mjs \"Push as new draws the draft in the scratch file named\"",
+   "test": "tools/contract-editor/test-serve.mjs \"Push as new draws the draft in the project\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
