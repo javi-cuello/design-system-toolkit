@@ -315,31 +315,46 @@ for (const f of knowledgePages) {
     });
   }
   // An example is evidence or a consensus of two systems, never invented (toolkit-standard §D 21, maintainer 2026-12-22):
-  // a weighed item naming a token path carries a source in itself or its section's Sources; a table's Evidence or
-  // Systems cell names two at least. Repo paths and MIME types are not token paths.
+  // a weighed item naming a token (a slash path, a custom property, a dotted name of three parts) carries a link in
+  // itself, a house rule it follows, or a section whose Sources cite (a link, a read date); a table's Evidence or
+  // Systems cell names two systems at least, by name. Repo paths, file names and MIME types are not tokens.
   if (!f.endsWith("/README.md")) {
     const L = read(f).split("\n");
-    const NAME = /`((?!(?:bin|tools|plugins|skills|scripts|knowledge|standards|react-dom|figma|text|application|image)\/)[A-Za-z][\w.-]*(?:\/[\w.<>…-]+)+)`/;
-    const SRC = /\]\(https?:\/\/|\bread \d{4}-\d\d-\d\d|\bthe [A-Z][\w. ]*? kits?\b|\b(?:figma|code|toolkit|design|snapshot|skill)-standard (?:rule|§)/;
+    const MIME = "(?:text\\/(?:plain|html|css|csv|javascript|markdown)|application\\/(?:json|pdf|xml|javascript|octet-stream|ld\\+json|x-[\\w-]+)|image\\/(?:png|jpeg|gif|webp|avif|svg\\+xml))`";
+    const NAME = new RegExp("`((?!(?:bin|tools|plugins|skills|scripts|knowledge|standards|react-dom|figma)\\/)(?!" + MIME + ")[A-Za-z][\\w.-]*(?:\\/[\\w.<>…-]+)+|--[a-z][\\w]*-[\\w-]+|(?![\\w-]+\\.[\\w-]+\\.(?:ts|tsx|js|mjs|json5?|s?css|md|yml|ya?ml|kt|swift|java|rs|less)`)[a-z][\\w-]*\\.[a-z][\\w-]*\\.[\\w-]+(?:\\.[\\w-]+)*)`");
+    const LINK = /\]\(https?:\/\//;
+    const HOUSE = /\b(?:figma|code|toolkit|design|snapshot|skill)-standard (?:rule|§)/;
+    const VAGUE = /^(?:many|most|several|some|others?|common|commonly|various|the rest|all)\b/i;
+    // the systems a cell or line names: its distinct capitalised words, the vague ones dropped
+    const systems = (t) => new Set((t.replace(/`[^`]*`|\([^)]*\)/g, " ").match(/\b[A-Z][\w.-]*(?: [A-Z][\w.-]*)*/g) || []).filter((w) => !VAGUE.test(w)));
     let fence = false;
     // the Sources line of the section an item sits in: the first one after it, before the next heading
     const sourcesAfter = (i) => { for (let k = i; k < L.length && !/^#{1,3} /.test(L[k]); k++) if (/^\*\*Sources[.:]?\*\*/.test(L[k])) return L[k]; return ""; };
+    const section = (i) => { let a = i, b = i; while (a > 0 && !/^#{1,3} /.test(L[a])) a--; while (b < L.length && !/^#{1,3} /.test(L[b + 1] || "# ")) b++; return L.slice(a, b + 1).join("\n"); };
+    const checkTable = (rows, at) => {
+      const head = rows[0].split("|").map((c) => c.trim().toLowerCase());
+      const col = head.findIndex((c) => c === "evidence" || c === "systems");
+      if (col > 0) rows.slice(2).forEach((r) => { const cell = (r.split("|")[col] || "").trim(); if (systems(cell).size < 2 || VAGUE.test(cell)) problems.push(`${f}:${at + 1}: an example row rests on fewer than two named systems (${cell || "none"}); a consensus names two at least (toolkit-standard §D 21)`); });
+      return col > 0;
+    };
     for (let i = 0; i < L.length; i++) {
       if (/^\s*```/.test(L[i])) { fence = !fence; continue; }
       if (fence) continue;
+      // every table with an Evidence or Systems column, under an item or not
+      if (/^\|/.test(L[i]) && !/^\|/.test(L[i - 1] || "")) { let k = i; while (k < L.length && /^\|/.test(L[k])) k++; if (k - i > 2) checkTable(L.slice(i, k), i); }
       if (!/^- \[(required|strong|moderate|weak|contested)\] /.test(L[i])) continue;
       let j = i + 1;
       while (j < L.length && (/^\s+\S/.test(L[j]) || /^\|/.test(L[j]) || (L[j] === "" && /^\|/.test(L[j + 1] || "")))) j++;
-      const item = L.slice(i, j);
-      const name = item.join("\n").match(NAME);
-      if (name && !SRC.test(item.join("\n")) && !SRC.test(sourcesAfter(i))) problems.push(`${f}:${i + 1}: an item names \`${name[1]}\` with no source in it or its section's Sources; an example is what a cited system ships (toolkit-standard §D 21)`);
-      const rows = item.filter((l) => /^\|/.test(l));
-      if (rows.length > 2) {
-        const head = rows[0].split("|").map((c) => c.trim().toLowerCase());
-        const col = head.findIndex((c) => c === "evidence" || c === "systems");
-        if (col > 0) rows.slice(2).forEach((r) => { const cell = (r.split("|")[col] || "").trim(); if (cell.split(/,|;| and /).filter((x) => x.trim()).length < 2) problems.push(`${f}:${i + 1}: an example row rests on one source (${cell || "none"}); a consensus names two systems at least (toolkit-standard §D 21)`); });
-        else if (rows.some((r) => NAME.test(r))) problems.push(`${f}:${i + 1}: an example table names tokens with no Evidence or Systems column; each row names the systems it rests on (toolkit-standard §D 21)`);
-      }
+      const text = L.slice(i, j).join("\n");
+      const name = text.match(NAME);
+      // a page with one Sources line, at its foot, sources the whole page
+      const only = L.filter((l) => /^\*\*Sources[.:]?\*\*/.test(l));
+      const src = sourcesAfter(i) || (only.length === 1 ? only[0] : "");
+      // "files as linked" points at the section's links, so a link anywhere in the section counts for it
+      const cited = LINK.test(text) || HOUSE.test(text) || LINK.test(src) || /\b(?:read|fetched) \d{4}-\d\d-\d\d|\bthe [A-Z][\w. ]*? kits?\b/.test(src) || (/\bas linked\b/.test(src) && LINK.test(section(i)));
+      if (name && !cited) problems.push(`${f}:${i + 1}: an item names \`${name[1]}\` with no source in it or its section's Sources; an example is what a cited system ships (toolkit-standard §D 21)`);
+      const rows = L.slice(i, j).filter((l) => /^\|/.test(l));
+      if (rows.length > 2 && !rows.some((r) => /evidence|systems/i.test(rows[0])) && rows.some((r) => NAME.test(r))) problems.push(`${f}:${i + 1}: an example table names tokens with no Evidence or Systems column; each row names the systems it rests on (toolkit-standard §D 21)`);
     }
   }
   // Its relative links resolve: two profile pages pointed one level above the repo for a day.

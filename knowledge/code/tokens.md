@@ -532,7 +532,7 @@ For consultation, not a house rule: the control and popup sizes as an approximat
 | Size | Consensus | Figma field | Weight | Systems |
 |---|---|---|---|---|
 | Control height | 24, 32, 40; 32 the default | `minHeight` | strong | Primer 24 to 48 (`control/medium/size` 32), Spectrum 20 to 64 on desktop (`base-height-medium` 32), Workday `size.md` 40, Codex `Size/32px` |
-| Select minimum width | about twice the field's height | `minWidth` | strong | Fluent 250px, GOV.UK 11.5em, Spectrum 2 times the field's height |
+| Select minimum width | wider than it is tall | `minWidth` | strong | Fluent 250px, GOV.UK 11.5em, Spectrum 2 times the field's height |
 | Menu width | minimum 112 to 160, maximum 280 to 320 | `minWidth`, `maxWidth` | contested | Material 112 and 280, Carbon 160 to 288, Fluent 138 to 300, SLDS 6rem to 20rem; Atlassian runs to 800 |
 | Popover maximum width | 300 to 480 | `maxWidth` | strong | Polaris 400, Carbon 368, Radix Themes 480, Cloudscape medium 310 |
 
