@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+/*
+ * Code files too long to read whole (toolkit-standard §D 0, principle H).
+ *
+ *   node tools/toolkit-check/code-size.mjs --count [--root <dir>] [--items]
+ *
+ * One item per tracked code file, bad by how many files of the limit it would have to become, less one. What a code file
+ * is has two owners, read here and not written again: loose-ends.json `files.code` and tools/system-mcp/validate.mjs
+ * `CODE`. Vendored code is what the tree records as vendored: a folder with its own licence (loose-ends.mjs `vendored`),
+ * and that folder's text wherever another file holds it whole, as plugins/_shared/sync.mjs writes it into each plugin's
+ * page; only the rest of such a file is measured. A generated file is measured: it is read and loaded like any other.
+ * Not opened: Markdown, JSON, YAML, .sass and .tpl files, and what git does not track.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { vendored } from '../claude-hooks/loose-ends.mjs';
+import { CODE } from '../system-mcp/validate.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const VOCAB = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8'));
+const LISTED = new RegExp(VOCAB.files.code);
+export const LIMIT = 100 * 1000;
+
+export function sizes(root, limit = LIMIT) {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)) && fs.lstatSync(path.join(root, f)).isFile());
+  const folders = new Map();
+  for (const f of tracked) { const d = path.posix.dirname(f); if (!folders.has(d)) folders.set(d, []); folders.get(d).push(path.posix.basename(f)); }
+  const code = tracked.filter((f) => LISTED.test(f) || CODE.test(f)), theirs = [], ours = [];
+  for (const f of code) (vendored(f, (d) => folders.get(d) || []) ? theirs : ours).push(f);
+  if (!ours.length) throw new Error(`no code file read in ${root}`);
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  // (only a vendored text that could take a file under the limit is worth looking for)
+  const copied = theirs.map(read).map((t) => t.trim()).filter((t) => t.length >= limit / 10).sort((a, b) => b.length - a.length);
+  return ours.map((file) => {
+    let size = fs.statSync(path.join(root, file)).size;
+    if (size > limit) {
+      let text = read(file);
+      for (const t of copied) if (text.includes(t)) text = text.split(t).join('');
+      size = Buffer.byteLength(text);
+    }
+    return { file, bad: Math.max(0, Math.ceil(size / limit) - 1) };
+  });
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!counting()) { console.error('usage: code-size.mjs --count [--root <dir>] [--items]'); process.exit(2); }
+  sayCount(sizes(countRoot(ROOT)));
+}
