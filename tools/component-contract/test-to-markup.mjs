@@ -1329,6 +1329,32 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
   ok('a name code gave is written as code has it, and said as no clash', /^  URLText\?: string;$/m.test(coded) && !/frontend-build: URLText/.test(coded), coded);
 }
 
+/* ── one owner of the names a generated function binds (shared/code-names.mjs), 2026-12-22: a prop code named `type` on a
+   button, `scale` said twice and a prop called Parts were each a file no parser takes ── */
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'to-markup-names-'));
+  let at = 0;
+  const node = (js) => { const f = path.join(dir, `n${at++}.mjs`); fs.writeFileSync(f, js); try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); return ''; } catch (e) { return String(e.stderr).split('\n').filter((l) => /Error/.test(l)).join(); } };
+  // (React's file holds JSX, which Node does not read: its function's own arguments, where a name is bound)
+  const args = (tsx) => (/^export function \w+\((\{.*\}): \w+Props\) \{$/m.exec(tsx) || [])[1];
+  const signature = (tsx) => { try { new Function(`"use strict"; return async (${args(tsx)}) => {};`); return ''; } catch (e) { return e.message; } };
+  const txt = (figma, more = {}) => ({ type: 'string', default: 'x', figma, ...more }), pick = (figma, more = {}) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma, ...more });
+  const it = (props, { element = null, coded = false } = {}) => PROJECTS.recordSettings({ component: 'It', ...(coded && { code: { from: 'code', governed: false } }), props, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', content: 'x' } }, variants: [] }, { ...HOUSE, elements: element ? { It: element } : {} });
+  const under = (c) => ({ library: {}, settings: { ...HOUSE, elements: c[Symbol.for('toolkit.librarySettings')].elements } });
+  const el = (c) => toElement(c, 'it', { naming: ELEMENT, ...under(c) }), re = (c) => toReact(c, 'it', { naming: CLASS, ...under(c) }), ph = (c) => toSnippet(c, 'it', { naming: KIRBY, ...under(c) });
+  const wrong = (c) => [node(el(c)), signature(re(c))].filter(Boolean).join(' | ');
+  const typed = it({ kind: pick('Type', { code: 'type' }) }, { element: 'button', coded: true });
+  ok('a prop code named type on a button is bound once, under its own name, and the button\'s own type is written button', !wrong(typed) && /^  type\?: /m.test(re(typed)) && /type="button"/.test(re(typed)) && /"data-kind": type, type: "button"|type: "button"/.test(el(typed)) && /frontend-build: type: /.test(re(typed)), wrong(typed) || re(typed));
+  const cls = it({ look: txt('Look', { code: 'className', sets: ['t'] }), css: txt('Css', { code: 'style' }), press: { type: 'event', code: 'onClick' } }, { element: 'button', coded: true });
+  ok('…and one named className, style or onClick is too', !wrong(cls), wrong(cls));
+  const two = it({ size: pick('Size', { code: 'scale' }), scale: pick('Scale') }, { element: 'button', coded: true }), gap = unsaidOf(two).filter((u) => u.kind === 'one-name');
+  ok('two props one name in code would answer to: the one code gave it keeps it, the other is no argument, a gap naming both, never renamed and never thrown', !wrong(two) && gap.length === 1 && gap[0].at === 'props.scale' && /Scale/.test(gap[0].why) && /Size/.test(gap[0].why) && propsOf(two, {}).map((x) => `${x.key}:${x.name}`).join() === 'size:scale' && !/scaleOption/.test(el(two)), wrong(two) || JSON.stringify(gap));
+  const parts = it({ parts: txt('Parts', { sets: ['t'] }) });
+  ok('a prop called Parts keeps its name to its caller, beside what a holder sets inside', !wrong(parts) && /\{ parts: parts_ = "x", /.test(el(parts)), wrong(parts));
+  const misspelt = it({ type: pick('Type'), title: txt('Title', { sets: ['t'] }) }, { element: 'buton' });
+  ok('an element the settings misspell stops nothing: its props are read and it is said by name', (() => { try { return propsOf(misspelt, {}).some((x) => x.name === 'titleOption') && unsaidOf(misspelt).some((u) => u.kind === 'no-element' && /<buton>/.test(u.why)) && /<buton>/.test(re(misspelt)); } catch (e) { return false; } })());
+}
+
 /* ── a contract written to break it: words that are code, a text entry ── */
 const EVIL = '</span>{boom}${x}`<img src=x onerror="window.__xss=1">\'"';
 const evil = { component: 'Quote\'s "Field"', props: {
