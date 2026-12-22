@@ -79,7 +79,7 @@ import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLa
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
 import { drawScreens, draw } from './eval-draw.mjs';
-import { answer, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
+import { answer, publishedNow, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -542,19 +542,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (into) {
     const t0 = Date.now(), drawnNow = new Set(), undrawn = new Map();
+    // (each library's last publish, read once for the run: a drawing made at another is never kept, publishedMoved)
+    const published = await publishedNow(where, label);
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
     let thrown = null; const codeBefore = process.exitCode;
     try {
       // (an import unanswered on its retry too, the cloud able to reach the file: the run drawn again through the cloud,
       // whole, as chooseRoute sent it before the probe passed such a bridge; each reading on one route, routeMoved)
-      if (draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn, fallBack }) === 'cloud') {
+      if (draw(where, label, into, argv, { keepUnchanged, published, drawnNow, undrawn, fallBack }) === 'cloud') {
         const taken = routeTaken({ route: 'cloud', said: "drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)" }, { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
         console.log(taken.say);
         await lockFor(taken);
         broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
         console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
         drawnNow.clear(); undrawn.clear(); process.exitCode = codeBefore; // (the bridge pass's failures are drawn again here, so only this pass's own count)
-        draw(where, label, into, argv, { keepUnchanged, drawnNow, undrawn });
+        draw(where, label, into, argv, { keepUnchanged, published, drawnNow, undrawn });
       }
     } catch (e) { thrown = e; }
     if (fallBroker) { fallBroker.stop(); fallBroker = null; }

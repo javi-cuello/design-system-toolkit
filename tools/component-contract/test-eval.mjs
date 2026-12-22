@@ -1990,6 +1990,33 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
+// eval.mjs --draw itself: the published versions are read once for the run and handed to both of its draws, the bridge's and
+// the cloud's it falls back to. The run is the real one over a made-up project, with what would reach Figma stood in for:
+// the draw (says what it was given), the bridge's probe, the cloud's session and Figma's REST answers
+{ const R = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-wired-')), home = path.join(R, 'projects', 'good', 'figma-design-system'), at = path.join(home, 'snapshot', 'components', 'tag'), req = createRequire(import.meta.url);
+  const spec = { name: 'Tag', key: 'K-tag', props: {}, variants: [{ name: 'Tag', type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] };
+  fs.mkdirSync(at, { recursive: true });
+  fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(spec), ['Tag'])));
+  fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag', page: 'Tags' } } }));
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { GOODLIB: { name: 'good', draw: { scratch: 'GOODSCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+  const stand = path.join(R, 'stand.mjs');
+  fs.writeFileSync(stand, `import { registerHooks } from 'node:module'; import fs from 'node:fs';
+const say = (l) => fs.writeSync(1, l + '\\n'), as = (src) => 'data:text/javascript,' + encodeURIComponent(src);
+globalThis.said = say; globalThis.draws = 0;
+globalThis.fetch = async (u) => { u = String(u); say('ASKED ' + u.replace(/^.*\\/v1\\/files\\//, '')); return new Response(JSON.stringify(/\\/versions/.test(u) ? { versions: [{ id: 'v1', created_at: '2026-01-01' }] } : { meta: { components: [{ updated_at: 'p1' }], styles: [] } }), { status: 200 }); };
+const stands = {
+  './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => { said('DRAW ' + JSON.stringify(o.published || null)); if (++draws === 2) process.exit(0); return 'cloud'; };"),
+  '../figma-audit/probe.mjs': as("export const world = () => ({}); export const probe = async () => [{ check: 'library', ok: true, warn: true, said: 'an import never answered' }];"),
+  './cloud-draw.mjs': as("export const startBroker = async () => ({ port: 1, stop() {}, spent: async () => null }); export const brokered = () => null; export const cloudExec = () => async () => 1; export const productionFile = () => false;"),
+};
+registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '') && stands[s] ? { url: stands[s], shortCircuit: true } : next(s, c)) });
+`);
+  const r = spawnSync(process.execPath, ['--import', stand, path.join(path.dirname(fileURLToPath(import.meta.url)), 'eval.mjs'), '--project', 'good', '--draw', 'GOODSCRATCH', 'tag'],
+    { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', TOOLKIT_DRAW_ROUTE: '', FIGMA_TOKEN: 't' } });
+  const lines = r.stdout.split('\n'), draws = lines.filter((l) => l.startsWith('DRAW ')), asked = lines.filter((l) => /^ASKED GOODLIB\/versions/.test(l));
+  ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && JSON.stringify(draws) === JSON.stringify(Array(2).fill('DRAW {"GOODLIB":{"id":"p1"}}')) && asked.length === 1, r.stdout + r.stderr);
+  fs.rmSync(R, { recursive: true, force: true }); }
+
 // the Figma leg is accepted, diffed and checked as every other leg is
 { const legsNow = { figma: { a: { rows: [{ at: 'x' }], combinations: 1 }, b: { rows: [], combinations: 1 } }, self: { a: { rows: [], combinations: 1 } } };
   const acc = merged({ self: { z: 1 } }, counts(legsNow), ['a', 'b']);
