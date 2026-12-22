@@ -60,7 +60,7 @@ function changes(root) {
   });
 }
 /* When a number last changed value → { day, was, since } (since: the day the value before it was set), or null: never. */
-export function lastChange(log, file, name) {
+function lastChange(log, file, name) {
   let hit = null;
   for (const c of log) {
     const now = c.come.get(file)?.get(name);

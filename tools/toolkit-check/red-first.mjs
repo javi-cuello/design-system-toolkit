@@ -49,7 +49,7 @@ export function read(root) {
 }
 
 /* Runs `test` with the commit's tests on the code before it, then at the commit → the record, or throws saying why not. */
-export function prove(root, commit, test, name) {
+function prove(root, commit, test, name) {
   const sha = git(root, 'rev-parse', '--verify', `${commit}^{commit}`).trim();
   const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
   if (!fix) throw new Error(`${commit} settles no report: its message has no Report: trailer`);
@@ -79,7 +79,7 @@ export function prove(root, commit, test, name) {
   const red = new Date().toISOString().slice(0, 10);
   return fix.ids.map((report) => ({ report, at: fix.authored, test, case: name, red }));
 }
-export function record(root, records) {
+function record(root, records) {
   fs.mkdirSync(path.join(root, RECORDS), { recursive: true });
   return records.map((r) => { const f = `${RECORDS}/${idOf(r.report, r.at)}.json`; fs.writeFileSync(path.join(root, f), `${JSON.stringify(r, null, 1)}\n`); return f; });
 }

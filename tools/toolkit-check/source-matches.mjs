@@ -129,7 +129,7 @@ export function asksOf(text, file, isSource) {
 }
 
 /* Every test of the tree at `root` → { items, asks, beside }. */
-export function read(root) {
+function read(root) {
   const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)));
   const sources = new Set(tracked.filter((f) => CODE.test(f) && !TEST.test(f) && !/(^|\/)fixtures?\//.test(f))), tests = tracked.filter((f) => TEST.test(f) && CODE.test(f) && !/(^|\/)fixtures?\//.test(f));
   const items = [], asks = [], other = tests.filter((f) => !JS.test(f)); const unread = []; let made = 0;
