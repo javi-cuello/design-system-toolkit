@@ -1657,6 +1657,10 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
       const combos = { 'State=Rest, On=False': {}, 'State=Loading, On=False': { loading: true }, 'State=Rest, On=True': { selected: true }, 'State=Disabled, On=True': { selected: true, disabled: true } }, c = placedAxes(null, combos, { loading: '', selected: '' }, { takes: ['selected', 'disabled'], innerDisabled: true }).w;
       const got = [on({ selected: '' }), on({}, { inner: ['selected'] }), on({ loading: '' }), on({ loading: '', selected: '' }), on({ loading: '' }, { inner: ['selected'] }), on({}), `${c.State}/${c.On}`].join();
       ok('a busy host stays what it states, selected or not, whatever its inner button\'s disabled would add; a selected one disabled inside reads both', /^Selected disabled,Selected disabled,Loading,(Selected|Loading),Loading,Disabled,(Loading\/False|Rest\/True)$/.test(got), got); }
+    // (a flag the host merely does not write is no statement of it off; one it writes off is)
+    { const off = { State: { Enabled: { disabled: false }, Disabled: { disabled: true }, Checked: { checked: true }, 'Checked disabled': { checked: true, disabled: true } } }, on = (host, inner = []) => placedAxes(off, null, host, { takes: ['checked', 'disabled'], inner, innerDisabled: true }).w.State;
+      const got = [on({ checked: '' }), on({}, ['checked']), on({ 'data-disabled': 'false' })].join();
+      ok('a value that asks a flag off gives way to an inner control\'s flag where the host writes nothing of it, and stands where the host writes it off', got === 'Checked disabled,Checked disabled,Enabled', got); }
     const two = (inner) => placedAxes({ Required: { No: { required: false }, Yes: { required: true } } }, null, {}, { takes: ['required'], inner }).w.Required;
     ok('…and a value asking a flag off is never read where an inner control states it', two(['required']) === 'Yes' && two([]) === 'No', `${two(['required'])} ${two([])}`);
     const ro = (host) => placedAxes({ RO: { No: {}, Yes: { readonly: true } } }, null, host, { takes: ['readonly'], inner: ['readonly'] }).w.RO;

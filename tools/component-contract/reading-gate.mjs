@@ -794,9 +794,10 @@ export function rulesMeant(said, rules) {
   return rules.length && rules.every((r) => why.has(r)) ? [...new Set(rules.map((r) => why.get(r)))].join('; ') : null;
 }
 /* The why of such a trailer that means a reading that moved, or null: each trailer's that is not written as one naming
-   accessibility rules (rulesMeant), which says nothing of a row. Its mirror: one grammar, each why excusing one kind. */
-export const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !RULES_WHY.test(x)).join('; ') || null;
-const RULES_ALONE = 'names accessibility rules alone (<rule>[, …]: <why>), which excuses no reading that moved: write a why that is of the reading, with no "<word>: " before it';
+   accessibility rules (rulesMeant), its why said or not, which says nothing of a row. Its mirror: each why excuses one
+   kind, and one that opens as a rule list and is not whole excuses neither. */
+export const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !/^[^\s,]+(?:,\s*[^\s,]+)*\s*(?::|$)/.test(x)).join('; ') || null;
+const RULES_ALONE = 'names accessibility rules alone (<rule>[, …]: <why>), which excuses no reading that moved: write a why that is of the reading, in words, with no "<word>: " before it';
 const rulesOf = (worse, cs) => [...new Set(cs.flatMap((c) => Object.keys(worse[c])))].sort();
 /* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an
    outside library's is: the counts say nothing of it. `base`, `now`: { component: { rule: n } }, none where that side judged

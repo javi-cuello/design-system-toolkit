@@ -43,13 +43,13 @@ export function attrsByArg(axes, props, recorded = {}) {
    disabled one is read (one asking either alone was, the other flag dropped unsaid). At every step nothing the element or its
    controls state may contradict it. What a control states adds to what the element does and never stands in for it: past the
    first step an entry counts only where it asks all that every entry the element carries by itself asks (a selected control
-   disabled inside is both; a loading one, selected or not, stays loading). Of those left, the one asking the most, the
-   earlier step's where two ask as many. */
+   disabled inside is both; a loading one, selected or not, stays loading; a flag asked off that the element writes nothing
+   of is no statement of its). Of those left, the one asking the most, the earlier step's where two ask as many. */
 function carriedOf(asks, own, inside, more, taken, takes) {
   const off = { disabled: '' }, said = { ...more, ...own }, all = inside ? { ...said, ...off } : said;
   const steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all], ...(inside ? [[all, all]] : [])];
   const [stated, ...added] = steps.map(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
-  const fit = [...stated, ...added.flat().filter(([, a]) => stated.every(([, s]) => Object.entries(s).every(([k, v]) => a[k] === v)))];
+  const fit = [...stated, ...added.flat().filter(([, a]) => stated.every(([, s]) => Object.entries(s).every(([k, v]) => a[k] === v || (v === false && attrOf(own, k) == null))))];
   return fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
 }
 
