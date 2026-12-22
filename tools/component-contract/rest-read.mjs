@@ -35,7 +35,7 @@ export async function nodesStand({ fileKey, token, sets, fetch, sleep }) {
     const file = await get('?depth=1&plugin_data=shared', 'the pages'), current = new Set();
     version = file.version || null;
     for (const page of file.document.children || []) { const rec = ((page.sharedPluginData || {})[NS] || {}).drawings; if (rec) for (const id of Object.values(JSON.parse(rec).by || {})) current.add(id); }
-    for (const id of drawn.keys()) if (!current.has(id)) stands[id] = 'superseded in the scratch file by a later drawing';
+    for (const id of drawn.keys()) if (!current.has(id)) stands[id] = 'no longer the drawing its page in the scratch file records';
     const want = [...drawn.keys()].filter((id) => current.has(id));
     for (let i = 0; i < want.length; i += 20) {
       const batch = want.slice(i, i + 20), r = await get(`/nodes?ids=${batch.map(encodeURIComponent).join(',')}&depth=1`, 'the recorded drawings'), nodes = r.nodes || {};
