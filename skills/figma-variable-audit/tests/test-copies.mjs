@@ -33,9 +33,9 @@ try {
   console.log("ok a binding to a same-valued copy is found with its holder; one to a copy at other values, or to the holder, is not");
   // an older walk's component (its binding by name alone), and a collection with no modes
   put("f", { name: "F", default: { children: [{ name: "Box", gap: "Space025" }] } });
-  writeFileSync(join(dir, "tokens.json"), JSON.stringify({ collections: { ...tokens.collections, Empty: { remote: true } } }));
+  writeFileSync(join(dir, "tokens.json"), JSON.stringify({ collections: { ...tokens.collections, Empty: { remote: true }, Bare: { modes: [], values: {} } } }));
   const said = () => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/copies.mjs", import.meta.url)), dir], { encoding: "utf8" }).stdout.trim().split("\n").pop();
-  assert.equal(said(), "4 binding(s) to a same-valued copy, 4 copies in the library; not checked: 1 component(s) that store no collection for a binding; left out, no modes stored: Empty");
+  assert.equal(said(), "4 binding(s) to a same-valued copy, 4 copies in the library; not checked: 1 component(s) that store no collection for a binding; left out, no modes stored: Empty, Bare");
   console.log("ok a component or a collection that could not be checked is said on the last line");
   writeFileSync(join(dir, "tokens.json"), JSON.stringify({ collections: { Space: { modes: ["M"], values: { M: { Space025: 2, Space050: 4, Space100: 8 } } } } }));
   assert.deepEqual(findings(dir), { copies: 0, findings: [], unchecked: 0, left: [] });

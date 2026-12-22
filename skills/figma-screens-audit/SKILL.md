@@ -25,7 +25,7 @@ A screen is a visible frame or placed instance at the top of a page, or inside a
 
 - A library holds no screens, so its cover, guides and changelog are never read. A file is a library when a page holds a component or set at its top, or in a section there.
 - In a product file, every page is read but those `exemptPages` names. A component made inside a screen leaves its page a product page.
-- A file that mixes component pages and screen pages is read as a library: split it, or audit its screens from a copy. The run says so in `asLibrary`.
+- A file that mixes component pages and screen pages is read as a library: split it, or audit its screens from a copy. The run says so in `notRead`, which also names any screen it could not read.
 
 ## What it checks
 

@@ -23,9 +23,9 @@
 //                clone of each screen (a page it removes, and sweeps if a run stopped). Without it, the check does not
 //                run and the result says so.
 //
-// The script returns { audited, screens, names, pages, failed, scope, asLibrary? }: audited is one entry per screen with
+// The script returns { audited, screens, names, pages, failed, scope, notRead? }: audited is one entry per screen with
 // candidates, in the audit's shape ({ set, id, page, candidates }); scope says whether a selection scoped it,
-// and asLibrary why no screen was read in a file that holds a component page.
+// and notRead why the screens it names, or all, were not read: a component page in the file, or a screen gone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,11 +107,13 @@ export async function auditBatches({ svc, fileKey, state, exempt = houseExempt()
   if (lib.entry) merged.audited.push(lib.entry);
   merged.libraries = lib.libraries;
   // (nothing read is said, or a file of screens with one component page looks clean)
-  // (a component page made while the run read leaves the screens after it unread: those are named, never "no screen")
-  const unread = ids.filter((_, i) => !(parts[i] && (parts[i].screens || (parts[i].failed || []).length)));
-  if (lib.asLibrary && unread.length === ids.length) merged.asLibrary = lib.asLibrary;
-  else if (lib.asLibrary && unread.length) merged.asLibrary = lib.asLibrary.replace('no screen was read', `${unread.length} of ${ids.length} screens were not read (${unread.join(', ')})`);
-  if (merged.asLibrary) say(merged.asLibrary);
+  // (judged by the screens read, never by what the file is once the run ends: a component page made and gone while it
+  // read, or a screen deleted or left out of the list, is named too)
+  const asked = screens || ids, unread = asked.filter((id) => { const p = parts[ids.indexOf(id)]; return !(p && (p.screens || (p.failed || []).length)); });
+  const some = `${unread.length} of ${asked.length} screens were not read (${unread.join(', ')})`;
+  if (lib.notRead && unread.length === asked.length) merged.notRead = lib.notRead;
+  else if (unread.length) merged.notRead = lib.notRead ? lib.notRead.replace('no screen was read', some) : `${some}: gone from the file, or not among its screens when the run came to them; run it again`;
+  if (merged.notRead) say(merged.notRead);
   fs.rmSync(kept, { force: true });
   return merged;
 }

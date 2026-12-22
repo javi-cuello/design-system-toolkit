@@ -213,13 +213,19 @@ try {
     fs.writeFileSync(path.join(pn.repo, '.gitignore'), 'node_modules/\n');
     for (const d of ['', 'app', 'bare']) fs.writeFileSync(path.join(pn.repo, d, 'package.json'), '{}');
     git(pn.repo, 'add', '.'); git(pn.repo, 'commit', '-qm', 'packages'); pack(pn.repo); pack(path.join(pn.repo, 'app'));
+    // (a workspace's own package, linked from node_modules as a package manager links it)
+    fs.symlinkSync(path.join('..', 'app'), path.join(pn.repo, 'node_modules', 'the-app'));
     const twice = [node([trialCjs, 'copy', 'pn']), node([trialCjs, 'copy', 'pn'])], at = (d) => path.join(root, 'pn', d, 'package.json');
     const finds = (d) => { try { return createRequire(at(d))('some-pack') === 1; } catch { return false; } };
-    ok('copy: a package its source has installed resolves in the copy, a workspace\'s own too, and a copy taken again leaves the source\'s in place',
-      twice.every((r) => r.status === 0) && finds('') && finds('app') && fs.lstatSync(path.join(root, 'pn', 'node_modules')).isSymbolicLink() && !fs.existsSync(path.join(root, 'pn', 'bare', 'node_modules')) && fs.existsSync(path.join(pn.repo, 'node_modules', 'some-pack', 'index.js')), twice.map(said).join('\n'));
+    ok('copy: a package its source has installed resolves in the copy, a workspace\'s own too, and one with none gets none',
+      twice.every((r) => r.status === 0) && finds('') && finds('app') && !fs.existsSync(path.join(root, 'pn', 'bare', 'node_modules')), twice.map(said).join('\n'));
+    const mine = path.join(root, 'pn', 'node_modules'), its = path.join(pn.repo, 'node_modules', 'some-pack', 'index.js');
+    fs.writeFileSync(path.join(mine, 'some-pack', 'index.js'), 'module.exports = 2;\n'); fs.writeFileSync(path.join(mine, 'added'), '');
+    ok('copy: what a trial writes in its packages never reaches the source\'s, and a workspace link names the copy\'s own package',
+      fs.readFileSync(its, 'utf8') === 'module.exports = 1;\n' && !fs.existsSync(path.join(pn.repo, 'node_modules', 'added')) && fs.realpathSync(path.join(mine, 'the-app')) === fs.realpathSync(path.join(root, 'pn', 'app')), fs.realpathSync(path.join(mine, 'the-app')));
     const into = path.join(tmp, 'judged-pn');
     const j = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(trialCjs)}).copy('pn', { into: ${JSON.stringify(into)}, judged: true })`], { cwd: tk, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: tmp }, encoding: 'utf8' });
-    ok('copy: a judged copy holds tracked files alone, no link to packages', j.status === 0 && fs.existsSync(path.join(into, 'pn', 'package.json')) && !fs.existsSync(path.join(into, 'pn', 'node_modules')), said(j)); }
+    ok('copy: a judged copy holds tracked files alone, no packages', j.status === 0 && fs.existsSync(path.join(into, 'pn', 'package.json')) && !fs.existsSync(path.join(into, 'pn', 'node_modules')), said(j)); }
   ok('copy: the project goes under temp/trial/<branch>/, the root to run under is printed', c.status === 0 && root === path.join(tmp, 'temp', 'trial', 'trial-x'), said(c));
   ok('copy: its routed code repo is copied too, and the routing names the copy', fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'figma.json')) && copied.includes(JSON.stringify(path.join(root, '_repos', 'pc', 'code'))), copied);
   ok('copy: a "repo" outside the snapshot-routing block is left as it was', copied.includes('{ "repo": "kept" }'), copied);
@@ -259,11 +265,14 @@ try {
   for (let i = 0; i < 3200; i++) fs.writeFileSync(path.join(deep, `${String(i).padStart(5, '0')}${'n'.repeat(150)}.png`), '');
   fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{}');
   git(tmp, 'init', '-q', '-b', 'main', 'shared-libs'); git(shared, 'add', '.'); git(shared, 'commit', '-qm', 'start');
+  // (its packages are the larger repo's, installed at its top)
+  fs.mkdirSync(path.join(shared, 'node_modules', 'top-pack'), { recursive: true }); fs.writeFileSync(path.join(shared, 'node_modules', 'top-pack', 'index.js'), 'module.exports = 3;\n');
   const into = fs.mkdtempSync(path.join(os.tmpdir(), 'trial-into-'));
   mk2('gone-into', 'gone-z');
   const ci = node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).copy('la', { into: ${JSON.stringify(into)} })))`], { TOOLKIT_PROJECTS_ROOT: shared });
   ok('copy into a folder named: no mark written, no sweep run', ci.status === 0 && fs.existsSync(path.join(trialDir, 'gone-into')) && !fs.existsSync(path.join(into, '.trial-branch')), fs.readdirSync(trialDir));
   ok('copy into a folder named: a project inside a larger repo lands as itself there, its neighbours left out', ci.status === 0 && JSON.parse(ci.stdout).root === into && fs.existsSync(path.join(into, 'la', 'figma-design-system', 'design-system-context.md')) && fs.readdirSync(into).join() === 'la', said(ci) + fs.readdirSync(into).join());
+  ok('copy: a project inside a larger repo gets the packages installed at that repo\'s top', fs.existsSync(path.join(into, 'la', 'node_modules', 'top-pack', 'index.js')), said(ci));
   ok('copy: a file list past 1 MB is taken whole, its last file too', ci.status === 0 && fs.existsSync(path.join(into, 'la', 'zz-last.json')) && fs.readdirSync(path.join(into, 'la', 'previews', 'p'.repeat(200))).length === 3200, said(ci));
   fs.rmSync(into, { recursive: true, force: true });
   // routed to its own folder, with a "repo" in an example above the routing block: only the routing's is pointed at the copy

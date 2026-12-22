@@ -7,7 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { repairScript, repairBatches, compareAudits, writeList } from '../scripts/session.mjs';
+import { repairScript, repairBatches, compareAudits, summaryOf, runFailed, writeList } from '../scripts/session.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 
@@ -935,7 +935,7 @@ for (const refuse of [false, true]) {
     const parts = { type: 'PAGE', name: 'Parts', id: 'PP', children: [{ type: 'COMPONENT', name: 'Chip', id: 'PC', children: [] }] }, kids = fig.root.children;
     fig.root.children = [...kids, parts];
     const mixed = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig); fig.root.children = kids;
-    ok('a file read as a library: no screen repaired, and the run says why; any other says nothing', !mixed.rows.length && /page "Parts"/.test(mixed.asLibrary) && !('asLibrary' in dry), JSON.stringify(mixed));
+    ok('a file read as a library: no screen repaired, and the run says why; any other says nothing', !mixed.rows.length && /page "Parts"/.test(mixed.notRead) && !('notRead' in dry), JSON.stringify(mixed));
     ok('the session\'s dry run judges every screen and counts the same revert on copied screens once', dry.rows.length === 2 && dry.distinct.counts.reverted === 1 && dry.distinct.reverted[0].instances === 2 && !a.card.resets, JSON.stringify(dry.distinct));
     a.card.refuseSet = true; a.screen.cloneHook = (c) => { delete c.children[0].refuseSet; };
     const approved = Object.fromEntries(dry.rows.map((r) => [r.id, { hash: r.hash, judged: r.judged }]));
@@ -946,8 +946,16 @@ for (const refuse of [false, true]) {
 // (findings that read no screen are no clean file: the repair says why, whichever way it runs)
 {
   const os = await import('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), f = path.join(dir, 'f.json');
-  fs.writeFileSync(f, JSON.stringify({ audited: [], screens: 0, asLibrary: 'no screen was read: the file is taken as a library, because its page "Parts" holds components' }));
+  fs.writeFileSync(f, JSON.stringify({ audited: [], screens: 0, notRead: 'no screen was read: the file is taken as a library, because its page "Parts" holds components' }));
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--findings', f, '--file', 'F'], { encoding: 'utf8' });
+  // (some screens read: the repair goes on with them, and says which the audit left out)
+  fs.writeFileSync(f, JSON.stringify({ audited: [{ id: '1:1', candidates: [] }], screens: 1, notRead: '1 of 2 screens were not read (2:2): gone' }));
+  const some = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--findings', f], { encoding: 'utf8' });
+  ok('findings that left a screen out are repaired, saying which', some.status === 0 && /1 of 2 screens were not read \(2:2\)/.test(some.stderr) && /"1:1"/.test(some.stdout), some.stderr);
+  // (the audit after a write that read nothing counts no change: a failed run, never "9 → 0")
+  const before = { audited: [], distinct: { changes: [], counts: { changeInstances: 9 } } }, clean = { distinct: { changes: [], counts: { changeInstances: 0 } } };
+  const blind = summaryOf([], compareAudits(before, { ...clean, notRead: 'no screen was read: …' })), seen = summaryOf([], compareAudits(before, clean));
+  ok('--go: an audit after the write that left a screen out fails the run and is in its summary; a whole one passes', runFailed(blind) && /no screen was read/.test(blind.notRead) && !runFailed(seen) && !('notRead' in seen), JSON.stringify(blind));
   fs.rmSync(dir, { recursive: true, force: true });
   ok('findings that read no screen are refused, saying why', r.status === 2 && /nothing to repair.*page "Parts"/.test(r.stderr), r.stderr);
 }

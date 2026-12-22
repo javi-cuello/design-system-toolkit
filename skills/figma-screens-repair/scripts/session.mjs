@@ -38,11 +38,11 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
       : 'const ids = []; for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) ids.push(s.id);',
     // (a write holds each screen to the plan of the dry run the go was given on, by its hash)
     `const approved = ${JSON.stringify(only && approved ? Object.fromEntries(only.filter((id) => approved[id]).map((id) => [id, approved[id]])) : approved || {})};`,
-    'const swept = await W.sweep(), rows = [], asLibrary = ids.length ? null : await W.asLibrary();',
+    'const swept = await W.sweep(), rows = [], notRead = ids.length ? null : await W.asLibrary();',
     'figma.skipInvisibleInstanceChildren = false;',
     // (each screen judged, then, on the go, repaired; the first one's clone held to its lists; a stop ends the run)
     `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
-    `return { write: ${write ? 'true' : 'false'}, swept, ...(asLibrary && { asLibrary }), distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
+    `return { write: ${write ? 'true' : 'false'}, swept, ...(notRead && { notRead }), distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
   ].join('\n');
 }
 
@@ -181,7 +181,7 @@ export function compareAudits(before, after) {
   const counts = (a) => (a && a.distinct && a.distinct.counts) || {};
   // (a screen the audit after could not judge hides what it holds: counted, and the run fails on any more than before)
   const failed = (a) => ((a && a.failed) || []).length;
-  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
+  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], ...(after && after.notRead && { notRead: after.notRead }), introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
 }
 
 /* The screens --go writes, from its dry run's rows: each the dry run passed, held to its plan, and each a write left
@@ -194,11 +194,14 @@ export function writeList(rows) {
 }
 
 // One line for the run: what was written, what was left and why, and what the audit after the write says.
-function summaryOf(write, check) {
+export function summaryOf(write, check) {
   const rows = (Array.isArray(write) ? write.flatMap((b) => b.rows || []) : write.rows || []);
   const why = {}; for (const r of rows) if (r.left || r.error) { const k = String(r.left || r.error).slice(0, 90); why[k] = (why[k] || 0) + 1; }
   return { written: rows.filter((r) => r.written).length, left: rows.filter((r) => r.left).length, leftChanges: rows.reduce((n, r) => n + ((r.written && r.leftChanges) || []).length, 0), errors: rows.filter((r) => r.error).length, notRestored: rows.filter((r) => r.restored === false).length, why, ...check, introduced: check.introduced.length, introducedChanges: check.introduced.slice(0, 20) };
 }
+// Whether a --go run failed: something the write introduced, broke or left unproven, a screen the audit after never read
+// included, since its changes then count as none.
+export const runFailed = (s) => !!(s.introduced || s.notRestored || s.errors || s.notRead || s.notJudged[1] > s.notJudged[0]);
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
@@ -226,7 +229,10 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else fail(`unknown argument ${a}`);
   }
   // (an audit that read no screen is no clean file)
-  if (findings && !screen && findings.asLibrary && !(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.asLibrary}`);
+  if (findings && !screen && findings.notRead) {
+    if (!(findings.audited || []).some((s) => s.id)) fail(`nothing to repair from these findings: ${findings.notRead}`);
+    console.error(`the audit left screens out, so this run does too: ${findings.notRead}`);
+  }
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
@@ -278,9 +284,9 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
         for (const f of [afterState, afterState + '.parts.json']) fs.rmSync(f, { force: true });
         const after = await A.auditBatches({ svc, fileKey, state: afterState, ...(exempt && { exempt }), go: true, screens: [...new Set(screens)] });
         const summary = summaryOf(out, compareAudits(findings, after));
-        console.error(`written ${summary.written}, left ${summary.left} (and ${summary.leftChanges} swaps on written screens), errors ${summary.errors}, not restored ${summary.notRestored}; changes ${summary.before.changeInstances} → ${summary.after.changeInstances}, stale ${summary.before.staleInstances} → ${summary.after.staleInstances}; introduced by the write: ${summary.introduced}; not judged ${summary.notJudged[0]} → ${summary.notJudged[1]}`);
+        console.error(`written ${summary.written}, left ${summary.left} (and ${summary.leftChanges} swaps on written screens), errors ${summary.errors}, not restored ${summary.notRestored}; changes ${summary.before.changeInstances} → ${summary.after.changeInstances}, stale ${summary.before.staleInstances} → ${summary.after.staleInstances}; introduced by the write: ${summary.introduced}; not judged ${summary.notJudged[0]} → ${summary.notJudged[1]}${summary.notRead ? `; the audit after is not whole, so its counts prove nothing of what it left out: ${summary.notRead}` : ''}`);
         process.stdout.write(JSON.stringify({ summary, dry, write: out, after }, null, 1) + '\n');
-        if (summary.introduced || summary.notRestored || summary.errors || summary.notJudged[1] > summary.notJudged[0]) process.exitCode = 1;
+        if (runFailed(summary)) process.exitCode = 1;
       } else {
         const out = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state, write, exempt, findings, approved });
         process.stdout.write(JSON.stringify(out, null, 1) + '\n');

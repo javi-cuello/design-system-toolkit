@@ -21,7 +21,7 @@ import { toDtcgSnapshot } from "../../../tools/tokens/from-snapshot.mjs";
 // `held`: each copy the build left out, by "<collection>\0<name>", with its holder and the fix. `left`: the collections
 // with no modes, which hold no value, so the build cannot read them.
 function copiesOf(tokens) {
-  const all = Object.entries(tokens.collections || {}), read = ([, c]) => c && Array.isArray(c.modes);
+  const all = Object.entries(tokens.collections || {}), read = ([, c]) => c && Array.isArray(c.modes) && c.modes.length > 0;
   const collections = Object.fromEntries(all.filter(read)), left = all.filter((x) => !read(x)).map(([n]) => n);
   const held = Object.fromEntries(toDtcgSnapshot({ collections }).deduped.map((x) => {
     const keyOf = (c, n) => (collections[c].keys || {})[n], key = keyOf(x.collection, x.variable);

@@ -10,7 +10,7 @@ Most files are libraries that other tools import. A few also run behind `bin/che
 
 ```sh
 # a trial: from a toolkit branch not on origin/main, every command that writes refuses a real project (trial.cjs);
-# copy the project's tracked files (every repo it spans; node_modules linked to the source's, never install there; no built Storybook) under ~/Projects/temp/trial/<branch>/ and run under the root this prints
+# copy the project's tracked files (every repo it spans; the source's node_modules cloned, so an install there stays there; no built Storybook) under ~/Projects/temp/trial/<branch>/ and run under the root this prints
 node tools/shared/trial.cjs copy <label>
 # a fresh root a land judges in: round-trip's reference copies frozen at their commits (bin/check and bin/land run it)
 node tools/shared/trial.cjs freeze [<base>]

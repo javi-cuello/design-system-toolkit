@@ -486,6 +486,11 @@ function specsApart(comps, names) {
   return { from, apart: names.filter((n) => { const a = spec(comps, n), b = spec(from, n); return a !== undefined && b !== undefined && a !== b; }) };
 }
 
+// installed packages, one folder's: cloned where the disk makes clones, each link kept as written
+function clonePackages(has, at) {
+  if (fs.existsSync(has) && fs.existsSync(path.dirname(at)) && !fs.existsSync(at)) fs.cpSync(real(has), at, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+}
+
 function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const branch = standing().branch;
@@ -541,13 +546,20 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
       fs.copyFileSync(from, path.join(to, f), fs.constants.COPYFILE_FICLONE);
     }
   }
-  // (a trial builds with the packages its source has installed, linked: git tracks none, and every token build stopped
-  // there (report d9b57725). Never in a judged copy: a frozen root is committed, links and all)
+  // (a trial builds with the packages its source has installed: git tracks none, and every token build stopped there
+  // (report d9b57725). Cloned, never linked: a package manager run in the copy wrote through a link into the source's,
+  // and a workspace's own link, relative and kept as it is, now names the copy's package. Never in a judged copy, whose
+  // frozen root is committed)
   if (!judged && !committed) for (const [top, to] of tops) {
     const listed = git(top, 'ls-files', '-z', '--', 'package.json', '**/package.json');
     for (const f of (listed.stdout || '').split('\0').filter(Boolean)) {
-      const has = path.join(top, path.dirname(f), 'node_modules'), at = path.join(to, path.dirname(f), 'node_modules');
-      if (fs.existsSync(has) && fs.existsSync(path.dirname(at)) && !fs.existsSync(at)) fs.symlinkSync(real(has), at, 'dir');
+      clonePackages(path.join(top, path.dirname(f), 'node_modules'), path.join(to, path.dirname(f), 'node_modules'));
+    }
+    // (a project in a folder of a larger repo is served by the nearest packages above it, up to that repo's top)
+    const above = (git(top, 'rev-parse', '--show-toplevel').stdout || '').trim();
+    for (let up = real(top); above && up !== real(above) && inside(above, up) && !fs.existsSync(path.join(to, 'node_modules'));) {
+      up = path.dirname(up);
+      clonePackages(path.join(up, 'node_modules'), path.join(to, 'node_modules'));
     }
   }
   const doc = path.join(dest, path.relative(real(src), real(where.doc)));

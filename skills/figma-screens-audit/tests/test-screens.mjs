@@ -239,10 +239,21 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
     // (report 26562d0e: a file of screens with one component page came back clean, no screen read and nothing said)
     const mixed = { ...fig, root: { children: [...fig.root.children, link({ type: 'PAGE', name: 'Parts', id: 'PP', children: [n2('COMPONENT', 'Chip')] }, null)] } }, told = [];
     const one = await new AF('figma', sessionScript())(mixed), file = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(mixed), say: (m) => told.push(m) });
-    ok('a file of screens with a component page says that no screen was read, in one call and by --file; one without says nothing', one.screens === 0 && /page "Parts"/.test(one.asLibrary) && file.asLibrary === one.asLibrary && told.includes(one.asLibrary) && !('asLibrary' in whole) && !('asLibrary' in parted), JSON.stringify([one.asLibrary, file.asLibrary, told]));
+    ok('a file of screens with a component page says that no screen was read, in one call and by --file; one without says nothing', one.screens === 0 && /page "Parts"/.test(one.notRead) && file.notRead === one.notRead && told.includes(one.notRead) && !('notRead' in whole) && !('notRead' in parted), JSON.stringify([one.notRead, file.notRead, told]));
     // (the page made while the run read: the first screen is in, the rest are named, never "no screen was read")
     let at = 0; const late = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(++at > 2 ? mixed : fig), say: () => {} });
-    ok('--file: a component page made mid-run leaves the screens after it named as not read', late.screens === 1 && /^1 of 2 screens were not read \([^)]+\): .*page "Parts"/.test(late.asLibrary), JSON.stringify([late.screens, late.asLibrary]));
+    ok('--file: a component page made mid-run leaves the screens after it named as not read', late.screens === 1 && /^1 of 2 screens were not read \([^)]+\): .*page "Parts"/.test(late.notRead), JSON.stringify([late.screens, late.notRead]));
+    // (that page gone again by the last call, or a screen deleted: still named, by the screens read, not by the file's state)
+    at = 0; const passing = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(++at === 3 ? mixed : fig), say: () => {} });
+    ok('--file: a screen not read is named though no component page is left at the end', passing.screens === 1 && /^1 of 2 screens were not read \([^)]+\): gone from the file/.test(passing.notRead), JSON.stringify([passing.screens, passing.notRead]));
+    const asked = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), screens: ['gone:1'], exec, say: () => {} });
+    ok('--file: a screen asked for that the file no longer lists is named', asked.screens === 0 && /^1 of 1 screens were not read \(gone:1\)/.test(asked.notRead), JSON.stringify(asked.notRead));
+    // (one call: a component page added once its screens are read says nothing of them)
+    // (the page appears at the run's last look at the file, counted on a run without it)
+    let looks = 0, from = Infinity; const kids = fig.root.children, grown = { ...fig, root: { get children() { return ++looks >= from ? mixed.root.children : kids; } } };
+    await new AF('figma', sessionScript())(grown); from = looks; looks = 0;
+    const during = await new AF('figma', sessionScript())(grown);
+    ok('one call: screens read before a component page was added are never said to be unread', during.screens === 2 && looks === from && !('notRead' in during), JSON.stringify([during.screens, looks, during.notRead]));
   }
   // (screens.js read once a run: a file edited mid-run never mixes versions across its calls)
   const readFile = fs.readFileSync; let reads = 0;
