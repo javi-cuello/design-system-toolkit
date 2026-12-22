@@ -5,7 +5,7 @@
  * stylesheet with it, its values named as the token build names them, and the
  * contract editor's preview draws its sketch with it, its values resolved.
  *
- *   declarations(e, at, names) → { decls: [[property, value, note?]], unread: [field] }
+ *   declarations(e, at, names) → { decls: [[property, value, note?]], unread: [field], unstated? }
  *   e      a part's fields, as the contract's anatomy (or a variant layer's set) holds them
  *   at     { root, holds, row, flow, anchors }: the outer box, a part that lays out children, whether the part's
  *          parent lays them out in a row (fill along it is flex, across it stretch), whether it sits in that
@@ -18,12 +18,14 @@
  * The mapping is figma-handoff's (knowledge/code/figma-handoff.md, auto layout to flex and grid; strokes) and
  * code-standard's: a length in rem and a radius, stroke or shadow offset in px (code-standard rule 54), a stroke in the CSS
  * that takes the room Figma's takes (code-standard rule 63), a literal carrying its reason (code-standard rule 22). What the contract says
- * that CSS cannot (an image fill) is returned in `unread`, never dropped quietly.
+ * that CSS cannot (an image fill) is returned in `unread`, never dropped quietly; a value the contract does not record is
+ * there too, and in `unstated`, the shape every translator counts its gaps in (derive.cjs): { gaps: [{ at, kind, why }],
+ * assisted }, `at` the field, only where there is one. Nothing here is guessed, so `assisted` is empty.
  */
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -118,7 +120,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility;
   if (names && names.at && e && e.collections) names = names.at(e.collections);
-  const decls = [], unread = [];
+  const decls = [], unread = [], gaps = [];
+  // (a value the contract does not record: a gap in the one shape, `unstated`, beside its line in `unread`)
+  const lack = (at, why) => { unread.push(`${at} (${why})`); gaps.push({ at, kind: 'not-recorded', why }); };
+  // (what a paint's reader could not write, on the field asked: a fact nothing records is a gap, the rest CSS's own limit)
+  const unpainted = (us, field = 'background') => { for (const u of us) { const why = UNRECORDED_PAINT.find((w) => u === `background (${w})`); if (why) lack(field, why); else unread.push(u.replace(/^background/, field)); } };
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
   // a value as a length: a token by its custom property, a number in rem (or px where it must not scale)
   const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(6)}px` : rem(v)) : undefined);
@@ -158,7 +164,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       const xs = g[k];
       const track = (t) => (t.type === 'FIXED' && typeof t.value === 'number' ? len(t.value) : t.type === 'FLEX' && typeof t.value === 'number' ? `minmax(0, ${t.value}fr)` : t.type === 'HUG' ? 'fit-content(100%)' : undefined);
       if (Array.isArray(xs) && xs.length && xs.length === count && xs.every((t) => t && track(t))) put(prop, xs.map(track).join(' '), xs.some((t) => t.type === 'FIXED' && literal(t.value)) ? NOTE : undefined);
-      else unread.push(`layout.grid.${k} (${!Array.isArray(xs) || !xs.length ? 'none recorded' : xs.length !== count ? `${xs.length} sizes for ${count} tracks` : 'a track whose size the design does not state'})`);
+      else lack(`layout.grid.${k}`, `${!Array.isArray(xs) || !xs.length ? 'none recorded' : xs.length !== count ? `${xs.length} sizes for ${count} tracks` : 'a track whose size the design does not state'}`);
     }
     // (a gap below 0, which no CSS gap says, css-align-3 §8.1: said, never written)
     for (const [k, prop] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (g[k] !== undefined) { if (belowZero(g[k], below)) unread.push(`layout.grid.${k} (below 0: no CSS gap says it)`); else put(prop, len(g[k]), literal(g[k])); }
@@ -279,7 +285,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (vector) { put('fill', bg === undefined ? 'none' : raw(bg) ? bg : names.token(bg), raw(bg) ? NOTE : undefined); const rule = ((e.paths || [])[0] || {}).windingRule; if (rule === 'EVENODD' || rule === 'NONZERO') put('fill-rule', rule.toLowerCase()); }
   const fill = vector ? { value: undefined, unread: [] } : fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) ? f : names.token(f)));
   put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
-  unread.push(...fill.unread);
+  unpainted(fill.unread);
   const color = take('color');
   // (a colour with no variable written as itself, as a fill's is: never as a token of its name)
   if (typeof color === 'string') put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
@@ -288,7 +294,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // back as the list by from-code's fillsFromCss
   else if (Array.isArray(color) && color.length > 1 && bg === undefined) {
     const f = fillCss(color, { w: e.width, h: e.height }, (c) => (raw(c) ? c : names.token(c)));
-    unread.push(...f.unread);
+    unpainted(f.unread);
     if (f.value) { put('background', f.value, color.some((c) => raw(c)) ? NOTE : undefined); put('background-clip', 'text'); put('color', 'transparent'); }
   }
 
@@ -332,7 +338,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (!clip && !mask) unread.push(`paths (${painted ? 'a clip would cut its stroke or shadow' : 'an open path, or one in a box of no set size'})`);
   }
   if (vertexRadii && !cornersDrawn) unread.push('vertexRadii (corners no arc in a clip or mask draws)');
-  if (radius === 'mixed' && !cornersDrawn) unread.push('radius (mixed corners, unrecorded)');
+  if (radius === 'mixed' && !cornersDrawn) lack('radius', 'mixed corners, unrecorded');
 
   // a stroke in the channel that takes the room Figma's takes (code-standard rule 63)
   // a stroke with no paint draws nothing, whatever its weight
@@ -348,7 +354,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     else {
       put('stroke', raw(b.color) ? b.color : names.token(b.color), raw(b.color) ? NOTE : undefined);
       // (its weight as recorded: none recorded, none written and said, never 1 taken for it)
-      if (b.width == null) unread.push('border (a stroke whose weight the contract does not record)');
+      if (b.width == null) lack('border', 'a stroke whose weight the contract does not record');
       else put('stroke-width', len(b.width, true), literal(b.width));
       if (b.cap === 'round' || b.cap === 'square') put('stroke-linecap', b.cap);
       // (Figma's NONE is SVG's butt, its default: nothing written)
@@ -357,7 +363,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // (Figma's MITER is SVG's default: nothing written)
       else if (b.join && b.join !== 'miter') unread.push(`border.join (${b.join}: no one SVG line join draws it)`);
       if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '));
-      else if (b.dash) unread.push('border.dash (no pattern recorded)');
+      else if (b.dash) lack('border.dash', 'no pattern recorded');
     }
   }
   // an angular gradient stroke: a conic ring on the part's ::after where the caller draws one (rules.mjs angularRingCss),
@@ -381,12 +387,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (ch === 'gradient') {
     const g = gradientStroke(e, (f) => (raw(f) ? f : names.token(f)));
     // (a stop whose colour names no token leaves gradientCss saying nothing: said here, the border never dropped silently)
-    if (!g.value) unread.push(...(g.unread.length ? g.unread.map((u) => u.replace(/^background/, 'border')) : ['border (a gradient stroke a stop of which names no colour)']));
+    if (!g.value) { if (g.unread.length) unpainted(g.unread, 'border'); else lack('border', 'a gradient stroke a stop of which names no colour'); }
     else if (gradientShape(e)) { put('border', `${len(Array.isArray(b.width) ? b.width[0] : b.width, true)} solid transparent`); put('border-image', `${g.value} 1`); }
     else unread.push('border (a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner)');
   }
   // (a side drawn whose weight nothing records: said, never drawn at a width taken for it)
-  else if (ch && strokeWidths(b).some((x, i) => x == null && (b.sides ? !!b.sides[SIDES[i]] : true))) unread.push('border (a stroke whose weight the contract does not record)');
+  else if (ch && strokeWidths(b).some((x, i) => x == null && (b.sides ? !!b.sides[SIDES[i]] : true))) lack('border', 'a stroke whose weight the contract does not record');
   else if (ch) {
     // (which channel is strokeChannel's; the widths as it reads them)
     const widths = strokeWidths(b);
@@ -442,7 +448,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const shadow = take('shadow');
   // (a shadow an instance clears, `none` (rules.mjs CLEARED): none drawn, unless a ring is)
   if (shadow === CLEARED && !rings.length) put('box-shadow', 'none');
-  if (shadow === 'literal') unread.push('shadow (an effect with no style)');
+  if (shadow === 'literal') lack('shadow', 'an effect with no style');
   else if (typeof shadow === 'string' && shadow !== CLEARED) rings.push(names.token(shadow));
   // an effect with no style whose values the snapshot records (derive's `{ layers }`): each shadow a box-shadow layer in
   // the order Figma lists them, inset for an inner one, its offset, blur and spread in px (code-standard rule 54), its
@@ -509,10 +515,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const position = take('position'), at = take('absolute'), cons = take('constraints'), unplaced = take('placeUnrecorded');
   // (a part placed at a point here no tree records in its variant's frame, derive's placeUnrecorded: out of the flow, at
   // no inset, and said, never a point guessed)
-  if (unplaced) { put('position', 'absolute'); unread.push('absolute (placeUnrecorded: no tree records its point here, so no inset is written)'); }
+  if (unplaced) { put('position', 'absolute'); lack('absolute', 'placeUnrecorded: no tree records its point here, so no inset is written'); }
   // (out of the flow with neither constraints nor a point recorded: out of the flow at no inset, and said, never centred
   // as a guess; no-guess row 91)
-  else if ((position === 'absolute' || at) && !cons && !at) { put('position', 'absolute'); unread.push('constraints (none recorded, nor a point: no inset is written)'); }
+  else if ((position === 'absolute' || at) && !cons && !at) { put('position', 'absolute'); lack('constraints', 'none recorded, nor a point: no inset is written'); }
   else if (position === 'absolute' || at) {
     put('position', 'absolute');
     // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
@@ -531,6 +537,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     for (const [to, near, far, o, f, size, k, sides] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width', ['start', 'end']], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height', ['top', 'bottom']]]) {
       let [b0, b1] = sides.map(edge);
       if (to !== 'scale' && !(wholePx(b0) && wholePx(b1))) { unread.push(`absolute (its parent's border on the ${k === 'width' ? 'inline' : 'block'} axis is a token or not whole px: not taken off the insets here, which CSS measures inside it)`); b0 = b1 = 0; }
+      // (an offset the pin needs and the contract does not record: that inset is not written, and said, never 0 or the
+      // middle taken for it; toolkit-standard §D 15)
+      const [onear, ofar] = k === 'width' ? ['x', 'end'] : ['y', 'bottom'];
+      const lost = [...(o === undefined && to !== 'max' && to !== 'scale' ? [onear] : []), ...(f === undefined && (to === 'max' || to === 'stretch') ? [ofar] : [])];
+      for (const x of lost) lack(`absolute.${x}`, 'none recorded: no inset is written for it');
+      if (lost.length) { shift.push('0'); if (to === 'stretch') { if (o !== undefined) put(near, len(o - b0)); if (f !== undefined) put(far, len(f - b1)); } continue; }
       const off = len((o ?? 0) - b0), offFar = f !== undefined ? len(f - b1) : null;
       // (on the inline axis by its direction's sign, as its inset is logical and translate physical: rules.mjs CENTRE_SHIFT)
       shift.push(to === 'center' ? (k === 'width' ? CENTRE_SHIFT : '-50%') : '0');
@@ -548,9 +560,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
         if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len, b0, b1));
         else { const d = +((typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0) + (b1 - b0) / 2).toFixed(2); put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
       }
-      else if (to === 'max') put(far, offFar ?? len(-b1));
+      else if (to === 'max') put(far, offFar);
       // pinned to both edges, it takes its size from them
-      else if (to === 'stretch') { put(near, off); put(far, offFar ?? len((o ?? 0) - b1)); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
+      else if (to === 'stretch') { put(near, off); put(far, offFar); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
       // scaled with its parent: CSS has no such constraint, and its synonym (rules.mjs SCALE) is a share of the parent,
       // its offset and its size each a percentage of the parent's size
       else if (to === 'scale') {
@@ -581,7 +593,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     put('font-size', len(own.size), TEXT_NOTE); put('line-height', own.lineHeight ? len(own.lineHeight) : 'normal', own.lineHeight ? TEXT_NOTE : undefined); put('font-weight', String(own.cssWeight), TEXT_NOTE);
     if (own.italic) put('font-style', 'italic');
   }
-  else if (ts === 'literal' || ts === 'mixed') unread.push(`typography (a text with ${ts === 'mixed' ? 'several styles' : 'no style'}, whose values the contract does not hold)`);
+  else if (ts === 'literal' || ts === 'mixed') lack('typography', `a text with ${ts === 'mixed' ? 'several styles' : 'no style'}, whose values the contract does not hold`);
   else if (looksLikeValue(ts)) unread.push(`typography (${ts}: values no form writes)`);
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)
@@ -674,7 +686,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
 
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)
   for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(k);
-  return { decls, unread, ...(before.length && { before }), ...(after.length && { after }) };
+  return { decls, unread, ...(gaps.length && { unstated: { gaps, assisted: {} } }), ...(before.length && { before }), ...(after.length && { after }) };
 }
 
 /* The kinds that hold parts: a container, and a slot, which Figma draws as a frame holding its default contents. */

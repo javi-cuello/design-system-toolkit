@@ -453,4 +453,18 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
   const lib = { props: { title: { type: 'string', figma: 'Title' } } };
   const drawnBoth = { props: { Title: { type: 'boolean', figma: 'Title' }, TitleText: { type: 'string', figma: 'Title' } } }, drawnBool = { props: { Title: { type: 'boolean', figma: 'Title' } } };
   ok('a combination\'s prop is the drawing\'s of its own type and spelling: a boolean of the same name is never the string, nor one in another case', JSON.stringify(inWordsOf(lib, drawnBoth)({ title: 'a' })) === '{"TitleText":"a"}' && JSON.stringify(inWordsOf(lib, drawnBool)({ title: 'a' })) === '{"title":"a"}' && JSON.stringify(inWordsOf(lib, { props: { T: { type: 'string', figma: 'TITLE' } } })({ title: 'a' })) === '{"title":"a"}'); }
+// (a field the contract leaves out is a gap in the one shape, never a value taken for it: toolkit-standard §D 15)
+{ const names = { token: (x) => `var(--${x})`, textStyle: () => [] };
+  const say = (o) => declarations({ kind: 'container', width: 10, height: 10, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 1, y: 2 }, ...o }, {}, names);
+  const at = (r) => ((r.unstated || {}).gaps || []).map((g) => g.at).join(), has = (r, p) => r.decls.some(([k]) => k === p);
+  const cases = [
+    [{ absolute: { y: 2 } }, 'absolute.x', 'inset-inline-start'], [{ absolute: { x: 1 } }, 'absolute.y', 'inset-block-start'],
+    [{ constraints: { horizontal: 'max', vertical: 'min' } }, 'absolute.end', 'inset-inline-end'],
+    [{ constraints: { horizontal: 'min', vertical: 'stretch' } }, 'absolute.bottom', 'inset-block-end'],
+    [{ constraints: { horizontal: 'center', vertical: 'min' }, absolute: { y: 2 } }, 'absolute.x', 'inset-inline-start'],
+    [{ border: { color: 'Line/x' } }, 'border', 'border-width'], [{ background: ['IMAGE'] }, 'background', 'background'],
+  ];
+  const wrong = cases.filter(([o, field, prop]) => { const r = say(o); return at(r) !== field || has(r, prop) || !r.unread.some((u) => u.startsWith(`${field} (`)); });
+  ok('a field the contract does not record (an inset, a stroke\'s weight, an image\'s scale mode) is a gap, its property not written; a paint CSS cannot draw is none, nor is a whole part',
+    !wrong.length && !say({}).unstated && !say({ background: ['VIDEO'] }).unstated && say({ background: ['VIDEO'] }).unread.length === 1, JSON.stringify(wrong)); }
 console.log(`${n}/${n} passed`);

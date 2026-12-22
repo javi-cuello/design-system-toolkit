@@ -73,6 +73,8 @@ export const disabledKey = (c, t = HOUSE) => {
 };
 // what a component placing another says of it: its place and size, nothing of its look
 const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position|inset.*|translate|rotate|scale|opacity|z-index|margin.*)$/;
+// the fields css.mjs names a gap at that PLACED's insets are written from
+const PLACE_FIELD = new Set(['constraints', 'absolute', 'absolute.x', 'absolute.y', 'absolute.end', 'absolute.bottom']);
 
 /* How the stylesheet names things: the component, its parts and its props, from the project's naming. */
 // a custom element's prefix: lower case, ending in the hyphen its name needs (ds-, my-ds-)
@@ -2302,7 +2304,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread, rooms, before, after } = declarations(e, { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, unstated, rooms, before, after } = declarations(e, { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -2343,7 +2345,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
-    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
+    // (a placed component's own fields are its own sheet's to say; where it is placed is this one's: PLACED)
+    const lacks = slotted || !unstated ? [] : e.kind === 'instance' && !unheld ? unstated.gaps.filter((g) => PLACE_FIELD.has(g.at)) : unstated.gaps;
+    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread, ...(lacks.length && { gaps: lacks }) };
     // (a layer css.mjs draws over the box, its blended shadow: the box's ::before)
     if (before) out[`${id}::before`] = { decls: new Map(before.map(([p, v]) => [p, { v }])), unread: [] };
     // (an angular gradient stroke css.mjs draws as a conic ring: the box's ::after)
@@ -2639,8 +2643,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const value = at(true)[entry.value], placeholder = at(false)[entry.placeholder];
     const put = (key, e, keep) => {
       if (!e) return;
-      const { decls, unread } = declarations(strip(e), { holds: false, row: box, grid: (a[entry.box].layout || {}).direction === 'grid' }, namesFor(t));
-      out[key] = { decls: new Map(decls.filter(([p]) => keep(p)).map(([p, v, note]) => [p, { v, note }])), unread };
+      const { decls, unread, unstated } = declarations(strip(e), { holds: false, row: box, grid: (a[entry.box].layout || {}).direction === 'grid' }, namesFor(t));
+      out[key] = { decls: new Map(decls.filter(([p]) => keep(p)).map(([p, v, note]) => [p, { v, note }])), unread, ...(unstated && { gaps: unstated.gaps }) };
     };
     put(entry.input, value, () => true);
     // (in a box a variant reorders, the input stands where its value text does, or the placeholder where that is drawn)
@@ -2881,7 +2885,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   const dflt = variantDefaults(c);
   const layers = [{ when: {} }, ...(c.variants || []).filter((v) => !v.combination), ...(c.variants || []).filter((v) => v.combination)]
     .map((v, i) => ({ v, i })).sort((x, y) => Object.keys(x.v.when || {}).length - Object.keys(y.v.when || {}).length || x.i - y.i).map((x) => x.v);
-  const rules = [], unread = new Map(), draw = drawnOnce(c);
+  const rules = [], unread = new Map(), gaps = new Map(), draw = drawnOnce(c);
   DRAWN_FOR.set(rules, { c, mains, t, draw });
   const whenOf = (v) => (v.combination ? { ...v.when } : Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => x !== dflt[k] || v.combination)));
   const swapped = swappedParts(layers.flatMap((v) => Object.keys(draw(c, { ...dflt, ...whenOf(v) }, mains, t))));
@@ -2892,8 +2896,11 @@ export function rulesOf(c, mains, t = HOUSE) {
     // (the parts a pointer state takes away here, hidden below)
     const gone = new Set(withTurns(c, sparingDrawn(c, pointerGone(c, full, dflt, mains, t, draw), draw.expand(c, full), mains)));
     const parts = {};
-    for (const [id, { decls, unread: u, back }] of Object.entries(now)) {
-      for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
+    for (const [id, { decls, unread: u, gaps: lacks = [], back }] of Object.entries(now)) {
+      // (what the contract does not record, by the part's own id: said apart from what CSS cannot say, and once)
+      for (const g of lacks) { const at = `${id.replace(EDGE, '')}.${g.at}`; gaps.set(`${at} (${g.why})`, { ...g, at }); }
+      const lacked = new Set(lacks.map((g) => `${g.at} (${g.why})`));
+      for (const f of u) { if (lacked.has(f)) continue; if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
       if (swapped.has(partOfKey(id))) continue;
       const given = cascadeOf(held, id);
       const own = new Map();
@@ -2934,7 +2941,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   }
   const lean = mergeAxes(c, rules);
   DRAWN_FOR.set(lean, { c, mains, t, draw });
-  return { rules: lean, unread };
+  return { rules: lean, unread, gaps: [...gaps.values()] };
 }
 /* The rules with each prop dropped from a condition where the rules that differ only in that prop's value all say the
    same: a part's look that only two props decide was one rule per combination of the others too (a component's 13,855;
@@ -3442,13 +3449,14 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
   return done;
 }
 
-/* The sheet and the tokens it could not name ({ css, missing }): said at the top of the sheet, where its other gaps
-   are, and by the command, which fails on them. */
+/* The sheet, the tokens it could not name and every fact the contract does not record ({ css, missing, unstated }): each
+   said at the top of the sheet. The command fails on a token not named, and counts the rest on stderr. `unstated` is the
+   one shape a translator counts its gaps in (derive.cjs), the tokens not named among them; nothing is guessed, so
+   `assisted` is empty. */
 export function sheetAndGaps(c, folder, opts = {}) {
-  const { out, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
-  if (!missing.size) return { css: out, missing };
-  const said = missingSaid(c.component, missing);
-  return { css: out.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`), missing };
+  const { out: { css, gaps }, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
+  const said = missingSaid(c.component, missing), all = [...gaps, ...[...missing.keys()].map((name, i) => ({ at: name, kind: 'token-collection', why: said[i] }))];
+  return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted: {} } };
 }
 /* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
    the physical shorthand's right is the design's end only left to right. One of fewer values is symmetric: as it was. */
@@ -3481,7 +3489,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
   if (Object.keys(library).length) c = openForeign(c, library);
-  const { rules, unread } = rulesOf(c, mains, settings);
+  const { rules, unread, gaps } = rulesOf(c, mains, settings);
   const lines = [`/* ${BANNER} */`];
   // (never a prop whose key code cannot use: no markup sets it, and no rule is written on it)
   const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => IDENT.test(k));
@@ -3502,6 +3510,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (the parts the markup draws whole as the project's own icon, `ownIcons`: said, as no rule names the layers under them)
   if (settings && (settings.ownIcons || []).length) lines.push(`/* Drawn whole as the project's own icon, so no rule for the layers under it: ${said(settings.ownIcons.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
+  if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
@@ -3699,7 +3708,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // across that the markup draws with its own style (to-markup addedOf: a layer of an instance drawn open)
   if (lines.some((l) => l.includes(CENTRE_SHIFT)) || centresAcross(c)) lines.splice(signAt, 0, `  ${INLINE_SIGNS}`);
   lines.push('}', '');
-  return lines.join('\n');
+  return { css: lines.join('\n'), gaps };
 }
 
 /* The settings a sheet for a project's markup is written, and its code read, under. A ring code cannot paint as its box's
@@ -3852,9 +3861,11 @@ if (isMain) (async () => {
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }
-    const { css, missing: unnamed } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: s, library, settingsOf, hooks: hooks.get(f) || [] });
+    const { css, missing: unnamed, unstated } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: s, library, settingsOf, hooks: hooks.get(f) || [] });
     // a token the build writes per collection that the stored spec gives none for: written invalid, said, and the run fails
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
+    const lacks = unstated.gaps.filter((g) => g.kind === 'not-recorded').length;
+    if (lacks) console.error(`to-code: ${f}: ${lacks} fact(s) the contract does not record, not written, named at the top of ${f}.css`);
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner

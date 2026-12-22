@@ -2238,12 +2238,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const be = boxEmpty(box), he = boxEmpty(half);
   ok('a placed instance stretched between numeric insets on both edges unsets its component\'s empty-only minimum on that axis, and only there',
     !!be && be.raw['min-inline-size'] === 'unset' && be.raw['min-block-size'] === 'unset' && !!he && he.raw['min-inline-size'] === 'unset' && !('min-block-size' in he.raw), JSON.stringify([be, he]));
-  // …and where the placement states one inset alone (a reading drops the far one), the sheet writes both sides from the
-  // stretch, so the minimum is unset there too; pinned to one side, one inset is written and the minimum stays (report bb0c76d2)
+  // …and where the placement states one inset alone, the far one is a gap, never the near one's value taken for it: one side
+  // is written, so the minimum stays, as it does pinned to one side (report bb0c76d2; toolkit-standard §D 15)
   const near = JSON.parse(JSON.stringify(box)); near.anatomy.ring.constraints.vertical = 'min'; near.anatomy.ring.absolute = { x: -4, y: -4 };
-  const ne = boxEmpty(near), nr = ruleAt(toCss(near, 'box', { naming, mains: (n) => (n === 'Ring' ? ring : null) }), '.ds-box > .ds-box__ring');
-  ok('a placed instance stretched on an axis with its near inset alone stated, both sides written, unsets that empty-only minimum too, and only there',
-    'inset-inline-start' in nr && 'inset-inline-end' in nr && !('inset-block-end' in nr) && !!ne && ne.raw['min-inline-size'] === 'unset' && !('min-block-size' in ne.raw), JSON.stringify([nr, ne]));
+  const nearCss = toCss(near, 'box', { naming, mains: (n) => (n === 'Ring' ? ring : null) }), ne = boxEmpty(near), nr = ruleAt(nearCss, '.ds-box > .ds-box__ring');
+  ok('a placed instance stretched on an axis with its near inset alone stated has that side written and the far one named as a gap, its empty-only minimum kept',
+    'inset-inline-start' in nr && !('inset-inline-end' in nr) && !('inset-block-end' in nr) && !(ne && 'min-inline-size' in ne.raw) && /Not recorded by the contract, so not written \(1\): ring\.absolute\.end /.test(nearCss), JSON.stringify([nr, ne]));
 }
 // a placed component's root that is the part of the one holding it: where the holder's own base rule writes the property
 // on that part, its part rule (a child chain) always outweighs the root's own rule, so the root's hook is neither demanded
@@ -3619,7 +3619,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(derive(centredGroupSpec({ wideFlip: true, unconstrained: true })), 'panel');
   const at = sheetRules(css).filter((r) => /\[data-show-trail="false"\]\) > \.panel__group$/.test(r.sel)).map((r) => r.d)[0];
   ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a part placed nowhere recorded is drawn at no inset there, and said by name',
-    !!at && at['inset-inline-start'] === 'unset' && at['inset-block-start'] === 'unset' && /absolute \(placeUnrecorded[^)]*\) on group/.test(css), css); }
+    !!at && at['inset-inline-start'] === 'unset' && at['inset-block-start'] === 'unset' && /group\.absolute \(placeUnrecorded[^)]*\)/.test(css), css); }
 // report b423ea43: each run of a text's colours (to-markup's data-run spans) is coloured with its token by a child
 // combinator, at each combination; a combination of one colour hands the runs back to the text's; markup with no
 // spans, a project's own, draws as before (no rule but the runs' names a run)
@@ -3728,7 +3728,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const grid = (g) => toCss({ ...spec(), anatomy: { root: { kind: 'container', width: 800, height: 400, layout: { direction: 'grid', grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0, ...g } } } } }, 'board', naming);
   const none = grid({}), unfactored = grid({ columnSizes: [{ type: 'FLEX' }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] }), short = grid({ columnSizes: [{ type: 'HUG' }], rowSizes: [{ type: 'HUG' }] });
   ok('…tracks with no sizes, a FLEX track with no factor, or fewer sizes than tracks are not written, said',
-    !('grid-template-columns' in declaredAt(none, '.board')) && /Not written[^\n]*layout\.grid\.columnSizes \(none recorded\)/.test(none)
+    !('grid-template-columns' in declaredAt(none, '.board')) && /so not written[^\n]*layout\.grid\.columnSizes \(none recorded\)/.test(none)
     && !('grid-template-columns' in declaredAt(unfactored, '.board')) && declaredAt(unfactored, '.board')['grid-template-rows'] === 'fit-content(100%)' && /layout\.grid\.columnSizes \(a track whose size/.test(unfactored)
     && !('grid-template-columns' in declaredAt(short, '.board')) && /layout\.grid\.columnSizes \(1 sizes for 2 tracks\)/.test(short), [none, unfactored, short].join('\n'));
   const below = grid({ columnSizes: [{ type: 'HUG' }, { type: 'HUG' }], rowSizes: [{ type: 'HUG' }], columnGap: -4 });
@@ -3859,4 +3859,16 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css3 = toCss(base, 'msg', { naming: { kind: 'element', prefix: 'ds-' }, mains: mains3 });
   ok('a layer\'s own hide spares the element a swap sibling is drawn on at its combination, and a state-only hide reaching it is reset there',
     !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([data-type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
+// (the facts a contract does not record, counted in the sheet's banner and in the one shape: toolkit-standard §D 15)
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const c = { contract: 1, component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 40, height: 40 },
+    dot: { kind: 'container', parent: 'root', width: 4, height: 4, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 1 }, border: { color: '#ff0000' } },
+    ill: { kind: 'container', parent: 'root', width: 4, height: 4, background: ['VIDEO'] } }, variants: [{ when: { on: true }, set: { 'dot.background': '#00ff00' } }] };
+  const got = sheetAndGaps(c, 'pin', {}), at = got.unstated.gaps.map((g) => g.at).sort();
+  ok('a fact the contract does not record is a gap: not written, counted once in the banner whatever the variants, apart from what CSS cannot say, and returned in the one shape',
+    JSON.stringify(at) === '["dot.absolute.y","dot.border"]' && got.unstated.gaps.every((g) => g.kind === 'not-recorded' && g.why) && JSON.stringify(got.unstated.assisted) === '{}'
+    && /Not recorded by the contract, so not written \(2\): /.test(got.css) && /CSS cannot say it: background \(a video paint\) on ill\. /.test(got.css) && !/inset-block-start/.test(got.css), JSON.stringify(got.unstated) + got.css);
+  const whole = JSON.parse(JSON.stringify(c)); whole.anatomy.dot.absolute.y = 2; whole.anatomy.dot.border.width = 1;
+  const none = sheetAndGaps(whole, 'pin', {});
+  ok('a contract that records them has no gap, and its sheet says none', !none.unstated.gaps.length && !/Not recorded by/.test(none.css) && /inset-block-start: 0\.125rem/.test(none.css), none.css); }
 console.log(`${n} passed`);

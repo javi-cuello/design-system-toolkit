@@ -266,9 +266,9 @@ ok('an absolute layer in a parent whose stroke is a border is pinned from its ou
 ok('an absolute layer is pinned as its constraints say, at its offset; one filled across and capped sits where its parent aligns it', () => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'column', crossAlign: 'center' }, width: 800 },
     panel: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'column' }, width: 'fill', maxWidth: 556 },
-    head: { kind: 'container', parent: 'panel', order: 0, layout: { direction: 'row' }, position: 'absolute', constraints: { horizontal: 'stretch', vertical: 'min' } },
+    head: { kind: 'container', parent: 'panel', order: 0, layout: { direction: 'row' }, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
     ring: { kind: 'graphic', parent: 'panel', order: 3, width: 89, height: 44, position: 'absolute', absolute: { x: -4, y: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } },
-    foot: { kind: 'container', parent: 'panel', order: 1, layout: { direction: 'row' }, position: 'absolute', constraints: { horizontal: 'center', vertical: 'max' } },
+    foot: { kind: 'container', parent: 'panel', order: 1, layout: { direction: 'row' }, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'center', vertical: 'max' } },
     badge: { kind: 'graphic', parent: 'panel', order: 4, width: 8, height: 8, position: 'absolute', absolute: { x: 71, y: 2, end: 2 }, constraints: { horizontal: 'max', vertical: 'min' } },
     wide: { kind: 'graphic', parent: 'panel', order: 5, position: 'absolute', absolute: { x: -2, y: -6, end: -10, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } },
     spin: { kind: 'container', parent: 'panel', order: 2, layout: { direction: 'row' }, position: 'absolute' } };
@@ -278,7 +278,8 @@ ok('an absolute layer is pinned as its constraints say, at its offset; one fille
   // its far offsets the contract's, where it gives them: from the end, and stretched unevenly
   assert.deepEqual([badge.right, badge.left, badge.top], ['2px', undefined, '2px']);
   assert.deepEqual([wide.left, wide.right, wide.top, wide.bottom], ['-2px', '-10px', '-6px', '0']);
-  assert.deepEqual([ring.left, ring.right, ring.top, ring.bottom, ring.width, ring.height], ['-4px', '-4px', '-4px', '-4px', undefined, undefined]);
+  // (a far side the contract does not record is not drawn as the near one's: the layer keeps its size, toolkit-standard §D 15)
+  assert.deepEqual([ring.left, ring.right, ring.top, ring.bottom, ring.width, ring.height], ['-4px', undefined, '-4px', undefined, '89px', '44px']);
   assert.deepEqual([head.left, head.right, head.top, head.bottom, head.translate], ['0', '0', '0', undefined, undefined]);
   assert.deepEqual([foot.left, foot.bottom, foot.top, foot.translate], ['50%', '0', undefined, '-50% 0']);
   // (no constraints nor a point recorded: out of the flow at no inset, and said, never centred: NG-b, toolkit-standard §D 15)

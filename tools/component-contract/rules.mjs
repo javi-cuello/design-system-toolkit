@@ -816,7 +816,7 @@ export function gradientCss(g, box, colour) {
   if (!g || g.type !== 'GRADIENT_LINEAR' || !Array.isArray(g.stops) || !g.stops.length) return { unread: ['background (a gradient other than linear)'] };
   const [a, b, c] = Array.isArray(g.transform) ? g.transform[0] : [null, null, null];
   let deg;
-  if (a === null) { if (g.angle % 90 !== 0) return { unread: ['background (a diagonal gradient recorded without its transform)'] }; deg = g.angle; }
+  if (a === null) { if (g.angle % 90 !== 0) return { unread: [`background (${NO_TURN})`] }; deg = g.angle; }
   // (along an axis exactly, the same angle on any box; a handle near an axis, not on it, is a diagonal and takes the box's
   // sizes below, never snapped to the axis: no-guess row 89)
   else if (a === 0 || b === 0) deg = (Math.atan2(a, -b) * 180) / Math.PI;
@@ -834,6 +834,9 @@ export function gradientCss(g, box, colour) {
 }
 // a clear one-pixel image: an image layer's place held until the project gives the image
 export const CLEAR = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=")';
+/* The reasons a paint is not written that are a fact nothing records, not one CSS cannot say: css.mjs counts them apart. */
+const NO_MODE = 'an image fill whose scale mode the snapshot does not record', NO_NAME = 'a variable the snapshot could not name', NO_TURN = 'a diagonal gradient recorded without its transform';
+export const UNRECORDED_PAINT = [NO_MODE, NO_NAME, NO_TURN];
 export function fillCss(fills, box, colour) {
   const layers = [], unread = [];
   const list = [].concat(fills ?? []);
@@ -843,7 +846,7 @@ export function fillCss(fills, box, colour) {
     if (typeof f === 'string' && f.startsWith('IMAGE')) {
       // (its scale mode as recorded; none recorded, no size taken for it: said, no-guess row 91)
       const how = f.split(':')[1];
-      if (!how) { unread.push('background (an image fill whose scale mode the snapshot does not record)'); return; }
+      if (!how) { unread.push(`background (${NO_MODE})`); return; }
       // (Figma's FILL is CSS's cover, FIT contain, TILE a repeat; a crop, placed by a transform the snapshot does not
       // record, and any other mode, no size of CSS's said for it: refused, said; no-guess review)
       const size = { FILL: 'center / cover no-repeat', FIT: 'center / contain no-repeat', TILE: 'repeat' }[how];
@@ -853,7 +856,7 @@ export function fillCss(fills, box, colour) {
     }
     // a paint the snapshot names by its type (a radial, angular or diamond gradient, a video, a pattern) or a variable
     // it could not resolve is no colour to say
-    if (typeof f === 'string' && /^(GRADIENT_|VIDEO|PATTERN|EMOJI|VariableID:)/.test(f)) { unread.push(`background (${f.startsWith('VariableID:') ? 'a variable the snapshot could not name' : `a ${f.toLowerCase().replace(/_/g, ' ')} paint`})`); return; }
+    if (typeof f === 'string' && /^(GRADIENT_|VIDEO|PATTERN|EMOJI|VariableID:)/.test(f)) { unread.push(`background (${f.startsWith('VariableID:') ? NO_NAME : `a ${f.toLowerCase().replace(/_/g, ' ')} paint`})`); return; }
     if (typeof f === 'string') { const v = colour(f); if (v == null) return; layers.unshift(i === 0 ? v : `linear-gradient(${v}, ${v})`); return; }
     const g = gradientCss(f, box, colour);
     unread.push(...g.unread);

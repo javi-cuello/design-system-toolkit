@@ -74,14 +74,14 @@
         "contract",
         "library"
       ],
-      "count": null,
+      "count": "the sheet's `unstated`: { gaps, assisted }, counted in its banner and a line per component on stderr",
       "gapTests": {
+        "contract": "tools/component-contract/test-to-code.mjs#a fact the contract does not record is a gap: not written, counted once in the banner whatever the variants, apart from what CSS cannot say, and returned in the one shape",
         "library": "tools/component-contract/test-to-code.mjs#…and a button, a Selected and a Placeholder with a Value are never taken by their names: each drawn without, its setting named"
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#to-code.mjs: the same contracts give the same stylesheets",
-      "owed": {
-        "count": "a count in the stylesheet's banner",
-        "contract": "a test that a fact missing from the contract is a gap"
+      "paid": {
+        "shape": "tools/component-contract/test-to-code.mjs#a fact the contract does not record is a gap: not written, counted once in the banner whatever the variants, apart from what CSS cannot say, and returned in the one shape"
       },
       "turns": "contract → CSS"
     },
@@ -91,12 +91,13 @@
       "sources": [
         "contract"
       ],
-      "count": "the `unread` list it returns",
-      "gapTests": {},
+      "count": "a part's `unstated`: { gaps, assisted }, each gap in its `unread` list too",
+      "gapTests": {
+        "contract": "tools/component-contract/test-rules.mjs#a field the contract does not record (an inset, a stroke's weight, an image's scale mode) is a gap, its property not written; a paint CSS cannot draw is none, nor is a whole part"
+      },
       "sameOutput": "tools/component-contract/test-same-output.mjs#css.mjs: the same part gives the same declarations",
-      "owed": {
-        "shape": "the count in the one shape (`unstated`) in its callers",
-        "contract": "a test that a missing field is a gap"
+      "paid": {
+        "shape": "tools/component-contract/test-rules.mjs#a field the contract does not record (an inset, a stroke's weight, an image's scale mode) is a gap, its property not written; a paint CSS cannot draw is none, nor is a whole part"
       },
       "turns": "a contract part's fields → CSS declarations"
     },
