@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/*
+ * Bounds and waivers moved with no dated reason (toolkit-standard §D 0): a check is loosened by one number or one more
+ * entry, and only a dated reason beside it tells a ruling from a convenience.
+ *
+ *   node tools/toolkit-check/widened.mjs                       each one: where it is and what it lacks
+ *   node tools/toolkit-check/widened.mjs --count [--items] [--root <dir>]   how many lack a dated reason, of all
+ *
+ * A bound: a named number of a tool's code (test-constants.mjs DECL, or a line of numbers under one name), read as it
+ * stands and followed back through git to the commit that last changed its value, into the file it came from where one
+ * commit moved it. Changed, it needs a comment on its line or directly above whose date is no older than the change, or
+ * younger than the value before it. Which way is wider no line says, so a tightening is held to it too.
+ * A waiver: an entry with a `reason`, or in a list named waivers, exceptions, allowed or exempt, in a JSON file that is
+ * no fixture or sample. It needs a date and a reason, and what it covers may not grow after its date.
+ * Not opened: a number with no name, an object of numbers over several lines, a number in a data file, shell and Python.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { DECL, bare } from './test-constants.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const NUMBERS = /^(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*(\{\s*(?:(?:[\w$]+|'[^']*'|"[^"]*")\s*:\s*[-+\d.][\d_.e\s*/()+-]*,?\s*)+\}|\[\s*(?:[-+\d.][\d_.e\s*/()+-]*,?\s*)+\]);/;
+const DATE = /\b20\d\d-\d\d-\d\d\b/g, NOT_OURS = /(^|\/)(test-[^/]+|tests?|node_modules|vendor|fixtures?|sample)(\/|$)|\.min\.js$/;
+const LISTS = new Set(['waivers', 'exceptions', 'allowed', 'exempt']);
+const git = (root, args, input) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', input, maxBuffer: 1 << 29, stdio: ['pipe', 'pipe', 'inherit'] });
+const comment = (l) => /^\s*(\/\/|\/?\*)/.test(l) || /\*\/\s*$/.test(l);
+const unit = (name) => !bare(`const ${name} = 1;`).length; // (a unit or a version says itself, by its owner's rule)
+
+/* The named numbers a line declares: [[name, value]]. */
+export function numbersOf(line) {
+  const o = NUMBERS.exec(line), m = !o && DECL.exec(line);
+  const all = o ? [[o[1], o[2]]] : m ? m[1].split(/,\s*(?=[A-Z])/).map((d) => [d.slice(0, d.indexOf('=')).trim(), d.slice(d.indexOf('=') + 1)]) : [];
+  return all.filter(([n]) => !unit(n)).map(([n, v]) => [n, v.replace(/[\s_]/g, '')]);
+}
+/* A file's: [{ name, value, said }], `said` the comment on its line and above the run of numbers it sits in. */
+export function boundsOf(text) {
+  const lines = text.split('\n');
+  return lines.flatMap((l, i) => numbersOf(l).map(([name, value]) => {
+    let j = i - 1, said = l.includes('//') || l.includes('/*') ? l : '';
+    while (j >= 0 && (DECL.test(lines[j]) || NUMBERS.test(lines[j]))) j--;
+    while (j >= 0 && comment(lines[j])) said += `\n${lines[j--]}`;
+    return { name, value, said };
+  }));
+}
+/* git's log of the lines that declare a number, newest first → [{ day, gone, come }], each a Map of file → Map of name → value. */
+function changes(root) {
+  const log = git(root, ['log', '-p', '-U0', '--no-renames', '--no-ext-diff', '--no-color', '--format=%x00%as', '-G^(export +)?const +[A-Z][A-Z0-9_]* *= *[-+({[0-9]', 'HEAD', '--', '*.mjs', '*.cjs', '*.js']);
+  return log.split('\0').filter((c) => c.trim()).map((c) => {
+    const at = { gone: new Map(), come: new Map(), day: c.slice(0, 10) }; let from = '', to = '';
+    for (const l of c.split('\n')) {
+      if (l.startsWith('--- ')) from = l.slice(6).trim();
+      else if (l.startsWith('+++ ')) to = l.slice(6).trim();
+      else if (/^[-+](export|const)\b/.test(l)) for (const [n, v] of numbersOf(l.slice(1))) { const side = l[0] === '-' ? at.gone : at.come, f = l[0] === '-' ? from : to; if (!side.has(f)) side.set(f, new Map()); side.get(f).set(n, v); }
+    }
+    return at;
+  });
+}
+/* When a number last changed value → { day, was, since } (since: the day the value before it was set), or null: never. */
+export function lastChange(log, file, name) {
+  let hit = null;
+  for (const c of log) {
+    const now = c.come.get(file)?.get(name);
+    if (now === undefined) continue;
+    let was = c.gone.get(file)?.get(name);
+    // written here for the first time: moved, where this commit took it out of one other file
+    if (was === undefined) { const from = [...c.gone].filter(([f, m]) => m.has(name) && !c.come.get(f)?.has(name)); if (from.length === 1) { file = from[0][0]; was = from[0][1].get(name); } }
+    if (hit && was !== now) return { ...hit, since: c.day };
+    if (was === undefined) return hit;
+    if (was !== now) hit = { day: c.day, was, since: '' };
+  }
+  return hit;
+}
+const dated = (said, change) => (said.match(DATE) || []).some((d) => d >= change.day || d > change.since);
+
+const leaves = (v) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (['date', 'reason', 'why', '_'].includes(k) ? [] : leaves(x))) : [String(v)]);
+/* A JSON file's waivers: [{ list, date, reason, covers }], those of one list, date and reason together. */
+export function waiversOf(text) {
+  const out = new Map();
+  (function walk(v, list, listed) {
+    if (Array.isArray(v)) for (const x of v) {
+      if (listed || (x && typeof x === 'object' && typeof x.reason === 'string')) {
+        const reason = x?.reason || x?.why || '', date = /^20\d\d-\d\d-\d\d$/.test(x?.date) ? x.date : (reason.match(DATE) || []).sort().at(-1) || '';
+        const key = JSON.stringify([list, x?.date ? date : '', reason || leaves(x)]), w = out.get(key) || { key, list, date, reason, covers: [] };
+        w.covers.push(...leaves(x)); out.set(key, w);
+      } else walk(x, list, false);
+    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k === 'lines' || k === 'paths' ? list : k, LISTS.has(k) || (listed && !Array.isArray(v)));
+  })(JSON.parse(text), '', false);
+  return [...out.values()];
+}
+/* Each revision of a file, oldest first: [{ day, text }]. */
+function revisions(root, file) {
+  const log = git(root, ['log', '--reverse', '--format=%H %as', 'HEAD', '--', file]).trim().split('\n').filter(Boolean).map((l) => l.split(' '));
+  const out = Buffer.from(git(root, ['cat-file', '--batch'], log.map(([h]) => `${h}:${file}\n`).join(''))), all = [];
+  for (let at = 0, i = 0; i < log.length; i++) {
+    const end = out.indexOf(10, at), size = Number(/ blob (\d+)$/.exec(out.subarray(at, end).toString())?.[1] ?? -1);
+    if (size < 0) { at = end + 1; continue; } // (the commit that took it away)
+    all.push({ day: log[i][1], text: out.subarray(end + 1, end + 1 + size).toString() }); at = end + 2 + size;
+  }
+  return all;
+}
+
+export function read(root) {
+  if (git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true') throw new Error(`${root} has no whole history, so no change can be dated`);
+  const tracked = git(root, ['ls-files', '-z']).split('\0').filter((f) => f && !NOT_OURS.test(f) && fs.existsSync(path.join(root, f)));
+  const text = (f) => fs.readFileSync(path.join(root, f), 'utf8'), log = changes(root), today = git(root, ['log', '-1', '--format=%as']).trim();
+  const items = [], why = [], push = (item, lack) => { items.push({ ...item, bad: lack ? 1 : 0 }); if (lack) why.push(`${item.file} · ${item.what}: ${lack}`); };
+  for (const file of tracked.filter((f) => /\.[mc]?js$/.test(f))) {
+    const seen = new Set(), src = text(file);
+    for (const b of boundsOf(src)) {
+      if (seen.has(b.name)) continue;
+      seen.add(b.name);
+      // (a value not committed yet changed on the tree's own day)
+      const head = log.find((c) => c.come.get(file)?.has(b.name))?.come.get(file).get(b.name), past = lastChange(log, file, b.name);
+      const change = head !== undefined && head !== b.value ? { day: today, was: head, since: past?.day || log.find((c) => c.come.get(file)?.has(b.name)).day } : past;
+      push({ file, what: b.name, text: b.name }, change && !dated(b.said, change) && `${change.was} → ${b.value} on ${change.day}, and the comment beside it has no date since`);
+    }
+  }
+  const bounds = items.length;
+  for (const file of tracked.filter((f) => f.endsWith('.json') && /"(reason|waivers|exceptions|allowed|exempt)"/.test(text(f)))) {
+    const now = waiversOf(text(file)), first = new Map();
+    if (now.some((w) => w.date && w.reason)) for (const r of revisions(root, file)) {
+      let was; try { was = waiversOf(r.text); } catch { continue; } // (a revision that never parsed holds no waiver)
+      for (const w of was) { if (!first.has(w.key)) first.set(w.key, new Map()); for (const c of w.covers) if (!first.get(w.key).has(c)) first.get(w.key).set(c, r.day); }
+    }
+    for (const w of now) {
+      const seen = first.get(w.key), began = seen && [...seen.values()].sort()[0];
+      const grew = seen ? w.covers.filter((c) => (seen.get(c) || today) > began && (seen.get(c) || today) > w.date) : [];
+      const name = w.reason || w.covers.join(' '), lack = !w.reason ? 'no reason' : !w.date ? 'no date' : grew.length ? `covers ${grew.length} more since its date, ${grew[0]} the first` : '';
+      push({ file, what: `${w.list} ${w.date} ${name.slice(0, 60)} #${crypto.createHash('sha256').update(w.key).digest('hex').slice(0, 6)}`, text: JSON.stringify(name).slice(1, -1) }, lack);
+    }
+  }
+  if (!bounds || !log.length) throw new Error(`no named number was read under ${root}`);
+  return { items, why, bounds };
+}
+
+const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
+  const { items, why, bounds } = read(countRoot(ROOT));
+  if (counting()) sayCount(items);
+  else console.log([...why, `${why.length} moved with no dated reason, of ${bounds} named numbers and ${items.length - bounds} waivers`].join('\n'));
+}

@@ -1,0 +1,81 @@
+// node --test tools/toolkit-check/test-widened.mjs — a bound or a waiver moved with a dated reason, and one moved without.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { boundsOf, numbersOf, waiversOf, read } from './widened.mjs';
+
+const SCRIPT = fileURLToPath(new URL('./widened.mjs', import.meta.url));
+const made = [];
+test.after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+/* A repo of commits, each { day, files }: null takes a file away. */
+function repo(...commits) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-widened-')); made.push(root);
+  const git = (day, ...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { env: { ...process.env, GIT_AUTHOR_DATE: `${day}T12:00:00Z`, GIT_COMMITTER_DATE: `${day}T12:00:00Z` } });
+  git('2026-01-01', 'init', '-q');
+  for (const { day, files } of commits) {
+    for (const [f, t] of Object.entries(files)) { if (t === null) fs.rmSync(path.join(root, f)); else { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), typeof t === 'string' ? t : JSON.stringify(t)); } }
+    git(day, 'add', '-A'); git(day, 'commit', '-qm', 'c');
+  }
+  return root;
+}
+const bad = (root) => read(root).items.filter((i) => i.bad).map((i) => i.what);
+const at = (day, text, file = 'a.mjs') => ({ day, files: { [file]: text } });
+
+test('a named number is read alone, in a run and as a line of numbers; a unit, a version and words are not', () => {
+  assert.deepEqual(numbersOf('export const A = 3, B = 4 * 1_000;'), [['A', '3'], ['B', '4*1000']]);
+  assert.deepEqual(numbersOf("const LIMITS = { words: 800, 'a-b': 2 };"), [['LIMITS', "{words:800,'a-b':2}"]]);
+  assert.deepEqual(numbersOf('const RUN = [1, 0.5];'), [['RUN', '[1,0.5]']]);
+  for (const l of ['const DAY = 24 * 3600;', 'const SCHEMA_VERSION = 2;', "const NAME = 'x3';", "const TAGS = { 0: 'cmap' };"]) assert.deepEqual(numbersOf(l), [], l);
+  assert.deepEqual(boundsOf('// one\n// two\nconst A = 1;\nconst B = 2; // three\nfoo();\nconst C = 3;').map((b) => b.said.split('\n').filter(Boolean).length), [2, 3, 0]);
+});
+test('a number never changed is sound, and one changed with no date, or an old one, is not', () => {
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'))), []);
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', 'const A = 2; // more fit'))), ['A']);
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1; // chosen 2026-01-02'), at('2026-02-02', 'const A = 2; // chosen 2026-01-02'))), ['A']);
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const L = { n: 1 };'), at('2026-02-02', 'const L = { n: 2 };'))), ['L']);
+});
+test('…and one with a date since the value before it is, on the line or above, whatever else changed after', () => {
+  for (const t of ['const A = 2; // measured 2026-02-02', '// measured 2026-02-01, the night before\nconst A = 2;']) assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', t), at('2026-03-02', `${t}\nconst B = 1;`))), [], t);
+});
+test('a number moved to another file keeps its past, and a change made in the move is one', () => {
+  const start = at('2026-01-02', 'const A = 1;'), wide = at('2026-02-02', 'const A = 2;');
+  assert.deepEqual(bad(repo(start, { day: '2026-03-02', files: { 'a.mjs': 'foo();', 'b.mjs': 'const A = 1;' } })), []);
+  assert.deepEqual(bad(repo(start, wide, { day: '2026-03-02', files: { 'a.mjs': null, 'b.mjs': 'const A = 2;' } })), ['A']);
+  assert.deepEqual(bad(repo(start, { day: '2026-03-02', files: { 'a.mjs': null, 'b.mjs': 'const A = 2;' } })), ['A']);
+});
+test('a change not committed yet is one', () => {
+  const root = repo(at('2026-01-02', 'const A = 1;'));
+  fs.writeFileSync(path.join(root, 'a.mjs'), 'const A = 9;');
+  assert.deepEqual(bad(root), ['A']);
+});
+
+const W = (o) => ({ waivers: [{ date: '2026-01-02', reason: 'r', cells: ['a'], ...o }] }), base = 'const A = 1;';
+const waived = (...ws) => read(repo(at('2026-01-01', base), ...ws.map(([day, w]) => ({ day, files: { 'w.json': w } })))).items.filter((i) => i.file === 'w.json').map((i) => i.bad);
+test('a waiver needs a date and a reason, in a field or in its words', () => {
+  assert.deepEqual(waived(['2026-01-02', W()]), [0]);
+  assert.deepEqual(waived(['2026-01-02', W({ date: undefined })]), [1]);
+  assert.deepEqual(waived(['2026-01-02', W({ date: undefined, reason: 'ruled 2026-01-02' })]), [0]);
+  assert.deepEqual(waived(['2026-01-02', W({ reason: undefined })]), [1]);
+  assert.deepEqual(waived(['2026-01-02', { exempt: { _: 'x', paths: ['a', 'b'] } }]), [1, 1], 'a bare name in such a list has neither');
+  assert.deepEqual(waiversOf(JSON.stringify({ checks: [{ why: 'x' }], gate: { reason: 'x' } })), [], 'a why elsewhere is no waiver');
+});
+test('what a waiver covers may shrink, and may not grow after its date', () => {
+  assert.deepEqual(waived(['2026-01-02', W({ cells: ['a', 'b'] })], ['2026-02-02', W()]), [0]);
+  assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'] })]), [1]);
+  assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'], date: '2026-02-02' })]), [0]);
+  assert.deepEqual(waived(['2026-01-01', W()], ['2026-01-02', W({ cells: ['a', 'b'] })]), [0], 'grown by its date');
+});
+test('the count says its items, and a tree with no number or no whole history fails', () => {
+  const run = (root, ...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { encoding: 'utf8' });
+  const root = repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', 'const A = 2;\nconst B = 1;'));
+  assert.equal(run(root, '--count').stdout, '1 of 2\n');
+  const none = run(repo(at('2026-01-02', 'foo();')), '--count');
+  assert.ok(none.status !== 0 && /no named number was read/.test(none.stderr) && !none.stdout, none.stdout);
+  const shallow = fs.mkdtempSync(path.join(os.tmpdir(), 'test-widened-')); made.push(shallow);
+  execFileSync('git', ['clone', '-q', '--depth', '1', `file://${root}`, `${shallow}/c`]);
+  assert.match(run(`${shallow}/c`, '--count').stderr, /no whole history/);
+});
