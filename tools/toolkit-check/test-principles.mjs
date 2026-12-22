@@ -131,6 +131,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     A1: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => !untruths.some((u) => x.owed?.[u])); t.owed = { ...t.owed, invents: 'planted' }; }),
     A2: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => x.gapTests?.[x.sources[0]]); t.owed = { ...t.owed, [t.sources[0]]: 'planted' }; delete t.gapTests[t.sources[0]]; }),
     A3: () => json('tools/component-contract/figma-facts.json', (d) => { d.facts.find((f) => f.status === 'checked').status = 'believed'; }),
+    A4: () => json('tools/component-contract/capabilities.json', (d) => { const id = before.A4.items.find((i) => !i.bad && i.what.endsWith(' css')).what.split(' ')[0], c = d.find((x) => x.id === id); delete c.cssSource; c.source = 'https://developers.figma.com/'; }),
     C1: () => { const job = JSON.parse(readFileSync(at('tools/toolkit-check/owned.json'), 'utf8')).owned.find((o) => o.names?.length); writeFileSync(at('tools/planted.mjs'), `export function ${job.names[0]}() {}\n`); },
     D1: () => { const tags = readTags(repo), t = tags.find((x) => x.legs.length === 1 && x.ids.length === 1 && before.D1.items.some((i) => i.what === `${x.legs[0]}:${x.ids[0]}`) && tags.filter((y) => y.legs.includes(x.legs[0]) && y.ids.includes(x.ids[0])).length === 1);
       writeFileSync(at(t.file), readFileSync(at(t.file), 'utf8').split('\n').filter((_, i) => i !== t.line - 1).join('\n')); },

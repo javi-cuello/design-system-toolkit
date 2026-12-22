@@ -132,6 +132,7 @@ line in the same commit.
   - `A1` no translator's entry owes an invented, guessed or assisted value, and one no longer owed names the test that shows it gone: `tools/toolkit-check/translators.mjs --count untruths`
   - `A2` every translator's entry names its count of what it could not read, the test that shows the one shape, and a removed-fact test for each source: `tools/toolkit-check/translators.mjs --count gaps`
   - `A3` every recorded fact about Figma or the browser is marked run, or names the facts it follows from, each settled: `tools/shared/facts.mjs --count`
+  - `A4` every feature the round trip lists names the official page that states its Figma side and the one that states its CSS side: `tools/component-contract/coverage.mjs --count sources`
   - Every named limit in the code says its source. *Checked:* `tools/toolkit-check/test-constants.mjs` "a named number with no source said".
   - no check (S3): 0 lists of outside facts typed in code rather than read from their versioned source
   - no check (S5): every value a converter writes traces to a source field, and one that does not is returned as a gap naming the missing fact

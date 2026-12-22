@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems } from './coverage.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -91,6 +91,11 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
 // a waiver excuses a feature from --check and never from the count
 { const one = [...all].find(([, c]) => c.family === 'capability')[0], of = (tags) => featureItems(classify(all, tags, [{ date: '2026-12-23', reason: 'x', cells: [one] }], undefined, { root, entries: {} }).covered, all).find((i) => i.what === one).bad;
   ok('a feature waived is counted as untested, and one a test covers is not', of([]) === 1 && of(tagsIn(`// covers ${one.split(':')[0]}: ${one.split(':')[1]}`, 'test-z.mjs')) === 0); }
+{ const FIGMA = 'https://developers.figma.com/docs/plugins/api/FrameNode/', CSS = 'https://www.w3.org/TR/css-align-3/', bad = (e) => sourceItems([{ id: 'x', relation: 'same', ...e }]).filter((i) => i.bad).map((i) => i.what).join();
+  ok('a feature is sourced once a page of each side\'s own maker is named', bad({ source: FIGMA, cssSource: CSS }) === '' && bad({ source: `${FIGMA} ${CSS}` }) === '');
+  ok('…a side with no page of its own is counted, and a page of another site is none', bad({ source: FIGMA }) === 'x css' && bad({ source: 'https://example.com/a', cssSource: CSS }) === 'x figma' && bad({}) === 'x figma,x css');
+  ok('…and a note that calls a side unverified counts it, whatever page is named; one that names no side counts both', bad({ source: FIGMA, cssSource: CSS, note: '(CSS side unverified: page not read)' }) === 'x css' && bad({ source: FIGMA, cssSource: CSS, note: 'Order unverified.' }) === 'x figma,x css');
+  ok('…and a feature one side alone has is asked for that side\'s page only', bad({ relation: 'figma-only', source: FIGMA }) === '' && bad({ relation: 'css-only', cssSource: CSS }) === ''); }
 // how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};
   for (const c of all.values()) if (c.family === 'scenario' && starts.includes(c.leg) && changesOf(c.leg).includes(c.id)) whole[`${c.leg}:${c.id}`] = { reaches: starts.filter((s) => s !== c.leg) };

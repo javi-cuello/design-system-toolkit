@@ -34,6 +34,7 @@
  *                                                        (startItems, tools/shared/count.mjs): changes with no test in one
  *                                                        start; starts whose change no test follows to one of the others
  *   node tools/component-contract/coverage.mjs --count features [--root <dir>]   each feature of Figma or CSS with no test on a tool it crosses
+ *   node tools/component-contract/coverage.mjs --count sources [--root <dir>]   each feature's side with no official page saying it
  *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
  *                                                        css-properties.json made again, by hand, from a new mdn-data
  */
@@ -240,6 +241,14 @@ export function startItems(covered, entries) {
 export const featureItems = (covered, all) => [...all].filter(([, c]) => c.family === 'capability')
   .map(([k, c]) => ({ file: 'tools/component-contract/capabilities.json', what: k, text: `"${c.id}"`, bad: +!covered.has(k) }));
 
+/* Each side a feature states, Figma's and CSS's, as items a count reads: bad while its entry (`source`, `cssSource`) gives
+   no page of the one who defines that side, or its note says that side is unverified, or says so of no
+   side by name. */
+const DEFINES = { figma: /https:\/\/(developers|help)\.figma\.com\//, css: /https:\/\/(www\.w3\.org|drafts\.csswg\.org|developer\.mozilla\.org)\// };
+export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => c.relation !== (side === 'figma' ? 'css-only' : 'figma-only'))
+  .map((side) => ({ file: 'tools/component-contract/capabilities.json', what: `${c.id} ${side}`, text: `"${c.id}"`,
+    bad: +(!DEFINES[side].test(`${c.source || ''} ${c.cssSource || ''}`) || (/unverified/i.test(c.note || '') && (!/(css|figma) side unverified/i.test(c.note) || new RegExp(`${side} side unverified`, 'i').test(c.note)))) })));
+
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
   const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
@@ -268,9 +277,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;
   if (at >= 0 && !/^S\d+[a-z]?$/.test(stage || '')) { console.error('--stage S<n>[a-z], e.g. S4b'); process.exit(2); }
   const root = counting(argv) ? countRoot(ROOT, argv) : ROOT, asked = counting(argv) ? argv[argv.indexOf('--count') + 1] : null;
-  if (counting(argv) && !['changes', 'sides', 'features'].includes(asked)) { console.error('--count changes|sides|features'); process.exit(2); }
+  if (counting(argv) && !['changes', 'sides', 'features', 'sources'].includes(asked)) { console.error('--count changes|sides|features|sources'); process.exit(2); }
   const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
-  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features]`); process.exit(2); }
+  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features|sources]`); process.exit(2); }
   let waivers, scenarios;
   try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console[asked ? 'error' : 'log'](`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
@@ -284,7 +293,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
-    sayCount(asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
+    sayCount(asked === 'sources' ? sourceItems(readJson(path.join(root, 'tools/component-contract/capabilities.json'))) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));
