@@ -802,5 +802,54 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   expect("an unjudged run raising it leaves it closed", [row().done, u.reopened], [true, 0]);
 }
 
+// Report f01da68f: a set renamed in Figma keeps its rows, its ruling and its notes; it used to get new open ones beside the done
+{
+  const base = { owner: "figma-components-audit", fileKey: "K", full: true, exhaustive: true, ran: ["tokens", "consistency", "naming"] };
+  const fill = (where, node, more) => Object.assign({ where, node, key: "tokens|fill|/A", rule: "tokens", check: "A has a raw fill colour", fix: ["A."], rec: ["Bind it."] }, more);
+  const run = (rec, scope, findings, more) => applyRows(rec, Object.assign({}, base, { scope, findings }, more), NOW);
+  const start = (f, was) => { const rec = { rows: {}, libraries: { K: { name: "Lib", metrics: {} } } }; run(rec, [f.where], [f]); Object.assign(Object.values(rec.rows)[0], was); return rec; };
+  const all = (rec) => Object.values(rec.rows);
+  const ruled = { done: true, verified: true, ruledAt: NOW, ruledOn: "2026-09-11", note: "Meant so." };
+
+  let rec = start(fill("_🚧 Accordion header", "1:1"), ruled);
+  let u = run(rec, ["_Accordion header"], [fill("_Accordion header", "1:1")]);
+  expect("a ruled row follows its set through a rename: one row, still done, its note and ruling kept",
+    [all(rec).length, u.added, u.reopened, all(rec)[0].done, all(rec)[0].note, all(rec)[0].ruledOn], [1, 0, 0, true, "Meant so.", "2026-09-11"]);
+  expect("…under the name it has now", all(rec)[0].where, "_Accordion header");
+  u = run(rec, ["_Accordion header"], [fill("_Accordion header", "1:1")]);
+  expect("…and the next run finds it there", [all(rec).length, u.added, all(rec)[0].done], [1, 0, true]);
+
+  rec = start(fill("Table - Header / Fill", "1:2"), { note: "Ask Ana." });
+  u = run(rec, ["Table - Column - Header / Fill"], [fill("Table - Column - Header / Fill", "1:2")]);
+  expect("an open row follows any rename by its node, and is not closed as gone", [all(rec).length, u.closed, all(rec)[0].done, all(rec)[0].note, all(rec)[0].where], [1, 0, false, "Ask Ana.", "Table - Column - Header / Fill"]);
+  u = run(rec, ["Table - Column - Header / Fill"], []);
+  expect("…so once fixed it closes as no longer raised", /no longer raises this/.test(all(rec)[0].verifyNote), true);
+
+  rec = start(fill("Tabs", "1:3", { key: "status-marker|missing|Tabs", rule: "naming" }), ruled);
+  u = run(rec, ["Tab list"], [fill("Tab list", "1:3", { key: "status-marker|missing|Tab list", rule: "naming" })]);
+  expect("a key that says the component's own name follows it too", [all(rec).length, all(rec)[0].done, all(rec)[0].key], [1, true, "status-marker|missing|Tab list"]);
+
+  const said = (where, key) => ({ where, key, rule: "consistency", check: "size starts at md where its family starts at sm", fix: ["A."], rec: ["Set it."] });
+  rec = start(said("_Calendar - Event type", "consistency|default|_Calendar - Event type|size"), ruled);
+  u = run(rec, ["Calendar - Event type"], [said("Calendar - Event type", "consistency|default|Calendar - Event type|size")]);
+  expect("with no node, a name that lost its marker or its underscore is the same component", [all(rec).length, u.added, all(rec)[0].done, all(rec)[0].where], [1, 0, true, "Calendar - Event type"]);
+  rec = start(said("_Calendar", "consistency|default|_Calendar|size"), ruled);
+  u = run(rec, ["_Calendar", "Calendar"], [said("Calendar", "consistency|default|Calendar|size")]);
+  expect("…unless the old name is still in the file: a private part and its public one are two", [all(rec).length, u.added], [2, 1]);
+  rec = start(said("_Calendar", "consistency|default|_Calendar|size"), ruled);
+  u = run(rec, ["Calendar"], [said("Calendar", "consistency|default|Calendar|size")], { exhaustive: false });
+  expect("…or the run did not read the whole file, so it cannot say the old name is gone", [all(rec).length, u.added], [2, 1]);
+
+  rec = start(fill("_Card", "1:4"), ruled);
+  u = run(rec, ["Card"], [fill("Card", "1:5")]);
+  expect("another node is another component, whatever its name", [all(rec).length, u.added], [2, 1]);
+  rec = start(fill("Chip", "1:6"), ruled);
+  u = run(rec, ["Pill"], [fill("Pill", "1:6", { key: "tokens|fill|/B", check: "B has a raw fill colour" })]);
+  expect("another finding on the renamed set is a new row", [all(rec).length, u.added], [2, 1]);
+  rec = start(fill("Chip", "1:6"), {});
+  u = applyRows(rec, Object.assign({}, base, { scope: ["Pill"], findings: [], dismissed: [{ where: "Pill", node: "1:6", key: "tokens|fill|/A", check: "A has a raw fill colour", why: "ruled" }] }), NOW);
+  expect("a dismissal finds the renamed row, and keeps the name it has now", [all(rec).length, all(rec)[0].dismissedRuns, all(rec)[0].where], [1, 1, "Pill"]);
+}
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

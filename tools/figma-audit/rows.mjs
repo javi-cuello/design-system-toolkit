@@ -38,6 +38,8 @@
 //            by key first, then by wording, so a reworded check or a moved
 //            measurement lands on the row it already has; a row that carries
 //            a key is never matched by wording to a finding with another key.
+//            `node` is the component's id: a component renamed in Figma keeps
+//            its rows by it, and the row takes the new name.
 //   why      a full run's reason, said on every row it closes: what changed in
 //            the check, when that and not the file is why a row went
 //   unjudged true: the findings are a scanner's raw candidates, never put to the judgement pass (the stored
@@ -110,6 +112,7 @@ export { isOpen } from "./audit-row.mjs";
 import { isOpen } from "./audit-row.mjs";
 import { componentOf } from "./audit-row.mjs";
 import { slug as one } from "../shared/slug.mjs";
+import { fullName } from "../shared/names.js";
 
 export const slug = (s) => one(s).slice(0, 60);
 export const norm = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
@@ -242,7 +245,33 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
   // Declared before `find`, which reads it: the fallback must not match a row
   // this same run has already filed.
   const raised = new Set();
-  const find = (where, check, rule, key) => {
+  /*
+   * A COMPONENT RENAMED IN FIGMA KEEPS ITS ROWS. `where` is its name, so a set
+   * that dropped its 🚧 got new open rows beside the ones a maintainer had
+   * ruled on, and the ruling had to be given again (report f01da68f). Its node
+   * says it is the same component, and the same key on it the same finding,
+   * the component's own name inside a key read as whatever it is called now.
+   * A finding with no node is followed only through what figma-standard rules
+   * 8 and 13 add to a name, the marker and the private `_`, and only when a
+   * run that read the whole file no longer has the old name: `_Calendar` and
+   * `Calendar` can both exist. Two rows that answer are told apart by the ruling.
+   */
+  const names = payload.exhaustive && Array.isArray(payload.scope) ? new Set(payload.scope.map(norm)) : null;
+  const plain = (n) => norm(fullName(norm(n)).replace(/(^|\/)\s*_/g, "$1"));
+  const about = (key, where) => String(key).split("|").map((s) => (norm(s) === where ? "\0" : s)).join("|");
+  const renamed = (where, key, node) => {
+    const hits = Object.entries(rows).filter(([id, r]) => {
+      const was = norm(r && r.where);
+      if (!mine(r) || !r.key || raised.has(id) || was === where || about(r.key, was) !== about(key, where)) return false;
+      if (node && r.node) return r.node === node;
+      return !!names && names.size > 0 && !names.has(was) && !names.has(componentOf(was)) && plain(was) === plain(where);
+    });
+    const hit = hits.find(([, r]) => r.done && r.ruledAt) || hits.find(([, r]) => !r.done) || hits[0];
+    if (!hit) return undefined;
+    rows[hit[0]] = Object.assign({}, hit[1], { where, key });
+    return [hit[0], rows[hit[0]]];
+  };
+  const find = (where, check, rule, key, node) => {
     /*
      * BY KEY FIRST. Prose is not an identity: three fallbacks below exist
      * because it is not, and a check reworded in the engine still re-minted
@@ -266,6 +295,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      * no key.
      */
     const wordable = (r) => !(key && r.key);
+    const moved = key && renamed(where, key, node);
+    if (moved) return moved;
     const exact = Object.entries(rows).find(([, r]) => mine(r) && wordable(r) && norm(r.where) === where && wordingMatches(r, check));
     if (exact) return exact;
     // Only where BOTH carry a rule: without one there is nothing to hold the
@@ -337,7 +368,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     const fix = list(f.fix, [esc(check)]).map(ours);
     const rec = list(f.rec, ["Decide how to handle it."]).map(ours);
     const key = norm(f && f.key) || null;
-    const hit = find(where, check, f.rule || null, key);
+    const hit = find(where, check, f.rule || null, key, f.node);
     if (hit) {
       const [id, r] = hit;
       raised.add(id); ids.push(id);
@@ -474,7 +505,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
   for (const d of (Array.isArray(payload.dismissed) ? payload.dismissed : [])) {
     const where = norm(d && d.where), check = norm(d && (d.check || d.text));
     if (!where || !check) continue;
-    const hit = find(where, check, d.rule || null, norm(d.key) || null);
+    const hit = find(where, check, d.rule || null, norm(d.key) || null, d.node);
     if (!hit || raised.has(hit[0])) continue;
     const note = "Dismissed by the judgement pass on " + day + (norm(d.why) ? ": " + esc(norm(d.why)) : " against the recorded rulings and conventions, with no reason given") + ". The check still raises it.";
     raised.add(hit[0]);
