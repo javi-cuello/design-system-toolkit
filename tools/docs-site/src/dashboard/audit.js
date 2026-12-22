@@ -499,6 +499,8 @@ async function judgeOnce(items, count, rules, judgeTemplate) {
 // function's own line, because it is the first stage and reads as the lead.
 // the last line of one file's audit: the run is over, or which of its files this was
 const fileHeadline = (at) => at && at.of > 1 ? at.name + " audited (" + at.n + " of " + at.of + ")" : "Audit complete";
+// a headline of one file's own, led in a run over several by the file it is about
+const ofFile = (at, title) => at && at.of > 1 ? at.name + " (" + at.n + " of " + at.of + "): " + title : title;
 async function runOtherStages(scan, rules, runId, first) {
   /*
    * ONE TOAST FOR ONE RUN.
@@ -531,7 +533,7 @@ async function runOtherStages(scan, rules, runId, first) {
   } else if (first) {
     // Every stage threw before it could report. The components result is all
     // there is, so it goes out on its own rather than not at all.
-    toast(first.title, first.tone, { detail: first.detail, linkText: first.linkText, onLink: first.onLink });
+    toast(ofFile(batching, first.title), first.tone, { detail: first.detail, linkText: first.linkText, onLink: first.onLink });
   }
   if (err) throw err;
 }
@@ -1527,10 +1529,12 @@ function unlock() {
  * The run lock is held from the first file to the last; between files the
  * page switches to the next exactly as the file menu would, and back at the end.
  */
-// false, or the file it is on: { name, n, of, next }
+// false, or the file it is on: { name, n, of, next }, `next` the one after it that will be read
 let batching = false;
 // Whether runAudit got as far as filing its scan: each early return leaves it false.
 let auditDone = false;
+// a components file is read live only, so a closed one is passed over
+const skips = (f) => f.kind === "components" && !f.open;
 async function runFiles(files, scope) {
   if (batching || auditing) return;
   if (!files.length) { say("No file was ticked, so nothing was audited.", "warn"); return; }
@@ -1540,8 +1544,8 @@ async function runFiles(files, scope) {
   try {
     for (const [i, f] of files.entries()) {
       const name = f.label;
-      batching = { name, n: i + 1, of: files.length, next: files[i + 1] ? files[i + 1].label : null };
-      if (f.kind === "components" && !f.open) { done.push(name + ": skipped \u2014 not open in Figma"); continue; }
+      batching = { name, n: i + 1, of: files.length, next: (files.slice(i + 1).find((x) => !skips(x)) || { label: null }).label };
+      if (skips(f)) { done.push(name + ": skipped \u2014 not open in Figma"); continue; }
       if (!f.open) {
         // Read the snapshot the service stores; nothing in Figma is touched.
         runProgress(f.key, 50, "Checking its snapshot");

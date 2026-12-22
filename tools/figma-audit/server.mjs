@@ -626,7 +626,7 @@ function notOpen(fileKey) {
    at once when the file's plugin closes (its code went with it). A later call waits, and the log says whom it waits
    for. A call allowed PING_MS or less is never held (the drawing's no-op that keeps a long run going, a claim's beat). */
 const flights = new Map();         // fileKey -> the tail of its calls in turn
-const holding = new Map();         // fileKey -> { n, head, since, at } of the call holding it
+const holding = new Map();         // fileKey -> { n, head, since, by } of the call holding it, `by` the id its caller gave
 let runs = 1;
 const RUNS = "globalThis.__toolkitRuns";
 // chosen 2026-12-12: a held run is asked after every 2 s (its mark is one property read, the plugin answers it at once), and
@@ -645,7 +645,7 @@ const DEADLINE = "globalThis.__toolkitDeadline";
 const marked = (n, code, timeout) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1; const __at${n} = Date.now(); const __dl${n} = ${DEADLINE} = Date.now() + ${Number(timeout) || 30000};\ntry {\n${code}\n} finally { ${RAN} = { n: ${n}, at: __at${n}, end: Date.now() }; delete ${RUNS}[${n}]; if (${DEADLINE} === __dl${n}) delete ${DEADLINE}; }`;
 const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
 const liveKey = () => { const live = [...plugins.entries()].filter(([, e]) => !e.socket.destroyed); return live.length === 1 ? live[0][0] : null; };
-async function exec(code, timeout = 30000, fileKey = null) {
+async function exec(code, timeout = 30000, fileKey = null, by = null) {
   const key = fileKey || liveKey();
   if (timeout <= PING_MS || !key || !liveFor(key)) return send(code, timeout, fileKey);
   const before = flights.get(key) || Promise.resolve();
@@ -669,7 +669,7 @@ async function exec(code, timeout = 30000, fileKey = null) {
   }
   const n = runs++;
   const sent = Date.now();
-  holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8), at: sent });
+  holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8), by });
   let held = false;
   const done = () => { holding.delete(key); free(); if (flights.get(key) === tail) flights.delete(key); };
   try {
@@ -682,17 +682,19 @@ async function exec(code, timeout = 30000, fileKey = null) {
     if (e.message === "plugin_timeout") held = true;
     throw e;
   } finally {
-    if (held) watch(key, n).then(done); else done();
+    // (a run that outlasted its caller is the one whose time most needs telling apart: asked once it ends, before the file goes)
+    if (held) { const gaveUp = Date.now(); watch(key, n).then((ended) => ended && whereItWent(key, n, sent, gaveUp, true)).then(done); } else done();
   }
 }
-async function whereItWent(key, n, sent, back) {
+async function whereItWent(key, n, sent, back, gaveUp = false) {
   const s = (ms) => `${Math.round(Math.max(0, ms) / 1000)} s`;
   try {
     const r = await send(`return ${RAN} || null;`, 5000, key);
     const t = r && typeof r === "object" && "result" in r ? r.result : r;
     if (!t || t.n !== n) throw new Error("no times kept");
-    console.log(`plugin … run ${n} in ${key} took ${s(back - sent)}: ${s(t.at - sent)} before Figma started it, ${s(t.end - t.at)} running, ${s(back - t.end)} for the answer to come back`);
-  } catch (e) { console.log(`plugin … run ${n} in ${key} took ${s(back - sent)}; where the time went is not known (${e.message})`); }
+    const tail = gaveUp ? `its caller gave up after ${s(back - sent)}` : `${s(back - t.end)} for the answer to come back`;
+    console.log(`plugin … run ${n} in ${key} took ${s((gaveUp ? t.end : back) - sent)}: ${s(t.at - sent)} before Figma started it, ${s(t.end - t.at)} running, ${tail}`);
+  } catch (e) { console.log(`plugin … run ${n} in ${key} took ${gaveUp ? "over " : ""}${s(back - sent)}; where the time went is not known (${e.message})`); }
 }
 async function watch(key, n) {
   console.log(`plugin … run ${n} in ${key} outlasted its time: the file is held until it finishes`);
@@ -700,7 +702,7 @@ async function watch(key, n) {
     if (!liveFor(key)) return console.log(`plugin … run ${n} in ${key}: the file's plugin closed, the file let go`);
     try {
       const r = await send(`return !!(${RUNS} && ${RUNS}[${n}]);`, 5000, key);
-      if ((r && typeof r === "object" && "result" in r ? r.result : r) === false) return console.log(`plugin … run ${n} in ${key} finished: the file let go`);
+      if ((r && typeof r === "object" && "result" in r ? r.result : r) === false) { console.log(`plugin … run ${n} in ${key} finished: the file let go`); return true; }
     } catch { /* Figma busy: asked again */ }
   }
   console.log(`plugin … run ${n} in ${key} still marked running after ${HOLD_MAX_MS / 60000} min: the file let go`);
@@ -1013,9 +1015,9 @@ const server = createServer(held(async (req, res) => {
       const files = [...plugins.entries()]
         .filter(([, e]) => !e.socket.destroyed)
         .map(([fileKey, e]) => {
-          // the run holding the file, and since when: the page says whom a slow check waits for
+          // the run holding the file, and the id its caller gave: the page says whom a slow check waits for
           const h = holding.get(fileKey);
-          return { fileKey, fileName: e.fileName, at: e.at, busy: h ? { run: h.n, at: h.at } : null };
+          return { fileKey, fileName: e.fileName, at: e.at, busy: h ? { run: h.n, by: h.by } : null };
         });
       return json(res, 200, {
         plugin: files.length > 0,
@@ -1409,7 +1411,7 @@ const server = createServer(held(async (req, res) => {
     }
 
     if (url.pathname === "/exec" && req.method === "POST") {
-      const { code, timeout, fileKey } = JSON.parse(await body(req));
+      const { code, timeout, fileKey, by } = JSON.parse(await body(req));
       if (!code) return json(res, 400, { error: "code required" });
       // fileKey is how the page says WHICH library it means. Without it any
       // open file will do, which is only safe when exactly one is open.
@@ -1419,7 +1421,7 @@ const server = createServer(held(async (req, res) => {
       // applied; a retry would have started a second run beside the first.
       const STILL = " The code may still be running in Figma and its writes may still land: read what it changed before running it again.";
       try {
-        const result = await exec(code, timeout || 30000, fileKey || null);
+        const result = await exec(code, timeout || 30000, fileKey || null, typeof by === "string" ? by.slice(0, 40) : null);
         if (result && result.success === false && /timed out/i.test(result.error || "")) result.error += STILL;
         return json(res, 200, { ok: true, result });
       }

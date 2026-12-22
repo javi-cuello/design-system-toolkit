@@ -160,6 +160,7 @@
   .view > section:first-child { margin-block-start: 0; }
   .sec-head { display: flex; align-items: baseline; gap: var(--space-12); flex-wrap: wrap; margin-block-end: var(--space-4); }
   .sec-note { color: var(--fg-muted); font-size: var(--text-sm); margin: 0; margin-block-end: var(--space-16); max-inline-size: 66ch; }
+  .sec-note:empty { margin-block-end: 0; }
 
   /* the full check inventory */
   .dim { margin-block-start: var(--space-48); }

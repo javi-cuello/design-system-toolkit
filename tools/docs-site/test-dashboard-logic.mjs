@@ -48,7 +48,7 @@ ok('the page scores with the one model the score report uses, and holds no copy 
   /import \{ computeScores \} from '\.\.\/\.\.\/\.\.\/figma-audit\/score-model\.mjs'/.test(read('./src/dashboard/scores.js')) && !/function computeScores/.test(read('./src/dashboard/scores.js')));
 
 // ---- the words an audit ends with, and the sweep's diff (audit.js) ----
-const A = run(read('./src/dashboard/audit.js'), ['auditHeadline', 'auditDetail', 'diffPrints', 'fileHeadline'], 'audit.js', { plural: F.plural, Object });
+const A = run(read('./src/dashboard/audit.js'), ['auditHeadline', 'auditDetail', 'diffPrints', 'fileHeadline', 'ofFile'], 'audit.js', { plural: F.plural, Object });
 ok('a run that filed and closed says both', A.auditHeadline(3, 2, 40, 0, 3) === '3 new findings, 2 closed');
 ok('a run that reopened says which were new and which came back', A.auditHeadline(3, 0, 40, 1, 3) === '2 new findings, 1 finding reopened');
 ok('a run that filed nothing new never says "Nothing to fix" while findings stay open', A.auditHeadline(0, 0, 40, 0, 5) === '5 findings still open, all already in the queue');
@@ -57,15 +57,26 @@ ok('the detail line says what the scan raised and what survived, or that nothing
 ok('a run over several files names the file and which it is, and only a run of one says it is complete (report c22c7d27)',
   A.fileHeadline({ name: 'Foundations', n: 1, of: 3, next: 'Web' }) === 'Foundations audited (1 of 3)' && A.fileHeadline(false) === 'Audit complete' && A.fileHeadline({ name: 'Web', n: 1, of: 1 }) === 'Audit complete');
 {
+  const three = { name: 'Foundations', n: 1, of: 3 };
+  ok('…and a later stage that threw still leaves the file named on its toast', A.ofFile(three, '3 new findings') === 'Foundations (1 of 3): 3 new findings' && A.ofFile(false, '3 new findings') === '3 new findings');
+  const threw = [], src0 = read('./src/dashboard/audit.js');
+  const RO = run(src0, ['ofFile', 'runOtherStages'], 'audit.js', { String, Boolean, batching: three, otherStages: async () => { throw new Error('x'); }, toast: (t) => threw.push(t) });
+  await assert.rejects(RO.runOtherStages({}, {}, 1, { title: '3 new findings', tone: 'ok' }));
+  ok('…as the run shows it', threw.length === 1 && threw[0] === 'Foundations (1 of 3): 3 new findings', JSON.stringify(threw));
+  const os = lift(src0, 'otherStages', 'audit.js');
+  ok('…and the stages\u2019 own last line takes the file\u2019s headline and names the next', /return \{ title: fileHeadline\(batching\) \+/.test(os) && /batching && batching\.next \? "Next: " \+ batching\.next/.test(os));
   // the run itself: each file's headline is asked while the run stands on that file, and the closing account comes once
   const src = read('./src/dashboard/audit.js'), toasts = [];
   const sb = { say() {}, lock() {}, unlock() {}, endProgress() {}, runProgress() {}, contextRules: async () => ({}), toast: (t, tone, o) => toasts.push([t, o.detail]), Set, Object, String,
     ctx: { libKey: 'a', switchLib: async () => {} }, api: {}, auditing: false, runSpend: null, lastSaid: {}, auditDone: true, runAudit: async () => {} };
   vm.createContext(sb);
-  vm.runInContext('let batching = false;\n' + lift(src, 'fileHeadline', 'audit.js') + '\nconst runOtherStages = async () => toast(fileHeadline(batching), "ok", { detail: batching.next });\n' + lift(src, 'runFiles', 'audit.js') + '\nthis.runFiles = runFiles;', sb);
+  vm.runInContext('let batching = false;\n' + lift(src, 'fileHeadline', 'audit.js') + '\nconst runOtherStages = async () => toast(fileHeadline(batching), "ok", { detail: batching.next });\n' + lift(src, 'skips', 'audit.js') + '\n' + lift(src, 'runFiles', 'audit.js') + '\nthis.runFiles = runFiles;', sb);
   await sb.runFiles([{ key: 'a', label: 'Foundations', open: true }, { key: 'b', label: 'Icons', open: true }], 'all');
   ok('…each file in its turn, the next one named, and one closing account after the last',
     JSON.stringify(toasts.slice(0, 2)) === JSON.stringify([['Foundations audited (1 of 2)', 'Icons'], ['Icons audited (2 of 2)', null]]) && toasts.length === 3 && toasts[2][0] === 'Audit finished', JSON.stringify(toasts));
+  toasts.length = 0;
+  await sb.runFiles([{ key: 'a', label: 'Foundations', open: true }, { key: 'w', label: 'Web', kind: 'components', open: false }, { key: 'b', label: 'Icons', open: true }], 'all');
+  ok('…a closed file that will be passed over is never named as next', toasts[0][1] === 'Icons' && toasts[1][1] === null, JSON.stringify(toasts));
 }
 const diff = A.diffPrints({ Button: 'x', Card: 'y', Gone: 'z' }, { Button: 'x', Card: 'y2', New: 'w' });
 ok('the sweep diff: changed, added and removed, each sorted, the unchanged in none', JSON.stringify(diff) === JSON.stringify({ changed: ['Card'], added: ['New'], removed: ['Gone'] }));
@@ -195,38 +206,71 @@ const got = await RC.recheck({
 }, {});
 ok('recheck runs each owner\'s check once over its rows\' components', JSON.stringify(runs) === JSON.stringify([['c', ['Button', 'Card', 'Gone']], ['v', ['Chip']]]), JSON.stringify(runs));
 {
-  const heard = [], ran = runs.length;
-  await RC.recheck({ a: { owner: 'figma-components-audit', where: 'Button', check: 'x' }, b: { owner: 'figma-components-audit', where: 'Card', check: 'x' }, f: { owner: 'component-validator', where: 'Chip', check: 'x' } }, {}, (t) => heard.push(t));
+  const heard = [], ran = runs.length, wait = { say: (t) => heard.push(t) };
+  await RC.recheck({ a: { owner: 'figma-components-audit', where: 'Button', check: 'x' }, b: { owner: 'figma-components-audit', where: 'Card', check: 'x' }, f: { owner: 'component-validator', where: 'Chip', check: 'x' } }, {}, wait);
   ok('recheck says each check as it starts, which it is of how many and on what (report 27864c80)',
     JSON.stringify(heard) === JSON.stringify(['Checking 1 of 2: figma-components-audit on 2 components\u2026', 'Checking 2 of 2: component-validator on Chip\u2026']), JSON.stringify(heard));
+  heard.length = 0;
+  await RC.recheck({ d: { owner: 'figma-components-audit', where: 'Whole library', check: 'x' }, g: { owner: 'figma-snapshot-router', where: 'Card', check: 'x' }, f: { owner: 'component-validator', where: 'Chip', check: 'x' } }, {}, wait);
+  ok('…counted over the checks that run, never "2 of 2" with no 1', JSON.stringify(heard) === JSON.stringify(['Checking component-validator on Chip\u2026']), JSON.stringify(heard));
   runs.length = ran;
 }
-// the status line of a check that waits on Figma: its time, and whom it waits for, on a clock the test turns
+// the line of a check that waits on Figma: its time, and whom it waits for, on a clock the test turns
 {
-  let now = 1000, tick = null, drawn = [], ended = false, answer = null;
-  const el = { textContent: '', kids: [], append(k) { this.kids.push(k); } };
+  let now = 1000, clocks = [], answer = null, status = [];
+  const node = () => ({ textContent: '', children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...k) { for (const x of k) { x.parent = this; this.children.push(x); } },
+    remove() { this.parent.children = this.parent.children.filter((x) => x !== this); } });
+  const box = node();
+  // the wall clock set back an hour mid-wait: nothing reads it
   const W = run(queue, ['WAIT_SAY', 'waitsOn', 'queueWait'], 'queue.js', {
-    Math, Date: { now: () => now }, ctx: { libKey: 'L' }, api: { status: async () => answer },
-    queueStatus: (t) => { drawn.push(t); el.textContent = t; el.kids = []; },
-    document: { getElementById: () => el, createElement: () => ({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }) },
-    setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { ended = true; } });
-  const at = async (ms) => { now = 1000 + ms; await tick(); };
+    Math, performance: { now: () => now }, Date: { now: () => -3600000 }, ctx: { libKey: 'L' }, api: { status: async () => { if (answer instanceof Error) throw answer; return answer; } },
+    queueStatus: (t) => status.push(t), document: { getElementById: (id) => (id === 'queueWait' ? box : null), createElement: node },
+    setInterval: (f) => { clocks.push(f); return clocks.length; }, clearInterval: (i) => { clocks[i - 1] = null; } });
+  const tick = async () => { for (const f of clocks.filter(Boolean)) await f(); }, at = async (ms) => { now = 1000 + ms; await tick(); };
+  const words = (i = 0) => box.children[i].children[0].textContent, time = (i = 0) => box.children[i].children[1];
   const wait = W.queueWait('Verifying 6 rows\u2026');
   await at(4000);
-  ok('a waiting check shows its time, hidden from a screen reader, and says its words once', el.kids[0].textContent === ' 4 s' && el.kids[0].attrs['aria-hidden'] === 'true' && drawn.length === 1, JSON.stringify([el, drawn]));
-  answer = { files: [{ fileKey: 'OTHER', busy: { run: 1, at: 1 } }, { fileKey: 'L', busy: { run: 3, at: 500 } }] };
-  await at(11000);
-  ok('…past 10 s it says it waits for a check begun before it in the same file', drawn.at(-1) === 'Verifying 6 rows\u2026 Waiting for another check in this file to finish.', JSON.stringify(drawn));
-  answer = { files: [{ fileKey: 'L', busy: { run: 4, at: 9000 } }] };
-  await at(72000);
-  ok('…its own run in Figma is said as Figma not having answered, minutes counted as minutes', drawn.at(-1) === 'Verifying 6 rows\u2026 Figma has not answered yet.' && el.kids[0].textContent === ' 1 min 12 s', JSON.stringify([drawn, el.kids]));
-  const said = drawn.length; await at(79000);
-  ok('…the same reason is not said again', drawn.length === said);
-  answer = null; await at(86000);
-  ok('…a service that does not answer leaves the words alone', drawn.at(-1) === 'Verifying 6 rows\u2026');
-  answer = { files: [{ fileKey: 'L', busy: { run: 4, at: 9000 } }] };
-  now += 9000; const late = tick(); wait.end(); await late;
-  ok('…and an answer that comes after the check ended writes nothing over its result', ended && drawn.at(-1) === 'Verifying 6 rows\u2026');
+  ok('a waiting check shows its time, hidden from a screen reader, on a line of its own', time().textContent === ' 4 s' && time().attrs['aria-hidden'] === 'true' && words() === 'Verifying 6 rows\u2026' && JSON.stringify(status) === '[""]', JSON.stringify(status));
+  const busyBy = (by, fileKey = 'L') => ({ files: [{ fileKey: 'OTHER', busy: { run: 1, by: 'x' } }, { fileKey, busy: { run: 3, by } }] });
+  answer = busyBy('another'); await at(20000);
+  ok('…with no Figma call of its own out (saving, or the validator service), whoever holds the file is not blamed', words() === 'Verifying 6 rows\u2026', words());
+  wait.call = { file: 'L', since: now }; await at(25000);
+  ok('…nor before its call has been out 10 s', words() === 'Verifying 6 rows\u2026', words());
+  await at(31000);
+  ok('…past it, it says it waits for another check in the same file, though that run began after its own step', words() === 'Verifying 6 rows\u2026 Waiting for another check in this file to finish.', words());
+  answer = busyBy(wait.id); await at(72000);
+  ok('…its own run in Figma is said as Figma not having answered, minutes counted as minutes', words() === 'Verifying 6 rows\u2026 Figma has not answered yet.' && time().textContent === ' 1 min 12 s', words());
+  answer = new Error('down'); await at(79000);
+  ok('…a service that does not answer leaves the reason as it was', words() === 'Verifying 6 rows\u2026 Figma has not answered yet.', words());
+  wait.call = { file: 'SRC', since: now }; answer = busyBy('another', 'SRC'); await at(90000);
+  ok('…a wait on the source library names it', words() === 'Verifying 6 rows\u2026 Waiting for another check in the source library to finish.', words());
+  const second = W.queueWait('Re-running Card\u2026');
+  ok('…a second check has its own line, and wipes no result beside the first', box.children.length === 2 && words(1) === 'Re-running Card\u2026' && words() !== words(1) && status.length === 1);
+  now += 9000; const late = tick(); wait.call = null; wait.say('Saving\u2026'); await late;
+  ok('…an answer that comes after the call ended writes nothing', words() === 'Saving\u2026', words());
+  wait.end(); second.end();
+  ok('…and an ended check leaves no line and no clock', !box.children.length && !clocks.some(Boolean));
+}
+// the call a wait is on is named to the service, and is out only while it is
+{
+  const bodies = [], wait = { id: 'w1', call: null }; let during = null;
+  const src = read('./src/dashboard/api.js');
+  const E = vm.runInNewContext('({' + src.slice(src.indexOf('  async exec(code, timeout, fileKey, wait) {'), src.indexOf('  async claude(')) + '})', { readOnly: () => false, performance: { now: () => 7 }, JSON,
+    fetch: async (u, o) => { bodies.push(JSON.parse(o.body)); during = wait.call && wait.call.file; if (bodies.length > 1) throw new Error('gone'); return { json: async () => ({ ok: true }) }; } });
+  await E.exec('x', 1, 'L', wait);
+  const after = wait.call; await assert.rejects(E.exec('x', 1, 'L', wait));
+  ok('a call to Figma carries its wait\'s id, and is what the wait is on until it answers or fails', bodies[0].by === 'w1' && during === 'L' && after === null && wait.call === null, JSON.stringify(bodies));
+  const checks = queue.slice(queue.indexOf('const OWNER_CHECK = {'), queue.indexOf('const candidatesBySet'));
+  ok('…every check a Verify runs hands its wait to each Figma call', (checks.match(/(api|bridge)\.exec\(/g) || []).length === 7 && (checks.match(/, wait\);/g) || []).length === 7);
+}
+// a Verify that throws ends its wait: no clock runs on over its result
+{
+  const ended = [], stub = { Object, JSON, Date, state: { a: { where: 'Card' } }, ctx: {}, fixing: false, OWNER: 'o', document: { getElementById: () => null }, isBusy: () => false, busy: () => () => {}, recheckable: () => true,
+    clearRowMessage() {}, rowMessage() {}, queueStatus() {}, toast() {}, sentence: (x) => x, ownerLabel: () => 'o', targetOf: () => 'Card', unverifiedRows: () => ['a'], contextRules: async () => { throw new Error('down'); },
+    queueWait: () => ({ say() {}, end: () => ended.push(1) }) };
+  const VR = run(queue, ['verifyRow', 'verifyTicked'], 'queue.js', stub);
+  await VR.verifyRow('a'); ok('a row\'s Verify that fails ends its waiting line', ended.length === 1);
+  await VR.verifyTicked(); ok('…and so does the toolbar\'s', ended.length === 2);
 }
 // by key where both have one (the review of components-audit 2.71.0): a row fixed in its first variant is reworded, and is not gone
 {
