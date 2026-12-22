@@ -2199,6 +2199,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const be = boxEmpty(box), he = boxEmpty(half);
   ok('a placed instance stretched between numeric insets on both edges unsets its component\'s empty-only minimum on that axis, and only there',
     !!be && be.raw['min-inline-size'] === 'unset' && be.raw['min-block-size'] === 'unset' && !!he && he.raw['min-inline-size'] === 'unset' && !('min-block-size' in he.raw), JSON.stringify([be, he]));
+  // …and where the placement states one inset alone (a reading drops the far one), the sheet writes both sides from the
+  // stretch, so the minimum is unset there too; pinned to one side, one inset is written and the minimum stays (report bb0c76d2)
+  const near = JSON.parse(JSON.stringify(box)); near.anatomy.ring.constraints.vertical = 'min'; near.anatomy.ring.absolute = { x: -4, y: -4 };
+  const ne = boxEmpty(near), nr = ruleAt(toCss(near, 'box', { naming, mains: (n) => (n === 'Ring' ? ring : null) }), '.ds-box > .ds-box__ring');
+  ok('a placed instance stretched on an axis with its near inset alone stated, both sides written, unsets that empty-only minimum too, and only there',
+    'inset-inline-start' in nr && 'inset-inline-end' in nr && !('inset-block-end' in nr) && !!ne && ne.raw['min-inline-size'] === 'unset' && !('min-block-size' in ne.raw), JSON.stringify([nr, ne]));
 }
 // a placed component's root that is the part of the one holding it: where the holder's own base rule writes the property
 // on that part, its part rule (a child chain) always outweighs the root's own rule, so the root's hook is neither demanded

@@ -2393,12 +2393,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     }
     // a placed instance sized on an axis by its own number or fill: Figma draws it at that size, empty or not, so the
     // size its component's root keeps only while empty (its sheet's `::empty` minimum) is unset on it there, or a ring
-    // 20 wide placed from a component left 69 wide empty draws 69 in code; one stretched on the axis between numeric
-    // insets on both edges is sized there as surely (its parent's size less the insets), so it is freed there too
+    // 20 wide placed from a component left 69 wide empty draws 69 in code; one its declarations pin to both edges on the
+    // axis (css.mjs writes both insets for a stretch, whether or not the placement states the far one) is sized there as
+    // surely (its parent's size less the insets), so it is freed there too
     if (e.kind === 'instance' && !unheld && !slotted && !out[`${id}::empty`]) {
       const m = e.component && mains(e.component, e.key), R = m && atProps(m, e.with).root;
-      const ab = e.absolute || {}, stretched = (axis, a, b) => (e.constraints || {})[axis] === 'stretch' && typeof ab[a] === 'number' && typeof ab[b] === 'number';
-      const sized = (k) => (e[k] !== undefined && e[k] !== 'hug') || (k === 'width' ? stretched('horizontal', 'x', 'end') : stretched('vertical', 'y', 'bottom'));
+      const pinned = (axis) => ['start', 'end'].every((side) => decls.some(([p]) => p === `inset-${axis}-${side}`));
+      const sized = (k) => (e[k] !== undefined && e[k] !== 'hug') || pinned(k === 'width' ? 'inline' : 'block');
       const free = [['minWidth', 'width', 'min-inline-size'], ['minHeight', 'height', 'min-block-size']].filter(([f, k]) => [].concat((R || {}).whileEmpty || []).includes(f) && sized(k) && e[f] == null);
       if (free.length) out[`${id}::empty`] = { decls: new Map(free.map(([, , p]) => [p, { v: 'unset' }])), unread: [] };
     }
