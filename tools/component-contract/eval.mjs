@@ -2342,7 +2342,8 @@ export async function selfKeys(label, where, only = []) {
   // (each text at Auto line height at the px its served face draws it at, as from-code's self source draws it: line-box.mjs)
   const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  // (only a file that is not there is empty: any other failed read would move the key unsaid, report c3b2290a)
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw new Error(`${f} could not be read: ${e.message}`); } };
   const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
   const own = {}, mine = {}, unscoped = [], mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components), libraries = req('../snapshot/projects.cjs').storeLibraries(project.paths.components);
   // only what the components asked for place, transitively (every sheet is still made: one unscoped reaches them all)
@@ -2353,7 +2354,8 @@ export async function selfKeys(label, where, only = []) {
     // every sheet is on the one page: one whose rules reach past its own element reaches every reading
     if (!scopedTo(sheet, `ds-${c.folder}`)) unscoped.push(sheet);
     if (!need.has(c.folder)) continue;
-    let spec = ''; try { spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true })); } catch { /* none: its hash says so */ }
+    // (null where the store holds none; one that cannot be read throws, naming its file)
+    const spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true }));
     own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library, undefined, settingsOf(c.folder))), JSON.stringify(entryOf(c) || null)]);
     // (with its library's settings and which library holds it: a context document's per-library settings are the project's)
     // (and the project's own icon files it draws in place, ownIconFiles: the project's, as its contract is)

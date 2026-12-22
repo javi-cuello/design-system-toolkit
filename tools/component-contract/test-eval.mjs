@@ -3187,6 +3187,11 @@ if (installedChrome() != null) {
     index('KEYB');
     const o4 = await own();
     ok('pinned, real keys: which library holds a component moves its own key', o4.button !== o3.button);
+    // (report c3b2290a: an input that is not there is empty, one there that cannot be read stops the key, its path said)
+    { const styles = path.join(root, 'styles'), tokens = path.join(styles, '_tokens.scss'), spec = path.join(where.paths.components, 'button', 'figma.json'), keyed = () => quiet(() => selfKeys('acme', { ...where, paths: { ...where.paths, styles } }).then((k) => JSON.stringify(k), (e) => e.message));
+      const none = await keyed(); fs.mkdirSync(tokens, { recursive: true }); const unread = await keyed(); fs.rmSync(styles, { recursive: true });
+      const was = fs.readFileSync(spec, 'utf8'); fs.writeFileSync(spec, '{ half'); const half = await keyed(); fs.rmSync(spec); const gone = await keyed(); fs.writeFileSync(spec, was);
+      ok('selfKeys: a file that is not there keys as empty; one that is there and cannot be read, a stylesheet or a spec, throws naming it, never a key of its own', none.startsWith('{') && gone.startsWith('{') && gone !== none && unread.includes(tokens) && half.includes(spec) && await keyed() === none, JSON.stringify([none, unread, half, gone])); }
     // (the reader's code moved: a copy of the toolkit whose from-code.mjs differs by a comment, the same project read)
     const tk = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-tk-'));
     for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE_W, '..', '..', d), path.join(tk, d), { recursive: true, filter: notBuilt });
