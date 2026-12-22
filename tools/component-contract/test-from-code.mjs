@@ -2605,8 +2605,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   }
   ok('an empty box takes the shape the design draws at the combination read: none where a variant takes its rectangle away',
     asShape({ kind: 'container' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic' }).shape === undefined
-    && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'rectangle' }, false).shape === 'rectangle'
+    && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }).shape === 'rectangle'
     && asShape({ kind: 'container' }, null, false, { kind: 'graphic', shape: 'rectangle' }).kind === 'container');
+  ok('…and where the design draws the part nowhere at the combination read, the box the code drew stays one, never the kind of another combination',
+    (() => { const x = asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false, null), y = asShape({ kind: 'container' }, { kind: 'graphic', shape: 'rectangle' }, false, null);
+      return x.kind === 'container' && !x.shape && x.radius === 99 && y.kind === 'container' && !y.shape; })());
   { // a radio's icon placed at focus and checked, listing nothing inside: its dot's box is the checked variant's container
     const icon = { component: 'Icon', props: { checked: { type: 'boolean', default: false, figma: 'checked', axis: true, figmaValues: ['false', 'true'] } },
       anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, 'box/dot': { kind: 'graphic', parent: 'box', shape: 'rectangle' } },
@@ -2661,8 +2664,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     glyphless(0, '', ['none', 'normal']) && glyphless(0, '  ', ['none', 'none']) && !glyphless(1, '', ['none', 'none']) && !glyphless(0, '', ['"\\e900"', 'none']));
   ok('…nor where it holds text of its own, an icon font\'s ligature', !glyphless(0, 'home', ['none', 'none']));
   // covers from-code: vector-shape
-  ok('a full-round empty box where the design draws an ellipse is the ellipse', asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false).shape === 'ellipse');
-  ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false).kind === 'container');
+  ok('a full-round empty box where the design draws an ellipse is the ellipse', asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false, { kind: 'graphic', shape: 'ellipse' }).shape === 'ellipse');
+  ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false, { kind: 'graphic', shape: 'line' }).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true, { kind: 'graphic', shape: 'line' }).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false, { kind: 'graphic', icon: true }).kind === 'container');
   // the code's own word for a drawing: an empty element hidden from assistive technology, its corners 50% for an ellipse
   { const d = { kind: 'container' }, e = { kind: 'container', radius: 4, full: true }, pill = { kind: 'container', radius: 999, full: true }, S = { self: true, unspoken: true };
     ok('drawnShape: on the toolkit\'s own page, an empty box the code hides from assistive technology is a graphic, a rectangle by its structure (no child, no layout, nothing clipped); with all four corners at 50% or more, an ellipse',
@@ -2680,7 +2683,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('drawnShape: on a project\'s code (no self) an empty aria-hidden box is its own convention, left to asShape, which takes the design\'s kind under design-kind (the call site: design-shape only for a drawing the code said is one)',
       /A\.take\(aDrawing \? 'design-shape' : 'design-kind', /.test(sourceOf('from-code.mjs')) &&
       !drawnShape(x, { unspoken: true, ellipse: true }, false) && x.kind === 'container'
-      && A.take('design-kind', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
+      && A.take('design-kind', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }, false)) && x.kind === 'graphic'
       && JSON.stringify(A.out()['design-kind']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
   ok('asShape: a drawing the code said is one keeps the rectangle it read by structure, but where the design draws a vector with no path (not one with a path); it never borrows a rectangle, nor touches an ellipse',
     asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', shape: 'rectangle' }, false, { kind: 'graphic', shape: 'rectangle' }, true).shape === 'rectangle'
@@ -6080,7 +6083,7 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
 // the design's; each tagged by its rule, once per field
 { const A = assistsOf(), x = { kind: 'container', full: true };
-  A.take('design-kind', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false));
+  A.take('design-kind', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false, { kind: 'graphic', shape: 'ellipse' }));
   const h = { kind: 'instance', layout: { direction: 'row' } }, value = (t) => ({ 'S/0': 0 })[t];
   A.take('placed-main-token', { anatomy: { chip: h } }, () => zeroTokens(h, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } }, value, { fill: true }));
   const same = { kind: 'instance', layout: { direction: 'row', padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } };

@@ -55,7 +55,8 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 }
 
 // (`here`: the part as the design draws it at the combination read, where it draws it there: a variant that takes its
-// rectangle away leaves a shape of no kind, as derive reads a vector; `fa`, the design's part, still says whether to ask)
+// rectangle away leaves a shape of no kind, as derive reads a vector; where it draws the part nowhere there it says
+// nothing, and the box stays as the code drew it; `fa`, the design's part, only says whether to ask)
 // (`drawn`: the code itself said the part is a drawing, drawnShape, which names a rectangle by its structure: then only
 // a pathless vector is the design's, the rectangle's name dropped where the design draws a vector with no path, a
 // rectangle and a pathless vector being one box to CSS; and the rectangle named a line where the design draws Figma's
@@ -70,10 +71,9 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
     if (x.kind === 'graphic' && (x.shape === 'rectangle' || x.shape === 'line') && here && here.kind === 'graphic') { if (here.shape === 'line' || here.shape === 'rectangle') x.shape = here.shape; else if (!here.shape && !here.paths) delete x.shape; }
     return x;
   }
-  if (fa && here) fa = here;
-  if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
-  if (fa.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
-  else if (!fa.icon && !x.layout) { x.kind = 'graphic'; if (fa.shape) x.shape = fa.shape; delete x.layout; }
+  if (x.kind !== 'container' || !fa || !here || here.kind !== 'graphic' || hasChildren) return x;
+  if (here.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
+  else if (!here.icon && !x.layout) { x.kind = 'graphic'; if (here.shape) x.shape = here.shape; delete x.layout; }
   return x;
 }
 
