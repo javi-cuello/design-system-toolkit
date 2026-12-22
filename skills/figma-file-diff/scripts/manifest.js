@@ -11,6 +11,8 @@ function h(s){ let x=5381; for(let i=0;i<s.length;i++){ x=((x*33)^s.charCodeAt(i
 function scopesOf(v){ return [...(v.scopes||[])].sort(); }
 function syntaxOf(v){ const c=v.codeSyntax||{}, o={}; Object.keys(c).sort().forEach(k => o[k]=c[k]); return o; }
 function r(n){ return typeof n==='number' ? Math.round(n*10000)/10000 : n; }
+// A variable font's axes: its style reads "Regular" at any weight set beside it (figma-fact:axes-beside-the-style-name).
+function axesOf(f){ const v=f.variationSettings; return v ? Object.keys(v).sort().map(k => k+' '+r(v[k])).join(',') : ''; }
 // use_figma hands a plain description back HTML-escaped (`&lt;`); read as typed, so the two routes compare equal.
 function plain(t){ return String(t||'').replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" })[e]); }
 
@@ -60,9 +62,9 @@ const collectionShape = cols.map(c => c.name+'['+c.modes.map(m=>m.name).join(','
 // Each style's fields, which its hash is made of; returned for the styles STYLES names (see the head).
 const textStyles = (await figma.getLocalTextStylesAsync()).map(s => ({
   name: s.name,
-  fields: { fontFamily: s.fontName.family, fontStyle: s.fontName.style, fontSize: s.fontSize, lineHeight: s.lineHeight,
+  fields: { fontFamily: s.fontName.family, fontStyle: s.fontName.style, ...(axesOf(s.fontName) && { fontAxes: axesOf(s.fontName) }), fontSize: s.fontSize, lineHeight: s.lineHeight,
     letterSpacing: s.letterSpacing, textCase: s.textCase, textDecoration: s.textDecoration, description: plain(s.description) },
-  h: h([s.fontName.family, s.fontName.style, s.fontSize, JSON.stringify(s.lineHeight),
+  h: h([s.fontName.family, s.fontName.style, axesOf(s.fontName), s.fontSize, JSON.stringify(s.lineHeight),
         JSON.stringify(s.letterSpacing), s.textCase, s.textDecoration, plain(s.description)].join('|'))
 }));
 const effectStyles = (await figma.getLocalEffectStylesAsync()).map(s => {

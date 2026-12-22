@@ -11,6 +11,9 @@
 function h(s){ let x=5381; for(let i=0;i<s.length;i++){ x=((x*33)^s.charCodeAt(i))>>>0; } return x.toString(16); }
 function pathOf(n){ const p=[]; let c=n; while(c&&c.type!=='DOCUMENT'){ p.unshift(c.name); c=c.parent; } return p.join(' / '); }
 function r(v){ return typeof v==='number' ? Math.round(v*100)/100 : v; }
+// A variable font's axes: its style reads "Regular" at any weight set beside it (figma-fact:axes-beside-the-style-name).
+function axesOf(f){ const v=f.variationSettings; return v ? Object.keys(v).sort().map(k => k+' '+r(v[k])).join(',') : ''; }
+function fontOf(f){ const a=axesOf(f); return f.family+'/'+f.style+(a?'/'+a:''); }
 function stripKey(k){ return String(k).replace(/#\d+:\d+/g,''); }
 
 // use_figma hands a plain description back HTML-escaped (`&lt;`); read as typed, so the two routes compare equal.
@@ -104,10 +107,15 @@ function ser(n){
 
   if (n.type==='TEXT'){
     p.push('TXT:'+n.characters, 'TS'+(n.textStyleId&&n.textStyleId!==figma.mixed?(sn[n.textStyleId]||'EXT'):'NONE'));
-    if (n.fontName!==figma.mixed) p.push('FN'+n.fontName.family+'/'+n.fontName.style);
+    if (n.fontName!==figma.mixed) p.push('FN'+fontOf(n.fontName));
     if (n.fontSize!==figma.mixed) p.push('FZ'+n.fontSize);
     if (n.lineHeight!==figma.mixed) p.push('LH'+JSON.stringify(n.lineHeight));
     if (n.letterSpacing!==figma.mixed) p.push('LS'+JSON.stringify(n.letterSpacing));
+    // styled in parts, each part's own: a property that reads mixed was left out, and two such texts hashed the same
+    if (['fontName','fontSize','lineHeight','letterSpacing','fills','textStyleId'].some(k => n[k]===figma.mixed))
+      p.push('SEG['+n.getStyledTextSegments(['fontName','fontSize','lineHeight','letterSpacing','fills','textStyleId']).map(s =>
+        [s.start, s.end, fontOf(s.fontName), s.fontSize, JSON.stringify(s.lineHeight), JSON.stringify(s.letterSpacing),
+          (s.fills||[]).map(paint).join('|'), s.textStyleId ? (sn[s.textStyleId]||'EXT') : 'NONE'].join(':')).join(';')+']');
     p.push('AR'+n.textAutoResize, 'AH'+n.textAlignHorizontal, 'AV'+n.textAlignVertical,
       'TR'+(n.textTruncation||'-'), 'ML'+(n.maxLines===null?'-':n.maxLines));
   }

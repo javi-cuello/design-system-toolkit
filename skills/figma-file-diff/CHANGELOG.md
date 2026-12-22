@@ -1,5 +1,6 @@
 # Changelog — figma-file-diff
 
+- 1.8.1 (2026-12-22): a variable font's axes are compared: 650 and 400 both read "Regular" and hashed the same. A text styled in parts is compared part by part, where what read mixed was left out. Runs before 1.8.1 are not compared with runs after. Case A15.
 - 1.8.0 (2026-12-17): a style that differs is shown by the field and its value on each side, read by `manifest.js` with `STYLES`, which `report.mjs --next` prints; it was a row saying only "differs"; one whose hash differs while its fields read equal still has a row. Case A14.
 - 1.7.4 (2026-12-14): an unreadable component's property definitions, or an instance's properties, are marked in the fingerprint (PD!, CP!) where they hashed as none, so a set with errors no longer reads as equal to one with no properties. Case A13.
 - 1.7.3 (2026-12-02): a bound effect field is fingerprinted by its variable (a library's by its id), and a style's hash drops a bound spread's stored value, which a colour re-bind zeroes; runs before 1.7.3 are not compared with runs after. Case A12.

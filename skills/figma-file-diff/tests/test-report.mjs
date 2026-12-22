@@ -63,6 +63,14 @@ const ok = (name, fn) => {
 };
 ok("an effect style's bound spread is hashed without its stored value", () => assert.equal(fx0, fx4));
 ok("an effect style keeps its binding, and an unbound spread its value", () => { assert.notEqual(fx0, fxOther); assert.notEqual(raw0, raw4); });
+const axFile = (wght) => ({ ...fileOf(), getLocalTextStylesAsync: async () => [{ name: "Body/md", fontName: { family: "Inter", style: "Regular", ...(wght && { variationSettings: { slnt: 0, wght } }) }, fontSize: 14, lineHeight: {}, letterSpacing: {} }] });
+const ax = async (w) => run("manifest.js", axFile(w), "const VARS = [];\nconst STYLES = ['textStyles/Body/md'];");
+const [ax4, ax6, ax0] = [await ax(400), await ax(650), await ax()];
+ok("a text style at another weight under the same style name differs, and its fields say the axes", () => {
+  assert.notEqual(ax4.textStyles[0].h, ax6.textStyles[0].h);
+  assert.equal(ax6.styleBodies["textStyles/Body/md"].fontAxes, "slnt 0,wght 650");
+  assert.ok(!("fontAxes" in ax0.styleBodies["textStyles/Body/md"]));
+});
 ok("the header names both files", () => assert.equal(lines[0], "Reference: `Library` · Target: `Library (fork)`"));
 ok("summary counts pages, variables, styles, components and nodes, with the direction", () => {
   assert.deepEqual(rowOf("Pages"), ["| Pages | 2 | 3 | target +1 |"]);

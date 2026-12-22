@@ -1,5 +1,7 @@
 # Eval cases — figma-file-diff (v1.8.0)
 
+**Walked: 2026-12-22 for 1.8.1** — A15 added; no other case reads a text's font or its parts, so each stands: node tests/test-serialise.mjs 13 passed, node tests/test-report.mjs 33 passed, node tests/test-coverage-body.mjs 7 passed.
+
 **Walked: 2026-12-17 for 1.8.0** — A14 added; other cases stand: node tests/test-serialise.mjs 11 passed, node tests/test-report.mjs 32 passed, node tests/test-coverage-body.mjs 7 passed.
 
 **Walked: 2026-12-02 for 1.7.3** — A12 added for a bound effect field; other cases stand: `node tests/test-serialise.mjs` 10 passed, `node tests/test-report.mjs` 30 passed.
@@ -126,3 +128,9 @@ Fixture: the stub files of A7, whose text style `Body/md` is 14 px in the refere
 Assert: `--next` lists the style by kind and name, and only it; run with that line, the report's row names `fontSize`, `14` and `15`, and no other field of the style.
 Assert the negative: a style whose fields were not read never reads as a value row; it says "fields not read"; one whose hash differs while its fields read equal still has a row.
 Runs: node tests/test-report.mjs — "a changed style names the field and its value on each side, and only that field", "--next: the differing style whose fields are unread is listed by its kind and name, and only it", "--next: and the report then has no undone row", "a style whose hash differs but whose fields read equal still has a row, never dropped"
+
+## A15 · A text's weight and its styled parts are compared, whatever its style is named — *executed* 2026-12-22
+Fixture: a text and a text style at weight 650 and at 400, both named "Regular" as Figma names them; the same axes in another order; a text whose first half is 650 and second 400, and one the other way round.
+Assert: the two weights hash differently in `serialise.js` and in `manifest.js`, whose fields say the axes; the reordered axes hash the same; the two texts in parts hash differently.
+Assert the negative: a property that reads mixed is never left out, so two texts styled in different parts never read as equal.
+Runs: node tests/test-serialise.mjs — "a text at another weight under the same style name is a difference, the same axes in another order none", "a text styled in parts is compared part by part, never passed over as mixed"; node tests/test-report.mjs — "a text style at another weight under the same style name differs, and its fields say the axes"

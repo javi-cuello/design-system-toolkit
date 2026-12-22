@@ -46,4 +46,17 @@ await ok("a set whose definitions throw (a set with errors) is a difference from
   empty.root.children[0].children[0].componentPropertyDefinitions = {};
   assert.notEqual((await run(broken)).deepHash, (await run(empty)).deepHash);
 });
+// a text drawn in a component: its font whole, or in parts
+const textFile = (text) => { const f = fileOf(), t = { type: "TEXT", name: "Label", characters: "aaaabbbb", fontSize: 14, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, textStyleId: "", fills: [], textAutoResize: "NONE", ...text }; for (const k of Object.keys(t)) if (t[k] === "MIXED") t[k] = f.mixed; f.root.children[0].children[0].children[0].children = [t]; return f; };
+const at = (wght) => ({ family: "Inter", style: "Regular", variationSettings: { slnt: 0, wght } });
+const parts = (a, b) => ({ fontName: "MIXED", getStyledTextSegments: () => [[0, 4, a], [4, 8, b]].map(([start, end, fontName]) => ({ start, end, fontName, fontSize: 14, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, fills: [], textStyleId: "" })) });
+const hashOf = async (text) => (await run(textFile(text))).deepHash;
+await ok("a text at another weight under the same style name is a difference, the same axes in another order none", async () => {
+  assert.notEqual(await hashOf({ fontName: at(650) }), await hashOf({ fontName: at(400) }));
+  assert.equal(await hashOf({ fontName: at(650) }), await hashOf({ fontName: { ...at(0), variationSettings: { wght: 650, slnt: 0 } } }));
+});
+await ok("a text styled in parts is compared part by part, never passed over as mixed", async () => {
+  assert.notEqual(await hashOf(parts(at(650), at(400))), await hashOf(parts(at(400), at(650))));
+  assert.equal(await hashOf(parts(at(650), at(400))), await hashOf(parts(at(650), at(400))));
+});
 console.log(`${n} passed`);
