@@ -930,7 +930,7 @@ test('a review launched as a type the push gate does not count is refused once a
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('an edit in a front\'s worktree is told the plan\'s rulings that name it, once, and again when one changes', () => {
+test('the first call in a front\'s worktree is told the plan\'s rulings that name it, once, and again when one changes', () => {
   const session_id = `test-front-${process.pid}-${Date.now()}`;
   const plan = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`);
   const write = (sub, log = '') => fs.writeFileSync(plan, `# Plan: x\n\n## Rulings\n- 2026-12-20, the person: "Ask a fresh agent": built as a-copy, by the derive.\n${sub}- 2026-12-19, the person: "Speed up" (a-copy2 and my-a-copy only).\n\n# Log\n${log}`);
@@ -946,7 +946,22 @@ test('an edit in a front\'s worktree is told the plan\'s rulings that name it, o
   write('  - 2026-12-21, replaced by evidence: the derive was taken back.\n');
   assert.match(edit('a-copy').additionalContext, /built as a-copy[\s\S]*the derive was taken back/, 'a changed ruling is told again, its sub-line with it');
   assert.equal(edit('a-copy').additionalContext, undefined);
+  // a compaction drops what was said: the start after it says it again
+  spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'start'], { input: JSON.stringify({ session_id, source: 'compact', cwd: os.tmpdir() }), encoding: 'utf8' });
+  assert.match(edit('a-copy').additionalContext, /the derive was taken back/, 'after a compaction, again');
+  // a command run in the worktree, by its cwd or a cd
+  const call = (agent_id, tool_name, cwd, tool_input) => { const out = run('edit', { session_id, agent_id, tool_name, cwd, tool_input }).stdout; return out ? JSON.parse(out).hookSpecificOutput.additionalContext || '' : ''; };
+  const front = '/nowhere/.claude/worktrees/a-copy';
+  assert.match(call('b1', 'Bash', front, { command: 'git merge x' }), /built as a-copy/, 'by its cwd');
+  assert.match(call('b2', 'Bash', os.tmpdir(), { command: `cd ${front} && git status` }), /built as a-copy/, 'by its cd');
   assert.equal(edit('b-other').additionalContext, undefined, 'a front no ruling names');
+  write('- 2026-12-18: worktree-c-gate waits; _D-one_ and v1.2 too.\n');
+  assert.match(edit('c-gate').additionalContext, /waits/, 'its branch names it');
+  assert.match(edit('d-one').additionalContext, /waits/, 'any case, emphasised');
+  assert.equal(edit('v1').additionalContext, undefined, 'v1.2 is not v1');
+  write(`- 2026-12-18: e-long ${'x'.repeat(20000)}\n- 2026-12-17: e-long, short.\n`);
+  const long = edit('e-long').additionalContext;
+  assert.ok(long.length < 7000 && /e-long, short/.test(long) && /1 more too long/.test(long), 'one past the room is named, not dropped');
   write('', '- 2026-12-01: b-other landed\n');
   assert.equal(edit('b-other').additionalContext, undefined, 'the log is no ruling');
   fs.writeFileSync(plan, `${fs.readFileSync(plan, 'utf8')}`.replace('# Plan: x\n', '# Plan: x\nStatus: done\n'));

@@ -66,6 +66,11 @@ if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(sa
 // the plan's brief last handed over whole (hooks.mjs brief): a start, a compaction's included, begins a context without it
 const briefMark = () => path.join(os.tmpdir(), `toolkit-plan-brief-${payload.session_id || 'none'}`);
 if (mode === 'start' && payload.session_id) fs.rmSync(briefMark(), { force: true });
+// so are the rulings said at a front's worktree (edit, below)
+if (mode === 'start' && payload.session_id) try {
+  const f = path.join(os.tmpdir(), `toolkit-rules-${payload.session_id}`);
+  if (fs.existsSync(f)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\n').filter((k) => !k.startsWith('front:')).join('\n'));
+} catch { /* not said again until one changes */ }
 // both marks are one file a session; a start sweeps those of sessions untouched for a fortnight (review of a31c1596)
 if (mode === 'start') {
   try {
@@ -317,12 +322,14 @@ if (mode === 'edit') {
   let changed;
   if (payload.tool_name === 'Bash') { const { shellWrites } = await import('./gates.mjs'); changed = shellWrites(payload.tool_input?.command, payload.cwd || process.cwd()); }
   else changed = targets(payload.tool_name, payload.tool_input || {}, payload.cwd || process.cwd());
-  // the plan's rulings on the front whose worktree this edits (gates.mjs frontRulings); a refusal below leaves them unsaid
-  // and unmarked, for the retry
+  // the plan's rulings on the front whose worktree this edits or runs in (gates.mjs frontRulings), so a merge or a
+  // script there is told too; a refusal below leaves them unsaid and unmarked, for the retry
   try {
     const { frontRulings, planPath } = await import('./gates.mjs');
     const plan = planPath(payload.session_id), text = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : '';
-    for (const name of new Set([...changed].map((f) => (String(f).match(/\/\.claude\/worktrees\/([^/]+)\//) || [])[1]).filter(Boolean))) {
+    const cwd = payload.cwd || process.cwd(), cds = payload.tool_name === 'Bash' ? [...String(payload.tool_input?.command || '').matchAll(/\bcd\s+["']?([^\s"';&|]+)/g)].map((m) => m[1]) : [];
+    const places = [cwd, ...cds, ...changed].map((f) => path.resolve(cwd, String(f)));
+    for (const name of new Set(places.map((f) => (f.match(/\/\.claude\/worktrees\/([^/]+)/) || [])[1]).filter(Boolean))) {
       const said = frontRulings(text, name, plan);
       const key = said && `front:${payload.agent_id || 'main'}:${name}:${createHash('sha1').update(said).digest('hex').slice(0, 12)}`;
       if (key && !seen.has(key)) { frontKeys.push(key); front = [front, said].filter(Boolean).join('\n\n'); }

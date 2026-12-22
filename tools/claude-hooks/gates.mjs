@@ -1409,14 +1409,21 @@ function rulingsOf(head) {
   return rulings;
 }
 /* The head's rulings that name a front (its worktree's name, as a whole word), each whole with its dated sub-lines:
-   said at an edit in that worktree (hooks.mjs edit), once an agent and again when one of them changes. A parked front
+   said at the first call in that worktree (hooks.mjs edit), once an agent and a context, and again when one of them changes. A parked front
    reopened in the session that parked it ran 25 minutes on an approach its ruling's sub-line had taken back
    (report bd85ff2b). Null where the plan is done or none names it. */
+const FRONT_RULINGS_CHARS = 6000; // beside the other notes, under Claude Code's 10,000 a hook string
 export function frontRulings(text, name, plan) {
   if (!text || planDone(text)) return null;
-  const named = new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
+  // its branch's name too (worktree-<name>), in any case or emphasis; never a longer name or a file's
+  const named = new RegExp(`(?<![a-z0-9-])(?:worktree-)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9-]|\\.\\w)`, 'i');
   const hits = rulingsOf(headText(text)).filter((r) => named.test(r.join('\n')));
-  return hits.length ? `The plan's rulings that name ${name} (${plan}). A dated line under a ruling replaces what it says above: check that this change follows the latest.\n${hits.flat().join('\n')}` : null;
+  if (!hits.length) return null;
+  let used = 0;
+  const kept = hits.filter((r) => { const n = r.join('\n').length + 1; if (used + n > FRONT_RULINGS_CHARS) return false; used += n; return true; });
+  const left = hits.length - kept.length;
+  return [`The plan's rulings that name ${name} (${plan}). A dated line under a ruling replaces what it says above: check that this change follows the latest.`, ...kept.flat(),
+    ...(left ? [`… ${left} more too long to show here: search the plan's Rulings for ${name} and read them before going on.`] : [])].join('\n');
 }
 export function planBrief(text, plan) {
   const cap = PROMPT_PLAN_CHARS;
