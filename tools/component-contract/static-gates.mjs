@@ -89,17 +89,18 @@ export function drawnEach(library, options = {}, draw = drawnAll) {
 
 /* The gates over `drawn` ({ folder: { sheet, markup } }), for the components `folders` names: { met, judged, rows: { rule: n },
    failing: [folder], quality: { folder: { rule: n } }, found: { folder: { rule: [what] } }, bytes: { folder: { sheet, markup } },
-   notJudged: { folder: why }, missing: { folder: [file] }, notRun: [rule] }. `lengths` and `families` are css-lint's tokenLengths and
-   boundFamilies of the project: with either empty the token gate has nothing to compare, and is said as not run, never as
-   passed. `beside` is what is served with every sheet. Pure but for the icon files read. */
+   notJudged: { folder: why }, missing: { folder: [file] }, notRun: [rule] }. `lengths` is css-lint's tokenLengths of the project and
+   `families` its boundFamilies of each component's own spec, by folder: a number equal to a token only another component
+   binds is a coincidence. With no length, or no binding in any, the token gate has nothing to compare, and is said as not
+   run, never as passed. `beside` is what is served with every sheet. Pure but for the icon files read. */
 export function staticOf({ drawn, failed = {} }, library, { folders = Object.values(library).map((c) => c.folder), lengths = new Map(), families = {}, beside = BASE } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: lengths.size && Object.keys(families).length ? [] : ['css:literalTokens'] };
+  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: lengths.size && folders.some((f) => Object.keys(families[f] || {}).length) ? [] : ['css:literalTokens'] };
   for (const f of folders) {
     const d = drawn[f];
     if (!d || !byFolder[f]) { o.notJudged[f] = failed[f] || 'not drawn'; continue; }
     const icons = iconFilesOf(byFolder[f], library), found = {};
-    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families, beside });
+    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families: families[f] || {}, beside });
     found['svg:refused'] = icons.refused;
     found['motion:not-reduced'] = unreducedMotion(d.sheet, d.markup, beside);
     for (const [rule, xs] of Object.entries(found)) if (!xs.length) delete found[rule];
@@ -140,7 +141,7 @@ export async function staticOfProject(where, folders) {
   const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
   const tokens = path.join(where.paths.styles, '_tokens.scss'), tokensCss = fs.existsSync(tokens) ? fs.readFileSync(tokens, 'utf8') : '';
   return staticOf(drawnEach(library, { settingsOf: req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components) }), library, { ...(folders && { folders }),
-    beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: L.boundFamilies(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => x.spec)) });
+    beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => [x.folder, L.boundFamilies([x.spec])])) });
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

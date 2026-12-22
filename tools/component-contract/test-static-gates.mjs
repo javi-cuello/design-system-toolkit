@@ -20,7 +20,7 @@ const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kin
 const library = contractLibrary([['card', card], ['chip', { ...card, component: 'Chip' }]]);
 const layer = (css) => `@layer components {\n${css}\n}\n`;
 const clean = layer('  ds-card {\n    display: flex;\n    color: var(--ink);\n  }');
-const facts = { lengths: new Map([['16px', ['--spacing-16']]]), families: { pad: new Set(['--spacing-']) } };
+const facts = { lengths: new Map([['16px', ['--spacing-16']]]), families: { card: { pad: new Set(['--spacing-']) } } };
 const judged = (sheet, markup = '') => staticOf({ drawn: { card: { sheet, markup } } }, library, { folders: ['card'], ...facts });
 
 // each css gate, on a sheet that breaks it: every key in the table has its case, so none is declared and never seen to run
@@ -46,6 +46,7 @@ for (const [rule, sheet] of Object.entries(BREAKS)) ok(`${rule} fires on a sheet
 same('a clean sheet breaks nothing: judged, met, {}', (({ met, judged: j, quality, failing }) => ({ met, j, quality, failing }))(judged(clean)), { met: 1, j: 1, quality: { card: {} }, failing: [] });
 { const dark = BREAKS['css:colorSchemeMissing'], beside = '@layer base { :root { color-scheme: light dark; } }';
   same('a dark tier is not the sheet\'s fault where what is served with it declares the color-scheme', staticOf({ drawn: { card: { sheet: dark, markup: '' } } }, library, { folders: ['card'], ...facts, beside }).quality.card['css:colorSchemeMissing'], undefined); }
+ok('a number equal to a token only another component binds is no finding', !staticOf({ drawn: { card: { sheet: BREAKS['css:literalTokens'], markup: '' } } }, library, { folders: ['card'], ...facts, families: { card: { gap: new Set(['--spacing-']) }, tile: facts.families.card } }).found.card['css:literalTokens']);
 for (const [what, none] of [['token length', { lengths: new Map() }], ['binding', { families: {} }]]) {
   const st = staticOf({ drawn: { card: { sheet: BREAKS['css:literalTokens'], markup: '' } } }, library, { folders: ['card'], ...facts, ...none });
   ok(`with no ${what} to read the token gate is said as not run`, st.notRun[0] === 'css:literalTokens' && /not run.*css:literalTokens/.test(staticLine('x', st)), st); }
