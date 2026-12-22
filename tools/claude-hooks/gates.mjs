@@ -23,8 +23,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, outcomeLines } from './stages.mjs';
-import { isToolkit, movesGaps, movesOwed, movesBrief, answered, unanswered, exempt, setQuestions, numbers, counter, SHAPE } from './moves.mjs';
+import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
+import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, numbers, counter, SHAPE } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1164,7 +1164,7 @@ function checked(st, id, rec) {
 }
 // a repo whose check has a quick mode (the toolkit's): the one named before the work
 const quickOf = (r) => { try { return fs.readFileSync(path.join(r, 'bin', 'check'), 'utf8').includes('--quick'); } catch { return false; } };
-const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
+const planGaps = (text, st = {}, work = [], changed = Infinity, file = '', keep = {}) => [
   // a plan kept from a piece already closed: reviewed for this one before it starts (its Goal for this piece, its Impact on
   // the files this one touches, its Measure), or marked done and a new one written
   ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Claims for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
@@ -1173,7 +1173,7 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   // the principles' numbers a toolkit piece moves, from what to what, before its first edit (§D 0)
-  ...(planDone(text) || st.sub ? [] : movesGaps(text, { plan: file, goal: section(text, 'Goal'), measure: section(text, 'Measure'), budget: section(text, 'Budget'), root: work.find(isToolkit), st })),
+  ...(planDone(text) || st.sub ? [] : movesGaps(text, { plan: file, measure: section(text, 'Measure'), budget: section(text, 'Budget'), root: work.find(isToolkit), keep })),
   // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or
   // killed rather than extended (toolkit-standard §D 28; Shape Up's appetite and circuit breaker)
   ...(APPETITE.test(section(text, 'Budget')) ? [] : ['an "appetite:" line under Budget: what this piece may spend (time, review rounds, usage %) before it is split, parked or killed rather than extended (§D 28)']),
@@ -1354,8 +1354,9 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
   const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
   const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
-  const gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan) : null;
+  const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan, keep) : null;
   const planned = gaps !== null && !gaps.length;
+  if (planned) keepPromise(plan, keep);
   inherit(st, session, repos, cwd);
   // a push carries the work out of reach of the review: unreviewed full-size work stays home
   if (call.name === 'Bash' && isPush(call.input?.command)) {
@@ -1372,11 +1373,19 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Goal'), section(planText || '', 'Measure')) : ''}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Measure')) : ''}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
   if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
-    const left = unanswered(st, plan, section(planText || '', 'Goal'));
+    // the piece's own promise is judged here as at its close; one closed was judged there
+    const piece = !sub && planText !== null && pieceOf(plan), goal = piece ? section(planText, 'Goal') : '';
+    const owed = piece ? movesOwed(plan, { text: planText, measure: section(planText, 'Measure'), budget: section(planText, 'Budget'), landed: LANDED.test(goal) && outcomeLines(goal) !== piece.outcomes, root: work.find(isToolkit) }) : [];
+    if (owed.length) {
+      if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
+      save(session, st);
+      return `Not pushed: the plan at ${plan} owes ${owed.join('; ')} (toolkit-standard §D 13).`;
+    }
+    const left = unanswered(st);
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
@@ -1584,7 +1593,6 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   const st = advance(session, transcript, repos);
   // what other sessions left here, so a review launched next clears it with this session's (advance)
   inherit(st, session, repos, cwd);
-  try { if (st.answers && exempt(planPath(session), section(fs.readFileSync(planPath(session), 'utf8'), 'Goal'))) delete st.answers; } catch { /* no plan: the answers stay owed */ }
   // a review still running has not closed the work: launching one is not finishing (28 Oct, the gate's first run)
   if (st.owed && !st.reviewing.length) {
     const stale = staleDocs(st, repos);
@@ -1604,7 +1612,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     // a staged plan's piece says what it moved of its stage's Exit, and three that moved nothing replan (§D 28)
     // and a piece that closes on evidence of a mistake that would repeat writes its lesson to its home (§D 28, Bounded work)
     const goal = text !== null ? section(text, 'Goal') : '';
-    const owes = text === null ? [] : [...(!planDone(text) ? progressGaps(text, goal, plan) : []), ...lessonGaps(st, text, goal, openPiece(plan, goal), { session }), ...movesOwed(plan, goal, section(text, 'Measure'), LANDED.test(goal))];
+    const owes = text === null ? [] : [...(!planDone(text) ? progressGaps(text, goal, plan) : []), ...lessonGaps(st, text, goal, openPiece(plan, goal), { session }), ...movesOwed(plan, { text, measure: section(text, 'Measure'), budget: section(text, 'Budget'), landed: LANDED.test(goal), said: lastMessage || '', root: Object.keys(st.firstEdit || {}).find(isToolkit) })];
     if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || !concluded(text) || (Number.isFinite(began) && changed + SLACK < began))) {
       carry(session, st); save(session, st);
       if (remeasured(text) && !concluded(text) && parkGap(goal)) return `The plan at ${plan} ${parkGap(goal)}. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;

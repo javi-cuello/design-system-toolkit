@@ -282,7 +282,7 @@ export function currentSection(text) {
    is read at review (closing.mjs), and a clause that settles anything cites its source (§D 10). */
 export const REVALIDATED = ['aim', 'needs', 'exit', 'before', 'size', 'moved'];
 export const TOKENS = ['models', 'parallel', 'trimmed', 'clears', 'budget'];
-const dated = (sec, word) => [...sec.matchAll(new RegExp(`^\\W*${word}\\s*\\((\\d{4}-\\d{2}-\\d{2})\\)\\s*:(.*)$`, 'gim'))].map((m) => ({ date: m[1], body: m[2] }));
+export const dated = (sec, word) => [...sec.matchAll(new RegExp(`^\\W*${word}\\s*\\((\\d{4}-\\d{2}-\\d{2})\\)\\s*:(.*)$`, 'gim'))].map((m) => ({ date: m[1], body: m[2] }));
 const lacks = (body, terms) => terms.filter((t) => !new RegExp(`(?<![\\w-])${t}\\s*:`, 'i').test(body.replace(/[*_`]/g, '')));
 /* What the current stage's re-validation lacks: [] when it holds, or the stage owes none (current before
    REVALIDATE_FROM; or first seen on that day, or at the table's first row). */
@@ -484,20 +484,25 @@ export function pieceStart(text, plan, goal, budget, now = Date.now(), file = st
   if (appetiteMs(budget) === null) return null;
   const last = startsOf(plan, file).pop(), hash = goalHash(goal);
   if (last && !last.end && Number.isFinite(last.at) && last.goal === hash) return last;
-  // asks: the piece owes its `moves:` line (moves.mjs). A Goal changed mid-piece keeps the piece's own: its first numbers, or none owed
-  const kept = last && !last.end ? { asks: last.asks, before: last.before, root: last.root, promised: last.promised } : { asks: true };
+  // a Goal changed mid-piece keeps the piece's promise and what it began from (moves.mjs)
+  const kept = last && !last.end ? { before: last.before, root: last.root, promised: last.promised, none: last.none, seen: last.seen } : {};
   const rec = { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: outcomeLines(goal), at: now, ...kept };
   try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: the clock starts again next call */ }
   return rec;
 }
-/* The open start record of `plan`, never written: null when none is open or its Goal changed. */
-export function openPiece(plan, goal, file = startFile()) {
+/* The piece open under `plan`, whatever its text says now: null when none is. */
+export function pieceOf(plan, file = startFile()) {
   const last = startsOf(plan, file).pop();
-  return last && !last.end && last.goal === goalHash(goal) ? last : null;
+  return last && !last.end ? last : null;
 }
-/* Adds to the open piece's start record (the numbers it began from). */
-export function keepOnPiece(plan, goal, more, file = startFile()) {
-  const last = openPiece(plan, goal, file);
+/* The same, null too when its Goal changed: a new piece to the clock. */
+export function openPiece(plan, goal, file = startFile()) {
+  const last = pieceOf(plan, file);
+  return last && last.goal === goalHash(goal) ? last : null;
+}
+/* Adds to the open piece's start record (its promise, and the numbers it began from). */
+export function keepOnPiece(plan, more, file = startFile()) {
+  const last = pieceOf(plan, file);
   if (last) try { fs.appendFileSync(file, JSON.stringify({ ...last, ...more }) + '\n'); } catch { /* read-only: counted again next call */ }
 }
 /* The piece closed: the next one starts its own clock. */

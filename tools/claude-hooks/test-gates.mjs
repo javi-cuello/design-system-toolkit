@@ -2009,43 +2009,79 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
     assert.equal(bigEdit(s, 'm2'), null);
     assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'a Goal changed mid-piece keeps the first numbers and the first promise');
     counter.run = () => ({ A1: { n: 3, of: 33 } });
-    assert.match(movesOwed(planPath(s.id), '\nx, and y\n', 'moves: A1 to 3', true).join(), /A1 from 4 of 33 to 2, now 3 of 33/, 'and a line rewritten to an easier number is held to the first');
+    assert.match(movesOwed(planPath(s.id), { text: MOVES('moves: A1 to 3'), measure: 'moves: A1 to 3', landed: true, said: '' }).join(), /A1 from 4 of 33 to 2, now 3 of 33/, 'and a line rewritten to an easier number is held to the first');
   } finally { counter.run = () => COUNTS; }
   s.clean();
 });
 
-test('plan gate: a piece already open when the moves: line came is never asked for it, and a project never is', () => {
-  const s = session([user('build it')]);
-  fs.writeFileSync(planPath(s.id), MOVES(''));
-  const old = { plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() };
-  fs.appendFileSync(startFile(), JSON.stringify(old) + '\n');
-  assert.equal(bigEdit(s), null, 'open before: not asked');
-  // its review and its push owe nothing new either, before its close and after
-  const push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+/* A piece opened before the moves: line was asked: its start record promises nothing. */
+const opened = (s) => fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() }) + '\n');
+const ENDED = (line, o = 'outcome: land') => MOVES(line).replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\nx\ncourse: kept\n${o}`);
+const CLOSE = DONE + '\nDocs: README.md still right.';
+
+test('plan gate: a piece already open when the moves: line came is asked for it at its next edit, its push and its close', () => {
+  const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
   const more = (...x) => fs.appendFileSync(s.file, x.map((y) => JSON.stringify(y)).join('\n') + '\n');
-  more(edit('a.mjs', 200));
-  assert.doesNotMatch(String(push('p1')), /Class: What class|principles' numbers/, 'nor its reviewers the questions');
-  more(withId(review(), 'v1'), checkResult('v1', 'No High.'));
-  assert.equal(push('p2'), null, 'nor its push the answers');
-  fs.writeFileSync(planPath(s.id), MOVES('').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
-  assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null);
-  assert.equal(push('p3'), null, 'nor once it closed');
+  fs.writeFileSync(plan, MOVES(''));
+  opened(s);
+  assert.match(String(bigEdit(s)), /lacks a "moves: <id> to <n>"/, 'its next edit');
+  more(edit('a.mjs', 200), withId(review(), 'v1'), checkResult('v1', ANSWERS));
+  assert.match(String(push('p1')), /^Not pushed: [^]*a "moves: <id> to <n>"/, 'its push');
+  fs.writeFileSync(plan, ENDED(''));
+  assert.match(String(stopGate(s.id, s.file, REPOS, CLOSE)), /The plan at \S+ owes [^]*a "moves: <id> to <n>"/, 'its close');
+  fs.writeFileSync(plan, ENDED('moves: none — opened before the line was asked', 'outcome: land\nlesson: none — a test'));
+  assert.equal(push('p2'), null, 'the plan is never locked: the line frees it');
+  assert.equal(lastStart(s).none, 'opened before the line was asked', 'and is recorded, a "none" too');
+  assert.equal(stopGate(s.id, s.file, REPOS, CLOSE), null);
   s.clean();
 });
 
-test('plan gate: a Goal changed in a piece already open is not asked, nor one open with no clock, nor a subagent', () => {
+test('the promise recorded at the first edit is the one judged: the plan reworded, its Goal too, changes nothing', () => {
+  const s = session([user('build it'), edit('a.mjs', 200), review()]), plan = planPath(s.id), owed = (said = CLOSE) => String(stopGate(s.id, s.file, REPOS, said));
+  fs.writeFileSync(plan, MOVES('moves: A1 to 2'));
+  assert.equal(bigEdit(s), null);
+  for (const [text, why] of [[ENDED('moves: A1 to 3'), 'an easier number'], [ENDED('moves: none — changed my mind'), 'none'], [ENDED(''), 'no line'], [ENDED('moves: A1 to 3').replace('## Goal\nx', '## Goal\nsomething else'), 'another Goal, no gate call between'], [ENDED('moves: none — x').replace('appetite: 1h, one review round', 'appetite: one review round'), 'no clock']]) {
+    fs.writeFileSync(plan, text);
+    assert.match(owed(), /A1 from 4 of 33 to 2, now 4 of 33/, why);
+  }
+  // a dated reason changes it, and is said at the close
+  const line = 'moves changed (2026-12-22): A1 to 3 — the last two are another piece\'s';
+  counter.run = () => ({ A1: { n: 3, of: 33 } });
+  try {
+    fs.writeFileSync(plan, ENDED('moves: A1 to 3\nmoves changed: A1 to 3 — no date'));
+    assert.match(owed(), /"moves changed \(<date>\): <id> to <n> — <why>"[^]*A1 from 4 of 33 to 2, now 3 of 33/, 'one with no date changes nothing');
+    fs.writeFileSync(plan, ENDED(`moves: A1 to 3\n${line.replace('12-22', '12-42')}`));
+    assert.match(owed(), /with a real date[^]*A1 from 4 of 33 to 2/, 'nor one with a date that is none');
+    fs.writeFileSync(plan, ENDED(`moves: A1 to 2\n${line}`));
+    assert.match(owed(), /its changed promise said in the closing message, as the plan has it: "moves changed \(2026-12-22\): A1 to 3/, 'unsaid');
+    assert.equal(stopGate(s.id, s.file, REPOS, `${CLOSE}\n**${line}**`), null, 'said');
+  } finally { counter.run = () => COUNTS; }
+  // the next piece of the same plan: the change was the last one's
+  fs.writeFileSync(plan, MOVES(`moves: A1 to 2\n${line}`).replace('## Goal\nx', '## Goal\nnext'));
+  const now = (rec) => ({ ...rec, timestamp: new Date(Date.now() + 1000).toISOString() });
+  fs.appendFileSync(s.file, [now(withId(call('Bash', { command: 'bin/check' }), 'n0')), now(checkResult('n0'))].map((x) => JSON.stringify(x)).join('\n') + '\n');
+  assert.equal(bigEdit(s, 'n1'), null);
+  assert.deepEqual([lastStart(s).promised, movesOwed(planPath(s.id), { text: fs.readFileSync(plan, 'utf8'), measure: `\nmoves: A1 to 2\n${line}\n`, landed: true, said: '' }).join()], [{ A1: 2 }, 'the number it promised: A1 from 4 of 33 to 2, now 4 of 33; move it, or say split, park or kill in place of land'], 'an earlier piece\'s change is not this one\'s');
+  s.clean();
+});
+
+test('plan gate: the promise is recorded when the edit is allowed, never while the plan still lacks something', () => {
   const s = session([user('build it')]);
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title: 'Plan', goal: goalHash('\nx\n'), outcomes: '', at: Date.now() }) + '\n');
-  fs.writeFileSync(planPath(s.id), MOVES('').replace('## Goal\nx', '## Goal\nz'));
-  assert.equal(bigEdit(s, 'm2'), null, 'nor once its Goal changes');
-  pieceEnd(MOVES(''), planPath(s.id));
-  // a plan with no duration keeps no record: the edits it already covered say it is open
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 1').replace('## Claims\nnone believed\n', ''));
+  assert.match(String(bigEdit(s)), /lacks the Claims section/);
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2'));
+  assert.equal(bigEdit(s, 'm2'), null);
+  assert.deepEqual(lastStart(s).promised, { A1: 2 });
+  s.clean();
+});
+
+test('plan gate: a piece with no clock is asked for one, and neither a subagent nor a project is asked for the promise', () => {
   const o = session([user('build it')]), untimed = MOVES('moves: none — a test').replace('appetite: 1h, one review round', 'appetite: one review round');
   fs.writeFileSync(planPath(o.id), untimed);
   assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
   const state = path.join(os.tmpdir(), `toolkit-gates-${o.id}.json`), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
   fs.writeFileSync(state, JSON.stringify({ ...kept, settled: { [path.join(TOOLKIT, 'a.mjs')]: 200 } }));
-  assert.equal(bigEdit(o, 'm2'), null, 'open with no clock: not asked');
+  assert.match(String(bigEdit(o, 'm2')), /a duration in its "appetite:" line/, 'nor does an edit already covered excuse it');
   o.clean();
   const a = session([user('build it'), edit('b.mjs', 5)]);
   fs.writeFileSync(planPath(a.id), MOVES(''));
@@ -2054,7 +2090,6 @@ test('plan gate: a Goal changed in a piece already open is not asked, nor one op
   assert.equal(planGate(a.id, a.file, REPOS, agentEdit, TOOLKIT, true), null, 'a subagent does not write the plan, so it is not asked');
   a.clean();
   assert.match(String(bigEdit(session([user('x')]), 'm3')), /Write the plan/);
-  s.clean();
   const dir = repo(), p = session([user('build it')]);
   fs.writeFileSync(planPath(p.id), MOVES(''));
   assert.equal(planGate(p.id, p.file, [TOOLKIT, dir], { id: 'q1', name: 'Edit', input: { file_path: path.join(dir, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }, dir), null, 'a project\'s plan is not asked');
