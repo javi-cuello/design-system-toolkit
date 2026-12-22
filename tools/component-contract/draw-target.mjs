@@ -1,6 +1,6 @@
 /* Which Figma file the round trip may draw components into: the project's own scratch file (its library settings'
-   draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs --run,
-   looks.mjs and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
+   draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs (--run,
+   --patch, --verify, --lookup), looks.mjs and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
    here once, for it, the screens leg's own gate (to-figma.mjs screenTargetRefusal) and what a run clears when it ends
    (cloud-draw.mjs productionFile). A key says nothing of what the file is, so eval.mjs and to-figma.mjs also ask
    Figma before a run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
@@ -77,10 +77,12 @@ export function drawRefusal(label, into) {
 
 /* Why a component of `into` is not updated in place (to-figma.mjs --patch), or null: the project's own library only as
    the contract editor's confirmed update, with the contract it was made from (`base`), else the scratch file.
-   TOOLKIT_LIBRARY_UPDATE is set by serve.mjs alone, on the update the person confirmed. */
-export function patchRefusal(label, into, { base = null, env = process.env } = {}) {
+   TOOLKIT_LIBRARY_UPDATE is set by serve.mjs alone, on the update the person confirmed. The update read back
+   (`readBack`, --verify) changes no component, so needs neither: only the editor's word that it clears what the reading
+   keeps there (TOOLKIT_CLEARS_KEPT). */
+export function patchRefusal(label, into, { base = null, readBack = false, env = process.env } = {}) {
   if (into !== libraryOf(label).libKey) return drawRefusal(label, into);
-  return base && env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? null : `${label}: ${into} is its library, updated only from the contract editor: open the component there, Edit as draft, then Figma, Update the library component`;
+  return readBack ? (env.TOOLKIT_CLEARS_KEPT === 'contract-editor' ? null : `${label}: ${into} is its library, read back only by the contract editor after its update`) : base && env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? null : `${label}: ${into} is its library, updated only from the contract editor: open the component there, Edit as draft, then Figma, Update the library component`;
 }
 
 /* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file; a published

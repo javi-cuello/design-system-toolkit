@@ -87,6 +87,7 @@ try {
   made(projects, 'inplace', 'INLIB', 'INLIB');
   made(projects, 'other', 'OTHERLIB', 'GOODSCREENS', 'GOODSCREENS');
   made(projects, 'branched', 'BRANCHEDLIB', 'ABRANCH');
+  made(projects, 'onbranch', 'LIBBRANCH', 'GOODSCRATCH');
   made(projects, 'kitted', 'KITTEDLIB', 'PUBLISHEDKIT');
   made(open, 'kit', 'KITLIB', 'KITLIB');
   made(copy, 'kit', 'KITLIB', 'KITLIB');
@@ -198,8 +199,21 @@ syncBuiltinESMExports();
     refused(direct('INLIB', ['--patch', '1:2', '--base', report], 'inplace'), /refused: inplace: INLIB is its library.*contract editor/);
     refused(direct('ABRANCH', ['--patch', '1:2'], 'branched'), /ABRANCH is a branch of OTHERLIB/);
   });
-  ok('control: to-figma --patch goes on past the gate into the scratch file, and into the library as the editor asks it; its --verify only reads', () => {
+  ok('control: to-figma --patch goes on past the gate into the scratch file, and into the library as the editor asks it, read back after it too', () => {
     for (const r of [direct('GOODSCRATCH', ['--patch', '1:2']), direct('GOODLIB', ['--patch', '1:2', '--base', report], 'good', { ...confirmed, TOOLKIT_CLEARS_KEPT: 'contract-editor' }), run([report, '--verify', '--patch', '1:2', '--project', 'good', '--into', 'GOODLIB'], projects, TO_FIGMA, { TOOLKIT_CLEARS_KEPT: 'contract-editor' })]) assert.match(r.said, PAST);
+  });
+  ok('to-figma --verify and --lookup, which leave their parts in a file through the cloud, are held to the same gates, with nothing started', () => {
+    for (const mode of [['--verify'], ['--lookup', path.join(R, 'looked.json')]]) {
+      const at = (into, label = 'good', more = [], env = {}) => run([report, ...mode, '--project', label, '--into', into, ...more], projects, TO_FIGMA, env);
+      refused(at('UNKNOWN'), /refused: good: UNKNOWN is not its scratch file/); refused(at('GOODLIB'), /refused: good: GOODLIB is not its scratch file/);
+      refused(at('ABRANCH', 'branched'), /ABRANCH is a branch of OTHERLIB/); refused(at('PUBLISHEDKIT', 'kitted'), /PUBLISHEDKIT is a published library/);
+      assert.match(at('GOODSCRATCH').said, PAST);
+    }
+    refused(run([report, '--verify', '--patch', '1:2', '--project', 'good', '--into', 'GOODLIB'], projects, TO_FIGMA), /refused: good: GOODLIB is its library.*contract editor/);
+  });
+  ok('an update of the library, and its reading back, ask what the file is as any other write does: a branch registered as one is refused', () => {
+    const update = (more, env) => run([report, ...more, '--patch', '1:2', '--project', 'onbranch', '--into', 'LIBBRANCH'], projects, TO_FIGMA, { TOOLKIT_CLEARS_KEPT: 'contract-editor', ...env });
+    refused(update(['--base', report], confirmed), /LIBBRANCH is a branch of OTHERLIB/); refused(update(['--verify']), /LIBBRANCH is a branch of OTHERLIB/);
   });
   ok('to-figma --run refuses a branch, for a component and for a screen, with nothing started', () => {
     refused(direct('ABRANCH', [], 'branched'), /refused: branched: ABRANCH is a branch of OTHERLIB/);

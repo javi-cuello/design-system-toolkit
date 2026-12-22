@@ -5987,15 +5987,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (where.error) { console.error(where.error); process.exit(2); }
   const { libraryOf } = await import('../parity/project.mjs');
   if (screenAt) { const no = screenTargetRefusal(where, label, into, { inPlace: inPlaceAsked }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
-  // (a component drawn new, the scratch file's alone; one updated in place, there or as the editor's confirmed update)
-  if (run && (target || !screenAt)) { const no = target ? patchRefusal(label, into, { base: baseFile }) : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+  // (a component drawn new, the scratch file's alone; one updated in place, there or as the editor's confirmed update.
+  // --verify and --lookup are held alike: through the cloud each keeps its parts in the file it runs in)
+  if (target || !screenAt) { const no = target ? patchRefusal(label, into, { base: baseFile, readBack: check }) : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
   // version of the file first: drawn here it would overwrite with nothing to go back to)
   if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
   if (screenAt && inPlaceAsked && !process.env.TOOLKIT_SCREEN_VERSION_SAVED) { console.error('refused: --in-place draws over the file\'s own screen; run it through eval.mjs --screens --in-place, which saves a version first'); process.exit(2); }
   // (what Figma says the file is, once a run, before a service starts or anything is written)
-  // (an update of the library is let by above only as the person confirmed it: the file is the project's own, stated)
-  if (run && !(target && into === libraryOf(label).libKey)) { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
+  { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
   // (a component is drawn from its project's own library; eval.mjs names the official contract on a draw as on its read-back)
   if (run && libraryFile && !fs.existsSync(libraryFile)) { console.error(`refused: --library ${libraryFile} is no contract file: a library's file key goes with --screen, and a component is drawn from its project's own library`); process.exit(2); }
   // (the key of the contract a read-back is held to, read before anything is asked of Figma)
