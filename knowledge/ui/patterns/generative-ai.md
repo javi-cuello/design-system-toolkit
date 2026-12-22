@@ -35,7 +35,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 - *Script* could: assert the chat region has an accessible name, every message shows an author name or label, and starter prompts are gone after the first sent message.
 - *Judgement:* would the task be quicker through the interface the product already has?
 
-**Sources.** PatternFly, Cloudscape and GOV.UK as linked; Spectrum's AI button guidance ("Limit usage to one AI button per view") is in an open pull request to Spectrum Web Components ([#7018](https://github.com/adobe/spectrum-web-components/pull/7018), read 2026-12-22), not on a shipped page, so it is not counted; Atlassian and Primer as vendors' own. Material 3's site could not be read as text and its sitemap lists no AI component, which is not proof of absence. Polaris publishes no AI or chat guidance.
+**Sources.** PatternFly, Cloudscape and GOV.UK as linked; Spectrum's AI button guidance (one AI button per view) is in an open pull request to Spectrum Web Components ([#7018](https://github.com/adobe/spectrum-web-components/pull/7018), read 2026-12-22), not on a shipped page, so it is not counted; Atlassian and Primer as vendors' own. Material 3's site could not be read as text and its sitemap lists no AI component, which is not proof of absence. Polaris publishes no AI or chat guidance.
 
 ## Messages and how they are announced
 
