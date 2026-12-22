@@ -504,6 +504,7 @@
       "reason": "audits or verifies: reports what it finds, turns nothing into another form",
       "paths": [
         "skills/figma-component-descriptions/scripts/consumer-usage.js",
+        "skills/design-system-research/scripts/reference-kits.mjs",
         "skills/figma-component-descriptions/scripts/enumerate.js",
         "skills/figma-component-descriptions/scripts/sweep-diff.mjs",
         "skills/figma-component-descriptions/scripts/verify.js",

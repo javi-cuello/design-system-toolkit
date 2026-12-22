@@ -153,7 +153,14 @@ The products people use for a job every day shape its patterns. Design systems o
 
 ## Figma kits (for a Figma question)
 
-Official public kits of systems that ship the same components in code, so a kit's build can be set against its own code. The maintainer keeps copies of them in one Figma folder, named on the maintainer's machine (`~/Projects/toolkit-state/figma-reference-folder`), never in this repo. `node scripts/reference-kits.mjs` lists the folder as it stands, each file's key and name, so a kit added there is read without an edit here; it needs the machine's Figma token with `folders:read`. Read each copy through Figma's cloud server by its key (its metadata, variable-definition, design-context and screenshot reads), read-only; nothing needs opening in Figma. A kit the script does not list, or the server cannot reach, is named as not read. The table below is the folder as of 2026-12-22.
+Official public kits of systems that ship the same components in code, so a kit's build can be set against its own code.
+
+- **Where.** The maintainer keeps copies in one Figma folder, named in `~/Projects/toolkit-state/figma-reference-folder`, never in this repo.
+- **Listing.** `node scripts/reference-kits.mjs` lists the folder as it stands, each file's key and name, so a new kit needs no edit here. It needs the Figma token's `folders:read` scope.
+- **Reading.** Each copy is read by key through Figma's cloud server: metadata, variable definitions, design context and screenshots. Nothing is written, and nothing needs opening in Figma.
+- **Gaps.** A kit the script does not list, or the server cannot reach, is named as not read.
+
+The table below is the folder when this section was written.
 
 | System | Kit | Code it mirrors |
 |---|---|---|
@@ -169,7 +176,7 @@ Official public kits of systems that ship the same components in code, so a kit'
 | IBM Carbon | (v11) Carbon Design System | `@carbon/react` |
 
 - **A kit is the system's Figma practice, not its code.** Where kit and code disagree, both are findings; the code is what ships.
-- **Figma's Simple Design System is a sample**, not a shipping system's kit: read it for how Figma demonstrates a feature, never weigh it as a system.
+- **Figma's Simple Design System is a sample**, not a shipping system's kit. Read it for how Figma shows a feature; never weigh it as a system.
 
 ## User-outcome research (outranks adoption evidence)
 
