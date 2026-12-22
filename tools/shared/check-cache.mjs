@@ -14,7 +14,7 @@
  * read the same tree the same way, so they share a record. --commit checks the commit itself in a clean temporary
  * worktree, never a working tree, so another session's uncommitted files cannot decide a push. --quick takes no
  * lock. A run is recorded only when the tree was clean before it and unchanged after, and only a green that ran to
- * its end: a red may be a flake a re-run should retry. TOOLKIT_CHECK_FRESH=1 always runs. Ignored files
+ * its end: a red may be a flake a re-run should retry (bin/land, having run each failed step again alone, records that). TOOLKIT_CHECK_FRESH=1 always runs. Ignored files
  * (node_modules) are not in the key. A full run also judges round-trip's reference copies, frozen (trial.cjs freeze), so
  * its record is keyed by them too (judgedKey: their commits, the base and the freezing code): a green is never replayed
  * over copies that moved since (PS2 review, 2026-12-15). What it cannot see: other state outside the repo (a project's
@@ -79,7 +79,8 @@ function replay(e) {
   return e.status;
 }
 
-// `got`, where a caller passes one, is given the run's last lines (got.tail): bin/land reads its closing summary
+// `got`, where a caller passes one, is given the run's last lines (got.tail), whose closing summary bin/land reads, and
+// after a red got.cleared(tail), which records the tree as green under this run's own key
 export async function run(repo, args, got = {}) {
   const can = reusable(args);
   // (the run's origin reads, shared by its key and its freeze; removed with the objects they fetched once it ends)
@@ -117,7 +118,11 @@ async function runWith(repo, args, got, can, reads) {
   fs.rmSync(froze, { force: true });
   if (frozeKey && judged !== null && mode(args) !== 'quick') judged = frozeKey;
   // only a green that ran to its end: a red may be a flake that a plain re-run should retry, and a killed run proves nothing
-  if (before && judged !== null && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: result.code, tail: result.tail, at: Date.now() });
+  const record = (tail) => { if (before && judged !== null && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: 0, tail, at: Date.now() }); };
+  if (result.code === 0) record(result.tail);
+  // (a red whose every failed step then passed run again alone is the caller's to record as the green it became: bin/land
+  // pushed such a tree, found no record, and the push's own hook ran the whole check a second time, 2026-12-22)
+  else got.cleared = record;
   let_go();
   got.tail = result.tail;
   return result.code;

@@ -45,6 +45,18 @@ assert.match(r.stdout, /^green/m, 'with the closing line, so the gate credits it
 assert.match(r.stderr, /was checked at \d\d:\d\d/, 'and says it is a reused result');
 assert.equal(r.status, 0);
 
+// a red the caller cleared (bin/land, each failed step passing run again alone) is recorded green under the run's own
+// key, so the next run is answered; never when the tree changed since
+{ const clear = (between) => spawnSync('node', ['--input-type=module', '-e', `const { run } = await import(${JSON.stringify(CACHE)}); const got = {};
+    if (await run(${JSON.stringify(repo)}, ['--quick', '--no-fix'], got) !== 1) process.exit(3); ${between} got.cleared('green: cleared');`], { env: { ...base, FAILME: '1' }, encoding: 'utf8' });
+  const kept = () => check(['--quick', '--no-fix']), dirtied = path.join(repo, 'late.txt'), was = fs.existsSync(count) ? fs.readFileSync(count) : '';
+  let c = clear(`(await import('node:fs')).writeFileSync(${JSON.stringify(dirtied)}, 'x');`); assert.equal(c.status, 0, c.stderr);
+  fs.rmSync(dirtied); assert.doesNotMatch(kept().stdout, /cleared/, 'a tree changed since is not recorded');
+  fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json'), { force: true }); check(); // (the records above, back as they were)
+  c = clear(''); assert.equal(c.status, 0, c.stderr);
+  assert.match(kept().stdout, /^green: cleared/m, 'the cleared red answers the next run');
+  fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json')); check(); fs.writeFileSync(count, was); }
+
 check(['--no-fix']);
 assert.equal(runs(), 1, '--no-fix reads the same tree the same way: the full run\'s record answers it');
 check([], { TOOLKIT_CHECK_FRESH: '1' });

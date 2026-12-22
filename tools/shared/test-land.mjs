@@ -839,7 +839,10 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   r = await quiet(() => land(Z));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /worktree-z1: tools\/far\/test-far\.mjs failed, then passed run again alone, and no branch here touches it: a flake, landed past it/, r.out);
-  assert.equal(remoteHas('z1.txt'), 'BAD STEP=s_suite:tools/far/test-far.mjs'); }
+  assert.equal(remoteHas('z1.txt'), 'BAD STEP=s_suite:tools/far/test-far.mjs');
+  // …and its tree is recorded green, so the push's own hook takes that answer (2026-12-22: it ran the whole check again)
+  const { lookup } = await import('./check-cache.mjs'), kept = lookup(git(remote, 'rev-parse', 'main^{tree}'), []);
+  assert.match(kept?.tail || '', /green, by bin\/land\n.*test-far\.mjs failed, then passed run again alone/); assert.equal(kept.status, 0); }
 
 { // blame's map, case by case
   const { covers, blame } = await import('./land.mjs');

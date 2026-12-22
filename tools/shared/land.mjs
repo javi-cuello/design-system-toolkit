@@ -430,7 +430,7 @@ async function step(main, me, state) {
     const again = []; for (const l of failed) again.push({ l, r: await stepAgain(dir, l) });
     const still = again.filter((x) => !x.r.ok).map((x) => x.l);
     for (const { l, r } of again.filter((x) => !x.r.ok)) say(`${stepName(l)}, run again alone, still red:\n${againTail(r.out)}`);
-    if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
+    if (!still.length) { const line = `${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`; say(line); got.cleared?.(`bin/check: green, by bin/land\n${line}`); code = 0; }
     else failed = still;
   }
   // a summary counting failures not recorded (a scheduler that died, a step said twice): no partial blame, halves
