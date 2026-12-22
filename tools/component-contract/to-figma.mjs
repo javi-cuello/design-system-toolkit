@@ -5987,6 +5987,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (what Figma says the file is, once a run, before a service starts or anything is written)
   // (an update of the library is let by above only as the person confirmed it: the file is the project's own, stated)
   if (run && !(target && into === libraryOf(label).libKey)) { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
+  // (a component is drawn from its project's own library; eval.mjs names the official contract on a draw as on its read-back)
+  if (run && libraryFile && !fs.existsSync(libraryFile)) { console.error(`refused: --library ${libraryFile} is no contract file: a library's file key goes with --screen, and a component is drawn from its project's own library`); process.exit(2); }
   // (the key of the contract a read-back is held to, read before anything is asked of Figma)
   let lent; if (check && libraryFile && !target) try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)

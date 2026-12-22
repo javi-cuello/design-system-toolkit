@@ -190,6 +190,10 @@ syncBuiltinESMExports();
     fs.mkdirSync(path.join(snap, 'components'), { recursive: true });
     fs.writeFileSync(path.join(snap, 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(snap, 'index.json'), JSON.stringify({ components: {} }));
     fs.writeFileSync(screen, JSON.stringify({ contract: 1, component: 'Home', props: {}, anatomy: { root: { kind: 'container', layout: {}, children: ['chip'] }, chip: { kind: 'instance', component: 'Chip', props: {} } } }));
+    ok('to-figma refuses a component\'s --library that is a file key, with nothing started; a contract\'s path passes', () => {
+      refused(direct('GOODSCRATCH', ['--library', 'SOURCELIB']), /refused: --library SOURCELIB is no contract file.*--screen/);
+      const r = direct('GOODSCRATCH', ['--library', report]); assert.doesNotMatch(r.said, /refused/); assert.match(r.said, /READ GOODSCRATCH/);
+    });
     const onto = (more) => run([screen, '--run', '--project', 'good', '--into', 'SCREENCOPY', '--screen', '1:2', ...more], projects, TO_FIGMA);
     ok('to-figma --screen --library refuses the source library as the file drawn into, with nothing started', () => refused(direct('SOURCELIB', ['--screen', '1:2', '--library', 'SOURCELIB']), /refused: --library names the file the screen would be drawn into/));
     ok('to-figma --screen --library takes the screen from the library named', () => assert.match(onto(['--library', 'SOURCELIB']).said, /STARTED a fetch of \S*\/files\/SOURCELIB\?/));
