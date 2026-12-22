@@ -128,7 +128,7 @@ Options: `--if-owed` (what the daily launch agent passes), `--dry-run` (everythi
 
 Tests sit beside the commands as `test-<command>.mjs`, run by `bin/check` by discovery.
 
-- `test-set-key.mjs` runs in a temp `HOME` with fake keys, and with `pbpaste`, `pbcopy`, `curl`, `launchctl` and `sleep` stubbed. It covers that a key its test rejects, or with no network, is never saved, and the steps' refusals.
+- `test-set-key.mjs` runs in a temp `HOME` with fake keys, and with `pbpaste`, `pbcopy`, `curl`, `launchctl` and `sleep` stubbed. It covers that a key its test rejects, or with no network, is never saved, that a copied key with another prefix is said and never shown, and the steps' refusals.
 - `test-deploy.mjs` runs with `npx` stubbed. It covers its refusals, both flags at once and an unknown flag beside a valid one among them, and the wrangler call it would make. Nothing is published.
 
 ## Moving a keys.conf from the old set-key

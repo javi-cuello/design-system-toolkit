@@ -142,12 +142,27 @@ if [ "$again" = --again ]; then
 else
 echo "Copy the key now (waiting 2 minutes)…"
 i=0
+told=
+# Copied text that looks like a key (one word, 20 characters or more, a digit in it) and is not the one awaited is said
+# once: a provider that changed its prefix left the wait silent to its end (2026-12-22). What it prints lands in a
+# chat, so it shows at most a short word before a _ or -, never more of the text.
+another_key() {
+  [ "$(printf '%s' "$1" | wc -w | tr -d ' ')" = 1 ] && [ ${#key} -ge 20 ] || return 0
+  case "$key" in *[!A-Za-z0-9_.-]*) return 0 ;; *[0-9]*) ;; *) return 0 ;; esac
+  if [ -n "$owned" ]; then echo "the copied text is a key for $owned, not $name: still waiting for one that starts $prefix"; return 0; fi
+  starts=$(printf '%s' "$key" | sed -n 's/^\([A-Za-z]\{1,5\}[_-]\).*/\1/p')
+  if [ -n "$starts" ]; then echo "the copied text looks like a key but starts $starts, not $prefix: still waiting"
+  else echo "the copied text looks like a key but does not start $prefix: still waiting"; fi
+  echo "(if the provider changed its prefix, stop this, change $prefix on $name's line in $conf, and run it again)"
+}
 while :; do
-  key=$(pbpaste | tr -d ' \n\r\t')
+  copied=$(pbpaste || true)
+  key=$(printf '%s' "$copied" | tr -d ' \n\r\t')
   # a stale clipboard, or the command itself, is never written
   # nor a key that a longer prefix of another line owns (an sk-ant- key while waiting for an sk- one)
   owned=$(lines | awk -v p="$prefix" -v k="$key" '$1 != "test" && length($2) > length(p) && index(k, $2) == 1 { print $1; exit }')
   case "$key" in "$prefix"*) [ "$key" != "$old" ] && [ -z "$owned" ] && break ;; esac
+  if [ "$key" != "$told" ] && [ "$key" != "$old" ]; then told=$key; another_key "$copied"; fi
   i=$((i + 1)); [ $i -ge 120 ] && { echo "no new key on the clipboard; nothing written" >&2; exit 1; }
   sleep 1
 done

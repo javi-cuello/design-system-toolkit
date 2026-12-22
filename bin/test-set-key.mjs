@@ -73,6 +73,18 @@ r = run(['zz'], { clip: 'zz_good' });
 ok('the old key still on the clipboard is never written again', r.code === 1 && /no new key on the clipboard; nothing written/.test(r.out));
 r = run(['zz'], { clip: 'run bin/set-key zz' });
 ok('a clipboard without the prefix is never written', r.code === 1 && saved('zz') === 'zz_good');
+ok('…and text that is no key is not spoken of', !/looks like a key/.test(r.out));
+// (report 6374b87c: a provider changed its prefix, and the wait ended in silence)
+const other = 'new_' + 'Ab3dE'.repeat(5);
+r = run(['zz'], { clip: other + '\n' });
+ok('a key with another prefix is said once, with both prefixes and the file to change, never the key', r.code === 1 && r.out.split('starts new_, not zz_').length === 2 && r.out.includes("on zz's line in " + path.join(keys(), 'keys.conf')) && !r.out.includes('Ab3dE') && saved('zz') === 'zz_good');
+r = run(['zz'], { clip: 'Ab3dE'.repeat(5) });
+ok('one with no prefix to show is said without a character of it', /does not start zz_/.test(r.out) && !/Ab3/.test(r.out));
+r = run(['zz'], { clip: `my key is ${other}` });
+ok('a sentence, or a short word, is no key', !/copied text/.test(r.out) && !/copied text/.test(run(['zz'], { clip: 'new_1' }).out));
+{ const conf = path.join(keys(), 'keys.conf'), was = fs.readFileSync(conf, 'utf8'); fs.writeFileSync(conf, was + 'zl  zz_long-\n');
+  r = run(['zz'], { clip: 'zz_long-' + 'Ab3dE'.repeat(5) }); fs.writeFileSync(conf, was);
+  ok('a key a longer prefix owns is said to be that line\'s', r.code === 1 && /a key for zl, not zz/.test(r.out) && !/Ab3dE/.test(r.out)); }
 
 r = run(['zz'], { clip: 'zz_good2', env: { CURL_RC: '7' } });
 ok('with no network a key is not saved (no answer is never a pass)', r.code === 1 && saved('zz') === 'zz_good' && /no network/.test(r.out));
