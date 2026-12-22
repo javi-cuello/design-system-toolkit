@@ -5,7 +5,7 @@
  * the reading with it said, never guessed. The exactness against stored walks of real drawings is compare-rest-walk.mjs's.
  */
 import assert from 'node:assert/strict';
-import { walkRest } from './rest-walk.mjs';
+import { walkRest, restFigma } from './rest-walk.mjs';
 import { readOverRest, readSet, readDrawn } from './rest-read.mjs';
 
 let n = 0;
@@ -39,6 +39,11 @@ await why(set([t]), /letter spacing/, 'a letter spacing, whose unit REST drops, 
 const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['sharedPluginData'] }], children: [{ id: '9:h', name: 'Hidden', type: 'FRAME', visible: false, size: { x: 1, y: 1 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], children: [] }] }] });
 const inst = await read(set([hidden]));
 ok('a plugin-data override is no override, and an instance walks as its main: no hidden layer inside it', inst.comp && inst.comp.variants[0].children[0].type === 'INSTANCE' && !inst.comp.variants[0].children[0].children, inst);
+
+{ const joined = (extra) => { const { figma } = restFigma({ doc: set([box('9:2', 'Size=sm', { children: [{ id: '9:r', name: 'Edge', type: 'RECTANGLE', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...extra }] })]), components: { '9:2': { key: 'ck', name: 'Size=sm' } }, pageName: 'Tag', tokens });
+    return figma.getNodeByIdAsync('9:r').then((x) => x && x.strokeJoin); };
+  const [round, none] = [await joined({ strokeJoin: 'ROUND' }), await joined({})];
+  ok('a stroke\'s join passes through as REST gives it, and one REST leaves out is its default, MITER', round === 'ROUND' && none === 'MITER', [round, none]); }
 
 // a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer
 // (figma-fact:rest-gives-slot-content-id), and the readback keeps it, so the slot reads by its record, no REST-only gap

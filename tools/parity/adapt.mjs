@@ -1157,6 +1157,7 @@ export const SPEC_KEYS = {
   fontStyle: why('carried', 'a text with no style\'s face (snapshot 0.82.0 on), as fontSize'),
   mask: why('carried', 'a layer that masks its siblings (snapshot 0.33.0 on), for the component contract, which draws it as one; the box is measured by w and h'),
   strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
+  strokeJoin: why('carried', 'how a stroke turns its corners where that is not a mitre (snapshot 0.144.0 on), for the component contract, which draws it'),
   vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
   // recorded since snapshot 0.135.0 for a translator, which reads a value or says it is missing, never guesses one
   id: why('identity', 'the layer\'s node id (snapshot 0.135.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in the innermost component holding it; how a translator finds a layer, never a measure'),

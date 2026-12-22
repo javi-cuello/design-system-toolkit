@@ -242,7 +242,8 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
       && !rows({ strokeSides: [1, 1, 1, 1], dashed: [2, 2], bindings: { strokeWeight: ['S/1', 'S/1', 'S/1', 'S/1'] } }, {}).length
       && !rows({ strokes: ['c'], strokeSides: [0, 0, 0, 0] }, {}).length
       && rows({ ...ink, dashed: [2, 2] }, ink).includes('dashed') && rows({ ...ink, bindings: { strokeWeight: ['S/1', 'S/1', 'S/1', 'S/1'] } }, ink).includes('bindings.strokeWeight'),
-      rows({}, { strokesInLayout: true }, '0.107.0')); }
+      rows({}, { strokesInLayout: true }, '0.107.0'));
+    ok('a join is a difference where the stroke draws, and none where it draws nothing', rows({ ...ink, strokeJoin: 'ROUND' }, ink).includes('strokeJoin') && !rows({ strokeSides: [1, 1, 1, 1], strokeJoin: 'ROUND' }, {}).length); }
   { const line = (extra) => ({ name: 'L', variants: [{ name: 'Default', type: 'COMPONENT', w: 20, h: 0, children: [{ name: 'L', type: 'LINE', w: 20, h: 0, strokes: ['c'], strokeSides: [1, 1, 1, 1], ...extra }] }] });
     const known = new Set(['strokes', 'strokeSides', 'w', 'h']);
     ok('a stroke field an older walk never recorded (not known) is no row, as any field: a drawn cap against a library walked before caps', !geometry(line({}), line({ strokeCap: 'ROUND' }), { known }).length

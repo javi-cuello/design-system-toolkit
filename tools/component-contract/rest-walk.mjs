@@ -171,6 +171,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     } else if (has('strokeWeight')) n.strokeWeight = r.strokeWeight || 0;
     if (has('strokeAlign')) n.strokeAlign = r.strokeAlign || 'INSIDE';
     if (has('strokeCap')) n.strokeCap = r.strokeCap || 'NONE';
+    if (has('strokeJoin')) n.strokeJoin = r.strokeJoin || 'MITER';
     if (has('cornerRadius')) {
       const cr = r.rectangleCornerRadii;
       if (cr) { n.cornerRadius = cr.every((x) => x === cr[0]) ? cr[0] : MIXED; [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius] = cr; }

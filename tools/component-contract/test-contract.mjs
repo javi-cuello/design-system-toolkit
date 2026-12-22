@@ -2630,6 +2630,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 { const z = derive({ name: 'Z', props: {}, variants: [{ name: 'Z', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Edge', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 0, 0], dashed: [2, 2], strokeCap: 'ROUND' }, { name: 'Ink', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 1, 0] }] }] }).anatomy;
   // covers derive: stroke-per-side
   ok('a painted stroke every side of which weighs 0 draws nothing, so is no border (figma-fact:stroke-draws-where-painted); one side at 1 is one', z.edge.border === undefined && z.ink.border && z.ink.border.sides.bottom === 1, JSON.stringify([z.edge, z.ink])); }
+{ const of = (extra) => derive({ name: 'J', props: {}, variants: [{ name: 'J', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Mark', type: 'VECTOR', w: 20, h: 20, strokeSides: [1, 1, 1, 1], ...extra }] }] }).anatomy.mark.border;
+  const [round, mixed, none, unpainted] = [{ strokes: ['C/line'], strokeJoin: 'ROUND' }, { strokes: ['C/line'], strokeJoin: 'MIXED' }, { strokes: ['C/line'] }, { strokeJoin: 'ROUND' }].map(of);
+  ok('a stroke\'s join is the border\'s, as recorded; one not recorded is not written, and one on a layer painting no stroke is none', round.join === 'round' && mixed.join === 'mixed' && !('join' in none) && unpainted === undefined, JSON.stringify([round, mixed, none, unpainted])); }
 // strokes taking room by Figma's mechanics (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only): only a part's own
 // inside stroke takes it, so a frame with no stroke, or a centre-stroked line in it, says nothing either way, whatever walk
 // took it; a Legacy frame's stored room round its line is drawn from a clone of the library's frame (derive's legacy)

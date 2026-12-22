@@ -267,6 +267,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (strokeEffect(n, 'strokesInLayout') === true) e.border.inLayout = true;
     if (n.dashed) e.border.dash = n.dashed;
     if (n.strokeCap) e.border.cap = n.strokeCap.toLowerCase();
+    // (how it turns its corners, recorded from snapshot 0.144.0 where it is not Figma's MITER; `mixed` where a vector's own differ)
+    if (n.strokeJoin) e.border.join = n.strokeJoin.toLowerCase();
     // (a painted stroke every side of which weighs 0 draws nothing: no border, spec.cjs drawsStroke)
     if (e.border.color != null && !drawsStroke(n)) delete e.border;
   }
@@ -1457,7 +1459,7 @@ function glyphCollections(m, withProps) {
 const FIELD_OF = {
   clipsContent: ['overflow'], fills: ['background'], fillStyleId: ['fillStyle'], strokes: ['border.color'], strokeStyleId: ['border.color'],
   strokeWeight: ['border.width'], strokeTopWeight: ['border.width'], strokeRightWeight: ['border.width'], strokeBottomWeight: ['border.width'], strokeLeftWeight: ['border.width'],
-  strokeAlign: ['border.align'], dashPattern: ['border.dash'], strokeCap: ['border.cap'], effects: ['shadow'], effectStyleId: ['shadow'], opacity: ['opacity'], blendMode: ['blend'],
+  strokeAlign: ['border.align'], dashPattern: ['border.dash'], strokeCap: ['border.cap'], strokeJoin: ['border.join'], effects: ['shadow'], effectStyleId: ['shadow'], opacity: ['opacity'], blendMode: ['blend'],
   cornerRadius: ['radius'], topLeftRadius: ['radius'], topRightRadius: ['radius'], bottomLeftRadius: ['radius'], bottomRightRadius: ['radius'], cornerSmoothing: ['smoothing'],
 };
 function overriddenAt(m, at, k) {

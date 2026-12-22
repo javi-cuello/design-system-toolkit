@@ -238,7 +238,7 @@ function smoothingEffect(s, radius, w, h, sizing, constraints) {
    keeps visible paints only); it takes room only as an auto layout frame's own inside stroke, included in layout,
    where it is a CSS border; a child's stroke never does. Every other stroke field is inert where it draws nothing. */
 const drawsStroke = (n) => !!n && Array.isArray(n.strokes) && n.strokes.length > 0 && !(Array.isArray(n.strokeSides) && n.strokeSides.every((w) => !w));
-const STROKE_FIELDS = ['strokes', 'strokeSides', 'strokeAlign', 'dashed', 'strokeCap', 'strokesInLayout'];
+const STROKE_FIELDS = ['strokes', 'strokeSides', 'strokeAlign', 'dashed', 'strokeCap', 'strokeJoin', 'strokesInLayout'];
 /* (node, field) -> what Figma draws by for a stroke field: the value where it draws, undefined where it draws nothing
    (a field another kind of field, the node's own value). bindings.strokeWeight reads as `strokeWeight`. */
 function strokeEffect(n, k) {
