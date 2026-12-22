@@ -1921,6 +1921,8 @@ Runs: node tests/test-audit.mjs — "figma-standard rule 38: a text override on 
 Fixture: the slice's `Chip` with `Spinner` hidden in one variant and shown in another, and `Ghost` hidden in both.
 Assert: only `Ghost` is raised as a hidden layer wired to nothing; a layer some variant draws is variant-driven (figma-standard rule 34). Found by the 2026-10-08 review: the check had raised a focus ring or spinner that only one variant shows.
 Runs: node tests/test-audit.mjs — "figma-standard rule 34: a layer hidden in every variant is raised; one a sibling variant shows is not"
+A hidden layer wired to a boolean in one variant and not in another is one finding, that it ignores the boolean there (report ae34839d).
+Runs: node tests/test-audit.mjs — "a hidden layer wired in some variants is raised once, as ignoring its boolean in the others; one wired nowhere is still dead"
 
 ## A113 · Text contrast in the mode on screen — WALKED 2026-10-10
 Fixture: the slice's `Chip` on its light-grey surface with `Pale` (grey 0.8, 14px), `Ink` (grey 0.1, 14px) and `Big grey` (grey 0.5, 28px); a copy whose variant is `Disabled=True` with `disabledAxis` set.

@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.126] - 2026-12-22
+### Fixed
+- The components scan (2.71.1) is regenerated: a layer wired to a boolean in only some variants is raised once, as ignoring it in the others, no longer also as hidden with no property to show it.
+
 ## [0.25.125] - 2026-12-21
 ### Changed
 - The components scan (2.71.0) is regenerated: a finding raised in several variants is one row naming them all under its worst severity, and each candidate in the report carries its layer and that layer's node.

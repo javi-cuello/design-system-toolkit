@@ -1161,7 +1161,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           if(k==="mainComponent"&&n.type!=="INSTANCE") continue;
           const key=at+"\u0000"+what+(k==="visible"&&alone?"\u0000alone":"");
           const s=(wired[key]=wired[key]||{at:at,key:key}), t=(s[k]=s[k]||{on:0,off:[]});
-          if(r[k]) t.on++; else t.off.push(v.name);
+          if(r[k]) t.on++; else { t.off.push(v.name); if(k==="visible") (t.nodes=t.nodes||[]).push(n); }
         }
         // Same-named SIBLINGS get an ordinal. A dialog footer holds two layers
         // both called "Button" — the primary, always visible, and the secondary,
@@ -1180,6 +1180,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       for(const kinds of Object.values(wired))
         for(const k of KINDS){
           const at=kinds.at, t=kinds[k]; if(!t||!t.on||!t.off.length) continue;
+          // The same layer is wired in other variants, so "no property shows it" is false of it: this row says what is wrong.
+          if(t.nodes) for(let i=F.length;i--;) if(F[i].key.startsWith("structure|hidden|")&&F[i].on&&t.nodes.some(n=>n===F[i].on.n||(n.id&&n.id===F[i].on.n.id))) F.splice(i,1);
           F.push({sev:"error",rule:"properties",visible:true,key:"properties|wired|"+k+"|"+kinds.key.replace(/\u0000/g,"|"),
             text:'"'+at+'" ignores '+KINDNAME[k]+' in '+t.off.length+' of '+(t.on+t.off.length)+' variants, so setting the property on an instance leaves those unchanged'+
                  " \u2014 e.g. "+t.off.slice(0,3).join("; "),

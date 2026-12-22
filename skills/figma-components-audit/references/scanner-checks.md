@@ -527,7 +527,7 @@ Candidates only: judgment-protocol §4 confirms each. Before treating a name col
 
 ## 3.10 Hidden / orphan layers
 
-**Engine: `scanner/audit.js`**, the `structure|hidden` rule. It raises a layer with `visible: false` and no `visible` property reference, in every variant, never inside an instance.
+**Engine: `scanner/audit.js`**, the `structure|hidden` rule. It raises a layer with `visible: false` and no `visible` property reference, in every variant, never inside an instance. Where another variant wires the same layer to a property, `properties|wired|visible` names the variants that do not, and this rule says nothing.
 
 ## 3.10a Disabled paints, strokes and effects (hygiene)
 

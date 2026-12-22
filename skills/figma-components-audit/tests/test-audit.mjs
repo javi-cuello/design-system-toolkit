@@ -363,6 +363,15 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("figma-standard rule 34: a layer hidden in every variant is raised; one a sibling variant shows is not",
     keyed(await run(fx), "Chip", /^structure\|hidden\|/).map((x) => x.split(" | ")[2]), ['"Ghost" is hidden in every variant and no property shows it, so it ships in every instance and nobody can turn it on']);
 }
+// ---- report ae34839d: a layer wired in some variants is one finding, not also "no property shows it" --
+{
+  const fx = fresh(); const s = find(fx, "Chip"); const [v0, v1] = s.children;
+  const badge = (wired) => leaf("FRAME", "Badge", { id: wired ? "9:1" : "9:2", visible: false, children: [], ...(wired && { componentPropertyReferences: { visible: "Show badge#0:1" } }) });
+  v0.children.push(badge(true), leaf("FRAME", "Ghost", { visible: false, children: [] })); v1.children.push(badge(false), leaf("FRAME", "Ghost", { visible: false, children: [] }));
+  const said = keyed(await run(fx), "Chip", /^(structure\|hidden|properties\|wired\|visible)\|/).map((x) => x.split(" | ")[2]);
+  expect("a hidden layer wired in some variants is raised once, as ignoring its boolean in the others; one wired nowhere is still dead",
+    [said.length, said.filter((x) => /^"Badge" ignores a boolean property in 1 of 2/.test(x)).length, said.filter((x) => /^"Ghost" is hidden in every variant/.test(x)).length], [2, 1, 1]);
+}
 // ---- figma-standard rule 25: a private part's missing description is hygiene --
 {
   const fx = fresh(); const TK = Object.assign({}, fx.settings.tokens, { internalPrefix: "_" });

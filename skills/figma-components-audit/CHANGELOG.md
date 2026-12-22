@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.71.1 (2026-12-22): a layer wired to a boolean in only some variants is raised once, as ignoring it in the others, no longer also as hidden with no property to show it (report ae34839d).
 - 2.71.0 (2026-12-21): one key, one candidate, naming every variant, worst severity first; each carries `layer` and `node` for the queue's link (reports 17562997, a1baaaad). A Name line's missing part is `accessibility|section-name-part`. `references/record.md` names `--target` (report 73db974e).
 - 2.70.0 (2026-12-17): `accessibility|name` is gone: an icon-only component's name is its caller's in code, which the generated type requires, and Figma states none (figma-standard 2.41.0 rule 40); an open row of it closes on the next run.
 - 2.69.1 (2026-12-17): a stored run raises and closes `accessibility|name`: it reads the set's Label property and visible text, both stored, so the family is no longer unseen.
