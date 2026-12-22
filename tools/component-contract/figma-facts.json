@@ -914,9 +914,9 @@
     },
     {
       "id": "axes-beside-the-style-name",
-      "fact": "On a variable font, a text's and a text style's fontName carry the axes in `variationSettings` ({ slnt, wght }) beside family and style. A weight set by a variable and then unbound stays (wght 650, fontWeight 650) while `style` still reads Regular; a text style set on the text takes the axes to its own, and writing the earlier fontName whole puts them back.",
+      "fact": "On a variable font, a text's and a text style's fontName carry the axes in `variationSettings` ({ slnt, wght }) beside family and style. A weight set by a variable and then unbound stays (wght 650, fontWeight 650) while `style` still reads Regular; a text style set on the text takes the axes to its own, and writing the earlier fontName whole puts them back. Ranges that differ only in axes read as mixed, and getStyledTextSegments gives each range its own axes; an axis not set by hand can be missing from the list (opsz).",
       "status": "checked",
-      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: Inter Regular, a weight variable of 650 bound and unbound, a local text style set and taken off, the fontName written back. No script kept",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: Inter Regular, a weight variable of 650 bound and unbound, a local text style set and taken off, the fontName written back; the same day, two ranges of one Roboto Flex text at 650 and 400. No script kept",
       "on": "2026-12-22"
     },
     {

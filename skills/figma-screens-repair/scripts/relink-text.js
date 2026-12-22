@@ -49,9 +49,10 @@ const stateOf = (node) => {
 };
 const PLAIN = { paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: "NONE", textCase: "ORIGINAL", textDecoration: "NONE" };
 const lookOf = (node) => {
-  const of = (p) => (node[p] === undefined ? null : node[p]), font = of("fontName");
+  const of = (p) => (node[p] === undefined ? null : node[p]), font = of("fontName"), axes = axesOf(font);
   return { family: font && font.family, weight: font && font.style, size: of("fontSize"), lineHeight: of("lineHeight"), letterSpacing: of("letterSpacing"),
-    more: Object.fromEntries(Object.entries(PLAIN).filter(([p, plain]) => of(p) !== null && of(p) !== plain).map(([p]) => [p, canon(node[p])])), bound: boundOf(node) };
+    // (the axes always, where read: a style of any size can be picked, and the snapshot holds none to compare)
+    more: { ...Object.fromEntries(Object.entries(PLAIN).filter(([p, plain]) => of(p) !== null && of(p) !== plain).map(([p]) => [p, canon(node[p])])), ...(axes !== null && { fontAxes: axes }) }, bound: boundOf(node) };
 };
 // (the text against a style, property by property: "same", "differs" or "unjudged")
 function judge(node, style) {
@@ -108,9 +109,6 @@ async function relinkTexts(screen, styles, opts) {
         if (got.hung) end.left = { key, why: got.why };
         if (!got.value) { failed = got.why; continue; }
         const v = judge(node, got.value);
-        // (the axes are said only where a style of the same name has others, so the look tells them apart)
-        const axes = axesOf(node.fontName), its = axesOf(got.value.fontName);
-        if (axes !== null && its !== null && axes !== its) look.more.fontAxes = axes;
         if (v !== "differs" && !keeps(got.value, bound)) losing.push(s.name); else if (v === "same") exact.push({ s, style: got.value }); else if (v === "unjudged") unjudged.push({ s, style: got.value });
       }
       const names = exact.concat(unjudged).map((x) => x.s.name);

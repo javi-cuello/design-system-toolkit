@@ -34,6 +34,8 @@ const textOf = (id = '1:2', o = {}) => {
   t.setTextStyleIdAsync = async (sid) => {
     if (!globalThis.figma.loaded.includes(t.fontName.family + ' ' + t.fontName.style)) throw new Error('in set_textStyleId: unloaded font ' + t.fontName.family);
     t.textStyleId = sid;
+    // (a style puts its font on the text whole, its axes with it: figma-fact:axes-beside-the-style-name)
+    if (sid && t.lives[sid.slice(2)]) t.fontName = t.lives[sid.slice(2)].fontName;
     if (sid) t.boundVariables = { ...Object.fromEntries(Object.entries(t.boundVariables || {}).filter(([k]) => !TEXT_BINDABLE.includes(k))), ...Object.fromEntries(Object.entries((t.lives[sid.slice(2)] || {}).boundVariables || {}).map(([k, a]) => [k, [a]])) };
   };
   return t;
@@ -193,5 +195,17 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   ok('a variable font\'s text at another weight under the same name: offered, its axes said', off.w.applied.length === 0 && off.t.textStyleId === '' && off.t.fontName.variationSettings.wght === 650 && off.w.offered[0].look.more.fontAxes === 'slnt 0, wght 650', JSON.stringify(off.w));
   ok('…the same axes in any order: given its style', same.w.applied.length === 1 && same.t.textStyleId === 'S:k1', JSON.stringify(same.w));
   ok('…axes read on one side only: not judged, offered with the style', one.w.applied.length === 0 && one.w.offered[0].candidates.join() === 'Body/Strong' && /could not be judged/.test(one.w.offered[0].why), JSON.stringify(one.w));
+}
+{
+  // (the review of 1.18.2: two weights under one name were one question, and a picked style of another size took 650 to 600 unsaid)
+  const at = (wght) => ({ family: 'Inter', style: 'Semi Bold', variationSettings: { slnt: 0, wght } });
+  const { screen, L } = setup([textOf('1:2', { fontSize: 15, fontName: at(650) }), textOf('1:3', { fontSize: 15, fontName: at(600) })], { k1: live('k1', { fontName: at(600) }) });
+  const run = { ...(await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], {})), rule: 'screen-text' }, { groups } = offersOf([{ rows: [run] }], { variables: [], styles: [snap('Body/Strong', 'k1')] });
+  ok('two weights under one style name are two questions, each saying its axes, whatever size the style has', groups.length === 2 && groups.every((g, i) => g.layers.length === 1 && g.note.includes('font axes slnt 0, wght ' + [650, 600][i])), JSON.stringify(groups));
+  // (a style whose axes moved after its import: the write is read back, and the text's own axes come back)
+  const t = textOf('1:2', { fontName: at(650) }), s = setup([t], { k1: live('k1', { fontName: at(650) }) }), set = t.setTextStyleIdAsync;
+  t.setTextStyleIdAsync = async (sid) => { await set(sid); if (sid) t.fontName = at(600); };
+  const w = await s.L.relinkTexts(s.screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a style that puts other axes on the text is a miss, and the text\'s own are put back', w.applied.length === 0 && w.restored === true && t.textStyleId === '' && t.fontName.variationSettings.wght === 650, JSON.stringify(w));
 }
 console.log(`pass — ${n} of ${n} assertions`);
