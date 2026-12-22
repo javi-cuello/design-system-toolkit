@@ -26,30 +26,47 @@ const join = (op, ts, none, ends) => {
 export const all = (...ts) => join('all', ts, TRUE, FALSE);
 export const any = (...ts) => join('any', ts, FALSE, TRUE);
 
+/* Boxes multiply with every `any` crossed, so each question asked here is held to a count of boxes read, never to a time:
+   the same condition gives the same code on any machine. Past it, what is known stays as it was (true still, and less) and
+   a condition is written as it came. Tested by test-to-markup.mjs. */
+export const BOXES = 20000;
+const OVER = Symbol('past BOXES');
+let left = null;
+const counted = (work, otherwise) => {
+  if (left !== null) return work();
+  left = BOXES;
+  try { return work(); } catch (e) { if (e !== OVER) throw e; return otherwise; } finally { left = null; }
+};
+
 /* What is known where `t` is also known to hold (or not to, `holds` false): an empty list is a place never reached. */
-export function knowing(known, t, holds = true) {
+export const knowing = (known, t, holds = true) => counted(() => narrowed(known, t, holds), known);
+function narrowed(known, t, holds) {
   if (!known.length) return known;
   if (t === TRUE || t === FALSE) return (t === TRUE) === holds ? known : [];
-  if (t.op === 'not') return knowing(known, t.of, !holds);
-  if (t.op === 'is') return known.flatMap((box) => { const left = (box.get(t.key) || t.values).filter((v) => (v === t.v) === holds); return left.length ? [new Map(box).set(t.key, left)] : []; });
-  if ((t.op === 'all') === holds) return t.of.reduce((k, x) => knowing(k, x, holds), known);
+  if (t.op === 'not') return narrowed(known, t.of, !holds);
+  if (t.op === 'is') {
+    if ((left -= known.length) < 0) throw OVER;
+    return known.flatMap((box) => { const kept = (box.get(t.key) || t.values).filter((v) => (v === t.v) === holds); return kept.length ? [new Map(box).set(t.key, kept)] : []; });
+  }
+  if ((t.op === 'all') === holds) return t.of.reduce((k, x) => narrowed(k, x, holds), known);
   // (one of several: where the first decides it, then the next where that one does not, so no two boxes overlap)
   const out = [];
-  for (const x of t.of) { out.push(...knowing(known, x, holds)); known = knowing(known, x, !holds); }
+  for (const x of t.of) { out.push(...narrowed(known, x, holds)); known = narrowed(known, x, !holds); }
   return out;
 }
 
 /* `t` with every test settled where it stands taken out: by what is known, and by the tests beside it (each read where
-   all the others of an `all` hold, or none of an `any`). The same answer at every value `known` leaves. */
-export function simplified(t, known = EVERYWHERE) {
+   all the others of an `all` hold, or none of an `any`). The same answer at every value `known` leaves; past BOXES, `t`. */
+export const simplified = (t, known = EVERYWHERE) => counted(() => simpler(t, known), t);
+function simpler(t, known) {
   if (t === TRUE || t === FALSE) return t;
-  if (t.op === 'not') { const x = simplified(t.of, known); return x === t.of ? t : not(x); }
-  if (t.op === 'is') return !knowing(known, t).length ? FALSE : !knowing(known, t, false).length ? TRUE : t;
+  if (t.op === 'not') { const x = simpler(t.of, known); return x === t.of ? t : not(x); }
+  if (t.op === 'is') return !narrowed(known, t, true).length ? FALSE : !narrowed(known, t, false).length ? TRUE : t;
   const of = [...t.of];
   // (the last first, so of two that say the same the one said first stays)
-  for (let i = of.length - 1; i >= 0; i--) of[i] = simplified(of[i], of.reduce((k, x, j) => (j === i ? k : knowing(k, x, t.op === 'all')), known));
+  for (let i = of.length - 1; i >= 0; i--) of[i] = simpler(of[i], of.reduce((k, x, j) => (j === i ? k : narrowed(k, x, t.op === 'all')), known));
   // (one taken out can settle what another was kept for)
-  return of.every((x, i) => x === t.of[i]) ? t : simplified((t.op === 'all' ? all : any)(...of), known);
+  return of.every((x, i) => x === t.of[i]) ? t : simpler((t.op === 'all' ? all : any)(...of), known);
 }
 
 /* A condition as code, PHP and JavaScript alike: one of several inside another bracketed. */

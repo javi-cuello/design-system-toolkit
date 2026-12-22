@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { elementsOf, PHP } from './to-markup-props.mjs';
+import * as WHEN from './to-markup-when.mjs';
 import { clashSaid } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
 import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
@@ -1273,6 +1274,22 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
   const php = toSnippet(words, 'w', { naming: KIRBY, library: {} });
   ok('Kirby: a word JavaScript keeps is a variable\'s name like any other', /\$new = \$new \?\? false;/.test(php) && /\$default = \$default \?\? true;/.test(php));
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
+}
+
+/* ── a condition's simplifying is held to a count (to-markup-when BOXES), 2026-12-22: 16 pairs took 5.4 s ── */
+{
+  const L = { ref: (n) => n, str: JSON.stringify }, bool = (n) => WHEN.is({ key: n, name: n, type: 'boolean', default: false }, true, L);
+  const pairs = (n) => WHEN.not(WHEN.any(...Array.from({ length: n }, (_, i) => WHEN.all(bool(`a${i}`), bool(`b${i}`)))));
+  // every state that settles the pairs apart: none on, all on, one side of each on, one pair whole
+  const states = (n) => [() => false, () => true, (k) => k[0] === 'a', (k) => k[0] === 'b', ...Array.from({ length: n }, (_, i) => (k) => k.slice(1) === String(i)), ...Array.from({ length: n }, (_, i) => (k) => k === `a${i}`)];
+  const at = (code, n, f) => { const names = Array.from({ length: n }, (_, i) => [`a${i}`, `b${i}`]).flat(); return new Function(...names, 'z', `return ${code};`)(...names.map(f), f('z9')); };
+  const twice = (n) => WHEN.all(pairs(n), WHEN.any(pairs(n), bool('z'))), right = (n, code, of) => states(n).every((f) => at(code, n, f) === of(f, Array.from({ length: n }, (_, i) => f(`a${i}`) && f(`b${i}`)).some(Boolean)));
+  ok('a condition within the count is simplified: what stands beside it settles its second telling', WHEN.whenCode(WHEN.simplified(twice(4))) === WHEN.whenCode(pairs(4)));
+  ok('one past the count is written as it came, the count met and not a time, and holds where it should', ((t) => WHEN.simplified(t) === t && WHEN.simplified(t) === t && right(16, WHEN.whenCode(WHEN.simplified(t)), (f, any) => !any))(twice(16)));
+  const known = WHEN.knowing(WHEN.EVERYWHERE, bool('z')), past = WHEN.knowing(known, pairs(40));
+  ok('what is known past the count is what was known, never less than what can reach there', past === known && known.length === 1);
+  const { code } = WHEN.choice([[pairs(16), '1'], [bool('a0'), '2'], [WHEN.not(pairs(16)), '3']], '4');
+  ok('and a value picked past it is still the first that holds', right(16, code, (f, any) => (!any ? 1 : f('a0') ? 2 : 3)), code);
 }
 
 /* ── what to-markup refuses ── */
