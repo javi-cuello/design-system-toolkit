@@ -42,4 +42,24 @@ function readToken(snapshot, name, mode, from) {
 }
 const valueOf = (snapshot, name, mode, from) => readToken(snapshot, name, mode, from).value;
 
-module.exports = { valueOf, readToken };
+/* Every token name in a value, however deep, a layer's own `collections` aside. */
+const names = (x, out = []) => { if (typeof x === 'string') out.push(x); else if (x && typeof x === 'object') for (const [k, y] of Object.entries(x)) if (k !== 'collections') names(y, out); return out; };
+
+/** For a caller that knows the component and not the layer: `(name) => from`, the collections the contract's layers bind
+ *  that name in, as readToken takes them. Undefined where any layer binds it with no collection recorded: one layer's
+ *  record never answers for another's, and readToken then reads it only where every collection agrees. */
+function homesOf(contract) {
+  const homes = new Map(); // name → its collections, or null where a layer records none
+  const say = (value, cols) => { for (const n of names(value)) { const c = (cols || {})[n]; if (c === undefined) homes.set(n, null); else if (homes.get(n) !== null) homes.set(n, new Set([...(homes.get(n) || []), ...[].concat(c)])); } };
+  const { anatomy = {}, variants = [] } = contract || {};
+  const layers = {}; // id → each scope's element: the anatomy's, and those variants add
+  for (const scope of [anatomy, ...variants.map((v) => v.add || {})]) for (const [id, e] of Object.entries(scope)) { say(e, e.collections); (layers[id] ||= []).push(e.collections || {}); }
+  for (const { set = {} } of variants) for (const [at, value] of Object.entries(set)) {
+    const cut = at.indexOf('.'), id = at.slice(0, cut);
+    if (at.slice(cut + 1) === 'collections') continue;
+    say(value, Object.assign({}, ...(layers[id] || []), set[`${id}.collections`]));
+  }
+  return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
+}
+
+module.exports = { valueOf, readToken, homesOf };

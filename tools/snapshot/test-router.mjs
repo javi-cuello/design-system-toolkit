@@ -1642,7 +1642,7 @@ test('tokens: a same-named collection or style from another source is warned of,
 test('tokens: the canonical shape, and a style a file deletes is gone from the store, while another file\'s stays', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');
-  const { valueOf, readToken } = createRequire(import.meta.url)('./tokens.cjs');
+  const { valueOf, readToken, homesOf } = createRequire(import.meta.url)('./tokens.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-'));
   const P = store.paths(dir);
   const ts = (name) => ({ name, family: 'Inter', size: 16, lineHeight: 1.5 });
@@ -1664,6 +1664,14 @@ test('tokens: the canonical shape, and a style a file deletes is gone from the s
   assert.equal(valueOf(two, 'edge', 'dark', 'B'), '#00f', 'while a value every mode gives is read');
   assert.equal(valueOf(two, 'edge', undefined, 'A'), '#111', 'and no mode asked is the default one');
   assert.match(readToken(two, 'edge', undefined, 'C').unread, /C does not hold/);
+  const line = (from) => ({ border: { color: 'edge' }, ...(from && { collections: { edge: from } }) });
+  const home = (c) => homesOf(c)('edge');
+  assert.deepEqual(home({ anatomy: { root: line('A'), b: line('A') } }), ['A'], 'a component whose layers all bind a name from one collection reads it there');
+  assert.equal(home({ anatomy: { root: line('A'), b: line() } }), undefined, "one layer's record never answers for a layer that records none");
+  assert.equal(valueOf(two, 'edge', 'dark mode', home({ anatomy: { root: line('A') }, variants: [{ add: { b: line('B') } }] })), undefined, 'layers that bind it from two collections settle no one value');
+  assert.deepEqual(home({ anatomy: { root: { color: 'x' } }, variants: [{ set: { 'root.border.color': 'edge', 'root.collections': { edge: 'B' } } }] }), ['B'], "a variant's change is read with the collection it states");
+  assert.deepEqual(home({ anatomy: { root: line('A') }, variants: [{ set: { 'root.background': 'edge' } }] }), ['A'], '…or with the one its layer already records');
+  assert.equal(home({ anatomy: { root: line('A') }, variants: [{ set: { 'other.background': 'edge' } }] }), undefined, 'and never with another layer\'s');
   const brand = { collections: { Brand: { modes: ['Accent', 'Light'], defaultMode: 'Light', values: { 'Accent': { s: 1 }, Light: { s: 2 } } }, Contrast: { modes: ['High contrast'], values: {} } } };
   assert.equal(valueOf(brand, 's', 'high contrast'), 2, 'a mode only another collection has reads this one at its default mode, not its first');
   core.tokens.textStyles = [ts('Body')];

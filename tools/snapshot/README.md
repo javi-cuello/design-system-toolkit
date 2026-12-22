@@ -78,7 +78,7 @@ A file no project claims is refused. When a write fails, the router keeps the pa
 | `mcp.mjs` | the snapshot through the Figma MCP |
 | `version.cjs` | a file's last release, for pinning |
 | `guidance.cjs` | reads a description as guidance |
-| `tokens.cjs` | a token's value by name and mode |
+| `tokens.cjs` | a token's value by name, mode and collection, and the collections a component binds a name in |
 | `graph.cjs` | the component dependency graph |
 | `unstored.mjs` | the mains stored components place by a key the store does not hold, and why (asked of Figma, read-only) |
 | `check-specs.cjs` | checks every stored spec |
