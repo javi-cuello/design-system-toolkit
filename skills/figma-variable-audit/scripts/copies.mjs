@@ -8,30 +8,36 @@
 // or, where both have one key (one variable from two imported versions of its library), accept the library's update.
 // Reads the snapshot's tokens.json and each components/<folder>/figma.json's `collections` (name → collection, or a
 // list of them) and icon colours (`glyph`, `glyphCollection`) whole; prints one JSON line per component and copy, and
-// a last line with the counts. A snapshot with no copies prints none. Not looked at: two collections of this library
-// that share a property, and a binding stored with no collection (a name only one collection holds, a set's own frame).
+// a last line with the counts: the components that store no collection, so could not be checked (an older snapshot's,
+// or one with no binding), and each collection left out for having no modes. A snapshot with no copies prints no finding.
+// Not looked at: two collections of this library that share a property, and a binding stored with no collection (a name
+// only one collection holds, a set's own frame).
 
 import { readFileSync, readdirSync, existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toDtcgSnapshot } from "../../../tools/tokens/from-snapshot.mjs";
 
-// Each copy the build left out, by "<collection>\0<name>": its holder and the fix; null where none.
-// (a collection with no modes holds no value, and the build cannot read it: left out)
+// `held`: each copy the build left out, by "<collection>\0<name>", with its holder and the fix. `left`: the collections
+// with no modes, which hold no value, so the build cannot read them.
 function copiesOf(tokens) {
-  const collections = Object.fromEntries(Object.entries(tokens.collections || {}).filter(([, c]) => c && Array.isArray(c.modes)));
+  const all = Object.entries(tokens.collections || {}), read = ([, c]) => c && Array.isArray(c.modes);
+  const collections = Object.fromEntries(all.filter(read)), left = all.filter((x) => !read(x)).map(([n]) => n);
   const held = Object.fromEntries(toDtcgSnapshot({ collections }).deduped.map((x) => {
     const keyOf = (c, n) => (collections[c].keys || {})[n], key = keyOf(x.collection, x.variable);
     return [`${x.collection}\0${x.variable}`, { holder: `${x.holder} / ${x.holderName}`, fix: key && key === keyOf(x.holder, x.holderName) ? "update the library" : "rebind" }];
   }));
-  return Object.keys(held).length ? held : null;
+  return { held, left };
 }
 
-// Each binding a spec records ({ name: collection } at any depth) that names a copy: [{ variable, collection, holder, fix }].
+// Each binding a spec records ({ name: collection } at any depth) that names a copy: [{ variable, collection, holder, fix }],
+// or null where the spec records no collection for any binding.
 export function copyBindings(spec, copies) {
   const found = new Map();
+  let stored = false;
   const add = (name, cols) => {
     for (const col of [cols].flat()) {
+      stored = true;
       const h = copies[`${col}\0${name}`];
       if (h) found.set(`${col}\0${name}`, { variable: name, collection: col, ...h });
     }
@@ -46,21 +52,25 @@ export function copyBindings(spec, copies) {
     for (const v of Object.values(o)) walk(v);
   };
   walk(spec);
+  if (!stored) return null;
   return [...found.values()].sort((a, b) => (a.variable < b.variable ? -1 : a.variable > b.variable ? 1 : 0));
 }
 
 export function findings(snapshotDir) {
-  const copies = copiesOf(JSON.parse(readFileSync(join(snapshotDir, "tokens.json"), "utf8")));
-  const out = [];
-  if (!copies) return { copies: 0, findings: out };
+  const { held, left } = copiesOf(JSON.parse(readFileSync(join(snapshotDir, "tokens.json"), "utf8")));
+  const out = [], copies = Object.keys(held).length;
+  let unchecked = 0;
+  if (!copies) return { copies, findings: out, unchecked, left };
   const dir = join(snapshotDir, "components");
   for (const f of readdirSync(dir).sort()) {
     const p = join(dir, f, "figma.json");
     if (!existsSync(p)) continue;
     const spec = JSON.parse(readFileSync(p, "utf8"));
-    for (const b of copyBindings(spec, copies)) out.push({ component: spec.name || f, folder: f, ...b });
+    const bound = copyBindings(spec, held);
+    if (!bound) { unchecked++; continue; }
+    for (const b of bound) out.push({ component: spec.name || f, folder: f, ...b });
   }
-  return { copies: Object.keys(copies).length, findings: out };
+  return { copies, findings: out, unchecked, left };
 }
 
 const run = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
@@ -69,5 +79,5 @@ if (run) {
   for (const need of ["tokens.json", "components"]) if (!existsSync(join(process.argv[2], need))) { console.error(`no ${need} in ${process.argv[2]}: not a snapshot folder, nothing checked`); process.exit(2); }
   const r = findings(process.argv[2]);
   for (const x of r.findings) console.log(JSON.stringify(x));
-  console.log(`${r.findings.length} binding(s) to a same-valued copy, ${r.copies} copies in the library`);
+  console.log(`${r.findings.length} binding(s) to a same-valued copy, ${r.copies} copies in the library` + (r.unchecked ? `; not checked: ${r.unchecked} component(s) that store no collection for a binding` : "") + (r.left.length ? `; left out, no modes stored: ${r.left.join(", ")}` : ""));
 }

@@ -48,9 +48,11 @@ The token build writes the property once, for its holder, and lists the copy in 
 
 Run `node scripts/copies.mjs <project>/figma-design-system/snapshot`. It reads the stored tokens and every stored component, its icons' colours included. It prints one JSON line per component and copy, then the counts.
 
+The last line also says what was not checked. It counts the components that store no collection for any binding, and names each collection left out for having no modes. Re-read the file for a new snapshot before calling such a library clean.
+
 What counts as a copy comes from the build's own dedupe, never from names that look alike. A copy at another value in any mode is its own token, and no finding. Two collections of this library that share a property are not looked at.
 
-A binding stored with no collection is not reported. That is a name only one collection holds, or a component set's own frame. An older snapshot stores none at all.
+A binding stored with no collection is not reported. That is a name only one collection holds, or a component set's own frame. An older snapshot stores none at all, and the last line counts its components.
 
 Report it as a library finding: component · the copy · its holder · the fix.
 
