@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 
 const require = createRequire(import.meta.url);
 const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
@@ -415,6 +416,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // cannot draw apart; in an auto layout it still is
   const flowless = (layout) => derive({ name: 'Bar', id: '1:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 354, h: 44, ...(layout && { layout }), children: [
     { name: 'Stops', type: 'FRAME', x: 0, y: 20, w: 354, h: 4, sizing: 'FIXED/FIXED', absolute: true, constraints: 'STRETCH/CENTER' }] }] }).anatomy.stops;
+  // covers derive: absolute-in-auto-layout
   ok('a layer flagged absolute in a frame with no auto layout is placed by its point, never said out of the flow; in an auto layout it is',
     flowless(null).position === undefined && flowless(null).absolute.x === 0 && flowless('HORIZONTAL').position === 'absolute');
   // an icon centred in a 40 box a fraction off its middle (a library's toggleable icon button, 8.3 and 7.75): its far edges
@@ -2668,6 +2670,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a painted stroke every side of which weighs 0 draws nothing, so is no border (figma-fact:stroke-draws-where-painted); one side at 1 is one', z.edge.border === undefined && z.ink.border && z.ink.border.sides.bottom === 1, JSON.stringify([z.edge, z.ink])); }
 { const of = (extra) => derive({ name: 'J', props: {}, variants: [{ name: 'J', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Mark', type: 'VECTOR', w: 20, h: 20, strokeSides: [1, 1, 1, 1], ...extra }] }] }).anatomy.mark.border;
   const [round, mixed, none, unpainted] = [{ strokes: ['C/line'], strokeJoin: 'ROUND' }, { strokes: ['C/line'], strokeJoin: 'MIXED' }, { strokes: ['C/line'] }, { strokeJoin: 'ROUND' }].map(of);
+  // covers derive: stroke-join
   ok('a stroke\'s join is the border\'s, as recorded; one not recorded is not written, and one on a layer painting no stroke is none', round.join === 'round' && mixed.join === 'mixed' && !('join' in none) && unpainted === undefined, JSON.stringify([round, mixed, none, unpainted])); }
 // strokes taking room by Figma's mechanics (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only): only a part's own
 // inside stroke takes it, so a frame with no stroke, or a centre-stroked line in it, says nothing either way, whatever walk
@@ -2892,5 +2895,73 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…and counted as a gap, one per part, in eval\'s shape', JSON.stringify(c.unstated) === JSON.stringify({ gaps: [{ at: 'box.layout.align', kind: 'layout-align', why: 'an auto layout the walk records no alignment for' }, { at: 'root.layout.align', kind: 'layout-align', why: 'an auto layout the walk records no alignment for' }], assisted: {} }), JSON.stringify(c.unstated));
   const r = derive({ name: 'Row', id: '9:50', props: { Size: ['sm'] }, variants: [{ ...row('MAX/CENTER'), children: [{ ...row(null).children[0], align: 'MIN/MIN' }] }] });
   ok('…while one it records is written as recorded, and a contract with nothing unread says no `unstated`', r.anatomy.root.layout.align === alignFromFigmaOf('MAX') && r.anatomy.root.layout.crossAlign === alignFromFigmaOf('CENTER') && !('unstated' in r), JSON.stringify([r.anatomy.root.layout, r.unstated]));
+}
+// stage S3's battery, derive's leg: one row per capability, its layer as the walk records it (plugins/design-system-snapshot/
+// code.js) and what the contract must say of it. The capability's Figma property and its source are capabilities.json's, said
+// in a failure; the words are Figma's own, lower-cased where the contract writes a word (its sizes, alignment and roles as
+// rules.mjs names them). A row: [ids, the layer, the field of its part, the value], then its parent's fields where it needs any
+{
+  const caps = new Map(require('./capabilities.json').map((c) => [c.id, c]));
+  const at = [[0.5, 0, 0.25], [0, 1, 0]], stops = [{ position: 0, color: 'rgb(255 0 0)' }, { position: 0.4, color: 'rgb(0 0 255 / 0.5)' }];
+  const paint = (type, more = {}) => ({ type, ...more, transform: at, stops });
+  const shadow = (more = {}) => ({ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(0 0 0 / 0.2)', ...more });
+  const drops = (...ls) => ({ effect: 'literal', effects: ls.map((l) => l.type), effectLayers: ls });
+  const text = (more) => ({ type: 'TEXT', text: 'Words here', ...more }), line = (more) => ({ strokes: ['rgb(0 0 0)'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE', ...more });
+  const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
+  const inGrid = { layout: 'GRID', grid }, cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 2, alignX: 'CENTER', alignY: 'MAX' };
+  const row = (more) => ({ layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', ...more });
+  const rows = [
+    ['layout-grid', inGrid, 'layout.direction', 'grid'], ['layout-grid', inGrid, 'layout.grid.columns', 2], ['layout-grid', inGrid, 'layout.grid.rows', 1],
+    ['grid-track-sizes', inGrid, 'layout.grid.columnSizes', [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }]], ['grid-track-sizes', inGrid, 'layout.grid.rowSizes', [{ type: 'HUG' }]],
+    ['grid-gap', inGrid, 'layout.grid.rowGap', 24], ['grid-gap', { ...inGrid, bindings: { gridColumnGap: 'Space/16' } }, 'layout.grid.columnGap', 'Space/16'],
+    ['grid-child-span', { cell }, 'cell.columnSpan', 2, inGrid], ['grid-child-anchor', { cell }, 'cell.column', 1, inGrid], ['grid-child-anchor', { cell }, 'cell.row', 0, inGrid],
+    ['grid-child-align', { cell }, 'cell.alignX', 'CENTER', inGrid], ['grid-child-align', { cell }, 'cell.alignY', 'MAX', inGrid],
+    ['fill-in-grid', { cell, sizing: 'FILL/FIXED' }, 'width', 'fill', inGrid],
+    ['size-fill-cross', { sizing: 'FILL/FIXED' }, 'width', 'fill', { layout: 'VERTICAL', align: 'MIN/MIN' }],
+    ['item-spacing', row({ gap: 12 }), 'layout.gap', 12], ['negative-gap', row({ gap: -8 }), 'layout.gap', -8],
+    ['item-spacing-auto', row({ align: 'SPACE_BETWEEN/MIN' }), 'layout.align', 'space-between'],
+    ...[['MIN', 'start'], ['CENTER', 'center'], ['MAX', 'end']].flatMap(([v, want]) => [['main-align-start-center-end', row({ align: `${v}/BASELINE` }), 'layout.align', want], ['cross-align', row({ align: `SPACE_BETWEEN/${v}` }), 'layout.crossAlign', want]]),
+    ['cross-align-baseline', row({ align: 'MIN/BASELINE' }), 'layout.crossAlign', 'baseline'],
+    ['text-autoresize-width-height', text({ textAutoResize: 'WIDTH_AND_HEIGHT' }), 'autoResize', 'width_and_height'], ['text-autoresize-none', text({ textAutoResize: 'NONE' }), 'autoResize', 'none'],
+    ['text-autoresize-truncate', text({ textAutoResize: 'TRUNCATE' }), 'autoResize', 'none'], ['text-autoresize-truncate', text({ textAutoResize: 'TRUNCATE' }), 'truncate', true],
+    ['fill-linear', { fills: [paint('GRADIENT_LINEAR', { angle: 90 })] }, 'background', { type: 'GRADIENT_LINEAR', angle: 90, transform: at, stops }],
+    ...[['fill-radial', 'GRADIENT_RADIAL'], ['fill-angular', 'GRADIENT_ANGULAR'], ['fill-diamond', 'GRADIENT_DIAMOND']].map(([id, type]) => [id, { fills: [paint(type)] }, 'background', { type, transform: at, stops }]),
+    ['gradient-stops', { fills: [paint('GRADIENT_RADIAL')] }, 'background.stops', [{ position: 0, color: 'rgb(255 0 0)' }, { position: 0.4, color: 'rgb(0 0 255 / 0.5)' }]],
+    ['bound-gradient-stop', { fills: [{ ...paint('GRADIENT_RADIAL'), stops: [{ position: 0, color: 'Color/start' }, stops[1]] }] }, 'background.stops.0.color', 'Color/start'],
+    ['fill-image-fill', { fills: ['IMAGE:FILL'] }, 'background', 'IMAGE:FILL'], ['fill-image-fit', { fills: ['IMAGE:FIT'] }, 'background', 'IMAGE:FIT'],
+    ['fill-multiple', { fills: ['Color/under', 'rgb(0 0 0 / 0.1)'] }, 'background', ['Color/under', 'rgb(0 0 0 / 0.1)']],
+    ['fill-opacity', { fills: ['rgb(0 128 0 / 0.25)'] }, 'background', 'rgb(0 128 0 / 0.25)'], ['fill-visible', { fills: [] }, 'background', undefined],
+    ['stroke-outside', line({ strokeAlign: 'OUTSIDE' }), 'border.align', 'outside'], ['stroke-gradient', line({ strokes: [paint('GRADIENT_ANGULAR')] }), 'border.color', { type: 'GRADIENT_ANGULAR', transform: at, stops }],
+    ['stroke-dash', line({ dashed: [4, 2] }), 'border.dash', [4, 2]], ['stroke-multiple', line({ strokes: ['Color/line', 'rgb(0 0 255)'] }), 'border.color', ['Color/line', 'rgb(0 0 255)']],
+    ['drop-shadow', drops(shadow()), 'shadow.layers', [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(0 0 0 / 0.2)' }]],
+    ['shadow-multiple', drops(shadow(), shadow({ y: 9 })), 'shadow.layers', [shadow(), shadow({ y: 9 })]],
+    ['shadow-behind-node', drops(shadow({ showShadowBehindNode: true })), 'shadow.layers.0.showShadowBehindNode', true], ['shadow-blend', drops(shadow({ blendMode: 'MULTIPLY' })), 'shadow.layers.0.blendMode', 'MULTIPLY'],
+    ['shadow-on-text', text(drops(shadow())), 'shadow.layers', [shadow()]], ['shadow-on-vector', { type: 'VECTOR', ...drops(shadow()) }, 'shadow.layers', [shadow()]],
+    ['background-blur', drops({ type: 'BACKGROUND_BLUR', blur: 8 }), 'shadow.layers', [{ type: 'BACKGROUND_BLUR', blur: 8 }]],
+    ['blend-plus-lighter', { blendMode: 'LINEAR_DODGE' }, 'blend', 'linear_dodge'], ['blend-plus-darker', { blendMode: 'LINEAR_BURN' }, 'blend', 'linear_burn'],
+    ['radius-full', { radius: 9999 }, 'radius', 9999],
+    ...[['LEFT', 'start'], ['CENTER', 'center'], ['RIGHT', 'end']].map(([v, want]) => ['align-left-center-right', text({ textAlign: v }), 'textAlign', want]), ['align-justified', text({ textAlign: 'JUSTIFIED' }), 'textAlign', 'justify'],
+    ['truncation-ending', text({ truncate: true }), 'truncate', true], ['max-lines', text({ truncate: true, maxLines: 3 }), 'maxLines', 3],
+    ...[['case-lower', 'LOWER'], ['case-title', 'TITLE'], ['case-small-caps', 'SMALL_CAPS'], ['case-small-caps-forced', 'SMALL_CAPS_FORCED']].map(([id, v]) => [id, text({ textCase: v }), 'textCase', v.toLowerCase()]),
+    ['decoration-strikethrough', text({ textDecoration: 'STRIKETHROUGH' }), 'textDecoration', 'strikethrough'], ['characters', text({}), 'content', 'Words here'],
+  ];
+  const partOf = (layer, parent = {}) => derive({ name: 'T', id: '9:60', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 400, h: 200, ...parent, children: [{ name: 'W', type: 'FRAME', w: 40, h: 20, ...layer }] }] }).anatomy.w;
+  const off = rows.flatMap(([id, layer, field, want, parent]) => {
+    const c = caps.get(id), [e, again] = [partOf(layer, parent), partOf(layer, parent)];
+    const got = field.split('.').reduce((v, k) => (v == null ? v : v[k]), e);
+    return c && c.source && e && isDeepStrictEqual(got, want) && isDeepStrictEqual(e, again) ? [] : [{ id, figma: c && c.figma, source: c && c.source, field, want, got: got === undefined ? 'none' : got }];
+  });
+  // covers derive: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align fill-in-grid size-fill-cross item-spacing negative-gap item-spacing-auto main-align-start-center-end cross-align cross-align-baseline
+  // covers derive: text-autoresize-width-height text-autoresize-none text-autoresize-truncate align-left-center-right align-justified truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced decoration-strikethrough characters
+  // covers derive: fill-linear fill-radial fill-angular fill-diamond gradient-stops bound-gradient-stop fill-image-fill fill-image-fit fill-multiple fill-opacity fill-visible stroke-outside stroke-gradient stroke-dash stroke-multiple
+  // covers derive: drop-shadow shadow-multiple shadow-behind-node shadow-blend shadow-on-text shadow-on-vector background-blur blend-plus-lighter blend-plus-darker radius-full
+  ok('each capability the walk records on a layer is on its part in the contract, as Figma states it, the same twice', !off.length, JSON.stringify(off, null, 1));
+  // a state drawn as a variant: what it changes, under the prop and value that select it
+  const states = (axis, on) => derive({ name: 'T', id: '9:61', props: { [axis]: on === 'True' ? ['False', 'True'] : ['Rest', on] }, variants: [on === 'True' ? 'False' : 'Rest', on].map((v, i) => ({ name: `${axis}=${v}`, type: 'COMPONENT', w: 40, h: 20, fills: [i ? 'Color/on' : 'Color/off'] })) });
+  const pressed = [states('State', 'Pressed'), states('State', 'Pressed')], checked = [states('Checked', 'True'), states('Checked', 'True')];
+  // covers derive: state-pressed state-checked
+  ok('a pressed and a checked variant each say what they change, under the prop and value that select them, the same twice',
+    isDeepStrictEqual(pressed[0].variants, [{ when: { state: 'pressed' }, set: { 'root.background': 'Color/on' } }]) && isDeepStrictEqual(checked[0].variants, [{ when: { checked: true }, set: { 'root.background': 'Color/on' } }])
+    && [pressed, checked].every(([a, b]) => a.anatomy.root.background === 'Color/off' && isDeepStrictEqual(a, b)), JSON.stringify([pressed[0], checked[0]]));
 }
 console.log(`${n}/${n} passed`);
