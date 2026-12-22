@@ -338,11 +338,11 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   globalThis.__toolkitDeadline = Date.now() - 1;
   let late; try { late = await within(run(src, asking)); } finally { delete globalThis.__toolkitDeadline; }
   ok('sync-header: past the service\'s deadline nothing more is asked, every doc said not reached', lookups === 0 && Array.isArray(late) && late.length === 2 && late[0].status === 'not reached' && late[0].id === '1:1' && JSON.stringify(late[1].ids) === '["2:1","3:1"]' && pages.every((x) => x.h.children[0].characters === 'old'));
-  // a wait never outlasts the deadline: 10.05 s left of it, less the 10 s spare, cuts a 30 s font wait to 50 ms
+  // a wait never outlasts the deadline: 10.05 s left of it, less the 10 s spare, cuts a 30 s font wait to 50 ms.
+  // The deadline is set as the font is asked for, so a busy machine's slow lookups before it cannot use it up.
   const nearly = fakeFigma(pages.map((x) => x.p));
-  nearly.loadFontAsync = () => never();
+  nearly.loadFontAsync = () => { globalThis.__toolkitDeadline = Date.now() + 10050; return never(); };
   const slowSrc = 'const WAIT_MS = 30000;\n' + config(read('sync-header.js'), { headerName: 'Header', headerBodyLayer: 'Body', docs });
-  globalThis.__toolkitDeadline = Date.now() + 10200;
   let cut; try { cut = await within(run(slowSrc, nearly)); } finally { delete globalThis.__toolkitDeadline; }
   ok('sync-header: a wait is cut to the deadline\'s time left, its pages said not reached', Array.isArray(cut) && cut.length === 1 && cut[0].status === 'not reached' && cut[0].ids.length === 3);
   // the header's own main component, named like it, is never written (writing it would change every instance)
