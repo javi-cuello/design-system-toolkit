@@ -241,7 +241,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const rows = (o) => ({ last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } }, ...o });
   const two = [rows({ label: 'x', home: 'h1', root: '/r1' }), rows({ label: 'x', home: 'h2', root: '/r2' })];
   const dup = meets('S1', ['x'], two, two);
-  ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][5]), JSON.stringify(dup));
+  ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][5]) && dup.notes.length === 0, JSON.stringify(dup));
   ok('--meets: --root says which', meets('S1', ['x'], two, two, '/r2').ok);
   // (the person's ruling 2026-12-08: S1's exit counts the library tier, Figma-refused rows set aside, the strict share beside it)
   const tier = (same, setAside) => [{ label: 't', home: 'ht', root: '/rt', last: { figma: { same, setAside, of: 20, measured: 20, stale: 0, definition: 1 } } }];
@@ -262,7 +262,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const unk = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ error: 'eval.mjs --figma-stale exit 2: no context document' }) });
     ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /^not checked/.test(unk.rows[0][5]) && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.notes.join()), JSON.stringify(unk));
     const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [{ set: null, stale: { 'self a': 'its inputs could not be checked today' } }] }) });
-    ok('--meets: inputs eval could not compute fail', !un2.ok && /^not checked, stale/.test(un2.rows[0][5]) && /not checked \(no store\): its Stale count is no finding/.test(un2.notes.join()), JSON.stringify(un2));
+    ok('--meets: inputs eval could not compute fail', !un2.ok && /^not checked, stale/.test(un2.rows[0][5]) && un2.unchecked[0] === 'no store' && /not checked \(no store\): its Stale count is not today's/.test(un2.notes.join()), JSON.stringify(un2));
     // what the CLI asks: eval.mjs --stale-today on the stage's legs under the project's own root, its last stdout line
     let asked = null;
     const said = staleNow({ label: 'w', root: '/rw' }, ['self', 'second'], (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"self a":"why"}}]}\n' }; });

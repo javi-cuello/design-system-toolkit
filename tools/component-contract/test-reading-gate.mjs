@@ -231,7 +231,7 @@ export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k,
 // (a row's kind, as eval.mjs's rowKinds tags it from the store's facts, never from the row's move: here STORE_KINDS
 // stands in for the store, { at: kind }; an entry of the reading's gap list, given it, generator-unsaid)
 export const rowKinds = (where, folder, rows, unsaid = []) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || (r.unsaid && unsaid.some((u) => u.at === r.at && u.kind === r.unsaid) ? 'generator-unsaid' : null)); };
-export { worseRows, ROW_KINDS, roundsFile } from './eval-real.mjs';
+export { worseRows, ROW_KINDS, roundsFile, installedChrome } from './eval-real.mjs';
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {

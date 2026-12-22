@@ -71,6 +71,8 @@ ok('measureAll: done.log has a line per step, with its rc and seconds, a line pe
     t.said.includes(`measure: lib-a ${STAGE} read once: panel 96% / 97%, held-out 95% / 95%; at the bar: the self leg read twice, the second leg and the round again`)
     && t.said.includes(`measure: lib-a ${STAGE} exit: met (panel 96% / 97%, held-out 95% / 95%)`) && !t.said.some((l) => l.includes(`lib-b ${STAGE} exit`)) && asked.filter((x) => x === 'lib-a').length === 2 && asked.filter((x) => x === 'lib-b').length === 1
     && t.done.some((l) => l.endsWith(`lib-a ${STAGE} exit: met (panel 96% / 97%, held-out 95% / 95%)`)), t.said.join('\n')); }
+{ const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], meetsOf: async (p) => ({ ok: false, rows: [[p, '96% / 97%', '95% / 95%', '1', '0', 'not checked, stale']], bars: [true], unchecked: ['self: no Chrome version'] }) });
+  ok('measureAll (2): inputs that could not be checked are named with why, not only as stale', t.said.includes(`measure: lib-a ${STAGE} exit: not met: not checked, stale (today's inputs: self: no Chrome version) (panel 96% / 97%, held-out 95% / 95%)`), t.said.join('\n')); }
 { const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], meetsOf: async (p) => ({ ok: false, rows: [[p, '96% / 97%', '95% / 95%', '1', '0', 'stale']], bars: [true] }) });
   ok('measureAll (2): the exit verdict not met says why', t.said.includes(`measure: lib-a ${STAGE} exit: not met: stale (panel 96% / 97%, held-out 95% / 95%)`), t.said.join('\n')); }
 { const t = await go(['lib-a'], (args) => (args.includes('--second') ? 2 : 0), { legs: ['self', 'second'], meetsOf: meetsFake(() => true) });

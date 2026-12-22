@@ -53,9 +53,8 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
-import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
+import { worseRows, ROW_KINDS, roundsFile, installedChrome } from './eval.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
-import { chromeMajor } from '../shared/cdp.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 
 const req = createRequire(import.meta.url);
@@ -330,7 +329,7 @@ const legComponents = (acc, leg) => [...new Set(Object.values(legAccepted(acc, l
    alike: counts are what that code reads of those inputs, whichever land read them. The browser leg's also by `readings`
    (placedReadings), the stored readings it does not read, which its measure takes placed components' rows from. Kept
    beside the counts, so a miss says which part moved (missSaid). */
-export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = chromeMajor(), readings = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'browser' && { readings }) });
+export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = installedChrome(), readings = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'browser' && { readings }) });
 /* A kept leg's file: its project and leg hashed as a prefix (missSaid reads only those), then its whole key. */
 const prefixOf = (label, leg) => sha(`${label}\0${leg}`).slice(0, 12);
 const KEPT_NAME = /^[0-9a-f]{12}-[0-9a-f]{40}\.json$/;
@@ -343,7 +342,7 @@ export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.labe
    environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
    reused, a miss read in full. Only a whole reading is kept: every eval exit 0, every component read (readOutside's
    `whole`), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept ages out only what no land used. */
-export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = chromeMajor(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
+export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = installedChrome(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
 export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
 export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
 export function keptOutside(parts) {
@@ -472,14 +471,14 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   try { const r = await judgeCopied(); return { ...r, lines: r.lines.map((l) => maskHeld(l, held)) }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   async function judgeCopied() {
     // (the browser leg reads through Chrome: without one it cannot be judged, and what is not judged is a skip, never a pass)
-    if (acc.legs.includes('browser') && !chromeMajor()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome is installed here (CHROME names one)`], skipped: true, browserSkip: true };
+    if (acc.legs.includes('browser') && !installedChrome()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome is installed here (CHROME names one)`], skipped: true, browserSkip: true };
     const no = copyInto(headRoot);
     if (no) return { lines: [no], browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     const inputs = inputsOf(headRoot, headRoot);
     // (each leg's counts kept apart: a land reading another set of legs finds the ones it shares. The base's legs not kept
     // are read alone, each miss said with the part of its key that moved, so a cold base is read from the line)
-    const chrome = chromeMajor();
+    const chrome = installedChrome();
     // (the browser leg's placed components' readings as stored, which neither side's browser read rewrites)
     let readings = null;
     if (acc.legs.includes('browser')) { const w = underRoot(headRoot, () => req('../snapshot/projects.cjs').layout(null, label)); readings = w && w.projectDir ? placedReadings(w.projectDir, acc, headRoot) : null; }

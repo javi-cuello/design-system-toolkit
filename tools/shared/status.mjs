@@ -212,7 +212,7 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
       return [...new Set([...Object.keys(x.read), ...Object.keys(now)])].filter((c) => !x.read[c] || x.read[c] !== now[c]).map((c) => `${leg} ${c}`);
     })))].sort();
     const pass = !!a && !!b && a.pass && b.pass && !stale && !older && !owed.length && !unchecked && !unread.length && !unrepeated.length && !unbound.length;
-    // (inputs not checked come first: every reading they would have judged is then counted stale, which is no finding)
+    // (inputs not checked come first: a self or second reading they would have judged is then counted stale, which is no finding)
     const why = [unchecked && 'not checked', !a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale', owed.length && `owes ${owed.join(', ')}`,
       unread.length && `not read today: ${unread.join(', ')}`, unrepeated.length && `not read twice the same (eval.mjs --self --twice): ${unrepeated.join(', ')}`,
       unbound.length && `read since its round line (eval.mjs --panel --held-out --diff --round): ${unbound.join(', ')}`].filter(Boolean).join(', ');
@@ -225,15 +225,16 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const gapsOf = (xs) => { const by = {}; for (const x of xs) for (const [k, n] of Object.entries((x && x[m.gaps]) || {})) by[k] = (by[k] || 0) + n;
       const l = Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)); return l.length ? l.map(([k, n]) => `${k} ${n}`).join(', ') : 'none'; };
     const note = m.gaps && (a || b) ? `${label}, named gaps set aside: panel ${a ? gapsOf(pa) : 'not measured'}; held-out ${b ? gapsOf(pb) : 'not measured'}` : null;
-    const notes = [note, unchecked && `${label}, today's inputs not checked (${unchecked}): its Stale count is no finding, read it again`].filter(Boolean);
-    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, notes, bar: !!a && !!b && a.pass && b.pass,
+    const notes = [note, unchecked && `${label}, today's inputs not checked (${unchecked}): its Stale count is not today's, read it again`].filter(Boolean);
+    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, notes, unchecked, bar: !!a && !!b && a.pass && b.pass,
       // (under: both shares read, fresh by today's inputs (nothing stale, unread, unchecked or read since its round line),
       // and under the target; a stale or unread one is the re-measure's to read, never a blocker of it)
       under: !!a && !!b && !(a.pass && b.pass) && !stale && !unchecked && !unread.length && !unbound.length };
   });
+  // (`unchecked`: per project, why today's inputs could not be checked, or null)
   // (`bars`: per project, its panel and held-out shares at the target, whatever else fails it: measure.mjs reads the
   // self leg twice on it)
-  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.flatMap((r) => r.notes), bars: rows.map((r) => !!r.bar), under: rows.map((r) => !!r.under) };
+  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row), notes: rows.flatMap((r) => r.notes || []), unchecked: rows.map((r) => r.unchecked || null), bars: rows.map((r) => !!r.bar), under: rows.map((r) => !!r.under) };
 }
 /* What blocks a stage not met, from meets' result: the projects whose fresh reading is under the bar (meets `under`),
    the line naming them, else ''. One not measured, stale or unread is no blocker of a re-measure: reading it is the remedy. */

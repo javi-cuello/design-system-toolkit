@@ -313,7 +313,7 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
         if (n) { const d = strictDiff(p, base, n); fellBy[p] = d.falls; for (const l of d.lines) if (!said.has(l)) { said.add(l); line(l); say(l); } }
       }
     } };
-    const share = async () => { try { const m = await meetsOf(p), r = m.rows[0]; return { ...m, bar: !!m.bars[0], shown: `panel ${r[1]}, held-out ${r[2]}${refusedUnits.size ? `, not the whole set's: ${refusedUnits.size} unit${refusedUnits.size > 1 ? 's' : ''} refused, not read` : ''}`, why: r[5] }; }
+    const share = async () => { try { const m = await meetsOf(p), r = m.rows[0]; return { ...m, bar: !!m.bars[0], shown: `panel ${r[1]}, held-out ${r[2]}${refusedUnits.size ? `, not the whole set's: ${refusedUnits.size} unit${refusedUnits.size > 1 ? 's' : ''} refused, not read` : ''}`, why: `${r[5]}${m.unchecked?.[0] ? ` (today's inputs: ${m.unchecked[0]})` : ''}` }; }
       catch (e) { tell(`${p} ${STAGE} not read: ${String(e && e.message || e).split('\n')[0]}`); return null; } };
     const verdict = (m) => tell(`${p} ${STAGE} exit: ${m.ok ? 'met' : `not met: ${m.why}`} (${m.shown})`);
     await steps(stepsOf(p, ws[p], legs, jobs, { derive: !stale || stale(p, ws[p]).length > 0 }));
