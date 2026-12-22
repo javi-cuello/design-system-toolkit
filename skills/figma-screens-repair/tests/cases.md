@@ -357,6 +357,8 @@ A file whose screens use one library is moved to another with `--to-library`. So
 
 Pass: every audited screen is looked at, one with no finding included. A difference with one official match of its name comes back already picked, and says it was filled in. Two of one name, a near variant and a refused answer are left to the person. A "keep" stands. Variables Figma will not list for the plan are known from the tokens given. Tokens of another library, a second `--library` and a missing key are refused before anything runs.
 
+A part's words that would show in another place are a loss, and it is not picked. Tokens whose library nothing can tell are refused, not trusted.
+
 Runs: node tests/test-offers.mjs, node tests/test-picks.mjs. Run in Figma on the drawn case file, 2026-12-22, a part of another library's among them.
 
 ## P38 · A detached frame that differs, picked

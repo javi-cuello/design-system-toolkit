@@ -288,6 +288,13 @@ const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pic
   ok('…picked: swapped, its words kept', w.swapped.length === 1 && i.componentProperties['Label text#new'].value === 'Save' && i.children[0].characters === 'Save', JSON.stringify(w));
   const fixed = await setUp([relabelled({ layoutSizingHorizontal: 'FIXED', onSwap: grows })], [component('new', { props: words })]).run();
   ok('…a width the screen fixed is one', /^width on/.test((first(fixed).lost || [])[0] || ''), JSON.stringify(fixed));
+  // (the other library's one text is a count beside a plain label: the words would show in the count)
+  const count = component('new', { props: words, kids: (id) => [...component('old').kids(id), { ...component('old').kids(id)[0], id: `I${id};count`, name: 'Count', characters: '0' }] });
+  const beside = await setUp([relabelled()], [count]).run();
+  ok('…words that would show elsewhere than they did are a loss, named', /property Label/.test((first(beside).lost || [])[0] || ''), JSON.stringify(beside));
+  const unseen = relabelled(); unseen.children[0].characters = 'Plain';
+  const quiet = await setUp([unseen], [component('new', { props: words })]).run();
+  ok('…and so are words the part did not show', !quiet.swapped.length && /property Label/.test((first(quiet).lost || [])[0] || ''), JSON.stringify(quiet));
   const two = await setUp([instance('1:2', component('old'))], [component('new', { props: { ...words, 'Hint#new': { type: 'TEXT', value: 'Hint' } } })]).run();
   ok('…and with two texts to choose from, none is guessed', /property Label/.test((first(two).lost || [])[0] || ''), JSON.stringify(two));
 }

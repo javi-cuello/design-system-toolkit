@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.24.0** — history in CHANGELOG.md.
+**Version 1.25.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -173,8 +173,8 @@ Landed in three steps, each proven on a copy of a screens file first:
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
 - Some things from another library get no row, in a move too. They are a hidden layer or paint, a value set on an instance or inside one, and a component property bound to a variable. Look for them by hand after a move.
-- Figma lists a library's variables over REST on an Enterprise plan alone. A move then knows them from the stored tokens it is given, so tokens older than the library name its newest variables as another's. A relink with `--library` judges no variable there, and says so.
-- Where two parts each have one text property, the words go across whatever each is called. With more, only a property of the same name takes them.
+- Figma lists a library's variables over REST on an Enterprise plan alone. A move then knows them from the stored tokens it is given, so tokens older than the library name its newest variables as another's. Where that library publishes no text style the tokens hold, nothing proves whose they are, and the move is refused. A relink with `--library` judges no variable there, and says so.
+- Where two parts each have one text property, the words go across whatever each is called. The part must then show the same words as before. With more, only a property of the same name takes them. A part nested inside is matched by name alone.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 
 ## Files

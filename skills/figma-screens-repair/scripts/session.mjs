@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, publishedKeys, screensPrelude } from '../../../tools/shared/screens-session.mjs';
-import { picksOf, variablesOf } from './offers.mjs';
+import { ownTokens, picksOf, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -163,12 +163,14 @@ export function relinkScript({ only, given: all, rules = null, write = false, so
    components, and as `sources` every kind that could be read, as the audit judges by them; an unread kind is left out,
    since an empty list would name every part foreign. */
 export function foreignGiven(got, own = []) {
-  // (Figma lists a library's variables over REST on an Enterprise plan alone: a move knows them from that library's
-  // own stored tokens: `own`, every key they hold, of whatever type, hidden ones too)
+  // (where the library's variables could not be read over REST, as on every plan below Enterprise, a move knows them
+  // from that library's own stored tokens: `own`, keysOf)
   if (own.length && got.unread.some((u) => u.kind === 'variables')) got = { ...got, variables: own, unread: got.unread.filter((u) => u.kind !== 'variables') };
   const read = ['components', 'variables', 'styles'].filter((k) => !got.unread.some((u) => u.kind === k));
   return { official: got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set, key: c.setKey || null } : null })), sources: Object.fromEntries(read.map((k) => [k, got[k]])) };
 }
+/* Every variable key the tokens hold, of whatever type, hidden ones too. */
+export const keysOf = (tokens) => Object.values(tokens.collections || {}).flatMap((c) => Object.values(c.keys || {}));
 /* The steps each screen of the audit's findings needs → { screen id: [rule] } */
 export function relinkRules(findings) {
   const out = {};
@@ -183,9 +185,12 @@ export function moveRules(findings) {
   return out;
 }
 /* Whether the stored tokens are the library's own: they name no file, and another library's would bind the screens to
-   the wrong variables. `got`: its published keys. → why not, or null (also where it publishes none of what they hold) */
-export function tokensOf(given, got) {
+   the wrong variables. `got`: its published keys; `own`: every variable key they hold. → why not, or null (also where
+   it publishes none of what they hold; with its variables unread and no text style to compare, nothing says whose the
+   tokens are, so they are refused) */
+export function tokensOf(given, got, own = given.candidates) {
   const read = (kind) => !got.unread.some((u) => u.kind === kind) && got[kind].length, held = [['variables', given.candidates], ['styles', given.styles]].filter(([kind, list]) => read(kind) && list.length);
+  if (!held.length && own.length && got.unread.some((u) => u.kind === 'variables')) return 'whose the stored tokens are cannot be told: the library\'s variables could not be read, and there is no text style of both to compare';
   return held.length && !held.some(([kind, list]) => { const keys = new Set(got[kind]); return list.some((x) => keys.has(x.key)); }) ? 'the stored tokens given are another library\'s: none of their variables or text styles is published by the one to move to' : null;
 }
 /* What a relink's dry run planned, for the write to hold to → { screen id: { layer: what it takes } } (relink-book.js
@@ -268,7 +273,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   }
   if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
   if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');
-  if (to) libraries.push(to);
+  if (to) { libraries.push(to); tokens = ownTokens(tokens); }
   if (picked && !tokens) fail('--picks goes with --relink: only a relink takes them');
   if (tokens) {
     const rules = findings ? (to ? moveRules : relinkRules)(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
@@ -280,9 +285,9 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
-      const own = to ? Object.values(tokens.collections || {}).flatMap((c) => Object.values(c.keys || {})) : [];
+      const own = to ? keysOf(tokens) : [];
       for (const u of got.unread) console.error(own.length && u.kind === 'variables' ? `not read, so its variables are known from the stored tokens given: ${u.why}` : `not read, so its kind is not judged: ${u.why}`);
-      const wrong = to && tokensOf(given, got); if (wrong) fail(wrong);
+      const wrong = to && tokensOf(given, got, own); if (wrong) fail(wrong);
       Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }

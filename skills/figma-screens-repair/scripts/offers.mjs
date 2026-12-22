@@ -43,6 +43,9 @@ export function variablesOf(tokens) {
   }
   return out;
 }
+/* The stored tokens a library owns: a collection or text style it takes from another library (`remote`) left out, so a
+   move neither binds to one nor counts it as the library's. */
+export const ownTokens = (t) => ({ ...t, collections: Object.fromEntries(Object.entries((t && t.collections) || {}).filter(([, c]) => !c.remote)), textStyles: ((t && t.textStyles) || []).filter((s) => !s.remote) });
 export const NEAR_COLOUR = 0.03, MOST = 3;
 const round = (n, to = 1000) => Math.round(n * to) / to;
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -206,7 +209,7 @@ export function picksOf(offers) {
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const [run, flag, tokens, ...more] = process.argv.slice(2);
   if (!run || flag !== '--relink' || !tokens || more.length) { console.error('usage: offers.mjs <relink result.json> --relink <tokens.json>'); process.exit(2); }
-  const t = JSON.parse(fs.readFileSync(tokens, 'utf8')), result = JSON.parse(fs.readFileSync(run, 'utf8'));
+  const result = JSON.parse(fs.readFileSync(run, 'utf8')), stored = JSON.parse(fs.readFileSync(tokens, 'utf8')), t = [].concat(result).some((b) => b && b.to) ? ownTokens(stored) : stored;
   if (![].concat(result).some((b) => Array.isArray(b && b.rows))) { console.error(`${run}: no relink result, it holds no rows`); process.exit(2); }
   process.stdout.write(JSON.stringify(offersOf(result, { variables: variablesOf(t), styles: t.textStyles || [] }), null, 1) + '\n');
 }

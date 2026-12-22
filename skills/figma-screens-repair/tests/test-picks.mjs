@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
-import { offersOf, picksOf } from '../scripts/offers.mjs';
-import { approvedRelinks, foreignGiven, moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
+import { offersOf, ownTokens, picksOf, variablesOf } from '../scripts/offers.mjs';
+import { approvedRelinks, foreignGiven, keysOf, moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
 
 let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + JSON.stringify(why) : '')); };
 const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
@@ -168,7 +168,12 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   const got = (o) => ({ unread: [], variables: [], styles: [], ...o }), own = { candidates: [{ key: 'v1' }], styles: [{ key: 's1' }] };
   ok('tokens of another library are refused', /another library's/.test(tokensOf(own, got({ variables: ['x'], styles: ['y'] })) || ''));
   ok('…its own are taken, one kind in common being enough', tokensOf(own, got({ variables: ['v1'], styles: ['y'] })) === null);
-  ok('…and nothing is claimed of a kind not read, or not published', tokensOf(own, got({ variables: ['x'], unread: [{ kind: 'variables' }] })) === null);
+  ok('…and nothing is claimed of a kind not read, or not published', tokensOf(own, got({ variables: ['x'], styles: ['s1'], unread: [{ kind: 'variables' }] })) === null && tokensOf(own, got({})) === null);
+  ok('…but with the variables unread and no text style to compare, tokens no one can place are refused', [got({}), got({ styles: ['y'] })].every((g, i) => tokensOf({ ...own, styles: i ? [] : own.styles }, { ...g, unread: [{ kind: 'variables' }] })?.includes('cannot be told')));
+  ok('…tokens whose every variable is hidden or a string too', tokensOf({ candidates: [], styles: [] }, got({ unread: [{ kind: 'variables' }] }), ['h1'])?.includes('cannot be told'));
+  // (a product's tokens hold the old library's collections and styles beside its own: neither proves whose they are, nor is bound)
+  const values = { m: { x: 4 } }, both = ownTokens({ collections: { a: { modes: ['m'], values, keys: { x: 'v1' } }, b: { remote: true, modes: ['m'], values, keys: { x: 'v2' } } }, textStyles: [{ key: 's1' }, { key: 's2', remote: true }] });
+  ok('a collection or text style the library takes from another is not its own', JSON.stringify([keysOf(both), variablesOf(both).map((v) => v.key), both.textStyles]) === '[["v1"],["v1"],[{"key":"s1"}]]', both);
   const unread = { ...got({ unread: [{ kind: 'variables' }] }), components: [], named: [] };
   ok('variables Figma lists on no plan below Enterprise are known from the tokens of the library moved to', JSON.stringify(foreignGiven(unread, ['v1']).sources.variables) === '["v1"]' && !('variables' in foreignGiven(unread).sources) && foreignGiven({ ...unread, variables: ['v2'], unread: [] }, ['v1']).sources.variables[0] === 'v2');
   const w = world(), said = await run(w.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, to: 'L' } }));

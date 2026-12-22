@@ -80,7 +80,7 @@ async function setOn(node, main) {
   const here = placesOf(node), there = placesOf(main), mains = await mainsIn(node), own = await mainsIn(main), set = new Map();
   const add = (l, what, name) => {
     // (a side that hugs its content is not a size the screen set, though Figma lists it as one once the words change:
-    // figma-fact:hug-size-listed-as-override. The look after the swap still names the new size)
+    // figma-fact:hug-size-listed-as-override. On a layer that shows, the look names the new size)
     if (what === "field" && HUGS[name] && l.node[HUGS[name]] === "HUG") return null;
     let v, was; const plain = there.at.get(l.path);
     try { v = heldBy(l, what, name, mains); } catch (e) { return what === "field" && !l.shut && COMPARED.includes(name) ? null : said(e); }
@@ -117,12 +117,16 @@ function propsOf(node, main) {
   let defs = null; try { defs = (setOf(main) || main).componentPropertyDefinitions || null; } catch (e) { defs = null; }
   return Object.entries(node.componentProperties || {}).map(([key, p]) => ({ key, base: baseOf(key), type: p.type, value: p.value, def: defs && defs[key] ? defs[key].defaultValue : undefined }));
 }
+// (the words each text of a layer shows, in order; a hidden layer's are not among them)
+const wordsOf = (node) => (node.type === "TEXT" ? [node.characters] : (node.children || []).filter((c) => c.visible !== false).flatMap(wordsOf));
 // (a swap keeps the instance's own name, fills and size and brings the new component's layers: figma-fact:swap-replaces-children)
 // → the properties the swap could not keep, as differences
 async function swapTo(node, component, props) {
+  const before = wordsOf(node), moved = [];
   node.swapComponent(component);
   const now = Object.entries(node.componentProperties || {}), want = {}, lost = [];
-  // (libraries name a part's one text their own way: where each has a single text property, the words go to it)
+  // (libraries name a part's one text their own way: where each has a single text property, the words go to it, held
+  // below to the same words showing, since the other's one text may be a count beside a label)
   const texts = now.filter(([, v]) => v.type === "TEXT"), lone = texts.length === 1 && props.filter((p) => p.type === "TEXT").length === 1 ? texts : [];
   for (const p of props) {
     // (a slot's content is compared as layers, never set as a value; a variant's axes are the component's own)
@@ -130,10 +134,13 @@ async function swapTo(node, component, props) {
     // (one at its old component's default was never the screen's: the official one's own default stands, and the look judges it)
     if (p.def !== undefined && p.value === p.def) continue;
     const same = p.type === "TEXT" && lone.length ? lone : now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
-    if (same.length === 1) want[same[0][0]] = p.value;
-    else lost.push({ layer: node.name, at: "", field: "property " + p.base, from: p.value, to: null });
+    const gone = { layer: node.name, at: "", field: "property " + p.base, from: p.value, to: null };
+    if (same.length !== 1) { lost.push(gone); continue; }
+    want[same[0][0]] = p.value;
+    if (baseOf(same[0][0]) !== p.base) moved.push(gone);
   }
-  return [...lost, ...await setProps(node, want)];
+  const refused = await setProps(node, want), after = wordsOf(node);
+  return [...lost, ...moved.filter((d) => !before.includes(d.from) || JSON.stringify(before) !== JSON.stringify(after)), ...refused];
 }
 
 // Figma's own swap on a clone → { why } where it could not be judged, else { before, after, all, lost }: the look before and
