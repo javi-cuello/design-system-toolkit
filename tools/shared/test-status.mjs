@@ -213,6 +213,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   mk('redraw', [f(20, 20), held(5, 10), held(2, 2, { date: '2026-12-03T10:00:00Z' })]);
   mk('part', [f(19, 20), held(19, 20), f(20, 20, { at: 'draw', partial: true }), held(20, 20, { partial: true })]);
   const meet = (...ps) => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1', '--projects', ps.join(',')], { encoding: 'utf8', env: menv });
+  const mstore = path.join(state, 'reports.jsonl'); fs.mkdirSync(state, { recursive: true }); fs.writeFileSync(mstore, '');
   const pass = meet('exact', 'older');
   ok('--meets: exactly 95% on the panel and the held-out set passes (a newer definition only), exit 0', pass.status === 0 && /S1: met/.test(pass.stdout), pass.stdout + pass.stderr);
   const under = meet('exact', 'under');
@@ -235,6 +236,25 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: a later redraw of 2 components at 100% does not replace the 10-component set at 50%', rd.status === 1 && /held-out\s*│|50%/.test(rd.stdout) && /held-out low/.test(rd.stdout), rd.stdout);
   const part = meet('part');
   ok('--meets: a draw of part of a set (`partial`) is never its reading: 95% stays, not 100%', part.status === 0 && /part\s+│ 95%/.test(part.stdout) && !/100%/.test(part.stdout), part.stdout);
+  // a report open on a tool the legs run may be a false reading: one hid a false green under an exit read as met (2026-12-22)
+  { const at = Date.now(), opened = (id, tool) => ({ at, kind: 'open', v: 2, id, tool, where: `${tool}/x.mjs`, repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' });
+    const put = (...evs) => fs.writeFileSync(mstore, evs.map((e) => JSON.stringify(e) + '\n').join(''));
+    const waits = [opened('bbbb0001', 'tools/component-contract'), { at, kind: 'claim', id: 'bbbb0001', session: 's' }, { at, kind: 'hold', id: 'bbbb0001', session: 's', why: 'stage S3' },
+      opened('cccc0001', 'tools/parity'), { at, kind: 'close', id: 'cccc0001', why: 'fixed' }, opened('dddd0001', 'tools/docs-site'), opened('eeee0001', 'tools/shared'), { ...opened('ffff0001', 'tools/shared'), where: 'tools/shared/worktree.mjs' }];
+    for (const where of ['tools/shared/outline.mjs:12', 'tools/shared/cdp.mjs:frameOf', 'tools/shared/names.js row Button']) {
+      put(...waits, { ...opened('abab0001', 'tools/shared'), where });
+      const on = meet('exact'); ok(`--meets: a report on a shared file the readers import (${where}) is not met`, on.status === 1 && /abab0001/.test(on.stdout), on.stdout + on.stderr);
+    }
+    put(...waits, opened('aaaa0001', 'tools/component-contract'));
+    const over = meet('exact');
+    ok('--meets: a report open on a tool the legs run is not met, exit 1, it alone named', over.status === 1 && /S1: not met/.test(over.stdout) && /aaaa0001/.test(over.stdout) && !/bbbb0001|cccc0001|dddd0001|eeee0001|ffff0001/.test(over.stdout), over.stdout + over.stderr);
+    put(...waits);
+    const clear = meet('exact');
+    ok('--meets: control, one held, one closed and one on another tool do not stop it', clear.status === 0 && /S1: met/.test(clear.stdout), clear.stdout + clear.stderr);
+    fs.rmSync(mstore);
+    const blind = meet('exact');
+    ok('--meets: no report store to read is not met, never a pass', blind.status === 1 && /S1: not met/.test(blind.stdout) && /not read whole/.test(blind.stdout), blind.stdout);
+    put(); }
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
   const { meets, staleNow, staleAll, foundIn } = await import('./status.mjs');

@@ -454,6 +454,23 @@ export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT, f
     && (r.claim?.session === session || (known && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
   return { due: list, unread: main.unread || '', unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
 }
+/* The reports open on these tools (a tool's folder or one file) that no one settled or triaged as a ruling, so a stage
+   whose legs run them is not said met over one (status.mjs --meets). One held is left out: for a day, or, where its
+   reason names a stage ("stage S3", the first so named), as long as that stage is later than `stage`, the one read, and
+   never once it is not. { open, unread }: unread says what was not read, and the caller never takes that as none. */
+const stageAt = (id) => { const m = /^S(\d+)([a-z]?)$/.exec(id || ''); return m ? [Number(m[1]), m[2]] : null; };
+const later = (a, b) => a[0] - b[0] || (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0);
+export function openOn(tools, { stage = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
+  let text;
+  try { text = fs.readFileSync(storePath(), 'utf8'); } catch (e) { return { open: [], unread: `the report store: ${e.code || e.message}` }; }
+  const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
+  if (fetch) fetchMain(toolkit);
+  const main = readMain(toolkit), at = stageAt(stage);
+  const waits = (r) => { const to = stageAt(/\b[Ss]tage (S\d+[a-z]?)\b/.exec(r.claim?.held?.why || '')?.[1]); return at && to ? later(to, at) > 0 : Boolean(r.held); };
+  // (an old report's tool may be a name no folder has: its place says the folder)
+  const on = (r) => [r.tool, toolFromWhere(r.where), clean(r.where).split(/[:#\s]/)[0]].some((t) => tools.includes(t));
+  return { open: ranked(fold(events(), main.commits, { now, toolkit })).filter((r) => on(r) && !waits(r)), unread: [torn && `${torn} line(s) of the report store`, main.unread].filter(Boolean).join('; ') };
+}
 export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then bin/report hold <id> --why "…"), or hand it over (bin/report route <id> <session>)\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
 
 /* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:

@@ -63,7 +63,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 |---|---|---|
 | Report the gap | the project | `bin/report open …` |
 | Take it up | the toolkit session it is routed to | `bin/report claim <id>` |
-| Wait on another session | that session | `bin/report hold <id> --why "…"` |
+| Wait on another session | that session | `bin/report hold <id> --why "stage S3: …"` |
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |

@@ -263,6 +263,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(0);
   }
   if (!work) { console.error('usage: worktree.mjs <work> [--join] | --prepare [<dir>] [--link-only]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --prepare links or installs the packages a worktree lacks, --link-only never installs)'); process.exit(2); }
+  // `bin/worktree list` made a worktree called list, found hours later (2026-12-22)
+  if (/^(add|list|lock|move|prune|remove|repair|unlock)$/.test(slug(work))) { console.error(`worktree: ${work} is a git command, not a name for work: git worktree ${slug(work)}`); process.exit(2); }
   try {
     const from = process.cwd().startsWith(TOOLKIT) ? process.cwd() : TOOLKIT, main = mainOf(from), me = process.env.CLAUDE_CODE_SESSION_ID;
     const others = await claimedBy(main, slug(work), me);

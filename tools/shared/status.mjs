@@ -14,7 +14,8 @@
  *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
  *                                            (MEASURES), nothing stale by today's inputs (eval.mjs --figma-stale) and
- *                                            nothing owed; else 1, each project's shares printed, a missing reading
+ *                                            nothing owed, and no report open on the tools its legs run (legTools) that is
+ *                                            neither settled nor held (a hold for a later stage counts at any age), each named; else 1, each project's shares printed, a missing reading
  *                                            "not measured" (never a pass); not met, a last line names the projects
  *                                            under the bar as the blocker a whole-stage re-measure waits on
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
@@ -44,11 +45,21 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { importClosure } from './import-closure.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { homes, homeIn, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 export const LEGS = ['figma', 'self', 'second', 'browser'];
+/* What a stage's legs run: the tools' folders, and each file outside them the readers import, but for the lock and the
+   worktrees, which a run needs and no reading rests on. An open report on any of it may be a false reading, so --meets
+   is not met over it (a stage was called met with 31 open, one a false green found two hours later: 2026-12-22). */
+export const LEG_TOOLS = ['tools/component-contract', 'tools/parity', 'tools/snapshot', 'tools/tokens', 'plugins/design-system-snapshot'];
+export function legTools() {
+  const at = (f) => path.join(TOOLKIT, f), readers = ['from-code', 'to-code', 'to-figma', 'oracle-figma'].map((f) => at(`tools/component-contract/${f}.mjs`));
+  const files = importClosure(readers, new Set(['lock', 'worktree'].map((f) => at(`tools/shared/${f}.mjs`)))).map((f) => path.relative(TOOLKIT, f));
+  return [...LEG_TOOLS, ...files.filter((f) => !LEG_TOOLS.some((t) => f.startsWith(`${t}/`)))];
+}
 /* The stages whose measure the ledger holds: which legs, and which count. Every other stage is "not measured" until its
    own stored source exists (coverage.mjs, the battery, the land log). */
 export const MEASURES = {
@@ -380,8 +391,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
     const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);
     const r = meets(id, projects, panel, held, opt('--root'), { staleNow: (p) => today.get(p) });
-    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${r.ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
-    process.exit(r.ok ? 0 : 1);
+    const { openOn, lines } = await import('../claude-hooks/reports.mjs');
+    const rep = openOn(legTools(), { stage: id, fetch: true }), ok = r.ok && !rep.open.length && !rep.unread;
+    if (rep.open.length) console.log(`${rep.open.length} report(s) open on the tools these legs run, neither settled nor held (fix it, or hold it: bin/report hold <id> --why "stage …"):\n${lines(rep.open).map((l) => `  ${l}`).join('\n')}`);
+    if (rep.unread) console.log(`the reports were not read whole: ${rep.unread}`);
+    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
+    process.exit(ok ? 0 : 1);
   }
   if (a.includes('--machines')) {
     const { machines, report } = await import('./machines.mjs');

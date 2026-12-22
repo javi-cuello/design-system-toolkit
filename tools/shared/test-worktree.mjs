@@ -155,5 +155,9 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   ok('the name, then parked, exempts it', !fronts(main, 'cap', '- front-c (old session): S4 — parked until S4\n').some((f) => f.name === 'front-c'));
 }
 
+// a git worktree command is no name for work: `list` made a worktree called list (2026-12-22)
+{ const run = (w) => spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), w], { encoding: 'utf8', cwd: main, env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
+  for (const w of ['list', 'Remove']) { const r = run(w); ok(`bin/worktree ${w} is refused, the git command named`, r.status === 2 && r.stderr.includes(`git worktree ${w.toLowerCase()}`) && r.stdout === ''); } }
+
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });

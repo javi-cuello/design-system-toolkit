@@ -243,6 +243,22 @@ test('due: what a session still has to handle, by its claims and by its name, be
   R.claim(routed, 'sess-b');
   assert.deepEqual(ids('sess-a', name), [mine], 'another session working on it now: not due here');
   assert.deepEqual(ids('sess-b', name), [routed], 'but due for the one that claimed it, until held or settled');
+  // the same reports by their tool, whoever holds them: what a stage's exit read lists (status.mjs --meets)
+  const on = (kit, ...tools) => { const o = R.openOn(tools, { toolkit: kit }); return { ids: o.open.map((r) => r.id).sort(), unread: o.unread }; };
+  assert.deepEqual(on(tk, R.fold(R.events()).get(mine).tool), { ids: [routed, mine].sort(), unread: '' }, 'open and unheld, claimed or not; the held and the settled are not');
+  assert.deepEqual(on(tk, 'tools/none').ids, [], 'another tool: none');
+  assert.ok(on(repo('nomain'), 't').unread, 'main not read is said: a settled one may show as open');
+  // a hold for a later stage counts at any age, never for its own stage or a later one's exit; one naming none, a day
+  const file = R.fold(R.events()).get(held).where.split(/[:#\s]/)[0], at = (stage, days) => R.openOn([file], { stage, toolkit: tk, now: Date.now() + days * 864e5 }).open.length;
+  R.hold(held, 'sess-a', 'waits on stage S4b (breakpoints); S2 exited');
+  assert.deepEqual([at('S2', 0), at('S2', 9), at('S4', 9), at('S4b', 0), at('S10', 0)], [0, 0, 0, 1, 1], 'a hold for stage S4b');
+  R.hold(held, 'sess-a', 'Stage S4b, breakpoints');
+  assert.equal(at('S4b', 0), 1, 'a capital names it too');
+  R.hold(held, 'sess-a', 'waits on a run');
+  assert.deepEqual([at('S2', 0), at('S2', 9)], [0, 1], 'a hold that names no stage');
+  fs.appendFileSync(R.storePath(), '{"kind":"op\n');
+  assert.match(on(tk, 'tools/none').unread, /1 line/, 'a line that cannot be read may be a report: said');
+  fs.writeFileSync(R.storePath(), fs.readFileSync(R.storePath(), 'utf8').replace('{"kind":"op\n', ''));
   // handed over: routed to the other session from now on, its claim dropped
   const other = ['toolkit-general', 'round-trip', 'toolkit-kb'].find((n) => n !== name);
   R.reroute(routed, other);
