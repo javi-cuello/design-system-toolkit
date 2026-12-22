@@ -50,7 +50,7 @@ export { outlineDrawn };
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
+import { camel, argId, sentence, partName, kebab, swapsOf, swapIn, setValue, stacked, bareProp, contractLibrary, libraryChanged } from './layers.mjs';
 import { quarter, ringOf, ringSettings, pseudoClasses, isDrawing, swappedDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty, figmaModesProperty, figmaWithProperty } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID, toParity, hiddenSwap, ownIconOf } from './to-markup.mjs';
 import { angularRingRead, lengthPx, centredInset, centredShift, topWords, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, maskOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
@@ -2024,7 +2024,8 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
    value to a placed component) is the one glyph the module names whole that ends so; a variant that draws as a mark the
    very component the base places there stays that instance; and an instance whose swap names the component one drawn
    inside it is read as, a glyph or any other, that component's key beside the swap (withKeys). `swapsAt`, the boxes a placed instance's prop
-   swaps a component in, by its own component ('' the instance itself), null where it is no swap; `nameOf`, a part's
+   swaps a component in, by its own component ('' the instance itself), null where it is no swap; `fixedPart`, whether a part
+   at a path inside a placed instance is one its component draws there itself, whatever its swaps are given; `nameOf`, a part's
    component by the name a swap's value gives it; `keyed`, told each swap's key copied from a part (its instance, prop and
    key), so one the part took from the design is tagged as taken here too: a caller that says none has the keys of the
    glyphs drawn as the instance's own children alone. What icon-as-instance takes from the design, read from
@@ -2041,7 +2042,7 @@ function glyphNames(glyphs) {
    asset the module's `glyphs` names. The reader's per-render test for the marks ownGlyphColour is run over (`said`), so
    both decide on the one set. Tested by test-from-code.mjs. */
 export const saidGlyph = (glyphs, e) => !!(e && e.kind === 'graphic' && glyphNames(glyphs).whole(e.asset));
-export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = () => null, nameOf = (e) => e.component, keyed = () => {} } = {}) {
+export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = null, fixedPart = () => false, nameOf = (e) => e.component, keyed = () => {} } = {}) {
   const { whole, keyOf } = glyphNames(glyphs);
   const out = new Set();
   const as = (e) => { const n = e && e.kind === 'graphic' && whole(e.asset); if (!n) return; e.kind = 'instance'; e.component = n; e.key = keyOf(n); delete e.asset; out.add(e); };
@@ -2074,36 +2075,67 @@ export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = () => null, nameO
   // set the base's and each add that may hold with it, as the set leaves their component and key)
   const kids = (els, set = {}) => els.flatMap((a) => Object.entries(a)).map(([k, e]) => e && { parent: e.parent, kind: set[`${k}.kind`] || e.kind, component: `${k}.component` in set ? set[`${k}.component`] : e.component, key: `${k}.key` in set ? set[`${k}.key`] : e.key });
   const base = fromCode.anatomy || {}, vs = fromCode.variants || [];
-  // (any other component a swap gives: the key of the part that draws it, in the boxes the instance's component says the
-  // prop swaps (to-markup swappedIn). Told by the instance, the prop and the value alone, over every form the base and
-  // each variant give each part: keys one variant states stand beside the values another does, so a key told by what one
-  // combination draws is wrong at the next. A name two keys answer to is keyed none. 2026-12-21: a navigation's header,
-  // content and footer slots, drawn empty from the reading)
-  const formsOf = (id) => {
-    const own = [base, ...vs.map((v) => v.add || {})].map((els) => els[id]).filter(Boolean);
-    return [...own, ...vs.flatMap((v) => (['kind', 'component', 'key', 'parent'].some((f) => `${id}.${f}` in (v.set || {}))
-      ? own.map((e) => ({ ...e, ...Object.fromEntries(['kind', 'component', 'key', 'parent'].filter((f) => `${id}.${f}` in v.set).map((f) => [f, v.set[`${id}.${f}`]])) })) : []))].filter((e) => e.kind === 'instance');
+  // (the key a swap's value has: the key of the part that draws it, in the boxes the instance's component says the prop
+  // swaps (to-markup swappedIn), a glyph or any other. Told by the instance, the prop and the value alone, over every form
+  // the variants together give each part (formsReached): keys one variant states stand beside the values another does, so
+  // a key told by what one combination draws is wrong at the next. A name two keys answer to is keyed none, a mark of no
+  // key among them. 2026-12-21: a navigation's header, content and footer slots, drawn empty from the reading)
+  const formsOf = formsReached(fromCode), told = new Map();
+  let inBox = null;
+  // (the parts drawn in a box that a swap's value names: by its whole name, or the end of it past a slash)
+  const drawnIn = (box, v) => {
+    if (!inBox) {
+      inBox = new Map();
+      for (const pid of new Set([base, ...vs.map((v) => v.add || {})].flatMap((els) => Object.keys(els)))) for (const e of formsOf(pid)) {
+        if (e.kind !== 'instance' && e.kind !== 'graphic') continue;
+        const names = (e.kind === 'graphic' ? [e.asset] : [nameOf(e), e.component]).filter((x) => typeof x === 'string');
+        const ends = new Set(names.flatMap((x) => x.split('/').map((_, i, l) => l.slice(i).join('/'))));
+        if (!inBox.has(e.parent)) inBox.set(e.parent, new Map());
+        const by = inBox.get(e.parent);
+        for (const x of ends) { if (!by.has(x)) by.set(x, []); by.get(x).push({ pid, key: (e.kind === 'instance' && e.key) || null }); }
+      }
+    }
+    return (inBox.get(box) || new Map()).get(v) || [];
   };
-  let drawn = null;
-  const placedKey = (id, f, v) => {
+  // (the boxes prop `f` of the instance `id` swaps in, with each component it is placed as: asked once, not for each value)
+  const swapped = new Map();
+  const boxesOf = (id, f) => {
+    const ask = JSON.stringify([id, f]);
+    if (!swapped.has(ask)) {
+      const hosts = new Map(formsOf(id).filter((h) => h.kind === 'instance').map((h) => [JSON.stringify([h.component, h.key]), h]));
+      swapped.set(ask, [...hosts.values()].flatMap((h) => {
+        const at = swapsAt ? swapsAt(h, f) : [];
+        // (a swap whose component says no layer it swaps, one it hides everywhere: a glyph alone, drawn as the instance's own child)
+        return at && !at.length ? [[h, id, true]] : [...new Set(at || [])].map((d) => [h, d ? `${id}/${d}` : id, false]);
+      }));
+    }
+    return swapped.get(ask);
+  };
+  const keyAt = (id, f, v) => {
     if (typeof v !== 'string' || !v) return null;
-    const boxes = new Set(formsOf(id).flatMap((e) => swapsAt(e, f) || []).map((d) => (d ? `${id}/${d}` : id)));
-    if (!boxes.size) return null;
-    drawn ||= [...new Set([base, ...vs.map((x) => x.add || {})].flatMap((els) => Object.keys(els)))].flatMap(formsOf);
-    const keys = new Set(drawn.filter((e) => boxes.has(e.parent) && [nameOf(e), e.component].some((x) => typeof x === 'string' && (x === v || x.endsWith(`/${v}`)))).map((e) => e.key || null));
-    const key = keys.size === 1 ? [...keys][0] : null;
-    if (key) keyed(id, f, key);
+    const ask = JSON.stringify([id, f, v]);
+    if (told.has(ask)) return told.get(ask);
+    const keys = new Set(), n = whole(v), at = boxesOf(id, f);
+    for (const [h, box, glyph] of at) {
+      if (glyph && !n) continue;
+      for (const c of drawnIn(box, v)) if (!(c.pid.startsWith(`${id}/`) && fixedPart(h, c.pid.slice(id.length + 1)))) keys.add(c.key);
+    }
+    const one = keys.size === 1 ? [...keys][0] : null, key = at.some(([, , glyph]) => glyph) && !(n && one === keyOf(n)) ? null : one;
+    told.set(ask, key);
+    // (a glyph's key is the module's own word for it, no part's to copy)
+    if (key && !(n && keyOf(n) === key)) keyed(id, f, key);
     return key;
   };
-  const keysOf = (id, w, under) => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => { const n = whole(v);
-    return [f, n && under.some((e) => e && e.parent === id && e.kind === 'instance' && e.component === n && e.key === keyOf(n)) ? keyOf(n) : placedKey(id, f, v)]; }).filter(([, k]) => k));
+  // (a caller that says no swaps: a glyph drawn as the instance's own child where the value holds, `under`, alone)
+  const keysOf = (id, w, under) => { const els = swapsAt ? null : under(); return Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).map(([f, v]) => { const n = swapsAt ? null : whole(v), key = swapsAt || n ? keyAt(id, f, v) : null;
+    return [f, swapsAt || (n && key === keyOf(n) && els.some((e) => e && e.parent === id && e.kind === 'instance' && e.component === n && e.key === key)) ? key : null]; }).filter(([, k]) => k)); };
   const give = (id, e, under) => { if (!e || e.kind !== 'instance') return; const ks = keysOf(id, e.with, under); if (Object.keys(ks).length) e.withKeys = { ...(e.withKeys || {}), ...ks }; };
-  for (const [id, e] of Object.entries(base)) give(id, e, kids([base]));
-  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) give(id, e, kids([base, v.add]));
+  for (const [id, e] of Object.entries(base)) give(id, e, () => kids([base]));
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) give(id, e, () => kids([base, v.add]));
   for (const v of fromCode.variants || []) for (const k of Object.keys(v.set || {})) {
     if (!k.endsWith('.with')) continue;
     const id = k.slice(0, -'.with'.length), on = landsOn(id, v), w = v.set[k] && typeof v.set[k] === 'object' ? v.set[k] : {};
-    const ks = keysOf(id, w, kids([base, ...(fromCode.variants || []).filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
+    const ks = keysOf(id, w, () => kids([base, ...vs.filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
     // (a set's keys stand for the base's (to-markup keysStated): so where any element it lands on is keyed, it states them
     // all, a value it keeps keeping its key and one it changes with no child drawing it keyed none, never the base's)
     const had = on.map((e) => e.withKeys).find((x) => x && typeof x === 'object');
@@ -2112,11 +2144,53 @@ export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = () => null, nameO
     v.set[`${id}.withKeys`] = { ...kept, ...ks };
   }
   // (and none told, where another variant that may hold with it states keys of its own: said, or that one's show through)
+  const stating = new Map();
+  for (const u of vs) for (const [k, x] of Object.entries(u.set || {})) if (k.endsWith('.withKeys') && Object.keys(x || {}).length) stating.set(k, [...(stating.get(k) || []), u]);
   for (const v of vs) for (const k of Object.keys(v.set || {})) {
     const keys = `${k}Keys`;
-    if (k.endsWith('.with') && !(keys in v.set) && vs.some((u) => u !== v && Object.keys((u.set || {})[keys] || {}).length && compatible(u, v))) v.set[keys] = {};
+    if (k.endsWith('.with') && !(keys in v.set) && (stating.get(keys) || []).some((u) => compatible(u, v))) v.set[keys] = {};
   }
   return out;
+}
+
+/* Every form the variants together can give a part, by its id: its kind, component, key, parent and asset, as each set
+   that may hold with the others leaves them in the order expand() applies them (a component one variant sets, in the
+   place another moves it to). A form no combination draws may be among them, never one missing: what is told only where
+   all agree is told right. */
+const FORM = ['kind', 'component', 'key', 'parent', 'asset'];
+function formsReached(contract) {
+  const vs = contract.variants || [], order = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))], steps = new Map(), memo = new Map();
+  for (const v of order) {
+    const by = new Map(), of = (id) => { if (!by.has(id)) by.set(id, { when: v.when || {}, set: {} }); return by.get(id); };
+    for (const id of v.remove || []) of(id).gone = true;
+    for (const [id, e] of Object.entries(v.add || {})) of(id).add = e;
+    for (const [k, x] of Object.entries(v.set || {})) { const i = k.indexOf('.'), f = k.slice(i + 1); if (FORM.includes(f)) of(k.slice(0, i)).set[f] = setValue(x); }
+    for (const [id, s] of by) { if (!steps.has(id)) steps.set(id, []); steps.get(id).push(s); }
+  }
+  const pick = (e) => Object.fromEntries(FORM.map((f) => [f, e[f]]));
+  const within = (a, b) => { for (const k in a) if (b[k] !== a[k] || !(k in b)) return false; return true; };
+  const read = (id) => {
+    // (each form with the whens it is reached at, one that asks more than another of the same form left out)
+    let forms = new Map();
+    const own = [], ss = steps.get(id) || [], ever = new Set(ss.flatMap((s) => Object.keys(s.set)));
+    const reach = (to, e, when) => { const k = JSON.stringify(FORM.map((f) => e[f] ?? null)), at = to.get(k); if (!at) to.set(k, { e, whens: [when] }); else if (!at.whens.some((w) => within(w, when))) at.whens = [...at.whens.filter((w) => !within(when, w)), when]; };
+    const start = (e, when) => { const x = pick(e); own.push([x, when]); reach(forms, x, when); };
+    if ((contract.anatomy || {})[id]) start(contract.anatomy[id], {});
+    for (const s of ss) {
+      const sets = Object.keys(s.set), next = [];
+      if (!s.add && !s.gone && sets.length) {
+        // (a set of every field any variant sets leaves each own form the same whatever came before it)
+        const from = sets.length === ever.size ? own : [...forms.values()].flatMap(({ e, whens }) => whens.map((w) => [e, w]));
+        for (const [e, w] of from) if (compatible({ when: s.when }, { when: w })) next.push([{ ...e, ...s.set }, { ...w, ...s.when }]);
+      }
+      // (what a step always changes where it is reached is not left as it was)
+      if (s.add || s.gone || sets.length) for (const [k, at] of forms) { const left = at.whens.filter((w) => !within(s.when, w)); if (left.length === at.whens.length) continue; if (left.length) at.whens = left; else forms.delete(k); }
+      if (s.add) start({ ...s.add, ...s.set }, s.when);
+      for (const [e, w] of next) reach(forms, e, w);
+    }
+    return [...forms.values()].map(({ e }) => e);
+  };
+  return (id) => { if (!memo.has(id)) memo.set(id, read(id)); return memo.get(id); };
 }
 
 /* Two variants that may hold at once: no prop one names is held at another value by the other (a variant holds at every
@@ -3442,15 +3516,20 @@ export function keyInstances(anatomy, fromCode, fromLibrary, A) {
   return declared;
 }
 
-/* What labelGlyphs asks of the placed components (its `swapsAt`, `nameOf` and `keyed`): the boxes a placed instance's
-   prop swaps a component in, as its own component's contract says them (`mainOf`), '' the instance itself, null where the
-   prop is no swap of it; a part's name in Figma (`names`, figmaNamesOf); and a copied key tagged placed-key in `A` where
+/* What labelGlyphs asks of the placed components (its `swapsAt`, `fixedPart`, `nameOf` and `keyed`): the boxes a placed
+   instance's prop swaps a component in, as its own component's contract says them (`mainOf`), '' the instance itself, null
+   where the prop is no swap of it; whether the part at `rel` inside it is one that contract draws and no prop of it
+   swaps (a fixed part of the slot's own name, beside the slot hidden); a part's name in Figma (`names`, figmaNamesOf); and a copied key tagged placed-key in `A` where
    it is the library contract's (`fromLibrary`) and no placed module's own (`fromCode`), as keyInstances tags the part's:
    a copy is as assisted as what it copies. Tested by test-from-code.mjs. */
 export const swapReading = (mainOf, names, fromCode, fromLibrary, A) => ({
   swapsAt: (e, f) => {
     const m = e && mainOf(e.component, e.key), p = m && Object.values(m.props || {}).find((x) => x.type === 'instance' && x.figma === bareProp(f));
     return p ? (p.swaps || []).map((sp) => (sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : '')) : null;
+  },
+  fixedPart: (e, rel) => {
+    const m = mainOf(e.component, e.key);
+    return !!m && [m.anatomy, ...(m.variants || []).map((v) => v.add)].some((els) => els && Object.hasOwn(els, rel)) && !Object.values(m.props || {}).some((p) => (p.swaps || []).includes(rel));
   },
   nameOf: (e) => (e.key && Object.hasOwn(names, e.component) ? names[e.component] : e.component),
   keyed: (id, f, key) => { if (!Object.values(fromCode).includes(key) && Object.values(fromLibrary).includes(key)) A.add('placed-key', `anatomy.${id}.withKeys.${f}`); },

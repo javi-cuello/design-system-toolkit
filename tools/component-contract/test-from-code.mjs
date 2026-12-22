@@ -989,6 +989,67 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
       keyInstances(r.anatomy, fromCode, lib, A); labelGlyphs(r, {}, asked(fromCode, A)); return [r.anatomy.nav.withKeys, A.out()]; };
     ok('swapReading: a key copied from a part whose key the library gave is a placed-key borrowing too; one the placed module declares is not',
       K(tags({})) === '[{"slot":"k1"},{"placed-key":["anatomy.nav.withKeys.slot","anatomy.nav/a.key"]}]' && K(tags(lib)) === '[{"slot":"k1"},{}]', K([tags({}), tags(lib)])); }
+  // (2026-12-22, a review's probes: the forms the variants give a part together, never one variant's alone)
+  { const it = (component, key, parent = 'nav') => ({ kind: 'instance', parent, component, key }), K = (o) => JSON.stringify(o), box = { 'nav/box': { kind: 'container', parent: 'nav' } };
+    const nav = (parts, variants, w = { slot: 'Card' }) => ({ anatomy: { root: { kind: 'container' }, nav: { ...it('Nav', 'kn', 'root'), with: w }, ...parts }, variants }), at = { swapsAt: (e, f) => (e.component === 'Nav' && f === 'slot' ? [''] : null) };
+    const keys = (r, o = at, g = {}) => { labelGlyphs(r, g, o); return [{}, { a: true }, { b: true }, { a: true, b: true }].map((w) => (expand(r, w).nav.withKeys || {}).slot || null); };
+    const turned = { when: { a: true }, set: { 'nav/x.component': 'B/Card', 'nav/x.key': 'k2' } }, moved = { when: { b: true }, set: { 'nav/x.parent': 'nav' } };
+    const other = () => ({ ...structuredClone(box), 'nav/x': it('Z/Other', 'kz', 'nav/box') });
+    const split = [keys(nav(other(), structuredClone([turned, moved]))), keys(nav(other(), structuredClone([moved, turned]))), keys(nav({ 'nav/a': it('A/Card', 'k1'), ...other() }, [structuredClone(turned), { ...structuredClone(moved), remove: ['nav/a'] }]))];
+    ok('labelGlyphs: a part one variant turns into the component and another moves into the slot is the slot\'s where both hold, its key told; with another of the name drawn there at the default, none told',
+      split[0][3] === 'k2' && split[1][3] === 'k2' && split[2].every((k) => k === null), K(split));
+    const alone = keys(nav({ ...structuredClone(box), 'nav/x': it('A/Card', 'k1') }, [{ when: { a: true }, set: { 'nav/x.component': 'B/Card', 'nav/x.key': 'k2', 'nav/x.parent': 'nav/box' } }]));
+    ok('labelGlyphs: a part one variant both turns into another of the name and moves out of the slot hides no key', alone[0] === 'k1', K(alone));
+    // (a slot hidden beside a part its component draws itself, of the slot's name; the slot drawn too; and no slot there)
+    const Nav = { props: { s: { type: 'instance', figma: 'slot', swaps: ['a'] } }, anatomy: { a: it('D/Blank', 'k0', 'root'), f: it('F/Card', 'k9', 'root') } }, asks = swapReading((n) => (n === 'Nav' ? Nav : null), {}, {}, {}, assistsOf());
+    const twin = [keys(nav({ 'nav/f': it('F/Card', 'k9') }, []), asks), keys(nav({ 'nav/f': it('F/Card', 'k9'), 'nav/a': it('A/Card', 'k1') }, []), asks)];
+    ok('labelGlyphs: a part the placed component draws itself keys no slot of its name, hidden or drawn beside it', twin[0].every((k) => k === null) && twin[1].every((k) => k === 'k1'), K(twin));
+    // (a glyph and another of its name: a component, a mark the module does not name; and a words prop of the glyph's name)
+    const mark = () => ({ 'nav/g': { kind: 'graphic', parent: 'nav', asset: 'Icons/menu' } }), icons = { 'Icons/menu': 'km' }, to = (e) => [{ when: { a: true }, remove: ['nav/g'], add: { 'nav/m': e } }];
+    const menu = [keys(nav(mark(), [], { slot: 'menu' }), at, icons), keys(nav(mark(), to(it('Other/menu', 'ko')), { slot: 'menu' }), at, icons), keys(nav(mark(), to({ kind: 'graphic', parent: 'nav', asset: 'Other/menu' }), { slot: 'menu' }), at, icons), keys(nav(mark(), to(it('Other/menu', 'ko')), { slot: 'menu' }), {}, icons)];
+    ok('labelGlyphs: a glyph\'s key is told where every variant draws that glyph; one that draws another of the name there, a component or a mark, none', menu[0].every((k) => k === 'km') && menu.slice(1).every((m) => m.every((k) => k === null)), K(menu));
+    const unplaced = [keys(nav(mark(), [], { slot: 'menu' }), { swapsAt: () => [] }, icons), keys(nav({ 'nav/a': it('A/Card', 'k1') }, []), { swapsAt: () => [] }, icons)];
+    ok('labelGlyphs: a swap whose component says no layer of it is keyed by a glyph drawn as the instance\'s own child, by no other part', unplaced[0].every((k) => k === 'km') && unplaced[1].every((k) => k === null), K(unplaced));
+    const words = nav(mark(), [], { slot: 'menu', title: 'menu' }); labelGlyphs(words, icons, at);
+    ok('labelGlyphs: a words prop of a glyph\'s name is keyed none', K(words.anatomy.nav.withKeys) === '{"slot":"km"}', K(words.anatomy.nav)); }
+  // (the placed component is asked of a prop once for each component the part is, however many variants give it a value:
+  // asked again at each, 300 variants of 100 parts took seconds)
+  { let asked = 0; const it = (component, key, parent) => ({ kind: 'instance', parent, component, key }), many = { anatomy: { root: { kind: 'container' }, nav: { ...it('Nav', 'kn', 'root'), with: { slot: 'T0' } }, 'nav/a': it('X/T0', 'x0', 'nav') },
+      variants: Array.from({ length: 60 }, (_, i) => ({ when: { n: i + 1 }, set: { 'nav.with': { slot: `T${i + 1}` }, 'nav/a.component': `X/T${i + 1}`, 'nav/a.key': `x${i + 1}` } })) };
+    labelGlyphs(many, {}, { swapsAt: () => { asked++; return ['']; } });
+    ok('labelGlyphs: many variants giving one slot its values ask its component of the slot once, each value its own key', asked === 1 && many.variants.every((v, i) => v.set['nav.withKeys'].slot === `x${i + 1}`), String(asked)); }
+  // (2026-12-22: hand-chosen cases let a wrong key reach review twice. Small contracts drawn at random from one seed, each
+  // combination of their variants drawn with expand(): every key told is the key of what the swap's place draws there)
+  { let seed = 20261222; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, one = (l) => l[rnd(l.length)];
+    const LIB = [['X/Card', 'k1'], ['Y/Card', 'k2'], ['X/Row', 'k3'], ['X/Tile', 'k4']], glyphs = Object.fromEntries(LIB), P = ['a', 'b', 'c'], places = { slot: [''], slot2: ['box'], both: ['', 'box'] };
+    const Nav = { props: Object.fromEntries(Object.keys(places).map((f) => [f, { type: 'instance', figma: f, swaps: places[f].map((d) => (d ? `${d}/s` : 's')) }])), anatomy: { f: it0('X/Card', 'k9') } };
+    function it0(component, key, parent = 'root') { return { kind: 'instance', parent, component, key }; }
+    const bare = (n) => n.split('/')[1], wrong = []; let told = 0, mixed = 0;
+    const inside = (glyph) => { const [n, k] = one(LIB), parent = one(['nav', 'nav/box']); return glyph ? { kind: 'graphic', parent, asset: n } : it0(n, k, parent); };
+    for (let i = 0; i < 1500; i++) {
+      const glyph = rnd(3) === 0, ids = ['nav/p', 'nav/q'], given = () => ({ ...Object.fromEntries(Object.keys(places).filter(() => rnd(2)).map((f) => [f, bare(one(LIB)[0])])), title: bare(one(LIB)[0]) });
+      const r = { props: Object.fromEntries(P.map((p) => [p, { type: 'boolean', default: false }])), variants: [], anatomy: { root: { kind: 'container' }, nav: { ...it0('Nav', 'kn'), with: given() }, 'nav/box': { kind: 'container', parent: 'nav' }, ...(rnd(4) === 0 && { 'nav/f': it0('X/Card', 'k9', 'nav') }) } };
+      for (const id of ids) if (rnd(4)) r.anatomy[id] = inside(glyph);
+      for (let j = 1 + rnd(4); j > 0; j--) {
+        const v = { when: Object.fromEntries(P.filter(() => rnd(2)).map((p) => [p, rnd(4) > 0])), set: {} };
+        if (rnd(4) === 0) v.combination = true;
+        if (rnd(2)) v.set['nav.with'] = given();
+        for (const id of ids) { const what = rnd(7), [n, k] = one(LIB);
+          if (what === 0) (v.remove ||= []).push(id); else if (what === 1) (v.add ||= {})[id] = inside(glyph); else if (what === 2) v.set[`${id}.parent`] = one(['nav', 'nav/box']);
+          else if (what < 5) { if (glyph) v.set[`${id}.asset`] = n; else { v.set[`${id}.component`] = n; v.set[`${id}.key`] = k; } } }
+        if (Object.keys(v.when).length) r.variants.push(v);
+      }
+      const src = JSON.stringify(r); labelGlyphs(r, glyph ? glyphs : {}, swapReading((n) => (n === 'Nav' ? Nav : null), {}, {}, {}, { add() {} }));
+      for (let m = 0; m < 8; m++) { const w = { a: !!(m & 1), b: !!(m & 2), c: !!(m & 4) }, x = expand(r, w);
+        for (const [f, key] of Object.entries(x.nav.withKeys || {})) {
+          const there = Object.entries(x).filter(([id, e]) => id !== 'nav/f' && (places[f] || []).some((d) => e.parent === (d ? `nav/${d}` : 'nav')) && bare(e.component || e.asset || '/') === x.nav.with[f]);
+          told++; if (there.length) mixed++;
+          // (nothing of the name drawn there: the key is still the value's own, one the contract draws)
+          if (!places[f] || (there.length ? there.some(([, e]) => e.key !== key) : key === 'k9' || bare((LIB.find(([, k]) => k === key) || ['/'])[0]) !== x.nav.with[f])) wrong.push({ w, f, key, there, src });
+        } }
+    }
+    wrong.sort((x, y) => x.src.length - y.src.length);
+    ok('labelGlyphs: over random contracts, each key told is the key of what the swap\'s place draws at every combination of the variants', !wrong.length && mixed > 2000, `${wrong.length} wrong of ${told} told, ${mixed} drawn; the smallest: ${JSON.stringify(wrong[0])}`); }
   ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
   // a said mark the code sets no colour on of its own takes the colour around it: taken off, everywhere; one it colours kept
   const col = { anatomy: { root: { kind: 'container' }, a: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, b: { kind: 'graphic', parent: 'root', asset: 'Icon/warn', background: 'Red' } },
