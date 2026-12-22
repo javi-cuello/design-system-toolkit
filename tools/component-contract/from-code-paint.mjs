@@ -391,7 +391,7 @@ export async function compareWithDesign({
         if (p.role === 'interaction' || !(k in (m.props || {}))) continue;
         for (const v of p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []) if (v !== p.default && !(((m.props[k] || {}).skip) || []).includes(v)) whens.push({ [k]: v });
       }
-      const value = (t) => (typeof t === 'string' ? L.value(t) : t);
+      const value = (t, e) => (typeof t === 'string' ? L.value(t, ((e && e.collections) || {})[t]) : t);
       for (const when of whens) {
         // a text prop's default is the design's sample copy: the map's fixed sample stands in, as in the code audit
         const all = { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])), ...when };
@@ -426,7 +426,7 @@ export async function compareWithDesign({
             if (verdict === 'differs' && (k === 'background' || k === 'color') && fv && typeof cv === 'string' && !(k === 'background' && layered.has(cid))) {
               // (a part the reading adds that the walk never drew, a focus ring it builds from an outline, has no colour on screen)
               const d = (c.drawn || {})[cid], got = d && (k === 'color' ? d.color : d.background);
-              if (got && judge({ color: value(fv) }, got, d.under) !== 'differs') verdict = 'same on screen';
+              if (got && judge({ color: value(fv, f[fid]) }, got, d.under) !== 'differs') verdict = 'same on screen';
             }
             // a border the design does not draw that code draws in a colour its own fill hides, as the audit judges it
             if (verdict === 'differs' && k === 'border' && !fv && c.drawn[cid].border && !c.drawn[cid].layers && invisibleBorder({ 'border-color': c.drawn[cid].border, background: c.drawn[cid].background, under: c.drawn[cid].under })) verdict = 'same on screen';
@@ -444,10 +444,20 @@ export async function compareWithDesign({
         const fDepth = fid.split('/').length, cDepth = cid.split('/').length;
         const wraps = fid.split('/').slice(0, -1).filter((seg, i, a) => fBase[a.slice(0, i + 1).join('/')]?.kind === 'instance');
         if (f.kind !== c.kind || fDepth !== cDepth) structure.push(`${fid}: a ${f.kind} ${fDepth > cDepth ? `inside ${wraps.length ? `the ${wraps.map((w) => fBase[fid.split('/').slice(0, fid.split('/').indexOf(w) + 1).join('/')]?.component || w).join(' and ')} instance` : `${fDepth - cDepth} more layer(s)`}` : ''} in Figma; a ${c.kind} (${cid}) in code`);
-        const pad = (e) => boxPadding(e) ? ['top', 'bottom'].map((k) => value(boxPadding(e)[k]) || 0) : [0, 0];
-        const [fp, cp] = [pad(f), pad(c)];
-        if ((fp[0] !== cp[0] || fp[1] !== cp[1]) && (f.minHeight != null || c.minHeight != null)) structure.push(`${fid}: its height from ${f.minHeight != null ? `a set height of ${value(f.minHeight)}` : `padding (${fp[0]} top, ${fp[1]} bottom)`} in Figma, from ${c.minHeight != null ? `a set height of ${c.minHeight}` : `padding (${cp[0]} top, ${cp[1]} bottom)`} in code`);
+        const row = heightRow(fid, f, c, value);
+        if (row) structure.push(row);
       }
+}
+
+/* How a paired element comes to its height where a set height is on either side and the two paddings differ, else null.
+   A padding token left unread (`value` gives its name back) is never compared: the row says which, so it is not taken
+   as the same. `value(token, element)` reads a token in the collection that element binds it in. */
+export function heightRow(fid, f, c, value) {
+  if (f.minHeight == null && c.minHeight == null) return null;
+  const pad = (e) => boxPadding(e) ? ['top', 'bottom'].map((k) => value(boxPadding(e)[k], e) || 0) : [0, 0];
+  const [fp, cp] = [pad(f), pad(c)], unread = [...new Set([...fp, ...cp].filter((x) => Number.isNaN(Number(x))))];
+  if (unread.length) return `${fid}: its padding is not compared, the value of ${unread.join(' and ')} not read`;
+  return fp[0] !== cp[0] || fp[1] !== cp[1] ? `${fid}: its height from ${f.minHeight != null ? `a set height of ${value(f.minHeight, f)}` : `padding (${fp[0]} top, ${fp[1]} bottom)`} in Figma, from ${c.minHeight != null ? `a set height of ${c.minHeight}` : `padding (${cp[0]} top, ${cp[1]} bottom)`} in code` : null;
 }
 
 /* Where a governed mapping gives the design's layers, the code's contract said as the design says it: its names, keys,

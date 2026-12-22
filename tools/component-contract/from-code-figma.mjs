@@ -216,8 +216,9 @@ export function undrawnLayer(when, design) {
 }
 
 export function zeroTokens(e, fe, value, { fill = false } = {}) {
+  // (in the collection the design's part binds it in, where recorded)
   const token = (t) => isToken(t, value);
-  const val = (t) => (token(t) ? value(t) : t);
+  const val = (t) => (token(t) ? value(t, (fe.collections || {})[t]) : t);
   const unbound = (v) => v == null || typeof v === 'number';
   const zeroish = (t) => { const v = val(t); return v === 0 || v === '0'; };
   const at = (o, path) => path.reduce((x, k) => (x == null ? x : x[k]), o);

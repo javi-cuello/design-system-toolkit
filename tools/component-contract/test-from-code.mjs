@@ -2215,6 +2215,34 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     const over = { b: inst('Fill'), 'b/handle': { ...part('Other'), width: 60, height: 4, shape: 'rectangle' } }, was = JSON.stringify(over);
     glyphsDown(over, [], mainOf, {}, valueOf, undefined, of('Fill', 'Other'));
     ok('…a part the holder overrides inside the instance stays read, whole', JSON.stringify(over) === was, JSON.stringify(over)); }
+  // a token's value asked by name alone (tokenReader): in the collection the contracts it may come from bind it in, and
+  // where a component and one it places bind one name in two, unread and said, never the first's
+  { const { tokenReader } = await import('./from-code.mjs');
+    const T = { collections: { A: { modes: ['Light', 'Dark'], values: { Light: { edge: '#111', pad: 4 }, Dark: { edge: '#eee', pad: 4 } } }, B: { modes: ['Light'], values: { Light: { edge: '#00f', pad: 4 } } } } };
+    const by = (from) => ({ anatomy: { root: { background: 'edge', ...(from && { collections: { edge: from } }) } } });
+    let asked = 0; const reader = (...cs) => tokenReader(T, () => { asked++; return cs; });
+    const one = reader(by('B')), two = reader(by('A'), by('B')), none = reader(by());
+    ok("a token two collections hold is read in the one the component binds it in, in each mode", one.read('edge', 'light') === '#00f' && reader(by('A')).read('edge', 'dark') === '#eee' && !one.unread.size, JSON.stringify([...one.unread]));
+    ok('…bound in two, by it and by one it places, or in none recorded: not read, and why is kept for the notes',
+      two.read('edge', 'light') === undefined && none.read('edge', 'light') === undefined && [two, none].every((r) => r.unread.size === 1 && /edge, which A and B each hold/.test([...r.unread][0])), JSON.stringify([[...two.unread], [...none.unread]]));
+    asked = 0; const plain = reader(by('B'));
+    ok('…a name they agree on, or none holds, asks for no contract and is no gap', plain.read('pad', 'light') === 4 && plain.read('hug', 'light') === undefined && asked === 0 && !plain.unread.size, String(asked));
+    // (review of 27317700a)
+    const gone = reader(by('C')), layer = reader(by('A')), modeless = tokenReader({ collections: { A: T.collections.A, B: { modes: ['One'], values: { One: { edge: '#00f' } } } } }, () => [by('B')]);
+    ok('…a collection the snapshot no longer holds is said; one with no such mode is read as it is in every mode', gone.read('edge', 'light') === undefined && /edge, which C does not hold/.test([...gone.unread][0]) && modeless.read('edge', 'sepia') === '#00f' && !modeless.unread.size, JSON.stringify([[...gone.unread], [...modeless.unread]]));
+    ok('…and a layer that says its own collection is read in it, whatever the others bind', layer.read('edge', 'light', 'B') === '#00f' && !layer.unread.size);
+    const { zeroTokens } = await import('./from-code.mjs'), Z = { collections: { A: { modes: ['Light'], values: { Light: { 'R/none': 4 } } }, B: { modes: ['Light'], values: { Light: { 'R/none': 0 } } } } };
+    const zr = tokenReader(Z, () => [{ anatomy: { root: { radius: 'R/none', collections: { 'R/none': 'A' } } } }]), e = { kind: 'container', background: 'F/x' };
+    zeroTokens(e, { kind: 'container', background: 'F/x', radius: 'R/none', collections: { 'R/none': 'B' } }, (x, from) => zr.read(x, 'light', from) ?? x);
+    ok("…so a zero token of the design's part is known by that part's collection", e.radius === 'R/none', JSON.stringify(e));
+    const { heightRow } = await import('./from-code-paint.mjs'), P = { collections: { A: { modes: ['Light'], values: { Light: { gut: 4 } } }, B: { modes: ['Light'], values: { Light: { gut: 8 } } } } };
+    const pr = tokenReader(P, () => []), at = (t, e) => (typeof t === 'string' ? pr.read(t, 'light', ((e && e.collections) || {})[t]) ?? t : t);
+    const boxed = (v, more) => ({ minHeight: 40, layout: { padding: { top: v, bottom: v, start: 0, end: 0 } }, ...more });
+    ok("…a row's padding is judged in the collection its own part binds: equal there is no row, another collection's is",
+      heightRow('root', boxed('gut', { collections: { gut: 'B' } }), boxed(8), at) === null && /padding|set height/.test(heightRow('root', boxed('gut', { collections: { gut: 'A' } }), boxed(8), at) || ''));
+    ok('…and one left unread keeps a row that names it, never dropped nor called the same', /^root: its padding is not compared, the value of gut not read$/.test(heightRow('root', boxed('gut'), boxed(8), at) || '') && pr.unread.size === 1);
+    const sources = sourceOf('from-code.mjs');
+    ok('…every source, its forks and the notes use it', sources.split('value: (x, from) => (typeof x === \'string\' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread').length === 3 && sources.includes('shared ? shared.tokenAt : tokenReader(') && sources.includes("for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`)")); }
   // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
   // paints and a glyph coloured of its own: the colour moves only where it is the glyph's own there and not the root's,
   // any other left as read; decided at each variant's own props where it sets them)

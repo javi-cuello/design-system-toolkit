@@ -808,7 +808,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
       iconContainer: m.container ? made('set', m.container) : null, fillStyles: Object.fromEntries((m.fillStyles || []).map((n) => [n, made('fill', n)])),
       fillStyleColours: T.styleColours(tokenFile, want.fillStyles), styleFonts: T.styleFontsOf(tokenFile, want.styles, inStore.styles), vars: { ...inStore.vars, ...Object.fromEntries(m.vars.map((n) => [n, made('var', n)])) }, held: inStore.held,
       effects: Object.fromEntries((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)).map((fx) => [fx.name, fx.key])),
-      values: Object.fromEntries(want.vars.map((n) => [n, req('../snapshot/tokens.cjs').valueOf(tokenFile, n, settings.mode)]).filter(([, v]) => v != null)),
+      values: T.drawnValues(tokenFile, want.vars, settings.mode, p, arrangement && arrangement.set),
       ownFile: false, modes: T.modeSets(tokenFile, { ownFile: false }), variants: inStore.variants,
       sets: Object.fromEntries((m.components || []).filter((n) => !inStore.variants[n]).map((n) => [n, made('set', n)])) };
     for (const t of m.swaps || []) keys.variants[t] ||= { [t]: made('set', t) };

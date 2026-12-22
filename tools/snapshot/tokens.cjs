@@ -18,7 +18,8 @@
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
-/** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle. */
+/** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle (`among`,
+ *  the collections that hold it: a token, then, whose value is not known, and no word that is none). */
 function readToken(snapshot, name, mode, from) {
   const all = Object.entries((snapshot && snapshot.collections) || {});
   const named = from === undefined ? null : [].concat(from);
@@ -26,38 +27,40 @@ function readToken(snapshot, name, mode, from) {
   if (!holders.length) return { unread: named ? `${name}, which ${named.join(' and ')} does not hold` : `${name}, which no collection holds` };
   const byCollection = mode && typeof mode === 'object' ? mode : null;
   const modeOf = (entry, want) => (entry.modes || []).find((m) => m.toLowerCase() === want);
-  const read = [];
+  const read = [], among = holders.map(([c]) => c);
   for (const [collection, entry] of holders) {
     const asked = (byCollection ? (Object.hasOwn(byCollection, collection) ? byCollection[collection] : byCollection.default) : mode) || '';
     const want = String(asked).toLowerCase(), modes = entry.modes || [], values = entry.values || {};
     const own = modeOf(entry, want);
     if (want && own === undefined && !all.some(([, e]) => modeOf(e, want) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
-      return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}` };
+      return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
     }
     const vals = values[own ?? (modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0])] || {};
     if (Object.hasOwn(vals, name)) read.push(vals[name]);
   }
-  if (!read.length) return { unread: `${name}, which has no value in that mode` };
-  return same(read) ? { value: read[0] } : { unread: `${name}, which ${holders.map(([c]) => c).join(' and ')} each hold with another value, and the layer's collection is not recorded` };
+  if (!read.length) return { unread: `${name}, which has no value in that mode`, among };
+  return same(read) ? { value: read[0] } : { unread: `${name}, which ${among.join(' and ')} each hold with another value, and the layer's collection is not recorded`, among };
 }
 const valueOf = (snapshot, name, mode, from) => readToken(snapshot, name, mode, from).value;
 
 /* Every token name in a value, however deep, a layer's own `collections` aside. */
 const names = (x, out = []) => { if (typeof x === 'string') out.push(x); else if (x && typeof x === 'object') for (const [k, y] of Object.entries(x)) if (k !== 'collections') names(y, out); return out; };
 
-/** For a caller that knows the component and not the layer: `(name) => from`, the collections the contract's layers bind
- *  that name in, as readToken takes them. Undefined where any layer binds it with no collection recorded: one layer's
- *  record never answers for another's, and readToken then reads it only where every collection agrees. */
-function homesOf(contract) {
+/** For a caller that knows the component and not the layer: `(name) => from`, the collections the layers of the
+ *  contracts it reads from (one, or one and those it places) bind that name in, as readToken takes them. Undefined
+ *  where any layer binds it with no collection recorded: one layer's record never answers for another's, and readToken
+ *  then reads it only where every collection agrees. */
+function homesOf(...contracts) {
   const homes = new Map(); // name → its collections, or null where a layer records none
   const say = (value, cols) => { for (const n of names(value)) { const c = (cols || {})[n]; if (c === undefined) homes.set(n, null); else if (homes.get(n) !== null) homes.set(n, new Set([...(homes.get(n) || []), ...[].concat(c)])); } };
-  const { anatomy = {}, variants = [] } = contract || {};
-  const layers = {}; // id → each scope's element: the anatomy's, and those variants add
-  for (const scope of [anatomy, ...variants.map((v) => v.add || {})]) for (const [id, e] of Object.entries(scope)) { say(e, e.collections); (layers[id] ||= []).push(e.collections || {}); }
-  for (const { set = {} } of variants) for (const [at, value] of Object.entries(set)) {
-    const cut = at.indexOf('.'), id = at.slice(0, cut);
-    if (at.slice(cut + 1) === 'collections') continue;
-    say(value, Object.assign({}, ...(layers[id] || []), set[`${id}.collections`]));
+  for (const { anatomy = {}, variants = [] } of contracts.filter(Boolean)) {
+    const layers = {}; // id → each scope's element: the anatomy's, and those variants add
+    for (const scope of [anatomy, ...variants.map((v) => v.add || {})]) for (const [id, e] of Object.entries(scope)) { say(e, e.collections); (layers[id] ||= []).push(e.collections || {}); }
+    for (const { set = {} } of variants) for (const [at, value] of Object.entries(set)) {
+      const cut = at.indexOf('.'), id = at.slice(0, cut);
+      if (at.slice(cut + 1) === 'collections') continue;
+      say(value, Object.assign({}, ...(layers[id] || []), set[`${id}.collections`]));
+    }
   }
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }

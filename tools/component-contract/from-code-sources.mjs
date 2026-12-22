@@ -287,11 +287,27 @@ export function controlsApi(controls, props = null) {
     argTypes: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, { options: x.options || null, control: x.options ? 'select' : x.type, default: x.default }])) };
 }
 
+/* A token's value by its name, for a source: in the collection the asking layer binds it in, where the caller knows the
+   layer (`from`). Asked by name alone, a name the collections do not settle is read in the one the layers of the
+   contracts it may come from bind it in (`contractsOf`: the component's and those it places, asked once, at the first
+   such name). Where neither settles it, none is read and why is kept in `unread`, which the reading notes
+   (toolkit-standard §D 15). Tested by test-from-code.mjs. */
+export function tokenReader(tokens, contractsOf) {
+  const { readToken, homesOf } = req('../snapshot/tokens.cjs'), unread = new Set();
+  let homes = null;
+  return { unread, read: (name, mode, from) => {
+    let r = readToken(tokens, name, mode, from);
+    const token = !!r.among || from !== undefined;
+    if (r.among && from === undefined) r = readToken(tokens, name, mode, (homes ||= homesOf(...contractsOf()))(name));
+    if (token && r.unread) unread.add(r.unread);
+    return r.value;
+  } };
+}
+
 export async function governedSource(project, name) {
   const { bridge } = req('./derive.cjs');
   const X = await import('../parity/external.mjs');
   const { session } = await import('../parity/session.mjs');
-  const { valueOf } = req('../snapshot/tokens.cjs');
   const t = project.targets.find((x) => x.kind === 'component' && (x.folder === name || x.name === name));
   // (a contract the project keeps with no mapping, a graphic drawn as an asset: a finding about that component, said
   // beside it as a refusal, never a broken run that stops the leg after three in a row)
@@ -338,13 +354,17 @@ export async function governedSource(project, name) {
   };
   // (every placed component's names and its own, one library built for the run)
   const { contracts } = await import('./official.mjs');
+  let held = null;
+  const libraryOf = () => (held ||= contractLibrary(contracts(req('../snapshot/projects.cjs').layout(null, project.config.project)).map(({ folder, contract }) => [folder, contract])));
   const namesIn = markupNames({ framework: project.config.framework, components: project.paths.components, settingsOf: librarySettings(project.paths.components),
-    library: () => contractLibrary(contracts(req('../snapshot/projects.cjs').layout(null, project.config.project)).map(({ folder, contract }) => [folder, contract])) });
+    library: () => libraryOf() });
+  const { closureOf } = await import('./site.mjs');
+  const tokenAt = tokenReader(tokens, () => { const lib = libraryOf(), whole = closureOf(lib, [t.folder]); return Object.values(lib).filter((x) => whole.has(x.folder)); });
   const src = {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
     // (the component's own parity mapping: what its markup holds, to-code ringSettings)
     mapping: t.mapping,
-    value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
+    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId || t.name, container,
     m: { story: t.mapping.storyId || t.name, axes: t.mapping.axes }, root: t.mapping.root || null, pseudoOf: G.pseudoOf,
@@ -620,13 +640,14 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const once = (f) => { let p = null; return () => (p ||= f()); };
   const serveSite = shared ? shared.serveSite : once(() => served_.serveSite(files)), launch = shared ? shared.launch : once(() => cdp.launch({}));
   const { schemeOf } = await import('../parity/hosts.mjs');
-  const { valueOf } = req('../snapshot/tokens.cjs');
   const store = req('../snapshot/store.cjs');
   const where = project.where;
   // (the project's own icons drawn in place, each stored SVG under its mark, as the web components' generator draws them:
   // to-markup withProjectIcons)
   const library = withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
   let c = Object.values(library).find((x) => x.folder === name);
+  // (by the library as the design has it: a second trip's reading, put in it below, records no collection)
+  const designed = { ...library }, tokenAt = shared ? shared.tokenAt : tokenReader(project.snapshot, () => { const whole = closureOf(designed, [name]); return Object.values(designed).filter((x) => whole.has(x.folder)); });
   if (!c) throw Object.assign(new Error(`${name}: no contract for it in ${project.config.project}`), { usage: true });
   // --second: the round trip again, from what the first came back as (round-trip/self/from-code), so what a second
   // trip changes is the translation not settling (idempotence); the reader and its design stay the same. Only what the
@@ -646,8 +667,9 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     for (const v of variants) if (v.add) v.add = placedLooks(v.add, mainOf, { ...anatomy, ...v.add }, v.set || {});
     // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
     // tokens alike in light and apart in dark are two colours)
-    const modes = [...new Set([...project.parity.tiers, ...Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || [])].map((m) => String(m).toLowerCase()))];
-    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library), c);
+    // (a token one of them leaves unread has no known colour: two such are never called one)
+    const named = Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || []), modes = [...new Set((named.length ? named : project.parity.tiers).map((m) => String(m).toLowerCase()))];
+    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => tokenAt.read(x, m)); return vs.every((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library), c);
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);
@@ -727,7 +749,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
     // (on --second, the contract the markup was drawn from: the first reading's anatomy, for the names and rings it keeps)
     ...(second && { drawnFrom: c }),
-    value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
+    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
     // whose sheet a rule of the page stands in: one sheet holds every component's (siteFiles' all.css), so by the text of
@@ -818,7 +840,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // the same reading on a window of its own in this reading's Chrome (its own page, pointer state and read cache
     // chain), for reads beside each other (readInOrder): what the run has learned of the state axis carried over
     fork: async () => {
-      const f = await selfSource(project, name, { second, shared: { forwardTried, serveSite, launch, stats: src.cache && src.cache.stats } });
+      const f = await selfSource(project, name, { second, shared: { forwardTried, tokenAt, serveSite, launch, stats: src.cache && src.cache.stats } });
       Object.assign(f, { pseudoOf: src.pseudoOf, stateArg: src.stateArg });
       forks.push(f);
       return f;

@@ -5637,4 +5637,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…a map naming a layer the drawing no longer holds: not found, said as changed since it was drawn, with its remedy',
     (swapped.value || {}).characters !== '2 selected' && swapped.r.missing.some((m) => /^Value inside S \(the drawing of _Switch in this file no longer holds the layer its library ids name for I1:2;5:3, changed since it was drawn: draw _Switch again\)/.test(m)), JSON.stringify([swapped.value, swapped.r.missing]));
 }
+{ // a name two collections hold with different values: the value drawn unbound is the one the drawn layers bind it in
+  const { drawnValues } = await import('./to-figma.mjs');
+  const T = { collections: { A: { modes: ['Light'], values: { Light: { edge: '#111', pad: 4 } } }, B: { modes: ['Light'], values: { Light: { edge: '#00f', pad: 4 } } } } };
+  const at = (...layers) => drawnValues(T, ['edge', 'pad'], 'light', { variants: layers.map((from) => ({ anatomy: { root: { background: 'edge', ...(from && { collections: { edge: from } }) } } })) });
+  ok("a token two collections hold is drawn at the value of the one its layers bind it in, never the first's", at('B').edge === '#00f' && at('A', 'A').edge === '#111', JSON.stringify(at('B')));
+  ok('…two layers binding it in two, or one that records none, leave it out; one both agree on is kept', ['A,B', 'A,'].every((x) => { const v = at(...x.split(',')); return !('edge' in v) && v.pad === 4; }), JSON.stringify([at('A', 'B'), at('A', '')]));
+  const withSet = drawnValues(T, ['edge', 'pad'], 'light', { variants: [{ anatomy: { root: { background: 'edge', collections: { edge: 'A' } } } }] }, { strokes: ['edge'] });
+  ok("…nor is the set's own stroke given its variants' value: which collection it is bound in is not recorded", !('edge' in withSet) && withSet.pad === 4, JSON.stringify(withSet));
+  const srcs = ['to-figma.mjs', 'offline-figma.mjs'].map((f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
+  ok('…and both the drawing and the offline one take their values from it', srcs.every((s) => /values(: T\.| = )drawnValues\(tokenFile, want\.vars, settings\.mode, .*arrangement && arrangement\.set\)/.test(s)));
+}
 console.log(`${n}/${n} passed`);

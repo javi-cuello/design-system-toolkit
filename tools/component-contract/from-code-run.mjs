@@ -895,6 +895,7 @@ export async function main() {
     const propsCompare = figmaContract ? compareProps(figmaContract, side.map, side.code, side.framework, side.fw || {}) : [];
     // a check that read nothing the layers were not built from cannot fail: said, not passed
     const heldOut = readBeyond;
+    for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`);
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
     for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; if (!notes.includes(said)) notes.push(said); }

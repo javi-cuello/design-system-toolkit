@@ -4501,6 +4501,15 @@ export function textVarsOf(p, tokenFile) {
   return out;
 }
 
+/* Each token's own value, for where its variable cannot be bound: `{ name: value }`, read in the collection the layers the
+   plan `p` draws bind it in; one they do not settle, or the library's `set` binds too (its walk records no collection),
+   is left out, never drawn as another collection's (toolkit-standard §D 15). Tested by test-to-figma.mjs. */
+export function drawnValues(tokenFile, names, mode, p, set) {
+  const { valueOf, homesOf } = req('../snapshot/tokens.cjs');
+  const from = homesOf(...p.variants.map(({ anatomy }) => ({ anatomy })), { anatomy: { set: { set } } });
+  return Object.fromEntries(names.map((n) => [n, valueOf(tokenFile, n, mode, from(n))]).filter(([, v]) => v != null));
+}
+
 /* What a drawing wants from the library, by name. `mains` (derive's byComponentName over the library) types each placed
    instance's props: a value is a swap's component only for a prop its main types as a swap (instance); a text's words or
    a variant's value is no component, and looked up as one it was said unfound and keyed by any set of that last name
@@ -5855,13 +5864,12 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.vars = inStore.vars;
   keys.held = inStore.held;
   // each token's own value, drawn where its variable cannot be bound
-  const { valueOf } = req('../snapshot/tokens.cjs');
   // an effect style's key from the snapshot, which has always recorded it
   // (one name two effect styles of distinct keys share keys neither, said by the drawing as not found: no-guess audit row 58)
   const effectsWanted = Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name);
   keys.ambiguous = [...(inStore.ambiguous || []), ...Object.entries(effectsWanted).filter(([, xs]) => new Set(xs.map((x) => x.key)).size > 1).map(([n]) => `effects ${n}`)];
   keys.effects = Object.fromEntries(Object.entries(Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name)).filter(([, xs]) => new Set(xs.map((x) => x.key)).size === 1).map(([n, xs]) => [n, xs[0].key]));
-  keys.values = Object.fromEntries(want.vars.map((n) => [n, valueOf(tokenFile, n, settings.mode)]).filter(([, v]) => v != null));
+  keys.values = drawnValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
   // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
   keys.ownFile = !!libKey && into === libKey;
   keys.modes = modeSets(tokenFile, { ownFile: keys.ownFile });
